@@ -42,13 +42,25 @@ function createFallbackGroup(height, colorHex, castShadow, receiveShadow) {
   return { group, ownedMats: [mat], materials: [mat] };
 }
 
+function resolveAssetUrl(url) {
+  if (!url) return url;
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  const clean = url.replace(/^\/+/, '');
+  if (typeof document !== 'undefined' && document.baseURI) {
+    return new URL(clean, document.baseURI).href;
+  }
+  const base = (import.meta.env && import.meta.env.BASE_URL) || './';
+  return `${base.replace(/\/+$/, '')}/${clean}`;
+}
+
 export function preloadModel(url) {
   if (!url) return Promise.resolve(createFallbackEntry('missing'));
+  const resolved = resolveAssetUrl(url);
   if (!cache.has(url)) {
     cache.set(
       url,
       loader
-        .loadAsync(url)
+        .loadAsync(resolved)
         .then((gltf) => {
           const root = gltf.scene || gltf.scenes[0];
           if (!root) return createFallbackEntry(url);
