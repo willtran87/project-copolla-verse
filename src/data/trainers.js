@@ -39,7 +39,7 @@ export const NPCS = {
     yaw: 0,
     modelUrl: '/models/npcs/prof_copolla.glb',
     dialogue: [
-      'Welcome to Copolla Region! Every wild creature here carries Joe’s serene, unmistakable smile.',
+      'Welcome to Copolla Region, {PLAYER}! Every wild creature here carries Joe’s serene, unmistakable smile.',
       'Explore Route 1 to the west for Grass & Water types, Route 2 to the east for Fire & Rock, and Route 3 north toward Frost & Mystic Pass.',
       'Defeat Gym Leaders Flora and Sparks to earn 2 Badges, then challenge Champion Draco and the Legendary Omnijoe at Apex Summit!',
     ],
@@ -69,7 +69,7 @@ export const NPCS = {
     yaw: 0.55,
     modelUrl: '/models/trainer.glb',
     dialogue: [
-      'Welcome to the Copolla Joe-Center! We’ll restore your party to full HP, cure all status effects, and open PC Box storage.',
+      'Welcome to the Copolla Joe-Center, {PLAYER}! We’ll restore your party to full HP, cure all status effects, and open PC Box storage.',
     ],
   },
 };
@@ -94,11 +94,11 @@ export const TRAINERS = {
       { speciesId: 'aerojoe', level: 6 },
     ],
     dialogueBefore: [
-      'Hold it! Heading out of Copolla Village already?',
-      'Let’s test how well your new Joe-creature handles a real trainer battle!',
+      'Hold it, {PLAYER}! Heading out of Copolla Village already?',
+      'I’m {RIVAL}, and I’m not letting you reach the Gyms first! Let’s test how well your new Joe-creature handles a real trainer battle!',
     ],
     dialogueAfter: [
-      'Tch, not bad! Go challenge Flora in Route 1 West and Sparks in Route 2 East before you try the Summit.',
+      'Tch, not bad, {PLAYER}! Go challenge Flora in Route 1 West and Sparks in Route 2 East before you try the Summit.',
     ],
   },
   scout_1: {
@@ -319,11 +319,11 @@ export const TRAINERS = {
       'Seek Gym Leader Flora in Route 1 (West) and Gym Leader Sparks in Route 2 (East), then return to face me!',
     ],
     dialogueBefore: [
-      'So you bear both Gym Badges! Welcome to Champion Apex Summit.',
+      'So you bear both Gym Badges, {PLAYER}! Welcome to Champion Apex Summit.',
       'Beyond me rests the altar of the Legendary Omnijoe. Prove your mastery in one final clash!',
     ],
     dialogueAfter: [
-      'Extraordinary! You have earned the Crown Badge and the title of Copolla-verse Champion! The Summit Altar is open to you.',
+      'Extraordinary, {PLAYER}! You have earned the Crown Badge and the title of Copolla-verse Champion! The Summit Altar is open to you.',
     ],
   },
 };
@@ -404,3 +404,81 @@ export const ITEM_ORBS = [
     qty: 1,
   },
 ];
+
+const KNOWN_SPEAKER_PREFIXES = [
+  'Rival',
+  'Scout',
+  'Gym Leader',
+  'Ace Trainer',
+  'Champion',
+  'Prof.',
+  'Professor',
+  'Nurse',
+  'Joe-Mart',
+];
+
+function dedupeLeadingPrefix(text) {
+  return text
+    .replace(/^(Route \d+ Scout)\s+Scout\b/i, '$1')
+    .replace(/^(Rival|Scout|Gym Leader|Ace Trainer|Champion)\s+\1\b/i, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function formatTrainerName(trainer, rivalName = 'Vance') {
+  if (!trainer) return '';
+  const safeRival = typeof rivalName === 'string' && rivalName.trim() ? rivalName.trim() : 'Vance';
+
+  if (typeof trainer === 'string') {
+    const replaced = trainer
+      .replace(/\{RIVAL\}/gi, safeRival)
+      .replace(/\bVance\b/g, safeRival);
+    return dedupeLeadingPrefix(replaced);
+  }
+
+  let name = String(trainer.name || '').trim();
+  const title = String(trainer.title || '').trim();
+  const isRival = trainer.id === 'rival_1' || /^rival$/i.test(title) || /\brival\b/i.test(name);
+
+  name = name.replace(/\{RIVAL\}/gi, safeRival);
+  if (isRival) {
+    name = name.replace(/\bVance\b/g, safeRival);
+  }
+  name = dedupeLeadingPrefix(name);
+
+  if (!name) return title;
+  if (!title) return name;
+
+  const lowerName = name.toLowerCase();
+  const lowerTitle = title.toLowerCase();
+  const titleTail = lowerTitle.split(/\s+/).pop();
+  const nameHead = lowerName.split(/\s+/)[0];
+
+  const hasKnownPrefix = KNOWN_SPEAKER_PREFIXES.some((p) => lowerName.startsWith(p.toLowerCase()));
+  const titleAlreadyCovered =
+    lowerName.startsWith(lowerTitle) ||
+    hasKnownPrefix ||
+    (Boolean(titleTail) && nameHead === titleTail);
+
+  if (titleAlreadyCovered) {
+    return name;
+  }
+  return dedupeLeadingPrefix(`${title} ${name}`);
+}
+
+export function formatDialogueLines(lines, { playerName = 'Joe', rivalName = 'Vance' } = {}) {
+  const safePlayer = typeof playerName === 'string' && playerName.trim() ? playerName.trim() : 'Joe';
+  const safeRival = typeof rivalName === 'string' && rivalName.trim() ? rivalName.trim() : 'Vance';
+  const replaceTokens = (line) =>
+    String(line ?? '')
+      .replace(/\{PLAYER\}/gi, safePlayer)
+      .replace(/\{RIVAL\}/gi, safeRival);
+
+  if (Array.isArray(lines)) {
+    return lines.map(replaceTokens);
+  }
+  if (typeof lines === 'string') {
+    return [replaceTokens(lines)];
+  }
+  return [];
+}

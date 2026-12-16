@@ -47,11 +47,12 @@ export class ShopUI {
     if (this.handlers.onBuy) {
       this.handlers.onBuy(itemId, qty);
     } else {
+      if (!this.state.bag) this.state.bag = {};
       this.state.money -= totalCost;
       this.state.bag[itemId] = (this.state.bag[itemId] ?? 0) + qty;
     }
     audio.playBuy?.() ?? audio.playSelect();
-    this.feedbackMsg = `Bought ${qty}× ${item.name} for ₽${totalCost}!`;
+    this.feedbackMsg = `Bought ${qty}× ${item.name} for ₽${totalCost.toLocaleString()}!`;
     this.render(this.state);
   }
 

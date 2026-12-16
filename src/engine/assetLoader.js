@@ -20,23 +20,26 @@ function createFallbackEntry(url) {
   };
 }
 
+const FALLBACK_GEO = new THREE.CylinderGeometry(0.78, 1.0, 1.0, 8);
+
 function createFallbackGroup(height, colorHex, castShadow, receiveShadow) {
   const h = Math.max(0.25, height || 1.0);
   const r = Math.max(0.18, h * 0.34);
   const group = new THREE.Group();
-  const geo = new THREE.CylinderGeometry(r * 0.78, r, h, 8);
   const mat = new THREE.MeshStandardMaterial({
     color: colorHex,
     roughness: 0.72,
     metalness: 0.08,
     flatShading: true,
   });
-  const mesh = new THREE.Mesh(geo, mat);
+  mat._clonedInstance = true;
+  const mesh = new THREE.Mesh(FALLBACK_GEO, mat);
+  mesh.scale.set(r, h, r);
   mesh.position.y = h * 0.5;
   mesh.castShadow = castShadow;
   mesh.receiveShadow = receiveShadow;
   group.add(mesh);
-  return { group, ownedGeo: [geo], ownedMats: [mat], materials: [mat] };
+  return { group, ownedMats: [mat], materials: [mat] };
 }
 
 export function preloadModel(url) {
@@ -73,9 +76,22 @@ export function preloadModel(url) {
   return cache.get(url);
 }
 
-export async function preloadAllModels(urls) {
+export async function preloadAllModels(urls, onProgress) {
   const unique = [...new Set((urls || []).filter(Boolean))];
-  await Promise.all(unique.map((u) => preloadModel(u)));
+  const total = unique.length;
+  let loaded = 0;
+  if (total === 0) {
+    onProgress?.(0, 0);
+    return;
+  }
+  await Promise.all(
+    unique.map((u) =>
+      preloadModel(u).finally(() => {
+        loaded += 1;
+        onProgress?.(loaded, total);
+      })
+    )
+  );
 }
 
 /**
@@ -93,7 +109,6 @@ export async function instantiateModel(
 
   let sceneClone;
   const materials = [];
-  const ownedGeos = [];
   const ownedMats = [];
   let clips = [];
   let mixer = null;
@@ -101,7 +116,6 @@ export async function instantiateModel(
   if (entry.isFallback || !entry.gltf) {
     const fb = createFallbackGroup(targetHeight || 1.0, fallbackColor, castShadow, receiveShadow);
     sceneClone = fb.group;
-    ownedGeos.push(...fb.ownedGeo);
     ownedMats.push(...fb.ownedMats);
     materials.push(...fb.materials);
     root.add(sceneClone);
@@ -185,15 +199,38 @@ export async function instantiateModel(
       if (disposed) return;
       const cloned = [];
       sceneClone.traverse((o) => {
-        if (o.isMesh && o.material && !o.material._clonedForFlash) {
-          o.material = o.material.clone();
-          o.material._clonedForFlash = true;
-          ownedMats.push(o.material);
-        }
-        if (o.isMesh && o.material?.emissive) {
-          cloned.push(o.material);
-          o.material.emissive.setHex(colorHex);
-          o.material.emissiveIntensity = 0.75;
+        if (!o.isMesh || !o.material) return;
+        if (Array.isArray(o.material)) {
+          o.material = o.material.map((m) => {
+            if (m && !m._clonedInstance) {
+              const cm = m.clone();
+              cm._clonedInstance = true;
+              cm._clonedForFlash = true;
+              ownedMats.push(cm);
+              return cm;
+            }
+            return m;
+          });
+          for (const m of o.material) {
+            if (m?.emissive) {
+              cloned.push(m);
+              m.emissive.setHex(colorHex);
+              m.emissiveIntensity = 0.75;
+            }
+          }
+        } else {
+          if (!o.material._clonedInstance) {
+            const cm = o.material.clone();
+            cm._clonedInstance = true;
+            cm._clonedForFlash = true;
+            o.material = cm;
+            ownedMats.push(cm);
+          }
+          if (o.material?.emissive) {
+            cloned.push(o.material);
+            o.material.emissive.setHex(colorHex);
+            o.material.emissiveIntensity = 0.75;
+          }
         }
       });
       if (flashTimer) clearTimeout(flashTimer);
@@ -217,9 +254,21 @@ export async function instantiateModel(
         mixer.uncacheRoot(sceneClone);
       }
       root.parent?.remove(root);
-      for (const g of ownedGeos) g.dispose();
-      for (const m of ownedMats) m.dispose();
-      ownedGeos.length = 0;
+
+      const toDispose = new Set();
+      for (const m of ownedMats) {
+        if (m && m._clonedInstance === true) toDispose.add(m);
+      }
+      sceneClone.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) {
+          if (m && m._clonedInstance === true) toDispose.add(m);
+        }
+      });
+      for (const m of toDispose) {
+        m.dispose();
+      }
       ownedMats.length = 0;
     },
   };

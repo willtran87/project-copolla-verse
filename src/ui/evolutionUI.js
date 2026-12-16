@@ -23,6 +23,10 @@ export class EvolutionUI {
     this.newStats = null;
     this.onComplete = null;
 
+    this.canvas = document.createElement('canvas');
+    this.canvas.id = 'evo-canvas';
+    this.canvas.width = 360;
+    this.canvas.height = 310;
     this.renderer = null;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b132b);
@@ -81,6 +85,17 @@ export class EvolutionUI {
     }
   }
 
+  _ensureRenderer() {
+    if (!this.renderer) {
+      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.renderer.setSize(360, 310, false);
+    }
+    return this.renderer;
+  }
+
   async start(creature, toSpeciesId, onComplete) {
     this.creature = creature;
     this.fromSpecies = SPECIES[creature.speciesId];
@@ -105,17 +120,8 @@ export class EvolutionUI {
     this.pointLight.intensity = 0.3;
 
     this.el.classList.remove('hidden');
+    this._ensureRenderer();
     this._renderUI();
-
-    const canvas = this.el.querySelector('#evo-canvas');
-    if (canvas) {
-      if (this.renderer) this.renderer.dispose();
-      this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      this.renderer.setSize(360, 310, false);
-    }
 
     audio.playSelect();
     await this._loadModel(this.fromSpecies.id, false);
@@ -126,10 +132,6 @@ export class EvolutionUI {
     this.isOpen = false;
     this.phase = 'idle';
     this._clearModel();
-    if (this.renderer) {
-      this.renderer.dispose();
-      this.renderer = null;
-    }
     this.el.classList.add('hidden');
     const cb = this.onComplete;
     const evolvedSp = this.toSpecies;
@@ -144,6 +146,7 @@ export class EvolutionUI {
         if (!obj.material._evoCloned) {
           obj.material = obj.material.clone();
           obj.material._evoCloned = true;
+          obj.material._clonedInstance = true;
         }
         if (obj.material.emissive) {
           obj.material.emissive.setHex(0xfef08a);
@@ -159,6 +162,7 @@ export class EvolutionUI {
     audio.playEvolve?.() ?? audio.playLevelUp();
     this.pointLight.intensity = 1.6;
     await this._loadModel(this.toSpecies.id, true);
+    audio.playCreatureCry?.(this.toSpecies.id);
     this._renderUI();
   }
 
@@ -254,12 +258,12 @@ export class EvolutionUI {
           <div class="brand-badge">EVOLUTION</div>
           <h2>${titleText}</h2>
         </div>
-        <div class="evo-canvas-wrap">
-          <canvas id="evo-canvas" width="360" height="310"></canvas>
-        </div>
+        <div class="evo-canvas-wrap" id="evo-canvas-wrap"></div>
         ${statsDiffHtml}
       </div>
     `;
+
+    this.el.querySelector('#evo-canvas-wrap')?.appendChild(this.canvas);
 
     this.el.querySelector('#btn-evo-done')?.addEventListener('click', () => {
       audio.playSelect();

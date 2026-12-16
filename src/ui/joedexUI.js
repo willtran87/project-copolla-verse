@@ -19,8 +19,14 @@ export class JoedexUI {
     this.isOpen = false;
     this.state = null;
 
-    // Dedicated mini 3D turntable renderer
+    // Dedicated persistent mini 3D turntable canvas & renderer (created lazily once)
+    this.viewerCanvas = document.createElement('canvas');
+    this.viewerCanvas.id = 'joedex-canvas';
+    this.viewerCanvas.width = 320;
+    this.viewerCanvas.height = 290;
     this.viewerRenderer = null;
+    this._previewLoadToken = 0;
+
     this.viewerScene = new THREE.Scene();
     this.viewerScene.background = new THREE.Color(0x16213e);
     this.viewerCam = new THREE.PerspectiveCamera(36, 320 / 290, 0.1, 30);
@@ -44,6 +50,10 @@ export class JoedexUI {
     this.dragging = false;
     this.lastX = 0;
 
+    this.viewerCanvas.addEventListener('pointerdown', (e) => {
+      this.dragging = true;
+      this.lastX = e.clientX;
+    });
     this._onPointerMove = (e) => {
       if (!this.dragging || !this.isOpen) return;
       const dx = e.clientX - this.lastX;
@@ -55,6 +65,17 @@ export class JoedexUI {
     };
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
+  }
+
+  _ensureRenderer() {
+    if (!this.viewerRenderer) {
+      this.viewerRenderer = new THREE.WebGLRenderer({ canvas: this.viewerCanvas, antialias: true });
+      this.viewerRenderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.viewerRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.viewerRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.viewerRenderer.setSize(320, 290, false);
+    }
+    return this.viewerRenderer;
   }
 
   open(state, tab = null) {
@@ -74,6 +95,7 @@ export class JoedexUI {
   }
 
   async _loadPreview(speciesId) {
+    const loadToken = ++this._previewLoadToken;
     if (this.previewModel) {
       this.viewerScene.remove(this.previewModel.root);
       this.previewModel.dispose?.();
@@ -87,10 +109,16 @@ export class JoedexUI {
       castShadow: false,
       receiveShadow: false,
     });
+    if (loadToken !== this._previewLoadToken || !this.isOpen) {
+      inst.dispose?.();
+      return;
+    }
     if (!isCaught) {
       inst.model.traverse((obj) => {
         if (obj.isMesh) {
-          obj.material = new THREE.MeshBasicMaterial({ color: 0x090f1e });
+          const silMat = new THREE.MeshBasicMaterial({ color: 0x090f1e });
+          silMat._clonedInstance = true;
+          obj.material = silMat;
         }
       });
     }
@@ -147,22 +175,30 @@ export class JoedexUI {
       party = [],
       pcBox = [],
       joedexCaught = new Set(),
+      joedexSeen = new Set(),
       badges = new Set(),
       defeatedTrainers = new Set(),
       money = 0,
+      playerName = 'Joe',
+      rivalName = 'Vance',
+      trainerId = 10420,
       hallOfFame = false,
       playTimeSec = 0,
     } = this.state;
 
+    const effectiveSeen = new Set([...joedexSeen, ...joedexCaught]);
     const sp = SPECIES[this.selectedSpeciesId] || SPECIES_LIST[0];
     const isCaught = joedexCaught.has(sp.id);
+    const isSeen = effectiveSeen.has(sp.id);
 
     const listHtml = SPECIES_LIST.map((item) => {
       const caught = joedexCaught.has(item.id);
+      const seen = effectiveSeen.has(item.id);
+      const displayName = caught ? item.name : seen ? `${item.name} (Seen)` : '??? (Unseen)';
       return `
         <button class="dex-entry ${item.id === sp.id ? 'selected' : ''} ${caught ? '' : 'locked'}" data-species="${item.id}">
           <span class="dex-num">#${item.number}</span>
-          <span class="dex-name">${caught ? item.name : '??? (Uncaught)'}</span>
+          <span class="dex-name">${caught ? '🔴 ' : seen ? '👁️ ' : ''}${displayName}</span>
           <div class="dex-entry-types">${this._renderTypePills(item)}</div>
         </button>
       `;
@@ -221,33 +257,38 @@ export class JoedexUI {
       ? `Evolves into <strong>${SPECIES[sp.evolvesTo.speciesId]?.name || sp.evolvesTo.speciesId}</strong> at Lv.${sp.evolvesTo.level}`
       : 'Final evolutionary form';
 
+    const mins = Math.floor(playTimeSec / 60);
+    const secs = Math.floor(playTimeSec % 60);
+    const formattedId = String(trainerId ?? 0).padStart(5, '0');
+    const isChamp = Boolean(hallOfFame || this._hasBadge(badges, 'crown_badge'));
+
     const trainerCardHtml = `
       <div class="trainer-card-panel">
         <div class="trainer-card-hero">
           <div class="trainer-avatar">🧢</div>
           <div>
-            <h3>Trainer Joe</h3>
-            <div class="muted">Copolla Region Adventurer</div>
+            <h3>${playerName}</h3>
+            <div class="muted">ID No. <strong>#${formattedId}</strong> • Rival: <strong>${rivalName}</strong></div>
             ${
-              hallOfFame || this._hasBadge(badges, 'crown_badge')
+              isChamp
                 ? `<div class="hof-banner">🏆 COPOLLA CHAMPION — HALL OF FAME</div>`
                 : `<div class="muted">Earn all 3 Gym Badges to enter the Hall of Fame!</div>`
             }
           </div>
           <div class="trainer-stats-pills">
             <div class="counter-pill">₽ <strong>${money.toLocaleString()}</strong></div>
-            <div class="counter-pill">📖 Joedex <strong>${joedexCaught.size}/${SPECIES_LIST.length}</strong></div>
+            <div class="counter-pill">👁️ Seen <strong>${effectiveSeen.size}/${SPECIES_LIST.length}</strong></div>
+            <div class="counter-pill">🔴 Caught <strong>${joedexCaught.size}/${SPECIES_LIST.length}</strong></div>
             <div class="counter-pill">📦 PC Box <strong>${pcBox.length}</strong></div>
             <div class="counter-pill">⚔️ Trainers <strong>${defeatedTrainers.size}</strong></div>
           </div>
         </div>
         <h4>Gym Badges (${this._badgeCount(badges)}/${Object.keys(BADGES || {}).length || 3})</h4>
         <div class="badges-grid">${this._renderBadges(badges)}</div>
-        ${
-          playTimeSec > 0
-            ? `<div class="muted" style="margin-top:12px">Adventure Time: ${Math.floor(playTimeSec / 60)}m ${Math.floor(playTimeSec % 60)}s</div>`
-            : ''
-        }
+        <div class="trainer-card-footer muted">
+          <span>⏱️ Play Time: <strong>${mins}m ${String(secs).padStart(2, '0')}s</strong></span>
+          <span>🏆 Hall of Fame: <strong>${isChamp ? 'Inducted' : 'Not Yet'}</strong></span>
+        </div>
       </div>
     `;
 
@@ -262,13 +303,16 @@ export class JoedexUI {
           <div class="dex-list">${listHtml}</div>
           <div class="dex-detail">
             <div class="dex-viewer-wrap">
-              <canvas id="joedex-canvas" width="320" height="290"></canvas>
-              <div class="viewer-hint">${isCaught ? 'Drag to spin & inspect Joe’s face' : 'Catch this species to reveal its 3D model!'}</div>
+              <div class="dex-canvas-mount" id="dex-canvas-mount"></div>
+              <div class="viewer-hint">${isCaught ? 'Drag to spin & inspect Joe’s face' : isSeen ? 'Seen in battle — catch this species to reveal its 3D colors!' : 'Catch this species to reveal its 3D model!'}</div>
             </div>
             <div class="dex-info">
               <div class="starter-title-row">
-                <h3>#${sp.number} ${isCaught ? sp.name : 'Unknown Joe-Creature'}</h3>
-                <div>${this._renderTypePills(sp)}</div>
+                <h3>#${sp.number} ${isCaught || isSeen ? sp.name : 'Unknown Joe-Creature'}</h3>
+                <div class="dex-detail-actions">
+                  <button class="hud-btn cry-btn" id="btn-play-cry" title="Play creature cry">🔊 Play Cry</button>
+                  <div class="type-row">${this._renderTypePills(sp)}</div>
+                </div>
               </div>
               <p>${isCaught ? sp.lore : `Explore ${sp.habitat} to encounter and catch this Joe-faced creature!`}</p>
               <div class="dex-meta"><strong>Habitat:</strong> ${sp.habitat}</div>
@@ -290,7 +334,7 @@ export class JoedexUI {
         <div class="joedex-header">
           <div>
             <h2>📖 Copolla Joedex, Party &amp; Trainer Card</h2>
-            <span class="muted">${joedexCaught.size} of ${SPECIES_LIST.length} Joe-creatures collected</span>
+            <span class="muted">Seen <strong>${effectiveSeen.size}/${SPECIES_LIST.length}</strong> • Caught <strong>${joedexCaught.size}/${SPECIES_LIST.length}</strong> Joe-creatures</span>
           </div>
           <div class="dex-tab-row">
             <button class="hud-btn ${this.activeTab === 'joedex' ? 'active' : ''}" id="tab-dex">Joedex (${joedexCaught.size}/${SPECIES_LIST.length})</button>
@@ -334,22 +378,14 @@ export class JoedexUI {
       });
     });
 
-    const canvas = this.el.querySelector('#joedex-canvas');
-    if (canvas) {
-      if (this.viewerRenderer) {
-        this.viewerRenderer.dispose();
-      }
-      this.viewerRenderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-      this.viewerRenderer.outputColorSpace = THREE.SRGBColorSpace;
-      this.viewerRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.viewerRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      this.viewerRenderer.setSize(320, 290, false);
+    this.el.querySelector('#btn-play-cry')?.addEventListener('click', () => {
+      audio.playCreatureCry?.(sp.id);
+    });
 
-      canvas.addEventListener('pointerdown', (e) => {
-        this.dragging = true;
-        this.lastX = e.clientX;
-      });
-
+    const mount = this.el.querySelector('#dex-canvas-mount');
+    if (mount) {
+      mount.appendChild(this.viewerCanvas);
+      this._ensureRenderer();
       this._loadPreview(sp.id);
     }
   }

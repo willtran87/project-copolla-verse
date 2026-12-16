@@ -91,11 +91,44 @@ const TRACKS = {
   },
 };
 
+const CRY_PROFILES = {
+  pyrojoe: { wave: 'square', accent: 'triangle', steps: [[440, 0.09, 680], [660, 0.12, 520]] },
+  blazojoe: { wave: 'sawtooth', accent: 'square', steps: [[260, 0.13, 460], [440, 0.19, 210]] },
+  bulbajoe: { wave: 'triangle', accent: 'sine', steps: [[350, 0.08, 440], [430, 0.13, 380]] },
+  florajoe: { wave: 'triangle', accent: 'sine', steps: [[410, 0.09, 620], [560, 0.14, 490], [660, 0.12, 540]] },
+  aquajoe: { wave: 'sine', accent: 'triangle', steps: [[380, 0.08, 580], [520, 0.13, 420]] },
+  hydrojoe: { wave: 'sawtooth', accent: 'sine', steps: [[210, 0.12, 340], [320, 0.2, 175]] },
+  voltajoe: { wave: 'square', accent: 'triangle', steps: [[720, 0.06, 1140], [980, 0.09, 840]] },
+  thundajoe: { wave: 'square', accent: 'sawtooth', steps: [[560, 0.06, 1260], [880, 0.06, 1380], [1080, 0.12, 740]] },
+  bouldajoe: { wave: 'sawtooth', accent: 'triangle', steps: [[155, 0.12, 115], [130, 0.16, 105]] },
+  titanojoe: { wave: 'sawtooth', accent: 'square', steps: [[112, 0.14, 78], [96, 0.22, 68]] },
+  aerojoe: { wave: 'triangle', accent: 'sine', steps: [[580, 0.08, 920], [860, 0.13, 620]] },
+  galejoe: { wave: 'square', accent: 'triangle', steps: [[490, 0.09, 980], [840, 0.16, 680]] },
+  spectrajoe: { wave: 'sine', accent: 'triangle', steps: [[460, 0.1, 300], [540, 0.14, 260]] },
+  frostajoe: { wave: 'sine', accent: 'triangle', steps: [[760, 0.07, 1020], [960, 0.12, 860]] },
+  psyjoe: { wave: 'sine', accent: 'triangle', steps: [[520, 0.09, 860], [660, 0.14, 990]] },
+  magmajoe: { wave: 'sawtooth', accent: 'square', steps: [[180, 0.11, 270], [240, 0.18, 135]] },
+  dracojoe: { wave: 'sawtooth', accent: 'square', steps: [[260, 0.1, 520], [480, 0.18, 360]] },
+  omnijoe: { wave: 'triangle', accent: 'sine', steps: [[440, 0.1, 880], [660, 0.12, 1320], [880, 0.22, 1046]] },
+};
+
+function hashSpeciesId(id) {
+  let h = 2166136261;
+  const s = String(id || 'joe');
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
     this.musicMuted = false;
+    this.musicVolume = 0.7;
+    this.sfxVolume = 0.85;
     this.sfxGain = null;
     this.musicGain = null;
 
@@ -112,11 +145,11 @@ class SoundEngine {
       if (AudioCtx) {
         this.ctx = new AudioCtx();
         this.sfxGain = this.ctx.createGain();
-        this.sfxGain.gain.value = this.muted ? 0 : 1;
+        this.sfxGain.gain.value = this.muted ? 0 : this.sfxVolume;
         this.sfxGain.connect(this.ctx.destination);
 
         this.musicGain = this.ctx.createGain();
-        this.musicGain.gain.value = this.musicMuted ? 0 : 0.45;
+        this.musicGain.gain.value = this.musicMuted ? 0 : this.musicVolume * 0.65;
         this.musicGain.connect(this.ctx.destination);
       }
     }
@@ -131,19 +164,49 @@ class SoundEngine {
   setMuted(muted) {
     this.muted = Boolean(muted);
     if (this.sfxGain && this.ctx) {
-      this.sfxGain.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.02);
+      this.sfxGain.gain.setTargetAtTime(this.muted ? 0 : this.sfxVolume, this.ctx.currentTime, 0.02);
     }
   }
 
   setMusicMuted(muted) {
     this.musicMuted = Boolean(muted);
     if (this.musicGain && this.ctx) {
-      this.musicGain.gain.setTargetAtTime(this.musicMuted ? 0 : 0.45, this.ctx.currentTime, 0.04);
+      this.musicGain.gain.setTargetAtTime(
+        this.musicMuted ? 0 : this.musicVolume * 0.65,
+        this.ctx.currentTime,
+        0.04
+      );
     }
     if (this.musicMuted) {
       this._stopScheduler();
     } else if (this.currentTrack !== 'none') {
       this._startScheduler();
+    }
+  }
+
+  setMusicVolume(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return;
+    this.musicVolume = Math.max(0, Math.min(1, n));
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(
+        this.musicMuted ? 0 : this.musicVolume * 0.65,
+        this.ctx.currentTime,
+        0.03
+      );
+    }
+  }
+
+  setSfxVolume(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return;
+    this.sfxVolume = Math.max(0, Math.min(1, n));
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(
+        this.muted ? 0 : this.sfxVolume,
+        this.ctx.currentTime,
+        0.02
+      );
     }
   }
 
@@ -341,6 +404,72 @@ class SoundEngine {
     this.unlock();
     [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5].forEach((f, i) => {
       this._tone(f, i === 6 ? 0.42 : 0.14, 'square', 0.1, i * 0.11);
+    });
+  }
+
+  playIntroChime() {
+    this.unlock();
+    this._tone(1046.5, 0.12, 'square', 0.09, 0);
+    this._tone(1318.5, 0.12, 'square', 0.09, 0.085);
+    this._tone(2093.0, 0.42, 'triangle', 0.14, 0.17);
+    this._tone(1567.98, 0.34, 'sine', 0.08, 0.21);
+  }
+
+  playCrit() {
+    this.unlock();
+    this._tone(180, 0.13, 'sawtooth', 0.15, 0, 62);
+    this._tone(620, 0.09, 'square', 0.13, 0.02, 980);
+    this._tone(980, 0.17, 'triangle', 0.14, 0.09, 1340);
+  }
+
+  playMenuOpen() {
+    this.unlock();
+    this._tone(587.33, 0.05, 'square', 0.08, 0);
+    this._tone(880.0, 0.08, 'square', 0.09, 0.045);
+  }
+
+  playHallOfFame() {
+    this.unlock();
+    const notes = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.5, 1567.98];
+    notes.forEach((f, i) => {
+      this._tone(f, i === notes.length - 1 ? 0.55 : 0.15, 'triangle', 0.13, i * 0.11);
+    });
+    this._tone(261.63, 0.35, 'sine', 0.1, 0);
+    this._tone(392.0, 0.35, 'sine', 0.1, 0.33);
+    this._tone(523.25, 0.65, 'sine', 0.12, 0.77);
+  }
+
+  playCreatureCry(speciesId) {
+    this.unlock();
+    if (this.muted || !this.ctx) return;
+
+    const key = String(speciesId || '').toLowerCase();
+    let profile = CRY_PROFILES[key];
+
+    if (!profile) {
+      const h = hashSpeciesId(key);
+      const waves = ['square', 'triangle', 'sawtooth', 'sine'];
+      const base = 180 + (h % 480);
+      const mid = base * (0.75 + ((h >> 8) % 80) / 100);
+      const end = base * (0.65 + ((h >> 16) % 95) / 100);
+      profile = {
+        wave: waves[h % waves.length],
+        accent: waves[(h >> 2) % waves.length],
+        steps: [
+          [base, 0.09, mid],
+          [mid * 1.08, 0.14, end],
+        ],
+      };
+    }
+
+    let offset = 0;
+    profile.steps.forEach(([startFreq, dur, slideFreq], i) => {
+      const wave = i % 2 === 0 ? profile.wave : profile.accent;
+      this._tone(startFreq, dur, wave, 0.11, offset, slideFreq);
+      if (key === 'omnijoe') {
+        this._tone(startFreq * 1.5, dur, 'sine', 0.06, offset, slideFreq * 1.5);
+      }
+      offset += dur * 0.78;
     });
   }
 }

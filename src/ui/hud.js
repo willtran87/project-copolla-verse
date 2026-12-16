@@ -38,6 +38,11 @@ export class OverworldHUD {
     this.muted = false;
     this.musicMuted = false;
     this.toastTimer = null;
+
+    this._lastTopHtml = '';
+    this._lastPartyHtml = '';
+    this._lastBottomHtml = '';
+    this._lastState = null;
   }
 
   getMinimapCanvas() {
@@ -76,6 +81,7 @@ export class OverworldHUD {
 
   render(state) {
     if (!state) return;
+    this._lastState = state;
     const {
       party = [],
       joedexCaught = new Set(),
@@ -107,7 +113,7 @@ export class OverworldHUD {
       })
       .join('');
 
-    this.topBarEl.innerHTML = `
+    const topHtml = `
       <div class="zone-pill">📍 ${this.zoneName}</div>
       <div class="hud-counters">
         <div class="counter-pill badge-strip" title="Gym Badges">
@@ -120,12 +126,32 @@ export class OverworldHUD {
         <button class="hud-btn" id="btn-open-bag">🎒 Bag (B)</button>
         <button class="hud-btn" id="btn-open-joedex">📖 Joedex (Tab)</button>
         <button class="hud-btn" id="btn-save-game">💾 Save</button>
+        <button class="hud-btn" id="btn-open-menu">☰ Menu (Esc)</button>
         <button class="hud-btn icon" id="btn-toggle-music" title="Toggle Music">${this.musicMuted ? '🎵✕' : '🎵'}</button>
         <button class="hud-btn icon" id="btn-toggle-mute" title="Toggle SFX">${this.muted ? '🔇' : '🔊'}</button>
       </div>
     `;
 
-    this.partyListEl.innerHTML = party
+    if (topHtml !== this._lastTopHtml) {
+      this._lastTopHtml = topHtml;
+      this.topBarEl.innerHTML = topHtml;
+      this.topBarEl.querySelector('#btn-open-bag')?.addEventListener('click', () => this.handlers.onOpenBag?.());
+      this.topBarEl.querySelector('#btn-open-joedex')?.addEventListener('click', () => this.handlers.onOpenJoedex?.());
+      this.topBarEl.querySelector('#btn-save-game')?.addEventListener('click', () => this.handlers.onSave?.());
+      this.topBarEl.querySelector('#btn-open-menu')?.addEventListener('click', () => this.handlers.onOpenMenu?.());
+      this.topBarEl.querySelector('#btn-toggle-music')?.addEventListener('click', () => {
+        this.musicMuted = !this.musicMuted;
+        this.handlers.onToggleMusic?.(this.musicMuted);
+        this.render(this._lastState);
+      });
+      this.topBarEl.querySelector('#btn-toggle-mute')?.addEventListener('click', () => {
+        this.muted = !this.muted;
+        this.handlers.onToggleMute?.(this.muted);
+        this.render(this._lastState);
+      });
+    }
+
+    const partyHtml = party
       .map((c, idx) => {
         const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
         const tc = TYPE_COLORS[c.type] || TYPE_COLORS.Normal;
@@ -145,17 +171,25 @@ export class OverworldHUD {
       })
       .join('');
 
+    if (partyHtml !== this._lastPartyHtml) {
+      this._lastPartyHtml = partyHtml;
+      this.partyListEl.innerHTML = partyHtml;
+    }
+
     let promptHtml = '';
     if (this.interactionPrompt) {
       const text =
         typeof this.interactionPrompt === 'string'
           ? this.interactionPrompt
           : this.interactionPrompt.label || this.interactionPrompt.text || 'Interact';
-      const display =
-        text.toLowerCase().startsWith('press f') || text.includes('spotted you') || text.startsWith('!')
-          ? text
-          : `Press F to ${text}`;
-      promptHtml = `<button class="action-btn interact-prompt" id="btn-hud-interact">✨ ${display}</button>`;
+      const lower = text.toLowerCase();
+      const isAlert =
+        this.interactionPrompt?.kind === 'alert' ||
+        lower.includes('spotted you') ||
+        text.startsWith('!') ||
+        lower.startsWith('press f');
+      const display = isAlert ? text : `Press F to ${text}`;
+      promptHtml = `<button class="action-btn interact-prompt ${this.interactionPrompt?.kind === 'alert' ? 'alert-prompt' : ''}" id="btn-hud-interact">✨ ${display}</button>`;
     } else if (this.nearShrine) {
       promptHtml = `<button class="action-btn heal-btn" id="btn-hud-interact">✨ Press F to Open Joe-Center &amp; Heal Party</button>`;
     } else if (this.nearbyLabel) {
@@ -164,7 +198,7 @@ export class OverworldHUD {
       promptHtml = `<div class="nearby-pill subtle">Explore Copolla Region — enter tall grass, talk to NPCs, and earn 3 Badges!</div>`;
     }
 
-    this.bottomBarEl.innerHTML = `
+    const bottomHtml = `
       ${promptHtml}
       <div class="controls-hint">
         <span><b>WASD / Arrows</b> Move</span>
@@ -173,25 +207,17 @@ export class OverworldHUD {
         <span><b>F</b> Interact</span>
         <span><b>B</b> Bag</span>
         <span><b>Tab</b> Joedex</span>
+        <span><b>Esc / M</b> Menu</span>
       </div>
     `;
 
-    this.topBarEl.querySelector('#btn-open-bag')?.addEventListener('click', () => this.handlers.onOpenBag?.());
-    this.topBarEl.querySelector('#btn-open-joedex')?.addEventListener('click', () => this.handlers.onOpenJoedex?.());
-    this.topBarEl.querySelector('#btn-save-game')?.addEventListener('click', () => this.handlers.onSave?.());
-    this.topBarEl.querySelector('#btn-toggle-music')?.addEventListener('click', () => {
-      this.musicMuted = !this.musicMuted;
-      this.handlers.onToggleMusic?.(this.musicMuted);
-      this.render(state);
-    });
-    this.topBarEl.querySelector('#btn-toggle-mute')?.addEventListener('click', () => {
-      this.muted = !this.muted;
-      this.handlers.onToggleMute?.(this.muted);
-      this.render(state);
-    });
-    this.bottomBarEl.querySelector('#btn-hud-interact')?.addEventListener('click', () => {
-      if (this.interactionPrompt) this.handlers.onInteract?.();
-      else if (this.nearShrine) this.handlers.onHeal?.();
-    });
+    if (bottomHtml !== this._lastBottomHtml) {
+      this._lastBottomHtml = bottomHtml;
+      this.bottomBarEl.innerHTML = bottomHtml;
+      this.bottomBarEl.querySelector('#btn-hud-interact')?.addEventListener('click', () => {
+        if (this.interactionPrompt) this.handlers.onInteract?.();
+        else if (this.nearShrine) this.handlers.onHeal?.();
+      });
+    }
   }
 }

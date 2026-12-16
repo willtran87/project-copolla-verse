@@ -3,8 +3,15 @@ export class MinimapRenderer {
     this.canvas = canvasEl;
     this.ctx = canvasEl ? canvasEl.getContext('2d') : null;
     this.size = 164;
+    this.dpr = 1;
+    this.staticCanvas = null;
+    this.staticCtx = null;
+    this._staticKey = '';
+    this._lastDrawTime = 0;
+
     if (this.canvas) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.dpr = dpr;
       const cssW = this.canvas.width || 164;
       const cssH = this.canvas.height || 164;
       this.size = Math.min(cssW, cssH);
@@ -14,6 +21,16 @@ export class MinimapRenderer {
       this.canvas.style.height = `${cssH}px`;
       if (this.ctx) {
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      if (typeof document !== 'undefined') {
+        this.staticCanvas = document.createElement('canvas');
+        this.staticCanvas.width = this.canvas.width;
+        this.staticCanvas.height = this.canvas.height;
+        this.staticCtx = this.staticCanvas.getContext('2d');
+        if (this.staticCtx) {
+          this.staticCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
       }
     }
   }
@@ -30,29 +47,12 @@ export class MinimapRenderer {
     return [cx, cy];
   }
 
-  render(state) {
-    if (!this.ctx || !state) return;
-    const ctx = this.ctx;
+  _buildStaticLayer(state, bounds) {
+    if (!this.staticCtx) return;
+    const ctx = this.staticCtx;
     const S = this.size;
-    const bounds = state.worldBounds || { minX: -98, maxX: 98, minZ: -98, maxZ: 98 };
 
     ctx.clearRect(0, 0, S, S);
-
-    ctx.save();
-    // Rounded square radar clip
-    const r = 14;
-    ctx.beginPath();
-    ctx.moveTo(r, 0);
-    ctx.lineTo(S - r, 0);
-    ctx.quadraticCurveTo(S, 0, S, r);
-    ctx.lineTo(S, S - r);
-    ctx.quadraticCurveTo(S, S, S - r, S);
-    ctx.lineTo(r, S);
-    ctx.quadraticCurveTo(0, S, 0, S - r);
-    ctx.lineTo(0, r);
-    ctx.quadraticCurveTo(0, 0, r, 0);
-    ctx.closePath();
-    ctx.clip();
 
     // Base Meadow background
     ctx.fillStyle = '#3b7d3e';
@@ -146,6 +146,48 @@ export class MinimapRenderer {
         ctx.lineWidth = 0.8;
         ctx.stroke();
       }
+    }
+  }
+
+  render(state, force = false) {
+    if (!this.ctx || !state) return;
+
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (!force && this._lastDrawTime > 0 && now - this._lastDrawTime < 55) {
+      return;
+    }
+    this._lastDrawTime = now;
+
+    const ctx = this.ctx;
+    const S = this.size;
+    const bounds = state.worldBounds || { minX: -98, maxX: 98, minZ: -98, maxZ: 98 };
+
+    const staticKey = `${S}:${bounds.minX},${bounds.maxX},${bounds.minZ},${bounds.maxZ}:${state.roads?.length || 0}:${state.zones?.length || 0}:${state.pond ? 1 : 0}`;
+    if (this.staticCanvas && this._staticKey !== staticKey) {
+      this._staticKey = staticKey;
+      this._buildStaticLayer(state, bounds);
+    }
+
+    ctx.clearRect(0, 0, S, S);
+
+    ctx.save();
+    // Rounded square radar clip
+    const r = 14;
+    ctx.beginPath();
+    ctx.moveTo(r, 0);
+    ctx.lineTo(S - r, 0);
+    ctx.quadraticCurveTo(S, 0, S, r);
+    ctx.lineTo(S, S - r);
+    ctx.quadraticCurveTo(S, S, S - r, S);
+    ctx.lineTo(r, S);
+    ctx.quadraticCurveTo(0, S, 0, S - r);
+    ctx.lineTo(0, r);
+    ctx.quadraticCurveTo(0, 0, r, 0);
+    ctx.closePath();
+    ctx.clip();
+
+    if (this.staticCanvas) {
+      ctx.drawImage(this.staticCanvas, 0, 0, S, S);
     }
 
     // Item Orbs

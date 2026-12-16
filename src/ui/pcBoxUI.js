@@ -116,6 +116,12 @@ export class PCBoxUI {
     this.render(this.state);
   }
 
+  _hpClass(pct) {
+    if (pct > 50) return 'hp-high';
+    if (pct > 22) return 'hp-mid';
+    return 'hp-low';
+  }
+
   _renderTypePills(c) {
     const types = Array.isArray(c.types) && c.types.length ? c.types : [c.type];
     return types
@@ -151,9 +157,9 @@ export class PCBoxUI {
               ${this._renderStatusBadge(c)}
               <span class="lvl">Lv.${c.level}</span>
             </div>
-            <div class="hp-mini-track"><div class="hp-mini-fill" style="width:${pct}%"></div></div>
+            <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" style="width:${pct}%"></div></div>
             <div class="pc-slot-bottom">
-              <span class="muted">${c.hp}/${c.maxHp} HP</span>
+              <span class="muted">${c.hp}/${c.maxHp} HP • ATK ${c.atk} DEF ${c.def} SPD ${c.spd}</span>
               <div class="pc-slot-btns">
                 ${
                   party.length > 1
@@ -182,9 +188,9 @@ export class PCBoxUI {
                     ${this._renderStatusBadge(c)}
                     <span class="lvl">Lv.${c.level}</span>
                   </div>
-                  <div class="hp-mini-track"><div class="hp-mini-fill" style="width:${pct}%"></div></div>
+                  <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" style="width:${pct}%"></div></div>
                   <div class="pc-slot-bottom">
-                    <span class="muted">${c.hp}/${c.maxHp} HP</span>
+                    <span class="muted">${c.hp}/${c.maxHp} HP • ATK ${c.atk} DEF ${c.def} SPD ${c.spd}</span>
                     <div class="pc-slot-btns">
                       ${
                         party.length < 6

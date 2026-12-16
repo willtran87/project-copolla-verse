@@ -17,16 +17,16 @@ export const TYPE_COLORS = {
 export const TYPES = Object.keys(TYPE_COLORS);
 
 const EFFECTIVENESS = {
-  Normal: { Rock: 0.67, Ghost: 0.4 },
+  Normal: { Rock: 0.67, Ghost: 0 },
   Fire: { Grass: 1.5, Ice: 1.5, Water: 0.67, Rock: 0.67, Fire: 0.67, Dragon: 0.67 },
   Water: { Fire: 1.5, Rock: 1.5, Ground: 1.5, Water: 0.67, Grass: 0.67, Dragon: 0.67 },
   Grass: { Water: 1.5, Rock: 1.5, Ground: 1.5, Fire: 0.67, Grass: 0.67, Flying: 0.67, Poison: 0.67, Dragon: 0.67 },
-  Electric: { Water: 1.5, Flying: 1.5, Grass: 0.67, Electric: 0.67, Dragon: 0.67, Ground: 0.4 },
+  Electric: { Water: 1.5, Flying: 1.5, Grass: 0.67, Electric: 0.67, Dragon: 0.67, Ground: 0 },
   Rock: { Fire: 1.5, Flying: 1.5, Ice: 1.5, Ground: 0.67 },
-  Ground: { Fire: 1.5, Electric: 1.5, Rock: 1.5, Poison: 1.5, Grass: 0.67, Flying: 0.4 },
+  Ground: { Fire: 1.5, Electric: 1.5, Rock: 1.5, Poison: 1.5, Grass: 0.67, Flying: 0 },
   Flying: { Grass: 1.5, Electric: 0.67, Rock: 0.67 },
   Ice: { Grass: 1.5, Ground: 1.5, Flying: 1.5, Dragon: 1.5, Fire: 0.67, Water: 0.67, Ice: 0.67 },
-  Ghost: { Ghost: 1.5, Psychic: 1.5, Normal: 0.4 },
+  Ghost: { Ghost: 1.5, Psychic: 1.5, Normal: 0 },
   Psychic: { Poison: 1.5, Psychic: 0.67 },
   Poison: { Grass: 1.5, Poison: 0.67, Ground: 0.67, Rock: 0.67, Ghost: 0.67 },
   Dragon: { Dragon: 1.5 },
@@ -40,7 +40,9 @@ export function getTypeEffectiveness(moveType, defenderTypes) {
       : [];
   let mult = 1.0;
   for (const defType of list) {
-    mult *= EFFECTIVENESS[moveType]?.[defType] ?? 1.0;
+    const factor = EFFECTIVENESS[moveType]?.[defType];
+    if (factor === 0) return 0;
+    mult *= factor ?? 1.0;
   }
   return Number(mult.toFixed(2));
 }

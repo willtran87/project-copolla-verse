@@ -7,7 +7,13 @@ import {
   healCreature,
 } from './data/creatures.js';
 import { ITEMS } from './data/items.js';
-import { BADGES, NPCS, TRAINERS } from './data/trainers.js';
+import {
+  BADGES,
+  NPCS,
+  TRAINERS,
+  formatTrainerName,
+  formatDialogueLines,
+} from './data/trainers.js';
 import { preloadAllModels } from './engine/assetLoader.js';
 import { audio } from './engine/audio.js';
 import { VfxManager } from './engine/vfx.js';
@@ -16,11 +22,14 @@ import {
   loadSave,
   writeSave,
   clearSave,
+  hasSave,
   addCreatureToCollection,
 } from './engine/saveSystem.js';
 import { Overworld } from './world/overworld.js';
 import { MinimapRenderer } from './world/minimap.js';
 import { BattleScene } from './battle/battleScene.js';
+import { OpeningIntro } from './ui/openingIntro.js';
+import { ProfIntro } from './ui/profIntro.js';
 import { StarterSelect } from './ui/starterSelect.js';
 import { OverworldHUD } from './ui/hud.js';
 import { BattleUI } from './ui/battleUI.js';
@@ -30,6 +39,12 @@ import { ShopUI } from './ui/shopUI.js';
 import { PCBoxUI } from './ui/pcBoxUI.js';
 import { BagUI } from './ui/bagUI.js';
 import { EvolutionUI } from './ui/evolutionUI.js';
+import { StartMenuUI } from './ui/startMenuUI.js';
+import { TownMapUI } from './ui/townMapUI.js';
+import { OptionsUI } from './ui/optionsUI.js';
+import { HallOfFameUI } from './ui/hallOfFameUI.js';
+
+const OPTIONS_STORAGE_KEY = 'copolla_verse_options_v1';
 
 const canvas = document.getElementById('game-canvas');
 const uiRoot = document.getElementById('ui-root');
@@ -69,19 +84,43 @@ scene.add(sun);
 
 const vfx = new VfxManager(scene);
 
+function loadStoredOptions() {
+  try {
+    const raw = localStorage.getItem(OPTIONS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistStoredOptions(opts) {
+  try {
+    localStorage.setItem(OPTIONS_STORAGE_KEY, JSON.stringify(opts));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 // Game state
+const defaultSave = createDefaultSave();
 const state = {
-  mode: 'LOADING', // 'STARTER' | 'OVERWORLD' | 'BATTLE' | 'EVOLUTION'
-  ...createDefaultSave(),
+  mode: 'LOADING', // 'LOADING' | 'OPENING' | 'PROF_INTRO' | 'STARTER' | 'OVERWORLD' | 'BATTLE' | 'EVOLUTION' | 'HALL_OF_FAME'
+  ...defaultSave,
+  options: { ...defaultSave.options, ...(loadStoredOptions() || {}) },
   activeWildRef: null,
   activeBattleMeta: null,
-  hallOfFame: false,
-  playTimeSec: 0,
 };
+
+let pendingNames = { playerName: 'Joe', rivalName: 'Vance' };
+let isBattleTransitioning = false;
 
 let overworld;
 let minimap;
 let battle;
+let openingIntro;
+let profIntro;
 let starterUI;
 let hud;
 let battleUI;
@@ -91,6 +130,76 @@ let shopUI;
 let pcBoxUI;
 let bagUI;
 let evolutionUI;
+let startMenuUI;
+let townMapUI;
+let optionsUI;
+let hallOfFameUI;
+let battleTransitionEl;
+
+function createLoadingScreen() {
+  const el = document.createElement('div');
+  el.id = 'loading-screen';
+  el.className = 'loading-screen';
+  el.innerHTML = `
+    <div class="loading-card">
+      <div class="brand-badge">3D POKÉMON-STYLE RPG • JOE VERSION</div>
+      <h1 class="loading-logo">COPOLLA-VERSE</h1>
+      <div class="muted" id="loading-status">Preparing Copolla Region assets...</div>
+      <div class="loading-bar-track">
+        <div class="loading-bar-fill" id="loading-bar-fill"></div>
+      </div>
+      <div class="loading-meta">
+        <span id="loading-count">0 / 0 models</span>
+        <strong id="loading-pct">0%</strong>
+      </div>
+    </div>
+  `;
+  uiRoot.appendChild(el);
+
+  const fillEl = el.querySelector('#loading-bar-fill');
+  const pctEl = el.querySelector('#loading-pct');
+  const countEl = el.querySelector('#loading-count');
+  const statusEl = el.querySelector('#loading-status');
+
+  return {
+    setProgress(loaded, total, label = null) {
+      const pct = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 100;
+      if (fillEl) fillEl.style.width = `${pct}%`;
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (countEl) countEl.textContent = `${loaded} / ${total} models`;
+      if (statusEl && label) statusEl.textContent = label;
+    },
+    async hide() {
+      el.classList.add('fade-out');
+      await new Promise((r) => setTimeout(r, 340));
+      el.classList.add('hidden');
+      el.remove();
+    },
+  };
+}
+
+function playBattleTransition() {
+  if (!battleTransitionEl) {
+    battleTransitionEl = document.createElement('div');
+    battleTransitionEl.className = 'battle-transition-overlay hidden';
+    uiRoot.appendChild(battleTransitionEl);
+  }
+  battleTransitionEl.innerHTML = `
+    <div class="battle-transition-flash"></div>
+    <div class="battle-shutter-top"></div>
+    <div class="battle-shutter-bottom"></div>
+  `;
+  battleTransitionEl.classList.remove('hidden');
+  return new Promise((resolve) => {
+    setTimeout(resolve, 680);
+  });
+}
+
+function clearBattleTransition() {
+  if (!battleTransitionEl) return;
+  battleTransitionEl.classList.add('hidden');
+  battleTransitionEl.innerHTML = '';
+}
 
 function hasBadge(id) {
   if (state.badges instanceof Set) return state.badges.has(id);
@@ -116,7 +225,11 @@ function isOverlayOpen() {
       pcBoxUI?.isOpen ||
       bagUI?.isOpen ||
       dialogueUI?.isOpen ||
-      evolutionUI?.isOpen
+      evolutionUI?.isOpen ||
+      startMenuUI?.isOpen ||
+      townMapUI?.isOpen ||
+      optionsUI?.isOpen ||
+      hallOfFameUI?.isOpen
   );
 }
 
@@ -125,6 +238,50 @@ function closeAllModals() {
   shopUI?.close();
   pcBoxUI?.close();
   bagUI?.close();
+  startMenuUI?.close();
+  townMapUI?.close();
+  optionsUI?.close();
+  hallOfFameUI?.close();
+}
+
+function applyOptions(nextOptions = {}, { persist = true } = {}) {
+  const merged = { ...state.options, ...(nextOptions || {}) };
+  state.options = merged;
+
+  const pixelRatio = merged.graphics === 'balanced' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(pixelRatio);
+  overworld?.applyGraphicsQuality?.(merged.graphics);
+
+  if (typeof merged.musicVol === 'number') {
+    audio.setMusicVolume?.(merged.musicVol);
+  }
+  if (typeof merged.sfxVol === 'number') {
+    audio.setSfxVolume?.(merged.sfxVol);
+  }
+  dialogueUI?.setSpeed?.(merged.textSpeed || 'mid');
+  battle?.setOptions?.(merged);
+
+  if (persist) {
+    persistStoredOptions(merged);
+    if (state.party?.length > 0 && state.mode !== 'OPENING' && state.mode !== 'PROF_INTRO' && state.mode !== 'STARTER') {
+      writeSave(state);
+    }
+  }
+}
+
+function getSaveSummary() {
+  if (!hasSave()) return { hasSave: false };
+  const saved = loadSave();
+  if (!saved || !saved.party?.length) return { hasSave: false };
+  const badgeTotal = saved.badges instanceof Set ? saved.badges.size : Array.isArray(saved.badges) ? saved.badges.length : 0;
+  const caughtTotal = saved.joedexCaught instanceof Set ? saved.joedexCaught.size : Array.isArray(saved.joedexCaught) ? saved.joedexCaught.length : 0;
+  return {
+    hasSave: true,
+    ...saved,
+    lead: saved.party[0] || null,
+    badgeCount: badgeTotal,
+    caughtCount: caughtTotal,
+  };
 }
 
 function saveGame(showToast = false) {
@@ -159,7 +316,11 @@ function applySaveData(saved) {
   if (!Array.isArray(state.badges)) {
     state.badges = Array.from(state.badges || []);
   }
-  state.hallOfFame = hasBadge('crown_badge');
+  if (!Array.isArray(state.keyItems) || state.keyItems.length === 0) {
+    state.keyItems = [...fresh.keyItems];
+  }
+  state.options = { ...fresh.options, ...(saved?.options || {}), ...(state.options || {}) };
+  state.hallOfFame = Boolean(state.hallOfFame || hasBadge('crown_badge'));
 }
 
 function healParty({ silent = false } = {}) {
@@ -180,9 +341,48 @@ function healParty({ silent = false } = {}) {
   if (state.mode === 'OVERWORLD') hud?.render(state);
 }
 
+function enterOpening() {
+  closeAllModals();
+  dialogueUI?.close();
+  state.mode = 'OPENING';
+  overworld.setActive(false);
+  battle.setActive(false);
+  battleUI.hide();
+  hud.hide();
+  profIntro?.hide();
+  starterUI?.hide();
+  openingIntro.show(getSaveSummary());
+}
+
+function enterProfIntro() {
+  closeAllModals();
+  state.mode = 'PROF_INTRO';
+  openingIntro.hide();
+  starterUI.hide();
+  overworld.setActive(false);
+  battle.setActive(false);
+  hud.hide();
+  audio.playMusic('title');
+  profIntro.show();
+}
+
+function enterStarterSelect() {
+  closeAllModals();
+  state.mode = 'STARTER';
+  openingIntro.hide();
+  profIntro.hide();
+  overworld.setActive(false);
+  battle.setActive(false);
+  hud.hide();
+  audio.playMusic('title');
+  starterUI.show();
+}
+
 function enterOverworld() {
   state.mode = 'OVERWORLD';
-  starterUI.hide();
+  openingIntro?.hide();
+  profIntro?.hide();
+  starterUI?.hide();
   battle.setActive(false);
   battleUI.hide();
   overworld.setActive(true);
@@ -190,6 +390,8 @@ function enterOverworld() {
     defeatedTrainers: state.defeatedTrainers,
     collectedOrbs: state.collectedOrbs,
     omnijoeDefeated: Boolean(state.legendaryCaught),
+    playerName: state.playerName,
+    rivalName: state.rivalName,
   });
   hud.show(state);
   audio.playMusic('overworld');
@@ -203,14 +405,18 @@ function getBiomeAt(x, z) {
 }
 
 async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild' } = {}) {
-  if (state.mode !== 'OVERWORLD' || isOverlayOpen()) return;
+  if (state.mode !== 'OVERWORLD' || isOverlayOpen() || isBattleTransitioning) return;
+  isBattleTransitioning = true;
   state.mode = 'BATTLE';
   state.activeWildRef = wildRef || null;
   state.activeBattleMeta = { mode, trainer: null, isLegendary: mode === 'legendary' };
 
   state.joedexSeen?.add(speciesId);
+  overworld.keys.clear();
   audio.playEncounter();
   audio.playMusic(mode === 'legendary' ? 'gym' : 'battle');
+
+  await playBattleTransition();
 
   overworld.setActive(false);
   hud.hide();
@@ -218,31 +424,46 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild' } =
   const px = overworld?.trainerPos?.x ?? 0;
   const pz = overworld?.trainerPos?.z ?? 0;
 
-  await battle.startBattle({
-    mode,
-    party: state.party,
-    wildSpeciesId: speciesId,
-    wildLevel: level,
-    biome: mode === 'legendary' ? 'summit' : getBiomeAt(px, pz),
-    onStateUpdate: (bState) => {
-      battleUI.show(bState, state.party, state.bag);
-    },
-  });
+  try {
+    await battle.startBattle({
+      mode,
+      party: state.party,
+      wildSpeciesId: speciesId,
+      wildLevel: level,
+      biome: mode === 'legendary' ? 'summit' : getBiomeAt(px, pz),
+      options: state.options,
+      playerName: state.playerName,
+      rivalName: state.rivalName,
+      onStateUpdate: (bState) => {
+        battleUI.show(bState, state.party, state.bag);
+      },
+    });
+  } finally {
+    clearBattleTransition();
+    isBattleTransitioning = false;
+  }
 }
 
 async function startTrainerBattle(trainer, skipIntroDialogue = false) {
-  if (!trainer || state.mode !== 'OVERWORLD') return;
+  if (!trainer || state.mode !== 'OVERWORLD' || isBattleTransitioning) return;
   if (state.defeatedTrainers.has(trainer.id)) return;
 
+  const speakerName = formatTrainerName(trainer, state.rivalName);
+
   if (!skipIntroDialogue && Array.isArray(trainer.dialogueBefore) && trainer.dialogueBefore.length > 0) {
+    overworld.keys.clear();
     dialogueUI.show({
-      speaker: trainer.title ? `${trainer.title} ${trainer.name}` : trainer.name,
-      lines: trainer.dialogueBefore,
+      speaker: speakerName,
+      lines: formatDialogueLines(trainer.dialogueBefore, {
+        playerName: state.playerName,
+        rivalName: state.rivalName,
+      }),
       onComplete: () => startTrainerBattle(trainer, true),
     });
     return;
   }
 
+  isBattleTransitioning = true;
   state.mode = 'BATTLE';
   state.activeWildRef = null;
   state.activeBattleMeta = { mode: 'trainer', trainer, isLegendary: false };
@@ -251,8 +472,11 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
     if (slot.speciesId) state.joedexSeen?.add(slot.speciesId);
   }
 
+  overworld.keys.clear();
   audio.playEncounter();
   audio.playMusic(trainer.isGymLeader || trainer.isChampion ? 'gym' : 'battle');
+
+  await playBattleTransition();
 
   overworld.setActive(false);
   hud.hide();
@@ -260,15 +484,23 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
   const tx = trainer.x ?? trainer.pos?.x ?? overworld?.trainerPos?.x ?? 0;
   const tz = trainer.z ?? trainer.pos?.z ?? overworld?.trainerPos?.z ?? 0;
 
-  await battle.startBattle({
-    mode: 'trainer',
-    party: state.party,
-    trainer,
-    biome: getBiomeAt(tx, tz),
-    onStateUpdate: (bState) => {
-      battleUI.show(bState, state.party, state.bag);
-    },
-  });
+  try {
+    await battle.startBattle({
+      mode: 'trainer',
+      party: state.party,
+      trainer,
+      biome: getBiomeAt(tx, tz),
+      options: state.options,
+      playerName: state.playerName,
+      rivalName: state.rivalName,
+      onStateUpdate: (bState) => {
+        battleUI.show(bState, state.party, state.bag);
+      },
+    });
+  } finally {
+    clearBattleTransition();
+    isBattleTransitioning = false;
+  }
 }
 
 function collectPendingEvolutions(rawPending) {
@@ -330,6 +562,7 @@ function handleBattleEnd(res = {}) {
 
   const meta = state.activeBattleMeta;
   let postDialog = null;
+  let triggerHallOfFame = false;
 
   if (outcome === 'caught' && caughtCreature) {
     const placement = addCreatureToCollection(state, caughtCreature);
@@ -359,6 +592,7 @@ function handleBattleEnd(res = {}) {
       overworld.markTrainerDefeated(wonTrainerId);
 
       const tr = TRAINERS[wonTrainerId] || meta?.trainer;
+      const trainerDisplayName = formatTrainerName(tr, state.rivalName);
       const prize = rewardMoney || tr?.rewardMoney || 0;
       if (prize > 0) {
         state.money = (state.money ?? 0) + prize;
@@ -371,26 +605,31 @@ function handleBattleEnd(res = {}) {
         const badgeObj = BADGES[earnedBadgeId];
         hud.setToast(`🏅 Earned the ${badgeObj?.name || earnedBadgeId}! (+₽${prize})`);
       } else if (prize > 0) {
-        hud.setToast(`💰 Defeated ${tr?.name || 'Trainer'}! Earned ₽${prize}!`);
+        hud.setToast(`💰 Defeated ${trainerDisplayName || 'Trainer'}! Earned ₽${prize}!`);
       }
 
       if (earnedBadgeId === 'crown_badge' || tr?.isChampion) {
         state.hallOfFame = true;
+        state.hallOfFameTeam = state.party.map((c) => JSON.parse(JSON.stringify(c)));
+        triggerHallOfFame = true;
         audio.playMusic('victory');
       }
 
       if (tr?.dialogueAfter?.length) {
         postDialog = {
-          speaker: tr.title ? `${tr.title} ${tr.name}` : tr.name,
-          lines: [
-            ...tr.dialogueAfter,
-            ...(newlyEarnedBadge && BADGES[earnedBadgeId]
-              ? [`You received the ${BADGES[earnedBadgeId].name}!`]
-              : []),
-            ...(tr.isChampion
-              ? ['Congratulations, Copolla-verse Champion! Your team is immortalized in the Hall of Fame!']
-              : []),
-          ],
+          speaker: trainerDisplayName,
+          lines: formatDialogueLines(
+            [
+              ...tr.dialogueAfter,
+              ...(newlyEarnedBadge && BADGES[earnedBadgeId]
+                ? [`You received the ${BADGES[earnedBadgeId].name}!`]
+                : []),
+              ...(tr.isChampion
+                ? ['Congratulations, {PLAYER}! Your team is immortalized in the Hall of Fame!']
+                : []),
+            ],
+            { playerName: state.playerName, rivalName: state.rivalName }
+          ),
         };
       }
     } else if (rewardMoney > 0) {
@@ -411,7 +650,22 @@ function handleBattleEnd(res = {}) {
 
   runEvolutionQueue(evoQueue, () => {
     enterOverworld();
-    if (postDialog) {
+    if (triggerHallOfFame) {
+      audio.playMusic('victory');
+      const openHof = () => {
+        state.mode = 'HALL_OF_FAME';
+        overworld.keys.clear();
+        hallOfFameUI.open(state);
+      };
+      if (postDialog) {
+        dialogueUI.show({
+          ...postDialog,
+          onComplete: openHof,
+        });
+      } else {
+        openHof();
+      }
+    } else if (postDialog) {
       dialogueUI.show(postDialog);
     }
   });
@@ -437,8 +691,11 @@ function handleInteract(prompt) {
     const npc = prompt.npc;
     audio.playDialog?.() ?? audio.playSelect();
     dialogueUI.show({
-      speaker: npc?.name || 'Townsperson',
-      lines: npc?.dialogue || ['Welcome to Copolla Region!'],
+      speaker: formatTrainerName(npc, state.rivalName) || npc?.name || 'Townsperson',
+      lines: formatDialogueLines(npc?.dialogue || ['Welcome to Copolla Region!'], {
+        playerName: state.playerName,
+        rivalName: state.rivalName,
+      }),
     });
     return;
   }
@@ -460,19 +717,26 @@ function handleInteract(prompt) {
 
   if (prompt.kind === 'trainer' && prompt.trainer) {
     const tr = prompt.trainer;
+    const speakerName = formatTrainerName(tr, state.rivalName);
     if (prompt.defeated || state.defeatedTrainers.has(tr.id)) {
       audio.playDialog?.() ?? audio.playSelect();
       dialogueUI.show({
-        speaker: tr.title ? `${tr.title} ${tr.name}` : tr.name,
-        lines: tr.dialogueAfter || ['What a great match we had!'],
+        speaker: speakerName,
+        lines: formatDialogueLines(tr.dialogueAfter || ['What a great match we had!'], {
+          playerName: state.playerName,
+          rivalName: state.rivalName,
+        }),
       });
       return;
     }
     if (tr.requiresBadges && badgeCount() < tr.requiresBadges) {
       audio.playDialog?.() ?? audio.playSelect();
       dialogueUI.show({
-        speaker: tr.title ? `${tr.title} ${tr.name}` : tr.name,
-        lines: tr.dialogueLocked || [`Come back with ${tr.requiresBadges} Gym Badges!`],
+        speaker: speakerName,
+        lines: formatDialogueLines(
+          tr.dialogueLocked || [`Come back with ${tr.requiresBadges} Gym Badges!`],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        ),
       });
       return;
     }
@@ -484,10 +748,13 @@ function handleInteract(prompt) {
     audio.playAlert?.() ?? audio.playEncounter();
     dialogueUI.show({
       speaker: '✨ Apex Summit Altar',
-      lines: [
-        'A celestial presence descends from the golden rings above the altar...',
-        'Legendary Lv.18 Omnijoe challenges you with Joe’s calmest gaze!',
-      ],
+      lines: formatDialogueLines(
+        [
+          'A celestial presence descends from the golden rings above the altar...',
+          'Legendary Lv.18 Omnijoe challenges {PLAYER} with Joe’s calmest gaze!',
+        ],
+        { playerName: state.playerName, rivalName: state.rivalName }
+      ),
       onComplete: () => {
         startWildEncounter(prompt.speciesId || 'omnijoe', prompt.level || 18, null, {
           mode: 'legendary',
@@ -530,7 +797,9 @@ function useItemInOverworld(itemId, partyIdx) {
 }
 
 async function boot() {
-  // Preload all 18 creature GLBs, NPCs, props, and player/ball models
+  const loadingScreen = createLoadingScreen();
+
+  // Deduplicated preload list for all 18 creature GLBs, NPCs, props, and player/ball models
   const npcUrls = Object.values(NPCS).map((n) => n.modelUrl);
   const trainerUrls = Object.values(TRAINERS).map((t) => t.modelUrl);
   const urls = [
@@ -557,7 +826,14 @@ async function boot() {
     '/models/props/pine_snow.glb',
     '/models/props/cactus_ember.glb',
   ];
-  await preloadAllModels(urls);
+  const dedupedUrls = [...new Set(urls.filter(Boolean))];
+  loadingScreen.setProgress(0, dedupedUrls.length, 'Loading 3D Joe-creatures & Copolla Region...');
+
+  await preloadAllModels(dedupedUrls, (loaded, total) => {
+    loadingScreen.setProgress(loaded, total, 'Loading 3D Joe-creatures & Copolla Region...');
+  });
+
+  loadingScreen.setProgress(dedupedUrls.length, dedupedUrls.length, 'Building Copolla Region stages...');
 
   overworld = new Overworld(scene, camera, vfx, {
     onTriggerEncounter: (spId, lvl, ref) => startWildEncounter(spId, lvl, ref, { mode: 'wild' }),
@@ -600,32 +876,66 @@ async function boot() {
     onBattleEnd: (res) => handleBattleEnd(res),
   });
 
-  starterUI = new StarterSelect(scene, camera, uiRoot, {
-    onNewGame: (starterId) => {
-      audio.unlock();
-      clearSave();
-      applySaveData(createDefaultSave());
-      const starter = createCreatureInstance(starterId, 5);
-      addCreatureToCollection(state, starter);
-      overworld.setTrainerPosition(0, 2, Math.PI);
-      saveGame(false);
-      enterOverworld();
-      hud.setToast(`🌟 ${starter.name} (with Joe's face) joined your adventure!`);
-      hud.render(state);
-    },
+  openingIntro = new OpeningIntro(scene, camera, vfx, uiRoot, {
     onContinue: () => {
       audio.unlock();
       const saved = loadSave();
       if (!saved || !saved.party?.length) return;
       applySaveData(saved);
+      applyOptions(state.options, { persist: false });
       overworld.setTrainerPosition(
         saved.playerPos?.x ?? 0,
         saved.playerPos?.z ?? -2,
         saved.playerYaw ?? Math.PI
       );
       enterOverworld();
-      hud.setToast('👋 Welcome back to Copolla Region!');
+      hud.setToast(`👋 Welcome back to Copolla Region, ${state.playerName}!`);
       hud.render(state);
+    },
+    onNewGame: () => {
+      audio.unlock();
+      enterProfIntro();
+    },
+    onOptions: () => {
+      audio.unlock();
+      optionsUI.open(state.options);
+    },
+    onReplayIntro: () => {
+      audio.unlock();
+    },
+  });
+
+  profIntro = new ProfIntro(scene, camera, uiRoot, {
+    onComplete: ({ playerName, rivalName }) => {
+      pendingNames = {
+        playerName: (playerName || 'Joe').trim() || 'Joe',
+        rivalName: (rivalName || 'Vance').trim() || 'Vance',
+      };
+      enterStarterSelect();
+    },
+  });
+
+  starterUI = new StarterSelect(scene, camera, uiRoot, {
+    onNewGame: (starterId) => {
+      audio.unlock();
+      const keptOptions = { ...state.options };
+      clearSave();
+      applySaveData(createDefaultSave());
+      state.playerName = pendingNames.playerName || 'Joe';
+      state.rivalName = pendingNames.rivalName || 'Vance';
+      state.options = keptOptions;
+      applyOptions(state.options, { persist: false });
+
+      const starter = createCreatureInstance(starterId, 5);
+      addCreatureToCollection(state, starter);
+      overworld.setTrainerPosition(0, 2, Math.PI);
+      saveGame(false);
+      enterOverworld();
+      hud.setToast(`🌟 ${starter.name} (with Joe's face) joined ${state.playerName}'s adventure!`);
+      hud.render(state);
+    },
+    onBackToTitle: () => {
+      enterOpening();
     },
   });
 
@@ -642,6 +952,12 @@ async function boot() {
         audio.playSelect();
         overworld.keys.clear();
         bagUI.open(state);
+      }
+    },
+    onOpenMenu: () => {
+      if (state.mode === 'OVERWORLD' && !isOverlayOpen()) {
+        overworld.keys.clear();
+        startMenuUI.open(state);
       }
     },
     onSave: () => {
@@ -665,6 +981,7 @@ async function boot() {
     },
     onSwitch: (idx) => battle.switchCreature(idx),
     onRun: () => battle.tryRun(),
+    onShiftResponse: (idx) => battle.respondShiftPrompt?.(idx),
   });
 
   joedexUI = new JoedexUI(uiRoot, {
@@ -712,6 +1029,12 @@ async function boot() {
 
   bagUI = new BagUI(uiRoot, {
     onUseItem: (itemId, partyIdx) => useItemInOverworld(itemId, partyIdx),
+    onOpenMap: () => {
+      if (state.mode === 'OVERWORLD') {
+        overworld.keys.clear();
+        townMapUI.open(state, overworld.getMinimapState());
+      }
+    },
     onClose: () => {
       if (state.mode === 'OVERWORLD') hud.render(state);
     },
@@ -719,13 +1042,84 @@ async function boot() {
 
   evolutionUI = new EvolutionUI(uiRoot);
 
-  await Promise.all([overworld.init(), starterUI.init()]);
+  townMapUI = new TownMapUI(uiRoot, {
+    onClose: () => {
+      if (state.mode === 'OVERWORLD') hud.render(state);
+    },
+  });
+
+  optionsUI = new OptionsUI(uiRoot, {
+    onChange: (opts) => {
+      applyOptions(opts, { persist: true });
+    },
+    onClose: () => {
+      if (state.mode === 'OVERWORLD') hud.render(state);
+    },
+  });
+
+  startMenuUI = new StartMenuUI(uiRoot, {
+    onJoedex: () => {
+      overworld.keys.clear();
+      joedexUI.open(state, 'joedex');
+    },
+    onParty: () => {
+      overworld.keys.clear();
+      joedexUI.open(state, 'party');
+    },
+    onBag: () => {
+      overworld.keys.clear();
+      bagUI.open(state);
+    },
+    onTownMap: () => {
+      overworld.keys.clear();
+      townMapUI.open(state, overworld.getMinimapState());
+    },
+    onTrainerCard: () => {
+      overworld.keys.clear();
+      joedexUI.open(state, 'trainer');
+    },
+    onSave: () => {
+      saveGame(true);
+    },
+    onOptions: () => {
+      overworld.keys.clear();
+      optionsUI.open(state.options);
+    },
+    onTitleScreen: () => {
+      saveGame(false);
+      enterOpening();
+    },
+    onClose: () => {
+      if (state.mode === 'OVERWORLD') hud.render(state);
+    },
+  });
+
+  hallOfFameUI = new HallOfFameUI(uiRoot, {
+    onContinue: () => {
+      saveGame(false);
+      enterOverworld();
+    },
+    onClose: () => {
+      if (state.mode === 'HALL_OF_FAME') {
+        saveGame(false);
+        enterOverworld();
+      }
+    },
+  });
+
+  await Promise.all([
+    overworld.init(),
+    openingIntro.init(),
+    profIntro.init(),
+    starterUI.init(),
+  ]);
+
+  applyOptions(state.options, { persist: false });
 
   overworld.setActive(false);
   battle.setActive(false);
-  state.mode = 'STARTER';
-  starterUI.show();
-  audio.playMusic('title');
+  await loadingScreen.hide();
+  enterOpening();
 
   // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {
@@ -737,22 +1131,62 @@ async function boot() {
       return;
     }
 
+    if (hallOfFameUI.isOpen) {
+      if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        audio.playSelect();
+        hallOfFameUI.close();
+      }
+      return;
+    }
+
     if (dialogueUI.isOpen) {
       return; // DialogueUI handles Space/Enter directly
     }
 
+    if (optionsUI.isOpen) {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        audio.playSelect();
+        optionsUI.close();
+      }
+      return;
+    }
+
     if (e.code === 'Escape') {
-      if (joedexUI.isOpen || shopUI.isOpen || pcBoxUI.isOpen || bagUI.isOpen) {
+      if (
+        joedexUI.isOpen ||
+        shopUI.isOpen ||
+        pcBoxUI.isOpen ||
+        bagUI.isOpen ||
+        townMapUI.isOpen ||
+        startMenuUI.isOpen
+      ) {
         e.preventDefault();
         audio.playSelect();
         closeAllModals();
+        return;
+      }
+      if (state.mode === 'OVERWORLD' && !isOverlayOpen()) {
+        e.preventDefault();
+        overworld.keys.clear();
+        startMenuUI.open(state);
       }
       return;
     }
 
     if (state.mode !== 'OVERWORLD') return;
 
-    if (e.code === 'Tab') {
+    if (e.code === 'KeyM') {
+      e.preventDefault();
+      if (startMenuUI.isOpen) {
+        audio.playSelect();
+        startMenuUI.close();
+      } else if (!isOverlayOpen()) {
+        overworld.keys.clear();
+        startMenuUI.open(state);
+      }
+    } else if (e.code === 'Tab') {
       e.preventDefault();
       if (joedexUI.isOpen) {
         audio.playSelect();
@@ -788,7 +1222,11 @@ function animate() {
   const dt = Math.min(0.05, clock.getDelta());
   const elapsed = clock.elapsedTime;
 
-  if (state.mode === 'STARTER') {
+  if (state.mode === 'OPENING') {
+    openingIntro?.update(dt, elapsed);
+  } else if (state.mode === 'PROF_INTRO') {
+    profIntro?.update(dt, elapsed);
+  } else if (state.mode === 'STARTER') {
     starterUI?.update(dt, elapsed);
   } else if (state.mode === 'OVERWORLD') {
     state.playTimeSec += dt;
@@ -805,7 +1243,16 @@ function animate() {
   }
 
   // Keep directional sun shadow centered on active camera region
-  if (state.mode === 'BATTLE') {
+  if (state.mode === 'OPENING') {
+    sun.position.set(16, 148, 16);
+    sun.target.position.set(0, 120, 0);
+  } else if (state.mode === 'PROF_INTRO') {
+    sun.position.set(14, 186, 14);
+    sun.target.position.set(0, 160, 0);
+  } else if (state.mode === 'STARTER') {
+    sun.position.set(16, 68, 16);
+    sun.target.position.set(0, 40, 0);
+  } else if (state.mode === 'BATTLE') {
     sun.position.set(16, 114, 16);
     sun.target.position.set(0, 80, 0);
   } else if (overworld?.trainerPos) {

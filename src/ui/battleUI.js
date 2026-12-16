@@ -2,17 +2,108 @@ import { TYPE_COLORS, STATUS_INFO, getTypeEffectiveness } from '../data/types.js
 import { ITEMS, ITEM_LIST } from '../data/items.js';
 import { audio } from '../engine/audio.js';
 
+function ensureBattleUiStyles() {
+  if (typeof document === 'undefined') return;
+  if (document.getElementById('battle-ui-enhanced-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'battle-ui-enhanced-styles';
+  style.textContent = `
+    .status-card { position: relative; }
+    .battle-root-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .battle-root-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 14px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.18);
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .battle-root-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.1); }
+    .battle-root-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .battle-root-btn.fight { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+    .battle-root-btn.bag { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .battle-root-btn.team { background: linear-gradient(135deg, #10b981, #059669); }
+    .battle-root-btn.run { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+    .eff-immune { background: rgba(100, 116, 139, 0.28); color: #cbd5e1; }
+    .dmg-popup {
+      position: absolute;
+      right: 14px;
+      top: -12px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 10;
+      animation: battleDmgPop 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .dmg-num {
+      font-size: 22px;
+      font-weight: 900;
+      color: #f8fafc;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.85), 0 0 2px #0f172a;
+    }
+    .dmg-popup.is-super .dmg-num { color: #fde047; }
+    .dmg-popup.is-crit .dmg-num { color: #fb7185; font-size: 26px; }
+    .dmg-popup.is-immune .dmg-num { color: #cbd5e1; font-size: 16px; }
+    .dmg-crit-tag {
+      background: linear-gradient(135deg, #f43f5e, #f59e0b);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.08em;
+      box-shadow: 0 3px 10px rgba(244, 63, 94, 0.5);
+    }
+    @keyframes battleDmgPop {
+      0% { opacity: 0; transform: translateY(10px) scale(0.75); }
+      18% { opacity: 1; transform: translateY(-4px) scale(1.12); }
+      75% { opacity: 1; transform: translateY(-16px) scale(1.0); }
+      100% { opacity: 0; transform: translateY(-28px) scale(0.95); }
+    }
+    .shift-prompt-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .shift-prompt-text {
+      font-size: 13.5px;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
 export class BattleUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
+    ensureBattleUiStyles();
+
     this.el = document.createElement('div');
     this.el.className = 'battle-ui hidden';
     this.rootEl.appendChild(this.el);
 
-    this.subMenu = 'main'; // 'main' | 'bag' | 'switch'
+    this.subMenu = 'root'; // 'root' | 'fight' | 'bag' | 'switch'
     this.bagTab = 'balls'; // 'balls' | 'medicine'
     this.pendingMedicineId = null;
+    this.shiftPicking = false;
+
+    this._lastHitTs = 0;
+    this._activePopups = { enemy: null, player: null };
+    this._popupTimers = { enemy: null, player: null };
 
     this.lastState = null;
     this.lastParty = [];
@@ -29,8 +120,16 @@ export class BattleUI {
 
   hide() {
     this.el.classList.add('hidden');
-    this.subMenu = 'main';
+    this.subMenu = 'root';
     this.pendingMedicineId = null;
+    this.shiftPicking = false;
+    this._activePopups = { enemy: null, player: null };
+    for (const k of ['enemy', 'player']) {
+      if (this._popupTimers[k]) {
+        clearTimeout(this._popupTimers[k]);
+        this._popupTimers[k] = null;
+      }
+    }
   }
 
   _normalizeBag(bagOrBalls) {
@@ -69,6 +168,7 @@ export class BattleUI {
     }
     const defTypes = Array.isArray(opponent.types) && opponent.types.length ? opponent.types : [opponent.type];
     const mult = getTypeEffectiveness(move.type, defTypes);
+    if (mult === 0) return { text: '0× Immune', cls: 'eff-immune' };
     if (mult >= 2) return { text: `${mult}× Super!`, cls: 'eff-super' };
     if (mult > 1.05) return { text: `${mult}× Strong`, cls: 'eff-super' };
     if (mult <= 0.45) return { text: `${mult}× Weak`, cls: 'eff-weak' };
@@ -86,6 +186,28 @@ export class BattleUI {
     return false;
   }
 
+  _renderHitPopup(targetKey) {
+    const p = this._activePopups[targetKey];
+    if (!p) return '';
+    const elapsed = Math.max(0, Date.now() - p.ts);
+    if (elapsed >= 1050) return '';
+    const isImmune = p.eff === 0;
+    const isSuper = !isImmune && p.eff > 1.05;
+    const cls = [
+      'dmg-popup',
+      p.crit ? 'is-crit' : '',
+      isImmune ? 'is-immune' : isSuper ? 'is-super' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return `
+      <div class="${cls}" data-popup-target="${targetKey}" data-hit-ts="${p.ts}" style="animation-delay:-${elapsed}ms">
+        ${p.crit ? '<span class="dmg-crit-tag">CRITICAL!</span>' : ''}
+        <span class="dmg-num">${isImmune ? 'IMMUNE!' : `-${p.dmg}`}</span>
+      </div>
+    `;
+  }
+
   render(state, party = this.lastParty, bagOrBalls = this.lastBag) {
     if (!state || !state.player) return;
     const opp = state.opponent || state.wild;
@@ -96,7 +218,27 @@ export class BattleUI {
     const bag = this._normalizeBag(bagOrBalls);
     this.lastBag = bag;
 
-    const { player, busy, log } = state;
+    // Track incoming hitEvent for floating damage/crit popup
+    if (state.hitEvent && state.hitEvent.ts && state.hitEvent.ts !== this._lastHitTs) {
+      this._lastHitTs = state.hitEvent.ts;
+      const targetKey = state.hitEvent.target === 'player' ? 'player' : 'enemy';
+      this._activePopups[targetKey] = { ...state.hitEvent };
+      if (this._popupTimers[targetKey]) {
+        clearTimeout(this._popupTimers[targetKey]);
+      }
+      this._popupTimers[targetKey] = setTimeout(() => {
+        this._activePopups[targetKey] = null;
+        this._popupTimers[targetKey] = null;
+        const node = this.el.querySelector(`.dmg-popup[data-popup-target="${targetKey}"]`);
+        if (node) node.remove();
+      }, 1050);
+    }
+
+    if (!state.shiftPrompt) {
+      this.shiftPicking = false;
+    }
+
+    const { player, busy, log, shiftPrompt } = state;
     const mode = state.mode || (state.trainer ? 'trainer' : 'wild');
     const isTrainer = mode === 'trainer';
     const isLegendary = mode === 'legendary';
@@ -163,25 +305,26 @@ export class BattleUI {
       })
       .join('');
 
-    // Switch HTML
-    const switchHtml = party
-      .map((c, idx) => {
-        const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
-        const isCurrent = c === player || c.uid === player.uid;
-        const disabled = busy || c.hp <= 0 || isCurrent;
-        return `
-          <button class="switch-btn" data-switch="${idx}" ${disabled ? 'disabled' : ''}>
-            <div class="switch-top">
-              <strong>${c.name}</strong>
-              ${this._renderStatusPill(c)}
-              <span class="muted">Lv.${c.level}</span>
-            </div>
-            <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" style="width:${pct}%"></div></div>
-            <div class="muted">${c.hp}/${c.maxHp} HP ${isCurrent ? '• Active' : c.hp <= 0 ? '• Fainted' : ''}</div>
-          </button>
-        `;
-      })
-      .join('');
+    // Switch HTML (normal or shift-prompt)
+    const renderPartyButtons = (attrName, allowWhenBusy = false) =>
+      party
+        .map((c, idx) => {
+          const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
+          const isCurrent = c === player || c.uid === player.uid;
+          const disabled = (!allowWhenBusy && busy) || c.hp <= 0 || isCurrent;
+          return `
+            <button class="switch-btn" ${attrName}="${idx}" ${disabled ? 'disabled' : ''}>
+              <div class="switch-top">
+                <strong>${c.name}</strong>
+                ${this._renderStatusPill(c)}
+                <span class="muted">Lv.${c.level}</span>
+              </div>
+              <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" style="width:${pct}%"></div></div>
+              <div class="muted">${c.hp}/${c.maxHp} HP ${isCurrent ? '• Active' : c.hp <= 0 ? '• Fainted' : ''}</div>
+            </button>
+          `;
+        })
+        .join('');
 
     // Bag HTML
     let bagPanelHtml = '';
@@ -248,37 +391,72 @@ export class BattleUI {
       (bag.joeball ?? 0) + (bag.great_joeball ?? 0) + (bag.ultra_joeball ?? 0) + (bag.master_joeball ?? 0);
 
     let commandBodyHtml = '';
-    if (this.subMenu === 'switch') {
+    if (shiftPrompt) {
+      if (this.shiftPicking) {
+        commandBodyHtml = `
+          <div class="shift-prompt-box">
+            <div class="shift-prompt-text">Choose a Joe-creature to send out against <strong>${shiftPrompt.nextSpeciesName}</strong>:</div>
+            <div class="switch-grid">${renderPartyButtons('data-shift-pick', true)}</div>
+            <div class="battle-actions-row">
+              <button class="action-btn secondary" id="btn-shift-back">← Back</button>
+              <button class="action-btn ghost" id="btn-shift-keep">⚔️ Keep Fighting</button>
+            </div>
+          </div>
+        `;
+      } else {
+        commandBodyHtml = `
+          <div class="shift-prompt-box">
+            <div class="shift-prompt-text">
+              <strong>${shiftPrompt.trainerName}</strong> is about to send out <strong>${shiftPrompt.nextSpeciesName}</strong>${shiftPrompt.nextLevel ? ` (Lv.${shiftPrompt.nextLevel})` : ''}!
+            </div>
+            <div class="battle-actions-row">
+              <button class="action-btn catch" id="btn-shift-switch">⚡ Switch Joe-creature</button>
+              <button class="action-btn secondary" id="btn-shift-keep">⚔️ Keep Fighting</button>
+            </div>
+          </div>
+        `;
+      }
+    } else if (this.subMenu === 'fight') {
       commandBodyHtml = `
-        <div class="switch-grid">${switchHtml}</div>
+        <div class="moves-grid">${movesHtml}</div>
         <div class="battle-actions-row">
-          <button class="action-btn secondary" id="btn-back-main" ${busy ? 'disabled' : ''}>← Back to Moves</button>
+          <button class="action-btn secondary" id="btn-battle-back" ${busy ? 'disabled' : ''}>← Back</button>
+        </div>
+      `;
+    } else if (this.subMenu === 'switch') {
+      commandBodyHtml = `
+        <div class="switch-grid">${renderPartyButtons('data-switch')}</div>
+        <div class="battle-actions-row">
+          <button class="action-btn secondary" id="btn-battle-back" ${busy ? 'disabled' : ''}>← Back</button>
         </div>
       `;
     } else if (this.subMenu === 'bag') {
       commandBodyHtml = `
         ${bagPanelHtml}
         <div class="battle-actions-row">
-          <button class="action-btn secondary" id="btn-back-main" ${busy ? 'disabled' : ''}>← Back to Moves</button>
+          <button class="action-btn secondary" id="btn-battle-back" ${busy ? 'disabled' : ''}>← Back</button>
         </div>
       `;
     } else {
+      // Classic 4-Button Root Battle Menu (2×2 Pokémon layout)
       commandBodyHtml = `
-        <div class="moves-grid">${movesHtml}</div>
-        <div class="battle-actions-row">
-          <button class="action-btn catch" id="btn-battle-bag" ${busy ? 'disabled' : ''}>
-            🎒 Bag (${totalBalls} Balls)
+        <div class="battle-root-grid">
+          <button class="battle-root-btn fight" id="btn-battle-fight" ${busy ? 'disabled' : ''}>
+            ⚔️ FIGHT
           </button>
-          <button class="action-btn secondary" id="btn-open-switch" ${busy || party.length < 2 ? 'disabled' : ''}>
-            🔄 Switch (${party.length})
+          <button class="battle-root-btn bag" id="btn-battle-bag" ${busy ? 'disabled' : ''} title="${totalBalls} Joeballs">
+            🎒 BAG
+          </button>
+          <button class="battle-root-btn team" id="btn-battle-switch" ${busy || party.length < 2 ? 'disabled' : ''}>
+            ⚡ JOE-TEAM
           </button>
           <button
-            class="action-btn ghost"
-            id="btn-run-battle"
+            class="battle-root-btn run"
+            id="btn-battle-run"
             ${busy || isTrainer ? 'disabled' : ''}
             title="${isTrainer ? 'Cannot run from a Trainer battle!' : 'Escape back to overworld'}"
           >
-            ${isTrainer ? '🚫 No Run' : '🏃 Run'}
+            ${isTrainer ? '🚫 NO RUN' : '🏃 RUN'}
           </button>
         </div>
       `;
@@ -287,6 +465,7 @@ export class BattleUI {
     this.el.innerHTML = `
       <div class="battle-hud-top">
         <div class="status-card wild-card">
+          ${this._renderHitPopup('enemy')}
           ${trainerDotsHtml}
           <div class="status-row">
             <strong>${oppPrefix}${opp.name}</strong>
@@ -301,6 +480,7 @@ export class BattleUI {
 
       <div class="battle-hud-bottom">
         <div class="status-card player-card">
+          ${this._renderHitPopup('player')}
           <div class="status-row">
             <strong>${player.name}</strong>
             <div class="type-row">${this._renderTypePills(player)}</div>
@@ -319,11 +499,11 @@ export class BattleUI {
       </div>
     `;
 
-    this.el.querySelectorAll('.move-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        audio.playSelect();
-        this.handlers.onMove?.(Number(btn.dataset.move));
-      });
+    // Root 2x2 menu handlers
+    this.el.querySelector('#btn-battle-fight')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.subMenu = 'fight';
+      this.render(state, party, bag);
     });
 
     this.el.querySelector('#btn-battle-bag')?.addEventListener('click', () => {
@@ -334,19 +514,35 @@ export class BattleUI {
       this.render(state, party, bag);
     });
 
-    this.el.querySelector('#btn-open-switch')?.addEventListener('click', () => {
+    this.el.querySelector('#btn-battle-switch')?.addEventListener('click', () => {
       audio.playSelect();
       this.subMenu = 'switch';
       this.render(state, party, bag);
     });
 
-    this.el.querySelector('#btn-back-main')?.addEventListener('click', () => {
+    this.el.querySelector('#btn-battle-run')?.addEventListener('click', () => {
+      if (isTrainer) return;
       audio.playSelect();
-      this.subMenu = 'main';
+      this.handlers.onRun?.();
+    });
+
+    this.el.querySelector('#btn-battle-back')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.subMenu = 'root';
       this.pendingMedicineId = null;
       this.render(state, party, bag);
     });
 
+    // Fight moves
+    this.el.querySelectorAll('.move-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.playSelect();
+        this.subMenu = 'root';
+        this.handlers.onMove?.(Number(btn.dataset.move));
+      });
+    });
+
+    // Bag tabs & items
     this.el.querySelector('#tab-battle-balls')?.addEventListener('click', () => {
       audio.playSelect();
       this.bagTab = 'balls';
@@ -374,7 +570,7 @@ export class BattleUI {
         if (!item) return;
         audio.playSelect();
         if (item.category === 'ball') {
-          this.subMenu = 'main';
+          this.subMenu = 'root';
           this.handlers.onThrowBall?.(itemId);
         } else {
           this.pendingMedicineId = itemId;
@@ -389,24 +585,48 @@ export class BattleUI {
         const itemId = this.pendingMedicineId;
         const idx = Number(btn.dataset.medTarget);
         this.pendingMedicineId = null;
-        this.subMenu = 'main';
+        this.subMenu = 'root';
         audio.playSelect();
         this.handlers.onUseItem?.(itemId, idx);
       });
     });
 
+    // Switch party
     this.el.querySelectorAll('.switch-btn[data-switch]').forEach((btn) => {
       btn.addEventListener('click', () => {
         audio.playSelect();
-        this.subMenu = 'main';
+        this.subMenu = 'root';
         this.handlers.onSwitch?.(Number(btn.dataset.switch));
       });
     });
 
-    this.el.querySelector('#btn-run-battle')?.addEventListener('click', () => {
-      if (isTrainer) return;
+    // Shift-mode switch prompt handlers
+    this.el.querySelector('#btn-shift-switch')?.addEventListener('click', () => {
       audio.playSelect();
-      this.handlers.onRun?.();
+      this.shiftPicking = true;
+      this.render(state, party, bag);
+    });
+
+    this.el.querySelector('#btn-shift-back')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.shiftPicking = false;
+      this.render(state, party, bag);
+    });
+
+    this.el.querySelector('#btn-shift-keep')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.shiftPicking = false;
+      this.subMenu = 'root';
+      this.handlers.onShiftResponse?.(null);
+    });
+
+    this.el.querySelectorAll('[data-shift-pick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.playSelect();
+        this.shiftPicking = false;
+        this.subMenu = 'root';
+        this.handlers.onShiftResponse?.(Number(btn.dataset.shiftPick));
+      });
     });
   }
 }

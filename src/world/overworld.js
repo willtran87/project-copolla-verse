@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { instantiateModel, preloadModel } from '../engine/assetLoader.js';
 import { SPECIES } from '../data/creatures.js';
-import { NPCS, TRAINERS, ITEM_ORBS } from '../data/trainers.js';
+import * as trainersMod from '../data/trainers.js';
 import { ITEMS } from '../data/items.js';
 import { audio } from '../engine/audio.js';
+
+const { NPCS, TRAINERS, ITEM_ORBS } = trainersMod;
 
 export const WORLD_BOUNDS = { minX: -95, maxX: 95, minZ: -95, maxZ: 95 };
 
@@ -286,6 +288,18 @@ export class Overworld {
     this.pondMesh = null;
     this.active = false;
     this._boundListeners = false;
+
+    this.playerName = 'Joe';
+    this.rivalName = 'Vance';
+    this.graphicsQuality = 'high';
+    this.animCullRadius = 42;
+    this.grassSwayEnabled = true;
+    this.grassBatches = [];
+
+    this._frameCount = 0;
+    this._camDesiredPos = new THREE.Vector3();
+    this._scratchDummy = new THREE.Object3D();
+    this._scratchMat4 = new THREE.Matrix4();
   }
 
   async init() {
@@ -329,7 +343,82 @@ export class Overworld {
     this._trainerAlertPending = false;
   }
 
-  syncWorldState({ defeatedTrainers, collectedOrbs, omnijoeDefeated } = {}) {
+  setNames({ playerName, rivalName } = {}) {
+    if (typeof playerName === 'string' && playerName.trim()) {
+      this.playerName = playerName.trim();
+    }
+    if (typeof rivalName === 'string' && rivalName.trim()) {
+      this.rivalName = rivalName.trim();
+    }
+    this._promptKey = '';
+  }
+
+  applyGraphicsQuality(quality = 'high') {
+    const q = quality === 'balanced' ? 'balanced' : 'high';
+    this.graphicsQuality = q;
+    this.animCullRadius = q === 'balanced' ? 26 : 42;
+    this.grassSwayEnabled = q === 'high';
+
+    for (const instMesh of this.instancedBatches) {
+      if (instMesh.userData?.defaultCastShadow) {
+        instMesh.castShadow = q === 'high';
+      }
+    }
+    if (this.pondMesh) {
+      this.pondMesh.receiveShadow = q === 'high';
+    }
+    if (!this.grassSwayEnabled) {
+      this._resetGrassSway();
+    }
+  }
+
+  _resetGrassSway() {
+    for (const batch of this.grassBatches) {
+      const { instMesh, placements, bakedLocal } = batch;
+      for (let i = 0; i < placements.length; i++) {
+        const p = placements[i];
+        this._scratchDummy.position.set(p.x, p.y, p.z);
+        this._scratchDummy.rotation.set(0, p.rotY || 0, 0);
+        this._scratchDummy.scale.setScalar(p.scale || 1);
+        this._scratchDummy.updateMatrix();
+        if (bakedLocal) {
+          this._scratchMat4.multiplyMatrices(this._scratchDummy.matrix, bakedLocal);
+          instMesh.setMatrixAt(i, this._scratchMat4);
+        } else {
+          instMesh.setMatrixAt(i, this._scratchDummy.matrix);
+        }
+      }
+      instMesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  _formatTrainerName(tr) {
+    if (!tr) return 'Trainer';
+    if (typeof trainersMod.formatTrainerName === 'function') {
+      return trainersMod.formatTrainerName(tr, this.rivalName);
+    }
+    let name = tr.name || 'Trainer';
+    if (tr.id === 'rival_1' && this.rivalName) {
+      name = name.replace(/\{RIVAL\}/g, this.rivalName).replace(/\bVance\b/g, this.rivalName);
+    }
+    if (!tr.title) return name;
+    const titleLower = tr.title.toLowerCase().trim();
+    const nameLower = name.toLowerCase().trim();
+    const firstWord = nameLower.split(/\s+/)[0];
+    if (
+      nameLower.startsWith(titleLower) ||
+      titleLower.startsWith(nameLower) ||
+      (firstWord && (titleLower.endsWith(firstWord) || titleLower.includes(firstWord)))
+    ) {
+      return name;
+    }
+    return `${tr.title} ${name}`;
+  }
+
+  syncWorldState({ defeatedTrainers, collectedOrbs, omnijoeDefeated, playerName, rivalName } = {}) {
+    if (playerName || rivalName) {
+      this.setNames({ playerName, rivalName });
+    }
     if (defeatedTrainers) {
       const set = defeatedTrainers instanceof Set ? defeatedTrainers : new Set(defeatedTrainers);
       for (const t of this.trainerEntities) {
@@ -647,7 +736,7 @@ export class Overworld {
   async _addInstancedProp(
     url,
     placements,
-    { targetHeight = 1.0, castShadow = true, receiveShadow = true, fallbackColor = 0x64748b, obstacleRadius = 0 } = {}
+    { targetHeight = 1.0, castShadow = true, receiveShadow = true, fallbackColor = 0x64748b, obstacleRadius = 0, isGrass = false } = {}
   ) {
     if (!placements || placements.length === 0) return;
 
@@ -664,7 +753,8 @@ export class Overworld {
         flatShading: true,
       });
       const instMesh = new THREE.InstancedMesh(geo, mat, placements.length);
-      instMesh.castShadow = castShadow;
+      instMesh.userData.defaultCastShadow = castShadow;
+      instMesh.castShadow = castShadow && this.graphicsQuality === 'high';
       instMesh.receiveShadow = receiveShadow;
       placements.forEach((p, i) => {
         dummy.position.set(p.x, p.y, p.z);
@@ -679,6 +769,9 @@ export class Overworld {
       instMesh.instanceMatrix.needsUpdate = true;
       this.group.add(instMesh);
       this.instancedBatches.push(instMesh);
+      if (isGrass) {
+        this.grassBatches.push({ instMesh, placements, bakedLocal: null });
+      }
       return;
     }
 
@@ -710,7 +803,8 @@ export class Overworld {
 
     for (const cm of childMeshes) {
       const instMesh = new THREE.InstancedMesh(cm.geometry, cm.material, placements.length);
-      instMesh.castShadow = castShadow;
+      instMesh.userData.defaultCastShadow = castShadow;
+      instMesh.castShadow = castShadow && this.graphicsQuality === 'high';
       instMesh.receiveShadow = receiveShadow;
       for (let i = 0; i < placements.length; i++) {
         const p = placements[i];
@@ -724,6 +818,9 @@ export class Overworld {
       instMesh.instanceMatrix.needsUpdate = true;
       this.group.add(instMesh);
       this.instancedBatches.push(instMesh);
+      if (isGrass) {
+        this.grassBatches.push({ instMesh, placements, bakedLocal: cm.bakedLocal });
+      }
     }
 
     if (obstacleRadius > 0) {
@@ -769,6 +866,7 @@ export class Overworld {
       targetHeight: 0.85,
       castShadow: false,
       fallbackColor: 0x16a34a,
+      isGrass: true,
     });
 
     // 2. Oak & Pine trees (Village outskirts & Route 1 Meadow)
@@ -1235,6 +1333,42 @@ export class Overworld {
     this.trainer.root.rotation.y = this.trainerYaw;
     this.trainer.update(dt);
 
+    this._frameCount = (this._frameCount + 1) | 0;
+    const cullRadius = this.animCullRadius;
+    const cullSq = cullRadius * cullRadius;
+    const px = this.trainerPos.x;
+    const pz = this.trainerPos.z;
+
+    // Gentle tall grass sway within 26m in 'high' graphics mode (zero allocations)
+    if (this.grassSwayEnabled && (this._frameCount & 1) === 0 && this.grassBatches.length > 0) {
+      for (let bi = 0; bi < this.grassBatches.length; bi++) {
+        const batch = this.grassBatches[bi];
+        const { instMesh, placements, bakedLocal } = batch;
+        let touched = false;
+        for (let i = 0; i < placements.length; i++) {
+          const p = placements[i];
+          const gdx = p.x - px;
+          const gdz = p.z - pz;
+          if (gdx * gdx + gdz * gdz > 676) continue;
+          touched = true;
+          const sway = Math.sin(elapsed * 2.5 + p.x * 0.65 + p.z * 0.5) * 0.08;
+          this._scratchDummy.position.set(p.x, p.y, p.z);
+          this._scratchDummy.rotation.set(sway * 0.5, p.rotY || 0, sway);
+          this._scratchDummy.scale.setScalar(p.scale || 1);
+          this._scratchDummy.updateMatrix();
+          if (bakedLocal) {
+            this._scratchMat4.multiplyMatrices(this._scratchDummy.matrix, bakedLocal);
+            instMesh.setMatrixAt(i, this._scratchMat4);
+          } else {
+            instMesh.setMatrixAt(i, this._scratchDummy.matrix);
+          }
+        }
+        if (touched) {
+          instMesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+    }
+
     // Pulse Joe-Center heal ring & Apex Summit ring
     if (this.healRing) {
       const pulse = 1 + Math.sin(elapsed * 3.2) * 0.06;
@@ -1245,12 +1379,28 @@ export class Overworld {
       this.legendaryRing.scale.set(pulse, pulse, 1);
     }
 
-    // Update NPCs & Trainers + Trainer Line-of-Sight Detection
-    for (const n of this.npcEntities) {
-      n.inst.update(dt);
+    // Update NPCs & Trainers (distance-culled AnimationMixer beyond 42m) + Trainer Line-of-Sight Detection
+    for (let i = 0; i < this.npcEntities.length; i++) {
+      const n = this.npcEntities[i];
+      const dx = n.x - px;
+      const dz = n.z - pz;
+      if (dx * dx + dz * dz <= cullSq) {
+        n.inst.update(dt);
+      } else if (((this._frameCount + i) & 3) === 0) {
+        n.inst.update(dt * 4);
+      }
     }
-    for (const t of this.trainerEntities) {
-      t.inst.update(dt);
+    for (let i = 0; i < this.trainerEntities.length; i++) {
+      const t = this.trainerEntities[i];
+      const dx = px - t.x;
+      const dz = pz - t.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq <= cullSq || t.alertTimer > 0) {
+        t.inst.update(dt);
+      } else if (((this._frameCount + i) & 3) === 0) {
+        t.inst.update(dt * 4);
+      }
+
       if (t.alertTimer > 0) {
         t.alertTimer -= dt;
         if (t.alertTimer <= 0) t.alertSprite.visible = false;
@@ -1262,10 +1412,8 @@ export class Overworld {
         this.encounterCooldown <= 0 &&
         !this._trainerAlertPending
       ) {
-        const dx = this.trainerPos.x - t.x;
-        const dz = this.trainerPos.z - t.z;
-        const d = Math.hypot(dx, dz);
-        if (d <= t.sightRange && d > 0.7) {
+        if (distSq <= t.sightRange * t.sightRange && distSq > 0.49) {
+          const d = Math.sqrt(distSq);
           const fx = Math.sin(t.yaw);
           const fz = Math.cos(t.yaw);
           const dot = (dx * fx + dz * fz) / d;
@@ -1284,30 +1432,37 @@ export class Overworld {
       o.inst.root.rotation.y = elapsed * 1.4 + o.phase;
     }
 
-    // Animate floating Legendary Omnijoe on Summit Altar
+    // Animate floating Legendary Omnijoe on Summit Altar (distance-culled)
     if (this.legendaryEntity && !this.legendaryEntity.defeated) {
-      this.legendaryEntity.inst.root.position.y =
-        this.legendaryEntity.baseY + Math.sin(elapsed * 2.2) * 0.2;
-      this.legendaryEntity.inst.root.rotation.y = Math.sin(elapsed * 0.6) * 0.35;
-      this.legendaryEntity.inst.update(dt);
+      const ldx = this.legendaryEntity.x - px;
+      const ldz = this.legendaryEntity.z - pz;
+      if (ldx * ldx + ldz * ldz <= cullSq) {
+        this.legendaryEntity.inst.root.position.y =
+          this.legendaryEntity.baseY + Math.sin(elapsed * 2.2) * 0.2;
+        this.legendaryEntity.inst.root.rotation.y = Math.sin(elapsed * 0.6) * 0.35;
+        this.legendaryEntity.inst.update(dt);
+      } else if ((this._frameCount & 3) === 0) {
+        this.legendaryEntity.inst.update(dt * 4);
+      }
     }
 
     // Proximity interaction prompt (NPCs, Trainers, Item Orbs, Legendary Omnijoe)
     this._updateInteractionPrompt();
 
     // Update Zone label
-    const activeZone = this._getZoneAt(this.trainerPos.x, this.trainerPos.z);
+    const activeZone = this._getZoneAt(px, pz);
     const zoneLabel = this._computeZoneLabel(activeZone);
     if (zoneLabel !== this.currentZoneName) {
       this.currentZoneName = zoneLabel;
       this.callbacks.onZoneChange?.(zoneLabel);
     }
 
-    // Update wandering wild creatures
+    // Update wandering wild creatures (distance-culled AnimationMixer beyond 42m)
     let nearestWildLabel = null;
     let nearestDist = 999;
 
-    for (const w of this.wildCreatures) {
+    for (let i = 0; i < this.wildCreatures.length; i++) {
+      const w = this.wildCreatures[i];
       if (!w.alive) {
         w.respawnTimer -= dt;
         if (w.respawnTimer <= 0) {
@@ -1355,40 +1510,50 @@ export class Overworld {
           w.moving = true;
         }
       }
-      w.inst.update(dt);
 
-      const dTrainer = Math.hypot(w.pos.x - this.trainerPos.x, w.pos.z - this.trainerPos.z);
-      if (dTrainer < 5.8 && dTrainer < nearestDist) {
-        nearestDist = dTrainer;
-        const spName = SPECIES[w.speciesId]?.name || w.speciesId;
-        nearestWildLabel = `Wild ${spName} (Lv.${w.level})`;
+      const wdx = w.pos.x - px;
+      const wdz = w.pos.z - pz;
+      const dSq = wdx * wdx + wdz * wdz;
+      if (dSq <= cullSq) {
+        w.inst.update(dt);
+      } else if (((this._frameCount + i) & 3) === 0) {
+        w.inst.update(dt * 4);
       }
-      if (dTrainer < 1.35 && this.encounterCooldown <= 0 && !this._trainerAlertPending) {
-        this.encounterCooldown = 3.0;
-        this.callbacks.onTriggerEncounter?.(w.speciesId, w.level, w);
-        return;
+
+      if (dSq < 33.64) {
+        const dTrainer = Math.sqrt(dSq);
+        if (dTrainer < 5.8 && dTrainer < nearestDist) {
+          nearestDist = dTrainer;
+          const spName = SPECIES[w.speciesId]?.name || w.speciesId;
+          nearestWildLabel = `Wild ${spName} (Lv.${w.level})`;
+        }
+        if (dTrainer < 1.35 && this.encounterCooldown <= 0 && !this._trainerAlertPending) {
+          this.encounterCooldown = 3.0;
+          this.callbacks.onTriggerEncounter?.(w.speciesId, w.level, w);
+          return;
+        }
       }
     }
 
     this.callbacks.onNearbyCreature?.(nearestWildLabel);
 
-    // Smooth third-person follow camera
+    // Smooth third-person follow camera (reusing scratch Vector3)
     const camOffX =
       Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
     const camOffZ =
       Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
     const camOffY = Math.sin(this.cameraPitch) * this.cameraDist + 1.5;
 
-    const desiredPos = new THREE.Vector3(
-      this.trainerPos.x + camOffX,
+    this._camDesiredPos.set(
+      px + camOffX,
       this.trainerPos.y + camOffY,
-      this.trainerPos.z + camOffZ
+      pz + camOffZ
     );
-    this.camera.position.lerp(desiredPos, Math.min(1, dt * 8.5));
+    this.camera.position.lerp(this._camDesiredPos, Math.min(1, dt * 8.5));
     this.camera.lookAt(
-      this.trainerPos.x,
+      px,
       this.trainerPos.y + 1.15,
-      this.trainerPos.z
+      pz
     );
   }
 
@@ -1402,10 +1567,11 @@ export class Overworld {
     audio.playAlert?.();
     if (!audio.playAlert) audio.playEncounter?.();
 
+    const displayName = this._formatTrainerName(t.data);
     this.callbacks.onInteractionPrompt?.({
       kind: 'alert',
       id: t.data.id,
-      label: `! ${t.data.name} spotted you!`,
+      label: `! ${displayName} spotted you!`,
     });
 
     setTimeout(() => {
@@ -1446,7 +1612,7 @@ export class Overworld {
       const d = Math.hypot(this.trainerPos.x - t.x, this.trainerPos.z - t.z);
       if (d < bestDist) {
         bestDist = d;
-        const titleName = t.data.title ? `${t.data.title} ${t.data.name}` : t.data.name;
+        const titleName = this._formatTrainerName(t.data);
         best = {
           kind: 'trainer',
           id: t.data.id,

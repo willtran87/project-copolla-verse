@@ -1,5 +1,6 @@
 import { ITEMS, ITEM_LIST } from '../data/items.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
+import { BADGES } from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
 
 export class BagUI {
@@ -12,16 +13,22 @@ export class BagUI {
 
     this.isOpen = false;
     this.state = null;
-    this.activeTab = 'medicine'; // 'medicine' | 'balls'
+    this.activeTab = 'medicine'; // 'balls' | 'medicine' | 'key'
     this.selectedItemId = null;
-    this.feedback = 'Select a medicine item to heal or cure a party creature.';
+    this.feedback = 'Select a pocket or medicine item to heal a party Joe-creature.';
   }
 
-  open(state) {
+  open(state, tab = null) {
     this.isOpen = true;
     this.state = state;
+    if (tab) this.activeTab = tab;
     this.selectedItemId = null;
-    this.feedback = 'Select a medicine item to heal or cure a party creature.';
+    this.feedback =
+      this.activeTab === 'key'
+        ? 'Key Items & Gym Badges earned on your Copolla Region journey.'
+        : this.activeTab === 'balls'
+        ? 'Joeballs can be thrown during wild or legendary encounters!'
+        : 'Select a medicine item to heal or cure a party creature.';
     this.el.classList.remove('hidden');
     this.render(state);
   }
@@ -31,6 +38,18 @@ export class BagUI {
     this.isOpen = false;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
+  }
+
+  _hpClass(pct) {
+    if (pct > 50) return 'hp-high';
+    if (pct > 22) return 'hp-mid';
+    return 'hp-low';
+  }
+
+  _hasBadge(badges, id) {
+    if (badges instanceof Set) return badges.has(id);
+    if (Array.isArray(badges)) return badges.includes(id);
+    return false;
   }
 
   _canUseOn(item, c) {
@@ -71,39 +90,121 @@ export class BagUI {
     this.render(this.state);
   }
 
+  _renderKeyItemsHtml(state) {
+    const keyItems = Array.isArray(state.keyItems) && state.keyItems.length
+      ? state.keyItems
+      : ['town_map', 'running_shoes'];
+    const badges = state.badges || [];
+    const badgeList = Object.values(BADGES || {});
+    const earnedCount = badgeList.filter((b) => this._hasBadge(badges, b.id)).length;
+
+    const keyCards = [];
+    if (keyItems.includes('town_map')) {
+      keyCards.push(`
+        <div class="bag-key-card">
+          <div class="bag-item-left">
+            <span class="bag-item-icon">🗺️</span>
+            <div>
+              <div><strong>Town Map</strong></div>
+              <div class="muted">View all 4 Copolla Region biomes, routes, Gyms &amp; wild Joe-creatures.</div>
+            </div>
+          </div>
+          <button class="action-btn" id="btn-bag-open-map">🗺️ Open Map</button>
+        </div>
+      `);
+    }
+    if (keyItems.includes('running_shoes')) {
+      keyCards.push(`
+        <div class="bag-key-card">
+          <div class="bag-item-left">
+            <span class="bag-item-icon">👟</span>
+            <div>
+              <div><strong>Running Shoes</strong></div>
+              <div class="muted">Hold <b>Shift</b> while exploring to dash across Copolla Region!</div>
+            </div>
+          </div>
+          <span class="key-equipped-pill">Equipped</span>
+        </div>
+      `);
+    }
+
+    const badgesHtml = badgeList
+      .map((b) => {
+        const earned = this._hasBadge(badges, b.id);
+        return `
+          <div class="bag-badge-chip ${earned ? 'earned' : 'locked'}" style="${earned && b.color ? `border-color:${b.color}` : ''}">
+            <span class="bag-badge-icon">${earned ? '🏅' : '🔒'}</span>
+            <div>
+              <div><strong>${b.name}</strong></div>
+              <div class="muted">${earned ? `${b.gym} • Earned` : `Defeat ${b.leader}`}</div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      <div class="bag-key-pocket">
+        <div class="bag-key-list">${keyCards.join('')}</div>
+        <div class="bag-badges-section">
+          <h4>Gym Badges (${earnedCount}/${badgeList.length})</h4>
+          <div class="bag-badges-grid">${badgesHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
   render(state = this.state) {
     if (!this.isOpen || !state) return;
     this.state = state;
     const bag = state.bag || {};
     const party = state.party || [];
 
-    const filteredItems = ITEM_LIST.filter((item) =>
-      this.activeTab === 'balls' ? item.category === 'ball' : item.category !== 'ball'
-    );
+    let leftColHtml = '';
+    if (this.activeTab === 'key') {
+      leftColHtml = this._renderKeyItemsHtml(state);
+    } else {
+      const filteredItems = ITEM_LIST.filter((item) =>
+        this.activeTab === 'balls' ? item.category === 'ball' : item.category !== 'ball'
+      );
 
-    const itemsHtml = filteredItems
-      .map((item) => {
-        const count = bag[item.id] ?? 0;
-        const selected = this.selectedItemId === item.id;
-        const icon = item.icon || (item.category === 'ball' ? '🔴' : '🧪');
-        return `
-          <button
-            class="bag-item-btn ${selected ? 'selected' : ''}"
-            data-bag-item="${item.id}"
-            ${count <= 0 ? 'disabled' : ''}
-          >
-            <div class="bag-item-left">
-              <span class="bag-item-icon">${icon}</span>
-              <div>
-                <div><strong>${item.name}</strong></div>
-                <div class="muted">${item.desc || ''}</div>
+      const itemsHtml = filteredItems
+        .map((item) => {
+          const count = bag[item.id] ?? 0;
+          const selected = this.selectedItemId === item.id;
+          const icon = item.icon || (item.category === 'ball' ? '🔴' : '🧪');
+          const detailDesc =
+            item.category === 'ball'
+              ? `${item.catchMult}× Catch • ${item.desc || ''}`
+              : item.desc || '';
+          return `
+            <button
+              class="bag-item-btn ${selected ? 'selected' : ''}"
+              data-bag-item="${item.id}"
+              ${count <= 0 ? 'disabled' : ''}
+            >
+              <div class="bag-item-left">
+                <span class="bag-item-icon">${icon}</span>
+                <div>
+                  <div><strong>${item.name}</strong></div>
+                  <div class="muted">${detailDesc}</div>
+                </div>
               </div>
-            </div>
-            <span class="bag-qty">×${count}</span>
-          </button>
-        `;
-      })
-      .join('');
+              <span class="bag-qty">×${count}</span>
+            </button>
+          `;
+        })
+        .join('');
+
+      leftColHtml = `
+        ${itemsHtml}
+        ${
+          this.activeTab === 'balls'
+            ? `<div class="muted bag-note">Joeballs can be thrown during wild or legendary encounters!</div>`
+            : ''
+        }
+      `;
+    }
 
     const selectedItem = this.selectedItemId ? ITEMS[this.selectedItemId] : null;
     const partyHtml = party
@@ -122,7 +223,7 @@ export class BagUI {
                 ${si ? `<span class="status-pill" style="background:${si.color}">${si.shortCode}</span>` : ''}
                 <span class="lvl">Lv.${c.level}</span>
               </div>
-              <div class="hp-mini-track"><div class="hp-mini-fill" style="width:${pct}%"></div></div>
+              <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" style="width:${pct}%"></div></div>
               <div class="muted">${c.hp}/${c.maxHp} HP ${c.hp <= 0 ? '• Fainted' : ''}</div>
             </div>
             ${
@@ -145,20 +246,16 @@ export class BagUI {
             <div class="muted">${this.feedback}</div>
           </div>
           <div class="dex-tab-row">
-            <button class="hud-btn ${this.activeTab === 'medicine' ? 'active' : ''}" id="tab-bag-med">Medicine</button>
-            <button class="hud-btn ${this.activeTab === 'balls' ? 'active' : ''}" id="tab-bag-balls">Joeballs</button>
+            <button class="hud-btn ${this.activeTab === 'balls' ? 'active' : ''}" id="tab-bag-balls">🔴 Joeballs</button>
+            <button class="hud-btn ${this.activeTab === 'medicine' ? 'active' : ''}" id="tab-bag-med">🧪 Medicine</button>
+            <button class="hud-btn ${this.activeTab === 'key' ? 'active' : ''}" id="tab-bag-key">🗝️ Key Items</button>
             <button class="hud-btn close" id="btn-close-bag">✕ Close (Esc)</button>
           </div>
         </div>
 
         <div class="bag-body">
           <div class="bag-items-col">
-            ${itemsHtml}
-            ${
-              this.activeTab === 'balls'
-                ? `<div class="muted bag-note">Joeballs can be thrown during wild or legendary encounters!</div>`
-                : ''
-            }
+            ${leftColHtml}
           </div>
           <div class="bag-party-col">
             <h3>Party (${party.length}/6)</h3>
@@ -169,17 +266,31 @@ export class BagUI {
     `;
 
     this.el.querySelector('#btn-close-bag')?.addEventListener('click', () => this.close());
-    this.el.querySelector('#tab-bag-med')?.addEventListener('click', () => {
-      audio.playSelect();
-      this.activeTab = 'medicine';
-      this.selectedItemId = null;
-      this.render(this.state);
-    });
     this.el.querySelector('#tab-bag-balls')?.addEventListener('click', () => {
       audio.playSelect();
       this.activeTab = 'balls';
       this.selectedItemId = null;
+      this.feedback = 'Joeballs can be thrown during wild or legendary encounters!';
       this.render(this.state);
+    });
+    this.el.querySelector('#tab-bag-med')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.activeTab = 'medicine';
+      this.selectedItemId = null;
+      this.feedback = 'Select a medicine item to heal or cure a party creature.';
+      this.render(this.state);
+    });
+    this.el.querySelector('#tab-bag-key')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.activeTab = 'key';
+      this.selectedItemId = null;
+      this.feedback = 'Key Items & Gym Badges earned on your Copolla Region journey.';
+      this.render(this.state);
+    });
+    this.el.querySelector('#btn-bag-open-map')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.close();
+      this.handlers.onOpenMap?.();
     });
     this.el.querySelectorAll('[data-bag-item]').forEach((btn) => {
       btn.addEventListener('click', () => {
