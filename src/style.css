@@ -347,7 +347,7 @@ body,
 
 .hud-toast {
   position: fixed;
-  top: 72px;
+  top: 108px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(16, 185, 129, 0.92);
@@ -379,11 +379,13 @@ body,
   transition: width 0.3s ease;
 }
 
-.hp-fill.hp-mid {
+.hp-fill.hp-mid,
+.hp-mini-fill.hp-mid {
   background: #eab308;
 }
 
-.hp-fill.hp-low {
+.hp-fill.hp-low,
+.hp-mini-fill.hp-low {
   background: #ef4444;
 }
 
@@ -443,7 +445,7 @@ body,
 
 .battle-command-panel {
   pointer-events: auto;
-  width: min(520px, 95vw);
+  width: min(580px, 95vw);
   background: var(--bg-glass-strong);
   border: 1px solid var(--border-glass);
   border-radius: 18px;
@@ -556,6 +558,7 @@ body,
 .dex-tab-row {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .joedex-body {
@@ -879,11 +882,13 @@ body,
   justify-content: flex-start;
   font-size: 11.5px;
   color: #cbd5e1;
+  white-space: nowrap;
 }
 
 .move-pp {
   margin-left: auto;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .move-pp.empty {
@@ -2150,7 +2155,9 @@ body,
   .bag-body,
   .badges-grid,
   .prof-name-grid,
-  .townmap-body {
+  .townmap-body,
+  .movelearn-grid,
+  .summary-info-grid {
     grid-template-columns: 1fr;
   }
   .hud-party-list {
@@ -2165,4 +2172,449 @@ body,
     transform: scale(0.86);
     transform-origin: top right;
   }
+}
+
+/* Repel HUD Pill & Low-HP Pulse */
+.repel-pill {
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(20, 184, 166, 0.58);
+  color: #5eead4;
+  box-shadow: 0 0 14px rgba(20, 184, 166, 0.22);
+}
+
+.party-chip.low-hp-pulse,
+.status-card.low-hp-pulse {
+  border-color: rgba(239, 68, 68, 0.88);
+  animation: lowHpPulse 1.05s ease-in-out infinite;
+}
+
+@keyframes lowHpPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45), 0 8px 22px rgba(0, 0, 0, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 18px 3px rgba(239, 68, 68, 0.72), 0 8px 22px rgba(0, 0, 0, 0.35);
+  }
+}
+
+/* Joedex Species Metadata & Party Summary Action */
+.dex-species-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.dex-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 6px;
+}
+
+.dex-meta-pills span {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.dex-info .starter-stats {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.party-manage-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.party-manage-actions .action-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+/* Move Category Badges (Battle FIGHT, MoveLearnUI, SummaryUI) */
+.move-cat-pill,
+.move-cat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.move-cat-pill.physical,
+.move-cat-badge.cat-phys {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+}
+
+.move-cat-pill.special,
+.move-cat-badge.cat-spec {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+}
+
+.move-cat-pill.status,
+.move-cat-badge.cat-stat {
+  background: rgba(168, 85, 247, 0.22);
+  color: #d8b4fe;
+  border: 1px solid rgba(168, 85, 247, 0.42);
+}
+
+/* CatchModalUI */
+.catch-modal,
+.movelearn-modal,
+.summary-modal {
+  z-index: 35;
+}
+
+.catch-modal-card {
+  width: min(520px, 94vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.catch-new-banner {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.2), rgba(249, 115, 22, 0.16));
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.catch-new-pill {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--accent);
+  color: #0f172a;
+}
+
+.catch-dex-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.catch-dex-title {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.catch-dex-metrics {
+  display: flex;
+  gap: 12px;
+  font-size: 12.5px;
+  color: #cbd5e1;
+  flex-wrap: wrap;
+}
+
+.catch-dex-lore {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #e2e8f0;
+}
+
+.catch-nickname-box {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.catch-nickname-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(2, 6, 23, 0.72);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  outline: none;
+}
+
+.catch-nickname-input:focus {
+  border-color: var(--accent);
+}
+
+.catch-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.catch-actions .action-btn {
+  flex: 1;
+  min-width: 140px;
+}
+
+/* MoveLearnUI */
+.movelearn-card {
+  width: min(640px, 95vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.movelearn-new-card {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.14), rgba(59, 130, 246, 0.14));
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.movelearn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.movelearn-slot-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 11px 13px;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.movelearn-slot-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  background: rgba(250, 204, 21, 0.12);
+}
+
+.movelearn-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.movelearn-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+/* SummaryUI */
+.summary-card {
+  width: min(680px, 95vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.summary-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+
+.summary-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.summary-info-box {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.summary-stats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.summary-stat-row {
+  display: grid;
+  grid-template-columns: 92px 54px 1fr;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 11px;
+  padding: 8px 12px;
+}
+
+.summary-stat-label {
+  font-weight: 700;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.summary-stat-val {
+  font-weight: 800;
+  font-size: 14px;
+  text-align: right;
+}
+
+.summary-stat-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.summary-stat-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #22c55e);
+  transition: width 0.25s ease;
+}
+
+.summary-nature-up {
+  color: #4ade80;
+  font-weight: 900;
+}
+
+.summary-nature-down {
+  color: #f87171;
+  font-weight: 900;
+}
+
+.summary-moves-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.summary-move-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 13px;
+  padding: 11px 13px;
+}
+
+.summary-move-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.summary-move-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.summary-move-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #cbd5e1;
+  flex-wrap: wrap;
+}
+
+.summary-move-order {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.summary-order-btn {
+  width: 30px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.summary-order-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: rgba(250, 204, 21, 0.18);
+}
+
+.summary-order-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* 4-Pocket Bag & Town Map Fly Button */
+.bag-card {
+  width: min(860px, 95vw);
+}
+
+.bag-items-col {
+  max-height: 55vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.townmap-fly-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.townmap-fly-btn {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  box-shadow: 0 8px 20px rgba(14, 165, 233, 0.35);
 }

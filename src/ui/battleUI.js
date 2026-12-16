@@ -1,6 +1,15 @@
 import { TYPE_COLORS, STATUS_INFO, getTypeEffectiveness } from '../data/types.js';
 import { ITEMS, ITEM_LIST } from '../data/items.js';
+import * as creaturesMod from '../data/creatures.js';
 import { audio } from '../engine/audio.js';
+
+function getDisplayName(creature) {
+  if (!creature) return '';
+  if (typeof creaturesMod.getDisplayName === 'function') {
+    return creaturesMod.getDisplayName(creature);
+  }
+  return creature.nickname || creature.name || '';
+}
 
 function ensureBattleUiStyles() {
   if (typeof document === 'undefined') return;
@@ -81,6 +90,36 @@ function ensureBattleUiStyles() {
       font-size: 13.5px;
       color: #e2e8f0;
       font-weight: 600;
+    }
+    .move-cat-badge {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+    .move-cat-badge.cat-phys {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+    .move-cat-badge.cat-spec {
+      background: rgba(59, 130, 246, 0.22);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.45);
+    }
+    .move-cat-badge.cat-stat {
+      background: rgba(148, 163, 184, 0.22);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+    }
+    .status-card.low-hp-pulse {
+      border-color: rgba(239, 68, 68, 0.85);
+      animation: battleLowHpPulse 1.05s ease-in-out infinite;
+    }
+    @keyframes battleLowHpPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45), 0 12px 30px rgba(0, 0, 0, 0.4); }
+      50% { box-shadow: 0 0 18px 3px rgba(239, 68, 68, 0.72), 0 12px 30px rgba(0, 0, 0, 0.4); }
     }
   `;
   document.head.appendChild(style);
@@ -176,12 +215,30 @@ export class BattleUI {
     return { text: '1× Normal', cls: 'eff-neutral' };
   }
 
+  _categoryBadge(move) {
+    const cat = move?.category;
+    if (cat === 'special') {
+      return '<span class="move-cat-badge cat-spec">✨ Spec</span>';
+    }
+    if (cat === 'status' || !move?.power) {
+      return '<span class="move-cat-badge cat-stat">🌀 Stat</span>';
+    }
+    return '<span class="move-cat-badge cat-phys">💥 Phys</span>';
+  }
+
   _canUseMedicineOn(item, creature) {
     if (!item || !creature) return false;
     if (item.revive) return creature.hp <= 0;
     if (creature.hp <= 0) return false;
     if (item.curesStatus && item.heal) return creature.hp < creature.maxHp || Boolean(creature.status);
     if (item.curesStatus) return Boolean(creature.status);
+    if (item.curesStatusType) return creature.status === item.curesStatusType;
+    if (item.restorePp) {
+      return (
+        Array.isArray(creature.moves) &&
+        creature.moves.some((m) => (m.pp ?? m.maxPp ?? 15) < (m.maxPp ?? 15))
+      );
+    }
     if (item.heal) return creature.hp < creature.maxHp;
     return false;
   }
@@ -245,6 +302,7 @@ export class BattleUI {
 
     const oppPct = Math.max(0, Math.round((opp.hp / opp.maxHp) * 100));
     const playerPct = Math.max(0, Math.round((player.hp / player.maxHp) * 100));
+    const isPlayerLowHp = player.hp > 0 && player.maxHp > 0 && player.hp / player.maxHp < 0.2;
     const xpPct = player.nextXp ? Math.min(100, Math.round((player.xp / player.nextXp) * 100)) : 0;
 
     // Trainer remaining creature dots
@@ -275,6 +333,8 @@ export class BattleUI {
     const stageBadges = [
       player.atkStage ? `ATK ${player.atkStage > 0 ? '+' : ''}${player.atkStage}` : '',
       player.defStage ? `DEF ${player.defStage > 0 ? '+' : ''}${player.defStage}` : '',
+      player.spAtkStage ? `Sp.A ${player.spAtkStage > 0 ? '+' : ''}${player.spAtkStage}` : '',
+      player.spDefStage ? `Sp.D ${player.spDefStage > 0 ? '+' : ''}${player.spDefStage}` : '',
       player.spdStage ? `SPD ${player.spdStage > 0 ? '+' : ''}${player.spdStage}` : '',
     ]
       .filter(Boolean)
@@ -288,6 +348,7 @@ export class BattleUI {
         const ppCur = m.pp ?? m.maxPp ?? 15;
         const ppMax = m.maxPp ?? 15;
         const eff = this._effectivenessHint(m, opp);
+        const catBadge = this._categoryBadge(m);
         const disabled = busy || ppCur <= 0;
         return `
           <button class="move-btn" data-move="${idx}" ${disabled ? 'disabled' : ''} style="--type-bg:${tc.bg};--type-fg:${tc.text}">
@@ -297,6 +358,7 @@ export class BattleUI {
             </div>
             <div class="move-meta-row">
               <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${m.type}</span>
+              ${catBadge}
               <span>${m.power ? `PWR ${m.power}` : 'Status'}</span>
               <span class="move-pp ${ppCur === 0 ? 'empty' : ''}">PP ${ppCur}/${ppMax}</span>
             </div>
@@ -315,7 +377,7 @@ export class BattleUI {
           return `
             <button class="switch-btn" ${attrName}="${idx}" ${disabled ? 'disabled' : ''}>
               <div class="switch-top">
-                <strong>${c.name}</strong>
+                <strong>${getDisplayName(c)}</strong>
                 ${this._renderStatusPill(c)}
                 <span class="muted">Lv.${c.level}</span>
               </div>
@@ -330,7 +392,13 @@ export class BattleUI {
     let bagPanelHtml = '';
     if (this.subMenu === 'bag') {
       const ballItems = ITEM_LIST.filter((i) => i.category === 'ball');
-      const medItems = ITEM_LIST.filter((i) => i.category !== 'ball');
+      const medItems = ITEM_LIST.filter(
+        (i) =>
+          i.category === 'medicine' &&
+          !i.rareCandy &&
+          !i.repelSteps &&
+          (i.heal || i.revive || i.curesStatus || i.curesStatusType || i.restorePp)
+      );
 
       if (this.bagTab === 'medicine' && this.pendingMedicineId) {
         const med = ITEMS[this.pendingMedicineId];
@@ -341,7 +409,7 @@ export class BattleUI {
             return `
               <button class="switch-btn" data-med-target="${idx}" ${busy || !ok ? 'disabled' : ''}>
                 <div class="switch-top">
-                  <strong>${c.name}</strong>
+                  <strong>${getDisplayName(c)}</strong>
                   ${this._renderStatusPill(c)}
                   <span class="muted">Lv.${c.level}</span>
                 </div>
@@ -468,7 +536,7 @@ export class BattleUI {
           ${this._renderHitPopup('enemy')}
           ${trainerDotsHtml}
           <div class="status-row">
-            <strong>${oppPrefix}${opp.name}</strong>
+            <strong>${oppPrefix}${getDisplayName(opp)}</strong>
             <div class="type-row">${this._renderTypePills(opp)}</div>
             ${this._renderStatusPill(opp)}
             <span class="lvl">Lv.${opp.level}</span>
@@ -479,10 +547,10 @@ export class BattleUI {
       </div>
 
       <div class="battle-hud-bottom">
-        <div class="status-card player-card">
+        <div class="status-card player-card ${isPlayerLowHp ? 'low-hp-pulse' : ''}">
           ${this._renderHitPopup('player')}
           <div class="status-row">
-            <strong>${player.name}</strong>
+            <strong>${getDisplayName(player)}</strong>
             <div class="type-row">${this._renderTypePills(player)}</div>
             ${this._renderStatusPill(player)}
             <span class="lvl">Lv.${player.level}</span>

@@ -1,3 +1,4 @@
+import { getDisplayName } from '../data/creatures.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { audio } from '../engine/audio.js';
 
@@ -44,7 +45,7 @@ export class PCBoxUI {
         const bMon = box[this.selectedBoxIdx];
         party[idx] = bMon;
         box[this.selectedBoxIdx] = pMon;
-        this.notice = `Swapped ${pMon.name} with ${bMon.name}!`;
+        this.notice = `Swapped ${getDisplayName(pMon)} with ${getDisplayName(bMon)}!`;
         this.selectedPartyIdx = null;
         this.selectedBoxIdx = null;
         audio.playSelect();
@@ -64,7 +65,7 @@ export class PCBoxUI {
         const bMon = box[idx];
         party[this.selectedPartyIdx] = bMon;
         box[idx] = pMon;
-        this.notice = `Swapped ${pMon.name} with ${bMon.name}!`;
+        this.notice = `Swapped ${getDisplayName(pMon)} with ${getDisplayName(bMon)}!`;
         this.selectedPartyIdx = null;
         this.selectedBoxIdx = null;
         audio.playSelect();
@@ -92,7 +93,7 @@ export class PCBoxUI {
     this.selectedPartyIdx = null;
     this.selectedBoxIdx = null;
     audio.playSelect();
-    this.notice = `Deposited ${mon.name} into PC Box.`;
+    this.notice = `Deposited ${getDisplayName(mon)} into PC Box.`;
     this.handlers.onChange?.();
     this.render(this.state);
   }
@@ -111,7 +112,7 @@ export class PCBoxUI {
     this.selectedPartyIdx = null;
     this.selectedBoxIdx = null;
     audio.playSelect();
-    this.notice = `Withdrew ${mon.name} into your party!`;
+    this.notice = `Withdrew ${getDisplayName(mon)} into your party!`;
     this.handlers.onChange?.();
     this.render(this.state);
   }
@@ -152,7 +153,7 @@ export class PCBoxUI {
         return `
           <div class="pc-slot ${selected ? 'selected' : ''}" data-select-party="${idx}">
             <div class="pc-slot-top">
-              <strong>${idx === 0 ? '👑 ' : ''}${c.name}</strong>
+              <strong>${idx === 0 ? '👑 ' : ''}${getDisplayName(c)}</strong>
               ${this._renderTypePills(c)}
               ${this._renderStatusBadge(c)}
               <span class="lvl">Lv.${c.level}</span>
@@ -161,6 +162,7 @@ export class PCBoxUI {
             <div class="pc-slot-bottom">
               <span class="muted">${c.hp}/${c.maxHp} HP • ATK ${c.atk} DEF ${c.def} SPD ${c.spd}</span>
               <div class="pc-slot-btns">
+                <button class="mini-btn" data-inspect-party="${idx}">Summary</button>
                 ${
                   party.length > 1
                     ? `<button class="mini-btn" data-deposit="${idx}">→ Box</button>`
@@ -183,7 +185,7 @@ export class PCBoxUI {
               return `
                 <div class="pc-slot ${selected ? 'selected' : ''}" data-select-box="${idx}">
                   <div class="pc-slot-top">
-                    <strong>${c.name}</strong>
+                    <strong>${getDisplayName(c)}</strong>
                     ${this._renderTypePills(c)}
                     ${this._renderStatusBadge(c)}
                     <span class="lvl">Lv.${c.level}</span>
@@ -192,6 +194,7 @@ export class PCBoxUI {
                   <div class="pc-slot-bottom">
                     <span class="muted">${c.hp}/${c.maxHp} HP • ATK ${c.atk} DEF ${c.def} SPD ${c.spd}</span>
                     <div class="pc-slot-btns">
+                      <button class="mini-btn" data-inspect-box="${idx}">Summary</button>
                       ${
                         party.length < 6
                           ? `<button class="mini-btn" data-withdraw="${idx}">← Party</button>`
@@ -241,6 +244,24 @@ export class PCBoxUI {
       this.render(this.state);
     });
 
+    this.el.querySelectorAll('[data-inspect-party]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const mon = party[Number(btn.dataset.inspectParty)];
+        if (!mon) return;
+        audio.playSelect();
+        this.handlers.onInspect?.(mon);
+      });
+    });
+    this.el.querySelectorAll('[data-inspect-box]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const mon = box[Number(btn.dataset.inspectBox)];
+        if (!mon) return;
+        audio.playSelect();
+        this.handlers.onInspect?.(mon);
+      });
+    });
     this.el.querySelectorAll('[data-deposit]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();

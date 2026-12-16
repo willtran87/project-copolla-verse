@@ -10,6 +10,9 @@ const MAP_LOCATIONS = [
     biome: 'Village Hub',
     x: 0,
     z: -9,
+    flyX: 0,
+    flyZ: -6,
+    flyYaw: Math.PI,
     color: '#4ade80',
     icon: '🏘️',
     desc: 'A peaceful hometown featuring Prof. Copolla’s Lab, the Joe-Center (Free Heal & PC Box), and Joe-Mart.',
@@ -49,6 +52,9 @@ const MAP_LOCATIONS = [
     biome: 'Route 1 Gym',
     x: -58,
     z: -22,
+    flyX: -53,
+    flyZ: -22,
+    flyYaw: Math.PI / 2,
     color: '#16a34a',
     icon: '🏅',
     desc: 'Botanical sanctuary guarded by Gym Leader Flora. Win to earn the Sprout Badge!',
@@ -89,6 +95,9 @@ const MAP_LOCATIONS = [
     biome: 'Route 2 Gym',
     x: 60,
     z: -20,
+    flyX: 55,
+    flyZ: -20,
+    flyYaw: -Math.PI / 2,
     color: '#eab308',
     icon: '⚡',
     desc: 'High-voltage canyon arena led by Gym Leader Sparks. Win to earn the Thunder Badge!',
@@ -116,6 +125,9 @@ const MAP_LOCATIONS = [
     biome: 'Apex Summit',
     x: 0,
     z: -82,
+    flyX: 0,
+    flyZ: -73,
+    flyYaw: Math.PI,
     color: '#f59e0b',
     icon: '👑',
     desc: 'Requires 2 Badges. Face Champion Draco for the Crown Badge, then challenge Legendary Lv.18 Omnijoe at the altar!',
@@ -196,6 +208,14 @@ function ensureTownMapStyles() {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
       background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
       border-radius: 10px; padding: 7px 10px; font-size: 12.5px;
+    }
+    :where(.townmap-fly-row) {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-wrap: wrap; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1);
+    }
+    :where(.townmap-fly-btn) {
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      box-shadow: 0 8px 20px rgba(14, 165, 233, 0.35);
     }
     @media (max-width: 760px) {
       :where(.townmap-body) { grid-template-columns: 1fr; }
@@ -283,6 +303,38 @@ export class TownMapUI {
     return false;
   }
 
+  _isLocationVisited(loc) {
+    if (!loc) return false;
+    if (loc.id === 'copolla_village') return true;
+    const raw = this.state?.visitedLandmarks;
+    const visited = raw instanceof Set ? raw : new Set(Array.isArray(raw) ? raw : []);
+    const aliases = {
+      copolla_village: ['copolla_village', 'village'],
+      verdant_gym: ['verdant_gym', 'gym1', 'gym_flora'],
+      ember_gym: ['ember_gym', 'gym2', 'gym_sparks'],
+      apex_summit: ['apex_summit', 'summit', 'champion_draco'],
+    };
+    const keys = aliases[loc.id] || [loc.id, loc.name];
+    return keys.some((k) => visited.has(k));
+  }
+
+  _canFlyTo(loc) {
+    if (!loc) return false;
+    if (loc.id === 'copolla_village') return true;
+    if (this._isLocationVisited(loc)) return true;
+    const isGymOrSummit =
+      loc.id === 'verdant_gym' ||
+      loc.id === 'ember_gym' ||
+      loc.id === 'apex_summit' ||
+      Boolean(loc.gymLeaderId);
+    if (isGymOrSummit) {
+      if (this._hasBadge('sprout_badge')) return true;
+      if (loc.badgeId && this._hasBadge(loc.badgeId)) return true;
+      if (loc.gymLeaderId && this._isTrainerDefeated(loc.gymLeaderId)) return true;
+    }
+    return false;
+  }
+
   render() {
     if (!this.isOpen || !this.state) return;
     const loc = MAP_LOCATIONS.find((l) => l.id === this.selectedId) || MAP_LOCATIONS[0];
@@ -357,6 +409,30 @@ export class TownMapUI {
       ? `<div><strong>Facilities:</strong> <span class="muted">${loc.facilities.join(' • ')}</span></div>`
       : '';
 
+    const canFly = this._canFlyTo(loc);
+    const isGymOrSummit =
+      loc.id === 'verdant_gym' ||
+      loc.id === 'ember_gym' ||
+      loc.id === 'apex_summit' ||
+      Boolean(loc.gymLeaderId);
+    const flyHtml = canFly
+      ? `
+        <div class="townmap-fly-row">
+          <span class="muted" style="font-size:12px">Fast Travel unlocked for ${loc.name}</span>
+          <button type="button" class="action-btn townmap-fly-btn" id="btn-townmap-fly">🦅 Fly Here</button>
+        </div>
+      `
+      : `
+        <div class="townmap-fly-row">
+          <span class="muted" style="font-size:12px">${
+            isGymOrSummit
+              ? 'Visit this landmark or earn the Sprout Badge to unlock Fly.'
+              : 'Explore this route on foot to unlock Fly fast-travel.'
+          }</span>
+          <button type="button" class="action-btn secondary" disabled>🔒 Locked</button>
+        </div>
+      `;
+
     this.el.innerHTML = `
       <div class="modal-card townmap-card" role="dialog" aria-label="Copolla Region Town Map">
         <div class="modal-header">
@@ -398,6 +474,7 @@ export class TownMapUI {
               </div>
               <div class="townmap-wild-grid">${wildHtml}</div>
             </div>
+            ${flyHtml}
             <div class="muted" style="font-size:11.5px;margin-top:4px">
               Player Coordinates: (${Math.round(px)}, ${Math.round(pz)}) • Click nodes on the map to explore routes.
             </div>
@@ -409,6 +486,19 @@ export class TownMapUI {
     this.el.querySelector('#btn-close-townmap')?.addEventListener('click', () => {
       audio.playSelect?.();
       this.close();
+    });
+
+    this.el.querySelector('#btn-townmap-fly')?.addEventListener('click', () => {
+      if (!this._canFlyTo(loc)) return;
+      audio.playSelect?.();
+      const targetLoc = {
+        ...loc,
+        x: loc.flyX ?? loc.x,
+        z: loc.flyZ ?? loc.z,
+        yaw: loc.flyYaw ?? Math.PI,
+      };
+      this.close();
+      this.handlers.onFlyTo?.(targetLoc);
     });
 
     this.el.querySelectorAll('[data-map-loc]').forEach((btn) => {

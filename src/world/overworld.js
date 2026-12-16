@@ -263,6 +263,7 @@ export class Overworld {
     this.npcEntities = [];
     this.trainerEntities = [];
     this.orbEntities = [];
+    this.signEntities = [];
     this.legendaryEntity = null;
     this.legendaryRing = null;
 
@@ -277,6 +278,9 @@ export class Overworld {
     this.draggingOrbit = false;
     this.lastPointerX = 0;
     this.grassStepAccum = 0;
+    this.repelStepAccum = 0;
+    this.repelSteps = 0;
+    this.leadLevel = 1;
     this.encounterCooldown = 0;
     this.nearShrine = false;
     this.currentZoneName = 'Copolla Village';
@@ -343,6 +347,64 @@ export class Overworld {
     this._trainerAlertPending = false;
   }
 
+  fastTravelTo(x, z, yaw = Math.PI) {
+    this.keys.clear();
+    this.draggingOrbit = false;
+    this._trainerAlertPending = false;
+    this.grassStepAccum = 0;
+    this.encounterCooldown = 2.0;
+
+    if (this.vfx && this.active) {
+      this.vfx.spawnBurst(
+        this.trainerPos.clone().add(new THREE.Vector3(0, 0.9, 0)),
+        'Flying',
+        22,
+        4.2,
+        0.6
+      );
+    }
+
+    const resolved = this._resolveCollisions(x, z, 0.52);
+    this.setTrainerPosition(resolved.x, resolved.z, yaw);
+
+    const camOffX =
+      Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
+    const camOffZ =
+      Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
+    const camOffY = Math.sin(this.cameraPitch) * this.cameraDist + 1.5;
+    this.camera.position.set(
+      this.trainerPos.x + camOffX,
+      this.trainerPos.y + camOffY,
+      this.trainerPos.z + camOffZ
+    );
+    this.camera.lookAt(
+      this.trainerPos.x,
+      this.trainerPos.y + 1.15,
+      this.trainerPos.z
+    );
+
+    if (this.vfx) {
+      this.vfx.spawnBurst(
+        this.trainerPos.clone().add(new THREE.Vector3(0, 0.9, 0)),
+        'Evolve',
+        28,
+        4.6,
+        0.75
+      );
+    }
+    audio.playSelect?.();
+
+    const activeZone = this._getZoneAt(this.trainerPos.x, this.trainerPos.z);
+    const zoneLabel = this._computeZoneLabel(activeZone);
+    if (zoneLabel !== this.currentZoneName) {
+      this.currentZoneName = zoneLabel;
+      this.callbacks.onZoneChange?.(zoneLabel);
+    }
+    this._promptKey = '';
+    this.callbacks.onInteractionPrompt?.(null);
+    this._updateInteractionPrompt();
+  }
+
   setNames({ playerName, rivalName } = {}) {
     if (typeof playerName === 'string' && playerName.trim()) {
       this.playerName = playerName.trim();
@@ -351,6 +413,8 @@ export class Overworld {
       this.rivalName = rivalName.trim();
     }
     this._promptKey = '';
+    this.callbacks.onInteractionPrompt?.(null);
+    this._updateInteractionPrompt();
   }
 
   applyGraphicsQuality(quality = 'high') {
@@ -398,7 +462,13 @@ export class Overworld {
       return trainersMod.formatTrainerName(tr, this.rivalName);
     }
     let name = tr.name || 'Trainer';
-    if (tr.id === 'rival_1' && this.rivalName) {
+    if (
+      (tr.id === 'rival_1' ||
+        tr.id === 'rival_2' ||
+        tr.usesRivalStarter ||
+        tr.usesRivalEvolvedStarter) &&
+      this.rivalName
+    ) {
       name = name.replace(/\{RIVAL\}/g, this.rivalName).replace(/\bVance\b/g, this.rivalName);
     }
     if (!tr.title) return name;
@@ -415,9 +485,30 @@ export class Overworld {
     return `${tr.title} ${name}`;
   }
 
-  syncWorldState({ defeatedTrainers, collectedOrbs, omnijoeDefeated, playerName, rivalName } = {}) {
+  syncWorldState({
+    defeatedTrainers,
+    collectedOrbs,
+    omnijoeDefeated,
+    playerName,
+    rivalName,
+    repelSteps,
+    leadLevel,
+    party,
+  } = {}) {
     if (playerName || rivalName) {
       this.setNames({ playerName, rivalName });
+    }
+    if (typeof repelSteps === 'number' && Number.isFinite(repelSteps)) {
+      this.repelSteps = Math.max(0, Math.floor(repelSteps));
+      if (this.repelSteps === 0) this.repelStepAccum = 0;
+    }
+    if (typeof leadLevel === 'number' && Number.isFinite(leadLevel)) {
+      this.leadLevel = Math.max(1, Math.floor(leadLevel));
+    } else if (Array.isArray(party) && party.length > 0) {
+      const lead = party.find((c) => c && c.hp > 0) || party[0];
+      if (lead && typeof lead.level === 'number') {
+        this.leadLevel = Math.max(1, Math.floor(lead.level));
+      }
     }
     if (defeatedTrainers) {
       const set = defeatedTrainers instanceof Set ? defeatedTrainers : new Set(defeatedTrainers);
@@ -714,22 +805,64 @@ export class Overworld {
     this.legendaryRing.position.set(0, ay + 0.1, -86);
     this.group.add(this.legendaryRing);
 
-    // Route Signs
-    const signs = [
-      { x: -17.5, z: -2.6, rotY: Math.PI * 0.25 },
-      { x: 17.5, z: -2.6, rotY: -Math.PI * 0.25 },
-      { x: 3.2, z: -23.5, rotY: 0 },
-    ];
-    for (const s of signs) {
+    // Route Signs (from ROUTE_SIGNS with fallback)
+    const signList =
+      Array.isArray(trainersMod.ROUTE_SIGNS) && trainersMod.ROUTE_SIGNS.length > 0
+        ? trainersMod.ROUTE_SIGNS
+        : [
+            {
+              id: 'sign_r1',
+              title: 'Route 1 Sign',
+              x: -17.5,
+              z: -2.6,
+              rotY: Math.PI * 0.25,
+              lines: ['Route 1 West: Verdant Meadow & Verdant Gym!'],
+            },
+            {
+              id: 'sign_r2',
+              title: 'Route 2 Sign',
+              x: 17.5,
+              z: -2.6,
+              rotY: -Math.PI * 0.25,
+              lines: ['Route 2 East: Ember Badlands & Ember Volt Gym!'],
+            },
+            {
+              id: 'sign_r3',
+              title: 'Route 3 Sign',
+              x: 3.2,
+              z: -23.5,
+              rotY: 0,
+              lines: ['Route 3 North: Frost Pass & Champion Apex Summit!'],
+            },
+          ];
+    for (const s of signList) {
+      const x = s.x ?? s.pos?.x ?? 0;
+      const z = s.z ?? s.pos?.z ?? 0;
+      const rotY =
+        typeof s.rotY === 'number'
+          ? s.rotY
+          : s.yaw !== undefined
+          ? parseFacingYaw(s.yaw)
+          : x < -10
+          ? Math.PI * 0.25
+          : x > 10
+          ? -Math.PI * 0.25
+          : 0;
       const sign = await instantiateModel('/models/props/route_sign.glb', {
         targetHeight: 1.45,
         fallbackColor: 0xa16207,
       });
-      sign.root.position.set(s.x, getTerrainHeight(s.x, s.z) - 0.03, s.z);
-      sign.root.rotation.y = s.rotY;
+      sign.root.position.set(x, getTerrainHeight(x, z) - 0.03, z);
+      sign.root.rotation.y = rotY;
       this.group.add(sign.root);
       this.props.push(sign);
-      this.obstacles.push({ x: s.x, z: s.z, radius: 0.45 });
+      this.obstacles.push({ x, z, radius: 0.45 });
+      this.signEntities.push({
+        data: s,
+        inst: sign,
+        x,
+        z,
+      });
     }
   }
 
@@ -1300,8 +1433,21 @@ export class Overworld {
           timeScale: sprinting ? 1.15 : 1.0,
         });
 
-        // Tall grass random encounter roll
+        // Tall grass Repel step tracking & random encounter roll
         const zone = this._getZoneAt(this.trainerPos.x, this.trainerPos.z);
+        if (zone && movedDist > 0 && this.repelSteps > 0) {
+          this.repelStepAccum += movedDist;
+          while (this.repelStepAccum >= 1.8 && this.repelSteps > 0) {
+            this.repelStepAccum -= 1.8;
+            this.repelSteps = Math.max(0, this.repelSteps - 1);
+            this.callbacks.onRepelStep?.(this.repelSteps);
+            if (this.repelSteps === 0) {
+              this.repelStepAccum = 0;
+              this.callbacks.onRepelWoreOff?.();
+              break;
+            }
+          }
+        }
         if (zone && this.encounterCooldown <= 0) {
           this.grassStepAccum += movedDist;
           if (this.grassStepAccum > 5.8) {
@@ -1313,13 +1459,19 @@ export class Overworld {
                 const lvl =
                   zone.levelRange[0] +
                   Math.floor(Math.random() * (zone.levelRange[1] - zone.levelRange[0] + 1));
-                this.encounterCooldown = 3.0;
-                this.callbacks.onTriggerEncounter?.(spId, lvl, null);
-                return;
+                const leadLvl =
+                  typeof this.callbacks.getLeadLevel === 'function'
+                    ? this.callbacks.getLeadLevel()
+                    : this.leadLevel;
+                if (!(this.repelSteps > 0 && lvl < leadLvl)) {
+                  this.encounterCooldown = 3.0;
+                  this.callbacks.onTriggerEncounter?.(spId, lvl, null);
+                  return;
+                }
               }
             }
           }
-        } else {
+        } else if (!zone) {
           this.grassStepAccum = Math.max(0, this.grassStepAccum - dt * 1.5);
         }
       } else {
@@ -1636,6 +1788,20 @@ export class Overworld {
           id: o.data.id,
           label: `Pick up ${qty > 1 ? `${qty}x ` : ''}${itemName}`,
           orb: o.data,
+        };
+      }
+    }
+
+    // 3b. Readable Route Signs
+    for (const s of this.signEntities) {
+      const d = Math.hypot(this.trainerPos.x - s.x, this.trainerPos.z - s.z);
+      if (d < Math.min(bestDist, 2.8)) {
+        bestDist = d;
+        best = {
+          kind: 'sign',
+          id: s.data.id || `sign_${Math.round(s.x)}_${Math.round(s.z)}`,
+          label: 'Read Sign',
+          sign: s.data,
         };
       }
     }

@@ -1,5 +1,5 @@
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
-import { SPECIES_LIST } from '../data/creatures.js';
+import { SPECIES_LIST, getDisplayName } from '../data/creatures.js';
 import { BADGES } from '../data/trainers.js';
 
 export class OverworldHUD {
@@ -89,7 +89,13 @@ export class OverworldHUD {
       money = 0,
       bag = {},
       joeballs,
+      repelSteps = 0,
     } = state;
+
+    const activeRepelSteps = Math.max(0, Math.floor(Number(repelSteps) || 0));
+    const repelPillHtml = activeRepelSteps > 0
+      ? `<div class="counter-pill repel-pill" title="Repel active: skips weaker wild grass encounters">🛡️ Repel: <strong>${activeRepelSteps}</strong></div>`
+      : '';
 
     const totalBalls =
       bag && typeof bag === 'object'
@@ -116,6 +122,7 @@ export class OverworldHUD {
     const topHtml = `
       <div class="zone-pill">📍 ${this.zoneName}</div>
       <div class="hud-counters">
+        ${repelPillHtml}
         <div class="counter-pill badge-strip" title="Gym Badges">
           <span class="muted">Badges</span>
           <div class="badge-slots">${badgesHtml}</div>
@@ -154,13 +161,14 @@ export class OverworldHUD {
     const partyHtml = party
       .map((c, idx) => {
         const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
+        const isLowHp = c.hp > 0 && c.maxHp > 0 && c.hp / c.maxHp < 0.2;
         const tc = TYPE_COLORS[c.type] || TYPE_COLORS.Normal;
         const si = c.status ? STATUS_INFO?.[c.status] : null;
         return `
-          <div class="party-chip ${idx === 0 ? 'lead' : ''} ${c.hp <= 0 ? 'fainted' : ''}">
+          <div class="party-chip ${idx === 0 ? 'lead' : ''} ${c.hp <= 0 ? 'fainted' : ''} ${isLowHp ? 'low-hp-pulse' : ''}">
             <div class="party-chip-top">
               <span class="dot" style="background:${tc.bg}"></span>
-              <strong>${idx === 0 ? '👑 ' : ''}${c.name}</strong>
+              <strong>${idx === 0 ? '👑 ' : ''}${getDisplayName(c)}</strong>
               ${si ? `<span class="status-pill mini" style="background:${si.color}">${si.shortCode}</span>` : ''}
               <span class="lvl">Lv.${c.level}</span>
             </div>

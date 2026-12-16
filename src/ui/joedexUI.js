@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SPECIES, SPECIES_LIST } from '../data/creatures.js';
+import { SPECIES, SPECIES_LIST, getDisplayName } from '../data/creatures.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { BADGES } from '../data/trainers.js';
 import { instantiateModel } from '../engine/assetLoader.js';
@@ -209,6 +209,8 @@ export class JoedexUI {
         const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
         const xpPct = c.nextXp ? Math.min(100, Math.round((c.xp / c.nextXp) * 100)) : 0;
         const si = c.status ? STATUS_INFO?.[c.status] : null;
+        const displayName = getDisplayName(c);
+        const hasNick = Boolean(c.nickname && c.nickname.trim() && c.nickname.trim() !== c.name);
         const movesHtml = (c.moves || [])
           .map((m) => {
             const mc = TYPE_COLORS[m.type] || TYPE_COLORS.Normal;
@@ -228,7 +230,7 @@ export class JoedexUI {
           <div class="party-manage-card">
             <div class="party-manage-head">
               <div>
-                <strong>${c.name}</strong>
+                <strong>${displayName}</strong>${hasNick ? ` <span class="muted">(${c.name})</span>` : ''}
                 ${this._renderTypePills(c)}
                 ${si ? `<span class="status-pill" style="background:${si.color}">${si.shortCode}</span>` : ''}
               </div>
@@ -237,11 +239,14 @@ export class JoedexUI {
             <div class="hp-track"><div class="hp-fill" style="width:${pct}%"></div></div>
             <div class="party-manage-row">
               <span>HP ${c.hp}/${c.maxHp} • ATK ${c.atk} • DEF ${c.def} • SPD ${c.spd}</span>
-              ${
-                idx === 0
-                  ? `<span class="lead-badge">👑 Lead</span>`
-                  : `<button class="action-btn secondary" data-lead="${idx}">Set Lead</button>`
-              }
+              <div class="party-manage-actions">
+                <button class="action-btn secondary" data-summary="${idx}">📋 Summary</button>
+                ${
+                  idx === 0
+                    ? `<span class="lead-badge">👑 Lead</span>`
+                    : `<button class="action-btn secondary" data-lead="${idx}">Set Lead</button>`
+                }
+              </div>
             </div>
             <div class="xp-mini-row">
               <span class="muted">XP ${c.xp}/${c.nextXp}</span>
@@ -308,11 +313,18 @@ export class JoedexUI {
             </div>
             <div class="dex-info">
               <div class="starter-title-row">
-                <h3>#${sp.number} ${isCaught || isSeen ? sp.name : 'Unknown Joe-Creature'}</h3>
+                <div>
+                  <h3>#${sp.number} ${isCaught || isSeen ? sp.name : 'Unknown Joe-Creature'}</h3>
+                  <div class="dex-species-title muted">${isCaught || isSeen ? (sp.speciesTitle || 'Joe-Creature') : 'Unidentified Species'}</div>
+                </div>
                 <div class="dex-detail-actions">
                   <button class="hud-btn cry-btn" id="btn-play-cry" title="Play creature cry">🔊 Play Cry</button>
                   <div class="type-row">${this._renderTypePills(sp)}</div>
                 </div>
+              </div>
+              <div class="dex-meta-pills">
+                <span><strong>Height:</strong> ${isCaught || isSeen ? `${sp.heightM ?? sp.targetHeight ?? '—'} m` : '???'}</span>
+                <span><strong>Weight:</strong> ${isCaught || isSeen ? `${sp.weightKg ?? '—'} kg` : '???'}</span>
               </div>
               <p>${isCaught ? sp.lore : `Explore ${sp.habitat} to encounter and catch this Joe-faced creature!`}</p>
               <div class="dex-meta"><strong>Habitat:</strong> ${sp.habitat}</div>
@@ -321,6 +333,8 @@ export class JoedexUI {
                 <span>HP <b>${sp.baseStats.hp}</b></span>
                 <span>ATK <b>${sp.baseStats.atk}</b></span>
                 <span>DEF <b>${sp.baseStats.def}</b></span>
+                <span>Sp.ATK <b>${sp.baseStats.spAtk ?? sp.baseStats.atk}</b></span>
+                <span>Sp.DEF <b>${sp.baseStats.spDef ?? sp.baseStats.def}</b></span>
                 <span>SPD <b>${sp.baseStats.spd}</b></span>
               </div>
             </div>
@@ -375,6 +389,13 @@ export class JoedexUI {
         audio.playSelect();
         this.handlers.onSetLead?.(Number(btn.dataset.lead));
         this.render();
+      });
+    });
+    this.el.querySelectorAll('[data-summary]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.playSelect();
+        const creature = party[Number(btn.dataset.summary)];
+        if (creature) this.handlers.onOpenSummary?.(creature);
       });
     });
 

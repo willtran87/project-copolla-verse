@@ -1,7 +1,22 @@
 import { ITEMS, ITEM_LIST } from '../data/items.js';
+import {
+  TM_MOVES,
+  canLearnTm,
+  teachMove,
+  applyRareCandy,
+  getDisplayName,
+} from '../data/creatures.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { BADGES } from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 export class BagUI {
   constructor(rootEl, handlers = {}) {
@@ -13,7 +28,7 @@ export class BagUI {
 
     this.isOpen = false;
     this.state = null;
-    this.activeTab = 'medicine'; // 'balls' | 'medicine' | 'key'
+    this.activeTab = 'medicine'; // 'balls' | 'medicine' | 'tms' | 'key'
     this.selectedItemId = null;
     this.feedback = 'Select a pocket or medicine item to heal a party Joe-creature.';
   }
@@ -23,12 +38,7 @@ export class BagUI {
     this.state = state;
     if (tab) this.activeTab = tab;
     this.selectedItemId = null;
-    this.feedback =
-      this.activeTab === 'key'
-        ? 'Key Items & Gym Badges earned on your Copolla Region journey.'
-        : this.activeTab === 'balls'
-        ? 'Joeballs can be thrown during wild or legendary encounters!'
-        : 'Select a medicine item to heal or cure a party creature.';
+    this.feedback = this._defaultFeedbackForTab(this.activeTab);
     this.el.classList.remove('hidden');
     this.render(state);
   }
@@ -38,6 +48,13 @@ export class BagUI {
     this.isOpen = false;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
+  }
+
+  _defaultFeedbackForTab(tab) {
+    if (tab === 'key') return 'Key Items & Gym Badges earned on your Copolla Region journey.';
+    if (tab === 'balls') return 'Joeballs can be thrown during wild or legendary encounters!';
+    if (tab === 'tms') return 'Select an owned Gym TM, then choose a compatible party creature to teach.';
+    return 'Select a medicine item to heal, cure, restore PP, or use Repel / Rare Candy.';
   }
 
   _hpClass(pct) {
@@ -54,46 +71,122 @@ export class BagUI {
 
   _canUseOn(item, c) {
     if (!item || !c) return false;
+    if (item.repelSteps) return false;
+    if (item.rareCandy) return true;
     if (item.revive) return c.hp <= 0;
     if (c.hp <= 0) return false;
+    if (item.restorePp) {
+      return Array.isArray(c.moves) && c.moves.some((m) => (m.pp ?? m.maxPp ?? 0) < (m.maxPp ?? 15));
+    }
+    if (item.curesStatusType) {
+      return c.status === item.curesStatusType;
+    }
     if (item.curesStatus && item.heal) return c.hp < c.maxHp || Boolean(c.status);
     if (item.curesStatus) return Boolean(c.status);
     if (item.heal) return c.hp < c.maxHp;
     return false;
   }
 
-  _applyItem(itemId, partyIdx) {
+  _applyItem(itemId, partyIdx = 0) {
     const item = ITEMS[itemId];
-    const c = this.state?.party?.[partyIdx];
     const count = this.state?.bag?.[itemId] ?? 0;
-    if (!item || !c || count <= 0 || !this._canUseOn(item, c)) return;
+    if (!item || count <= 0) return;
+
+    if (item.repelSteps) {
+      if (this.handlers.onUseItem) {
+        const ok = this.handlers.onUseItem(itemId, partyIdx);
+        if (ok === false) return;
+      } else {
+        this.state.bag[itemId] = Math.max(0, count - 1);
+        this.state.repelSteps = Math.max(this.state.repelSteps ?? 0, item.repelSteps);
+      }
+      audio.playSelect?.();
+      this.feedback = `${item.name} applied! Weak wild Joe-creatures will stay away for ${this.state.repelSteps ?? item.repelSteps} steps.`;
+      if ((this.state.bag?.[itemId] ?? 0) <= 0) {
+        this.selectedItemId = null;
+      }
+      this.render(this.state);
+      return;
+    }
+
+    const c = this.state?.party?.[partyIdx];
+    if (!c || !this._canUseOn(item, c)) return;
 
     if (this.handlers.onUseItem) {
       const ok = this.handlers.onUseItem(itemId, partyIdx);
       if (ok === false) return;
     } else {
       this.state.bag[itemId] = Math.max(0, count - 1);
-      if (item.revive) {
-        c.hp = Math.max(1, Math.round(c.maxHp * 0.5));
+      if (item.rareCandy) {
+        applyRareCandy?.(c);
+      } else if (item.revive) {
+        c.hp = Math.max(1, Math.round(c.maxHp * item.revive));
         c.status = null;
+        c.statusTurns = 0;
       } else {
         if (item.heal) c.hp = Math.min(c.maxHp, c.hp + item.heal);
-        if (item.curesStatus) c.status = null;
+        if (item.curesStatus) {
+          c.status = null;
+          c.statusTurns = 0;
+        }
+        if (item.curesStatusType && c.status === item.curesStatusType) {
+          c.status = null;
+          c.statusTurns = 0;
+        }
+        if (item.restorePp && Array.isArray(c.moves)) {
+          const targetMove = c.moves.find((m) => (m.pp ?? m.maxPp ?? 0) < (m.maxPp ?? 15));
+          if (targetMove) {
+            const maxPp = targetMove.maxPp ?? 15;
+            targetMove.pp = Math.min(maxPp, (targetMove.pp ?? 0) + item.restorePp);
+          }
+        }
       }
     }
 
-    audio.playHeal();
-    this.feedback = `Used ${item.name} on ${c.name}!`;
+    if (item.rareCandy) {
+      audio.playLevelUp?.() ?? audio.playHeal();
+    } else {
+      audio.playHeal();
+    }
+    this.feedback = `Used ${item.name} on ${getDisplayName(c)}!`;
     if ((this.state.bag?.[itemId] ?? 0) <= 0) {
       this.selectedItemId = null;
+    }
+    if (this.isOpen) this.render(this.state);
+  }
+
+  _applyTm(tmItemId, partyIdx) {
+    const item = ITEMS[tmItemId];
+    const tmId = item?.tmId || tmItemId;
+    const c = this.state?.party?.[partyIdx];
+    if (!c || !tmId) return;
+
+    if (this.handlers.onTeachTm) {
+      const res = this.handlers.onTeachTm(tmId, partyIdx);
+      if (res === false) return;
+      this.feedback = `Teaching ${item?.name || tmId} to ${getDisplayName(c)}...`;
+      if (this.isOpen) this.render(this.state);
+      return;
+    }
+
+    const tmEntry = TM_MOVES?.[tmId];
+    const moveObj = tmEntry?.move || tmEntry;
+    if (!moveObj || !canLearnTm?.(c, tmId)) return;
+    if ((c.moves || []).length < 4) {
+      teachMove?.(c, moveObj);
+      audio.playLevelUp?.() ?? audio.playHeal();
+      this.feedback = `${getDisplayName(c)} learned ${moveObj.name}!`;
+    } else {
+      this.feedback = `${getDisplayName(c)} already knows 4 moves.`;
     }
     this.render(this.state);
   }
 
   _renderKeyItemsHtml(state) {
-    const keyItems = Array.isArray(state.keyItems) && state.keyItems.length
-      ? state.keyItems
-      : ['town_map', 'running_shoes'];
+    const keyItems =
+      Array.isArray(state.keyItems) && state.keyItems.length
+        ? state.keyItems
+        : ['town_map', 'running_shoes'];
     const badges = state.badges || [];
     const badgeList = Object.values(BADGES || {});
     const earnedCount = badgeList.filter((b) => this._hasBadge(badges, b.id)).length;
@@ -106,7 +199,7 @@ export class BagUI {
             <span class="bag-item-icon">🗺️</span>
             <div>
               <div><strong>Town Map</strong></div>
-              <div class="muted">View all 4 Copolla Region biomes, routes, Gyms &amp; wild Joe-creatures.</div>
+              <div class="muted">View all 4 Copolla Region biomes, routes, Gyms &amp; Fly fast-travel.</div>
             </div>
           </div>
           <button class="action-btn" id="btn-bag-open-map">🗺️ Open Map</button>
@@ -135,8 +228,8 @@ export class BagUI {
           <div class="bag-badge-chip ${earned ? 'earned' : 'locked'}" style="${earned && b.color ? `border-color:${b.color}` : ''}">
             <span class="bag-badge-icon">${earned ? '🏅' : '🔒'}</span>
             <div>
-              <div><strong>${b.name}</strong></div>
-              <div class="muted">${earned ? `${b.gym} • Earned` : `Defeat ${b.leader}`}</div>
+              <div><strong>${escapeHtml(b.name)}</strong></div>
+              <div class="muted">${earned ? `${escapeHtml(b.gym)} • Earned` : `Defeat ${escapeHtml(b.leader)}`}</div>
             </div>
           </div>
         `;
@@ -154,6 +247,45 @@ export class BagUI {
     `;
   }
 
+  _renderTmsHtml(bag) {
+    const tmItems = ITEM_LIST.filter(
+      (item) => (item.category === 'tm' || Boolean(item.tmId)) && (bag[item.id] ?? 0) > 0
+    );
+
+    if (tmItems.length === 0) {
+      return `
+        <div class="pc-empty muted">
+          No Gym TMs owned yet! Defeat Gym Leader Flora, Gym Leader Sparks, and Champion Draco to earn reusable TMs.
+        </div>
+      `;
+    }
+
+    return tmItems
+      .map((item) => {
+        const tmId = item.tmId || item.id;
+        const move = TM_MOVES?.[tmId];
+        const selected = this.selectedItemId === item.id;
+        const tc = move ? TYPE_COLORS[move.type] || TYPE_COLORS.Normal : TYPE_COLORS.Normal;
+        const count = bag[item.id] ?? 1;
+        return `
+          <button class="bag-item-btn ${selected ? 'selected' : ''}" data-bag-item="${item.id}">
+            <div class="bag-item-left">
+              <span class="bag-item-icon">${item.icon || '💿'}</span>
+              <div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <strong>${escapeHtml(item.name)}</strong>
+                  ${move ? `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(move.type)}</span>` : ''}
+                </div>
+                <div class="muted">${escapeHtml(move?.desc || item.desc || '')}</div>
+              </div>
+            </div>
+            <span class="bag-qty">×${count}</span>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
   render(state = this.state) {
     if (!this.isOpen || !state) return;
     this.state = state;
@@ -163,16 +295,20 @@ export class BagUI {
     let leftColHtml = '';
     if (this.activeTab === 'key') {
       leftColHtml = this._renderKeyItemsHtml(state);
+    } else if (this.activeTab === 'tms') {
+      leftColHtml = this._renderTmsHtml(bag);
     } else {
       const filteredItems = ITEM_LIST.filter((item) =>
-        this.activeTab === 'balls' ? item.category === 'ball' : item.category !== 'ball'
+        this.activeTab === 'balls'
+          ? item.category === 'ball'
+          : item.category !== 'ball' && item.category !== 'tm' && !item.tmId && item.category !== 'key'
       );
 
       const itemsHtml = filteredItems
         .map((item) => {
           const count = bag[item.id] ?? 0;
           const selected = this.selectedItemId === item.id;
-          const icon = item.icon || (item.category === 'ball' ? '🔴' : '🧪');
+          const icon = item.icon || (item.category === 'ball' ? '🔴' : item.repelSteps ? '🛡️' : item.rareCandy ? '🍬' : '🧪');
           const detailDesc =
             item.category === 'ball'
               ? `${item.catchMult}× Catch • ${item.desc || ''}`
@@ -186,8 +322,8 @@ export class BagUI {
               <div class="bag-item-left">
                 <span class="bag-item-icon">${icon}</span>
                 <div>
-                  <div><strong>${item.name}</strong></div>
-                  <div class="muted">${detailDesc}</div>
+                  <div><strong>${escapeHtml(item.name)}</strong></div>
+                  <div class="muted">${escapeHtml(detailDesc)}</div>
                 </div>
               </div>
               <span class="bag-qty">×${count}</span>
@@ -196,8 +332,23 @@ export class BagUI {
         })
         .join('');
 
+      const selectedItem = this.selectedItemId ? ITEMS[this.selectedItemId] : null;
+      const repelBanner =
+        this.activeTab === 'medicine' && selectedItem?.repelSteps && (bag[selectedItem.id] ?? 0) > 0
+          ? `
+            <div class="bag-key-card" style="margin-top:4px">
+              <div>
+                <strong>${escapeHtml(selectedItem.name)}</strong>
+                <div class="muted">Active Repel: ${state.repelSteps ?? 0} steps remaining</div>
+              </div>
+              <button class="action-btn" id="btn-bag-use-repel">🛡️ Use Repel</button>
+            </div>
+          `
+          : '';
+
       leftColHtml = `
         ${itemsHtml}
+        ${repelBanner}
         ${
           this.activeTab === 'balls'
             ? `<div class="muted bag-note">Joeballs can be thrown during wild or legendary encounters!</div>`
@@ -207,32 +358,57 @@ export class BagUI {
     }
 
     const selectedItem = this.selectedItemId ? ITEMS[this.selectedItemId] : null;
+    const selectedTmId =
+      this.activeTab === 'tms' && selectedItem
+        ? selectedItem.tmId || selectedItem.id
+        : null;
+    const selectedTmEntry = selectedTmId ? TM_MOVES?.[selectedTmId] : null;
+    const selectedTmMove = selectedTmEntry?.move || selectedTmEntry;
+
     const partyHtml = party
       .map((c, idx) => {
         const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
         const tc = TYPE_COLORS[c.type] || TYPE_COLORS.Normal;
         const si = c.status ? STATUS_INFO?.[c.status] : null;
-        const usable = selectedItem ? this._canUseOn(selectedItem, c) : false;
+        const displayName = getDisplayName(c);
+
+        let actionBtnHtml = '';
+        if (this.activeTab === 'medicine' && selectedItem && !selectedItem.repelSteps) {
+          const usable = this._canUseOn(selectedItem, c);
+          actionBtnHtml = `<button class="action-btn ${usable ? 'heal-btn' : 'secondary'}" data-use-target="${idx}" ${
+            usable ? '' : 'disabled'
+          }>Use</button>`;
+        } else if (this.activeTab === 'tms' && selectedTmId) {
+          const alreadyKnows = Boolean(
+            selectedTmMove &&
+              Array.isArray(c.moves) &&
+              c.moves.some(
+                (m) =>
+                  (selectedTmMove.id && m.id === selectedTmMove.id) ||
+                  m.name === selectedTmMove.name
+              )
+          );
+          const compatible = typeof canLearnTm === 'function' ? canLearnTm(c, selectedTmId) : true;
+          const canTeach = compatible && !alreadyKnows;
+          const btnLabel = alreadyKnows ? 'Known' : compatible ? 'Teach TM' : 'Incompatible';
+          actionBtnHtml = `<button class="action-btn ${canTeach ? '' : 'secondary'}" data-teach-tm="${idx}" ${
+            canTeach ? '' : 'disabled'
+          }>${btnLabel}</button>`;
+        }
 
         return `
           <div class="bag-party-row">
             <div class="bag-party-info">
               <div class="bag-party-top">
-                <strong>${c.name}</strong>
-                <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${c.type}</span>
-                ${si ? `<span class="status-pill" style="background:${si.color}">${si.shortCode}</span>` : ''}
+                <strong>${escapeHtml(displayName)}</strong>
+                <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(c.type)}</span>
+                ${si ? `<span class="status-pill" style="background:${si.color}">${escapeHtml(si.shortCode)}</span>` : ''}
                 <span class="lvl">Lv.${c.level}</span>
               </div>
               <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" style="width:${pct}%"></div></div>
               <div class="muted">${c.hp}/${c.maxHp} HP ${c.hp <= 0 ? '• Fainted' : ''}</div>
             </div>
-            ${
-              selectedItem && this.activeTab === 'medicine'
-                ? `<button class="action-btn ${usable ? 'heal-btn' : 'secondary'}" data-use-target="${idx}" ${
-                    usable ? '' : 'disabled'
-                  }>Use</button>`
-                : ''
-            }
+            ${actionBtnHtml}
           </div>
         `;
       })
@@ -243,11 +419,12 @@ export class BagUI {
         <div class="modal-header">
           <div>
             <h2>🎒 Trainer Bag</h2>
-            <div class="muted">${this.feedback}</div>
+            <div class="muted">${escapeHtml(this.feedback)}</div>
           </div>
           <div class="dex-tab-row">
             <button class="hud-btn ${this.activeTab === 'balls' ? 'active' : ''}" id="tab-bag-balls">🔴 Joeballs</button>
             <button class="hud-btn ${this.activeTab === 'medicine' ? 'active' : ''}" id="tab-bag-med">🧪 Medicine</button>
+            <button class="hud-btn ${this.activeTab === 'tms' ? 'active' : ''}" id="tab-bag-tms">💿 TMs</button>
             <button class="hud-btn ${this.activeTab === 'key' ? 'active' : ''}" id="tab-bag-key">🗝️ Key Items</button>
             <button class="hud-btn close" id="btn-close-bag">✕ Close (Esc)</button>
           </div>
@@ -270,21 +447,28 @@ export class BagUI {
       audio.playSelect();
       this.activeTab = 'balls';
       this.selectedItemId = null;
-      this.feedback = 'Joeballs can be thrown during wild or legendary encounters!';
+      this.feedback = this._defaultFeedbackForTab('balls');
       this.render(this.state);
     });
     this.el.querySelector('#tab-bag-med')?.addEventListener('click', () => {
       audio.playSelect();
       this.activeTab = 'medicine';
       this.selectedItemId = null;
-      this.feedback = 'Select a medicine item to heal or cure a party creature.';
+      this.feedback = this._defaultFeedbackForTab('medicine');
+      this.render(this.state);
+    });
+    this.el.querySelector('#tab-bag-tms')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.activeTab = 'tms';
+      this.selectedItemId = null;
+      this.feedback = this._defaultFeedbackForTab('tms');
       this.render(this.state);
     });
     this.el.querySelector('#tab-bag-key')?.addEventListener('click', () => {
       audio.playSelect();
       this.activeTab = 'key';
       this.selectedItemId = null;
-      this.feedback = 'Key Items & Gym Badges earned on your Copolla Region journey.';
+      this.feedback = this._defaultFeedbackForTab('key');
       this.render(this.state);
     });
     this.el.querySelector('#btn-bag-open-map')?.addEventListener('click', () => {
@@ -292,13 +476,23 @@ export class BagUI {
       this.close();
       this.handlers.onOpenMap?.();
     });
+    this.el.querySelector('#btn-bag-use-repel')?.addEventListener('click', () => {
+      if (!this.selectedItemId) return;
+      this._applyItem(this.selectedItemId, 0);
+    });
     this.el.querySelectorAll('[data-bag-item]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (this.activeTab !== 'medicine') return;
+        if (this.activeTab !== 'medicine' && this.activeTab !== 'tms') return;
         audio.playSelect();
         this.selectedItemId = btn.dataset.bagItem;
         const item = ITEMS[this.selectedItemId];
-        this.feedback = `Choose a party creature to use ${item?.name} on.`;
+        if (this.activeTab === 'tms') {
+          this.feedback = `Choose a compatible party creature to teach ${item?.name}.`;
+        } else if (item?.repelSteps) {
+          this.feedback = `Click "Use Repel" to ward off weak wild creatures for ${item.repelSteps} steps.`;
+        } else {
+          this.feedback = `Choose a party creature to use ${item?.name} on.`;
+        }
         this.render(this.state);
       });
     });
@@ -306,6 +500,12 @@ export class BagUI {
       btn.addEventListener('click', () => {
         if (!this.selectedItemId) return;
         this._applyItem(this.selectedItemId, Number(btn.dataset.useTarget));
+      });
+    });
+    this.el.querySelectorAll('[data-teach-tm]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!this.selectedItemId) return;
+        this._applyTm(this.selectedItemId, Number(btn.dataset.teachTm));
       });
     });
   }

@@ -1,3 +1,23 @@
+const COUNTER_STARTERS = {
+  pyrojoe: 'aquajoe',
+  bulbajoe: 'pyrojoe',
+  aquajoe: 'bulbajoe',
+};
+
+const EVOLVED_STARTERS = {
+  pyrojoe: 'blazojoe',
+  bulbajoe: 'florajoe',
+  aquajoe: 'hydrojoe',
+};
+
+export function getCounterStarter(starterId) {
+  return COUNTER_STARTERS[starterId] || 'aquajoe';
+}
+
+export function getEvolvedStarter(starterId) {
+  return EVOLVED_STARTERS[starterId] || 'blazojoe';
+}
+
 export const BADGES = {
   sprout_badge: {
     id: 'sprout_badge',
@@ -87,6 +107,7 @@ export const TRAINERS = {
     z: -28,
     yaw: 0,
     sightRange: 6,
+    usesRivalStarter: true,
     modelUrl: '/models/npcs/rival.glb',
     rewardMoney: 350,
     party: [
@@ -159,6 +180,7 @@ export const TRAINERS = {
     sightRange: 0,
     isGymLeader: true,
     badgeId: 'sprout_badge',
+    tmReward: 'tm01_lotus_whip',
     modelUrl: '/models/npcs/gym_leader_flora.glb',
     rewardMoney: 800,
     party: [
@@ -232,6 +254,7 @@ export const TRAINERS = {
     sightRange: 0,
     isGymLeader: true,
     badgeId: 'thunder_badge',
+    tmReward: 'tm02_volt_surge',
     modelUrl: '/models/npcs/gym_leader_volt.glb',
     rewardMoney: 1400,
     party: [
@@ -293,6 +316,31 @@ export const TRAINERS = {
       'You broke right through our defense! Champion Draco awaits at Apex Summit.',
     ],
   },
+  rival_2: {
+    id: 'rival_2',
+    name: 'Rival Vance',
+    title: 'Rival',
+    zone: 'Route 3: Frost & Mystic Pass',
+    pos: { x: 0, z: -64 },
+    x: 0,
+    z: -64,
+    yaw: 0,
+    sightRange: 6,
+    usesRivalEvolvedStarter: true,
+    modelUrl: '/models/npcs/rival.glb',
+    rewardMoney: 950,
+    party: [
+      { speciesId: 'thundajoe', level: 13 },
+      { speciesId: 'galejoe', level: 13 },
+    ],
+    dialogueBefore: [
+      'Hold up, {PLAYER}! Look how far we’ve both come since Copolla Village!',
+      'Before you climb up to challenge Champion Draco, {RIVAL} demands one more full-strength rival clash!',
+    ],
+    dialogueAfter: [
+      'Whoa... you and your team really are Champion material, {PLAYER}! Go claim the Crown Badge at Apex Summit!',
+    ],
+  },
   champion_draco: {
     id: 'champion_draco',
     name: 'Champion Draco',
@@ -306,6 +354,7 @@ export const TRAINERS = {
     isGymLeader: true,
     isChampion: true,
     badgeId: 'crown_badge',
+    tmReward: 'tm03_draco_pulse',
     requiresBadges: 2,
     modelUrl: '/models/npcs/gym_leader_draco.glb',
     rewardMoney: 3000,
@@ -359,12 +408,30 @@ export const ITEM_ORBS = [
     qty: 2,
   },
   {
+    id: 'orb_r1_rarecandy',
+    zone: 'Route 1: Flora Grove',
+    pos: { x: -62, z: -6 },
+    x: -62,
+    z: -6,
+    itemId: 'rare_candy',
+    qty: 1,
+  },
+  {
     id: 'orb_r2_superpotion',
     zone: 'Route 2: Ember Badlands',
     pos: { x: 30, z: -4 },
     x: 30,
     z: -4,
     itemId: 'super_potion',
+    qty: 2,
+  },
+  {
+    id: 'orb_r2_repel',
+    zone: 'Route 2: Ember Badlands',
+    pos: { x: 36, z: 12 },
+    x: 36,
+    z: 12,
+    itemId: 'repel',
     qty: 2,
   },
   {
@@ -375,6 +442,15 @@ export const ITEM_ORBS = [
     z: -20,
     itemId: 'great_joeball',
     qty: 3,
+  },
+  {
+    id: 'orb_r2_ether',
+    zone: 'Route 2: Ember Badlands',
+    pos: { x: 56, z: 10 },
+    x: 56,
+    z: 10,
+    itemId: 'ether',
+    qty: 1,
   },
   {
     id: 'orb_r2_revive',
@@ -402,6 +478,75 @@ export const ITEM_ORBS = [
     z: -66,
     itemId: 'master_joeball',
     qty: 1,
+  },
+];
+
+export const ROUTE_SIGNS = [
+  {
+    id: 'sign_village_tips',
+    title: 'Copolla Village · Trainer Tips!',
+    x: -4.2,
+    z: -14.5,
+    rotY: 0.2,
+    lines: [
+      'TRAINER TIPS! Check a Joe-creature’s Summary to see its Nature (+10% / -10% stats) and whether moves are Physical or Special!',
+      'West: Route 1 & Verdant Gym | East: Route 2 & Ember Gym | North: Route 3 & Apex Summit.',
+    ],
+  },
+  {
+    id: 'sign_route1_west',
+    title: 'Route 1 · Verdant Meadow',
+    x: -17.5,
+    z: -2.6,
+    rotY: Math.PI * 0.25,
+    lines: [
+      'ROUTE 1 WEST: Verdant Meadow — Home to Bulbajoe, Aquajoe, Voltajoe, and Aerojoe.',
+      'TRAINER TIPS! Inflicting Sleep or Paralysis makes wild Joe-creatures much easier to catch!',
+    ],
+  },
+  {
+    id: 'sign_route1_gym',
+    title: 'Verdant Gym Ahead',
+    x: -42.5,
+    z: -3.2,
+    rotY: Math.PI * 0.2,
+    lines: [
+      'VERDANT GYM (Northwest): Gym Leader Flora specializes in Grass-type Joe-creatures!',
+      'TRAINER TIPS! Press M to open your Town Map and Fly back to visited landmarks anytime.',
+    ],
+  },
+  {
+    id: 'sign_route2_east',
+    title: 'Route 2 · Ember Badlands',
+    x: 17.5,
+    z: -2.6,
+    rotY: -Math.PI * 0.25,
+    lines: [
+      'ROUTE 2 EAST: Ember Badlands — Watch out for wild Pyrojoe, Magmajoe, and Bouldajoe!',
+      'Gym Leader Sparks awaits at the Ember Volt Gym to award the Thunder Badge.',
+    ],
+  },
+  {
+    id: 'sign_north_gate',
+    title: 'North Gate · Route 3 Ahead',
+    x: 3.2,
+    z: -23.5,
+    rotY: 0,
+    lines: [
+      'NORTH GATE: Leads to Route 3 (Frost & Mystic Pass) and Champion Apex Summit.',
+      'TRAINER TIPS! Use Repel from Joe-Mart to skip encounters with lower-level wild creatures!',
+    ],
+  },
+  {
+    id: 'sign_route3_pass',
+    title: 'Route 3 · Frost & Mystic Pass',
+    x: -3.5,
+    z: -42.0,
+    rotY: 0.15,
+    lines: [
+      'ROUTE 3 NORTH: Frostajoe, Spectrajoe, Psyjoe, and Dracojoe roam the high pass (Lv. 10–15).',
+      'APEX SUMMIT NOTICE: Both the Sprout Badge and Thunder Badge are required to challenge Champion Draco!',
+    ],
   },
 ];
 
@@ -438,7 +583,7 @@ export function formatTrainerName(trainer, rivalName = 'Vance') {
 
   let name = String(trainer.name || '').trim();
   const title = String(trainer.title || '').trim();
-  const isRival = trainer.id === 'rival_1' || /^rival$/i.test(title) || /\brival\b/i.test(name);
+  const isRival = trainer.id === 'rival_1' || trainer.id === 'rival_2' || /^rival$/i.test(title) || /\brival\b/i.test(name);
 
   name = name.replace(/\{RIVAL\}/gi, safeRival);
   if (isRival) {

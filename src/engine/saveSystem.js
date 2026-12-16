@@ -1,4 +1,4 @@
-import { SPECIES, computeStats, xpForNextLevel } from '../data/creatures.js';
+import { SPECIES, ensureCreatureFields } from '../data/creatures.js';
 
 export const SAVE_KEY = 'copolla_verse_save_v2';
 
@@ -9,8 +9,19 @@ const DEFAULT_BAG = {
   master_joeball: 0,
   potion: 3,
   super_potion: 0,
+  hyper_potion: 0,
+  antidote: 0,
+  paralyze_heal: 0,
+  burn_heal: 0,
+  awakening: 0,
   full_heal: 1,
+  ether: 0,
   revive: 0,
+  repel: 0,
+  rare_candy: 0,
+  tm01_lotus_whip: 0,
+  tm02_volt_surge: 0,
+  tm03_draco_pulse: 0,
 };
 
 const DEFAULT_OPTIONS = {
@@ -36,47 +47,18 @@ function toSet(val) {
   return new Set();
 }
 
+function normalizeVisitedLandmarks(val) {
+  const arr = toArray(val).filter((v) => typeof v === 'string' && v.trim());
+  if (!arr.includes('village')) {
+    arr.unshift('village');
+  }
+  return Array.from(new Set(arr));
+}
+
 function hydrateCreature(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const sp = SPECIES[raw.speciesId];
-  if (!sp) return null;
-  const level = Math.max(1, Number(raw.level) || 5);
-  const stats = computeStats(sp.id, level);
-  const maxHp = Number(raw.maxHp) || stats.maxHp;
-  const moves = Array.isArray(raw.moves) && raw.moves.length > 0
-    ? raw.moves.map((m, i) => {
-        const template = sp.moves.find((sm) => sm.id === m.id) || sp.moves[i] || m;
-        const maxPp = Number(m.maxPp ?? template?.maxPp ?? 15);
-        return {
-          ...template,
-          ...m,
-          maxPp,
-          pp: Math.min(maxPp, Math.max(0, Number(m.pp ?? maxPp))),
-        };
-      })
-    : sp.moves.map((m) => ({ ...m, pp: m.maxPp }));
-
-  return {
-    uid: raw.uid || `${sp.id}_${Math.random().toString(36).slice(2, 10)}`,
-    speciesId: sp.id,
-    name: raw.name || sp.name,
-    type: sp.type,
-    types: [...sp.types],
-    level,
-    xp: Math.max(0, Number(raw.xp) || 0),
-    nextXp: Number(raw.nextXp) || xpForNextLevel(level),
-    maxHp,
-    hp: Math.min(maxHp, Math.max(0, Number(raw.hp ?? maxHp))),
-    atk: Number(raw.atk) || stats.atk,
-    def: Number(raw.def) || stats.def,
-    spd: Number(raw.spd) || stats.spd,
-    status: raw.status ?? null,
-    statusTurns: Number(raw.statusTurns) || 0,
-    atkStage: Number(raw.atkStage) || 0,
-    defStage: Number(raw.defStage) || 0,
-    spdStage: Number(raw.spdStage) || 0,
-    moves,
-  };
+  if (!SPECIES[raw.speciesId]) return null;
+  return ensureCreatureFields({ ...raw });
 }
 
 export function createDefaultSave() {
@@ -85,6 +67,10 @@ export function createDefaultSave() {
     playerName: 'Joe',
     rivalName: 'Vance',
     trainerId: Math.floor(10000 + Math.random() * 89999),
+    starterId: null,
+    rivalStarterId: null,
+    repelSteps: 0,
+    visitedLandmarks: ['village'],
     party: [],
     pcBox: [],
     joedexCaught: new Set(),
@@ -117,6 +103,13 @@ export function writeSave(state) {
       trainerId: Number.isFinite(Number(state.trainerId))
         ? Number(state.trainerId)
         : Math.floor(10000 + Math.random() * 89999),
+      starterId: typeof state.starterId === 'string' && state.starterId.trim() ? state.starterId.trim() : null,
+      rivalStarterId:
+        typeof state.rivalStarterId === 'string' && state.rivalStarterId.trim()
+          ? state.rivalStarterId.trim()
+          : null,
+      repelSteps: Math.max(0, Math.floor(Number(state.repelSteps) || 0)),
+      visitedLandmarks: normalizeVisitedLandmarks(state.visitedLandmarks),
       party: Array.isArray(state.party) ? state.party : [],
       pcBox: Array.isArray(state.pcBox) ? state.pcBox : [],
       joedexCaught: toArray(state.joedexCaught),
@@ -177,6 +170,14 @@ export function loadSave() {
       trainerId: Number.isFinite(Number(parsed.trainerId))
         ? Number(parsed.trainerId)
         : defaults.trainerId,
+      starterId: typeof parsed.starterId === 'string' && parsed.starterId.trim()
+        ? parsed.starterId.trim()
+        : defaults.starterId,
+      rivalStarterId: typeof parsed.rivalStarterId === 'string' && parsed.rivalStarterId.trim()
+        ? parsed.rivalStarterId.trim()
+        : defaults.rivalStarterId,
+      repelSteps: Math.max(0, Math.floor(Number(parsed.repelSteps ?? defaults.repelSteps) || 0)),
+      visitedLandmarks: normalizeVisitedLandmarks(parsed.visitedLandmarks),
       party,
       pcBox,
       joedexCaught: toSet(parsed.joedexCaught),
