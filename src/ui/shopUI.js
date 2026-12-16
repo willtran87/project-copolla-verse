@@ -1,5 +1,16 @@
-import { ITEMS, SHOP_ITEM_IDS } from '../data/items.js';
+import * as itemsData from '../data/items.js';
 import { audio } from '../engine/audio.js';
+
+const { ITEMS, SHOP_ITEM_IDS } = itemsData;
+
+function getItemSellPrice(itemId) {
+  if (typeof itemsData.getSellPrice === 'function') {
+    return itemsData.getSellPrice(itemId);
+  }
+  const item = ITEMS[itemId];
+  if (!item) return 0;
+  return item.sellPrice ?? Math.floor((item.price || 0) * 0.5);
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -9,16 +20,40 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function ensureShopStyles() {
+  if (typeof document === 'undefined' || document.getElementById('copolla-shop-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'copolla-shop-styles';
+  style.textContent = `
+    :where(.shop-mode-tabs) {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    :where(.shop-cat-pill.treasure-tag) {
+      background: rgba(250, 204, 21, 0.22);
+      color: #fef08a;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
 export class ShopUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
+
+    ensureShopStyles();
+
     this.el = document.createElement('div');
     this.el.className = 'modal-backdrop hidden';
     this.rootEl.appendChild(this.el);
 
     this.isOpen = false;
     this.state = null;
+    this.activeMode = 'buy'; // 'buy' | 'sell'
     this.activeFilter = 'all'; // 'all' | 'ball' | 'supplies'
     this.feedbackMsg = '';
 
@@ -33,8 +68,9 @@ export class ShopUI {
   open(state) {
     this.isOpen = true;
     this.state = state;
+    this.activeMode = 'buy';
     this.activeFilter = 'all';
-    this.feedbackMsg = 'Welcome to Joe-Mart! Stock up on Joeballs, Medicine, Status Cures, Ether & Repel.';
+    this.feedbackMsg = 'Welcome to Joe-Mart! Stock up on Joeballs, Medicine & Field gear — or sell spare items!';
     this.el.classList.remove('hidden');
     this.render(state);
   }
@@ -54,6 +90,12 @@ export class ShopUI {
     if (item.category === 'ball') {
       return { cls: 'ball-tag', label: 'Joeball', icon: item.icon || '🔴' };
     }
+    if (item.category === 'treasure') {
+      return { cls: 'treasure-tag', label: 'Treasure', icon: item.icon || '💎' };
+    }
+    if (item.escapeRope) {
+      return { cls: 'heal-tag', label: 'Field', icon: item.icon || '🪢' };
+    }
     if (item.repelSteps) {
       return { cls: 'heal-tag', label: 'Field', icon: item.icon || '🛡️' };
     }
@@ -66,6 +108,9 @@ export class ShopUI {
     if (item.revive) {
       return { cls: 'heal-tag', label: 'Revive', icon: item.icon || '✨' };
     }
+    if (item.rareCandy) {
+      return { cls: 'treasure-tag', label: 'Rare Item', icon: item.icon || '🍬' };
+    }
     return { cls: 'heal-tag', label: 'Medicine', icon: item.icon || '🧪' };
   }
 
@@ -74,7 +119,7 @@ export class ShopUI {
     if (!item || !this.state || item.notForSale || item.price <= 0) return;
     const totalCost = item.price * qty;
     if ((this.state.money ?? 0) < totalCost) {
-      audio.playCatchFail();
+      audio.playCatchFail?.();
       this.feedbackMsg = `Not enough ₽! Need ₽${totalCost.toLocaleString()} for ${qty}× ${item.name}.`;
       this.render(this.state);
       return;
@@ -87,16 +132,34 @@ export class ShopUI {
       this.state.money -= totalCost;
       this.state.bag[itemId] = (this.state.bag[itemId] ?? 0) + qty;
     }
-    audio.playBuy?.() ?? audio.playSelect();
+    audio.playBuy?.() ?? audio.playSelect?.();
     this.feedbackMsg = `Bought ${qty}× ${item.name} for ₽${totalCost.toLocaleString()}!`;
     this.render(this.state);
   }
 
-  render(state = this.state) {
-    if (!this.isOpen || !state) return;
-    this.state = state;
-    const money = state.money ?? 0;
+  _trySell(itemId, qty) {
+    const item = ITEMS[itemId];
+    if (!item || !this.state) return;
+    const owned = this._getOwned(itemId);
+    const sellPrice = getItemSellPrice(itemId);
+    const sellQty = Math.min(owned, Math.max(1, qty));
+    if (sellQty <= 0 || sellPrice <= 0) return;
 
+    const totalGain = sellPrice * sellQty;
+    if (this.handlers.onSell) {
+      const res = this.handlers.onSell(itemId, sellQty);
+      if (res === false) return;
+    } else {
+      if (!this.state.bag) this.state.bag = {};
+      this.state.bag[itemId] = Math.max(0, owned - sellQty);
+      this.state.money = (this.state.money ?? 0) + totalGain;
+    }
+    audio.playBuy?.() ?? audio.playSelect?.();
+    this.feedbackMsg = `Sold ${sellQty}× ${item.name} for ₽${totalGain.toLocaleString()}!`;
+    this.render(this.state);
+  }
+
+  _renderBuyList(money) {
     const visibleIds = SHOP_ITEM_IDS.filter((id) => {
       const item = ITEMS[id];
       if (!item || item.notForSale || item.price <= 0) return false;
@@ -128,8 +191,8 @@ export class ShopUI {
             <div class="shop-item-actions">
               <div class="shop-price">₽${item.price.toLocaleString()}</div>
               <div class="shop-buy-btns">
-                <button class="action-btn secondary" data-buy="${id}" data-qty="1" ${canBuy1 ? '' : 'disabled'}>Buy ×1</button>
-                <button class="action-btn" data-buy="${id}" data-qty="5" ${canBuy5 ? '' : 'disabled'}>×5 (₽${(item.price * 5).toLocaleString()})</button>
+                <button type="button" class="action-btn secondary" data-buy="${escapeHtml(id)}" data-qty="1" ${canBuy1 ? '' : 'disabled'}>Buy ×1</button>
+                <button type="button" class="action-btn" data-buy="${escapeHtml(id)}" data-qty="5" ${canBuy5 ? '' : 'disabled'}>×5 (₽${(item.price * 5).toLocaleString()})</button>
               </div>
             </div>
           </div>
@@ -137,8 +200,92 @@ export class ShopUI {
       })
       .join('');
 
+    return `
+      <div class="dex-tab-row" style="margin-bottom:12px">
+        <button type="button" class="hud-btn ${this.activeFilter === 'all' ? 'active' : ''}" data-shop-filter="all">All Supplies</button>
+        <button type="button" class="hud-btn ${this.activeFilter === 'ball' ? 'active' : ''}" data-shop-filter="ball">🔴 Joeballs</button>
+        <button type="button" class="hud-btn ${this.activeFilter === 'supplies' ? 'active' : ''}" data-shop-filter="supplies">🧪 Medicine &amp; Field</button>
+      </div>
+      <div class="shop-list">${rowsHtml}</div>
+    `;
+  }
+
+  _renderSellList() {
+    const bag = this.state?.bag || {};
+    const sellableEntries = Object.entries(bag)
+      .filter(([id, qty]) => {
+        if ((qty ?? 0) <= 0) return false;
+        const item = ITEMS[id];
+        if (!item) return false;
+        if (item.category === 'key' || item.category === 'tm' || item.tmId || id === 'master_joeball') {
+          return false;
+        }
+        return getItemSellPrice(id) > 0;
+      })
+      .sort(([aId], [bId]) => {
+        const aTreasure = ITEMS[aId]?.category === 'treasure' ? 0 : 1;
+        const bTreasure = ITEMS[bId]?.category === 'treasure' ? 0 : 1;
+        if (aTreasure !== bTreasure) return aTreasure - bTreasure;
+        return getItemSellPrice(bId) - getItemSellPrice(aId);
+      });
+
+    if (sellableEntries.length === 0) {
+      return `
+        <div class="pc-empty muted">
+          You have no sellable items in your Bag right now.
+        </div>
+      `;
+    }
+
+    const rowsHtml = sellableEntries
+      .map(([id, owned]) => {
+        const item = ITEMS[id];
+        const sellPrice = getItemSellPrice(id);
+        const badge = this._getItemBadge(item);
+        const multiQty = owned >= 5 ? 5 : owned;
+
+        return `
+          <div class="shop-item-row">
+            <div class="shop-item-icon">${badge.icon}</div>
+            <div class="shop-item-info">
+              <div class="shop-item-top">
+                <strong>${escapeHtml(item.name)}</strong>
+                <span class="shop-cat-pill ${badge.cls}">${escapeHtml(badge.label)}</span>
+                <span class="shop-owned">In Bag: <b>×${owned}</b></span>
+              </div>
+              <div class="muted">${escapeHtml(item.desc || '')}</div>
+            </div>
+            <div class="shop-item-actions">
+              <div class="shop-price">Sell ₽${sellPrice.toLocaleString()}</div>
+              <div class="shop-buy-btns">
+                <button type="button" class="action-btn secondary" data-sell="${escapeHtml(id)}" data-qty="1">Sell ×1</button>
+                ${
+                  owned > 1
+                    ? `<button type="button" class="action-btn" data-sell="${escapeHtml(id)}" data-qty="${multiQty}">×${multiQty} (+₽${(sellPrice * multiQty).toLocaleString()})</button>`
+                    : ''
+                }
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `<div class="shop-list">${rowsHtml}</div>`;
+  }
+
+  render(state = this.state) {
+    if (!this.isOpen || !state) return;
+    this.state = state;
+    const money = state.money ?? 0;
+
+    const bodyHtml =
+      this.activeMode === 'sell'
+        ? this._renderSellList()
+        : this._renderBuyList(money);
+
     this.el.innerHTML = `
-      <div class="modal-card shop-card">
+      <div class="modal-card shop-card" role="dialog" aria-label="Copolla Joe-Mart">
         <div class="modal-header">
           <div>
             <h2>🏪 Copolla Joe-Mart</h2>
@@ -146,19 +293,31 @@ export class ShopUI {
           </div>
           <div class="modal-header-right">
             <div class="money-pill">₽ ${money.toLocaleString()}</div>
-            <button class="hud-btn close" id="btn-close-shop">✕ Leave (Esc)</button>
+            <button type="button" class="hud-btn close" id="btn-close-shop">✕ Leave (Esc)</button>
           </div>
         </div>
-        <div class="dex-tab-row" style="margin-bottom:12px">
-          <button type="button" class="hud-btn ${this.activeFilter === 'all' ? 'active' : ''}" data-shop-filter="all">All Supplies</button>
-          <button type="button" class="hud-btn ${this.activeFilter === 'ball' ? 'active' : ''}" data-shop-filter="ball">🔴 Joeballs</button>
-          <button type="button" class="hud-btn ${this.activeFilter === 'supplies' ? 'active' : ''}" data-shop-filter="supplies">🧪 Medicine &amp; Field</button>
+
+        <div class="shop-mode-tabs">
+          <button type="button" class="hud-btn ${this.activeMode === 'buy' ? 'active' : ''}" data-shop-mode="buy">🛒 BUY</button>
+          <button type="button" class="hud-btn ${this.activeMode === 'sell' ? 'active' : ''}" data-shop-mode="sell">💰 SELL</button>
         </div>
-        <div class="shop-list">${rowsHtml}</div>
+
+        ${bodyHtml}
       </div>
     `;
 
     this.el.querySelector('#btn-close-shop')?.addEventListener('click', () => this.close());
+    this.el.querySelectorAll('[data-shop-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.playSelect?.();
+        this.activeMode = btn.dataset.shopMode;
+        this.feedbackMsg =
+          this.activeMode === 'sell'
+            ? 'Select any spare items or Joe-Nuggets from your Bag to sell for ₽!'
+            : 'Stock up on Joeballs, Medicine, Status Cures, Ether, Repel & Escape Rope!';
+        this.render(this.state);
+      });
+    });
     this.el.querySelectorAll('[data-shop-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         audio.playSelect?.();
@@ -169,6 +328,11 @@ export class ShopUI {
     this.el.querySelectorAll('[data-buy]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this._tryBuy(btn.dataset.buy, Number(btn.dataset.qty));
+      });
+    });
+    this.el.querySelectorAll('[data-sell]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._trySell(btn.dataset.sell, Number(btn.dataset.qty));
       });
     });
   }

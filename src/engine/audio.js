@@ -439,6 +439,45 @@ class SoundEngine {
     this._tone(523.25, 0.65, 'sine', 0.12, 0.77);
   }
 
+  playPoisonTick() {
+    this.unlock();
+    this._tone(195, 0.085, 'sawtooth', 0.1, 0, 140);
+    this._tone(155, 0.11, 'square', 0.075, 0.08, 105);
+  }
+
+  playItemfinderPing() {
+    this.unlock();
+    this._tone(1174.66, 0.07, 'sine', 0.11, 0, 1567.98);
+    this._tone(1567.98, 0.12, 'triangle', 0.11, 0.085, 1975.53);
+  }
+
+  playSlotSpin() {
+    this.unlock();
+    this._tone(640, 0.04, 'square', 0.07, 0, 820);
+  }
+
+  playSlotWin() {
+    this.unlock();
+    const notes = [659.25, 783.99, 987.77, 1318.51, 1567.98];
+    notes.forEach((f, i) => {
+      this._tone(f, i === notes.length - 1 ? 0.36 : 0.1, 'square', 0.095, i * 0.075);
+    });
+  }
+
+  playLedgeHop() {
+    this.unlock();
+    this._tone(260, 0.11, 'triangle', 0.11, 0, 560);
+    this._tone(190, 0.07, 'sine', 0.08, 0.12, 115);
+  }
+
+  playBlackout() {
+    this.unlock();
+    const notes = [392.0, 349.23, 311.13, 261.63, 196.0];
+    notes.forEach((f, i) => {
+      this._tone(f, i === notes.length - 1 ? 0.42 : 0.15, 'triangle', 0.12, i * 0.13, f * 0.92);
+    });
+  }
+
   playCreatureCry(speciesId) {
     this.unlock();
     if (this.muted || !this.ctx) return;

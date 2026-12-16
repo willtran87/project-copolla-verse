@@ -5,6 +5,7 @@ import { getTypeEffectiveness } from '../data/types.js';
 import { ITEMS } from '../data/items.js';
 import * as trainersMod from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
+import { chooseEnemyMove, chooseTrainerItem } from './trainerAI.js';
 
 const { SPECIES, awardCreatureXp, createCreatureInstance } = creaturesMod;
 
@@ -43,9 +44,49 @@ const DEFAULT_BATTLE_OPTIONS = {
   battleStyle: 'shift',
 };
 
+const STRUGGLE_MOVE = {
+  id: 'struggle',
+  name: 'Struggle',
+  type: 'Normal',
+  power: 50,
+  accuracy: 100,
+  category: 'physical',
+  recoil: 0.25,
+  vfx: 'Normal',
+  isStruggle: true,
+};
+
+function createEmptyVolatiles() {
+  return {
+    confused: 0,
+    leechSeed: false,
+    reflect: 0,
+    lightScreen: 0,
+    focusEnergy: false,
+    recharge: false,
+    flinched: false,
+  };
+}
+
+function clearCreatureVolatiles(vol) {
+  if (!vol) return createEmptyVolatiles();
+  vol.confused = 0;
+  vol.leechSeed = false;
+  vol.focusEnergy = false;
+  vol.recharge = false;
+  vol.flinched = false;
+  return vol;
+}
+
 function stageMult(stage) {
   const s = Math.max(-4, Math.min(4, stage || 0));
   return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
+}
+
+function formatStatLabel(statKey) {
+  if (statKey === 'spAtk') return 'Sp.ATK';
+  if (statKey === 'spDef') return 'Sp.DEF';
+  return String(statKey || '').toUpperCase();
 }
 
 function resetStages(creature) {
@@ -79,6 +120,13 @@ export class BattleScene {
     this.pendingMoveLearns = [];
     this.escapeAttempts = 0;
     this.joedexCaught = null;
+    this.badgeCount = 0;
+    this.payDayCoins = 0;
+    this.participants = new Set();
+    this.enemyUsedItemCount = 0;
+    this.turnCount = 0;
+    this.playerVolatiles = createEmptyVolatiles();
+    this.enemyVolatiles = createEmptyVolatiles();
 
     this.playerCreature = null;
     this.wildCreature = null;
@@ -236,6 +284,7 @@ export class BattleScene {
     rivalStarterId = null,
     starterId = null,
     joedexCaught = null,
+    badgeCount = 0,
     onStateUpdate,
   }) {
     if (options) this.setOptions(options);
@@ -254,6 +303,13 @@ export class BattleScene {
     this.pendingMoveLearns = [];
     this.escapeAttempts = 0;
     this.joedexCaught = joedexCaught;
+    this.badgeCount = Math.max(0, Number(badgeCount) || 0);
+    this.payDayCoins = 0;
+    this.participants = new Set();
+    this.enemyUsedItemCount = 0;
+    this.turnCount = 0;
+    this.playerVolatiles = createEmptyVolatiles();
+    this.enemyVolatiles = createEmptyVolatiles();
     this.active = true;
     this.busy = false;
     this.group.visible = true;
@@ -272,6 +328,9 @@ export class BattleScene {
     let activeIdx = this.party.findIndex((c) => c.hp > 0);
     if (activeIdx < 0) activeIdx = 0;
     this.playerCreature = this.party[activeIdx];
+    if (this.playerCreature) {
+      this.participants.add(this.playerCreature.uid || this.playerCreature.speciesId);
+    }
 
     if (this.mode === 'trainer' && trainer) {
       const defs = [...(trainer.party || trainer.team || [])];
@@ -443,36 +502,46 @@ export class BattleScene {
       trainerTeam: this.enemyTeam,
       opponentTeam: this.enemyTeam,
       enemyIndex: this.enemyIndex,
+      playerVolatiles: { ...this.playerVolatiles },
+      enemyVolatiles: { ...this.enemyVolatiles },
+      payDayCoins: this.payDayCoins,
       busy: this.busy,
       log: logText,
       ...extra,
     });
   }
 
+  _badgeMult(c) {
+    if (!c || !this.badgeCount) return 1.0;
+    const isPlayerSide =
+      c === this.playerCreature || (Array.isArray(this.party) && this.party.includes(c));
+    return isPlayerSide ? 1 + 0.1 * this.badgeCount : 1.0;
+  }
+
   _effectiveAtk(c, stageOverride = null) {
     const stage = stageOverride !== null ? stageOverride : c.atkStage;
-    return (c.atk ?? 50) * stageMult(stage) * (c.status === 'burn' ? 0.72 : 1.0);
+    return (c.atk ?? 50) * stageMult(stage) * (c.status === 'burn' ? 0.72 : 1.0) * this._badgeMult(c);
   }
 
   _effectiveDef(c, stageOverride = null) {
     const stage = stageOverride !== null ? stageOverride : c.defStage;
-    return (c.def ?? 50) * stageMult(stage);
+    return (c.def ?? 50) * stageMult(stage) * this._badgeMult(c);
   }
 
   _effectiveSpAtk(c, stageOverride = null) {
     const stage = stageOverride !== null ? stageOverride : (c.spAtkStage ?? 0);
     const base = typeof c.spAtk === 'number' ? c.spAtk : (c.atk ?? 50);
-    return base * stageMult(stage);
+    return base * stageMult(stage) * this._badgeMult(c);
   }
 
   _effectiveSpDef(c, stageOverride = null) {
     const stage = stageOverride !== null ? stageOverride : (c.spDefStage ?? 0);
     const base = typeof c.spDef === 'number' ? c.spDef : (c.def ?? 50);
-    return base * stageMult(stage);
+    return base * stageMult(stage) * this._badgeMult(c);
   }
 
   _effectiveSpd(c) {
-    return c.spd * stageMult(c.spdStage) * (c.status === 'paralyze' ? 0.5 : 1.0);
+    return c.spd * stageMult(c.spdStage) * (c.status === 'paralyze' ? 0.5 : 1.0) * this._badgeMult(c);
   }
 
   _enemyLabelPrefix() {
@@ -483,16 +552,25 @@ export class BattleScene {
 
   async executeMove(moveIndex) {
     if (this.busy || !this.active) return;
-    const move = this.playerCreature.moves[moveIndex];
+    const moves = Array.isArray(this.playerCreature?.moves) ? this.playerCreature.moves : [];
+    const allOutOfPp = moves.length > 0 && moves.every((m) => (m.pp ?? m.maxPp ?? 15) <= 0);
+    const isStruggle = moveIndex === -1 || moveIndex === 'struggle' || allOutOfPp;
+    const move = isStruggle ? STRUGGLE_MOVE : moves[moveIndex];
     if (!move) return;
 
-    const curPp = move.pp ?? move.maxPp ?? 15;
-    if (curPp <= 0) {
-      this._emitUI(`No PP left for ${move.name}!`);
-      return;
+    if (!isStruggle) {
+      const curPp = move.pp ?? move.maxPp ?? 15;
+      if (curPp <= 0) {
+        this._emitUI(`No PP left for ${move.name}!`);
+        return;
+      }
     }
 
     this.busy = true;
+    this.turnCount += 1;
+    this.playerVolatiles.flinched = false;
+    this.enemyVolatiles.flinched = false;
+
     const playerFirst =
       this._effectiveSpd(this.playerCreature) >= this._effectiveSpd(this.wildCreature);
 
@@ -507,11 +585,11 @@ export class BattleScene {
         return;
       }
 
-      await this._enemyTurn();
-      if (this.playerCreature.hp <= 0) return;
+      const enemyRes = await this._enemyTurn();
+      if (enemyRes === 'ended') return;
     } else {
-      await this._enemyTurn();
-      if (this.playerCreature.hp <= 0) return;
+      const enemyRes = await this._enemyTurn();
+      if (enemyRes === 'ended') return;
 
       await this._runPlayerAction(move);
       if (this.wildCreature.hp <= 0) {
@@ -533,10 +611,12 @@ export class BattleScene {
   }
 
   async _runPlayerAction(move) {
-    const canAct = await this._checkPreActionStatus(this.playerCreature, '');
+    const canAct = await this._checkPreActionStatus(this.playerCreature, '', true);
     if (!canAct) return;
 
-    move.pp = Math.max(0, (move.pp ?? move.maxPp ?? 15) - 1);
+    if (!move.isStruggle && typeof move.pp === 'number') {
+      move.pp = Math.max(0, move.pp - 1);
+    }
     await this._performAttack(
       this.playerCreature,
       this.wildCreature,
@@ -547,27 +627,80 @@ export class BattleScene {
     );
   }
 
+  async _useTrainerItem(itemChoice) {
+    const itemId = typeof itemChoice === 'string' ? itemChoice : itemChoice?.itemId || itemChoice?.id;
+    const item = ITEMS[itemId] || (typeof itemChoice === 'object' ? itemChoice : null);
+    if (!item) return false;
+
+    const enemy = this.wildCreature;
+    const prefix = this._enemyLabelPrefix();
+    const enemyName = getDisplayName(enemy);
+    const trainerDisplay = this.trainerDisplayName || this.trainer?.name || 'Trainer';
+    const notes = [];
+
+    if (item.heal) {
+      const before = enemy.hp;
+      enemy.hp = Math.min(enemy.maxHp, enemy.hp + item.heal);
+      notes.push(`restored ${enemy.hp - before} HP`);
+    }
+    if (item.curesStatus) {
+      if (enemy.status) {
+        enemy.status = null;
+        enemy.statusTurns = 0;
+        notes.push('cured status');
+      }
+      if (this.enemyVolatiles.confused > 0) {
+        this.enemyVolatiles.confused = 0;
+        notes.push('snapped out of confusion');
+      }
+    }
+
+    this.enemyUsedItemCount += 1;
+    audio.playHeal?.();
+    this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.75, 0)), 'Heal', 24, 3.6);
+    this._emitUI(
+      `${trainerDisplay} used ${item.name || 'an item'} on ${prefix}${enemyName}! (${notes.join(', ') || 'recovered'})`
+    );
+    await this._wait(820);
+    return true;
+  }
+
   async _enemyTurn() {
-    if (this.wildCreature.hp <= 0 || this.playerCreature.hp <= 0) return;
+    if (this.wildCreature.hp <= 0 || this.playerCreature.hp <= 0) return 'ended';
+
+    if (this.mode === 'trainer' && this.trainer) {
+      const itemChoice = chooseTrainerItem(this.wildCreature, this.trainer, this.enemyUsedItemCount);
+      if (itemChoice) {
+        const used = await this._useTrainerItem(itemChoice);
+        if (used) return 'ok';
+      }
+    }
 
     const prefix = this._enemyLabelPrefix();
-    const canAct = await this._checkPreActionStatus(this.wildCreature, prefix);
-    if (!canAct) return;
+    const canAct = await this._checkPreActionStatus(this.wildCreature, prefix, false);
+    if (!canAct) {
+      if (this.wildCreature.hp <= 0) {
+        await this._handleEnemyFainted();
+        return 'ended';
+      }
+      return 'ok';
+    }
 
-    const usable = this.wildCreature.moves.filter((m) => (m.pp ?? m.maxPp ?? 1) > 0);
-    const move =
-      usable.length > 0
-        ? usable[Math.floor(Math.random() * usable.length)]
-        : {
-            id: 'struggle',
-            name: 'Joe Tackle',
-            type: 'Normal',
-            power: 35,
-            accuracy: 100,
-            category: 'attack',
-            vfx: 'Normal',
-          };
-    if (typeof move.pp === 'number') {
+    const battleState = {
+      mode: this.mode,
+      turnCount: this.turnCount,
+      playerVolatiles: { ...this.playerVolatiles },
+      enemyVolatiles: { ...this.enemyVolatiles },
+    };
+    let move = chooseEnemyMove(this.wildCreature, this.playerCreature, this.trainer, battleState);
+    if (typeof move === 'number') {
+      move = this.wildCreature.moves?.[move] || null;
+    }
+    if (!move || (typeof move.pp === 'number' && move.pp <= 0)) {
+      const usable = (this.wildCreature.moves || []).filter((m) => (m.pp ?? m.maxPp ?? 1) > 0);
+      move = usable.length > 0 ? usable[0] : STRUGGLE_MOVE;
+    }
+    if (!move.isStruggle && typeof move.pp === 'number') {
       move.pp = Math.max(0, move.pp - 1);
     }
 
@@ -579,14 +712,36 @@ export class BattleScene {
       move,
       false
     );
+    if (this.wildCreature.hp <= 0) {
+      await this._handleEnemyFainted();
+      return 'ended';
+    }
     if (this.playerCreature.hp <= 0) {
       await this._handlePlayerFainted();
+      return 'ended';
     }
+    return 'ok';
   }
 
-  async _checkPreActionStatus(creature, prefix) {
-    if (!creature.status) return true;
+  async _checkPreActionStatus(creature, prefix, isPlayer) {
+    const vol = isPlayer ? this.playerVolatiles : this.enemyVolatiles;
+    const model = isPlayer ? this.playerModel : this.wildModel;
     const cName = getDisplayName(creature);
+
+    if (vol.recharge) {
+      vol.recharge = false;
+      this._emitUI(`${prefix}${cName} must recharge!`);
+      await this._wait(700);
+      return false;
+    }
+
+    if (vol.flinched) {
+      vol.flinched = false;
+      audio.playStatus?.();
+      this._emitUI(`${prefix}${cName} flinched and couldn't move!`);
+      await this._wait(700);
+      return false;
+    }
 
     if (creature.status === 'sleep') {
       creature.statusTurns = (creature.statusTurns ?? 1) - 1;
@@ -595,76 +750,204 @@ export class BattleScene {
         creature.statusTurns = 0;
         this._emitUI(`${prefix}${cName} woke up!`);
         await this._wait(650);
-        return true;
+      } else {
+        this._emitUI(`${prefix}${cName} is fast asleep!`);
+        await this._wait(700);
+        return false;
       }
-      this._emitUI(`${prefix}${cName} is fast asleep!`);
-      await this._wait(700);
-      return false;
-    }
-
-    if (creature.status === 'freeze') {
+    } else if (creature.status === 'freeze') {
       if (Math.random() < 0.28) {
         creature.status = null;
         creature.statusTurns = 0;
         this._emitUI(`${prefix}${cName} thawed out!`);
         await this._wait(650);
-        return true;
+      } else {
+        audio.playStatus?.();
+        this._emitUI(`${prefix}${cName} is frozen solid!`);
+        await this._wait(700);
+        return false;
       }
-      audio.playStatus?.();
-      this._emitUI(`${prefix}${cName} is frozen solid!`);
-      await this._wait(700);
-      return false;
-    }
-
-    if (creature.status === 'paralyze' && Math.random() < 0.25) {
+    } else if (creature.status === 'paralyze' && Math.random() < 0.25) {
       audio.playStatus?.();
       this._emitUI(`${prefix}${cName} is paralyzed! It can't move!`);
       await this._wait(700);
       return false;
     }
 
+    if (vol.confused > 0) {
+      vol.confused -= 1;
+      if (vol.confused <= 0) {
+        this._emitUI(`${prefix}${cName} snapped out of its confusion!`);
+        await this._wait(650);
+        return true;
+      }
+      this._emitUI(`${prefix}${cName} is confused!`);
+      await this._wait(520);
+      if (Math.random() < 0.33) {
+        const effAtk = this._effectiveAtk(creature);
+        const effDef = Math.max(16, this._effectiveDef(creature));
+        const selfDmg = Math.max(
+          4,
+          Math.round((((2 * creature.level) / 5 + 2) * 40 * (effAtk / effDef)) / 18)
+        );
+        creature.hp = Math.max(0, creature.hp - selfDmg);
+        model?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
+        model?.flash(0xfacc15, 180);
+        audio.playHit?.();
+        this._emitUI(`${prefix}${cName} hurt itself in its confusion! (-${selfDmg} HP)`, {
+          hitEvent: {
+            target: isPlayer ? 'player' : 'enemy',
+            dmg: selfDmg,
+            crit: false,
+            eff: 1,
+            ts: Date.now(),
+          },
+        });
+        await this._wait(700);
+        model?.play('Idle');
+        return false;
+      }
+    }
+
     return true;
   }
 
   async _applyEndOfTurnStatus() {
-    for (const [creature, model, prefix] of [
-      [this.playerCreature, this.playerModel, ''],
-      [this.wildCreature, this.wildModel, this._enemyLabelPrefix()],
-    ]) {
+    const sides = [
+      {
+        creature: this.playerCreature,
+        opp: this.wildCreature,
+        model: this.playerModel,
+        oppModel: this.wildModel,
+        vol: this.playerVolatiles,
+        prefix: '',
+        sideLabel: 'Your team',
+        isEnemy: false,
+      },
+      {
+        creature: this.wildCreature,
+        opp: this.playerCreature,
+        model: this.wildModel,
+        oppModel: this.playerModel,
+        vol: this.enemyVolatiles,
+        prefix: this._enemyLabelPrefix(),
+        sideLabel: this.mode === 'trainer' ? `${this.trainerDisplayName || 'The foe'}'s team` : 'The wild foe',
+        isEnemy: true,
+      },
+    ];
+
+    for (const s of sides) {
+      const { creature, opp, model, oppModel, vol, prefix, isEnemy } = s;
       if (!creature || creature.hp <= 0) continue;
-      if (creature.status !== 'burn' && creature.status !== 'poison') continue;
 
-      const dot = Math.max(1, Math.round(creature.maxHp / 8));
-      creature.hp = Math.max(0, creature.hp - dot);
-      const flashCol = creature.status === 'burn' ? 0xf97316 : 0xa855f7;
-      model?.flash(flashCol, 180);
-      if (model) {
-        this.vfx.spawnBurst(
-          model.root.position.clone().add(new THREE.Vector3(0, 0.7, 0)),
-          'Status',
-          16,
-          3.2,
-          0.5
-        );
-      }
-      audio.playStatus?.();
-      this._emitUI(
-        `${prefix}${getDisplayName(creature)} was hurt by its ${
-          creature.status === 'burn' ? 'burn' : 'poison'
-        }! (-${dot} HP)`
-      );
-      await this._wait(680);
-
-      if (creature.hp <= 0) {
-        if (creature === this.wildCreature) {
-          await this._handleEnemyFainted();
-        } else {
-          await this._handlePlayerFainted();
+      if (creature.status === 'burn' || creature.status === 'poison') {
+        const dot = Math.max(1, Math.round(creature.maxHp / 8));
+        creature.hp = Math.max(0, creature.hp - dot);
+        const flashCol = creature.status === 'burn' ? 0xf97316 : 0xa855f7;
+        model?.flash(flashCol, 180);
+        if (model) {
+          this.vfx.spawnBurst(
+            model.root.position.clone().add(new THREE.Vector3(0, 0.7, 0)),
+            'Status',
+            16,
+            3.2,
+            0.5
+          );
         }
-        return 'ended';
+        audio.playStatus?.();
+        this._emitUI(
+          `${prefix}${getDisplayName(creature)} was hurt by its ${
+            creature.status === 'burn' ? 'burn' : 'poison'
+          }! (-${dot} HP)`
+        );
+        await this._wait(680);
+
+        if (creature.hp <= 0) {
+          if (isEnemy) await this._handleEnemyFainted();
+          else await this._handlePlayerFainted();
+          return 'ended';
+        }
+      }
+
+      if (vol.leechSeed && opp && opp.hp > 0) {
+        const drain = Math.max(1, Math.round(creature.maxHp / 8));
+        creature.hp = Math.max(0, creature.hp - drain);
+        opp.hp = Math.min(opp.maxHp, opp.hp + drain);
+        model?.flash(0x22c55e, 180);
+        oppModel?.flash(0x4ade80, 150);
+        if (model && oppModel) {
+          this.vfx.spawnStream(
+            model.root.position.clone().add(new THREE.Vector3(0, 0.65, 0)),
+            oppModel.root.position.clone().add(new THREE.Vector3(0, 0.65, 0)),
+            'Grass',
+            0.35
+          );
+        }
+        audio.playStatus?.();
+        this._emitUI(
+          `${prefix}${getDisplayName(creature)}'s health is sapped by Leech Seed! (-${drain} HP)`
+        );
+        await this._wait(680);
+
+        if (creature.hp <= 0) {
+          if (isEnemy) await this._handleEnemyFainted();
+          else await this._handlePlayerFainted();
+          return 'ended';
+        }
       }
     }
+
+    for (const s of sides) {
+      if (s.vol.reflect > 0) {
+        s.vol.reflect -= 1;
+        if (s.vol.reflect === 0) {
+          this._emitUI(`${s.sideLabel}'s Reflect wore off!`);
+          await this._wait(520);
+        }
+      }
+      if (s.vol.lightScreen > 0) {
+        s.vol.lightScreen -= 1;
+        if (s.vol.lightScreen === 0) {
+          this._emitUI(`${s.sideLabel}'s Light Screen wore off!`);
+          await this._wait(520);
+        }
+      }
+    }
+
     return 'ok';
+  }
+
+  _applyTargetStatDrops(defender, dropMap, defPrefix, defName) {
+    const notes = [];
+    for (const [statKey, rawDelta] of Object.entries(dropMap)) {
+      const delta = rawDelta > 0 ? -rawDelta : rawDelta;
+      if (!delta) continue;
+      const field = `${statKey}Stage`;
+      if (typeof defender[field] !== 'number') defender[field] = 0;
+      const prev = defender[field];
+      defender[field] = Math.max(-4, Math.min(4, prev + delta));
+      const label = formatStatLabel(statKey);
+      if (defender[field] !== prev) {
+        notes.push(`${label} ${delta <= -2 ? 'harshly fell' : 'fell'}!`);
+      } else {
+        notes.push(`${label} won't go any lower!`);
+      }
+    }
+    return notes.length > 0 ? `${defPrefix}${defName}'s ${notes.join(' ')}` : '';
+  }
+
+  _rollMultiHitCount(multiHit) {
+    if (!multiHit) return 1;
+    const min = Array.isArray(multiHit) ? Number(multiHit[0] || 2) : 2;
+    const max = Array.isArray(multiHit) ? Number(multiHit[1] || 5) : 5;
+    if (min === 2 && max === 5) {
+      const r = Math.random();
+      if (r < 0.375) return 2;
+      if (r < 0.75) return 3;
+      if (r < 0.875) return 4;
+      return 5;
+    }
+    return min + Math.floor(Math.random() * Math.max(1, max - min + 1));
   }
 
   async _performAttack(attacker, defender, atkModel, defModel, move, isPlayerAttack) {
@@ -672,6 +955,9 @@ export class BattleScene {
     const defPrefix = isPlayerAttack ? this._enemyLabelPrefix() : '';
     const atkName = getDisplayName(attacker);
     const defName = getDisplayName(defender);
+    const atkVol = isPlayerAttack ? this.playerVolatiles : this.enemyVolatiles;
+    const defVol = isPlayerAttack ? this.enemyVolatiles : this.playerVolatiles;
+
     this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
 
     if (isPlayerAttack) {
@@ -697,9 +983,87 @@ export class BattleScene {
     const fromPos = atkModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
     const toPos = defModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
 
-    // Status / Stat-boost moves
+    // Status / Support / Stat moves
     if (move.category === 'status' || !move.power) {
       audio.playStatus?.();
+
+      if (move.selfHeal) {
+        if (attacker.hp >= attacker.maxHp) {
+          this._emitUI(`${atkPrefix}${atkName}'s HP is already full!`);
+        } else {
+          const healAmt = Math.max(1, Math.round(attacker.maxHp * move.selfHeal));
+          attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
+          audio.playHeal?.();
+          this.vfx.spawnBurst(fromPos, 'Heal', animOff ? 10 : 24, 3.6, animOff ? 0.25 : 0.65);
+          this._emitUI(`${atkPrefix}${atkName} regained health! (+${healAmt} HP)`);
+        }
+        await this._wait(760);
+        atkModel.play('Idle');
+        return;
+      }
+
+      if (move.screen === 'reflect' || move.screen === 'lightScreen') {
+        const label = move.screen === 'reflect' ? 'Reflect' : 'Light Screen';
+        if (atkVol[move.screen] > 0) {
+          this._emitUI(`But it failed! ${label} is already active!`);
+        } else {
+          atkVol[move.screen] = 5;
+          this.vfx.spawnBurst(fromPos, move.vfx || move.type || 'Psychic', animOff ? 10 : 22, 3.5, 0.6);
+          this._emitUI(`${atkPrefix}${atkName} put up a ${label} for 5 turns!`);
+        }
+        await this._wait(740);
+        atkModel.play('Idle');
+        return;
+      }
+
+      if (move.focusEnergy) {
+        if (atkVol.focusEnergy) {
+          this._emitUI(`But it failed! ${atkName} is already pumped!`);
+        } else {
+          atkVol.focusEnergy = true;
+          this.vfx.spawnBurst(fromPos, move.vfx || 'Fire', animOff ? 10 : 22, 3.6, 0.6);
+          this._emitUI(`${atkPrefix}${atkName} is getting pumped! (4× Crit Rate!)`);
+        }
+        await this._wait(740);
+        atkModel.play('Idle');
+        return;
+      }
+
+      if (move.leechSeed) {
+        this.vfx.spawnStream(fromPos, toPos, 'Grass', animOff ? 0.12 : 0.34);
+        await this._wait(260, true);
+        const defTypes = defender.types || [defender.type];
+        if (defTypes.includes('Grass')) {
+          this._emitUI(`It doesn't affect ${defPrefix}${defName}!`);
+        } else if (defVol.leechSeed) {
+          this._emitUI(`${defPrefix}${defName} is already seeded!`);
+        } else {
+          defVol.leechSeed = true;
+          this.vfx.spawnBurst(toPos, 'Grass', animOff ? 10 : 20, 3.2, 0.55);
+          this._emitUI(`${defPrefix}${defName} was seeded!`);
+        }
+        await this._wait(720);
+        atkModel.play('Idle');
+        return;
+      }
+
+      if (move.confuseChance) {
+        this.vfx.spawnStream(fromPos, toPos, move.vfx || move.type || 'Psychic', animOff ? 0.12 : 0.34);
+        await this._wait(260, true);
+        if (defVol.confused > 0) {
+          this._emitUI(`${defPrefix}${defName} is already confused!`);
+        } else if (Math.random() <= move.confuseChance) {
+          defVol.confused = 2 + Math.floor(Math.random() * 3);
+          this.vfx.spawnBurst(toPos, 'Psychic', animOff ? 10 : 20, 3.4, 0.55);
+          this._emitUI(`${defPrefix}${defName} became confused!`);
+        } else {
+          this._emitUI('But it failed!');
+        }
+        await this._wait(720);
+        atkModel.play('Idle');
+        return;
+      }
+
       if (move.statBoost) {
         this.vfx.spawnBurst(
           fromPos,
@@ -714,8 +1078,7 @@ export class BattleScene {
           if (typeof attacker[field] !== 'number') attacker[field] = 0;
           const prev = attacker[field];
           attacker[field] = Math.max(-4, Math.min(4, prev + delta));
-          const label =
-            statKey === 'spAtk' ? 'Sp.ATK' : statKey === 'spDef' ? 'Sp.DEF' : statKey.toUpperCase();
+          const label = formatStatLabel(statKey);
           if (attacker[field] !== prev) {
             notes.push(`${label} ${delta >= 2 ? 'sharply rose' : 'rose'}!`);
           } else {
@@ -724,6 +1087,21 @@ export class BattleScene {
         }
         this._emitUI(`${atkPrefix}${atkName}'s ${notes.join(' ')}`);
         await this._wait(780);
+        atkModel.play('Idle');
+        return;
+      }
+
+      if (move.targetStatDrop) {
+        this.vfx.spawnStream(
+          fromPos,
+          toPos,
+          move.vfx || move.type || 'Status',
+          animOff ? 0.12 : 0.32
+        );
+        await this._wait(240, true);
+        const dropMsg = this._applyTargetStatDrops(defender, move.targetStatDrop, defPrefix, defName);
+        this._emitUI(dropMsg || 'But nothing happened!');
+        await this._wait(740);
         atkModel.play('Idle');
         return;
       }
@@ -777,80 +1155,157 @@ export class BattleScene {
 
     const atkTypes = attacker.types || [attacker.type];
     const stab = atkTypes.includes(move.type) ? 1.2 : 1.0;
-
-    // Physical vs. Special split + Critical Hit (1/16 chance, 1.5× damage ignoring negative ATK/SpATK & positive DEF/SpDEF stages)
     const isSpecial = move.category === 'special';
-    const isCrit = Math.random() < 1 / 16;
-    const atkStageRaw = attacker[isSpecial ? 'spAtkStage' : 'atkStage'] || 0;
-    const defStageRaw = defender[isSpecial ? 'spDefStage' : 'defStage'] || 0;
-    const atkStageCalc = isCrit ? Math.max(0, atkStageRaw) : atkStageRaw;
-    const defStageCalc = isCrit ? Math.min(0, defStageRaw) : defStageRaw;
-    const effAtk = isSpecial
-      ? this._effectiveSpAtk(attacker, atkStageCalc)
-      : this._effectiveAtk(attacker, atkStageCalc);
-    const effDef = Math.max(
-      16,
-      isSpecial
-        ? this._effectiveSpDef(defender, defStageCalc)
-        : this._effectiveDef(defender, defStageCalc)
-    );
-    const critMult = isCrit ? 1.5 : 1.0;
+    const critChance = atkVol.focusEnergy ? 4 / 16 : 1 / 16;
+    const plannedHits = this._rollMultiHitCount(move.multiHit);
 
-    const dmg = Math.max(
-      4,
-      Math.round(
-        ((((2 * attacker.level) / 5 + 2) * move.power * (effAtk / effDef)) / 18) *
-          stab *
-          eff *
-          critMult *
-          (0.9 + Math.random() * 0.18)
-      )
-    );
+    let totalDmg = 0;
+    let actualHits = 0;
+    let anyCrit = false;
 
-    defender.hp = Math.max(0, defender.hp - dmg);
-    defModel.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-    defModel.flash(0xffffff, animOff ? 80 : 180);
-    this.vfx.spawnBurst(
-      toPos,
-      move.vfx || move.type,
-      animOff ? 10 : 26,
-      4.5,
-      animOff ? 0.25 : 0.65
-    );
+    for (let h = 0; h < plannedHits; h++) {
+      if (defender.hp <= 0) break;
 
-    if (isCrit) {
-      audio.playCrit?.() ?? (eff > 1.05 ? audio.playSuperEffective() : audio.playHit());
-    } else if (eff > 1.05) {
-      audio.playSuperEffective();
-    } else {
-      audio.playHit();
+      const isCrit = Math.random() < critChance;
+      if (isCrit) anyCrit = true;
+
+      const atkStageRaw = attacker[isSpecial ? 'spAtkStage' : 'atkStage'] || 0;
+      const defStageRaw = defender[isSpecial ? 'spDefStage' : 'defStage'] || 0;
+      const atkStageCalc = isCrit ? Math.max(0, atkStageRaw) : atkStageRaw;
+      const defStageCalc = isCrit ? Math.min(0, defStageRaw) : defStageRaw;
+      const effAtk = isSpecial
+        ? this._effectiveSpAtk(attacker, atkStageCalc)
+        : this._effectiveAtk(attacker, atkStageCalc);
+      const effDef = Math.max(
+        16,
+        isSpecial
+          ? this._effectiveSpDef(defender, defStageCalc)
+          : this._effectiveDef(defender, defStageCalc)
+      );
+      const critMult = isCrit ? 1.5 : 1.0;
+      const hasScreen = isSpecial ? defVol.lightScreen > 0 : defVol.reflect > 0;
+      const screenMult = !isCrit && hasScreen ? 0.5 : 1.0;
+
+      const rawHit = Math.max(
+        4,
+        Math.round(
+          ((((2 * attacker.level) / 5 + 2) * move.power * (effAtk / effDef)) / 18) *
+            stab *
+            eff *
+            critMult *
+            (0.9 + Math.random() * 0.18)
+        )
+      );
+      const dmg = Math.max(2, Math.round(rawHit * screenMult));
+
+      defender.hp = Math.max(0, defender.hp - dmg);
+      totalDmg += dmg;
+      actualHits += 1;
+
+      defModel.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
+      defModel.flash(0xffffff, animOff ? 70 : 150);
+      this.vfx.spawnBurst(
+        toPos,
+        move.vfx || move.type,
+        animOff ? 8 : plannedHits > 1 ? 14 : 26,
+        4.5,
+        animOff ? 0.2 : 0.55
+      );
+
+      if (isCrit) {
+        audio.playCrit?.() ?? (eff > 1.05 ? audio.playSuperEffective() : audio.playHit());
+      } else if (eff > 1.05) {
+        audio.playSuperEffective();
+      } else {
+        audio.playHit();
+      }
+
+      if (plannedHits > 1 && h < plannedHits - 1 && defender.hp > 0) {
+        this._emitUI(`${atkPrefix}${atkName} used ${move.name}! Hit ${actualHits}! (-${dmg} HP)`, {
+          hitEvent: {
+            target: isPlayerAttack ? 'enemy' : 'player',
+            dmg,
+            crit: isCrit,
+            eff,
+            ts: Date.now() + h,
+          },
+        });
+        await this._wait(220, true);
+      }
     }
 
-    let extraMsg = isCrit ? ' A critical hit!' : '';
+    let extraMsg = '';
+    if (plannedHits > 1) {
+      extraMsg += ` Hit ${actualHits} time${actualHits === 1 ? '' : 's'}!`;
+    }
+    if (anyCrit) {
+      extraMsg += ' A critical hit!';
+    }
     if (eff > 1.05) {
       extraMsg += " It's super effective!";
     } else if (eff < 0.95) {
       extraMsg += " It's not very effective...";
     }
 
-    if (
-      defender.hp > 0 &&
-      move.statusEffect &&
-      !defender.status &&
-      Math.random() < (move.statusChance ?? 0.15)
-    ) {
-      this._inflictStatus(defender, defModel, move.statusEffect);
-      extraMsg += ` ${defPrefix}${defName} was ${STATUS_VERB[move.statusEffect]}!`;
+    // Drain effect
+    if (move.drain && totalDmg > 0 && attacker.hp > 0) {
+      const healAmt = Math.max(1, Math.round(totalDmg * move.drain));
+      const before = attacker.hp;
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
+      if (attacker.hp > before) {
+        audio.playHeal?.();
+        this.vfx.spawnBurst(fromPos, 'Heal', animOff ? 8 : 16, 3.2, 0.45);
+        extraMsg += ` Absorbed +${attacker.hp - before} HP!`;
+      }
+    }
+
+    // Pay Day coins
+    if (move.payDay) {
+      const bonus = Math.max(5, (attacker.level || 5) * 5);
+      this.payDayCoins += bonus;
+      extraMsg += ` Coins scattered everywhere! (+₽${bonus})`;
+    }
+
+    // Recoil damage
+    if (move.recoil && totalDmg > 0 && attacker.hp > 0) {
+      const recoilDmg = Math.max(1, Math.round(totalDmg * move.recoil));
+      attacker.hp = Math.max(0, attacker.hp - recoilDmg);
+      atkModel.flash(0xf97316, 150);
+      extraMsg += ` ${atkPrefix}${atkName} was hit with recoil! (-${recoilDmg} HP)`;
+    }
+
+    // Secondary status, confusion, flinch, stat drops on living defender
+    if (defender.hp > 0) {
+      if (move.statusEffect && !defender.status && Math.random() < (move.statusChance ?? 0.15)) {
+        this._inflictStatus(defender, defModel, move.statusEffect);
+        extraMsg += ` ${defPrefix}${defName} was ${STATUS_VERB[move.statusEffect]}!`;
+      }
+      if (move.confuseChance && defVol.confused <= 0 && Math.random() < move.confuseChance) {
+        defVol.confused = 2 + Math.floor(Math.random() * 3);
+        extraMsg += ` ${defPrefix}${defName} became confused!`;
+      }
+      if (move.flinchChance && Math.random() < move.flinchChance) {
+        defVol.flinched = true;
+      }
+      if (move.targetStatDrop && Math.random() <= (move.statDropChance ?? 1.0)) {
+        const dropMsg = this._applyTargetStatDrops(defender, move.targetStatDrop, defPrefix, defName);
+        if (dropMsg) extraMsg += ` ${dropMsg}`;
+      }
+    }
+
+    // Recharge (e.g., Hyper Beam) when target survives
+    if (move.recharge && defender.hp > 0 && attacker.hp > 0) {
+      atkVol.recharge = true;
     }
 
     const hitEvent = {
       target: isPlayerAttack ? 'enemy' : 'player',
-      dmg,
-      crit: isCrit,
+      dmg: totalDmg,
+      crit: anyCrit,
       eff,
-      ts: Date.now(),
+      ts: Date.now() + 99,
     };
-    this._emitUI(`${atkPrefix}${atkName} used ${move.name}! (-${dmg} HP)${extraMsg}`, {
+    this._emitUI(`${atkPrefix}${atkName} used ${move.name}! (-${totalDmg} HP)${extraMsg}`, {
       hitEvent,
     });
     await this._wait(700);
@@ -888,6 +1343,9 @@ export class BattleScene {
     }
 
     this.busy = true;
+    this.turnCount += 1;
+    this.playerVolatiles.flinched = false;
+    this.enemyVolatiles.flinched = false;
     this._emitUI(`You threw a ${ball.name}!`);
     audio.playThrow();
 
@@ -959,7 +1417,6 @@ export class BattleScene {
     }
 
     const wildName = getDisplayName(this.wildCreature);
-    const playerName = getDisplayName(this.playerCreature);
 
     if (caught) {
       audio.playCatchSuccess();
@@ -970,9 +1427,9 @@ export class BattleScene {
         5.2,
         0.9
       );
-      const xpGain = 26 + this.wildCreature.level * 6;
-      const { leveledUp } = this._awardXpAndTrack(this.playerCreature, xpGain);
-      if (leveledUp) audio.playLevelUp();
+      const baseXp = Math.round((26 + this.wildCreature.level * 6) * (this.mode === 'legendary' ? 1.6 : 1.0));
+      const { xpSummary, leveledUpAny } = this._distributeBattleXp(baseXp);
+      if (leveledUpAny) audio.playLevelUp();
 
       let isNewSpecies = false;
       if (typeof this.callbacks.isNewSpecies === 'function') {
@@ -984,9 +1441,7 @@ export class BattleScene {
       }
 
       this._emitUI(
-        `Gotcha! ${wildName} (with Joe's face) was caught! +${xpGain} XP${
-          leveledUp ? ` • ${playerName} reached Lv.${this.playerCreature.level}!` : ''
-        }`
+        `Gotcha! ${wildName} (with Joe's face) was caught! ${xpSummary}`
       );
       await this._wait(1450);
       this.busy = false;
@@ -995,6 +1450,7 @@ export class BattleScene {
         caughtCreature: this.wildCreature,
         isNewSpecies,
         rewardMoney: 0,
+        payDayCoins: this.payDayCoins,
         badge: null,
         tmReward: null,
         evolutionsPending: this.evolutionsPending,
@@ -1014,7 +1470,8 @@ export class BattleScene {
       this.joeballModel = null;
 
       this._setHeroCamera();
-      await this._enemyTurn();
+      const enemyRes = await this._enemyTurn();
+      if (enemyRes === 'ended') return;
       if (this.playerCreature.hp > 0) {
         const endRes = await this._applyEndOfTurnStatus();
         if (endRes === 'ended') return;
@@ -1046,7 +1503,8 @@ export class BattleScene {
         this._emitUI(`${targetName} already has full HP!`);
         return;
       }
-      if (item.curesStatus && !item.heal && !target.status) {
+      const hasConf = target === this.playerCreature && this.playerVolatiles.confused > 0;
+      if (item.curesStatus && !item.heal && !target.status && !hasConf) {
         this._emitUI(`${targetName} doesn't have any status condition!`);
         return;
       }
@@ -1072,6 +1530,9 @@ export class BattleScene {
     }
 
     this.busy = true;
+    this.turnCount += 1;
+    this.playerVolatiles.flinched = false;
+    this.enemyVolatiles.flinched = false;
     const notes = [];
     if (item.revive) {
       target.hp = Math.max(1, Math.round(target.maxHp * item.revive));
@@ -1084,10 +1545,16 @@ export class BattleScene {
       target.hp = Math.min(target.maxHp, target.hp + item.heal);
       notes.push(`restored ${target.hp - before} HP`);
     }
-    if (item.curesStatus && target.status) {
-      target.status = null;
-      target.statusTurns = 0;
-      notes.push(`cured status`);
+    if (item.curesStatus) {
+      if (target.status) {
+        target.status = null;
+        target.statusTurns = 0;
+        notes.push('cured status');
+      }
+      if (target === this.playerCreature && this.playerVolatiles.confused > 0) {
+        this.playerVolatiles.confused = 0;
+        notes.push('cured confusion');
+      }
     }
     if (item.curesStatusType && target.status === item.curesStatusType) {
       target.status = null;
@@ -1121,7 +1588,8 @@ export class BattleScene {
     this._emitUI(`Used ${item.name} on ${targetName}: ${notes.join(', ')}!`);
     await this._wait(780);
 
-    await this._enemyTurn();
+    const enemyRes = await this._enemyTurn();
+    if (enemyRes === 'ended') return;
     if (this.playerCreature.hp > 0) {
       const endRes = await this._applyEndOfTurnStatus();
       if (endRes === 'ended') return;
@@ -1136,8 +1604,10 @@ export class BattleScene {
     if (!next || next.hp <= 0 || next === this.playerCreature) return false;
 
     resetStages(this.playerCreature);
+    clearCreatureVolatiles(this.playerVolatiles);
     this.playerCreature = next;
     resetStages(this.playerCreature);
+    this.participants.add(next.uid || next.speciesId);
 
     this.vfx.spawnBurst(PLAYER_POS.clone().add(new THREE.Vector3(0, 0.7, 0)), next.type, 20, 3.6);
     await this._spawnPlayerModel(next.speciesId);
@@ -1156,7 +1626,11 @@ export class BattleScene {
     await this._swapPlayerCreature(partyIndex);
 
     if (!freeSwitch) {
-      await this._enemyTurn();
+      this.turnCount += 1;
+      this.playerVolatiles.flinched = false;
+      this.enemyVolatiles.flinched = false;
+      const enemyRes = await this._enemyTurn();
+      if (enemyRes === 'ended') return;
       if (this.playerCreature.hp > 0) {
         const endRes = await this._applyEndOfTurnStatus();
         if (endRes === 'ended') return;
@@ -1178,6 +1652,9 @@ export class BattleScene {
     }
 
     this.busy = true;
+    this.turnCount += 1;
+    this.playerVolatiles.flinched = false;
+    this.enemyVolatiles.flinched = false;
     this.escapeAttempts += 1;
 
     const playerSpd = this._effectiveSpd(this.playerCreature);
@@ -1199,6 +1676,7 @@ export class BattleScene {
         caughtCreature: null,
         isNewSpecies: false,
         rewardMoney: 0,
+        payDayCoins: this.payDayCoins,
         badge: null,
         tmReward: null,
         evolutionsPending: this.evolutionsPending,
@@ -1209,7 +1687,8 @@ export class BattleScene {
       audio.playCatchFail?.();
       this._emitUI("Can't escape!");
       await this._wait(680);
-      await this._enemyTurn();
+      const enemyRes = await this._enemyTurn();
+      if (enemyRes === 'ended') return;
       if (this.playerCreature.hp > 0) {
         const endRes = await this._applyEndOfTurnStatus();
         if (endRes === 'ended') return;
@@ -1218,6 +1697,39 @@ export class BattleScene {
         this._emitUI(`What will ${getDisplayName(this.playerCreature)} do?`);
       }
     }
+  }
+
+  _distributeBattleXp(baseTotalXp) {
+    let recipients = this.party.filter(
+      (c) => c && c.hp > 0 && this.participants.has(c.uid || c.speciesId)
+    );
+    if (recipients.length === 0 && this.playerCreature && this.playerCreature.hp > 0) {
+      recipients = [this.playerCreature];
+    }
+    if (recipients.length === 0) {
+      return { xpSummary: '', leveledUpAny: false };
+    }
+
+    const baseShare = Math.max(1, Math.round(baseTotalXp / recipients.length));
+    let leveledUpAny = false;
+    const notes = [];
+
+    for (const c of recipients) {
+      const tradedMult = c.isTraded ? 1.5 : 1.0;
+      const gain = Math.max(1, Math.round(baseShare * tradedMult));
+      const { leveledUp } = this._awardXpAndTrack(c, gain);
+      if (leveledUp) leveledUpAny = true;
+      const name = getDisplayName(c);
+      const tradedTag = c.isTraded ? ' (Traded 1.5×)' : '';
+      notes.push(
+        `${name} +${gain} XP${tradedTag}${leveledUp ? ` (Lv.${c.level}!)` : ''}`
+      );
+    }
+
+    return {
+      xpSummary: notes.join(' • '),
+      leveledUpAny,
+    };
   }
 
   _awardXpAndTrack(creature, xpGain) {
@@ -1254,19 +1766,17 @@ export class BattleScene {
     audio.playFaint?.();
     this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.6, 0)), 'Normal', 22, 3.5);
     this.wildModel.root.visible = false;
+    clearCreatureVolatiles(this.enemyVolatiles);
 
-    const mult = this.mode === 'trainer' ? 1.35 : this.mode === 'legendary' ? 1.6 : 1.0;
-    const xpGain = Math.round((22 + this.wildCreature.level * 6) * mult);
-    const { leveledUp } = this._awardXpAndTrack(this.playerCreature, xpGain);
-    if (leveledUp) audio.playLevelUp();
+    const mult = this.mode === 'trainer' ? 1.5 : this.mode === 'legendary' ? 1.6 : 1.0;
+    const totalXp = Math.round((22 + this.wildCreature.level * 6) * mult);
+    const { xpSummary, leveledUpAny } = this._distributeBattleXp(totalXp);
+    if (leveledUpAny) audio.playLevelUp();
 
     const prefix = this._enemyLabelPrefix();
     const wildName = getDisplayName(this.wildCreature);
-    const playerName = getDisplayName(this.playerCreature);
     this._emitUI(
-      `${prefix}${wildName} fainted! ${playerName} gained ${xpGain} XP${
-        leveledUp ? ` and grew to Lv.${this.playerCreature.level}!` : '!'
-      }`
+      `${prefix}${wildName} fainted! ${xpSummary}`
     );
     await this._wait(1250);
 
@@ -1298,6 +1808,13 @@ export class BattleScene {
 
       this.enemyIndex += 1;
       this.wildCreature = nextEnemy;
+      resetStages(nextEnemy);
+      clearCreatureVolatiles(this.enemyVolatiles);
+      this.participants = new Set(
+        this.playerCreature && this.playerCreature.hp > 0
+          ? [this.playerCreature.uid || this.playerCreature.speciesId]
+          : []
+      );
       this.trainerNpcModel?.play('Challenge', { loop: THREE.LoopOnce });
       this._emitUI(
         `${trainerDisplay} sent out ${getDisplayName(this.wildCreature)} (Lv.${this.wildCreature.level})!`
@@ -1340,6 +1857,7 @@ export class BattleScene {
       caughtCreature: null,
       isNewSpecies: false,
       rewardMoney,
+      payDayCoins: this.payDayCoins,
       badge,
       tmReward,
       evolutionsPending: this.evolutionsPending,
@@ -1351,6 +1869,7 @@ export class BattleScene {
   async _handlePlayerFainted() {
     audio.playFaint?.();
     this.playerModel.root.visible = false;
+    clearCreatureVolatiles(this.playerVolatiles);
     const nextIdx = this.party.findIndex((c) => c.hp > 0);
     if (nextIdx >= 0) {
       this._emitUI(
@@ -1370,6 +1889,7 @@ export class BattleScene {
         caughtCreature: null,
         isNewSpecies: false,
         rewardMoney: 0,
+        payDayCoins: 0,
         badge: null,
         tmReward: null,
         evolutionsPending: this.evolutionsPending,

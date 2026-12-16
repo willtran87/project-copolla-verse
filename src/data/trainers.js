@@ -92,6 +92,55 @@ export const NPCS = {
       'Welcome to the Copolla Joe-Center, {PLAYER}! We’ll restore your party to full HP, cure all status effects, and open PC Box storage.',
     ],
   },
+  trader_joe: {
+    id: 'trader_joe',
+    name: 'Trader Joe',
+    title: 'Link-Trade Collector',
+    role: 'trade',
+    pos: { x: -7, z: -7 },
+    x: -7,
+    z: -7,
+    yaw: 0.35,
+    modelUrl: '/models/npcs/trainer_scout.glb',
+    tradeOffer: {
+      wantSpeciesId: 'voltajoe',
+      giveSpeciesId: 'psyjoe',
+      giveNickname: 'MINDJOE',
+      giveLevel: 8,
+      isTraded: true,
+    },
+    dialogue: [
+      'Hey {PLAYER}! I’m searching for a Voltajoe. Want to trade your Voltajoe for my Lv.8 Psyjoe nicknamed "MINDJOE"? Traded Joe-creatures earn 1.5× XP!',
+    ],
+  },
+  daycare_host: {
+    id: 'daycare_host',
+    name: 'Caretaker Pippa',
+    title: 'Joe-Daycare Host',
+    role: 'daycare',
+    pos: { x: 7, z: -7 },
+    x: 7,
+    z: -7,
+    yaw: -0.35,
+    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    dialogue: [
+      'Welcome to Joe-Daycare, {PLAYER}! Leave a Joe-creature with me and it’ll gain +1 XP for every step you take across Copolla Region!',
+    ],
+  },
+  arcade_host: {
+    id: 'arcade_host',
+    name: 'Croupier Ace',
+    title: 'Joe-Corner Host',
+    role: 'slots',
+    pos: { x: 15, z: -7 },
+    x: 15,
+    z: -7,
+    yaw: -0.65,
+    modelUrl: '/models/npcs/rival.glb',
+    dialogue: [
+      'Step right up to Joe-Corner, {PLAYER}! Spin the 3-reel Slots to win Coins and exchange them for rare TMs and Joe-creatures!',
+    ],
+  },
 };
 
 export const NPC_LIST = Object.values(NPCS);
@@ -481,6 +530,63 @@ export const ITEM_ORBS = [
   },
 ];
 
+export const HIDDEN_ITEMS = [
+  {
+    id: 'hidden_village_nugget',
+    zone: 'Copolla Village',
+    x: -15,
+    z: 5,
+    itemId: 'joe_nugget',
+    qty: 1,
+    hint: 'Glinting beneath a mossy cobblestone southwest of Joe-Center.',
+  },
+  {
+    id: 'hidden_r1_escape_rope',
+    zone: 'Route 1: Verdant Meadow',
+    x: -24,
+    z: 16,
+    itemId: 'escape_rope',
+    qty: 1,
+    hint: 'Tucked beside a wildflower patch south of Sunlit Glade.',
+  },
+  {
+    id: 'hidden_r1_ether',
+    zone: 'Route 1: Flora Grove',
+    x: -54,
+    z: 8,
+    itemId: 'ether',
+    qty: 1,
+    hint: 'Half-buried near gnarled tree roots west of Pondside Reeds.',
+  },
+  {
+    id: 'hidden_r2_hyper_potion',
+    zone: 'Route 2: Ember Badlands',
+    x: 34,
+    z: -12,
+    itemId: 'hyper_potion',
+    qty: 1,
+    hint: 'Stashed behind a warm basalt outcrop in Ember Badlands.',
+  },
+  {
+    id: 'hidden_r2_rare_candy',
+    zone: 'Route 2: Volcanic Basin',
+    x: 58,
+    z: 14,
+    itemId: 'rare_candy',
+    qty: 1,
+    hint: 'Sparkling inside a volcanic crevice southeast of Sparks Ridge.',
+  },
+  {
+    id: 'hidden_r3_ultra_joeball',
+    zone: 'Route 3: Frost & Mystic Pass',
+    x: -16,
+    z: -62,
+    itemId: 'ultra_joeball',
+    qty: 2,
+    hint: 'Buried in powder snow along the western ridge of Frost & Mystic Pass.',
+  },
+];
+
 export const ROUTE_SIGNS = [
   {
     id: 'sign_village_tips',
@@ -626,4 +732,40 @@ export function formatDialogueLines(lines, { playerName = 'Joe', rivalName = 'Va
     return [replaceTokens(lines)];
   }
   return [];
+}
+
+/**
+ * Prof. Copolla's tiered Joedex evaluation (mirrors engine/events/pokedex_rating.asm).
+ */
+export function getJoedexRating(seenCount = 0, caughtCount = 0) {
+  const seen = Math.max(0, Math.floor(Number(seenCount) || 0));
+  const caught = Math.max(0, Math.floor(Number(caughtCount) || 0));
+
+  if (caught >= 18) {
+    return `Seen ${seen}/18 · Caught ${caught}/18 — UNBELIEVABLE! Your Joedex is completely filled! Every Joe-creature in Copolla-verse is registered—accept this official Diploma!`;
+  }
+  if (caught >= 17) {
+    return `Seen ${seen}/18 · Caught ${caught}/18 — So close! Just ONE Joe-creature remains! Seek Legendary Omnijoe atop Apex Summit or finish your last evolution!`;
+  }
+  if (caught >= 15) {
+    return `Seen ${seen}/18 · Caught ${caught}/18 — Remarkable! Only a handful of rare species remain. Check your evolutions, Mystic Pass, and Trader Joe!`;
+  }
+  if (caught >= 12) {
+    return `Seen ${seen}/18 · Caught ${caught}/18 — Impressive! Over two-thirds of Copolla Region is cataloged. Climb Route 3 for Frostajoe, Spectrajoe, and Dracojoe!`;
+  }
+  if (caught >= 9) {
+    return `Seen ${seen}/18 · Caught ${caught}/18 — Halfway to a complete Joedex! Raise your partners to Lv.9–10 so they evolve into stronger forms!`;
+  }
+  if (caught >= 6) {
+    return `Seen ${seen}/18 · Caught ${caught}/18 — Looking good! You've passed a third of the Joedex. Visit Route 2's Ember Badlands for Fire and Rock species!`;
+  }
+  if (caught >= 3) {
+    return `Seen ${seen}/18 · Caught ${caught}/18 — You're on the right track! Try inflicting Sleep or Paralysis to boost your capture odds.`;
+  }
+  if (caught >= 1) {
+    return `Seen ${seen}/18 · Caught ${caught}/18 — Still a long way to go! Keep exploring Route 1's tall grass and throwing Joeballs.`;
+  }
+  return seen > 0
+    ? `Seen ${seen}/18 · Caught 0/18 — You've spotted wild Joe-creatures, now catch one! Weaken them in battle and throw a Joeball!`
+    : `Seen 0/18 · Caught 0/18 — Your Joedex is still empty! Step into Route 1's tall grass west of the village to encounter wild Joe-creatures!`;
 }

@@ -121,6 +121,37 @@ function ensureBattleUiStyles() {
       0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45), 0 12px 30px rgba(0, 0, 0, 0.4); }
       50% { box-shadow: 0 0 18px 3px rgba(239, 68, 68, 0.72), 0 12px 30px rgba(0, 0, 0, 0.4); }
     }
+    .volatile-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 5px;
+    }
+    .volatile-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      border: 1px solid rgba(255,255,255,0.22);
+    }
+    .volatile-pill.vol-conf { background: rgba(250, 204, 21, 0.24); color: #fde047; border-color: rgba(250, 204, 21, 0.5); }
+    .volatile-pill.vol-seed { background: rgba(34, 197, 94, 0.24); color: #86efac; border-color: rgba(34, 197, 94, 0.5); }
+    .volatile-pill.vol-refl { background: rgba(249, 115, 22, 0.24); color: #fdba74; border-color: rgba(249, 115, 22, 0.5); }
+    .volatile-pill.vol-lscr { background: rgba(56, 189, 248, 0.24); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.5); }
+    .volatile-pill.vol-crit { background: rgba(244, 63, 94, 0.24); color: #fda4af; border-color: rgba(244, 63, 94, 0.5); }
+    .struggle-btn {
+      width: 100%;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      border: 1px solid rgba(252, 165, 165, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -199,6 +230,28 @@ export class BattleUI {
     const si = STATUS_INFO?.[entity.status];
     if (!si) return `<span class="status-pill">${entity.status}</span>`;
     return `<span class="status-pill" style="background:${si.color}">${si.shortCode}</span>`;
+  }
+
+  _renderVolatileBadges(vol) {
+    if (!vol) return '';
+    const pills = [];
+    if (vol.confused > 0) {
+      pills.push('<span class="volatile-pill vol-conf" title="Confused">CONF</span>');
+    }
+    if (vol.leechSeed) {
+      pills.push('<span class="volatile-pill vol-seed" title="Leech Seed">SEED</span>');
+    }
+    if (vol.reflect > 0) {
+      pills.push(`<span class="volatile-pill vol-refl" title="Reflect (${vol.reflect} turns)">REFL</span>`);
+    }
+    if (vol.lightScreen > 0) {
+      pills.push(`<span class="volatile-pill vol-lscr" title="Light Screen (${vol.lightScreen} turns)">LSCR</span>`);
+    }
+    if (vol.focusEnergy) {
+      pills.push('<span class="volatile-pill vol-crit" title="Focus Energy (4× Crit Rate)">CRIT+</span>');
+    }
+    if (pills.length === 0) return '';
+    return `<div class="volatile-row">${pills.join('')}</div>`;
   }
 
   _effectivenessHint(move, opponent) {
@@ -342,7 +395,10 @@ export class BattleUI {
       .join('');
 
     // Moves HTML
-    const movesHtml = (player.moves || [])
+    const movesList = Array.isArray(player.moves) ? player.moves : [];
+    const allOutOfPp =
+      movesList.length > 0 && movesList.every((m) => (m.pp ?? m.maxPp ?? 15) <= 0);
+    const movesHtml = movesList
       .map((m, idx) => {
         const tc = TYPE_COLORS[m.type] || TYPE_COLORS.Normal;
         const ppCur = m.pp ?? m.maxPp ?? 15;
@@ -485,7 +541,11 @@ export class BattleUI {
         `;
       }
     } else if (this.subMenu === 'fight') {
+      const struggleHtml = allOutOfPp
+        ? `<button class="action-btn struggle-btn" id="btn-battle-struggle" ${busy ? 'disabled' : ''}>💥 Struggle <span class="muted">(0 PP fallback • 1/4 recoil)</span></button>`
+        : '';
       commandBodyHtml = `
+        ${struggleHtml}
         <div class="moves-grid">${movesHtml}</div>
         <div class="battle-actions-row">
           <button class="action-btn secondary" id="btn-battle-back" ${busy ? 'disabled' : ''}>← Back</button>
@@ -543,6 +603,7 @@ export class BattleUI {
           </div>
           <div class="hp-track"><div class="hp-fill ${this._hpClass(oppPct)}" style="width:${oppPct}%"></div></div>
           <div class="hp-text">${opp.hp} / ${opp.maxHp} HP</div>
+          ${this._renderVolatileBadges(state.enemyVolatiles)}
         </div>
       </div>
 
@@ -558,6 +619,7 @@ export class BattleUI {
           <div class="hp-track"><div class="hp-fill ${this._hpClass(playerPct)}" style="width:${playerPct}%"></div></div>
           <div class="hp-text">${player.hp} / ${player.maxHp} HP • XP ${player.xp}/${player.nextXp} ${stageBadges}</div>
           <div class="xp-mini-track" style="margin-top:5px"><div class="xp-mini-fill" style="width:${xpPct}%"></div></div>
+          ${this._renderVolatileBadges(state.playerVolatiles)}
         </div>
 
         <div class="battle-command-panel">
@@ -602,6 +664,12 @@ export class BattleUI {
     });
 
     // Fight moves
+    this.el.querySelector('#btn-battle-struggle')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.subMenu = 'root';
+      this.handlers.onMove?.(-1);
+    });
+
     this.el.querySelectorAll('.move-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         audio.playSelect();

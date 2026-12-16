@@ -7,10 +7,11 @@ import {
   healCreature,
   getDisplayName,
   applyRareCandy,
+  awardCreatureXp,
   TM_MOVES,
   canLearnTm,
 } from './data/creatures.js';
-import { ITEMS } from './data/items.js';
+import { ITEMS, getSellPrice } from './data/items.js';
 import {
   BADGES,
   NPCS,
@@ -18,6 +19,7 @@ import {
   formatTrainerName,
   formatDialogueLines,
   getCounterStarter,
+  getJoedexRating,
 } from './data/trainers.js';
 import { preloadAllModels } from './engine/assetLoader.js';
 import { audio } from './engine/audio.js';
@@ -51,6 +53,9 @@ import { HallOfFameUI } from './ui/hallOfFameUI.js';
 import { CatchModalUI } from './ui/catchModalUI.js';
 import { MoveLearnUI } from './ui/moveLearnUI.js';
 import { SummaryUI } from './ui/summaryUI.js';
+import { SlotsUI } from './ui/slotsUI.js';
+import { DaycareUI } from './ui/daycareUI.js';
+import { DiplomaUI } from './ui/diplomaUI.js';
 
 const OPTIONS_STORAGE_KEY = 'copolla_verse_options_v1';
 
@@ -145,6 +150,10 @@ let hallOfFameUI;
 let catchModalUI;
 let moveLearnUI;
 let summaryUI;
+let slotsUI;
+let daycareUI;
+let diplomaUI;
+let tradeOfferModal;
 let battleTransitionEl;
 
 function createLoadingScreen() {
@@ -243,7 +252,11 @@ function isOverlayOpen() {
       hallOfFameUI?.isOpen ||
       catchModalUI?.isOpen ||
       moveLearnUI?.isOpen ||
-      summaryUI?.isOpen
+      summaryUI?.isOpen ||
+      slotsUI?.isOpen ||
+      daycareUI?.isOpen ||
+      diplomaUI?.isOpen ||
+      tradeOfferModal?.isOpen
   );
 }
 
@@ -257,10 +270,87 @@ function closeAllModals({ keepFlowModals = false } = {}) {
   optionsUI?.close();
   hallOfFameUI?.close();
   summaryUI?.close();
+  slotsUI?.close();
+  daycareUI?.close();
+  diplomaUI?.close();
+  tradeOfferModal?.close();
   if (!keepFlowModals) {
     catchModalUI?.close();
     moveLearnUI?.close();
   }
+}
+
+function createTradeOfferModal(rootEl) {
+  const el = document.createElement('div');
+  el.className = 'modal-backdrop hidden';
+  rootEl.appendChild(el);
+
+  let currentOpts = null;
+  const api = {
+    isOpen: false,
+    open(opts) {
+      currentOpts = opts;
+      api.isOpen = true;
+      const { npc, offeredCreature, offer } = opts;
+      const giveSp = SPECIES[offer.giveSpeciesId];
+      const speaker = npc?.name || 'Trader Joe';
+      el.innerHTML = `
+        <div class="modal-card trade-card" role="dialog" aria-label="Link Trade Offer">
+          <div class="modal-header">
+            <div>
+              <h2>🔄 ${speaker} — Link Trade</h2>
+              <div class="muted">Traded Joe-creatures earn <strong>1.5× XP</strong> in battle!</div>
+            </div>
+            <button type="button" class="hud-btn close" id="btn-close-trade">✕ Cancel (Esc)</button>
+          </div>
+          <div class="trade-swap-row">
+            <div class="trade-mon-box">
+              <div class="muted">You Send</div>
+              <strong>${getDisplayName(offeredCreature)}</strong>
+              <div>Lv.${offeredCreature.level} • ${SPECIES[offeredCreature.speciesId]?.name || offeredCreature.speciesId}</div>
+            </div>
+            <div class="trade-arrow">⇄</div>
+            <div class="trade-mon-box highlight">
+              <div class="muted">You Receive (1.5× XP!)</div>
+              <strong>"${offer.giveNickname || 'MINDJOE'}"</strong>
+              <div>Lv.${offer.giveLevel || 8} • ${giveSp?.name || offer.giveSpeciesId}</div>
+            </div>
+          </div>
+          <div class="trade-actions">
+            <button type="button" class="action-btn secondary" id="btn-trade-decline">Maybe Later</button>
+            <button type="button" class="action-btn primary-cta" id="btn-trade-confirm">🤝 Confirm Trade</button>
+          </div>
+        </div>
+      `;
+      el.classList.remove('hidden');
+      el.querySelector('#btn-close-trade')?.addEventListener('click', () => {
+        audio.playSelect();
+        api.close();
+      });
+      el.querySelector('#btn-trade-decline')?.addEventListener('click', () => {
+        audio.playSelect();
+        api.close();
+      });
+      el.querySelector('#btn-trade-confirm')?.addEventListener('click', () => {
+        const confirmFn = currentOpts?.onConfirm;
+        api.close();
+        confirmFn?.();
+      });
+    },
+    close() {
+      if (!api.isOpen) return;
+      api.isOpen = false;
+      currentOpts = null;
+      el.classList.add('hidden');
+    },
+  };
+  el.addEventListener('click', (e) => {
+    if (e.target === el) {
+      audio.playSelect();
+      api.close();
+    }
+  });
+  return api;
 }
 
 function applyOptions(nextOptions = {}, { persist = true } = {}) {
@@ -332,6 +422,9 @@ function applySaveData(saved) {
   if (!(state.collectedOrbs instanceof Set)) {
     state.collectedOrbs = new Set(state.collectedOrbs || []);
   }
+  if (!(state.hiddenItemsFound instanceof Set)) {
+    state.hiddenItemsFound = new Set(state.hiddenItemsFound || []);
+  }
   if (!Array.isArray(state.badges)) {
     state.badges = Array.from(state.badges || []);
   }
@@ -342,6 +435,14 @@ function applySaveData(saved) {
     state.visitedLandmarks = ['village'];
   } else if (!state.visitedLandmarks.includes('village')) {
     state.visitedLandmarks.unshift('village');
+  }
+  state.pcItems = state.pcItems && typeof state.pcItems === 'object' ? state.pcItems : {};
+  state.coins = Number.isFinite(Number(state.coins)) ? Math.max(0, Math.floor(Number(state.coins))) : fresh.coins;
+  state.stepCount = Math.max(0, Math.floor(Number(state.stepCount) || 0));
+  state.tradeCompleted = Boolean(state.tradeCompleted);
+  state.diplomaEarned = Boolean(state.diplomaEarned);
+  if (!Array.isArray(state.hallOfFameHistory)) {
+    state.hallOfFameHistory = [];
   }
   state.repelSteps = Math.max(0, Math.floor(Number(state.repelSteps) || 0));
   state.options = { ...fresh.options, ...(saved?.options || {}), ...(state.options || {}) };
@@ -445,6 +546,7 @@ function enterOverworld() {
   overworld.syncWorldState({
     defeatedTrainers: state.defeatedTrainers,
     collectedOrbs: state.collectedOrbs,
+    hiddenItemsFound: state.hiddenItemsFound,
     omnijoeDefeated: Boolean(state.legendaryCaught),
     playerName: state.playerName,
     rivalName: state.rivalName,
@@ -494,6 +596,7 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild' } =
       playerName: state.playerName,
       rivalName: state.rivalName,
       joedexCaught: state.joedexCaught,
+      badgeCount: badgeCount(),
       onStateUpdate: (bState) => {
         battleUI.show(bState, state.party, state.bag);
       },
@@ -556,6 +659,7 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
       rivalStarterId: state.rivalStarterId,
       starterId: state.starterId,
       joedexCaught: state.joedexCaught,
+      badgeCount: badgeCount(),
       onStateUpdate: (bState) => {
         battleUI.show(bState, state.party, state.bag);
       },
@@ -663,6 +767,7 @@ function handleBattleEnd(res = {}) {
     caughtCreature,
     isNewSpecies,
     rewardMoney = 0,
+    payDayCoins = 0,
     badge = null,
     tmReward = null,
     evolutionsPending = [],
@@ -675,6 +780,12 @@ function handleBattleEnd(res = {}) {
   let triggerHallOfFame = false;
   let caughtPlacement = null;
   let wasNewSpecies = false;
+
+  const payDayBonus = outcome !== 'blackout' ? Math.max(0, Math.floor(Number(payDayCoins) || 0)) : 0;
+  if (payDayBonus > 0) {
+    state.money = (state.money ?? 0) + payDayBonus;
+  }
+  const payDaySuffix = payDayBonus > 0 ? ` (+₽${payDayBonus} Pay Day)` : '';
 
   if (outcome === 'caught' && caughtCreature) {
     wasNewSpecies =
@@ -729,17 +840,30 @@ function handleBattleEnd(res = {}) {
         hud.setToast(
           `🏅 Earned the ${badgeObj?.name || earnedBadgeId}${
             newlyEarnedTm && earnedTmItem ? ` & ${earnedTmItem.name}` : ''
-          }! (+₽${prize})`
+          }! (+₽${prize})${payDaySuffix}`
         );
       } else if (newlyEarnedTm && earnedTmItem) {
-        hud.setToast(`💿 Received ${earnedTmItem.name}! (+₽${prize})`);
+        hud.setToast(`💿 Received ${earnedTmItem.name}! (+₽${prize})${payDaySuffix}`);
       } else if (prize > 0) {
-        hud.setToast(`💰 Defeated ${trainerDisplayName || 'Trainer'}! Earned ₽${prize}!`);
+        hud.setToast(`💰 Defeated ${trainerDisplayName || 'Trainer'}! Earned ₽${prize}!${payDaySuffix}`);
+      } else if (payDayBonus > 0) {
+        hud.setToast(`🪙 Picked up ₽${payDayBonus.toLocaleString()} scattered by Pay Day!`);
       }
 
       if (earnedBadgeId === 'crown_badge' || tr?.isChampion) {
         state.hallOfFame = true;
-        state.hallOfFameTeam = state.party.map((c) => JSON.parse(JSON.stringify(c)));
+        const teamSnapshot = state.party.map((c) => JSON.parse(JSON.stringify(c)));
+        state.hallOfFameTeam = teamSnapshot;
+        if (!Array.isArray(state.hallOfFameHistory)) {
+          state.hallOfFameHistory = [];
+        }
+        state.hallOfFameHistory.push({
+          date: Date.now(),
+          playerName: state.playerName || 'Joe',
+          playTimeSec: Math.floor(state.playTimeSec ?? 0),
+          badges: badgeCount(),
+          team: teamSnapshot,
+        });
         triggerHallOfFame = true;
         audio.playMusic('victory');
       }
@@ -766,12 +890,19 @@ function handleBattleEnd(res = {}) {
       }
     } else if (rewardMoney > 0) {
       state.money = (state.money ?? 0) + rewardMoney;
-      hud.setToast(`✨ Victory! Earned ₽${rewardMoney}!`);
+      hud.setToast(`✨ Victory! Earned ₽${rewardMoney}!${payDaySuffix}`);
+    } else if (payDayBonus > 0) {
+      hud.setToast(`🪙 Picked up ₽${payDayBonus.toLocaleString()} scattered by Pay Day!`);
     }
   } else if (outcome === 'blackout') {
+    const lost = Math.floor((state.money ?? 0) / 2);
+    state.money = Math.max(0, (state.money ?? 0) - lost);
+    audio.playBlackout?.();
     overworld.resetToShrine();
     healParty({ silent: true });
-    hud.setToast('🏥 Returned to Joe-Center and restored your party!');
+    hud.setToast(`💸 Blacked out! Dropped ₽${lost.toLocaleString()} and scurried to Joe-Center!`);
+  } else if (payDayBonus > 0) {
+    hud.setToast(`🪙 Picked up ₽${payDayBonus.toLocaleString()} scattered by Pay Day!`);
   }
 
   state.activeWildRef = null;
@@ -818,6 +949,7 @@ function handleBattleEnd(res = {}) {
     overworld.syncWorldState({
       defeatedTrainers: state.defeatedTrainers,
       collectedOrbs: state.collectedOrbs,
+      hiddenItemsFound: state.hiddenItemsFound,
       omnijoeDefeated: Boolean(state.legendaryCaught),
       playerName: state.playerName,
       rivalName: state.rivalName,
@@ -886,9 +1018,113 @@ function handleInteract(prompt) {
     return;
   }
 
+  if (prompt.kind === 'daycare') {
+    audio.playSelect();
+    daycareUI.open(state);
+    return;
+  }
+
+  if (prompt.kind === 'slots') {
+    audio.playSelect();
+    slotsUI.open(state);
+    return;
+  }
+
+  if (prompt.kind === 'trade') {
+    const npc = prompt.npc || NPCS.trader_joe;
+    const offer = npc?.tradeOffer || {
+      wantSpeciesId: 'voltajoe',
+      giveSpeciesId: 'psyjoe',
+      giveNickname: 'MINDJOE',
+      giveLevel: 8,
+      isTraded: true,
+    };
+    const speakerName = formatTrainerName(npc, state.rivalName) || npc?.name || 'Trader Joe';
+
+    if (state.tradeCompleted) {
+      audio.playDialog?.() ?? audio.playSelect();
+      dialogueUI.show({
+        speaker: speakerName,
+        lines: formatDialogueLines(
+          ['Thanks again for trading Voltajoe, {PLAYER}! MINDJOE earns 1.5× XP in every battle!'],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        ),
+      });
+      return;
+    }
+
+    const wantIdx = (state.party || []).findIndex((c) => c && c.speciesId === offer.wantSpeciesId);
+    if (wantIdx === -1) {
+      audio.playDialog?.() ?? audio.playSelect();
+      const wantName = SPECIES[offer.wantSpeciesId]?.name || offer.wantSpeciesId;
+      dialogueUI.show({
+        speaker: speakerName,
+        lines: formatDialogueLines(
+          [
+            ...(npc?.dialogue || []),
+            `Bring a ${wantName} in your active party and I’ll trade you my Lv.${offer.giveLevel || 8} "${offer.giveNickname || 'MINDJOE'}"!`,
+          ],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        ),
+      });
+      return;
+    }
+
+    audio.playSelect();
+    tradeOfferModal.open({
+      npc,
+      offeredCreature: state.party[wantIdx],
+      partyIdx: wantIdx,
+      offer,
+      onConfirm: () => {
+        const offered = state.party[wantIdx];
+        const tradedMon = createCreatureInstance(offer.giveSpeciesId, offer.giveLevel || 8);
+        tradedMon.nickname = offer.giveNickname || 'MINDJOE';
+        tradedMon.isTraded = offer.isTraded !== false;
+        state.party[wantIdx] = tradedMon;
+        state.joedexCaught.add(tradedMon.speciesId);
+        state.joedexSeen.add(tradedMon.speciesId);
+        state.tradeCompleted = true;
+        audio.playCatchSuccess?.() ?? audio.playEvolve?.();
+        if (overworld?.trainerPos) {
+          vfx.spawnBurst(overworld.trainerPos.clone().add(new THREE.Vector3(0, 1.1, 0)), 'Psychic', 28, 4.0, 0.8);
+        }
+        overworld.syncWorldState({ repelSteps: state.repelSteps ?? 0, party: state.party });
+        saveGame(false);
+        hud.setToast(`🤝 Traded ${getDisplayName(offered)} for "${tradedMon.nickname}" (Lv.${tradedMon.level} Psyjoe · 1.5× XP)!`);
+        hud.render(state);
+      },
+    });
+    return;
+  }
+
   if (prompt.kind === 'professor' || prompt.kind === 'npc') {
     const npc = prompt.npc;
     audio.playDialog?.() ?? audio.playSelect();
+    if (prompt.kind === 'professor' || npc?.id === 'prof_copolla') {
+      const seen = state.joedexSeen instanceof Set ? state.joedexSeen.size : Array.isArray(state.joedexSeen) ? state.joedexSeen.length : 0;
+      const caught = state.joedexCaught instanceof Set ? state.joedexCaught.size : Array.isArray(state.joedexCaught) ? state.joedexCaught.length : 0;
+      const rating = getJoedexRating(seen, caught);
+      const isComplete = caught >= SPECIES_LIST.length;
+      dialogueUI.show({
+        speaker: formatTrainerName(npc, state.rivalName) || npc?.name || 'Prof. Copolla',
+        lines: formatDialogueLines(
+          [
+            ...(npc?.dialogue || ['Welcome to Copolla Region!']),
+            `📊 Joedex Rating: ${rating}`,
+          ],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        ),
+        onComplete: () => {
+          if (isComplete) {
+            state.diplomaEarned = true;
+            saveGame(false);
+            diplomaUI.open(state);
+          }
+        },
+      });
+      return;
+    }
     dialogueUI.show({
       speaker: formatTrainerName(npc, state.rivalName) || npc?.name || 'Townsperson',
       lines: formatDialogueLines(npc?.dialogue || ['Welcome to Copolla Region!'], {
@@ -896,6 +1132,22 @@ function handleInteract(prompt) {
         rivalName: state.rivalName,
       }),
     });
+    return;
+  }
+
+  if (prompt.kind === 'hidden_item' && (prompt.hiddenItem || prompt.item)) {
+    const hidden = prompt.hiddenItem || prompt.item;
+    if (!state.hiddenItemsFound) state.hiddenItemsFound = new Set();
+    if (state.hiddenItemsFound.has(hidden.id)) return;
+    state.hiddenItemsFound.add(hidden.id);
+    overworld.markHiddenItemCollected(hidden.id);
+    const qty = hidden.qty ?? hidden.quantity ?? 1;
+    state.bag[hidden.itemId] = (state.bag[hidden.itemId] ?? 0) + qty;
+    audio.playCatchSuccess();
+    const itemName = ITEMS[hidden.itemId]?.name || hidden.itemId;
+    hud.setToast(`📡 Found hidden ${qty}× ${itemName}!`);
+    saveGame(false);
+    hud.render(state);
     return;
   }
 
@@ -1159,6 +1411,57 @@ async function boot() {
       recordVisitedLandmark(zone);
       if (state.mode === 'OVERWORLD') hud.render(state);
     },
+    onPlayerStep: () => {
+      state.stepCount = (state.stepCount ?? 0) + 1;
+
+      if (state.daycare) {
+        const dcCreature = state.daycare.creature || (state.daycare.speciesId ? state.daycare : null);
+        if (dcCreature) {
+          state.daycare.stepsWalked = (state.daycare.stepsWalked ?? 0) + 1;
+          const xpRes = awardCreatureXp(dcCreature, 1);
+          if (xpRes?.levelsGained > 0) {
+            state.daycare.levelsGained = (state.daycare.levelsGained ?? 0) + xpRes.levelsGained;
+          }
+        }
+      }
+
+      if (state.stepCount % 4 === 0 && Array.isArray(state.party) && state.party.length > 0) {
+        const poisoned = state.party.filter((c) => c && c.hp > 0 && c.status === 'poison');
+        if (poisoned.length > 0) {
+          const faintedNames = [];
+          for (const c of poisoned) {
+            c.hp = Math.max(0, c.hp - 1);
+            if (c.hp === 0) {
+              c.status = null;
+              c.statusTurns = 0;
+              faintedNames.push(getDisplayName(c));
+            }
+          }
+          hud.triggerPoisonFlash?.();
+          audio.playPoisonTick?.();
+
+          const anyAlive = state.party.some((c) => c && c.hp > 0);
+          if (!anyAlive) {
+            const lost = Math.floor((state.money ?? 0) / 2);
+            state.money = Math.max(0, (state.money ?? 0) - lost);
+            audio.playBlackout?.();
+            overworld.resetToShrine();
+            healParty({ silent: true });
+            hud.setToast(`💸 Blacked out! Dropped ₽${lost.toLocaleString()} and scurried to Joe-Center!`);
+            saveGame(false);
+          } else if (faintedNames.length > 0) {
+            overworld.syncWorldState({ repelSteps: state.repelSteps ?? 0, party: state.party });
+            hud.setToast(`☠️ ${faintedNames.join(', ')} fainted from poison!`);
+            saveGame(false);
+          }
+          if (state.mode === 'OVERWORLD') hud.render(state);
+        }
+      }
+
+      if (state.stepCount % 20 === 0) {
+        saveGame(false);
+      }
+    },
     onNearbyCreature: (label) => {
       if (hud.nearbyLabel !== label) {
         hud.nearbyLabel = label;
@@ -1353,6 +1656,19 @@ async function boot() {
       saveGame(false);
       hud.render(state);
     },
+    onSell: (itemId, qty) => {
+      const item = ITEMS[itemId];
+      if (!item) return false;
+      const owned = state.bag?.[itemId] ?? 0;
+      const sellQty = Math.min(owned, Math.max(1, qty));
+      const unitPrice = getSellPrice(itemId);
+      if (sellQty <= 0 || unitPrice <= 0) return false;
+      state.bag[itemId] = Math.max(0, owned - sellQty);
+      state.money = (state.money ?? 0) + unitPrice * sellQty;
+      saveGame(false);
+      hud.render(state);
+      return true;
+    },
     onClose: () => {
       if (state.mode === 'OVERWORLD') hud.render(state);
     },
@@ -1362,6 +1678,11 @@ async function boot() {
     onHealAll: () => healParty(),
     onInspect: (creature) => {
       if (creature) summaryUI.open(creature, state);
+    },
+    onOpenDiploma: () => {
+      state.diplomaEarned = true;
+      saveGame(false);
+      diplomaUI.open(state);
     },
     onChange: () => {
       overworld.syncWorldState({ repelSteps: state.repelSteps ?? 0, party: state.party });
@@ -1376,6 +1697,31 @@ async function boot() {
   bagUI = new BagUI(uiRoot, {
     onUseItem: (itemId, partyIdx) => useItemInOverworld(itemId, partyIdx),
     onTeachTm: (tmId, partyIdx) => teachTmInOverworld(tmId, partyIdx),
+    onUseItemfinder: () => {
+      if (state.mode !== 'OVERWORLD') return;
+      audio.playItemfinderPing?.() ?? audio.playSelect?.();
+      const scan = overworld.scanHiddenItems();
+      if (!scan?.found) {
+        hud.setToast('📡 Joe-Finder: All hidden items in Copolla Region have been found!');
+      } else if (scan.distance <= 2.2) {
+        hud.setToast('📡 Joe-Finder: Ping! Something is buried RIGHT UNDERFOOT — press F!');
+      } else {
+        hud.setToast(`📡 Joe-Finder: Ping! Hidden item ~${scan.distance}m ${scan.direction}!`);
+      }
+    },
+    onUseEscapeRope: (itemId = 'escape_rope') => {
+      if (state.mode !== 'OVERWORLD') return false;
+      const count = state.bag?.[itemId] ?? 0;
+      if (count <= 0) return false;
+      state.bag[itemId] = count - 1;
+      overworld.fastTravelTo(0, -2, Math.PI);
+      recordVisitedLandmark(hud.zoneName, 0, -2);
+      audio.playRun?.() ?? audio.playSelect?.();
+      hud.setToast('🪢 Used Escape Rope! Warped back to Copolla Village!');
+      saveGame(false);
+      hud.render(state);
+      return true;
+    },
     onOpenMap: () => {
       if (state.mode === 'OVERWORLD') {
         overworld.keys.clear();
@@ -1386,6 +1732,39 @@ async function boot() {
       if (state.mode === 'OVERWORLD') hud.render(state);
     },
   });
+
+  slotsUI = new SlotsUI(uiRoot, {
+    onChange: () => {
+      overworld.syncWorldState({ repelSteps: state.repelSteps ?? 0, party: state.party });
+      saveGame(false);
+      hud.render(state);
+    },
+    onClose: () => {
+      if (state.mode === 'OVERWORLD') hud.render(state);
+    },
+  });
+
+  daycareUI = new DaycareUI(uiRoot, {
+    onInspect: (creature) => {
+      if (creature) summaryUI.open(creature, state);
+    },
+    onChange: () => {
+      overworld.syncWorldState({ repelSteps: state.repelSteps ?? 0, party: state.party });
+      saveGame(false);
+      hud.render(state);
+    },
+    onClose: () => {
+      if (state.mode === 'OVERWORLD') hud.render(state);
+    },
+  });
+
+  diplomaUI = new DiplomaUI(uiRoot, {
+    onClose: () => {
+      if (state.mode === 'OVERWORLD') hud.render(state);
+    },
+  });
+
+  tradeOfferModal = createTradeOfferModal(uiRoot);
 
   evolutionUI = new EvolutionUI(uiRoot);
 
@@ -1500,6 +1879,15 @@ async function boot() {
       return; // DialogueUI / CatchModalUI / MoveLearnUI handle their own actions
     }
 
+    if (diplomaUI?.isOpen) {
+      if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        audio.playSelect();
+        diplomaUI.close();
+      }
+      return;
+    }
+
     if (summaryUI.isOpen) {
       if (e.code === 'Escape') {
         e.preventDefault();
@@ -1519,13 +1907,20 @@ async function boot() {
     }
 
     if (e.code === 'Escape') {
+      if (slotsUI?.isOpen && slotsUI._isAnySpinning?.()) {
+        e.preventDefault();
+        return;
+      }
       if (
         joedexUI.isOpen ||
         shopUI.isOpen ||
         pcBoxUI.isOpen ||
         bagUI.isOpen ||
         townMapUI.isOpen ||
-        startMenuUI.isOpen
+        startMenuUI.isOpen ||
+        slotsUI?.isOpen ||
+        daycareUI?.isOpen ||
+        tradeOfferModal?.isOpen
       ) {
         e.preventDefault();
         audio.playSelect();

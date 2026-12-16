@@ -9,6 +9,42 @@ const { NPCS, TRAINERS, ITEM_ORBS } = trainersMod;
 
 export const WORLD_BOUNDS = { minX: -95, maxX: 95, minZ: -95, maxZ: 95 };
 
+export const LEDGES = [
+  {
+    id: 'ledge_r1',
+    name: 'Route 1 Shortcut Ledge',
+    x: -30,
+    z: -4.5,
+    halfWidth: 3.0,
+    thickness: 0.45,
+    dirX: 0,
+    dirZ: 1,
+    jumpDist: 2.3,
+  },
+  {
+    id: 'ledge_r2',
+    name: 'Route 2 Canyon Ledge',
+    x: 34,
+    z: -7.5,
+    halfWidth: 3.0,
+    thickness: 0.45,
+    dirX: 0,
+    dirZ: 1,
+    jumpDist: 2.3,
+  },
+  {
+    id: 'ledge_r3',
+    name: 'Route 3 Alpine Ledge',
+    x: 7,
+    z: -37,
+    halfWidth: 3.0,
+    thickness: 0.45,
+    dirX: 0,
+    dirZ: 1,
+    jumpDist: 2.3,
+  },
+];
+
 export const ZONES = [
   {
     id: 'meadow_glade',
@@ -277,6 +313,7 @@ export class Overworld {
     this.keys = new Set();
     this.draggingOrbit = false;
     this.lastPointerX = 0;
+    this.stepAccum = 0;
     this.grassStepAccum = 0;
     this.repelStepAccum = 0;
     this.repelSteps = 0;
@@ -287,6 +324,8 @@ export class Overworld {
     this.currentPrompt = null;
     this._promptKey = '';
     this._trainerAlertPending = false;
+    this._ledgeJump = null;
+    this.hiddenItemsFound = new Set();
 
     this.healRing = null;
     this.pondMesh = null;
@@ -309,6 +348,7 @@ export class Overworld {
   async init() {
     this._buildTerrain();
     this._buildPond();
+    this._buildLedges();
     await this._populateBuildingsAndLandmarks();
     await this._populateInstancedProps();
     await this._spawnPlayer();
@@ -325,6 +365,7 @@ export class Overworld {
     if (!isActive) {
       this.keys.clear();
       this.draggingOrbit = false;
+      this._ledgeJump = null;
     }
   }
 
@@ -343,14 +384,18 @@ export class Overworld {
     // Respawn safely in front of Joe-Center
     this.setTrainerPosition(-11, -8.5, Math.PI);
     this.encounterCooldown = 2.5;
+    this.stepAccum = 0;
     this.grassStepAccum = 0;
     this._trainerAlertPending = false;
+    this._ledgeJump = null;
   }
 
   fastTravelTo(x, z, yaw = Math.PI) {
     this.keys.clear();
     this.draggingOrbit = false;
     this._trainerAlertPending = false;
+    this._ledgeJump = null;
+    this.stepAccum = 0;
     this.grassStepAccum = 0;
     this.encounterCooldown = 2.0;
 
@@ -401,6 +446,7 @@ export class Overworld {
       this.callbacks.onZoneChange?.(zoneLabel);
     }
     this._promptKey = '';
+    this.currentPrompt = null;
     this.callbacks.onInteractionPrompt?.(null);
     this._updateInteractionPrompt();
   }
@@ -413,6 +459,7 @@ export class Overworld {
       this.rivalName = rivalName.trim();
     }
     this._promptKey = '';
+    this.currentPrompt = null;
     this.callbacks.onInteractionPrompt?.(null);
     this._updateInteractionPrompt();
   }
@@ -488,6 +535,7 @@ export class Overworld {
   syncWorldState({
     defeatedTrainers,
     collectedOrbs,
+    hiddenItemsFound,
     omnijoeDefeated,
     playerName,
     rivalName,
@@ -523,6 +571,12 @@ export class Overworld {
         o.inst.root.visible = !o.collected;
       }
     }
+    if (hiddenItemsFound) {
+      this.hiddenItemsFound =
+        hiddenItemsFound instanceof Set
+          ? new Set(hiddenItemsFound)
+          : new Set(hiddenItemsFound);
+    }
     if (typeof omnijoeDefeated === 'boolean' && this.legendaryEntity) {
       this.legendaryEntity.defeated = omnijoeDefeated;
       this.legendaryEntity.inst.root.visible = !omnijoeDefeated;
@@ -542,6 +596,83 @@ export class Overworld {
       found.collected = true;
       found.inst.root.visible = false;
     }
+  }
+
+  markHiddenItemCollected(hiddenId) {
+    if (!hiddenId) return;
+    this.hiddenItemsFound.add(hiddenId);
+    this._promptKey = '';
+    this.currentPrompt = null;
+    this._updateInteractionPrompt();
+  }
+
+  _getHiddenItems() {
+    return Array.isArray(trainersMod.HIDDEN_ITEMS) ? trainersMod.HIDDEN_ITEMS : [];
+  }
+
+  scanHiddenItems() {
+    const items = this._getHiddenItems().filter((h) => h && !this.hiddenItemsFound.has(h.id));
+    if (items.length === 0) {
+      return { found: false, distance: null, direction: null, item: null };
+    }
+
+    let nearest = null;
+    let nearestDist = Infinity;
+    for (const h of items) {
+      const hx = h.x ?? h.pos?.x ?? 0;
+      const hz = h.z ?? h.pos?.z ?? 0;
+      const d = Math.hypot(hx - this.trainerPos.x, hz - this.trainerPos.z);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = h;
+      }
+    }
+
+    if (!nearest) {
+      return { found: false, distance: null, direction: null, item: null };
+    }
+
+    const hx = nearest.x ?? nearest.pos?.x ?? 0;
+    const hz = nearest.z ?? nearest.pos?.z ?? 0;
+    const dx = hx - this.trainerPos.x;
+    const dz = hz - this.trainerPos.z;
+    const distance = Math.round(nearestDist * 10) / 10;
+
+    let direction = 'Right here';
+    if (nearestDist > 2.2) {
+      // -Z is North, +Z is South, +X is East, -X is West
+      const deg = (Math.atan2(dx, -dz) * 180) / Math.PI;
+      const norm = ((deg % 360) + 360) % 360;
+      const dirs = [
+        'North',
+        'Northeast',
+        'East',
+        'Southeast',
+        'South',
+        'Southwest',
+        'West',
+        'Northwest',
+      ];
+      direction = dirs[Math.round(norm / 45) % 8];
+    }
+
+    const itemY = getTerrainHeight(hx, hz) + 0.45;
+    this.vfx?.spawnBurst(new THREE.Vector3(hx, itemY, hz), 'Catch', 34, 4.8, 1.15);
+    if (nearestDist > 10 && nearestDist > 1e-3) {
+      const ux = dx / nearestDist;
+      const uz = dz / nearestDist;
+      const px = this.trainerPos.x + ux * 2.4;
+      const pz = this.trainerPos.z + uz * 2.4;
+      this.vfx?.spawnBurst(
+        new THREE.Vector3(px, getTerrainHeight(px, pz) + 0.85, pz),
+        'Electric',
+        16,
+        3.2,
+        0.7
+      );
+    }
+
+    return { found: true, distance, direction, item: nearest };
   }
 
   markLegendaryDefeated() {
@@ -690,6 +821,58 @@ export class Overworld {
     this.pondMesh.position.set(POND.x, -0.35, POND.z);
     this.pondMesh.receiveShadow = true;
     this.group.add(this.pondMesh);
+  }
+
+  _buildLedges() {
+    for (const ledge of LEDGES) {
+      const grp = new THREE.Group();
+      const baseY = getTerrainHeight(ledge.x, ledge.z);
+      const isFrost = ledge.z < -28;
+      const isEmber = ledge.x > 16 && ledge.z > -28;
+
+      const bodyColor = isFrost ? 0x64748b : isEmber ? 0x9a4829 : 0x7c4a2d;
+      const lipColor = isFrost ? 0x94a3b8 : isEmber ? 0xb85c38 : 0x5c3721;
+      const cliffColor = isFrost ? 0x334155 : isEmber ? 0x5c2414 : 0x3d2314;
+
+      const w = ledge.halfWidth * 2;
+      const bodyGeo = new THREE.BoxGeometry(w, 0.46, 0.72);
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: bodyColor,
+        roughness: 0.92,
+        flatShading: true,
+      });
+      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+      bodyMesh.position.set(0, 0.16, 0);
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      grp.add(bodyMesh);
+
+      const capGeo = new THREE.BoxGeometry(w + 0.12, 0.14, 0.84);
+      const capMat = new THREE.MeshStandardMaterial({
+        color: lipColor,
+        roughness: 0.88,
+        flatShading: true,
+      });
+      const capMesh = new THREE.Mesh(capGeo, capMat);
+      capMesh.position.set(0, 0.42, 0.04);
+      capMesh.castShadow = true;
+      capMesh.receiveShadow = true;
+      grp.add(capMesh);
+
+      // Downhill cliff face strip (+Z face) to visually cue one-way jump direction
+      const cliffGeo = new THREE.BoxGeometry(w + 0.04, 0.34, 0.12);
+      const cliffMat = new THREE.MeshStandardMaterial({
+        color: cliffColor,
+        roughness: 0.96,
+        flatShading: true,
+      });
+      const cliffMesh = new THREE.Mesh(cliffGeo, cliffMat);
+      cliffMesh.position.set(0, 0.16, 0.38);
+      grp.add(cliffMesh);
+
+      grp.position.set(ledge.x, baseY - 0.06, ledge.z);
+      this.group.add(grp);
+    }
   }
 
   async _populateBuildingsAndLandmarks() {
@@ -972,6 +1155,14 @@ export class Overworld {
     }
     for (const zObj of ZONES) {
       if (Math.hypot(x - zObj.center.x, z - zObj.center.z) < zObj.radius + 1.0) return false;
+    }
+    for (const ledge of LEDGES) {
+      if (
+        Math.abs(x - ledge.x) < ledge.halfWidth + 1.6 &&
+        Math.abs(z - ledge.z) < 2.6
+      ) {
+        return false;
+      }
     }
     return true;
   }
@@ -1386,8 +1577,29 @@ export class Overworld {
     if (this.keys.has('KeyQ')) this.cameraYaw += dt * 1.9;
     if (this.keys.has('KeyE')) this.cameraYaw -= dt * 1.9;
 
-    // Player movement (locked briefly during trainer `!` alert)
-    if (!this._trainerAlertPending) {
+    // Player movement (locked briefly during trainer `!` alert or mid-ledge-hop)
+    if (this._ledgeJump) {
+      const j = this._ledgeJump;
+      j.t += dt / j.duration;
+      if (j.t >= 1) {
+        this.trainerPos.set(j.endX, j.endY, j.endZ);
+        this._ledgeJump = null;
+        this.trainer.play('Idle');
+        this.vfx?.spawnBurst(
+          this.trainerPos.clone().add(new THREE.Vector3(0, 0.25, 0)),
+          'Normal',
+          8,
+          2.2,
+          0.32
+        );
+      } else {
+        this.trainerPos.x = THREE.MathUtils.lerp(j.startX, j.endX, j.t);
+        this.trainerPos.z = THREE.MathUtils.lerp(j.startZ, j.endZ, j.t);
+        this.trainerPos.y =
+          THREE.MathUtils.lerp(j.startY, j.endY, j.t) + Math.sin(j.t * Math.PI) * 1.15;
+        this.trainer.play('Run', { timeScale: 1.1 });
+      }
+    } else if (!this._trainerAlertPending) {
       let forward = 0;
       let strafe = 0;
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
@@ -1413,66 +1625,111 @@ export class Overworld {
 
         const nx = this.trainerPos.x + mx * moveSpeed * dt;
         const nz = this.trainerPos.z + mz * moveSpeed * dt;
-        const resolved = this._resolveCollisions(nx, nz, 0.52);
-        const movedDist = Math.hypot(
-          resolved.x - this.trainerPos.x,
-          resolved.z - this.trainerPos.z
+        const hopLedge = this._checkLedgeHop(
+          this.trainerPos.x,
+          this.trainerPos.z,
+          nx,
+          nz,
+          mx,
+          mz
         );
 
-        this.trainerPos.x = resolved.x;
-        this.trainerPos.z = resolved.z;
-        this.trainerPos.y = getEffectiveGroundHeight(this.trainerPos.x, this.trainerPos.z);
+        if (hopLedge) {
+          const clampedX = THREE.MathUtils.clamp(
+            this.trainerPos.x,
+            hopLedge.x - hopLedge.halfWidth + 0.45,
+            hopLedge.x + hopLedge.halfWidth - 0.45
+          );
+          const landTarget = this._resolveCollisions(
+            clampedX,
+            hopLedge.z + 1.45,
+            0.52,
+            true
+          );
+          this._ledgeJump = {
+            startX: this.trainerPos.x,
+            startY: this.trainerPos.y,
+            startZ: this.trainerPos.z,
+            endX: landTarget.x,
+            endY: getEffectiveGroundHeight(landTarget.x, landTarget.z),
+            endZ: landTarget.z,
+            t: 0,
+            duration: 0.42,
+          };
+          this.trainerYaw = Math.atan2(hopLedge.dirX, hopLedge.dirZ);
+          this.trainer.play('Run', { timeScale: 1.15 });
+          audio.playLedgeHop?.();
+        } else {
+          const resolved = this._resolveCollisions(nx, nz, 0.52);
+          const movedDist = Math.hypot(
+            resolved.x - this.trainerPos.x,
+            resolved.z - this.trainerPos.z
+          );
 
-        const targetYaw = Math.atan2(mx, mz);
-        let diff = targetYaw - this.trainerYaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        this.trainerYaw += diff * Math.min(1, dt * 14);
+          this.trainerPos.x = resolved.x;
+          this.trainerPos.z = resolved.z;
+          this.trainerPos.y = getEffectiveGroundHeight(this.trainerPos.x, this.trainerPos.z);
 
-        this.trainer.play(sprinting ? 'Run' : 'Walk', {
-          timeScale: sprinting ? 1.15 : 1.0,
-        });
+          const targetYaw = Math.atan2(mx, mz);
+          let diff = targetYaw - this.trainerYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          this.trainerYaw += diff * Math.min(1, dt * 14);
 
-        // Tall grass Repel step tracking & random encounter roll
-        const zone = this._getZoneAt(this.trainerPos.x, this.trainerPos.z);
-        if (zone && movedDist > 0 && this.repelSteps > 0) {
-          this.repelStepAccum += movedDist;
-          while (this.repelStepAccum >= 1.8 && this.repelSteps > 0) {
-            this.repelStepAccum -= 1.8;
-            this.repelSteps = Math.max(0, this.repelSteps - 1);
-            this.callbacks.onRepelStep?.(this.repelSteps);
-            if (this.repelSteps === 0) {
-              this.repelStepAccum = 0;
-              this.callbacks.onRepelWoreOff?.();
-              break;
+          this.trainer.play(sprinting ? 'Run' : 'Walk', {
+            timeScale: sprinting ? 1.15 : 1.0,
+          });
+
+          // Cumulative walking distance step tracker (every 1.8m -> Daycare XP + Poison tick)
+          if (movedDist > 0) {
+            this.stepAccum += movedDist;
+            while (this.stepAccum >= 1.8) {
+              this.stepAccum -= 1.8;
+              this.callbacks.onPlayerStep?.();
             }
           }
-        }
-        if (zone && this.encounterCooldown <= 0) {
-          this.grassStepAccum += movedDist;
-          if (this.grassStepAccum > 5.8) {
-            this.grassStepAccum = 0;
-            if (Math.random() < 0.62) {
-              const validPool = zone.pool.filter((id) => Boolean(SPECIES[id]));
-              if (validPool.length > 0) {
-                const spId = validPool[Math.floor(Math.random() * validPool.length)];
-                const lvl =
-                  zone.levelRange[0] +
-                  Math.floor(Math.random() * (zone.levelRange[1] - zone.levelRange[0] + 1));
-                const leadLvl =
-                  typeof this.callbacks.getLeadLevel === 'function'
-                    ? this.callbacks.getLeadLevel()
-                    : this.leadLevel;
-                if (!(this.repelSteps > 0 && lvl < leadLvl)) {
-                  this.encounterCooldown = 3.0;
-                  this.callbacks.onTriggerEncounter?.(spId, lvl, null);
-                  return;
-                }
+
+          // Tall grass Repel step tracking & random encounter roll
+          const zone = this._getZoneAt(this.trainerPos.x, this.trainerPos.z);
+          if (zone && movedDist > 0 && this.repelSteps > 0) {
+            this.repelStepAccum += movedDist;
+            while (this.repelStepAccum >= 1.8 && this.repelSteps > 0) {
+              this.repelStepAccum -= 1.8;
+              this.repelSteps = Math.max(0, this.repelSteps - 1);
+              this.callbacks.onRepelStep?.(this.repelSteps);
+              if (this.repelSteps === 0) {
+                this.repelStepAccum = 0;
+                this.callbacks.onRepelWoreOff?.();
+                break;
               }
             }
           }
-        } else if (!zone) {
-          this.grassStepAccum = Math.max(0, this.grassStepAccum - dt * 1.5);
+          if (zone && this.encounterCooldown <= 0) {
+            this.grassStepAccum += movedDist;
+            if (this.grassStepAccum > 5.8) {
+              this.grassStepAccum = 0;
+              if (Math.random() < 0.62) {
+                const validPool = zone.pool.filter((id) => Boolean(SPECIES[id]));
+                if (validPool.length > 0) {
+                  const spId = validPool[Math.floor(Math.random() * validPool.length)];
+                  const lvl =
+                    zone.levelRange[0] +
+                    Math.floor(Math.random() * (zone.levelRange[1] - zone.levelRange[0] + 1));
+                  const leadLvl =
+                    typeof this.callbacks.getLeadLevel === 'function'
+                      ? this.callbacks.getLeadLevel()
+                      : this.leadLevel;
+                  if (!(this.repelSteps > 0 && lvl < leadLvl)) {
+                    this.encounterCooldown = 3.0;
+                    this.callbacks.onTriggerEncounter?.(spId, lvl, null);
+                    return;
+                  }
+                }
+              }
+            }
+          } else if (!zone) {
+            this.grassStepAccum = Math.max(0, this.grassStepAccum - dt * 1.5);
+          }
         }
       } else {
         this.trainer.play('Idle');
@@ -1749,6 +2006,12 @@ export class Overworld {
             ? 'Heal Party & Open PC Box (Joe-Center)'
             : n.kind === 'shop'
             ? 'Shop at Joe-Mart'
+            : n.kind === 'trade'
+            ? `Trade with ${n.data.name || 'Trader Joe'}`
+            : n.kind === 'daycare'
+            ? `Visit Joe-Daycare (${n.data.name || 'Caretaker'})`
+            : n.kind === 'slots'
+            ? `Play Joe-Corner Slots (${n.data.name || 'Host'})`
             : `Talk to ${n.data.name || 'NPC'}`;
         best = {
           kind: n.kind,
@@ -1792,7 +2055,25 @@ export class Overworld {
       }
     }
 
-    // 3b. Readable Route Signs
+    // 3b. Hidden Items (invisible until within 2.2m or scanned with Joe-Finder)
+    for (const h of this._getHiddenItems()) {
+      if (!h || this.hiddenItemsFound.has(h.id)) continue;
+      const hx = h.x ?? h.pos?.x ?? 0;
+      const hz = h.z ?? h.pos?.z ?? 0;
+      const d = Math.hypot(this.trainerPos.x - hx, this.trainerPos.z - hz);
+      if (d < Math.min(bestDist, 2.2)) {
+        bestDist = d;
+        best = {
+          kind: 'hidden_item',
+          id: h.id,
+          label: 'Pick up Hidden Item',
+          item: h,
+          hiddenItem: h,
+        };
+      }
+    }
+
+    // 3c. Readable Route Signs
     for (const s of this.signEntities) {
       const d = Math.hypot(this.trainerPos.x - s.x, this.trainerPos.z - s.z);
       if (d < Math.min(bestDist, 2.8)) {
@@ -1859,7 +2140,19 @@ export class Overworld {
     return null;
   }
 
-  _resolveCollisions(x, z, playerRad) {
+  _checkLedgeHop(px, pz, nx, nz, mx, mz) {
+    if (mz <= 0.25) return null;
+    for (const ledge of LEDGES) {
+      if (Math.abs(nx - ledge.x) > ledge.halfWidth + 0.1) continue;
+      const approachBoundary = ledge.z - (ledge.thickness + 0.56);
+      if (pz < ledge.z - 0.05 && pz >= ledge.z - 1.35 && nz >= approachBoundary) {
+        return ledge;
+      }
+    }
+    return null;
+  }
+
+  _resolveCollisions(x, z, playerRad, ignoreLedges = false) {
     let rx = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, x));
     let rz = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, z));
 
@@ -1882,6 +2175,20 @@ export class Overworld {
       if (pd < minPond && pd > 1e-4) {
         rx = POND.x + (pdx / pd) * minPond;
         rz = POND.z + (pdz / pd) * minPond;
+      }
+    }
+
+    if (!ignoreLedges) {
+      for (const ledge of LEDGES) {
+        if (Math.abs(rx - ledge.x) <= ledge.halfWidth + playerRad * 0.55) {
+          const minZDist = ledge.thickness + playerRad;
+          if (Math.abs(rz - ledge.z) < minZDist) {
+            rz =
+              this.trainerPos.z >= ledge.z
+                ? ledge.z + minZDist
+                : ledge.z - minZDist;
+          }
+        }
       }
     }
 

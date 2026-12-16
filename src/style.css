@@ -347,9 +347,11 @@ body,
 
 .hud-toast {
   position: fixed;
-  top: 108px;
+  top: 118px;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 18;
+  pointer-events: none;
   background: rgba(16, 185, 129, 0.92);
   color: #fff;
   font-weight: 700;
@@ -2617,4 +2619,587 @@ body,
 .townmap-fly-btn {
   background: linear-gradient(135deg, #0ea5e9, #2563eb);
   box-shadow: 0 8px 20px rgba(14, 165, 233, 0.35);
+}
+
+/* Out-of-Battle Poison Screen-Edge Pulse */
+.poison-flash-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, transparent 52%, rgba(147, 51, 234, 0.42) 100%);
+  box-shadow: inset 0 0 90px 26px rgba(168, 85, 247, 0.72);
+}
+
+.poison-flash-overlay.active {
+  animation: poisonPulseFlash 0.44s ease-out forwards;
+}
+
+@keyframes poisonPulseFlash {
+  0% { opacity: 0; }
+  28% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Volatile Battle Badges & Struggle Button */
+.volatile-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.volatile-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.volatile-pill.vol-conf {
+  background: rgba(250, 204, 21, 0.24);
+  color: #fde047;
+  border-color: rgba(250, 204, 21, 0.52);
+}
+
+.volatile-pill.vol-seed {
+  background: rgba(34, 197, 94, 0.24);
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.52);
+}
+
+.volatile-pill.vol-refl {
+  background: rgba(249, 115, 22, 0.24);
+  color: #fdba74;
+  border-color: rgba(249, 115, 22, 0.52);
+}
+
+.volatile-pill.vol-lscr {
+  background: rgba(56, 189, 248, 0.24);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.52);
+}
+
+.volatile-pill.vol-crit {
+  background: rgba(244, 63, 94, 0.24);
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.52);
+}
+
+.struggle-btn {
+  width: 100%;
+  margin-bottom: 10px;
+  background: linear-gradient(135deg, #dc2626, #991b1b);
+  border: 1px solid rgba(252, 165, 165, 0.5);
+  box-shadow: 0 8px 20px rgba(220, 38, 38, 0.35);
+}
+
+/* 4-Tab Copolla PC Terminal */
+.pc-card {
+  width: min(900px, 96vw);
+}
+
+.pc-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.pc-slot-btns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.mini-btn.danger {
+  border-color: rgba(239, 68, 68, 0.48);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+.mini-btn.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.32);
+}
+
+.mini-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pc-release-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  font-size: 12px;
+  color: #fecaca;
+}
+
+.pc-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 9px 12px;
+}
+
+.pc-item-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.pc-prof-panel {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(250, 204, 21, 0.32);
+  border-radius: 16px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pc-prof-quote {
+  background: rgba(2, 6, 23, 0.55);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #f8fafc;
+}
+
+.pc-hof-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 58vh;
+  overflow-y: auto;
+}
+
+.pc-hof-entry {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(250, 204, 21, 0.32);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pc-hof-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pc-hof-team {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.pc-hof-mon {
+  background: rgba(2, 6, 23, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Buy/Sell Joe-Mart */
+.shop-mode-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.shop-cat-pill.treasure-tag {
+  background: rgba(250, 204, 21, 0.22);
+  color: #fef08a;
+}
+
+/* Joe-Corner Slot Machine & Prize Counter */
+.slots-card {
+  width: min(760px, 95vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.slots-balances {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.coin-pill {
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  font-weight: 800;
+  padding: 7px 14px;
+  border-radius: 999px;
+}
+
+.slots-buy-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+
+.slots-machine-cabinet {
+  background: linear-gradient(160deg, #1e1b4b 0%, #0f172a 65%, #3b0764 100%);
+  border: 2px solid rgba(250, 204, 21, 0.55);
+  border-radius: 18px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: inset 0 0 28px rgba(250, 204, 21, 0.1);
+}
+
+.slots-reels-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.slot-reel-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.slot-reel-window {
+  width: 100%;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44px;
+  border-radius: 14px;
+  background: rgba(2, 6, 23, 0.85);
+  border: 2px solid rgba(250, 204, 21, 0.45);
+  box-shadow: inset 0 6px 14px rgba(0, 0, 0, 0.7);
+  user-select: none;
+  cursor: pointer;
+}
+
+.slot-reel-window.spinning {
+  border-color: #38bdf8;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.38), inset 0 6px 14px rgba(0, 0, 0, 0.7);
+}
+
+.slot-reel-window.spinning span {
+  animation: slotReelJitter 0.16s ease-in-out infinite alternate;
+}
+
+@keyframes slotReelJitter {
+  from { transform: translateY(-2px) scale(1.04); }
+  to { transform: translateY(2px) scale(0.98); }
+}
+
+.slot-reel-window.winner {
+  border-color: #4ade80;
+  box-shadow: 0 0 22px rgba(74, 222, 128, 0.5);
+}
+
+.slots-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.slots-payout-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.slots-payout-chip {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* Joe-Daycare Modal */
+.daycare-card {
+  width: min(760px, 95vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.daycare-slot-box {
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.12), rgba(15, 23, 42, 0.92));
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  border-radius: 16px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.daycare-stats-strip {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.daycare-party-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+/* Master Joedex Diploma */
+.diploma-modal {
+  z-index: 40;
+}
+
+.diploma-card {
+  width: min(680px, 95vw);
+  background: linear-gradient(155deg, #fef9c3 0%, #fde68a 38%, #fef3c7 100%);
+  color: #1e1b4b;
+  border: 6px double #b45309;
+  border-radius: 20px;
+  padding: 26px 30px;
+  box-shadow: 0 28px 80px rgba(245, 158, 11, 0.38);
+  text-align: center;
+  position: relative;
+}
+
+.diploma-inner-frame {
+  border: 2px solid rgba(180, 83, 9, 0.45);
+  border-radius: 14px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: rgba(255, 255, 255, 0.48);
+}
+
+.diploma-kicker {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #92400e;
+}
+
+.diploma-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #78350f;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.diploma-player {
+  font-size: 20px;
+  font-weight: 800;
+  color: #1e293b;
+  border-bottom: 2px dashed rgba(180, 83, 9, 0.45);
+  padding-bottom: 8px;
+  margin: 0 auto;
+  min-width: 240px;
+}
+
+.diploma-body {
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: #334155;
+  margin: 0;
+}
+
+.diploma-meta-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.diploma-pill {
+  background: rgba(180, 83, 9, 0.12);
+  border: 1px solid rgba(180, 83, 9, 0.35);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #78350f;
+}
+
+.diploma-seal-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(180, 83, 9, 0.3);
+  text-align: left;
+}
+
+.diploma-seal {
+  font-size: 38px;
+  line-height: 1;
+}
+
+/* Hall of Fame & Scrolling Credits */
+.hof-card {
+  width: min(820px, 95vw);
+  background: linear-gradient(160deg, #1e1b4b 0%, #0f172a 55%, #271a06 100%);
+  border: 2px solid rgba(250, 204, 21, 0.72);
+  box-shadow: 0 26px 80px rgba(245, 158, 11, 0.28);
+}
+
+.hof-hero {
+  text-align: center;
+  padding: 14px 16px 18px;
+  border-bottom: 1px solid rgba(250, 204, 21, 0.25);
+  margin-bottom: 16px;
+}
+
+.hof-hero h2 {
+  margin: 8px 0 4px;
+  font-size: 28px;
+  color: #fef08a;
+  text-shadow: 0 2px 18px rgba(250, 204, 21, 0.45);
+}
+
+.hof-credits-stage {
+  position: relative;
+  height: min(440px, 56vh);
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  background: radial-gradient(circle at 50% 25%, rgba(79, 70, 229, 0.28), rgba(2, 6, 23, 0.96) 75%);
+  margin-bottom: 16px;
+}
+
+.hof-credits-roll {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  padding: 24px 28px 60px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  animation: copollaCreditsScroll 28s linear forwards;
+}
+
+.hof-credit-block h4 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.hof-credit-block p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.5;
+}
+
+@keyframes copollaCreditsScroll {
+  0% { transform: translateY(0%); }
+  100% { transform: translateY(-108%); }
+}
+
+/* Trader Joe Link Trade Modal */
+.trade-card {
+  width: min(560px, 95vw);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.trade-swap-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.trade-mon-box {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trade-mon-box.highlight {
+  background: linear-gradient(155deg, rgba(168, 85, 247, 0.18), rgba(59, 130, 246, 0.14));
+  border-color: rgba(192, 132, 252, 0.55);
+}
+
+.trade-arrow {
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--accent);
+}
+
+.trade-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.trade-actions .action-btn {
+  flex: 1;
+  min-width: 140px;
 }

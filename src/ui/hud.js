@@ -13,6 +13,7 @@ export class OverworldHUD {
 
     // Persistent structural containers so #minimap-canvas is never destroyed on render()
     this.el.innerHTML = `
+      <div class="poison-flash-overlay" id="hud-poison-flash"></div>
       <div class="hud-top-row">
         <div class="hud-top-bar" id="hud-top-bar"></div>
         <div class="minimap-wrap">
@@ -25,6 +26,7 @@ export class OverworldHUD {
       <div class="hud-bottom-bar" id="hud-bottom-bar"></div>
     `;
 
+    this.poisonFlashEl = this.el.querySelector('#hud-poison-flash');
     this.topBarEl = this.el.querySelector('#hud-top-bar');
     this.partyListEl = this.el.querySelector('#hud-party-list');
     this.toastEl = this.el.querySelector('#hud-toast');
@@ -38,11 +40,23 @@ export class OverworldHUD {
     this.muted = false;
     this.musicMuted = false;
     this.toastTimer = null;
+    this._poisonFlashTimer = null;
 
     this._lastTopHtml = '';
     this._lastPartyHtml = '';
     this._lastBottomHtml = '';
     this._lastState = null;
+  }
+
+  triggerPoisonFlash() {
+    if (!this.poisonFlashEl) return;
+    this.poisonFlashEl.classList.remove('active');
+    void this.poisonFlashEl.offsetWidth;
+    this.poisonFlashEl.classList.add('active');
+    if (this._poisonFlashTimer) clearTimeout(this._poisonFlashTimer);
+    this._poisonFlashTimer = setTimeout(() => {
+      this.poisonFlashEl?.classList.remove('active');
+    }, 450);
   }
 
   getMinimapCanvas() {

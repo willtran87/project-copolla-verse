@@ -145,6 +145,25 @@ export const ITEMS = {
     color: '#38bdf8',
     desc: 'A concentrated energy sweet that raises one Joe-creature’s level by 1.',
   },
+  escape_rope: {
+    id: 'escape_rope',
+    name: 'Escape Rope',
+    category: 'medicine',
+    price: 550,
+    escapeRope: true,
+    color: '#d97706',
+    desc: 'A sturdy braided rope that fast-travels you straight back to Copolla Village.',
+  },
+  joe_nugget: {
+    id: 'joe_nugget',
+    name: 'Joe Nugget',
+    category: 'treasure',
+    price: 5000,
+    sellPrice: 2500,
+    notForSale: true,
+    color: '#fbbf24',
+    desc: 'A solid gold nugget stamped with Joe’s calm profile. Sell it at Joe-Mart for ₽2,500!',
+  },
   tm01_lotus_whip: {
     id: 'tm01_lotus_whip',
     name: 'TM01 Lotus Whip',
@@ -175,9 +194,35 @@ export const ITEMS = {
     color: '#6366f1',
     desc: 'Teaches Draco Pulse (Dragon · 86 PWR Special) to compatible Joe-creatures.',
   },
+  tm04_pay_day: {
+    id: 'tm04_pay_day',
+    name: 'TM04 Pay Day',
+    category: 'tm',
+    tmId: 'tm04_pay_day',
+    price: 0,
+    notForSale: true,
+    color: '#f59e0b',
+    desc: 'Teaches Pay Day (Normal · 45 PWR Physical, earns bonus coins) to Joe-creatures.',
+  },
+  tm05_hyper_beam: {
+    id: 'tm05_hyper_beam',
+    name: 'TM05 Hyper Beam',
+    category: 'tm',
+    tmId: 'tm05_hyper_beam',
+    price: 0,
+    notForSale: true,
+    color: '#e11d48',
+    desc: 'Teaches Hyper Beam (Normal · 135 PWR Special, recharges next turn) to Joe-creatures.',
+  },
 };
 
 export const ITEM_LIST = Object.values(ITEMS);
+
+export function getSellPrice(itemId) {
+  const item = typeof itemId === 'object' ? itemId : ITEMS[itemId];
+  if (!item) return 0;
+  return item.sellPrice ?? Math.floor((item.price || 0) * 0.5);
+}
 
 export const SHOP_ITEM_IDS = [
   'joeball',
@@ -194,4 +239,5 @@ export const SHOP_ITEM_IDS = [
   'ether',
   'revive',
   'repel',
+  'escape_rope',
 ];

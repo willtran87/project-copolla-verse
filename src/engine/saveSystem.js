@@ -19,9 +19,13 @@ const DEFAULT_BAG = {
   revive: 0,
   repel: 0,
   rare_candy: 0,
+  escape_rope: 0,
+  joe_nugget: 0,
   tm01_lotus_whip: 0,
   tm02_volt_surge: 0,
   tm03_draco_pulse: 0,
+  tm04_pay_day: 0,
+  tm05_hyper_beam: 0,
 };
 
 const DEFAULT_OPTIONS = {
@@ -33,7 +37,47 @@ const DEFAULT_OPTIONS = {
   sfxVol: 0.85,
 };
 
-const DEFAULT_KEY_ITEMS = ['town_map', 'running_shoes'];
+const DEFAULT_KEY_ITEMS = ['town_map', 'running_shoes', 'joe_finder'];
+
+function normalizeKeyItems(val) {
+  const arr = toArray(val).filter((v) => typeof v === 'string' && v.trim());
+  return Array.from(new Set([...DEFAULT_KEY_ITEMS, ...arr]));
+}
+
+function normalizePcItems(val) {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(val)) {
+    const qty = Math.max(0, Math.floor(Number(v) || 0));
+    if (qty > 0) out[k] = qty;
+  }
+  return out;
+}
+
+function hydrateDaycare(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.creature) {
+    const creature = hydrateCreature(raw.creature);
+    return creature ? { ...raw, creature } : null;
+  }
+  if (raw.speciesId) {
+    return hydrateCreature(raw);
+  }
+  return { ...raw };
+}
+
+function hydrateHallOfFameHistory(val) {
+  if (!Array.isArray(val)) return [];
+  return val
+    .map((entry) => {
+      if (!entry || typeof entry !== 'object') return null;
+      const team = Array.isArray(entry.team)
+        ? entry.team.map(hydrateCreature).filter(Boolean)
+        : [];
+      return { ...entry, team };
+    })
+    .filter(Boolean);
+}
 
 function toArray(val) {
   if (val instanceof Set) return Array.from(val);
@@ -79,12 +123,20 @@ export function createDefaultSave() {
     keyItems: [...DEFAULT_KEY_ITEMS],
     hallOfFame: false,
     hallOfFameTeam: [],
+    hallOfFameHistory: [],
+    diplomaEarned: false,
     playTimeSec: 0,
+    stepCount: 0,
     money: 500,
+    coins: 50,
     bag: { ...DEFAULT_BAG },
+    pcItems: {},
+    daycare: null,
     options: { ...DEFAULT_OPTIONS },
     defeatedTrainers: new Set(),
     collectedOrbs: new Set(),
+    hiddenItemsFound: new Set(),
+    tradeCompleted: false,
     legendaryCaught: false,
     playerPos: { x: 0, z: -2 },
     playerYaw: Math.PI,
@@ -115,15 +167,23 @@ export function writeSave(state) {
       joedexCaught: toArray(state.joedexCaught),
       joedexSeen: toArray(state.joedexSeen),
       badges: toArray(state.badges),
-      keyItems: Array.isArray(state.keyItems) ? [...state.keyItems] : [...DEFAULT_KEY_ITEMS],
+      keyItems: normalizeKeyItems(state.keyItems),
       hallOfFame: Boolean(state.hallOfFame || hallOfFameTeam.length > 0),
       hallOfFameTeam,
+      hallOfFameHistory: Array.isArray(state.hallOfFameHistory) ? state.hallOfFameHistory : [],
+      diplomaEarned: Boolean(state.diplomaEarned),
       playTimeSec: Math.max(0, Number(state.playTimeSec) || 0),
+      stepCount: Math.max(0, Math.floor(Number(state.stepCount) || 0)),
       money: Math.max(0, Number(state.money ?? 500)),
+      coins: Math.max(0, Math.floor(Number(state.coins ?? 50))),
       bag: { ...DEFAULT_BAG, ...(state.bag || {}) },
+      pcItems: normalizePcItems(state.pcItems),
+      daycare: state.daycare && typeof state.daycare === 'object' ? { ...state.daycare } : null,
       options: { ...DEFAULT_OPTIONS, ...(state.options && typeof state.options === 'object' ? state.options : {}) },
       defeatedTrainers: toArray(state.defeatedTrainers),
       collectedOrbs: toArray(state.collectedOrbs),
+      hiddenItemsFound: toArray(state.hiddenItemsFound),
+      tradeCompleted: Boolean(state.tradeCompleted),
       legendaryCaught: Boolean(state.legendaryCaught),
       playerPos: state.playerPos
         ? { x: Number(state.playerPos.x) || 0, z: Number(state.playerPos.z) || -2 }
@@ -183,15 +243,25 @@ export function loadSave() {
       joedexCaught: toSet(parsed.joedexCaught),
       joedexSeen: toSet(parsed.joedexSeen),
       badges: toArray(parsed.badges),
-      keyItems: Array.isArray(parsed.keyItems) ? parsed.keyItems : [...defaults.keyItems],
+      keyItems: normalizeKeyItems(parsed.keyItems),
       hallOfFame: Boolean(parsed.hallOfFame || hallOfFameTeam.length > 0),
       hallOfFameTeam,
+      hallOfFameHistory: hydrateHallOfFameHistory(parsed.hallOfFameHistory),
+      diplomaEarned: Boolean(parsed.diplomaEarned),
       playTimeSec: Math.max(0, Number(parsed.playTimeSec ?? defaults.playTimeSec) || 0),
+      stepCount: Math.max(0, Math.floor(Number(parsed.stepCount ?? defaults.stepCount) || 0)),
       money: Math.max(0, Number(parsed.money ?? defaults.money)),
+      coins: Number.isFinite(Number(parsed.coins))
+        ? Math.max(0, Math.floor(Number(parsed.coins)))
+        : defaults.coins,
       bag: { ...DEFAULT_BAG, ...(parsed.bag && typeof parsed.bag === 'object' ? parsed.bag : {}) },
+      pcItems: normalizePcItems(parsed.pcItems),
+      daycare: hydrateDaycare(parsed.daycare),
       options: { ...defaults.options, ...(parsed.options && typeof parsed.options === 'object' ? parsed.options : {}) },
       defeatedTrainers: toSet(parsed.defeatedTrainers),
       collectedOrbs: toSet(parsed.collectedOrbs),
+      hiddenItemsFound: toSet(parsed.hiddenItemsFound),
+      tradeCompleted: Boolean(parsed.tradeCompleted),
       legendaryCaught: Boolean(parsed.legendaryCaught),
       playerPos: parsed.playerPos
         ? { x: Number(parsed.playerPos.x) || 0, z: Number(parsed.playerPos.z) || -2 }
