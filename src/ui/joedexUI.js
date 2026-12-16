@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { SPECIES, SPECIES_LIST } from '../data/creatures.js';
-import { TYPE_COLORS } from '../data/types.js';
+import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
+import { BADGES } from '../data/trainers.js';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { audio } from '../engine/audio.js';
 
 export class JoedexUI {
-  constructor(rootEl, handlers) {
+  constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
 
@@ -14,14 +15,15 @@ export class JoedexUI {
     this.rootEl.appendChild(this.el);
 
     this.selectedSpeciesId = SPECIES_LIST[0].id;
-    this.activeTab = 'joedex'; // 'joedex' | 'party'
+    this.activeTab = 'joedex'; // 'joedex' | 'party' | 'trainer'
     this.isOpen = false;
+    this.state = null;
 
     // Dedicated mini 3D turntable renderer
     this.viewerRenderer = null;
     this.viewerScene = new THREE.Scene();
     this.viewerScene.background = new THREE.Color(0x16213e);
-    this.viewerCam = new THREE.PerspectiveCamera(36, 1, 0.1, 30);
+    this.viewerCam = new THREE.PerspectiveCamera(36, 320 / 290, 0.1, 30);
     this.viewerCam.position.set(0, 1.05, 2.8);
     this.viewerCam.lookAt(0, 0.62, 0);
 
@@ -41,17 +43,32 @@ export class JoedexUI {
     this.previewYaw = 0.25;
     this.dragging = false;
     this.lastX = 0;
+
+    this._onPointerMove = (e) => {
+      if (!this.dragging || !this.isOpen) return;
+      const dx = e.clientX - this.lastX;
+      this.lastX = e.clientX;
+      this.previewYaw += dx * 0.014;
+    };
+    this._onPointerUp = () => {
+      this.dragging = false;
+    };
+    window.addEventListener('pointermove', this._onPointerMove);
+    window.addEventListener('pointerup', this._onPointerUp);
   }
 
-  open(state) {
+  open(state, tab = null) {
     this.isOpen = true;
     this.state = state;
+    if (tab) this.activeTab = tab;
     this.el.classList.remove('hidden');
     this.render();
   }
 
   close() {
+    if (!this.isOpen) return;
     this.isOpen = false;
+    this.dragging = false;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
   }
@@ -59,11 +76,17 @@ export class JoedexUI {
   async _loadPreview(speciesId) {
     if (this.previewModel) {
       this.viewerScene.remove(this.previewModel.root);
+      this.previewModel.dispose?.();
       this.previewModel = null;
     }
     const sp = SPECIES[speciesId];
+    if (!sp) return;
     const isCaught = this.state?.joedexCaught?.has(speciesId);
-    const inst = await instantiateModel(sp.modelUrl, { targetHeight: 1.22, castShadow: false, receiveShadow: false });
+    const inst = await instantiateModel(sp.modelUrl, {
+      targetHeight: 1.22,
+      castShadow: false,
+      receiveShadow: false,
+    });
     if (!isCaught) {
       inst.model.traverse((obj) => {
         if (obj.isMesh) {
@@ -77,34 +100,102 @@ export class JoedexUI {
     this.previewModel = inst;
   }
 
+  _renderTypePills(entity) {
+    const types = Array.isArray(entity.types) && entity.types.length ? entity.types : [entity.type];
+    return types
+      .map((t) => {
+        const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;
+        return `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${t}</span>`;
+      })
+      .join('');
+  }
+
+  _hasBadge(badges, id) {
+    if (badges instanceof Set) return badges.has(id);
+    if (Array.isArray(badges)) return badges.includes(id);
+    return false;
+  }
+
+  _badgeCount(badges) {
+    if (badges instanceof Set) return badges.size;
+    if (Array.isArray(badges)) return badges.length;
+    return 0;
+  }
+
+  _renderBadges(earnedBadges) {
+    const badgeList = Object.values(BADGES || {});
+    if (badgeList.length === 0) return '<div class="muted">No badges configured.</div>';
+    return badgeList
+      .map((b) => {
+        const earned = this._hasBadge(earnedBadges, b.id);
+        return `
+          <div class="trainer-badge-card ${earned ? 'earned' : 'locked'}" style="${earned && b.color ? `border-color:${b.color}` : ''}">
+            <div class="badge-emblem" style="${earned && b.color ? `background:${b.color}22;color:${b.color}` : ''}">${earned ? '🏅' : '🔒'}</div>
+            <div>
+              <div><strong>${b.name}</strong></div>
+              <div class="muted">${earned ? b.desc || 'Earned!' : `Defeat ${b.leader || 'Gym Leader'}`}</div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
   render() {
-    if (!this.isOpen) return;
-    const { party, joedexCaught } = this.state;
-    const sp = SPECIES[this.selectedSpeciesId];
+    if (!this.isOpen || !this.state) return;
+    const {
+      party = [],
+      pcBox = [],
+      joedexCaught = new Set(),
+      badges = new Set(),
+      defeatedTrainers = new Set(),
+      money = 0,
+      hallOfFame = false,
+      playTimeSec = 0,
+    } = this.state;
+
+    const sp = SPECIES[this.selectedSpeciesId] || SPECIES_LIST[0];
     const isCaught = joedexCaught.has(sp.id);
-    const tc = TYPE_COLORS[sp.type];
 
     const listHtml = SPECIES_LIST.map((item) => {
       const caught = joedexCaught.has(item.id);
-      const ic = TYPE_COLORS[item.type];
       return `
         <button class="dex-entry ${item.id === sp.id ? 'selected' : ''} ${caught ? '' : 'locked'}" data-species="${item.id}">
           <span class="dex-num">#${item.number}</span>
           <span class="dex-name">${caught ? item.name : '??? (Uncaught)'}</span>
-          <span class="type-pill" style="background:${ic.bg};color:${ic.text}">${item.type}</span>
+          <div class="dex-entry-types">${this._renderTypePills(item)}</div>
         </button>
       `;
     }).join('');
 
     const partyHtml = party
       .map((c, idx) => {
-        const pct = Math.round((c.hp / c.maxHp) * 100);
-        const cc = TYPE_COLORS[c.type];
+        const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
+        const xpPct = c.nextXp ? Math.min(100, Math.round((c.xp / c.nextXp) * 100)) : 0;
+        const si = c.status ? STATUS_INFO?.[c.status] : null;
+        const movesHtml = (c.moves || [])
+          .map((m) => {
+            const mc = TYPE_COLORS[m.type] || TYPE_COLORS.Normal;
+            const ppCur = m.pp ?? m.maxPp ?? 15;
+            const ppMax = m.maxPp ?? 15;
+            return `
+              <div class="party-move-chip">
+                <span class="type-pill" style="background:${mc.bg};color:${mc.text}">${m.type}</span>
+                <strong>${m.name}</strong>
+                <span class="muted">${m.power ? `PWR ${m.power}` : 'Status'} • PP ${ppCur}/${ppMax}</span>
+              </div>
+            `;
+          })
+          .join('');
+
         return `
           <div class="party-manage-card">
-            <div>
-              <strong>${c.name}</strong>
-              <span class="type-pill" style="background:${cc.bg};color:${cc.text}">${c.type}</span>
+            <div class="party-manage-head">
+              <div>
+                <strong>${c.name}</strong>
+                ${this._renderTypePills(c)}
+                ${si ? `<span class="status-pill" style="background:${si.color}">${si.shortCode}</span>` : ''}
+              </div>
               <span class="lvl">Lv.${c.level}</span>
             </div>
             <div class="hp-track"><div class="hp-fill" style="width:${pct}%"></div></div>
@@ -112,58 +203,103 @@ export class JoedexUI {
               <span>HP ${c.hp}/${c.maxHp} • ATK ${c.atk} • DEF ${c.def} • SPD ${c.spd}</span>
               ${
                 idx === 0
-                  ? `<span class="lead-badge">Lead Creature</span>`
-                  : `<button class="action-btn secondary" data-lead="${idx}">Set as Lead</button>`
+                  ? `<span class="lead-badge">👑 Lead</span>`
+                  : `<button class="action-btn secondary" data-lead="${idx}">Set Lead</button>`
               }
             </div>
+            <div class="xp-mini-row">
+              <span class="muted">XP ${c.xp}/${c.nextXp}</span>
+              <div class="xp-mini-track"><div class="xp-mini-fill" style="width:${xpPct}%"></div></div>
+            </div>
+            <div class="party-moves-list">${movesHtml}</div>
           </div>
         `;
       })
       .join('');
 
+    const evoNote = sp.evolvesTo
+      ? `Evolves into <strong>${SPECIES[sp.evolvesTo.speciesId]?.name || sp.evolvesTo.speciesId}</strong> at Lv.${sp.evolvesTo.level}`
+      : 'Final evolutionary form';
+
+    const trainerCardHtml = `
+      <div class="trainer-card-panel">
+        <div class="trainer-card-hero">
+          <div class="trainer-avatar">🧢</div>
+          <div>
+            <h3>Trainer Joe</h3>
+            <div class="muted">Copolla Region Adventurer</div>
+            ${
+              hallOfFame || this._hasBadge(badges, 'crown_badge')
+                ? `<div class="hof-banner">🏆 COPOLLA CHAMPION — HALL OF FAME</div>`
+                : `<div class="muted">Earn all 3 Gym Badges to enter the Hall of Fame!</div>`
+            }
+          </div>
+          <div class="trainer-stats-pills">
+            <div class="counter-pill">₽ <strong>${money.toLocaleString()}</strong></div>
+            <div class="counter-pill">📖 Joedex <strong>${joedexCaught.size}/${SPECIES_LIST.length}</strong></div>
+            <div class="counter-pill">📦 PC Box <strong>${pcBox.length}</strong></div>
+            <div class="counter-pill">⚔️ Trainers <strong>${defeatedTrainers.size}</strong></div>
+          </div>
+        </div>
+        <h4>Gym Badges (${this._badgeCount(badges)}/${Object.keys(BADGES || {}).length || 3})</h4>
+        <div class="badges-grid">${this._renderBadges(badges)}</div>
+        ${
+          playTimeSec > 0
+            ? `<div class="muted" style="margin-top:12px">Adventure Time: ${Math.floor(playTimeSec / 60)}m ${Math.floor(playTimeSec % 60)}s</div>`
+            : ''
+        }
+      </div>
+    `;
+
+    let bodyHtml = '';
+    if (this.activeTab === 'party') {
+      bodyHtml = `<div class="party-manage-grid">${partyHtml}</div>`;
+    } else if (this.activeTab === 'trainer') {
+      bodyHtml = trainerCardHtml;
+    } else {
+      bodyHtml = `
+        <div class="joedex-body">
+          <div class="dex-list">${listHtml}</div>
+          <div class="dex-detail">
+            <div class="dex-viewer-wrap">
+              <canvas id="joedex-canvas" width="320" height="290"></canvas>
+              <div class="viewer-hint">${isCaught ? 'Drag to spin & inspect Joe’s face' : 'Catch this species to reveal its 3D model!'}</div>
+            </div>
+            <div class="dex-info">
+              <div class="starter-title-row">
+                <h3>#${sp.number} ${isCaught ? sp.name : 'Unknown Joe-Creature'}</h3>
+                <div>${this._renderTypePills(sp)}</div>
+              </div>
+              <p>${isCaught ? sp.lore : `Explore ${sp.habitat} to encounter and catch this Joe-faced creature!`}</p>
+              <div class="dex-meta"><strong>Habitat:</strong> ${sp.habitat}</div>
+              <div class="dex-meta"><strong>Evolution:</strong> ${isCaught ? evoNote : '???'}</div>
+              <div class="starter-stats">
+                <span>HP <b>${sp.baseStats.hp}</b></span>
+                <span>ATK <b>${sp.baseStats.atk}</b></span>
+                <span>DEF <b>${sp.baseStats.def}</b></span>
+                <span>SPD <b>${sp.baseStats.spd}</b></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     this.el.innerHTML = `
       <div class="joedex-card">
         <div class="joedex-header">
           <div>
-            <h2>📖 Copolla Joedex &amp; Party</h2>
+            <h2>📖 Copolla Joedex, Party &amp; Trainer Card</h2>
             <span class="muted">${joedexCaught.size} of ${SPECIES_LIST.length} Joe-creatures collected</span>
           </div>
           <div class="dex-tab-row">
-            <button class="hud-btn ${this.activeTab === 'joedex' ? 'active' : ''}" id="tab-dex">Joedex (3D Viewer)</button>
-            <button class="hud-btn ${this.activeTab === 'party' ? 'active' : ''}" id="tab-party">My Party (${party.length}/6)</button>
+            <button class="hud-btn ${this.activeTab === 'joedex' ? 'active' : ''}" id="tab-dex">Joedex (${joedexCaught.size}/${SPECIES_LIST.length})</button>
+            <button class="hud-btn ${this.activeTab === 'party' ? 'active' : ''}" id="tab-party">Party (${party.length}/6)</button>
+            <button class="hud-btn ${this.activeTab === 'trainer' ? 'active' : ''}" id="tab-trainer">Trainer Card</button>
             <button class="hud-btn close" id="btn-close-dex">✕ Close (Esc)</button>
           </div>
         </div>
-
-        ${
-          this.activeTab === 'party'
-            ? `<div class="party-manage-grid">${partyHtml}</div>`
-            : `
-              <div class="joedex-body">
-                <div class="dex-list">${listHtml}</div>
-                <div class="dex-detail">
-                  <div class="dex-viewer-wrap">
-                    <canvas id="joedex-canvas" width="320" height="290"></canvas>
-                    <div class="viewer-hint">Drag to spin &amp; inspect Joe’s face</div>
-                  </div>
-                  <div class="dex-info">
-                    <div class="starter-title-row">
-                      <h3>#${sp.number} ${isCaught ? sp.name : 'Unknown Joe-Creature'}</h3>
-                      <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${sp.type}</span>
-                    </div>
-                    <p>${isCaught ? sp.lore : `Explore ${sp.habitat} to encounter and catch this Joe-faced creature!`}</p>
-                    <div class="dex-meta"><strong>Habitat:</strong> ${sp.habitat}</div>
-                    <div class="starter-stats">
-                      <span>HP <b>${sp.baseStats.hp}</b></span>
-                      <span>ATK <b>${sp.baseStats.atk}</b></span>
-                      <span>DEF <b>${sp.baseStats.def}</b></span>
-                      <span>SPD <b>${sp.baseStats.spd}</b></span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            `
-        }
+        ${bodyHtml}
       </div>
     `;
 
@@ -175,6 +311,11 @@ export class JoedexUI {
     this.el.querySelector('#tab-party')?.addEventListener('click', () => {
       audio.playSelect();
       this.activeTab = 'party';
+      this.render();
+    });
+    this.el.querySelector('#tab-trainer')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.activeTab = 'trainer';
       this.render();
     });
     this.el.querySelector('#btn-close-dex')?.addEventListener('click', () => this.close());
@@ -195,32 +336,18 @@ export class JoedexUI {
 
     const canvas = this.el.querySelector('#joedex-canvas');
     if (canvas) {
-      if (!this.viewerRenderer) {
-        this.viewerRenderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-        this.viewerRenderer.outputColorSpace = THREE.SRGBColorSpace;
-        this.viewerRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-      } else {
-        // Recreate renderer attached to the freshly mounted canvas
+      if (this.viewerRenderer) {
         this.viewerRenderer.dispose();
-        this.viewerRenderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-        this.viewerRenderer.outputColorSpace = THREE.SRGBColorSpace;
-        this.viewerRenderer.toneMapping = THREE.ACESFilmicToneMapping;
       }
+      this.viewerRenderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      this.viewerRenderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.viewerRenderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.viewerRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       this.viewerRenderer.setSize(320, 290, false);
 
       canvas.addEventListener('pointerdown', (e) => {
         this.dragging = true;
         this.lastX = e.clientX;
-      });
-      window.addEventListener('pointermove', (e) => {
-        if (!this.dragging || !this.isOpen) return;
-        const dx = e.clientX - this.lastX;
-        this.lastX = e.clientX;
-        this.previewYaw += dx * 0.014;
-      });
-      window.addEventListener('pointerup', () => {
-        this.dragging = false;
       });
 
       this._loadPreview(sp.id);

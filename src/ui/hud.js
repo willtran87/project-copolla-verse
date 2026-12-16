@@ -1,8 +1,9 @@
-import { TYPE_COLORS } from '../data/types.js';
+import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { SPECIES_LIST } from '../data/creatures.js';
+import { BADGES } from '../data/trainers.js';
 
 export class OverworldHUD {
-  constructor(rootEl, handlers) {
+  constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
 
@@ -10,17 +11,42 @@ export class OverworldHUD {
     this.el.className = 'overworld-hud hidden';
     this.rootEl.appendChild(this.el);
 
-    this.zoneName = 'Copolla Village Clearing';
+    // Persistent structural containers so #minimap-canvas is never destroyed on render()
+    this.el.innerHTML = `
+      <div class="hud-top-row">
+        <div class="hud-top-bar" id="hud-top-bar"></div>
+        <div class="minimap-wrap">
+          <canvas id="minimap-canvas" width="164" height="164"></canvas>
+          <div class="minimap-label">Copolla Radar</div>
+        </div>
+      </div>
+      <div class="hud-party-list" id="hud-party-list"></div>
+      <div class="hud-toast hidden" id="hud-toast"></div>
+      <div class="hud-bottom-bar" id="hud-bottom-bar"></div>
+    `;
+
+    this.topBarEl = this.el.querySelector('#hud-top-bar');
+    this.partyListEl = this.el.querySelector('#hud-party-list');
+    this.toastEl = this.el.querySelector('#hud-toast');
+    this.bottomBarEl = this.el.querySelector('#hud-bottom-bar');
+    this.minimapCanvas = this.el.querySelector('#minimap-canvas');
+
+    this.zoneName = 'Copolla Village';
+    this.interactionPrompt = null; // { label, action, ... } or string
     this.nearbyLabel = null;
     this.nearShrine = false;
     this.muted = false;
-    this.toastMsg = '';
+    this.musicMuted = false;
     this.toastTimer = null;
+  }
+
+  getMinimapCanvas() {
+    return this.minimapCanvas;
   }
 
   show(state) {
     this.el.classList.remove('hidden');
-    this.render(state);
+    if (state) this.render(state);
   }
 
   hide() {
@@ -28,73 +54,144 @@ export class OverworldHUD {
   }
 
   setToast(msg) {
-    this.toastMsg = msg;
+    if (!this.toastEl) return;
+    if (!msg) {
+      this.toastEl.classList.add('hidden');
+      this.toastEl.textContent = '';
+      return;
+    }
+    this.toastEl.textContent = msg;
+    this.toastEl.classList.remove('hidden');
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
-      this.toastMsg = '';
-      const t = this.el.querySelector('.hud-toast');
-      if (t) t.remove();
-    }, 3200);
+      this.toastEl.classList.add('hidden');
+    }, 3400);
   }
 
-  render({ party, joedexCaught, joeballs }) {
-    const partyHtml = party
+  _hpClass(pct) {
+    if (pct > 50) return 'hp-high';
+    if (pct > 22) return 'hp-mid';
+    return 'hp-low';
+  }
+
+  render(state) {
+    if (!state) return;
+    const {
+      party = [],
+      joedexCaught = new Set(),
+      badges = new Set(),
+      money = 0,
+      bag = {},
+      joeballs,
+    } = state;
+
+    const totalBalls =
+      bag && typeof bag === 'object'
+        ? (bag.joeball ?? 0) + (bag.great_joeball ?? 0) + (bag.ultra_joeball ?? 0) + (bag.master_joeball ?? 0)
+        : joeballs ?? 0;
+
+    const hasBadge = (id) =>
+      badges instanceof Set ? badges.has(id) : Array.isArray(badges) ? badges.includes(id) : false;
+
+    const badgeEntries = Object.values(BADGES || {});
+    const badgesHtml = badgeEntries
+      .map((b) => {
+        const earned = hasBadge(b.id);
+        return `
+          <span
+            class="hud-badge-slot ${earned ? 'earned' : ''}"
+            style="${earned && b.color ? `--badge-col:${b.color}` : ''}"
+            title="${b.name}${earned ? ' (Earned)' : ' (Locked)'}"
+          >${earned ? '🏅' : '○'}</span>
+        `;
+      })
+      .join('');
+
+    this.topBarEl.innerHTML = `
+      <div class="zone-pill">📍 ${this.zoneName}</div>
+      <div class="hud-counters">
+        <div class="counter-pill badge-strip" title="Gym Badges">
+          <span class="muted">Badges</span>
+          <div class="badge-slots">${badgesHtml}</div>
+        </div>
+        <div class="counter-pill">₽ <strong>${money.toLocaleString()}</strong></div>
+        <div class="counter-pill">📖 <strong>${joedexCaught.size}/${SPECIES_LIST.length}</strong></div>
+        <div class="counter-pill" title="Total Joeballs">🔴 <strong>${totalBalls}</strong></div>
+        <button class="hud-btn" id="btn-open-bag">🎒 Bag (B)</button>
+        <button class="hud-btn" id="btn-open-joedex">📖 Joedex (Tab)</button>
+        <button class="hud-btn" id="btn-save-game">💾 Save</button>
+        <button class="hud-btn icon" id="btn-toggle-music" title="Toggle Music">${this.musicMuted ? '🎵✕' : '🎵'}</button>
+        <button class="hud-btn icon" id="btn-toggle-mute" title="Toggle SFX">${this.muted ? '🔇' : '🔊'}</button>
+      </div>
+    `;
+
+    this.partyListEl.innerHTML = party
       .map((c, idx) => {
         const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
         const tc = TYPE_COLORS[c.type] || TYPE_COLORS.Normal;
+        const si = c.status ? STATUS_INFO?.[c.status] : null;
         return `
-          <div class="party-chip ${idx === 0 ? 'lead' : ''}">
+          <div class="party-chip ${idx === 0 ? 'lead' : ''} ${c.hp <= 0 ? 'fainted' : ''}">
             <div class="party-chip-top">
               <span class="dot" style="background:${tc.bg}"></span>
-              <strong>${c.name}</strong>
+              <strong>${idx === 0 ? '👑 ' : ''}${c.name}</strong>
+              ${si ? `<span class="status-pill mini" style="background:${si.color}">${si.shortCode}</span>` : ''}
               <span class="lvl">Lv.${c.level}</span>
             </div>
-            <div class="hp-mini-track"><div class="hp-mini-fill" style="width:${pct}%"></div></div>
+            <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" style="width:${pct}%"></div></div>
             <div class="party-chip-hp">${c.hp}/${c.maxHp} HP</div>
           </div>
         `;
       })
       .join('');
 
-    this.el.innerHTML = `
-      <div class="hud-top-bar">
-        <div class="zone-pill">📍 ${this.zoneName}</div>
-        <div class="hud-counters">
-          <div class="counter-pill">📖 Joedex: <strong>${joedexCaught.size}/${SPECIES_LIST.length}</strong></div>
-          <div class="counter-pill">🔴 Joeballs: <strong>${joeballs}</strong></div>
-          <button class="hud-btn" id="btn-open-joedex">Joedex &amp; Party (Tab)</button>
-          <button class="hud-btn icon" id="btn-toggle-mute" title="Toggle Audio">${this.muted ? '🔇' : '🔊'}</button>
-        </div>
-      </div>
+    let promptHtml = '';
+    if (this.interactionPrompt) {
+      const text =
+        typeof this.interactionPrompt === 'string'
+          ? this.interactionPrompt
+          : this.interactionPrompt.label || this.interactionPrompt.text || 'Interact';
+      const display =
+        text.toLowerCase().startsWith('press f') || text.includes('spotted you') || text.startsWith('!')
+          ? text
+          : `Press F to ${text}`;
+      promptHtml = `<button class="action-btn interact-prompt" id="btn-hud-interact">✨ ${display}</button>`;
+    } else if (this.nearShrine) {
+      promptHtml = `<button class="action-btn heal-btn" id="btn-hud-interact">✨ Press F to Open Joe-Center &amp; Heal Party</button>`;
+    } else if (this.nearbyLabel) {
+      promptHtml = `<div class="nearby-pill">👀 Nearby: <strong>${this.nearbyLabel}</strong></div>`;
+    } else {
+      promptHtml = `<div class="nearby-pill subtle">Explore Copolla Region — enter tall grass, talk to NPCs, and earn 3 Badges!</div>`;
+    }
 
-      <div class="hud-party-list">${partyHtml}</div>
-
-      ${this.toastMsg ? `<div class="hud-toast">${this.toastMsg}</div>` : ''}
-
-      <div class="hud-bottom-bar">
-        ${
-          this.nearShrine
-            ? `<button class="action-btn heal-btn" id="btn-heal-shrine">✨ Press F or Click to Heal Party &amp; Refill Joeballs</button>`
-            : this.nearbyLabel
-            ? `<div class="nearby-pill">👀 Nearby: <strong>${this.nearbyLabel}</strong> — Walk closer to battle!</div>`
-            : `<div class="nearby-pill subtle">Walk into tall grass or approach wandering Joe-creatures to battle &amp; catch!</div>`
-        }
-        <div class="controls-hint">
-          <span><b>WASD / Arrows</b> Move</span>
-          <span><b>Shift</b> Sprint</span>
-          <span><b>Q / E or Drag</b> Rotate Camera</span>
-          <span><b>Tab</b> Joedex</span>
-        </div>
+    this.bottomBarEl.innerHTML = `
+      ${promptHtml}
+      <div class="controls-hint">
+        <span><b>WASD / Arrows</b> Move</span>
+        <span><b>Shift</b> Sprint</span>
+        <span><b>Q / E or Drag</b> Rotate</span>
+        <span><b>F</b> Interact</span>
+        <span><b>B</b> Bag</span>
+        <span><b>Tab</b> Joedex</span>
       </div>
     `;
 
-    this.el.querySelector('#btn-open-joedex')?.addEventListener('click', () => this.handlers.onOpenJoedex?.());
-    this.el.querySelector('#btn-toggle-mute')?.addEventListener('click', () => {
+    this.topBarEl.querySelector('#btn-open-bag')?.addEventListener('click', () => this.handlers.onOpenBag?.());
+    this.topBarEl.querySelector('#btn-open-joedex')?.addEventListener('click', () => this.handlers.onOpenJoedex?.());
+    this.topBarEl.querySelector('#btn-save-game')?.addEventListener('click', () => this.handlers.onSave?.());
+    this.topBarEl.querySelector('#btn-toggle-music')?.addEventListener('click', () => {
+      this.musicMuted = !this.musicMuted;
+      this.handlers.onToggleMusic?.(this.musicMuted);
+      this.render(state);
+    });
+    this.topBarEl.querySelector('#btn-toggle-mute')?.addEventListener('click', () => {
       this.muted = !this.muted;
       this.handlers.onToggleMute?.(this.muted);
-      const b = this.el.querySelector('#btn-toggle-mute');
-      if (b) b.textContent = this.muted ? '🔇' : '🔊';
+      this.render(state);
     });
-    this.el.querySelector('#btn-heal-shrine')?.addEventListener('click', () => this.handlers.onHeal?.());
+    this.bottomBarEl.querySelector('#btn-hud-interact')?.addEventListener('click', () => {
+      if (this.interactionPrompt) this.handlers.onInteract?.();
+      else if (this.nearShrine) this.handlers.onHeal?.();
+    });
   }
 }

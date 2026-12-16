@@ -1,16 +1,31 @@
 import * as THREE from 'three';
 
-const VFX_COLORS = {
+export const VFX_COLORS = {
+  Normal: [0xf8fafc, 0xcbd5e1],
   Fire: [0xff551a, 0xffb703],
-  Grass: [0x22c55e, 0xa3e635],
   Water: [0x0ea5e9, 0xbae6fd],
+  Grass: [0x22c55e, 0xa3e635],
   Electric: [0xfacc15, 0xffffff],
   Rock: [0x78716c, 0xf59e0b],
+  Ground: [0xb45309, 0xfbbf24],
   Flying: [0x60a5fa, 0xe0e7ff],
-  Normal: [0xf8fafc, 0xcbd5e1],
+  Ice: [0x22d3ee, 0xecfeff],
+  Ghost: [0x9333ea, 0xe9d5ff],
+  Psychic: [0xec4899, 0xfce7f3],
+  Poison: [0xa855f7, 0x84cc16],
+  Dragon: [0x4f46e5, 0xf59e0b],
   Catch: [0xfbbf24, 0xfef08a],
   Heal: [0xf472b6, 0x4ade80],
+  Status: [0xc084fc, 0xfde047],
+  Evolve: [0xffffff, 0xfef08a, 0x38bdf8],
 };
+
+function gravityForStyle(style) {
+  if (style === 'Rock' || style === 'Ground') return 9.5;
+  if (style === 'Heal' || style === 'Evolve' || style === 'Ghost' || style === 'Psychic') return -1.4;
+  if (style === 'Ice') return 2.2;
+  return 3.2;
+}
 
 export class VfxManager {
   constructor(scene) {
@@ -21,6 +36,7 @@ export class VfxManager {
 
   spawnBurst(origin, style = 'Normal', count = 24, speed = 4.2, life = 0.65) {
     const palette = VFX_COLORS[style] || VFX_COLORS.Normal;
+    const gravity = gravityForStyle(style);
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: palette[i % palette.length],
@@ -34,10 +50,10 @@ export class VfxManager {
       const spd = speed * (0.45 + Math.random() * 0.75);
       const vel = new THREE.Vector3(
         Math.cos(theta) * Math.cos(phi) * spd,
-        Math.sin(phi) * spd + 1.4,
+        Math.sin(phi) * spd + (gravity < 0 ? 1.8 : 1.4),
         Math.sin(theta) * Math.cos(phi) * spd
       );
-      const s = 0.7 + Math.random() * 0.9;
+      const s = style === 'Evolve' ? 0.9 + Math.random() * 1.1 : 0.7 + Math.random() * 0.9;
       mesh.scale.setScalar(s);
       this.scene.add(mesh);
       this.particles.push({
@@ -45,7 +61,7 @@ export class VfxManager {
         vel,
         life,
         maxLife: life,
-        gravity: style === 'Rock' ? 9.5 : 3.2,
+        gravity,
       });
     }
   }

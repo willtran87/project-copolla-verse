@@ -15,8 +15,11 @@ if (!fs.existsSync(BLENDER_BIN)) {
 
 const scripts = [
   path.join(ROOT, 'scripts', 'blender', 'build_creatures.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_creatures_ext.py'),
   path.join(ROOT, 'scripts', 'blender', 'build_trainer.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_npcs.py'),
   path.join(ROOT, 'scripts', 'blender', 'build_props.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_world_props.py'),
 ];
 
 for (const scriptPath of scripts) {

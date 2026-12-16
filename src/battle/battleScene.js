@@ -2,20 +2,49 @@ import * as THREE from 'three';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { SPECIES, awardCreatureXp, createCreatureInstance } from '../data/creatures.js';
 import { getTypeEffectiveness } from '../data/types.js';
+import { ITEMS } from '../data/items.js';
 import { audio } from '../engine/audio.js';
 
 const ARENA_ORIGIN = new THREE.Vector3(0, 80, 0);
 const PLAYER_POS = new THREE.Vector3(-1.8, 80.02, 1.9);
 const WILD_POS = new THREE.Vector3(1.8, 80.02, -1.9);
+const TRAINER_NPC_POS = new THREE.Vector3(3.15, 80.02, -3.35);
+
+const BIOME_ARENA_COLORS = {
+  meadow: { ground: 0x5ab850, hill: 0x3e8e41 },
+  ember: { ground: 0xb4532a, hill: 0x6b2d1b },
+  frost: { ground: 0xcbd5e1, hill: 0x7c3aed },
+  summit: { ground: 0xddd6fe, hill: 0x6d28d9 },
+};
+
+const STATUS_VERB = {
+  burn: 'burned',
+  paralyze: 'paralyzed',
+  poison: 'poisoned',
+  freeze: 'frozen solid',
+  sleep: 'put to sleep',
+};
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function stageMult(stage) {
+  const s = Math.max(-4, Math.min(4, stage || 0));
+  return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
+}
+
+function resetStages(creature) {
+  if (!creature) return;
+  creature.atkStage = 0;
+  creature.defStage = 0;
+  creature.spdStage = 0;
+}
 
 export class BattleScene {
   constructor(scene, camera, vfx, callbacks) {
     this.scene = scene;
     this.camera = camera;
     this.vfx = vfx;
-    this.callbacks = callbacks;
+    this.callbacks = callbacks || {};
 
     this.group = new THREE.Group();
     this.group.name = 'BattleArenaGroup';
@@ -24,11 +53,21 @@ export class BattleScene {
 
     this.active = false;
     this.busy = false;
+    this.mode = 'wild'; // 'wild' | 'trainer' | 'legendary'
+    this.trainer = null;
+    this.enemyTeam = [];
+    this.enemyIndex = 0;
+    this.evolutionsPending = [];
+
     this.playerCreature = null;
     this.wildCreature = null;
     this.playerModel = null;
     this.wildModel = null;
+    this.trainerNpcModel = null;
     this.joeballModel = null;
+
+    this.groundMesh = null;
+    this.hillMat = null;
 
     this.camTargetPos = new THREE.Vector3(-4.2, 83.2, 6.2);
     this.camTargetLook = new THREE.Vector3(0.4, 80.7, -0.4);
@@ -38,37 +77,42 @@ export class BattleScene {
   }
 
   _buildArena() {
-    // Sunlit battle meadow disc
     const groundGeo = new THREE.CylinderGeometry(16, 17, 1.2, 32);
     const groundMat = new THREE.MeshStandardMaterial({
       color: 0x5ab850,
       roughness: 0.92,
       flatShading: true,
     });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.position.set(ARENA_ORIGIN.x, ARENA_ORIGIN.y - 0.6, ARENA_ORIGIN.z);
-    ground.receiveShadow = true;
-    this.group.add(ground);
+    this.groundMesh = new THREE.Mesh(groundGeo, groundMat);
+    this.groundMesh.position.set(ARENA_ORIGIN.x, ARENA_ORIGIN.y - 0.6, ARENA_ORIGIN.z);
+    this.groundMesh.receiveShadow = true;
+    this.group.add(this.groundMesh);
 
-    // Pedestal rings
     for (const [pos, col] of [
       [PLAYER_POS, 0x86efac],
       [WILD_POS, 0xfef08a],
     ]) {
       const padGeo = new THREE.CylinderGeometry(1.15, 1.25, 0.08, 20);
-      const padMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.85, flatShading: true });
+      const padMat = new THREE.MeshStandardMaterial({
+        color: col,
+        roughness: 0.85,
+        flatShading: true,
+      });
       const pad = new THREE.Mesh(padGeo, padMat);
       pad.position.set(pos.x, ARENA_ORIGIN.y + 0.02, pos.z);
       pad.receiveShadow = true;
       this.group.add(pad);
     }
 
-    // Ring of distant low-poly hills around arena
     const hillGeo = new THREE.ConeGeometry(4.5, 4.2, 6);
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x3e8e41, roughness: 0.95, flatShading: true });
+    this.hillMat = new THREE.MeshStandardMaterial({
+      color: 0x3e8e41,
+      roughness: 0.95,
+      flatShading: true,
+    });
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const hill = new THREE.Mesh(hillGeo, hillMat);
+      const hill = new THREE.Mesh(hillGeo, this.hillMat);
       hill.position.set(Math.cos(a) * 18, ARENA_ORIGIN.y + 1.2, Math.sin(a) * 18);
       hill.rotation.y = a;
       hill.scale.set(1.2, 0.7 + (i % 3) * 0.35, 1.0);
@@ -76,20 +120,61 @@ export class BattleScene {
     }
   }
 
-  async startBattle({ party, wildSpeciesId, wildLevel, onStateUpdate }) {
+  _applyArenaBiome(biome) {
+    const pal = BIOME_ARENA_COLORS[biome] || BIOME_ARENA_COLORS.meadow;
+    if (this.groundMesh?.material) {
+      this.groundMesh.material.color.setHex(pal.ground);
+    }
+    if (this.hillMat) {
+      this.hillMat.color.setHex(pal.hill);
+    }
+  }
+
+  async startBattle({
+    mode = 'wild',
+    party,
+    wildSpeciesId,
+    wildLevel,
+    trainer = null,
+    biome = 'meadow',
+    onStateUpdate,
+  }) {
     this.onStateUpdate = onStateUpdate;
-    this.party = party;
+    this.party = party || [];
+    this.mode = trainer ? 'trainer' : mode;
+    this.trainer = trainer;
+    this.enemyTeam = [];
+    this.enemyIndex = 0;
+    this.evolutionsPending = [];
     this.active = true;
     this.busy = false;
     this.group.visible = true;
 
     this._clearModels();
+    this._applyArenaBiome(this.mode === 'legendary' ? 'summit' : biome);
 
-    // Pick first healthy creature
+    for (const c of this.party) resetStages(c);
+
     let activeIdx = this.party.findIndex((c) => c.hp > 0);
     if (activeIdx < 0) activeIdx = 0;
     this.playerCreature = this.party[activeIdx];
-    this.wildCreature = createCreatureInstance(wildSpeciesId, wildLevel);
+
+    if (this.mode === 'trainer' && trainer) {
+      const defs = trainer.party || trainer.team || [];
+      this.enemyTeam = defs.map((d) => createCreatureInstance(d.speciesId, d.level));
+      this.wildCreature = this.enemyTeam[0];
+
+      this.trainerNpcModel = await instantiateModel(
+        trainer.modelUrl || '/models/npcs/trainer_scout.glb',
+        { targetHeight: 1.65, fallbackColor: 0xf43f5e }
+      );
+      this.trainerNpcModel.root.position.copy(TRAINER_NPC_POS);
+      this.trainerNpcModel.root.lookAt(PLAYER_POS.x, TRAINER_NPC_POS.y, PLAYER_POS.z);
+      this.trainerNpcModel.play('Challenge', { loop: THREE.LoopOnce });
+      this.group.add(this.trainerNpcModel.root);
+    } else {
+      this.wildCreature = createCreatureInstance(wildSpeciesId, wildLevel);
+    }
 
     await this._spawnPlayerModel(this.playerCreature.speciesId);
     await this._spawnWildModel(this.wildCreature.speciesId);
@@ -99,8 +184,21 @@ export class BattleScene {
     this.camCurrentLook.copy(this.camTargetLook);
     this.camera.lookAt(this.camCurrentLook);
 
-    this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.7, 0)), this.wildCreature.type, 22, 3.8);
-    this._emitUI(`A wild ${this.wildCreature.name} (Lv.${this.wildCreature.level}) with Joe's face appeared!`);
+    this.vfx.spawnBurst(
+      WILD_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
+      this.wildCreature.type,
+      24,
+      3.8
+    );
+
+    const openMsg =
+      this.mode === 'trainer'
+        ? `${trainer.name} challenges you! Sent out ${this.wildCreature.name} (Lv.${this.wildCreature.level})!`
+        : this.mode === 'legendary'
+        ? `The Summit trembles! Legendary ${this.wildCreature.name} (Lv.${this.wildCreature.level}) appeared!`
+        : `A wild ${this.wildCreature.name} (Lv.${this.wildCreature.level}) with Joe's face appeared!`;
+
+    this._emitUI(openMsg);
   }
 
   setActive(val) {
@@ -112,31 +210,43 @@ export class BattleScene {
   }
 
   _clearModels() {
-    for (const m of [this.playerModel, this.wildModel, this.joeballModel]) {
-      if (m) this.group.remove(m.root);
+    for (const m of [this.playerModel, this.wildModel, this.trainerNpcModel, this.joeballModel]) {
+      if (m) {
+        this.group.remove(m.root);
+        m.dispose?.();
+      }
     }
     this.playerModel = null;
     this.wildModel = null;
+    this.trainerNpcModel = null;
     this.joeballModel = null;
   }
 
   async _spawnPlayerModel(speciesId) {
-    if (this.playerModel) this.group.remove(this.playerModel.root);
+    if (this.playerModel) {
+      this.group.remove(this.playerModel.root);
+      this.playerModel.dispose?.();
+    }
     const sp = SPECIES[speciesId];
-    this.playerModel = await instantiateModel(sp.modelUrl, { targetHeight: sp.targetHeight * 1.25 });
+    this.playerModel = await instantiateModel(sp.modelUrl, {
+      targetHeight: (sp.targetHeight || 1.0) * 1.25,
+    });
     this.playerModel.root.position.copy(PLAYER_POS);
-    // Face toward wild creature
     this.playerModel.root.lookAt(WILD_POS.x, PLAYER_POS.y, WILD_POS.z);
     this.playerModel.play('Idle');
     this.group.add(this.playerModel.root);
   }
 
   async _spawnWildModel(speciesId) {
-    if (this.wildModel) this.group.remove(this.wildModel.root);
+    if (this.wildModel) {
+      this.group.remove(this.wildModel.root);
+      this.wildModel.dispose?.();
+    }
     const sp = SPECIES[speciesId];
-    this.wildModel = await instantiateModel(sp.modelUrl, { targetHeight: sp.targetHeight * 1.32 });
+    this.wildModel = await instantiateModel(sp.modelUrl, {
+      targetHeight: (sp.targetHeight || 1.0) * 1.32,
+    });
     this.wildModel.root.position.copy(WILD_POS);
-    // Face toward player & camera so Joe's face is proudly visible!
     this.wildModel.root.lookAt(PLAYER_POS.x, WILD_POS.y, PLAYER_POS.z);
     this.wildModel.play('Idle');
     this.group.add(this.wildModel.root);
@@ -149,12 +259,37 @@ export class BattleScene {
 
   _emitUI(logText, extra = {}) {
     this.onStateUpdate?.({
+      mode: this.mode,
       player: this.playerCreature,
       wild: this.wildCreature,
+      opponent: this.wildCreature,
+      trainer: this.trainer,
+      trainerName: this.trainer ? `${this.trainer.name}` : null,
+      trainerTeam: this.enemyTeam,
+      opponentTeam: this.enemyTeam,
+      enemyIndex: this.enemyIndex,
       busy: this.busy,
       log: logText,
       ...extra,
     });
+  }
+
+  _effectiveAtk(c) {
+    return c.atk * stageMult(c.atkStage) * (c.status === 'burn' ? 0.72 : 1.0);
+  }
+
+  _effectiveDef(c) {
+    return c.def * stageMult(c.defStage);
+  }
+
+  _effectiveSpd(c) {
+    return c.spd * stageMult(c.spdStage) * (c.status === 'paralyze' ? 0.5 : 1.0);
+  }
+
+  _enemyLabelPrefix() {
+    if (this.mode === 'trainer') return `${this.trainer?.name || 'Trainer'}'s `;
+    if (this.mode === 'legendary') return 'Legendary ';
+    return 'Wild ';
   }
 
   async executeMove(moveIndex) {
@@ -162,47 +297,191 @@ export class BattleScene {
     const move = this.playerCreature.moves[moveIndex];
     if (!move) return;
 
+    const curPp = move.pp ?? move.maxPp ?? 15;
+    if (curPp <= 0) {
+      this._emitUI(`No PP left for ${move.name}!`);
+      return;
+    }
+
     this.busy = true;
-    const playerFirst = this.playerCreature.spd >= this.wildCreature.spd;
+    const playerFirst =
+      this._effectiveSpd(this.playerCreature) >= this._effectiveSpd(this.wildCreature);
 
     if (playerFirst) {
-      await this._performAttack(this.playerCreature, this.wildCreature, this.playerModel, this.wildModel, move, true);
+      await this._runPlayerAction(move);
       if (this.wildCreature.hp <= 0) {
-        await this._handleWildFainted();
+        await this._handleEnemyFainted();
         return;
       }
-      await this._wildTurn();
-    } else {
-      await this._wildTurn();
       if (this.playerCreature.hp <= 0) {
         await this._handlePlayerFainted();
         return;
       }
-      await this._performAttack(this.playerCreature, this.wildCreature, this.playerModel, this.wildModel, move, true);
+
+      await this._enemyTurn();
+      if (this.playerCreature.hp <= 0) return;
+    } else {
+      await this._enemyTurn();
+      if (this.playerCreature.hp <= 0) return;
+
+      await this._runPlayerAction(move);
       if (this.wildCreature.hp <= 0) {
-        await this._handleWildFainted();
+        await this._handleEnemyFainted();
+        return;
+      }
+      if (this.playerCreature.hp <= 0) {
+        await this._handlePlayerFainted();
         return;
       }
     }
+
+    const endOutcome = await this._applyEndOfTurnStatus();
+    if (endOutcome === 'ended') return;
 
     this._setHeroCamera();
     this.busy = false;
     this._emitUI(`What will ${this.playerCreature.name} do?`);
   }
 
-  async _wildTurn() {
-    const moves = this.wildCreature.moves;
-    const wildMove = moves[Math.floor(Math.random() * moves.length)];
-    await this._performAttack(this.wildCreature, this.playerCreature, this.wildModel, this.playerModel, wildMove, false);
+  async _runPlayerAction(move) {
+    const canAct = await this._checkPreActionStatus(this.playerCreature, '');
+    if (!canAct) return;
+
+    move.pp = Math.max(0, (move.pp ?? move.maxPp ?? 15) - 1);
+    await this._performAttack(
+      this.playerCreature,
+      this.wildCreature,
+      this.playerModel,
+      this.wildModel,
+      move,
+      true
+    );
+  }
+
+  async _enemyTurn() {
+    if (this.wildCreature.hp <= 0 || this.playerCreature.hp <= 0) return;
+
+    const prefix = this._enemyLabelPrefix();
+    const canAct = await this._checkPreActionStatus(this.wildCreature, prefix);
+    if (!canAct) return;
+
+    const usable = this.wildCreature.moves.filter((m) => (m.pp ?? m.maxPp ?? 1) > 0);
+    const move =
+      usable.length > 0
+        ? usable[Math.floor(Math.random() * usable.length)]
+        : {
+            id: 'struggle',
+            name: 'Joe Tackle',
+            type: 'Normal',
+            power: 35,
+            accuracy: 100,
+            category: 'attack',
+            vfx: 'Normal',
+          };
+    if (typeof move.pp === 'number') {
+      move.pp = Math.max(0, move.pp - 1);
+    }
+
+    await this._performAttack(
+      this.wildCreature,
+      this.playerCreature,
+      this.wildModel,
+      this.playerModel,
+      move,
+      false
+    );
     if (this.playerCreature.hp <= 0) {
       await this._handlePlayerFainted();
     }
   }
 
-  async _performAttack(attacker, defender, atkModel, defModel, move, isPlayerAttack) {
-    this._emitUI(`${isPlayerAttack ? attacker.name : 'Wild ' + attacker.name} used ${move.name}!`);
+  async _checkPreActionStatus(creature, prefix) {
+    if (!creature.status) return true;
 
-    // Camera focus on attacker briefly
+    if (creature.status === 'sleep') {
+      creature.statusTurns = (creature.statusTurns ?? 1) - 1;
+      if (creature.statusTurns <= 0 || Math.random() < 0.35) {
+        creature.status = null;
+        creature.statusTurns = 0;
+        this._emitUI(`${prefix}${creature.name} woke up!`);
+        await wait(650);
+        return true;
+      }
+      this._emitUI(`${prefix}${creature.name} is fast asleep!`);
+      await wait(700);
+      return false;
+    }
+
+    if (creature.status === 'freeze') {
+      if (Math.random() < 0.28) {
+        creature.status = null;
+        creature.statusTurns = 0;
+        this._emitUI(`${prefix}${creature.name} thawed out!`);
+        await wait(650);
+        return true;
+      }
+      audio.playStatus?.();
+      this._emitUI(`${prefix}${creature.name} is frozen solid!`);
+      await wait(700);
+      return false;
+    }
+
+    if (creature.status === 'paralyze' && Math.random() < 0.25) {
+      audio.playStatus?.();
+      this._emitUI(`${prefix}${creature.name} is paralyzed! It can't move!`);
+      await wait(700);
+      return false;
+    }
+
+    return true;
+  }
+
+  async _applyEndOfTurnStatus() {
+    for (const [creature, model, prefix] of [
+      [this.playerCreature, this.playerModel, ''],
+      [this.wildCreature, this.wildModel, this._enemyLabelPrefix()],
+    ]) {
+      if (!creature || creature.hp <= 0) continue;
+      if (creature.status !== 'burn' && creature.status !== 'poison') continue;
+
+      const dot = Math.max(1, Math.round(creature.maxHp / 8));
+      creature.hp = Math.max(0, creature.hp - dot);
+      const flashCol = creature.status === 'burn' ? 0xf97316 : 0xa855f7;
+      model?.flash(flashCol, 180);
+      if (model) {
+        this.vfx.spawnBurst(
+          model.root.position.clone().add(new THREE.Vector3(0, 0.7, 0)),
+          'Status',
+          16,
+          3.2,
+          0.5
+        );
+      }
+      audio.playStatus?.();
+      this._emitUI(
+        `${prefix}${creature.name} was hurt by its ${
+          creature.status === 'burn' ? 'burn' : 'poison'
+        }! (-${dot} HP)`
+      );
+      await wait(680);
+
+      if (creature.hp <= 0) {
+        if (creature === this.wildCreature) {
+          await this._handleEnemyFainted();
+        } else {
+          await this._handlePlayerFainted();
+        }
+        return 'ended';
+      }
+    }
+    return 'ok';
+  }
+
+  async _performAttack(attacker, defender, atkModel, defModel, move, isPlayerAttack) {
+    const atkPrefix = isPlayerAttack ? '' : this._enemyLabelPrefix();
+    const defPrefix = isPlayerAttack ? this._enemyLabelPrefix() : '';
+    this._emitUI(`${atkPrefix}${attacker.name} used ${move.name}!`);
+
     if (isPlayerAttack) {
       this.camTargetPos.set(-3.2, ARENA_ORIGIN.y + 2.3, 4.4);
       this.camTargetLook.set(0.2, ARENA_ORIGIN.y + 0.85, -0.3);
@@ -214,17 +493,79 @@ export class BattleScene {
     atkModel.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
     await wait(240);
 
+    // Accuracy check
+    if (Math.random() * 100 > (move.accuracy ?? 100)) {
+      this._emitUI(`${atkPrefix}${attacker.name} used ${move.name}, but it missed!`);
+      await wait(650);
+      atkModel.play('Idle');
+      return;
+    }
+
     const fromPos = atkModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
     const toPos = defModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
+
+    // Status / Stat-boost moves
+    if (move.category === 'status' || !move.power) {
+      audio.playStatus?.();
+      if (move.statBoost) {
+        this.vfx.spawnBurst(fromPos, move.vfx || move.type || 'Status', 24, 3.8, 0.65);
+        const notes = [];
+        for (const [statKey, delta] of Object.entries(move.statBoost)) {
+          const field = `${statKey}Stage`;
+          if (typeof attacker[field] !== 'number') attacker[field] = 0;
+          const prev = attacker[field];
+          attacker[field] = Math.max(-4, Math.min(4, prev + delta));
+          const label = statKey.toUpperCase();
+          if (attacker[field] !== prev) {
+            notes.push(`${label} ${delta >= 2 ? 'sharply rose' : 'rose'}!`);
+          } else {
+            notes.push(`${label} won't go any higher!`);
+          }
+        }
+        this._emitUI(`${atkPrefix}${attacker.name}'s ${notes.join(' ')}`);
+        await wait(780);
+        atkModel.play('Idle');
+        return;
+      }
+
+      if (move.statusEffect) {
+        this.vfx.spawnStream(fromPos, toPos, move.vfx || move.type || 'Status', 0.34);
+        await wait(280);
+        if (defender.status) {
+          this._emitUI(`${defPrefix}${defender.name} already has a status condition!`);
+        } else if (Math.random() <= (move.statusChance ?? 1.0)) {
+          this._inflictStatus(defender, defModel, move.statusEffect);
+          this._emitUI(
+            `${defPrefix}${defender.name} was ${STATUS_VERB[move.statusEffect] || move.statusEffect}!`
+          );
+        } else {
+          this._emitUI(`But it failed!`);
+        }
+        await wait(720);
+        atkModel.play('Idle');
+        return;
+      }
+    }
+
+    // Attacking moves
     this.vfx.spawnStream(fromPos, toPos, move.vfx || move.type, 0.34);
     await wait(280);
 
-    // Damage calculation
-    const eff = getTypeEffectiveness(move.type, defender.type);
-    const stab = attacker.type === move.type ? 1.2 : 1.0;
+    const defTypes = defender.types || defender.type;
+    const eff = getTypeEffectiveness(move.type, defTypes);
+    const atkTypes = attacker.types || [attacker.type];
+    const stab = atkTypes.includes(move.type) ? 1.2 : 1.0;
+
+    const effAtk = this._effectiveAtk(attacker);
+    const effDef = Math.max(16, this._effectiveDef(defender));
     const dmg = Math.max(
       4,
-      Math.round((((2 * attacker.level) / 5 + 2) * move.power * (attacker.atk / Math.max(18, defender.def))) / 18 * stab * eff * (0.9 + Math.random() * 0.18))
+      Math.round(
+        ((((2 * attacker.level) / 5 + 2) * move.power * (effAtk / effDef)) / 18) *
+          stab *
+          eff *
+          (0.9 + Math.random() * 0.18)
+      )
     );
 
     defender.hp = Math.max(0, defender.hp - dmg);
@@ -238,37 +579,75 @@ export class BattleScene {
       audio.playHit();
     }
 
-    const effMsg = eff > 1.05 ? " It's super effective!" : eff < 0.95 ? " It's not very effective..." : '';
-    this._emitUI(`${isPlayerAttack ? attacker.name : 'Wild ' + attacker.name} used ${move.name}! (-${dmg} HP)${effMsg}`);
+    let extraMsg =
+      eff > 1.05
+        ? " It's super effective!"
+        : eff < 0.95
+        ? " It's not very effective..."
+        : '';
 
+    if (
+      defender.hp > 0 &&
+      move.statusEffect &&
+      !defender.status &&
+      Math.random() < (move.statusChance ?? 0.15)
+    ) {
+      this._inflictStatus(defender, defModel, move.statusEffect);
+      extraMsg += ` ${defPrefix}${defender.name} was ${STATUS_VERB[move.statusEffect]}!`;
+    }
+
+    this._emitUI(`${atkPrefix}${attacker.name} used ${move.name}! (-${dmg} HP)${extraMsg}`);
     await wait(700);
     atkModel.play('Idle');
     defModel.play('Idle');
   }
 
-  async throwJoeball() {
+  _inflictStatus(target, targetModel, effect) {
+    target.status = effect;
+    target.statusTurns = effect === 'sleep' ? 2 + Math.floor(Math.random() * 2) : 0;
+    const pos = targetModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
+    this.vfx.spawnBurst(pos, 'Status', 18, 3.4, 0.55);
+    audio.playStatus?.();
+  }
+
+  async throwJoeball(ballId = 'joeball') {
     if (this.busy || !this.active) return;
-    if (!this.callbacks.consumeJoeball?.()) {
-      this._emitUI('No Joeballs left! Visit the Healing Joe-Shrine to restock.');
+
+    if (this.mode === 'trainer') {
+      audio.playCatchFail();
+      this._emitUI("You can't catch another trainer's Joe-creature!");
+      return;
+    }
+
+    const ball = ITEMS[ballId] || ITEMS.joeball;
+    const consumed = this.callbacks.consumeItem
+      ? this.callbacks.consumeItem(ballId, 1)
+      : ballId === 'joeball'
+      ? this.callbacks.consumeJoeball?.()
+      : false;
+
+    if (!consumed) {
+      this._emitUI(`No ${ball.name}s left! Visit Joe-Mart to stock up.`);
       return;
     }
 
     this.busy = true;
-    this._emitUI('You threw a Joeball!');
+    this._emitUI(`You threw a ${ball.name}!`);
     audio.playThrow();
 
-    if (this.joeballModel) this.group.remove(this.joeballModel.root);
+    if (this.joeballModel) {
+      this.group.remove(this.joeballModel.root);
+      this.joeballModel.dispose?.();
+    }
     this.joeballModel = await instantiateModel('/models/joeball.glb', { targetHeight: 0.42 });
     const startPos = PLAYER_POS.clone().add(new THREE.Vector3(-0.4, 1.3, 0.9));
     this.joeballModel.root.position.copy(startPos);
     this.joeballModel.root.lookAt(this.camera.position.x, startPos.y, this.camera.position.z);
     this.group.add(this.joeballModel.root);
 
-    // Dramatic capture camera
     this.camTargetPos.set(0.3, ARENA_ORIGIN.y + 1.45, 0.9);
     this.camTargetLook.set(WILD_POS.x, ARENA_ORIGIN.y + 0.55, WILD_POS.z);
 
-    // Arc to wild creature
     const apexPos = WILD_POS.clone().add(new THREE.Vector3(0, 1.35, 0));
     const steps = 22;
     for (let i = 1; i <= steps; i++) {
@@ -280,7 +659,6 @@ export class BattleScene {
       await wait(16);
     }
 
-    // Open orb & absorb creature
     this.joeballModel.play('Open', { loop: THREE.LoopOnce });
     this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.65, 0)), 'Catch', 28, 4.0);
     for (let i = 0; i < 10; i++) {
@@ -290,7 +668,6 @@ export class BattleScene {
     }
     this.wildModel.root.visible = false;
 
-    // Drop to pedestal
     const groundOrbPos = WILD_POS.clone();
     for (let i = 1; i <= 12; i++) {
       this.joeballModel.root.position.lerpVectors(apexPos, groundOrbPos, i / 12);
@@ -300,7 +677,15 @@ export class BattleScene {
 
     const hpRatio = this.wildCreature.hp / this.wildCreature.maxHp;
     const sp = SPECIES[this.wildCreature.speciesId];
-    const catchProb = Math.min(0.95, Math.max(0.35, (1 - hpRatio * 0.62) * sp.catchRate + 0.14));
+    const mult = ball.catchMult ?? 1.0;
+    const statusBonus = this.wildCreature.status ? 1.35 : 1.0;
+    const catchProb =
+      mult >= 50
+        ? 1.0
+        : Math.min(
+            0.96,
+            Math.max(0.14, (1 - hpRatio * 0.64) * (sp.catchRate ?? 0.6) * mult * statusBonus + 0.08)
+          );
     const caught = Math.random() < catchProb;
     const wobbles = caught ? 3 : 1 + Math.floor(Math.random() * 2);
 
@@ -313,17 +698,32 @@ export class BattleScene {
 
     if (caught) {
       audio.playCatchSuccess();
-      this.vfx.spawnBurst(groundOrbPos.clone().add(new THREE.Vector3(0, 0.35, 0)), 'Catch', 38, 5.2, 0.9);
+      this.vfx.spawnBurst(
+        groundOrbPos.clone().add(new THREE.Vector3(0, 0.35, 0)),
+        'Catch',
+        38,
+        5.2,
+        0.9
+      );
       const xpGain = 26 + this.wildCreature.level * 6;
-      const leveledUp = awardCreatureXp(this.playerCreature, xpGain);
+      const { leveledUp } = this._awardXpAndTrack(this.playerCreature, xpGain);
       if (leveledUp) audio.playLevelUp();
 
       this._emitUI(
-        `Gotcha! ${this.wildCreature.name} (with Joe's face) was caught! +${xpGain} XP${leveledUp ? ` • ${this.playerCreature.name} reached Lv.${this.playerCreature.level}!` : ''}`
+        `Gotcha! ${this.wildCreature.name} (with Joe's face) was caught! +${xpGain} XP${
+          leveledUp ? ` • ${this.playerCreature.name} reached Lv.${this.playerCreature.level}!` : ''
+        }`
       );
       await wait(1450);
       this.busy = false;
-      this.callbacks.onBattleEnd?.({ outcome: 'caught', caughtCreature: this.wildCreature });
+      this.callbacks.onBattleEnd?.({
+        outcome: 'caught',
+        caughtCreature: this.wildCreature,
+        rewardMoney: 0,
+        badge: null,
+        evolutionsPending: this.evolutionsPending,
+        trainerId: null,
+      });
     } else {
       audio.playCatchFail();
       this._emitUI(`Oh no! ${this.wildCreature.name} broke free!`);
@@ -333,14 +733,86 @@ export class BattleScene {
       this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.65, 0)), 'Normal', 18, 3.5);
       await wait(450);
       this.group.remove(this.joeballModel.root);
+      this.joeballModel.dispose?.();
       this.joeballModel = null;
 
       this._setHeroCamera();
-      await this._wildTurn();
+      await this._enemyTurn();
       if (this.playerCreature.hp > 0) {
+        const endRes = await this._applyEndOfTurnStatus();
+        if (endRes === 'ended') return;
         this.busy = false;
         this._emitUI(`What will ${this.playerCreature.name} do?`);
       }
+    }
+  }
+
+  async useItemInBattle(itemId, targetPartyIdx) {
+    if (this.busy || !this.active) return;
+    const item = ITEMS[itemId];
+    const target = this.party[targetPartyIdx];
+    if (!item || !target) return;
+
+    // Validate before consuming
+    if (item.revive) {
+      if (target.hp > 0) {
+        this._emitUI(`${target.name} hasn't fainted!`);
+        return;
+      }
+    } else {
+      if (target.hp <= 0) {
+        this._emitUI(`${target.name} has fainted! Use a Revive instead.`);
+        return;
+      }
+      if (item.heal && !item.curesStatus && target.hp >= target.maxHp) {
+        this._emitUI(`${target.name} already has full HP!`);
+        return;
+      }
+      if (item.curesStatus && !item.heal && !target.status) {
+        this._emitUI(`${target.name} doesn't have any status condition!`);
+        return;
+      }
+    }
+
+    const ok = this.callbacks.consumeItem?.(itemId, 1);
+    if (!ok) {
+      this._emitUI(`No ${item.name} left!`);
+      return;
+    }
+
+    this.busy = true;
+    const notes = [];
+    if (item.revive) {
+      target.hp = Math.max(1, Math.round(target.maxHp * item.revive));
+      target.status = null;
+      target.statusTurns = 0;
+      notes.push(`revived with ${target.hp} HP`);
+    }
+    if (item.heal) {
+      const before = target.hp;
+      target.hp = Math.min(target.maxHp, target.hp + item.heal);
+      notes.push(`restored ${target.hp - before} HP`);
+    }
+    if (item.curesStatus && target.status) {
+      target.status = null;
+      target.statusTurns = 0;
+      notes.push(`cured status`);
+    }
+
+    audio.playHeal();
+    if (target === this.playerCreature) {
+      this.vfx.spawnBurst(PLAYER_POS.clone().add(new THREE.Vector3(0, 0.75, 0)), 'Heal', 24, 3.6);
+    }
+    this._emitUI(`Used ${item.name} on ${target.name}: ${notes.join(', ')}!`);
+    await wait(780);
+
+    await this._enemyTurn();
+    if (this.playerCreature.hp > 0) {
+      const endRes = await this._applyEndOfTurnStatus();
+      if (endRes === 'ended') return;
+      this._setHeroCamera();
+      this.busy = false;
+      this._emitUI(`What will ${this.playerCreature.name} do?`);
     }
   }
 
@@ -350,14 +822,21 @@ export class BattleScene {
     if (!next || next.hp <= 0 || next === this.playerCreature) return;
 
     this.busy = true;
+    resetStages(this.playerCreature);
     this.playerCreature = next;
+    resetStages(this.playerCreature);
+
     this.vfx.spawnBurst(PLAYER_POS.clone().add(new THREE.Vector3(0, 0.7, 0)), next.type, 20, 3.6);
     await this._spawnPlayerModel(next.speciesId);
     this._emitUI(`Go! ${next.name}!`);
     await wait(650);
 
     if (!freeSwitch) {
-      await this._wildTurn();
+      await this._enemyTurn();
+      if (this.playerCreature.hp > 0) {
+        const endRes = await this._applyEndOfTurnStatus();
+        if (endRes === 'ended') return;
+      }
     }
     if (this.playerCreature.hp > 0) {
       this._setHeroCamera();
@@ -368,30 +847,111 @@ export class BattleScene {
 
   async tryRun() {
     if (this.busy || !this.active) return;
+    if (this.mode === 'trainer') {
+      audio.playCatchFail();
+      this._emitUI("No! There's no running from a Trainer battle!");
+      return;
+    }
+
     this.busy = true;
-    audio.playSelect();
+    audio.playRun ? audio.playRun() : audio.playSelect();
     this._emitUI('Got away safely!');
     await wait(550);
     this.busy = false;
-    this.callbacks.onBattleEnd?.({ outcome: 'ran' });
+    this.callbacks.onBattleEnd?.({
+      outcome: 'ran',
+      caughtCreature: null,
+      rewardMoney: 0,
+      badge: null,
+      evolutionsPending: this.evolutionsPending,
+      trainerId: null,
+    });
   }
 
-  async _handleWildFainted() {
+  _awardXpAndTrack(creature, xpGain) {
+    const res = awardCreatureXp(creature, xpGain);
+    const leveledUp = typeof res === 'object' ? Boolean(res.leveledUp) : Boolean(res);
+    const canEvolveTo = typeof res === 'object' ? res.canEvolveTo : null;
+
+    if (canEvolveTo) {
+      const existing = this.evolutionsPending.find((e) => e.creature.uid === creature.uid);
+      if (existing) {
+        existing.targetSpeciesId = canEvolveTo;
+      } else {
+        this.evolutionsPending.push({ creature, targetSpeciesId: canEvolveTo });
+      }
+    }
+    return { leveledUp, canEvolveTo };
+  }
+
+  async _handleEnemyFainted() {
+    audio.playFaint?.();
     this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.6, 0)), 'Normal', 22, 3.5);
     this.wildModel.root.visible = false;
-    const xpGain = 22 + this.wildCreature.level * 5;
-    const leveledUp = awardCreatureXp(this.playerCreature, xpGain);
+
+    const mult = this.mode === 'trainer' ? 1.35 : this.mode === 'legendary' ? 1.6 : 1.0;
+    const xpGain = Math.round((22 + this.wildCreature.level * 6) * mult);
+    const { leveledUp } = this._awardXpAndTrack(this.playerCreature, xpGain);
     if (leveledUp) audio.playLevelUp();
 
+    const prefix = this._enemyLabelPrefix();
     this._emitUI(
-      `Wild ${this.wildCreature.name} fainted! ${this.playerCreature.name} gained ${xpGain} XP${leveledUp ? ` and grew to Lv.${this.playerCreature.level}!` : '!'}`
+      `${prefix}${this.wildCreature.name} fainted! ${this.playerCreature.name} gained ${xpGain} XP${
+        leveledUp ? ` and grew to Lv.${this.playerCreature.level}!` : '!'
+      }`
     );
-    await wait(1350);
+    await wait(1250);
+
+    // Trainer battle multi-creature progression
+    if (this.mode === 'trainer' && this.enemyIndex + 1 < this.enemyTeam.length) {
+      this.enemyIndex += 1;
+      this.wildCreature = this.enemyTeam[this.enemyIndex];
+      this.trainerNpcModel?.play('Challenge', { loop: THREE.LoopOnce });
+      this._emitUI(
+        `${this.trainer.name} sent out ${this.wildCreature.name} (Lv.${this.wildCreature.level})!`
+      );
+      await this._spawnWildModel(this.wildCreature.speciesId);
+      this.vfx.spawnBurst(
+        WILD_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
+        this.wildCreature.type,
+        22,
+        3.8
+      );
+      await wait(850);
+      this.trainerNpcModel?.play('Idle');
+      this._setHeroCamera();
+      this.busy = false;
+      this._emitUI(`What will ${this.playerCreature.name} do?`);
+      return;
+    }
+
+    const rewardMoney =
+      this.mode === 'trainer'
+        ? this.trainer?.rewardMoney ?? 250
+        : Math.round(25 + this.wildCreature.level * 5);
+    const badge =
+      this.mode === 'trainer' ? this.trainer?.badgeId || this.trainer?.badge || null : null;
+
+    if (this.mode === 'trainer') {
+      this._emitUI(
+        `Victory! Defeated ${this.trainer.name} and earned ₽${rewardMoney}!`
+      );
+      await wait(1150);
+    }
+
     this.busy = false;
-    this.callbacks.onBattleEnd?.({ outcome: 'win' });
+    this.callbacks.onBattleEnd?.({
+      outcome: 'win',
+      caughtCreature: null,
+      rewardMoney,
+      badge,
+      evolutionsPending: this.evolutionsPending,
+      trainerId: this.trainer?.id || null,
+    });
   }
 
   async _handlePlayerFainted() {
+    audio.playFaint?.();
     this.playerModel.root.visible = false;
     const nextIdx = this.party.findIndex((c) => c.hp > 0);
     if (nextIdx >= 0) {
@@ -401,10 +961,17 @@ export class BattleScene {
       await wait(950);
       await this.switchCreature(nextIdx, true);
     } else {
-      this._emitUI('All your Joe-creatures fainted! Rushing back to the Healing Joe-Shrine...');
+      this._emitUI('All your Joe-creatures fainted! Rushing back to Joe-Center...');
       await wait(1400);
       this.busy = false;
-      this.callbacks.onBattleEnd?.({ outcome: 'blackout' });
+      this.callbacks.onBattleEnd?.({
+        outcome: 'blackout',
+        caughtCreature: null,
+        rewardMoney: 0,
+        badge: null,
+        evolutionsPending: this.evolutionsPending,
+        trainerId: this.trainer?.id || null,
+      });
     }
   }
 
@@ -412,6 +979,7 @@ export class BattleScene {
     if (!this.active) return;
     this.playerModel?.update(dt);
     this.wildModel?.update(dt);
+    this.trainerNpcModel?.update(dt);
     this.joeballModel?.update(dt);
     this.camera.position.lerp(this.camTargetPos, Math.min(1, dt * 6));
     this.camCurrentLook.lerp(this.camTargetLook, Math.min(1, dt * 7));

@@ -1,17 +1,25 @@
 import * as THREE from 'three';
 import { instantiateModel } from '../engine/assetLoader.js';
-import { SPECIES, STARTER_IDS } from '../data/creatures.js';
+import { SPECIES, SPECIES_LIST, STARTER_IDS } from '../data/creatures.js';
 import { TYPE_COLORS } from '../data/types.js';
+import { hasSave, loadSave } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
 
 const STAGE_Y = 40;
 
 export class StarterSelect {
-  constructor(scene, camera, rootEl, onConfirm) {
+  constructor(scene, camera, rootEl, callbacks) {
     this.scene = scene;
     this.camera = camera;
     this.rootEl = rootEl;
-    this.onConfirm = onConfirm;
+
+    if (typeof callbacks === 'function') {
+      this.onConfirm = callbacks;
+      this.onContinue = null;
+    } else {
+      this.onConfirm = callbacks?.onNewGame || callbacks?.onConfirm || null;
+      this.onContinue = callbacks?.onContinue || null;
+    }
 
     this.group = new THREE.Group();
     this.group.name = 'StarterShowcase';
@@ -29,7 +37,6 @@ export class StarterSelect {
   }
 
   async init() {
-    // Showcase floor disc
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(5.5, 5.8, 0.4, 32),
       new THREE.MeshStandardMaterial({ color: 0x5ab850, roughness: 0.9, flatShading: true })
@@ -95,6 +102,28 @@ export class StarterSelect {
     const sp = SPECIES[selectedId];
     const tc = TYPE_COLORS[sp.type];
 
+    const savedAvailable = hasSave();
+    const savedData = savedAvailable ? loadSave() : null;
+    const savedCaughtCount = savedData?.joedexCaught?.size ?? savedData?.joedexCaught?.length ?? 0;
+    const savedBadgeCount = savedData?.badges?.size ?? savedData?.badges?.length ?? 0;
+    const savedMoney = savedData?.money ?? 0;
+    const savedLead = savedData?.party?.[0];
+
+    const continueHtml = savedAvailable
+      ? `
+        <div class="continue-banner">
+          <div class="continue-info">
+            <div class="continue-title">Saved Adventure Found</div>
+            <div class="muted">
+              ${savedLead ? `Lead: <b>${savedLead.name}</b> Lv.${savedLead.level} • ` : ''}
+              Badges: <b>${savedBadgeCount}/3</b> • Joedex: <b>${savedCaughtCount}/${SPECIES_LIST.length}</b> • ₽${savedMoney.toLocaleString()}
+            </div>
+          </div>
+          <button class="action-btn heal-btn" id="btn-continue-adventure">▶ Continue Adventure</button>
+        </div>
+      `
+      : '';
+
     const tabs = STARTER_IDS.map((id, i) => {
       const item = SPECIES[id];
       const c = TYPE_COLORS[item.type];
@@ -109,12 +138,14 @@ export class StarterSelect {
 
     this.el.innerHTML = `
       <div class="starter-header">
-        <div class="brand-badge">3D BLENDER CREATURE SLICE</div>
+        <div class="brand-badge">3D POKÉMON-STYLE RPG • 18 JOE-FACED CREATURES</div>
         <h1>COPOLLA-VERSE</h1>
-        <p class="subtitle">Explore Copolla Meadow, battle wild creatures, and catch them all — every single one has Joe’s face.</p>
+        <p class="subtitle">Explore 3 biomes, challenge Gym Leaders &amp; Champion Draco, and catch all 18 Joe-faced creatures.</p>
       </div>
 
       <div class="starter-panel">
+        ${continueHtml}
+        <div class="starter-section-label">${savedAvailable ? 'OR START A NEW GAME — PICK YOUR STARTER' : 'PICK YOUR STARTER JOE-CREATURE'}</div>
         <div class="starter-tabs">${tabs}</div>
         <div class="starter-details">
           <div class="starter-title-row">
@@ -129,11 +160,16 @@ export class StarterSelect {
             <span>SPD <b>${sp.baseStats.spd}</b></span>
           </div>
           <button class="action-btn primary-cta" id="btn-confirm-starter">
-            Choose ${sp.name} &amp; Enter Copolla Meadow
+            New Game: Choose ${sp.name} &amp; Enter Copolla Region
           </button>
         </div>
       </div>
     `;
+
+    this.el.querySelector('#btn-continue-adventure')?.addEventListener('click', () => {
+      audio.playSelect();
+      this.onContinue?.();
+    });
 
     this.el.querySelectorAll('.starter-tab').forEach((btn) => {
       btn.addEventListener('click', () => this._select(Number(btn.dataset.idx)));

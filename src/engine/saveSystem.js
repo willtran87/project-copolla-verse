@@ -1,0 +1,201 @@
+import { SPECIES, computeStats, xpForNextLevel } from '../data/creatures.js';
+
+export const SAVE_KEY = 'copolla_verse_save_v2';
+
+const DEFAULT_BAG = {
+  joeball: 10,
+  great_joeball: 0,
+  ultra_joeball: 0,
+  master_joeball: 0,
+  potion: 3,
+  super_potion: 0,
+  full_heal: 1,
+  revive: 0,
+};
+
+function toArray(val) {
+  if (val instanceof Set) return Array.from(val);
+  if (Array.isArray(val)) return val;
+  return [];
+}
+
+function toSet(val) {
+  if (val instanceof Set) return new Set(val);
+  if (Array.isArray(val)) return new Set(val);
+  return new Set();
+}
+
+function hydrateCreature(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const sp = SPECIES[raw.speciesId];
+  if (!sp) return null;
+  const level = Math.max(1, Number(raw.level) || 5);
+  const stats = computeStats(sp.id, level);
+  const maxHp = Number(raw.maxHp) || stats.maxHp;
+  const moves = Array.isArray(raw.moves) && raw.moves.length > 0
+    ? raw.moves.map((m, i) => {
+        const template = sp.moves.find((sm) => sm.id === m.id) || sp.moves[i] || m;
+        const maxPp = Number(m.maxPp ?? template?.maxPp ?? 15);
+        return {
+          ...template,
+          ...m,
+          maxPp,
+          pp: Math.min(maxPp, Math.max(0, Number(m.pp ?? maxPp))),
+        };
+      })
+    : sp.moves.map((m) => ({ ...m, pp: m.maxPp }));
+
+  return {
+    uid: raw.uid || `${sp.id}_${Math.random().toString(36).slice(2, 10)}`,
+    speciesId: sp.id,
+    name: raw.name || sp.name,
+    type: sp.type,
+    types: [...sp.types],
+    level,
+    xp: Math.max(0, Number(raw.xp) || 0),
+    nextXp: Number(raw.nextXp) || xpForNextLevel(level),
+    maxHp,
+    hp: Math.min(maxHp, Math.max(0, Number(raw.hp ?? maxHp))),
+    atk: Number(raw.atk) || stats.atk,
+    def: Number(raw.def) || stats.def,
+    spd: Number(raw.spd) || stats.spd,
+    status: raw.status ?? null,
+    statusTurns: Number(raw.statusTurns) || 0,
+    atkStage: Number(raw.atkStage) || 0,
+    defStage: Number(raw.defStage) || 0,
+    spdStage: Number(raw.spdStage) || 0,
+    moves,
+  };
+}
+
+export function createDefaultSave() {
+  return {
+    version: 2,
+    party: [],
+    pcBox: [],
+    joedexCaught: new Set(),
+    joedexSeen: new Set(),
+    badges: [],
+    money: 500,
+    bag: { ...DEFAULT_BAG },
+    defeatedTrainers: new Set(),
+    collectedOrbs: new Set(),
+    legendaryCaught: false,
+    playerPos: { x: 0, z: -2 },
+    playerYaw: Math.PI,
+    savedAt: Date.now(),
+  };
+}
+
+export function writeSave(state) {
+  if (typeof localStorage === 'undefined' || !state) return false;
+  try {
+    const payload = {
+      version: 2,
+      party: Array.isArray(state.party) ? state.party : [],
+      pcBox: Array.isArray(state.pcBox) ? state.pcBox : [],
+      joedexCaught: toArray(state.joedexCaught),
+      joedexSeen: toArray(state.joedexSeen),
+      badges: toArray(state.badges),
+      money: Math.max(0, Number(state.money ?? 500)),
+      bag: { ...DEFAULT_BAG, ...(state.bag || {}) },
+      defeatedTrainers: toArray(state.defeatedTrainers),
+      collectedOrbs: toArray(state.collectedOrbs),
+      legendaryCaught: Boolean(state.legendaryCaught),
+      playerPos: state.playerPos
+        ? { x: Number(state.playerPos.x) || 0, z: Number(state.playerPos.z) || -2 }
+        : { x: 0, z: -2 },
+      playerYaw: Number(state.playerYaw ?? Math.PI),
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    return true;
+  } catch (err) {
+    console.warn('Failed to write save:', err);
+    return false;
+  }
+}
+
+export function loadSave() {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const defaults = createDefaultSave();
+    const party = (Array.isArray(parsed.party) ? parsed.party : [])
+      .map(hydrateCreature)
+      .filter(Boolean);
+    const pcBox = (Array.isArray(parsed.pcBox) ? parsed.pcBox : [])
+      .map(hydrateCreature)
+      .filter(Boolean);
+
+    return {
+      ...defaults,
+      version: parsed.version || 2,
+      party,
+      pcBox,
+      joedexCaught: toSet(parsed.joedexCaught),
+      joedexSeen: toSet(parsed.joedexSeen),
+      badges: toArray(parsed.badges),
+      money: Math.max(0, Number(parsed.money ?? defaults.money)),
+      bag: { ...DEFAULT_BAG, ...(parsed.bag || {}) },
+      defeatedTrainers: toSet(parsed.defeatedTrainers),
+      collectedOrbs: toSet(parsed.collectedOrbs),
+      legendaryCaught: Boolean(parsed.legendaryCaught),
+      playerPos: parsed.playerPos
+        ? { x: Number(parsed.playerPos.x) || 0, z: Number(parsed.playerPos.z) || -2 }
+        : defaults.playerPos,
+      playerYaw: Number.isFinite(parsed.playerYaw) ? parsed.playerYaw : defaults.playerYaw,
+      savedAt: Number(parsed.savedAt) || Date.now(),
+    };
+  } catch (err) {
+    console.warn('Failed to load save:', err);
+    return null;
+  }
+}
+
+export function hasSave() {
+  if (typeof localStorage === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Boolean(parsed && Array.isArray(parsed.party) && parsed.party.length > 0);
+  } catch {
+    return false;
+  }
+}
+
+export function clearSave() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function addCreatureToCollection(state, creature) {
+  if (!state || !creature) return null;
+  if (!(state.joedexCaught instanceof Set)) {
+    state.joedexCaught = toSet(state.joedexCaught);
+  }
+  if (!(state.joedexSeen instanceof Set)) {
+    state.joedexSeen = toSet(state.joedexSeen);
+  }
+  state.joedexCaught.add(creature.speciesId);
+  state.joedexSeen.add(creature.speciesId);
+
+  if (!Array.isArray(state.party)) state.party = [];
+  if (!Array.isArray(state.pcBox)) state.pcBox = [];
+
+  if (state.party.length < 6) {
+    state.party.push(creature);
+    return { location: 'party', index: state.party.length - 1 };
+  }
+  state.pcBox.push(creature);
+  return { location: 'pcBox', index: state.pcBox.length - 1 };
+}
