@@ -439,7 +439,7 @@ export class SummaryUI {
             <button type="button" class="hud-btn ${this.activeTab === 'info' ? 'active' : ''}" id="tab-sum-info">Info</button>
             <button type="button" class="hud-btn ${this.activeTab === 'stats' ? 'active' : ''}" id="tab-sum-stats">Stats</button>
             <button type="button" class="hud-btn ${this.activeTab === 'moves' ? 'active' : ''}" id="tab-sum-moves">Moves</button>
-            <button type="button" class="hud-btn close" id="btn-close-summary">✕ Close</button>
+            <button type="button" class="hud-btn close" id="btn-close-summary">[ESC] CLOSE</button>
           </div>
         </div>
 
@@ -450,7 +450,7 @@ export class SummaryUI {
             ${si ? `<span class="status-pill" style="background:${si.color}">${escapeHtml(si.shortCode)}</span>` : ''}
           </div>
           <div style="display:flex;align-items:center;gap:10px">
-            <span class="lvl" style="font-weight:800;color:#facc15">Lv.${c.level ?? 1}</span>
+            <span class="lvl lvl-accent">Lv.${c.level ?? 1}</span>
             <span class="muted">HP ${c.hp ?? 0}/${c.maxHp ?? 0} (${hpPct}%)</span>
             <button type="button" class="hud-btn cry-btn" id="btn-summary-cry" title="Play cry">🔊 Cry</button>
           </div>

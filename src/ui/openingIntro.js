@@ -470,19 +470,23 @@ function ensureOpeningStyles() {
     }
 
     .pkred-menu-box {
-      width: min(330px, 90vw);
-      padding: 14px 14px;
+      width: min(340px, 90vw);
+      padding: 16px 16px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 5px;
+      border-top: 5px solid #cc2929;
+      box-shadow: 0 16px 36px rgba(10, 12, 20, 0.25), inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818;
+      border-radius: 5px;
     }
 
     .opening-overlay .opening-menu-btn {
       width: 100%;
       border: 2px solid transparent;
+      border-left: 4px solid transparent;
       background: transparent;
       color: #181818;
-      border-radius: 2px;
+      border-radius: 3px;
       padding: 9px 10px;
       font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
       font-size: 13px;
@@ -494,18 +498,21 @@ function ensureOpeningStyles() {
       align-items: center;
       justify-content: flex-start;
       gap: 8px;
+      transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease;
     }
 
     .opening-overlay .opening-menu-btn.is-focused,
     .opening-overlay .opening-menu-btn:hover {
       background: #ececd8;
       border-color: #181818;
+      border-left-color: #cc2929;
+      transform: translateX(2px);
     }
 
     .opening-overlay .opening-cursor {
       display: inline-block;
       width: 16px;
-      color: #181818;
+      color: #cc2929;
       font-weight: 900;
       flex-shrink: 0;
     }
@@ -516,6 +523,8 @@ function ensureOpeningStyles() {
       display: flex;
       flex-direction: column;
       gap: 8px;
+      box-shadow: 0 12px 28px rgba(10, 12, 20, 0.16), inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818;
+      border-radius: 5px;
     }
 
     .pkred-save-row {
@@ -675,6 +684,7 @@ export class OpeningIntro {
 
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
+      if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
       if (this.phase === 'stinger' || this.phase === 'clash') {
         if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
           e.preventDefault();
@@ -1275,7 +1285,7 @@ export class OpeningIntro {
               </div>
               <div class="pkred-save-row">
                 <span class="pkred-save-key">MONEY</span>
-                <span class="pkred-save-val">P${money.toLocaleString()}</span>
+                <span class="pkred-save-val">₽${money.toLocaleString()}</span>
               </div>
             </div>
           `;

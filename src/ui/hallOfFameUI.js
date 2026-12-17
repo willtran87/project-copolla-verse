@@ -11,118 +11,6 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function ensureHofStyles() {
-  if (typeof document === 'undefined' || document.getElementById('copolla-hof-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'copolla-hof-styles';
-  style.textContent = `
-    :where(.hof-card) {
-      width: min(820px, 95vw);
-      background: linear-gradient(160deg, #1e1b4b 0%, #0f172a 55%, #271a06 100%);
-      border: 2px solid rgba(250, 204, 21, 0.72);
-      box-shadow: 0 26px 80px rgba(245, 158, 11, 0.28);
-    }
-    :where(.hof-hero) {
-      text-align: center; padding: 14px 16px 18px;
-      border-bottom: 1px solid rgba(250, 204, 21, 0.25);
-      margin-bottom: 16px;
-    }
-    :where(.hof-hero h2) {
-      margin: 8px 0 4px; font-size: 28px; color: #fef08a;
-      text-shadow: 0 2px 18px rgba(250, 204, 21, 0.45);
-    }
-    :where(.hof-oak-speech) {
-      background: rgba(15, 23, 42, 0.85);
-      border: 2px solid rgba(250, 204, 21, 0.55);
-      border-radius: 12px;
-      padding: 12px 16px;
-      margin-bottom: 14px;
-      text-align: left;
-    }
-    :where(.hof-oak-speaker) {
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: #facc15;
-      margin-bottom: 4px;
-    }
-    :where(.hof-oak-quote) {
-      margin: 0;
-      font-size: 14px;
-      line-height: 1.5;
-      color: #f8fafc;
-    }
-    :where(.hof-trainer-meta) {
-      display: flex; justify-content: center; flex-wrap: wrap; gap: 10px;
-      margin-top: 12px;
-    }
-    :where(.hof-team-grid) {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 12px; margin-bottom: 18px;
-    }
-    :where(.hof-member-card) {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(250, 204, 21, 0.35);
-      border-radius: 14px; padding: 12px 14px;
-      display: flex; flex-direction: column; gap: 6px;
-    }
-    :where(.hof-member-top) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    :where(.hof-badges-row) {
-      display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px;
-    }
-    :where(.hof-badge-pill) {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 6px 12px; border-radius: 999px;
-      background: rgba(250, 204, 21, 0.16); border: 1px solid rgba(250, 204, 21, 0.45);
-      font-size: 12.5px; font-weight: 700; color: #fef08a;
-    }
-    :where(.hof-actions-row) {
-      display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;
-    }
-    :where(.hof-credits-stage) {
-      position: relative;
-      height: min(440px, 56vh);
-      overflow: hidden;
-      border-radius: 16px;
-      border: 1px solid rgba(250, 204, 21, 0.35);
-      background: radial-gradient(circle at 50% 25%, rgba(79, 70, 229, 0.28), rgba(2, 6, 23, 0.96) 75%);
-      margin-bottom: 16px;
-    }
-    :where(.hof-credits-roll) {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 100%;
-      padding: 24px 28px 180px;
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      gap: 22px;
-      animation: copollaCreditsScroll 28s linear forwards;
-    }
-    :where(.hof-credit-block h4) {
-      margin: 0 0 6px;
-      font-size: 12px;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-      color: #facc15;
-    }
-    :where(.hof-credit-block p) {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 700;
-      color: #f8fafc;
-      line-height: 1.5;
-    }
-    @keyframes copollaCreditsScroll {
-      0% { transform: translateY(0%); }
-      100% { transform: translateY(calc(-100% + 220px)); }
-    }
-  `;
-  document.head.appendChild(style);
-}
-
 function formatPlaytime(sec = 0) {
   const s = Math.max(0, Math.floor(sec));
   const hrs = Math.floor(s / 3600);
@@ -136,8 +24,6 @@ export class HallOfFameUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
-
-    ensureHofStyles();
 
     this.el = document.createElement('div');
     this.el.className = 'modal-backdrop hidden hof-modal';
@@ -338,7 +224,7 @@ export class HallOfFameUI {
           <div class="hof-member-card">
             <div class="hof-member-top">
               <strong>${idx === 0 ? '👑 ' : ''}${escapeHtml(c.name)}</strong>
-              <span class="lvl" style="color:#facc15;font-weight:800">Lv.${c.level}</span>
+              <span class="lvl lvl-accent">Lv.${c.level}</span>
             </div>
             <div class="type-row">${this._renderTypePills(c)}</div>
             <div class="muted">HP ${c.maxHp} • ATK ${c.atk} • DEF ${c.def} • SPD ${c.spd}</div>
@@ -374,7 +260,7 @@ export class HallOfFameUI {
 
         <div class="hof-badges-row">${badgesHtml}</div>
 
-        <h3 style="margin:0 0 10px;text-align:center;color:#fef08a">🌟 Winning Champion Party</h3>
+        <h3 class="accent-note" style="margin:0 0 10px;text-align:center">🌟 Winning Champion Party</h3>
         <div class="hof-team-grid">
           ${teamHtml || '<div class="muted">No party members recorded.</div>'}
         </div>

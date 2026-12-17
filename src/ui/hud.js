@@ -8,10 +8,83 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function ensureHudExtraStyles() {
+  if (typeof document === 'undefined' || document.getElementById('copolla-hud-extra-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'copolla-hud-extra-styles';
+  style.textContent = `
+    #hud-dark-cave {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      display: none;
+      background: radial-gradient(
+        circle at 50% 52%,
+        rgba(2, 6, 23, 0) 0%,
+        rgba(2, 6, 23, 0.25) 90px,
+        rgba(2, 6, 23, 0.94) 170px,
+        rgba(2, 6, 23, 0.985) 260px
+      );
+    }
+    #hud-dark-cave.active {
+      display: block;
+    }
+    .overworld-hud .hud-top-row,
+    .overworld-hud .hud-bottom-bar,
+    .overworld-hud .hud-toast {
+      position: relative;
+      z-index: 2;
+    }
+    .hud-mode-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .hud-mode-pill {
+      font-family: var(--font-pixel);
+      font-size: 9px;
+      line-height: 1.3;
+      padding: 3px 7px;
+      background: var(--red-bg-alt);
+      border: 2px solid var(--red-ink);
+      border-radius: 2px;
+      color: var(--red-ink);
+      white-space: nowrap;
+    }
+    .hud-mode-pill.bike {
+      background: #fef3c7;
+      border-color: #92400e;
+      color: #78350f;
+    }
+    .hud-mode-pill.surf {
+      background: #e0f2fe;
+      border-color: #0369a1;
+      color: #0c4a6e;
+    }
+    .hud-mode-pill.flash {
+      background: #fef9c3;
+      border-color: #a16207;
+      color: #713f12;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function hasStateToken(collection, id) {
+  if (!collection) return false;
+  if (collection instanceof Set) return collection.has(id);
+  if (Array.isArray(collection)) return collection.includes(id);
+  return false;
+}
+
 export class OverworldHUD {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
+
+    ensureHudExtraStyles();
 
     this.el = document.createElement('div');
     this.el.className = 'overworld-hud hidden';
@@ -19,6 +92,7 @@ export class OverworldHUD {
 
     // Persistent structural containers so #minimap-canvas is never destroyed on render()
     this.el.innerHTML = `
+      <div id="hud-dark-cave" aria-hidden="true"></div>
       <div class="poison-flash-overlay" id="hud-poison-flash"></div>
       <div class="hud-top-row">
         <div class="hud-top-left" id="hud-top-left"></div>
@@ -26,7 +100,7 @@ export class OverworldHUD {
           <div class="hud-toolbar" id="hud-toolbar"></div>
           <div class="minimap-wrap" id="hud-minimap-wrap">
             <canvas id="minimap-canvas" width="164" height="164"></canvas>
-            <div class="minimap-label">COPOLLA RADAR</div>
+            <div class="minimap-label">KANTO MAP</div>
           </div>
         </div>
       </div>
@@ -34,6 +108,7 @@ export class OverworldHUD {
       <div class="hud-bottom-bar" id="hud-bottom-bar"></div>
     `;
 
+    this.darkCaveEl = this.el.querySelector('#hud-dark-cave');
     this.poisonFlashEl = this.el.querySelector('#hud-poison-flash');
     this.topLeftEl = this.el.querySelector('#hud-top-left');
     this.toolbarEl = this.el.querySelector('#hud-toolbar');
@@ -49,6 +124,7 @@ export class OverworldHUD {
     this.muted = false;
     this.musicMuted = false;
     this.interiorMode = false;
+    this.darkCaveMode = false;
     this.radarOpen = true;
     this.toastTimer = null;
     this._poisonFlashTimer = null;
@@ -72,6 +148,13 @@ export class OverworldHUD {
     this._syncMinimapVisibility();
     if (this._lastState) {
       this.render(this._lastState);
+    }
+  }
+
+  setDarkCaveMode(isDark) {
+    this.darkCaveMode = Boolean(isDark);
+    if (this.darkCaveEl) {
+      this.darkCaveEl.classList.toggle('active', this.darkCaveMode);
     }
   }
 
@@ -120,6 +203,8 @@ export class OverworldHUD {
     const {
       party = [],
       repelSteps = 0,
+      bikeActive = false,
+      surfActive = false,
     } = state;
 
     const activeRepelSteps = Math.max(0, Math.floor(Number(repelSteps) || 0));
@@ -136,8 +221,31 @@ export class OverworldHUD {
       return `<span class="pkball-pip ${alive ? 'alive' : 'fainted'}" title="${title}"></span>`;
     }).join('');
 
-    const repelHtml = activeRepelSteps > 0
-      ? `<div class="hud-repel-badge" title="Repel active: skips weaker wild encounters">REPEL: ${activeRepelSteps}</div>`
+    const inRockTunnel =
+      state.locationId === 'rock_tunnel' || /rock\s*tunnel/i.test(this.zoneName || '');
+    const hasFlashUnlock =
+      hasStateToken(state.keyItems, 'hm05_flash') &&
+      hasStateToken(state.badges, 'boulder_badge');
+    const flashLit = Boolean(inRockTunnel && (state.flashActive ?? hasFlashUnlock));
+
+    const modePills = [];
+    if (bikeActive) {
+      modePills.push(`<span class="hud-mode-pill bike" title="Bicycle equipped (C to toggle)">🚲 BIKE</span>`);
+    }
+    if (surfActive) {
+      modePills.push(`<span class="hud-mode-pill surf" title="Surfing on Kanto waters">🌊 SURF</span>`);
+    }
+    if (flashLit) {
+      modePills.push(`<span class="hud-mode-pill flash" title="HM05 Flash illuminating Rock Tunnel">🔦 FLASH</span>`);
+    }
+    if (activeRepelSteps > 0) {
+      modePills.push(
+        `<div class="hud-repel-badge" title="Repel active: skips weaker wild encounters">REPEL: ${activeRepelSteps}</div>`
+      );
+    }
+
+    const modePillsHtml = modePills.length
+      ? `<div class="hud-mode-pills">${modePills.join('')}</div>`
       : '';
 
     const leftHtml = `
@@ -145,7 +253,7 @@ export class OverworldHUD {
         <div class="hud-zone-name">${zoneLabel}</div>
         <div class="hud-zone-meta">
           <div class="hud-party-pips" aria-label="Party Status">${pipsHtml}</div>
-          ${repelHtml}
+          ${modePillsHtml}
         </div>
       </div>
     `;
@@ -209,7 +317,7 @@ export class OverworldHUD {
 
     const bottomHtml = `
       ${promptHtml}
-      <div class="controls-hint">WASD/ARROWS MOVE  |  SHIFT RUN  |  F INTERACT  |  ESC MENU</div>
+      <div class="controls-hint">WASD/ARROWS MOVE  |  SHIFT RUN  |  C BIKE  |  F/ENTER INTERACT  |  ESC MENU</div>
     `;
 
     if (bottomHtml !== this._lastBottomHtml) {

@@ -198,6 +198,7 @@ function createLeafProjectileGeometry(size = 0.22) {
 
 function makeSparkMaterial() {
   return new THREE.ShaderMaterial({
+    customProgramCacheKey: () => 'vfx_point_sprite',
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -285,24 +286,9 @@ export class VfxManager {
     this.glowCapacity = GLOW_CAPACITY;
     this.glowCursor = 0;
     this.glowGeo = new THREE.OctahedronGeometry(0.15, 0);
-    this.glowMat = new THREE.MeshStandardMaterial({
+    this.glowMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.45,
-      roughness: 0.35,
-      metalness: 0.05,
-      flatShading: true,
     });
-    this.glowMat.customProgramCacheKey = () => 'vfx-lowpoly-glow-gem';
-    this.glowMat.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-        #ifdef USE_INSTANCING_COLOR
-          totalEmissiveRadiance *= vColor.rgb;
-        #endif`
-      );
-    };
     const pool = this._createInstancedPool(this.glowGeo, this.glowMat, this.glowCapacity, 12);
     this.glowSlots = pool.slots;
     this.glowMesh = pool.mesh;
@@ -312,10 +298,8 @@ export class VfxManager {
     this.smokeCapacity = SMOKE_CAPACITY;
     this.smokeCursor = 0;
     this.smokeGeo = new THREE.DodecahedronGeometry(0.22, 0);
-    this.smokeMat = new THREE.MeshStandardMaterial({
+    this.smokeMat = new THREE.MeshLambertMaterial({
       color: 0xffffff,
-      roughness: 0.92,
-      metalness: 0.0,
       flatShading: true,
       transparent: true,
       opacity: 0.9,
@@ -339,10 +323,8 @@ export class VfxManager {
     this.shardCapacity = SHARD_CAPACITY;
     this.shardCursor = 0;
     this.shardGeo = new THREE.OctahedronGeometry(0.14, 0);
-    this.shardMat = new THREE.MeshStandardMaterial({
+    this.shardMat = new THREE.MeshLambertMaterial({
       color: 0xffffff,
-      roughness: 0.25,
-      metalness: 0.15,
       flatShading: true,
     });
     const pool = this._createInstancedPool(this.shardGeo, this.shardMat, this.shardCapacity, 11);
@@ -1009,6 +991,7 @@ export class VfxManager {
 
     const geo = new THREE.RingGeometry(0.62, 1.0, 10);
     const mat = new THREE.ShaderMaterial({
+      customProgramCacheKey: () => 'vfx_shockwave',
       transparent: true,
       blending: THREE.NormalBlending,
       depthWrite: false,
@@ -1129,6 +1112,7 @@ export class VfxManager {
     coreGeo.translate(0, len * 0.5, 0);
     coreGeo.computeVertexNormals();
     const coreMat = new THREE.ShaderMaterial({
+      customProgramCacheKey: () => 'vfx_beam_core',
       transparent: true,
       blending: THREE.NormalBlending,
       depthWrite: false,
@@ -1184,6 +1168,7 @@ export class VfxManager {
     outerGeo.translate(0, len * 0.5, 0);
     outerGeo.computeVertexNormals();
     const outerMat = new THREE.ShaderMaterial({
+      customProgramCacheKey: () => 'vfx_beam_outer',
       transparent: true,
       blending: THREE.NormalBlending,
       depthWrite: false,
@@ -1242,13 +1227,8 @@ export class VfxManager {
     // 3. Angular 4-sided diamond-section helix tubes
     const helixGroup = new THREE.Group();
     const hCount = Math.max(0, Math.min(4, Math.round(helixCount)));
-    const helixMat = new THREE.MeshStandardMaterial({
+    const helixMat = new THREE.MeshBasicMaterial({
       color: cSec,
-      emissive: cSec,
-      emissiveIntensity: 0.55,
-      roughness: 0.3,
-      metalness: 0.1,
-      flatShading: true,
       transparent: true,
       opacity: 0.95,
     });
@@ -1278,6 +1258,7 @@ export class VfxManager {
     const orbGeo = new THREE.IcosahedronGeometry(radius * 1.35, 0);
     orbGeo.computeVertexNormals();
     const orbMat = new THREE.ShaderMaterial({
+      customProgramCacheKey: () => 'vfx_beam_orb',
       transparent: true,
       blending: THREE.NormalBlending,
       depthWrite: false,
@@ -1563,6 +1544,7 @@ export class VfxManager {
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
 
     const mat = new THREE.ShaderMaterial({
+      customProgramCacheKey: () => 'vfx_lightning',
       transparent: true,
       blending: THREE.NormalBlending,
       depthWrite: false,
@@ -1658,6 +1640,7 @@ export class VfxManager {
     for (let i = 0; i < slashCount; i++) {
       const geo = createCrescentSlashGeometry(radius, Math.PI * 1.15, 7);
       const mat = new THREE.ShaderMaterial({
+        customProgramCacheKey: () => 'vfx_slash',
         transparent: true,
         blending: THREE.NormalBlending,
         depthWrite: false,
@@ -1870,10 +1853,8 @@ export class VfxManager {
       let counterShell = null;
       if (shape === 'boulder') {
         const geo = new THREE.DodecahedronGeometry(size * 1.15, 0);
-        const mat = new THREE.MeshStandardMaterial({
+        const mat = new THREE.MeshLambertMaterial({
           color: cMain,
-          roughness: 0.72,
-          metalness: 0.12,
           flatShading: true,
         });
         group.add(new THREE.Mesh(geo, mat));
@@ -1882,13 +1863,8 @@ export class VfxManager {
       } else if (shape === 'shard') {
         const geo = new THREE.OctahedronGeometry(size, 0);
         geo.scale(0.55, 0.55, 1.75);
-        const mat = new THREE.MeshStandardMaterial({
+        const mat = new THREE.MeshBasicMaterial({
           color: cMain,
-          emissive: cMain,
-          emissiveIntensity: 0.45,
-          roughness: 0.25,
-          metalness: 0.15,
-          flatShading: true,
           transparent: true,
           opacity: 0.95,
         });
@@ -1897,25 +1873,18 @@ export class VfxManager {
         materials.push(mat);
       } else if (shape === 'star') {
         const geo = createStarProjectileGeometry(size);
-        const mat = new THREE.MeshStandardMaterial({
+        const mat = new THREE.MeshBasicMaterial({
           color: cMain,
-          emissive: cMain,
-          emissiveIntensity: 0.5,
-          roughness: 0.28,
-          metalness: 0.15,
-          flatShading: true,
         });
         group.add(new THREE.Mesh(geo, mat));
         geometries.push(geo);
         materials.push(mat);
       } else if (shape === 'leaf') {
         const geo = createLeafProjectileGeometry(size);
-        const mat = new THREE.MeshStandardMaterial({
+        const mat = new THREE.MeshLambertMaterial({
           color: cMain,
           emissive: cMain,
           emissiveIntensity: 0.35,
-          roughness: 0.45,
-          metalness: 0.05,
           flatShading: true,
           side: THREE.DoubleSide,
         });
@@ -1926,6 +1895,7 @@ export class VfxManager {
         const geo = new THREE.IcosahedronGeometry(size * 1.0, 0);
         geo.computeVertexNormals();
         const mat = new THREE.ShaderMaterial({
+          customProgramCacheKey: () => 'vfx_projectile_orb',
           transparent: true,
           blending: THREE.NormalBlending,
           depthWrite: false,
@@ -1981,22 +1951,12 @@ export class VfxManager {
       } else {
         // 'orb' default: faceted Icosahedron core + counter-rotating Octahedron shell + crisp edges
         const coreGeo = new THREE.IcosahedronGeometry(size * 0.85, 0);
-        const coreMat = new THREE.MeshStandardMaterial({
+        const coreMat = new THREE.MeshBasicMaterial({
           color: cCore,
-          emissive: cMain,
-          emissiveIntensity: 0.65,
-          roughness: 0.25,
-          metalness: 0.05,
-          flatShading: true,
         });
         const shellGeo = new THREE.OctahedronGeometry(size * 1.2, 0);
-        const shellMat = new THREE.MeshStandardMaterial({
+        const shellMat = new THREE.MeshBasicMaterial({
           color: cMain,
-          emissive: cMain,
-          emissiveIntensity: 0.4,
-          roughness: 0.2,
-          metalness: 0.1,
-          flatShading: true,
           transparent: true,
           opacity: 0.52,
           depthWrite: false,
@@ -2125,6 +2085,7 @@ export class VfxManager {
     const geo = new THREE.IcosahedronGeometry(1, 1);
     geo.computeVertexNormals();
     const mat = new THREE.ShaderMaterial({
+      customProgramCacheKey: () => 'vfx_dome',
       transparent: true,
       blending: THREE.NormalBlending,
       depthWrite: false,
@@ -2251,6 +2212,7 @@ export class VfxManager {
     const crackGeo = new THREE.PlaneGeometry(radius * 2.2, radius * 2.2, 1, 1);
     crackGeo.rotateX(-Math.PI * 0.5);
     const crackMat = new THREE.ShaderMaterial({
+      customProgramCacheKey: () => 'vfx_ground_crack',
       transparent: true,
       blending: THREE.NormalBlending,
       depthWrite: false,
@@ -2306,10 +2268,8 @@ export class VfxManager {
     // Erupting 3D jagged earth/rock spikes
     const spikeGeo = new THREE.ConeGeometry(radius * 0.14, radius * 0.62, 5);
     spikeGeo.translate(0, radius * 0.31, 0);
-    const spikeMat = new THREE.MeshStandardMaterial({
+    const spikeMat = new THREE.MeshLambertMaterial({
       color: cRock,
-      roughness: 0.78,
-      metalness: 0.08,
       emissive: cGlow,
       emissiveIntensity: 0.25,
       flatShading: true,
@@ -2414,6 +2374,24 @@ export class VfxManager {
     for (const mat of effect.materials || []) {
       mat?.dispose?.();
     }
+  }
+
+  prewarm(renderer, camera) {
+    if (!renderer || !camera || !this.scene) return;
+    const p0 = new THREE.Vector3(0, 80, 0);
+    const p1 = new THREE.Vector3(2, 80, -2);
+    this.spawnShockwave(p0, { duration: 0.1 });
+    this.spawnBeam(p0, p1, { duration: 0.1, helixCount: 1 });
+    this.spawnLightning(p0, p1, { duration: 0.1 });
+    this.spawnSlash(p1, { duration: 0.1, count: 1 });
+    this.spawnAuraPillar(p0, { duration: 0.1, rings: 1 });
+    this.spawnProjectile(p0, p1, { shape: 'orb', duration: 0.1, count: 1 });
+    this.spawnProjectile(p0, p1, { shape: 'boulder', duration: 0.1, count: 1 });
+    this.spawnProjectile(p0, p1, { shape: 'bubble', duration: 0.1, count: 1 });
+    this.spawnDome(p0, { duration: 0.1 });
+    this.spawnGroundCrack(p0, { duration: 0.1, spikes: 3 });
+    renderer.compile(this.scene, camera);
+    this.clear();
   }
 
   update(dt) {

@@ -16,6 +16,8 @@ export class JoedexUI {
 
     this.selectedSpeciesId = SPECIES_LIST[0].id;
     this.activeTab = 'joedex'; // 'joedex' | 'party' | 'trainer'
+    this.searchQuery = '';
+    this.filterMode = 'all'; // 'all' | 'caught' | 'seen' | 'unseen'
     this.isOpen = false;
     this.state = null;
 
@@ -72,6 +74,42 @@ export class JoedexUI {
     };
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
+
+    this._onKeyDown = (e) => {
+      if (!this.isOpen) return;
+      if (e.target?.id === 'dex-search-input') return;
+      if (e.code === 'Digit1') {
+        audio.playSelect();
+        this.activeTab = 'joedex';
+        this.render();
+      } else if (e.code === 'Digit2') {
+        audio.playSelect();
+        this.activeTab = 'party';
+        this.render();
+      } else if (e.code === 'Digit3') {
+        audio.playSelect();
+        this.activeTab = 'trainer';
+        this.render();
+      } else if (this.activeTab === 'joedex' && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
+        const joedexCaught = this.state?.joedexCaught || new Set();
+        const joedexSeen = this.state?.joedexSeen || new Set();
+        const effectiveSeen = new Set([...joedexSeen, ...joedexCaught]);
+        const filtered = this._getFilteredSpecies(joedexCaught, effectiveSeen);
+        if (filtered.length === 0) return;
+        e.preventDefault();
+        const curIdx = filtered.findIndex((item) => item.id === this.selectedSpeciesId);
+        const delta = e.code === 'ArrowDown' ? 1 : -1;
+        const nextIdx = curIdx === -1 ? 0 : (curIdx + delta + filtered.length) % filtered.length;
+        this.selectedSpeciesId = filtered[nextIdx].id;
+        this.activePreviewAnim = 'Idle';
+        audio.playSelect();
+        this.render();
+        requestAnimationFrame(() => {
+          this.el.querySelector('.dex-entry.selected')?.scrollIntoView({ block: 'nearest' });
+        });
+      }
+    };
+    window.addEventListener('keydown', this._onKeyDown);
   }
 
   _ensureRenderer() {
@@ -256,6 +294,73 @@ export class JoedexUI {
       .join('');
   }
 
+  _getFilteredSpecies(joedexCaught, effectiveSeen) {
+    const q = (this.searchQuery || '').trim().toLowerCase();
+    return SPECIES_LIST.filter((item) => {
+      const caught = joedexCaught.has(item.id);
+      const seen = effectiveSeen.has(item.id);
+      if (this.filterMode === 'caught' && !caught) return false;
+      if (this.filterMode === 'seen' && !seen) return false;
+      if (this.filterMode === 'unseen' && seen) return false;
+      if (!q) return true;
+      const numStr = `#${item.number}`.toLowerCase();
+      const rawNum = String(item.number ?? '').toLowerCase();
+      const types = [item.type, item.type2, ...(Array.isArray(item.types) ? item.types : [])]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      const nameVisible = caught || seen ? item.name.toLowerCase() : 'unknown unseen ???';
+      return (
+        nameVisible.includes(q) ||
+        numStr.includes(q) ||
+        rawNum.includes(q) ||
+        (caught || seen ? types.includes(q) : false)
+      );
+    });
+  }
+
+  _renderDexListItems(filtered, joedexCaught, effectiveSeen) {
+    if (filtered.length === 0) {
+      return '<div class="pc-empty muted">No Copollamons match your search/filter.</div>';
+    }
+    return filtered
+      .map((item) => {
+        const caught = joedexCaught.has(item.id);
+        const seen = effectiveSeen.has(item.id);
+        const displayName = caught ? item.name : seen ? `${item.name} (Seen)` : '??? (Unseen)';
+        return `
+          <button type="button" class="dex-entry ${item.id === this.selectedSpeciesId ? 'selected' : ''} ${caught ? '' : 'locked'}" data-species="${item.id}">
+            <span class="dex-num">#${item.number}</span>
+            <span class="dex-name">${caught ? '🔴 ' : seen ? '👁️ ' : ''}${displayName}</span>
+            <div class="dex-entry-types">${this._renderTypePills(item)}</div>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  _bindDexEntryClicks() {
+    this.el.querySelectorAll('.dex-entry').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.playSelect();
+        this.selectedSpeciesId = btn.dataset.species;
+        this.activePreviewAnim = 'Idle';
+        this.render();
+      });
+    });
+  }
+
+  _updateDexListOnly() {
+    const listEl = this.el.querySelector('#dex-list-container');
+    if (!listEl || !this.state) return;
+    const joedexCaught = this.state.joedexCaught || new Set();
+    const joedexSeen = this.state.joedexSeen || new Set();
+    const effectiveSeen = new Set([...joedexSeen, ...joedexCaught]);
+    const filtered = this._getFilteredSpecies(joedexCaught, effectiveSeen);
+    listEl.innerHTML = this._renderDexListItems(filtered, joedexCaught, effectiveSeen);
+    this._bindDexEntryClicks();
+  }
+
   render() {
     if (!this.isOpen || !this.state) return;
     const {
@@ -278,18 +383,11 @@ export class JoedexUI {
     const isCaught = joedexCaught.has(sp.id);
     const isSeen = effectiveSeen.has(sp.id);
 
-    const listHtml = SPECIES_LIST.map((item) => {
-      const caught = joedexCaught.has(item.id);
-      const seen = effectiveSeen.has(item.id);
-      const displayName = caught ? item.name : seen ? `${item.name} (Seen)` : '??? (Unseen)';
-      return `
-        <button class="dex-entry ${item.id === sp.id ? 'selected' : ''} ${caught ? '' : 'locked'}" data-species="${item.id}">
-          <span class="dex-num">#${item.number}</span>
-          <span class="dex-name">${caught ? '🔴 ' : seen ? '👁️ ' : ''}${displayName}</span>
-          <div class="dex-entry-types">${this._renderTypePills(item)}</div>
-        </button>
-      `;
-    }).join('');
+    const filteredSpecies = this._getFilteredSpecies(joedexCaught, effectiveSeen);
+    const listHtml = this._renderDexListItems(filteredSpecies, joedexCaught, effectiveSeen);
+    const totalSpecies = SPECIES_LIST.length || 1;
+    const caughtPct = Math.min(100, Math.round((joedexCaught.size / totalSpecies) * 100));
+    const unseenCount = Math.max(0, totalSpecies - effectiveSeen.size);
 
     const partyHtml = party
       .map((c, idx) => {
@@ -416,7 +514,18 @@ export class JoedexUI {
     } else {
       bodyHtml = `
         <div class="joedex-body">
-          <div class="dex-list">${listHtml}</div>
+          <div>
+            <div class="dex-controls">
+              <input type="search" id="dex-search-input" class="dex-search-input" value="${this.searchQuery.replace(/"/g, '&quot;')}" placeholder="Search name, # or type..." aria-label="Search Joedex" />
+              <div class="dex-filter-row">
+                <button type="button" class="dex-filter-btn ${this.filterMode === 'all' ? 'active' : ''}" data-dex-filter="all">ALL (${totalSpecies})</button>
+                <button type="button" class="dex-filter-btn ${this.filterMode === 'caught' ? 'active' : ''}" data-dex-filter="caught">CAUGHT (${joedexCaught.size})</button>
+                <button type="button" class="dex-filter-btn ${this.filterMode === 'seen' ? 'active' : ''}" data-dex-filter="seen">SEEN (${effectiveSeen.size})</button>
+                <button type="button" class="dex-filter-btn ${this.filterMode === 'unseen' ? 'active' : ''}" data-dex-filter="unseen">??? (${unseenCount})</button>
+              </div>
+            </div>
+            <div class="dex-list" id="dex-list-container">${listHtml}</div>
+          </div>
           <div class="dex-detail">
             <div class="dex-viewer-wrap">
               <div class="dex-canvas-mount" id="dex-canvas-mount"></div>
@@ -467,13 +576,18 @@ export class JoedexUI {
         <div class="joedex-header">
           <div>
             <h2>📖 Copolla Joedex, Party &amp; Trainer Card</h2>
-            <span class="muted">Seen <strong>${effectiveSeen.size}/${SPECIES_LIST.length}</strong> • Caught <strong>${joedexCaught.size}/${SPECIES_LIST.length}</strong> Copollamons</span>
+            <div class="dex-progress-wrap">
+              <span class="muted">Seen <strong>${effectiveSeen.size}/${totalSpecies}</strong> • Caught <strong>${joedexCaught.size}/${totalSpecies}</strong> (${caughtPct}%)</span>
+              <div class="dex-progress-bar" title="Joedex Completion ${caughtPct}%">
+                <div class="dex-progress-fill" style="width:${caughtPct}%"></div>
+              </div>
+            </div>
           </div>
           <div class="dex-tab-row">
             <button class="hud-btn ${this.activeTab === 'joedex' ? 'active' : ''}" id="tab-dex">Joedex (${joedexCaught.size}/${SPECIES_LIST.length})</button>
             <button class="hud-btn ${this.activeTab === 'party' ? 'active' : ''}" id="tab-party">Party (${party.length}/6)</button>
             <button class="hud-btn ${this.activeTab === 'trainer' ? 'active' : ''}" id="tab-trainer">Trainer Card</button>
-            <button class="hud-btn close" id="btn-close-dex">✕ Close (Esc)</button>
+            <button class="hud-btn close" id="btn-close-dex">[ESC] CLOSE</button>
           </div>
         </div>
         ${bodyHtml}
@@ -496,14 +610,24 @@ export class JoedexUI {
       this.render();
     });
     this.el.querySelector('#btn-close-dex')?.addEventListener('click', () => this.close());
-    this.el.querySelectorAll('.dex-entry').forEach((btn) => {
+    const searchEl = this.el.querySelector('#dex-search-input');
+    searchEl?.addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape') {
+        e.stopPropagation();
+      }
+    });
+    searchEl?.addEventListener('input', (e) => {
+      this.searchQuery = e.target.value;
+      this._updateDexListOnly();
+    });
+    this.el.querySelectorAll('[data-dex-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         audio.playSelect();
-        this.selectedSpeciesId = btn.dataset.species;
-        this.activePreviewAnim = 'Idle';
+        this.filterMode = btn.dataset.dexFilter;
         this.render();
       });
     });
+    this._bindDexEntryClicks();
     this.el.querySelectorAll('[data-dex-anim]').forEach((btn) => {
       btn.addEventListener('click', () => {
         audio.playSelect();

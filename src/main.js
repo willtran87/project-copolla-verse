@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import './style.css';
 import * as creaturesMod from './data/creatures.js';
 const {
@@ -29,7 +25,18 @@ import {
   formatDialogueLines,
   getCounterStarter,
   getJoedexRating,
+  getStaticEncounterById,
 } from './data/trainers.js';
+import {
+  HM_REQUIREMENTS,
+  KANTO_DOORS,
+  KANTO_TOWNS,
+  KANTO_WORLD_GATES,
+} from './data/kantoMapData.js';
+import {
+  rollFishingEncounter,
+  getDungeonEncounterZone,
+} from './data/kantoEncounters.js';
 import { preloadAllModels } from './engine/assetLoader.js';
 import { audio } from './engine/audio.js';
 import { VfxManager } from './engine/vfx.js';
@@ -73,7 +80,7 @@ const canvas = document.getElementById('game-canvas');
 const uiRoot = document.getElementById('ui-root');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -86,41 +93,6 @@ scene.background = new THREE.Color(0x8fd3fe);
 scene.fog = new THREE.FogExp2(0xa3dcff, 0.0085);
 
 const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 240);
-
-let battleComposer = null;
-function createBattleComposer() {
-  const w = Math.max(1, window.innerWidth);
-  const h = Math.max(1, window.innerHeight);
-  const pr = Math.min(window.devicePixelRatio || 1, 2);
-  let rt = null;
-  try {
-    rt = new THREE.WebGLRenderTarget(w, h, {
-      type: THREE.HalfFloatType,
-      samples: 4,
-    });
-  } catch {
-    try {
-      rt = new THREE.WebGLRenderTarget(w, h);
-    } catch {
-      rt = null;
-    }
-  }
-  try {
-    const composer = rt ? new EffectComposer(renderer, rt) : new EffectComposer(renderer);
-    composer.setPixelRatio(pr);
-    composer.setSize(w, h);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.16, 1.05);
-    composer.addPass(bloomPass);
-    composer.addPass(new OutputPass());
-    return composer;
-  } catch (err) {
-    console.warn('Battle EffectComposer unavailable, falling back to standard renderer:', err);
-    rt?.dispose?.();
-    return null;
-  }
-}
-battleComposer = createBattleComposer();
 
 function setCameraFov(fov) {
   if (camera.fov !== fov) {
@@ -136,7 +108,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff5db, 1.55);
 sun.position.set(24, 38, 20);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.camera.near = 2;
 sun.shadow.camera.far = 120;
 const shadowBound = 42;
@@ -211,6 +183,7 @@ let daycareUI;
 let diplomaUI;
 let tradeOfferModal;
 let fossilChoiceModal;
+let quizModal;
 let battleTransitionEl;
 let roomFadeEl;
 
@@ -325,6 +298,55 @@ function badgeCount() {
   return Array.isArray(state.badges) ? state.badges.length : 0;
 }
 
+function hasKeyItem(id) {
+  if (!id) return false;
+  if (state.keyItems instanceof Set) return state.keyItems.has(id);
+  return Array.isArray(state.keyItems) && state.keyItems.includes(id);
+}
+
+function addKeyItem(id) {
+  if (!id) return false;
+  if (state.keyItems instanceof Set) {
+    if (state.keyItems.has(id)) return false;
+    state.keyItems.add(id);
+    return true;
+  }
+  if (!Array.isArray(state.keyItems)) state.keyItems = [];
+  if (state.keyItems.includes(id)) return false;
+  state.keyItems.push(id);
+  return true;
+}
+
+function removeKeyItem(id) {
+  if (!id) return false;
+  if (state.keyItems instanceof Set) {
+    return state.keyItems.delete(id);
+  }
+  if (!Array.isArray(state.keyItems)) return false;
+  const before = state.keyItems.length;
+  state.keyItems = state.keyItems.filter((k) => k !== id);
+  return state.keyItems.length !== before;
+}
+
+function getBestFishingRod() {
+  if (hasKeyItem('super_rod')) return 'super_rod';
+  if (hasKeyItem('good_rod')) return 'good_rod';
+  if (hasKeyItem('old_rod')) return 'old_rod';
+  return null;
+}
+
+function getLeadLevel() {
+  const lead = state.party.find((c) => c && c.hp > 0) || state.party[0];
+  return lead?.level ?? 1;
+}
+
+function ensureStateSet(prop) {
+  if (!(state[prop] instanceof Set)) {
+    state[prop] = new Set(state[prop] || []);
+  }
+  return state[prop];
+}
+
 function isOverlayOpen() {
   return Boolean(
     joedexUI?.isOpen ||
@@ -345,6 +367,7 @@ function isOverlayOpen() {
       diplomaUI?.isOpen ||
       tradeOfferModal?.isOpen ||
       fossilChoiceModal?.isOpen ||
+      quizModal?.isOpen ||
       starterUI?.isPreviewOpen
   );
 }
@@ -364,6 +387,7 @@ function closeAllModals({ keepFlowModals = false } = {}) {
   diplomaUI?.close();
   tradeOfferModal?.close();
   fossilChoiceModal?.close();
+  quizModal?.close();
   starterUI?.closeLabBallPreview?.();
   if (!keepFlowModals) {
     catchModalUI?.close();
@@ -461,12 +485,12 @@ function createFossilChoiceModal(rootEl) {
         'Two ancient fossils rest in Mt. Moon. Choose one to revive into a Copollamon!';
       const btnsHtml = options
         .map((opt, idx) => {
-          const icon = opt.choice === 'helix' ? '🐚' : '🦀';
+          const icon = opt.choice === 'helix' ? '🐚' : opt.choice === 'amber' ? '🟠' : '🦀';
           return `<button type="button" class="action-btn primary-cta" data-fossil-idx="${idx}">${icon} ${opt.label}</button>`;
         })
         .join('');
       el.innerHTML = `
-        <div class="modal-card trade-card" role="dialog" aria-label="Mt. Moon Fossils">
+        <div class="modal-card trade-card" role="dialog" aria-label="${npc?.name || 'Fossils'}">
           <div class="modal-header">
             <div>
               <h2>${npc?.name || 'Mt. Moon Fossils'}</h2>
@@ -514,11 +538,70 @@ function createFossilChoiceModal(rootEl) {
   return api;
 }
 
+function createQuizModal(rootEl) {
+  const el = document.createElement('div');
+  el.className = 'modal-backdrop hidden';
+  rootEl.appendChild(el);
+
+  let currentOpts = null;
+  const api = {
+    isOpen: false,
+    open(opts) {
+      currentOpts = opts;
+      api.isOpen = true;
+      const { quizIndex = 0, question = '', choices = [] } = opts;
+      const btnsHtml = choices
+        .map((label, idx) => `<button type="button" class="action-btn primary-cta" data-quiz-choice="${idx}">${label}</button>`)
+        .join('');
+      el.innerHTML = `
+        <div class="modal-card trade-card" role="dialog" aria-label="Cinnabar Gym Quiz">
+          <div class="modal-header">
+            <div>
+              <h2>Cinnabar Quiz Machine #${quizIndex + 1}</h2>
+              <div class="muted">${question}</div>
+            </div>
+            <button type="button" class="hud-btn close" id="btn-close-quiz">Cancel (Esc)</button>
+          </div>
+          <div class="trade-actions" style="flex-direction:column;align-items:stretch;gap:10px">
+            ${btnsHtml}
+          </div>
+        </div>
+      `;
+      el.classList.remove('hidden');
+      el.querySelector('#btn-close-quiz')?.addEventListener('click', () => {
+        audio.playSelect();
+        api.close();
+      });
+      el.querySelectorAll('[data-quiz-choice]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.quizChoice);
+          const onAnswer = currentOpts?.onAnswer;
+          api.close();
+          onAnswer?.(idx);
+        });
+      });
+    },
+    close() {
+      if (!api.isOpen) return;
+      api.isOpen = false;
+      currentOpts = null;
+      el.classList.add('hidden');
+    },
+  };
+  el.addEventListener('click', (e) => {
+    if (e.target === el) {
+      audio.playSelect();
+      api.close();
+    }
+  });
+  return api;
+}
+
 function applyOptions(nextOptions = {}, { persist = true } = {}) {
   const merged = { ...state.options, ...(nextOptions || {}) };
   state.options = merged;
 
-  const pixelRatio = merged.graphics === 'balanced' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+  const pixelRatio = merged.graphics === 'balanced' ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(pixelRatio);
   overworld?.applyGraphicsQuality?.(merged.graphics);
 
@@ -557,6 +640,7 @@ function getSaveSummary() {
 function saveGame(showToast = false) {
   if (state.mode === 'INTERIOR' && interiors?.activeRoomId) {
     state.locationId = interiors.activeRoomId;
+    state.returnDoorId = interiors?.getExitReturnDoorId?.() || state.returnDoorId || null;
     if (interiors.trainerPos) {
       state.interiorPos = {
         x: interiors.trainerPos.x,
@@ -567,6 +651,7 @@ function saveGame(showToast = false) {
   } else if (state.mode === 'OVERWORLD' && overworld?.trainerPos) {
     state.locationId = 'overworld';
     state.interiorPos = null;
+    state.returnDoorId = null;
     state.playerPos = { x: overworld.trainerPos.x, z: overworld.trainerPos.z };
     state.playerYaw = overworld.trainerYaw;
   }
@@ -603,6 +688,12 @@ function applySaveData(saved) {
   if (!(state.storyFlags instanceof Set)) {
     state.storyFlags = new Set(state.storyFlags || []);
   }
+  if (!(state.cutBushesCleared instanceof Set)) {
+    state.cutBushesCleared = new Set(state.cutBushesCleared || []);
+  }
+  if (!(state.pushedBoulders instanceof Set)) {
+    state.pushedBoulders = new Set(state.pushedBoulders || []);
+  }
   if (state.legendaryCaught) {
     state.defeatedStatics.add('static_mewtwo');
   }
@@ -629,6 +720,16 @@ function applySaveData(saved) {
   state.hasStarter = Boolean(saved?.hasStarter ?? state.hasStarter ?? (state.party?.length > 0));
   state.labRivalDone = Boolean(saved?.labRivalDone ?? state.labRivalDone);
   state.bedroomPotionTaken = Boolean(saved?.bedroomPotionTaken ?? state.bedroomPotionTaken);
+  state.lastHealCenterDoorId =
+    typeof saved?.lastHealCenterDoorId === 'string' && saved.lastHealCenterDoorId.trim()
+      ? saved.lastHealCenterDoorId.trim()
+      : fresh.lastHealCenterDoorId;
+  state.returnDoorId =
+    typeof saved?.returnDoorId === 'string' && saved.returnDoorId.trim()
+      ? saved.returnDoorId.trim()
+      : null;
+  state.bikeActive = Boolean(saved?.bikeActive ?? state.bikeActive);
+  state.surfActive = Boolean(saved?.surfActive ?? state.surfActive);
   state.locationId =
     typeof saved?.locationId === 'string' && saved.locationId.trim()
       ? saved.locationId.trim()
@@ -725,13 +826,23 @@ function syncInteriorsState() {
     rivalStarterId: state.rivalStarterId || null,
     labRivalDone: Boolean(state.labRivalDone),
     defeatedTrainers: state.defeatedTrainers,
+    badges: state.badges,
+    badgeCount: badgeCount(),
+    storyFlags: state.storyFlags,
+    keyItems: state.keyItems,
+    defeatedStatics: state.defeatedStatics,
+    cutBushesCleared: state.cutBushesCleared,
+    pushedBoulders: state.pushedBoulders,
+    hallOfFame: Boolean(state.hallOfFame),
+    repelSteps: state.repelSteps ?? 0,
+    leadLevel: getLeadLevel(),
     playerName: state.playerName,
     rivalName: state.rivalName,
   });
 }
 
 function syncOverworldState() {
-  const leadCreature = state.party.find((c) => c && c.hp > 0) || state.party[0];
+  const leadLevel = getLeadLevel();
   overworld?.syncWorldState({
     defeatedTrainers: state.defeatedTrainers,
     defeatedStatics: state.defeatedStatics,
@@ -742,13 +853,21 @@ function syncOverworldState() {
     playerName: state.playerName,
     rivalName: state.rivalName,
     repelSteps: state.repelSteps ?? 0,
-    leadLevel: leadCreature?.level ?? 1,
+    leadLevel,
     party: state.party,
     hasStarter: Boolean(state.hasStarter),
+    badges: state.badges,
+    keyItems: state.keyItems,
+    cutBushesCleared: state.cutBushesCleared,
+    bikeActive: Boolean(state.bikeActive),
+    surfActive: Boolean(state.surfActive),
+    hallOfFame: Boolean(state.hallOfFame),
   });
 }
 
 function getOverworldTrack(zoneName = '') {
+  if (state.surfActive) return 'surfing';
+  if (state.bikeActive) return 'bikeRiding';
   const z = String(zoneName || '').toLowerCase();
   if (z.includes('safari zone')) return 'safariZone';
   if (z.includes('viridian forest')) return 'forest';
@@ -790,6 +909,7 @@ function getOverworldTrack(zoneName = '') {
 
 const INTERIOR_TRACKS = {
   indigo_league: 'indigo',
+  indigo_lobby: 'indigo',
   prof_lab: 'lab',
   joe_center: 'center',
   joe_mart: 'center',
@@ -800,11 +920,37 @@ const INTERIOR_TRACKS = {
   rival_house: 'pallet',
   house_1f: 'pallet',
   bedroom_2f: 'pallet',
+  ss_anne: 'ssAnne',
+  rocket_hideout: 'rocketHideout',
+  mt_moon: 'cave',
+  rock_tunnel: 'cave',
+  digletts_cave: 'cave',
+  victory_road: 'cave',
+  cerulean_cave: 'cave',
+  seafoam_islands: 'cave',
+  underground_5_6: 'cave',
+  underground_7_8: 'cave',
+  power_plant: 'silphCo',
+  pewter_museum: 'city',
+  bike_shop: 'cerulean',
+  vermilion_fan_club: 'vermilion',
+  fighting_dojo: 'city',
+  celadon_dept: 'celadon',
+  celadon_mansion: 'celadon',
+  warden_house: 'cerulean',
+  cinnabar_lab: 'lab',
+  fuji_house: 'lavender',
+  bills_cottage: 'route24',
+  route16_fly_house: 'route2',
+  route2_aide_house: 'route2',
+  route5_daycare: 'route2',
+  safari_secret_house: 'safariZone',
 };
 
 function enterOpening() {
   closeAllModals();
   dialogueUI?.close();
+  hud?.setDarkCaveMode?.(false);
   state.mode = 'OPENING';
   setCameraFov(38);
   overworld.setActive(false);
@@ -820,6 +966,7 @@ function enterOpening() {
 
 function enterProfIntro() {
   closeAllModals();
+  hud?.setDarkCaveMode?.(false);
   state.mode = 'PROF_INTRO';
   setCameraFov(38);
   openingIntro.hide();
@@ -834,6 +981,7 @@ function enterProfIntro() {
 
 function enterStarterSelect() {
   closeAllModals();
+  hud?.setDarkCaveMode?.(false);
   state.mode = 'STARTER';
   setCameraFov(38);
   openingIntro.hide();
@@ -863,11 +1011,16 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
   interiors.setActive(true);
   syncInteriorsState();
   const roomInfo = interiors.enterRoom(targetRoom, spawnKeyOrPos, returnDoorId);
+  state.returnDoorId = roomInfo?.returnDoorId || interiors.getExitReturnDoorId?.() || returnDoorId || null;
   hud.zoneName = roomInfo?.label || interiors.getRoomLabel(targetRoom) || targetRoom;
   hud.interactionPrompt = null;
   hud.nearShrine = false;
   hud.nearbyLabel = null;
   hud.setInteriorMode(true);
+  const isDarkRockTunnel =
+    targetRoom === 'rock_tunnel' &&
+    !(hasKeyItem('hm05_flash') && hasBadge(HM_REQUIREMENTS.hm05_flash || 'boulder_badge'));
+  hud.setDarkCaveMode?.(isDarkRockTunnel);
   hud.show(state);
 
   const bgm = targetRoom.endsWith('_gym')
@@ -879,9 +1032,11 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
 function enterOverworld() {
   interiors?.keys?.clear();
   interiors?.setActive(false);
+  hud?.setDarkCaveMode?.(false);
   state.mode = 'OVERWORLD';
   state.locationId = 'overworld';
   state.interiorPos = null;
+  state.returnDoorId = null;
   setCameraFov(34);
   openingIntro?.hide();
   profIntro?.hide();
@@ -920,11 +1075,17 @@ function getBiomeAt(x, z) {
   return 'meadow';
 }
 
-async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', staticId = null } = {}) {
-  if (state.mode !== 'OVERWORLD' || isOverlayOpen() || isBattleTransitioning || isRoomTransitioning) return;
+async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', staticId = null, biome = null } = {}) {
+  const canEncounter = state.mode === 'OVERWORLD' || state.mode === 'INTERIOR';
+  if (!canEncounter || isOverlayOpen() || isBattleTransitioning || isRoomTransitioning) return;
   isBattleTransitioning = true;
-  state.returnLocationId = 'overworld';
-  state.returnInteriorPos = null;
+  const fromInterior = state.mode === 'INTERIOR';
+  state.returnLocationId = fromInterior ? state.locationId || interiors?.activeRoomId || 'prof_lab' : 'overworld';
+  state.returnInteriorPos =
+    fromInterior && interiors?.trainerPos
+      ? { x: interiors.trainerPos.x, z: interiors.trainerPos.z, yaw: interiors.trainerYaw ?? 0 }
+      : null;
+  state.returnDoorId = fromInterior ? interiors?.getExitReturnDoorId?.() || state.returnDoorId || null : null;
   state.mode = 'BATTLE';
   state.activeWildRef = wildRef || null;
   state.activeBattleMeta = {
@@ -937,6 +1098,7 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
   state.joedexSeen?.add(speciesId);
   overworld.keys.clear();
   interiors?.keys?.clear();
+  hud?.setDarkCaveMode?.(false);
   setCameraFov(38);
   audio.playEncounter();
   audio.playMusic(mode === 'legendary' ? 'gymBattle' : 'battle');
@@ -949,6 +1111,9 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
 
   const px = overworld?.trainerPos?.x ?? -77;
   const pz = overworld?.trainerPos?.z ?? 50;
+  const resolvedBiome =
+    biome ||
+    (fromInterior ? getDungeonEncounterZone(state.returnLocationId)?.biome || 'cave' : getBiomeAt(px, pz));
 
   try {
     await battle.startBattle({
@@ -956,7 +1121,7 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
       party: state.party,
       wildSpeciesId: speciesId,
       wildLevel: level,
-      biome: mode === 'legendary' ? (getBiomeAt(px, pz) === 'meadow' ? 'summit' : getBiomeAt(px, pz)) : getBiomeAt(px, pz),
+      biome: mode === 'legendary' ? (resolvedBiome === 'meadow' ? 'summit' : resolvedBiome) : resolvedBiome,
       options: state.options,
       playerName: state.playerName,
       rivalName: state.rivalName,
@@ -1023,6 +1188,7 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
     fromInterior && interiors?.trainerPos
       ? { x: interiors.trainerPos.x, z: interiors.trainerPos.z, yaw: interiors.trainerYaw ?? 0 }
       : null;
+  state.returnDoorId = fromInterior ? interiors?.getExitReturnDoorId?.() || state.returnDoorId || null : null;
 
   state.mode = 'BATTLE';
   state.activeWildRef = null;
@@ -1034,6 +1200,7 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
 
   overworld.keys.clear();
   interiors?.keys?.clear();
+  hud?.setDarkCaveMode?.(false);
   setCameraFov(38);
   audio.playEncounter();
   audio.playMusic(
@@ -1160,6 +1327,7 @@ function runEvolutionQueue(queue, onAllDone) {
     onAllDone?.();
     return;
   }
+  hud?.setDarkCaveMode?.(false);
   state.mode = 'EVOLUTION';
   battle.setActive(false);
   battleUI.hide();
@@ -1196,6 +1364,7 @@ function handleBattleEnd(res = {}) {
   const meta = state.activeBattleMeta;
   let finalReturnLoc = state.returnLocationId || 'overworld';
   let finalReturnPos = state.returnInteriorPos || 'keep';
+  let finalReturnDoorId = state.returnDoorId || null;
   let postDialog = null;
   let triggerHallOfFame = false;
   let playHealOnReturn = false;
@@ -1218,11 +1387,14 @@ function handleBattleEnd(res = {}) {
       overworld.markWildDefeated(state.activeWildRef);
     }
     if (meta?.staticId) {
-      if (!(state.defeatedStatics instanceof Set)) {
-        state.defeatedStatics = new Set(state.defeatedStatics || []);
-      }
-      state.defeatedStatics.add(meta.staticId);
+      ensureStateSet('defeatedStatics').add(meta.staticId);
       overworld.markStaticDefeated?.(meta.staticId);
+      if (meta.staticId === 'tower_marowak') {
+        ensureStateSet('storyFlags').add('marowak_calmed');
+        state.storyFlags.add('tower_marowak_calmed');
+        interiors?.calmTowerMarowak?.();
+      }
+      syncInteriorsState();
     }
     if (meta?.isLegendary || meta?.staticId === 'static_mewtwo' || caughtCreature.speciesId === 'omnijoe') {
       state.legendaryCaught = true;
@@ -1235,11 +1407,14 @@ function handleBattleEnd(res = {}) {
       overworld.markWildDefeated(state.activeWildRef);
     }
     if (meta?.staticId) {
-      if (!(state.defeatedStatics instanceof Set)) {
-        state.defeatedStatics = new Set(state.defeatedStatics || []);
-      }
-      state.defeatedStatics.add(meta.staticId);
+      ensureStateSet('defeatedStatics').add(meta.staticId);
       overworld.markStaticDefeated?.(meta.staticId);
+      if (meta.staticId === 'tower_marowak') {
+        ensureStateSet('storyFlags').add('marowak_calmed');
+        state.storyFlags.add('tower_marowak_calmed');
+        interiors?.calmTowerMarowak?.();
+      }
+      syncInteriorsState();
     }
     if (meta?.isLegendary || meta?.staticId === 'static_mewtwo') {
       state.legendaryCaught = true;
@@ -1267,6 +1442,15 @@ function handleBattleEnd(res = {}) {
         recordVisitedLandmark('indigo_plateau');
       }
 
+      if (tr?.storyFlag) {
+        ensureStateSet('storyFlags').add(tr.storyFlag);
+      }
+      const giftedKeyItemId = tr?.giftKeyItemId || null;
+      const newlyEarnedKeyItem = Boolean(giftedKeyItemId && !hasKeyItem(giftedKeyItemId));
+      if (giftedKeyItemId) {
+        addKeyItem(giftedKeyItemId);
+      }
+
       const earnedBadgeId = badge || tr?.badgeId;
       const newlyEarnedBadge = earnedBadgeId ? addBadge(earnedBadgeId) : false;
 
@@ -1287,6 +1471,11 @@ function handleBattleEnd(res = {}) {
             newlyEarnedTm && earnedTmItem ? ` & ${earnedTmItem.name}` : ''
           }! (+₽${prize})${payDaySuffix}`
         );
+      } else if (newlyEarnedKeyItem && ITEMS[giftedKeyItemId]) {
+        audio.playBadge?.() ?? audio.playCatchSuccess?.();
+        hud.setToast(
+          `Defeated ${trainerDisplayName || 'Trainer'} & received ${ITEMS[giftedKeyItemId].name}! (+₽${prize})${payDaySuffix}`
+        );
       } else if (newlyEarnedTm && earnedTmItem) {
         hud.setToast(`Received ${earnedTmItem.name}! (+₽${prize})${payDaySuffix}`);
       } else if (prize > 0) {
@@ -1294,6 +1483,7 @@ function handleBattleEnd(res = {}) {
       } else if (payDayBonus > 0) {
         hud.setToast(`Picked up ₽${payDayBonus.toLocaleString()} scattered by Pay Day!`);
       }
+      syncInteriorsState();
 
       if (wonTrainerId === 'champion_rival' || tr?.isChampion || earnedBadgeId === 'crown_badge') {
         state.hallOfFame = true;
@@ -1350,6 +1540,7 @@ function handleBattleEnd(res = {}) {
       healParty({ silent: true });
       finalReturnLoc = 'prof_lab';
       finalReturnPos = state.returnInteriorPos || 'keep';
+      finalReturnDoorId = 'prof_lab';
       hud.setToast('What a close match! Party healed for the road ahead!');
       const rivalTr = TRAINERS.rival_lab;
       postDialog = {
@@ -1365,23 +1556,30 @@ function handleBattleEnd(res = {}) {
       const lost = Math.floor((state.money ?? 0) / 2);
       state.money = Math.max(0, (state.money ?? 0) - lost);
       healParty({ silent: true });
-      finalReturnLoc = 'joe_center';
+      const healDoorId = state.lastHealCenterDoorId || 'house_1f';
+      const isHome = healDoorId === 'house_1f';
+      finalReturnLoc = isHome ? 'house_1f' : 'joe_center';
       finalReturnPos = 'default';
+      finalReturnDoorId = healDoorId;
+      state.surfActive = false;
+      state.bikeActive = false;
       playHealOnReturn = true;
       hud.setToast(
         lost > 0
-          ? `Blacked out! Dropped ₽${lost.toLocaleString()} and scurried to Joe-Center!`
-          : 'Blacked out! Scurried back to Joe-Center!'
+          ? `Blacked out! Dropped ₽${lost.toLocaleString()} and scurried to safety!`
+          : 'Blacked out! Scurried back to safety!'
       );
       postDialog = {
-        speaker: 'Nurse Joe',
+        speaker: isHome ? 'Mama Joe' : 'Nurse Joe',
         lines: [
           ...(lost > 0
             ? [
-                `${state.playerName} scurried back to the Copolla Joe-Center, dropping ₽${lost.toLocaleString()} in a panic...`,
+                `${state.playerName} scurried back to ${isHome ? 'home' : 'the Copolla Joe-Center'}, dropping ₽${lost.toLocaleString()} in a panic...`,
               ]
             : []),
-          "We've restored your Copollamons to full health! We hope to see you again!",
+          isHome
+            ? "You and your Copollamons were exhausted! Rest up—you're all healed and ready!"
+            : "We've restored your Copollamons to full health! We hope to see you again!",
         ],
       };
     }
@@ -1398,7 +1596,7 @@ function handleBattleEnd(res = {}) {
 
   const restoreLocation = () => {
     if (finalReturnLoc && finalReturnLoc !== 'overworld') {
-      enterInterior(finalReturnLoc, finalReturnPos || 'keep');
+      enterInterior(finalReturnLoc, finalReturnPos || 'keep', finalReturnDoorId);
     } else {
       enterOverworld();
     }
@@ -1464,27 +1662,134 @@ function handleBattleEnd(res = {}) {
   }
 }
 
+function toggleBicycle() {
+  if (state.mode !== 'OVERWORLD') {
+    hud.setToast("You can't ride your Bicycle indoors!");
+    hud.render(state);
+    return false;
+  }
+  if (!hasKeyItem('bicycle')) {
+    hud.setToast("You don't have a Bicycle yet! Visit Cerulean's Miracle Cycle!");
+    hud.render(state);
+    return false;
+  }
+  if (state.surfActive) {
+    hud.setToast("You can't ride your Bicycle while Surfing!");
+    hud.render(state);
+    return false;
+  }
+  state.bikeActive = !state.bikeActive;
+  overworld.setBikeActive(state.bikeActive);
+  audio.playSelect?.();
+  audio.playMusic(getOverworldTrack(hud.zoneName));
+  hud.setToast(state.bikeActive ? 'Mounted the Bicycle!' : 'Got off the Bicycle.');
+  saveGame(false);
+  hud.render(state);
+  return true;
+}
+
+function startFishingWithRod(rodId = 'old_rod') {
+  if (state.mode !== 'OVERWORLD') {
+    hud.setToast("You can't fish indoors!");
+    hud.render(state);
+    return false;
+  }
+  const nearWater =
+    overworld?.currentPrompt?.kind === 'water_edge' ||
+    Boolean(state.surfActive) ||
+    (overworld?.trainerPos?.y ?? 0) < -0.02 ||
+    /sea|harbor|bridge|river|coast/i.test(hud.zoneName || '');
+  if (!nearWater) {
+    hud.setToast('Face the water or stand by a shoreline/pier to fish!');
+    hud.render(state);
+    return false;
+  }
+  const enc = rollFishingEncounter(rodId);
+  if (!enc || !enc.speciesId) {
+    hud.setToast('Not even a nibble...');
+    hud.render(state);
+    return false;
+  }
+  bagUI?.close?.();
+  audio.playSplash?.();
+  const rodName = ITEMS[rodId]?.name || 'Fishing Rod';
+  hud.setToast(`Oh! A bite on the ${rodName}! Wild ${SPECIES[enc.speciesId]?.name || enc.speciesId} appeared!`);
+  startWildEncounter(enc.speciesId, enc.level, null, { mode: 'wild', biome: 'water' });
+  return true;
+}
+
+function handleFossilRevive(npc) {
+  const FOSSIL_MAP = [
+    { keyItemId: 'old_amber', choice: 'amber', label: 'Revive Old Amber -> Aerodactyljoe (Lv.30)', speciesId: 'aerodactyljoe', level: 30 },
+    { keyItemId: 'helix_fossil', choice: 'helix', label: 'Revive Helix Fossil -> Omanytejoe (Lv.30)', speciesId: 'omanytejoe', level: 30 },
+    { keyItemId: 'dome_fossil', choice: 'dome', label: 'Revive Dome Fossil -> Kabutojoe (Lv.30)', speciesId: 'kabutojoe', level: 30 },
+  ];
+  const owned = FOSSIL_MAP.filter((f) => hasKeyItem(f.keyItemId));
+  if (owned.length === 0) {
+    audio.playDialog?.() ?? audio.playSelect();
+    dialogueUI.show({
+      speaker: npc?.name || 'Cinnabar Fossil Scientist',
+      lines: formatDialogueLines(
+        npc?.dialogue || [
+          "I'm an expert in ancient DNA! Bring me Old Amber, a Helix Fossil, or a Dome Fossil and I'll revive it into a living Copollamon!",
+        ],
+        { playerName: state.playerName, rivalName: state.rivalName }
+      ),
+    });
+    return;
+  }
+  audio.playSelect();
+  fossilChoiceModal.open({
+    npc: {
+      ...(npc || {}),
+      name: npc?.name || 'Cinnabar Fossil Scientist',
+      dialogue: ['Which ancient fossil would you like me to revive into a Lv.30 Copollamon?'],
+    },
+    options: owned,
+    onChoose: (picked) => {
+      removeKeyItem(picked.keyItemId);
+      const mon = createCreatureInstance(picked.speciesId, picked.level || 30);
+      const placement = addCreatureToCollection(state, mon);
+      const monName = SPECIES[picked.speciesId]?.name || picked.speciesId;
+      const whereMsg =
+        placement?.location === 'pcBox'
+          ? 'Party full — sent to Joe-Center PC Box!'
+          : `${monName} joined your party!`;
+      audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
+      syncOverworldState();
+      syncInteriorsState();
+      saveGame(false);
+      hud.setToast(`Revived ${monName} (Lv.${mon.level})! ${whereMsg}`);
+      hud.render(state);
+      dialogueUI.show({
+        speaker: npc?.name || 'Cinnabar Fossil Scientist',
+        lines: [
+          `Success! Your ${ITEMS[picked.keyItemId]?.name || picked.keyItemId} revived into Lv.${mon.level} ${monName}!`,
+          whereMsg,
+        ],
+      });
+    },
+  });
+}
+
 function handleInteract(prompt) {
   if (!prompt || (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') || isOverlayOpen()) return;
   overworld.keys.clear();
   interiors?.keys?.clear();
 
-  if (!(state.storyFlags instanceof Set)) {
-    state.storyFlags = new Set(state.storyFlags || []);
-  }
+  ensureStateSet('storyFlags');
   const interactionId =
     prompt.storyNpc?.id || prompt.npc?.id || prompt.storyNpcId || prompt.id || prompt.kind;
 
   if (interactionId === 'daisy_joe') {
-    const firstVisit = !state.storyFlags.has('daisy_town_map');
+    const firstVisit = !state.storyFlags.has('daisy_town_map') && !state.storyFlags.has('got_town_map');
     if (firstVisit) {
       state.storyFlags.add('daisy_town_map');
-      if (!Array.isArray(state.keyItems)) state.keyItems = [];
-      if (!state.keyItems.includes('town_map')) {
-        state.keyItems.push('town_map');
-      }
+      state.storyFlags.add('got_town_map');
+      addKeyItem('town_map');
       audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
       syncOverworldState();
+      syncInteriorsState();
       saveGame(false);
       hud.setToast('Received the Town Map from Daisy Joe!');
       hud.render(state);
@@ -1517,12 +1822,10 @@ function handleInteract(prompt) {
     if (!alreadySaved) {
       state.storyFlags.add('has_poke_flute');
       state.storyFlags.add('fuji_saved');
-      if (!Array.isArray(state.keyItems)) state.keyItems = [];
-      if (!state.keyItems.includes('poke_flute')) {
-        state.keyItems.push('poke_flute');
-      }
+      addKeyItem('poke_flute');
       audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
       syncOverworldState();
+      syncInteriorsState();
       saveGame(false);
       hud.setToast('Received the Poke Flute from Mr. Fuji Joe!');
       hud.render(state);
@@ -1569,10 +1872,19 @@ function handleInteract(prompt) {
       state.storyFlags.add('silph_masterball');
       state.storyFlags.add('silph_saved');
       state.bag.master_joeball = (state.bag.master_joeball ?? 0) + 1;
+      const npcData = prompt.storyNpc || prompt.npc || STORY_NPCS.find((s) => s.id === 'silph_president');
+      let giftNote = '1x Master Ball';
+      if (npcData?.giftSpeciesId && SPECIES[npcData.giftSpeciesId]) {
+        const giftMon = createCreatureInstance(npcData.giftSpeciesId, npcData.giftLevel || 15);
+        const placement = addCreatureToCollection(state, giftMon);
+        const whereTag = placement?.location === 'pcBox' ? ' (sent to PC Box)' : '';
+        giftNote += ` & Lv.${giftMon.level} ${SPECIES[npcData.giftSpeciesId].name}${whereTag}`;
+      }
       audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
       syncOverworldState();
+      syncInteriorsState();
       saveGame(false);
-      hud.setToast('Received 1x Master Ball from Silph Co. President Joe!');
+      hud.setToast(`Received ${giftNote} from Silph Co. President Joe!`);
       hud.render(state);
       dialogueUI.show({
         speaker,
@@ -1609,12 +1921,10 @@ function handleInteract(prompt) {
     if (!alreadyFound) {
       state.storyFlags.add('has_secret_key');
       state.storyFlags.add('cinnabar_key_found');
-      if (!Array.isArray(state.keyItems)) state.keyItems = [];
-      if (!state.keyItems.includes('secret_key')) {
-        state.keyItems.push('secret_key');
-      }
+      addKeyItem('secret_key');
       audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
       syncOverworldState();
+      syncInteriorsState();
       saveGame(false);
       hud.setToast('Found the Secret Key inside the Cinnabar Mansion Journal!');
       hud.render(state);
@@ -1676,6 +1986,7 @@ function handleInteract(prompt) {
     const momNpc = prompt.npc || NPCS.mom;
     audio.playDialog?.() ?? audio.playSelect();
     if (state.hasStarter && state.party.length > 0) {
+      state.lastHealCenterDoorId = 'house_1f';
       healParty({ silent: true });
       audio.playHeal();
       hud.setToast('Mama Joe healed your party to full HP & PP!');
@@ -1786,10 +2097,349 @@ function handleInteract(prompt) {
         'Welcome to the Copolla Joe-Center! Restoring your Copollamons to full health...',
       ],
       onComplete: () => {
+        if (state.mode === 'INTERIOR') {
+          state.lastHealCenterDoorId = interiors?.getExitReturnDoorId?.() || 'joe_center';
+        }
         healParty();
         pcBoxUI.open(state);
       },
     });
+    return;
+  }
+
+  if (prompt.kind === 'world_gate') {
+    const gate = prompt.gate;
+    if (gate?.flagOrCondition === 'saffron_unlocked' && hasKeyItem('fresh_water')) {
+      removeKeyItem('fresh_water');
+      state.storyFlags.add('saffron_unlocked');
+      audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
+      syncOverworldState();
+      saveGame(false);
+      hud.setToast('Shared Fresh Water with the Saffron Gate Guard! Saffron City gates are open!');
+      hud.render(state);
+      const guardNpc = STORY_NPCS.find((s) => s.id === 'saffron_thirsty_guard');
+      dialogueUI.show({
+        speaker: gate.blockedSpeaker || guardNpc?.name || 'Saffron Gate Guard',
+        lines: formatDialogueLines(
+          guardNpc?.dialogueSuccess || [
+            'Oh! Fresh Water?! Glug, glug... Phew, thanks a ton! You can pass into Saffron City anytime!',
+          ],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        ),
+      });
+      return;
+    }
+    audio.playDialog?.() ?? audio.playSelect();
+    dialogueUI.show({
+      speaker: gate?.blockedSpeaker || gate?.name || 'Guard',
+      lines: formatDialogueLines(
+        gate?.blockedLines || ['The path ahead is currently closed!'],
+        { playerName: state.playerName, rivalName: state.rivalName }
+      ),
+    });
+    return;
+  }
+
+  if (prompt.kind === 'water_edge') {
+    const canSurf = Boolean(
+      prompt.canSurf ||
+        (hasKeyItem('hm03_surf') && hasBadge(HM_REQUIREMENTS.hm03_surf || 'soul_badge'))
+    );
+    const rodId = prompt.rodId || getBestFishingRod();
+    const canFish = Boolean(prompt.canFish || rodId);
+    if (canSurf) {
+      state.bikeActive = false;
+      state.surfActive = true;
+      overworld.setSurfActive(true);
+      audio.playSplash?.();
+      audio.playMusic(getOverworldTrack(hud.zoneName));
+      hud.setToast('Surfing on Kanto waters!');
+      saveGame(false);
+      hud.render(state);
+      return;
+    }
+    if (canFish) {
+      startFishingWithRod(rodId);
+      return;
+    }
+    audio.playDialog?.() ?? audio.playSelect();
+    dialogueUI.show({
+      speaker: 'Deep Water',
+      lines: [
+        'The water is deep blue and inviting! With HM03 SURF (Safari Zone Secret House) and Fuchsia’s Soul Badge, you can Surf across!',
+        'You can also cast a line here once you get a Fishing Rod from the Fishing Gurus!',
+      ],
+    });
+    return;
+  }
+
+  if (prompt.kind === 'cut_bush') {
+    const canCut = hasKeyItem('hm01_cut') && hasBadge(HM_REQUIREMENTS.hm01_cut || 'cascade_badge');
+    if (canCut) {
+      ensureStateSet('cutBushesCleared').add(prompt.id);
+      audio.playCut?.();
+      if (state.mode === 'INTERIOR') {
+        interiors?.markCutBushCleared?.(prompt.id);
+      } else {
+        overworld?.markCutBushCleared?.(prompt.id);
+      }
+      syncOverworldState();
+      syncInteriorsState();
+      saveGame(false);
+      hud.setToast('Cut down the thorny bush!');
+      hud.render(state);
+      return;
+    }
+    audio.playDialog?.() ?? audio.playSelect();
+    dialogueUI.show({
+      speaker: 'Thorny Bush',
+      lines: [
+        'This thorny tree can be cut down!',
+        'Requires HM01 CUT (from S.S. Anne Captain in Vermilion) and the Cascade Badge (Cerulean Gym).',
+      ],
+    });
+    return;
+  }
+
+  if (prompt.kind === 'strength_boulder') {
+    const canPush = hasKeyItem('hm04_strength') && hasBadge(HM_REQUIREMENTS.hm04_strength || 'rainbow_badge');
+    if (canPush) {
+      ensureStateSet('pushedBoulders').add(prompt.id);
+      audio.playPush?.();
+      interiors?.markBoulderPushed?.(prompt.id);
+      syncInteriorsState();
+      saveGame(false);
+      hud.setToast('Used HM04 Strength to push the heavy boulder!');
+      hud.render(state);
+      return;
+    }
+    audio.playDialog?.() ?? audio.playSelect();
+    dialogueUI.show({
+      speaker: 'Heavy Boulder',
+      lines: [
+        'A massive cavern boulder blocks the passage!',
+        'Requires HM04 STRENGTH (Safari Warden in Fuchsia City) and the Rainbow Badge (Celadon Gym).',
+      ],
+    });
+    return;
+  }
+
+  if (prompt.kind === 'trash_can') {
+    const res = prompt.result || interiors?.solveTrashCan?.(prompt.canIndex ?? prompt.index);
+    if (res?.status === 'solved') {
+      state.storyFlags.add('vermilion_gym_solved');
+      audio.playBadge?.() ?? audio.playSwitch?.();
+      syncInteriorsState();
+      saveGame(false);
+    } else if (res?.status === 'first_switch') {
+      audio.playSwitch?.() ?? audio.playSelect();
+    } else {
+      audio.playDialog?.() ?? audio.playSelect();
+    }
+    dialogueUI.show({
+      speaker: prompt.npc?.name || 'Trash Can',
+      lines: [res?.message || prompt.npc?.dialogue?.[0] || 'Nope! There is only trash here.'],
+    });
+    return;
+  }
+
+  if (prompt.kind === 'quiz_machine') {
+    const idx = Number(prompt.quizIndex ?? 0);
+    const alreadySolved = Boolean(prompt.solved || interiors?.isCinnabarChamberOpen?.(idx));
+    if (alreadySolved) {
+      audio.playDialog?.() ?? audio.playSelect();
+      dialogueUI.show({
+        speaker: 'Cinnabar Quiz Machine',
+        lines: [`Quiz Machine #${idx + 1} is already solved! The laser barrier ahead is open.`],
+      });
+      return;
+    }
+    audio.playSelect();
+    quizModal.open({
+      quizIndex: idx,
+      question: prompt.question || `Quiz Question #${idx + 1}`,
+      choices: prompt.choices || [],
+      correctIndex: prompt.correctIndex ?? 0,
+      trainerId: prompt.trainerId,
+      onAnswer: (choiceIdx) => {
+        if (choiceIdx === (prompt.correctIndex ?? 0)) {
+          interiors?.solveCinnabarQuiz?.(idx);
+          state.storyFlags.add(`cinnabar_quiz_${idx}`);
+          audio.playBadge?.();
+          syncInteriorsState();
+          saveGame(false);
+          hud.setToast(`Correct! Cinnabar Gym barrier #${idx + 1} opened!`);
+          hud.render(state);
+          dialogueUI.show({
+            speaker: 'Cinnabar Quiz Machine',
+            lines: ['DING DING DING! Correct answer! The chamber barrier deactivated!'],
+          });
+        } else {
+          audio.playExclamation?.() ?? audio.playBump?.();
+          const tr = prompt.trainerId ? TRAINERS[prompt.trainerId] : null;
+          if (tr && !state.defeatedTrainers.has(tr.id)) {
+            startTrainerBattle(tr);
+          } else {
+            dialogueUI.show({
+              speaker: 'Cinnabar Quiz Machine',
+              lines: ['BZZT! Incorrect answer! Try again!'],
+            });
+          }
+        }
+      },
+    });
+    return;
+  }
+
+  if (prompt.kind === 'rocket_poster') {
+    if (!prompt.opened) {
+      interiors?.openRocketPoster?.();
+    }
+    state.storyFlags.add('rocket_poster_opened');
+    audio.playSwitch?.() ?? audio.playStairs?.();
+    syncInteriorsState();
+    saveGame(false);
+    dialogueUI.show({
+      speaker: prompt.npc?.name || 'Team Rocket Poster',
+      lines: prompt.npc?.dialogue || [
+        "Hey! A switch behind the poster! Let's push it! A secret staircase appeared!",
+      ],
+    });
+    return;
+  }
+
+  if (prompt.kind === 'mansion_switch') {
+    const active = typeof prompt.active === 'boolean' ? prompt.active : interiors?.toggleMansionSwitch?.();
+    audio.playSwitch?.();
+    dialogueUI.show({
+      speaker: prompt.npc?.name || 'Mewtwo Statue Switch',
+      lines: prompt.npc?.dialogue || [
+        `Pressed the secret switch! The Mansion security doors ${active ? 'shifted open' : 'reset'}!`,
+      ],
+    });
+    return;
+  }
+
+  if (prompt.kind === 'tower_marowak') {
+    const hasScope = hasKeyItem('silph_scope') || Boolean(prompt.hasSilphScope);
+    if (!hasScope) {
+      audio.playDialog?.() ?? audio.playSelect();
+      dialogueUI.show({
+        speaker: 'Restless Ghost',
+        lines: ['GET OUT... GET OUT... (Need Silph Scope from Celadon Rocket Hideout!)'],
+      });
+      return;
+    }
+    audio.playAlert?.();
+    dialogueUI.show({
+      speaker: 'Restless Spirit',
+      lines: [
+        "The Silph Scope unveiled the Ghost as Marowakjoe's restless spirit!",
+        'A Lv.30 Marowakjoe appeared!',
+      ],
+      onComplete: () => {
+        if (!state.defeatedStatics?.has?.('tower_marowak')) {
+          startWildEncounter('marowakjoe', 30, null, {
+            mode: 'static',
+            staticId: 'tower_marowak',
+            biome: 'frost',
+          });
+        } else {
+          interiors?.calmTowerMarowak?.();
+          state.storyFlags.add('marowak_calmed');
+          state.storyFlags.add('tower_marowak_calmed');
+          syncInteriorsState();
+          saveGame(false);
+        }
+      },
+    });
+    return;
+  }
+
+  if (prompt.kind === 'card_key_pickup') {
+    addKeyItem('card_key');
+    interiors?.pickupSilphCardKey?.();
+    state.storyFlags.add('silph_card_key_taken');
+    audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
+    syncOverworldState();
+    syncInteriorsState();
+    saveGame(false);
+    hud.setToast('Found the Silph Co. Card Key!');
+    hud.render(state);
+    dialogueUI.show({
+      speaker: prompt.npc?.name || 'Silph Card Key',
+      lines: formatDialogueLines(
+        prompt.npc?.dialogue || [
+          '{PLAYER} found the Silph Co. CARD KEY! It unlocks the executive boardroom door!',
+        ],
+        { playerName: state.playerName, rivalName: state.rivalName }
+      ),
+    });
+    return;
+  }
+
+  if (prompt.kind === 'card_key_door') {
+    const hasCardKey = hasKeyItem('card_key') || Boolean(prompt.hasCardKey);
+    if (hasCardKey) {
+      interiors?.openSilphCardDoor?.();
+      state.storyFlags.add('silph_card_door_open');
+      audio.playSwitch?.();
+      syncInteriorsState();
+      saveGame(false);
+      hud.setToast('Unlocked the Silph Co. security door with Card Key!');
+      hud.render(state);
+      dialogueUI.show({
+        speaker: prompt.npc?.name || 'Silph Security Door',
+        lines: prompt.npc?.dialogue || ['BEEP! Used the CARD KEY to unlock the boardroom door!'],
+      });
+    } else {
+      audio.playBump?.() ?? audio.playDialog?.();
+      dialogueUI.show({
+        speaker: prompt.npc?.name || 'Silph Security Door',
+        lines: prompt.npc?.dialogue || ['It is locked with a CARD KEY! Search the West Wing of Silph Co. HQ!'],
+      });
+    }
+    return;
+  }
+
+  if (prompt.kind === 'dojo_pedestal') {
+    if (!state.defeatedTrainers.has('karate_master')) {
+      audio.playDialog?.() ?? audio.playSelect();
+      dialogueUI.show({
+        speaker: 'Fighting Dojo Pedestal',
+        lines: ['Defeat Blackbelt Koichi Joe first before claiming a Fighting Dojo disciple!'],
+      });
+      return;
+    }
+    if (state.storyFlags.has('dojo_mon_taken') || state.storyFlags.has('dojo_disciple_taken')) {
+      audio.playDialog?.() ?? audio.playSelect();
+      dialogueUI.show({
+        speaker: 'Fighting Dojo Pedestal',
+        lines: ['The pedestal is empty—you have already chosen your Fighting Dojo disciple!'],
+      });
+      return;
+    }
+    const speciesId = prompt.speciesId || 'hitmonleejoe';
+    const mon = createCreatureInstance(speciesId, 30);
+    const placement = addCreatureToCollection(state, mon);
+    const monName = SPECIES[speciesId]?.name || speciesId;
+    const whereMsg = placement?.location === 'pcBox' ? ' (sent to PC Box)' : ' (joined party)';
+    state.storyFlags.add('dojo_mon_taken');
+    state.storyFlags.add('dojo_disciple_taken');
+    audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
+    syncInteriorsState();
+    saveGame(false);
+    hud.setToast(`Claimed Lv.30 ${monName}${whereMsg}!`);
+    hud.render(state);
+    dialogueUI.show({
+      speaker: 'Fighting Dojo Pedestal',
+      lines: [`${state.playerName} chose Lv.30 ${monName} as your Fighting Dojo disciple!${whereMsg}`],
+    });
+    return;
+  }
+
+  if (prompt.kind === 'fossil_revive') {
+    handleFossilRevive(prompt.npc || prompt.storyNpc);
     return;
   }
 
@@ -1857,11 +2507,61 @@ function handleInteract(prompt) {
       prompt.npc ||
       STORY_NPCS.find((s) => s.id === prompt.id || s.id === prompt.storyNpcId);
     if (!npc) return;
-    if (!(state.storyFlags instanceof Set)) {
-      state.storyFlags = new Set(state.storyFlags || []);
-    }
+    ensureStateSet('storyFlags');
     const flag = npc.storyFlag;
-    if (flag && state.storyFlags.has(flag)) {
+
+    if (npc.kindType === 'fossil_revive') {
+      handleFossilRevive(npc);
+      return;
+    }
+
+    if (npc.kindType === 'vending_machine') {
+      const cost = npc.cost ?? 200;
+      if (hasKeyItem('fresh_water')) {
+        audio.playDialog?.() ?? audio.playSelect();
+        dialogueUI.show({
+          speaker: npc.name || 'Rooftop Vending Machine',
+          lines: [
+            'You already carry a crisp FRESH WATER! Bring it to a thirsty Saffron Gate Guard!',
+          ],
+        });
+        return;
+      }
+      if ((state.money ?? 0) < cost) {
+        audio.playBump?.() ?? audio.playDialog?.();
+        dialogueUI.show({
+          speaker: npc.name || 'Rooftop Vending Machine',
+          lines: [`Fresh Water costs ₽${cost}, but you only have ₽${(state.money ?? 0).toLocaleString()}!`],
+        });
+        return;
+      }
+      state.money -= cost;
+      addKeyItem('fresh_water');
+      if (flag) state.storyFlags.add(flag);
+      audio.playBuy?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
+      syncOverworldState();
+      syncInteriorsState();
+      saveGame(false);
+      hud.setToast(`Bought Fresh Water for ₽${cost}!`);
+      hud.render(state);
+      dialogueUI.show({
+        speaker: npc.name || 'Rooftop Vending Machine',
+        lines: formatDialogueLines(
+          npc.dialogue?.length
+            ? npc.dialogue
+            : [`Clank! Bought a crisp FRESH WATER for ₽${cost}!`],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        ),
+      });
+      return;
+    }
+
+    const alreadyDone = Boolean(
+      flag &&
+        (state.storyFlags.has(flag) ||
+          (flag === 'dojo_disciple_taken' && state.storyFlags.has('dojo_mon_taken')))
+    );
+    if (alreadyDone) {
       const doneLines = {
         route1_aide: [
           'Visit our Joe-Mart in Viridian City! We carry Joeballs, Potions, and Repels!',
@@ -1875,12 +2575,17 @@ function handleInteract(prompt) {
         silph_president: [
           'Saffron City owes you a huge debt, {PLAYER}! Take good care of that Master Joeball!',
         ],
+        mtmoon_fossils: [
+          'Only one ancient fossil remained here—bring your chosen fossil to Cinnabar Research Lab!',
+        ],
       };
       audio.playDialog?.() ?? audio.playSelect();
       dialogueUI.show({
         speaker: npc.name || 'Kanto Citizen',
         lines: formatDialogueLines(
-          doneLines[npc.id] || ['Good luck on your Kanto Copollamon League challenge, {PLAYER}!'],
+          npc.dialogueDone ||
+            doneLines[npc.id] ||
+            ['Good luck on your Kanto Copollamon League challenge, {PLAYER}!'],
           { playerName: state.playerName, rivalName: state.rivalName }
         ),
       });
@@ -1890,27 +2595,33 @@ function handleInteract(prompt) {
     if (npc.kindType === 'fossil_choice' && Array.isArray(npc.options)) {
       audio.playSelect();
       fossilChoiceModal.open({
-        npc,
-        options: npc.options,
+        npc: {
+          ...npc,
+          dialogue: [
+            npc.dialogue?.[0] ||
+              'Two ancient fossils rest in Mt. Moon. Choose one to take to Cinnabar Island Lab!',
+          ],
+        },
+        options: npc.options.map((opt) => ({
+          ...opt,
+          label: opt.choice === 'helix' ? 'Helix Fossil' : 'Dome Fossil',
+        })),
         onChoose: (picked) => {
+          const fossilItemId = picked.choice === 'helix' ? 'helix_fossil' : 'dome_fossil';
+          const fossilName = ITEMS[fossilItemId]?.name || picked.label;
           if (flag) state.storyFlags.add(flag);
-          const mon = createCreatureInstance(picked.speciesId, picked.level || 15);
-          const placement = addCreatureToCollection(state, mon);
-          const monName = SPECIES[picked.speciesId]?.name || picked.speciesId;
-          const whereMsg =
-            placement?.location === 'pcBox'
-              ? 'Party full — sent to Joe-Center PC Box!'
-              : `${monName} joined your party!`;
-          audio.playCatchSuccess?.() ?? audio.playSelect();
+          addKeyItem(fossilItemId);
+          audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
           syncOverworldState();
+          syncInteriorsState();
           saveGame(false);
-          hud.setToast(`Revived ${monName} (Lv.${mon.level})! ${whereMsg}`);
+          hud.setToast(`Picked up the ${fossilName}! Revive it at Cinnabar Research Lab!`);
           hud.render(state);
           dialogueUI.show({
             speaker: npc.name || 'Mt. Moon Fossils',
             lines: [
-              `${state.playerName} picked up the ${picked.label}!`,
-              `Ancient energy revived ${monName} (Lv.${mon.level})! ${whereMsg}`,
+              `${state.playerName} picked up the ${fossilName}!`,
+              'Bring it to the Cinnabar Island Research Lab someday to revive its ancient DNA!',
             ],
           });
         },
@@ -1918,13 +2629,56 @@ function handleInteract(prompt) {
       return;
     }
 
+    const caughtTotal =
+      state.joedexCaught instanceof Set
+        ? state.joedexCaught.size
+        : Array.isArray(state.joedexCaught)
+        ? state.joedexCaught.length
+        : 0;
+    const reqMet =
+      (!npc.requiresKeyItemId || hasKeyItem(npc.requiresKeyItemId)) &&
+      (!npc.requiresPokedexCaught || caughtTotal >= npc.requiresPokedexCaught) &&
+      (!npc.requiresBadgeId || hasBadge(npc.requiresBadgeId)) &&
+      (!npc.requiresBadges || badgeCount() >= npc.requiresBadges) &&
+      (!npc.requiresHallOfFame || Boolean(state.hallOfFame));
+
+    if (!reqMet) {
+      audio.playDialog?.() ?? audio.playSelect();
+      dialogueUI.show({
+        speaker: npc.name || 'Kanto Citizen',
+        lines: formatDialogueLines(npc.dialogue || ['Come back when you are ready, {PLAYER}!'], {
+          playerName: state.playerName,
+          rivalName: state.rivalName,
+        }),
+      });
+      return;
+    }
+
+    const hasRewards = Boolean(npc.giftKeyItemId || npc.giftItemId || npc.giftSpeciesId);
+    if (!flag && !hasRewards) {
+      audio.playDialog?.() ?? audio.playSelect();
+      dialogueUI.show({
+        speaker: npc.name || 'Kanto Citizen',
+        lines: formatDialogueLines(
+          npc.dialogueDone || npc.dialogueSuccess || npc.dialogue || ['Safe travels, {PLAYER}!'],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        ),
+      });
+      return;
+    }
+
+    if (
+      npc.requiresKeyItemId &&
+      ['fresh_water', 'bike_voucher', 'gold_teeth'].includes(npc.requiresKeyItemId)
+    ) {
+      removeKeyItem(npc.requiresKeyItemId);
+    }
     if (flag) state.storyFlags.add(flag);
+    if (flag === 'dojo_disciple_taken') state.storyFlags.add('dojo_mon_taken');
+
     const rewardNotes = [];
     if (npc.giftKeyItemId) {
-      if (!Array.isArray(state.keyItems)) state.keyItems = [];
-      if (!state.keyItems.includes(npc.giftKeyItemId)) {
-        state.keyItems.push(npc.giftKeyItemId);
-      }
+      addKeyItem(npc.giftKeyItemId);
       rewardNotes.push(ITEMS[npc.giftKeyItemId]?.name || npc.giftKeyItemId);
     }
     if (npc.giftItemId) {
@@ -1939,19 +2693,21 @@ function handleInteract(prompt) {
       const whereTag = placement?.location === 'pcBox' ? ' (sent to PC Box)' : ' (joined party)';
       rewardNotes.push(`Lv.${mon.level} ${monName}${whereTag}`);
     }
-    audio.playCatchSuccess?.() ?? audio.playSelect();
+    audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
     syncOverworldState();
+    syncInteriorsState();
     saveGame(false);
     if (rewardNotes.length > 0) {
       hud.setToast(`Received ${rewardNotes.join(' & ')}!`);
     }
     hud.render(state);
+    const lines = npc.dialogueSuccess || (npc.dialogue?.length ? npc.dialogue : [`Received ${rewardNotes.join(' & ')}!`]);
     dialogueUI.show({
       speaker: npc.name || 'Kanto Citizen',
-      lines: formatDialogueLines(
-        npc.dialogue?.length ? npc.dialogue : [`Received ${rewardNotes.join(' & ')}!`],
-        { playerName: state.playerName, rivalName: state.rivalName }
-      ),
+      lines: formatDialogueLines(lines, {
+        playerName: state.playerName,
+        rivalName: state.rivalName,
+      }),
     });
     return;
   }
@@ -2175,9 +2931,10 @@ function handleInteract(prompt) {
     const staticId = prompt.staticId || (prompt.kind === 'legendary' ? 'static_mewtwo' : null);
     if (staticId && state.defeatedStatics?.has?.(staticId)) return;
     const staticDef =
-      staticId && Array.isArray(STATIC_ENCOUNTERS)
+      (staticId && getStaticEncounterById?.(staticId)) ||
+      (staticId && Array.isArray(STATIC_ENCOUNTERS)
         ? STATIC_ENCOUNTERS.find((s) => s.id === staticId)
-        : null;
+        : null);
     const speciesId = prompt.speciesId || staticDef?.speciesId || 'omnijoe';
     const level =
       prompt.level ||
@@ -2190,11 +2947,15 @@ function handleInteract(prompt) {
       ['articunojoe', 'zapdosjoe', 'moltresjoe', 'omnijoe'].includes(speciesId);
     const monName = SPECIES[speciesId]?.name || staticDef?.name || prompt.name || speciesId;
     const zoneLabel = prompt.zone || staticDef?.zone || (isLeg ? 'Legendary Chamber' : 'Kanto Road');
-    const isSnorlax = staticId === 'static_snorlax' || speciesId === 'snorlaxjoe';
+    const isSnorlax =
+      staticId === 'static_snorlax' ||
+      staticId === 'static_snorlax_r16' ||
+      staticId === 'static_snorlax_r12' ||
+      speciesId === 'snorlaxjoe';
     const hasPokeFlute =
       state.storyFlags?.has?.('has_poke_flute') ||
       state.storyFlags?.has?.('fuji_saved') ||
-      (Array.isArray(state.keyItems) && state.keyItems.includes('poke_flute'));
+      hasKeyItem('poke_flute');
 
     if (isSnorlax && !hasPokeFlute) {
       audio.playDialog?.() ?? audio.playSelect();
@@ -2209,7 +2970,7 @@ function handleInteract(prompt) {
     }
 
     if (isSnorlax && hasPokeFlute) {
-      audio.playBadge?.() ?? audio.playHeal?.() ?? audio.playAlert?.();
+      audio.playFlute?.() ?? audio.playBadge?.() ?? audio.playAlert?.();
       dialogueUI.show({
         speaker: zoneLabel,
         lines: [
@@ -2275,6 +3036,7 @@ function useItemInOverworld(itemId, partyIdx) {
     if (!targetId || !SPECIES[targetId]) return false;
     state.bag[itemId] = count - 1;
     const returnRoom = state.mode === 'INTERIOR' ? state.locationId : null;
+    const returnDoorId = state.mode === 'INTERIOR' ? interiors?.getExitReturnDoorId?.() || state.returnDoorId || null : null;
     const returnRoomPos =
       state.mode === 'INTERIOR' && interiors?.trainerPos
         ? { x: interiors.trainerPos.x, z: interiors.trainerPos.z, yaw: interiors.trainerYaw ?? 0 }
@@ -2284,7 +3046,7 @@ function useItemInOverworld(itemId, partyIdx) {
     runEvolutionQueue([{ creature, toSpeciesId: targetId }], () => {
       syncOverworldState();
       if (returnRoom) {
-        enterInterior(returnRoom, returnRoomPos);
+        enterInterior(returnRoom, returnRoomPos, returnDoorId);
       } else {
         enterOverworld();
       }
@@ -2307,6 +3069,7 @@ function useItemInOverworld(itemId, partyIdx) {
     const evoTarget = candyRes?.canEvolveTo || null;
     if (pendingMoves.length > 0 || evoTarget) {
       const returnRoom = state.mode === 'INTERIOR' ? state.locationId : null;
+      const returnDoorId = state.mode === 'INTERIOR' ? interiors?.getExitReturnDoorId?.() || state.returnDoorId || null : null;
       const returnRoomPos =
         state.mode === 'INTERIOR' && interiors?.trainerPos
           ? { x: interiors.trainerPos.x, z: interiors.trainerPos.z, yaw: interiors.trainerYaw ?? 0 }
@@ -2318,7 +3081,7 @@ function useItemInOverworld(itemId, partyIdx) {
         );
         runEvolutionQueue(evoQueue, () => {
           if (returnRoom) {
-            enterInterior(returnRoom, returnRoomPos);
+            enterInterior(returnRoom, returnRoomPos, returnDoorId);
           } else {
             enterOverworld();
           }
@@ -2487,9 +3250,70 @@ async function boot() {
         return;
       }
       overworld.keys.clear();
+
+      const doorId = door?.doorId || targetRoom;
+      let blockedMsg = null;
+      let blockedSpeaker = door?.label || 'Locked Door';
+      if ((doorId === 'cinnabar_gym' || targetRoom === 'cinnabar_gym') && !hasKeyItem('secret_key')) {
+        blockedSpeaker = 'Cinnabar Gym Door';
+        blockedMsg = [
+          "The Cinnabar Gym doors are sealed tight!",
+          "Search the ruined Pokemon Mansion on Cinnabar Island to find the SECRET KEY!",
+        ];
+      } else if ((doorId === 'viridian_gym' || targetRoom === 'viridian_gym') && badgeCount() < 7) {
+        blockedSpeaker = 'Viridian Gym Door';
+        blockedMsg = [
+          `Viridian Gym is locked! Earn at least 7 Kanto Gym Badges before challenging the final Gym Leader! (Current: ${badgeCount()}/8)`,
+        ];
+      } else if ((doorId === 'ss_anne' || targetRoom === 'ss_anne') && !hasKeyItem('ss_ticket')) {
+        blockedSpeaker = 'S.S. Anne Ticket Guard';
+        blockedMsg = [
+          "Hold on! You need an S.S. TICKET to board the S.S. Anne!",
+          "Visit Bill Joe at Route 25's Sea Cottage north of Cerulean City!",
+        ];
+      } else if ((doorId === 'cerulean_cave' || targetRoom === 'cerulean_cave') && !state.hallOfFame) {
+        blockedSpeaker = 'Cerulean Cave Guard';
+        blockedMsg = [
+          'Only Kanto League Champions who have entered the Hall of Fame may enter Cerulean Cave!',
+        ];
+      } else if ((doorId === 'indigo_league' || targetRoom === 'indigo_league') && badgeCount() < 8) {
+        blockedSpeaker = 'Indigo League Gatekeeper';
+        blockedMsg = [
+          `Halt! You need all 8 Kanto Gym Badges to enter the Indigo League! (Current: ${badgeCount()}/8)`,
+        ];
+      }
+
+      if (blockedMsg) {
+        overworld.doorCooldown = 1.0;
+        if (door?.exitX !== undefined && door?.exitZ !== undefined && overworld?.trainerPos) {
+          const dist = Math.hypot(overworld.trainerPos.x - door.x, overworld.trainerPos.z - door.z);
+          if (dist < 1.1) {
+            overworld.setTrainerPosition(door.exitX, door.exitZ, door.exitYaw ?? 0);
+          }
+        }
+        audio.playBump?.() ?? audio.playDialog?.();
+        dialogueUI.show({
+          speaker: blockedSpeaker,
+          lines: blockedMsg,
+        });
+        return;
+      }
+
       const returnDoorId = door?.doorId || targetRoom;
       audio.playDoorEnter?.();
       playRoomFade(() => enterInterior(targetRoom, 'default', returnDoorId), { playSfx: false });
+    },
+    onSurfStateChange: (surfing) => {
+      state.surfActive = Boolean(surfing);
+      if (state.surfActive) {
+        state.bikeActive = false;
+      }
+      audio.playSplash?.();
+      if (state.mode === 'OVERWORLD') {
+        audio.playMusic(getOverworldTrack(hud.zoneName));
+        hud.render(state);
+      }
+      saveGame(false);
     },
     onNoStarterBlocked: () => {
       if (state.mode !== 'OVERWORLD' || dialogueUI.isOpen || isOverlayOpen() || isRoomTransitioning) return;
@@ -2573,9 +3397,17 @@ async function boot() {
             state.money = Math.max(0, (state.money ?? 0) - lost);
             audio.playBlackout?.();
             healParty({ silent: true });
-            hud.setToast(`Blacked out! Dropped ₽${lost.toLocaleString()} and scurried to Joe-Center!`);
+            const healDoorId = state.lastHealCenterDoorId || 'house_1f';
+            const targetRoom = healDoorId === 'house_1f' ? 'house_1f' : 'joe_center';
+            state.surfActive = false;
+            state.bikeActive = false;
+            hud.setToast(
+              lost > 0
+                ? `Blacked out! Dropped ₽${lost.toLocaleString()} and scurried to safety!`
+                : 'Blacked out! Scurried back to safety!'
+            );
             saveGame(false);
-            playRoomFade(() => enterInterior('joe_center', 'default'));
+            playRoomFade(() => enterInterior(targetRoom, 'default', healDoorId));
           } else if (faintedNames.length > 0) {
             syncOverworldState();
             hud.setToast(`${faintedNames.join(', ')} fainted from poison!`);
@@ -2607,6 +3439,13 @@ async function boot() {
       hud.zoneName = label;
       if (state.mode === 'INTERIOR') hud.render(state);
     },
+    onTriggerEncounter: (spId, lvl, ref, zone) => {
+      if (state.mode !== 'INTERIOR' || isOverlayOpen() || isBattleTransitioning || isRoomTransitioning) {
+        return;
+      }
+      const dZone = zone || getDungeonEncounterZone(state.locationId || interiors?.activeRoomId);
+      startWildEncounter(spId, lvl, ref, { mode: 'wild', biome: dZone?.biome || 'cave' });
+    },
     onRequestWarp: ({ toRoom, spawnKey }) => {
       if (state.mode !== 'INTERIOR' || isOverlayOpen() || isRoomTransitioning || isBattleTransitioning) {
         return;
@@ -2619,7 +3458,7 @@ async function boot() {
       if (isStairs) {
         audio.playStairs?.();
       } else {
-        audio.playDoorEnter?.();
+        audio.playWarp?.() ?? audio.playDoorEnter?.();
       }
       playRoomFade(() => enterInterior(toRoom, spawnKey || 'default'), { playSfx: false });
     },
@@ -2696,7 +3535,7 @@ async function boot() {
         saved.playerYaw ?? Math.PI
       );
       if (saved.locationId && saved.locationId !== 'overworld') {
-        enterInterior(saved.locationId, saved.interiorPos || 'default');
+        enterInterior(saved.locationId, saved.interiorPos || 'default', saved.returnDoorId || null);
       } else {
         enterOverworld();
       }
@@ -2942,25 +3781,41 @@ async function boot() {
         hud.setToast(`Joe-Finder: Ping! Hidden item ~${scan.distance}m ${scan.direction}!`);
       }
     },
+    onToggleBike: () => toggleBicycle(),
+    onUseRod: (rodId) => startFishingWithRod(rodId),
     onUseEscapeRope: (itemId = 'escape_rope') => {
       if (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') return false;
       const count = state.bag?.[itemId] ?? 0;
       if (count <= 0) return false;
       state.bag[itemId] = count - 1;
-      audio.playRun?.() ?? audio.playSelect?.();
+      audio.playWarp?.() ?? audio.playRun?.() ?? audio.playSelect?.();
+      if (state.surfActive) {
+        state.surfActive = false;
+        overworld?.setSurfActive?.(false);
+      }
       if (state.mode === 'INTERIOR') {
+        const roomMeta = interiors?.getActiveRoomMeta?.();
+        const targetDoorId = roomMeta?.isDungeon
+          ? roomMeta.dungeonEntranceDoorId || roomMeta.roomId
+          : state.lastHealCenterDoorId || 'house_1f';
+        const exitPos = overworld?.getDoorExitPosition?.(targetDoorId) || getDoorExitPosition(targetDoorId);
+        const toastMsg = roomMeta?.isDungeon
+          ? 'Used Escape Rope! Escaped outside the dungeon!'
+          : 'Used Escape Rope! Warped back to safety!';
         playRoomFade(() => {
-          overworld.setTrainerPosition(-77, 50, Math.PI);
+          overworld.setTrainerPosition(exitPos.x, exitPos.z, exitPos.yaw ?? 0);
           enterOverworld();
-          recordVisitedLandmark(hud.zoneName, -77, 50);
-          hud.setToast('Used Escape Rope! Warped back to Pallet Town!');
+          recordVisitedLandmark(hud.zoneName, exitPos.x, exitPos.z);
+          hud.setToast(toastMsg);
           saveGame(false);
           hud.render(state);
         });
       } else {
-        overworld.fastTravelTo(-77, 50, Math.PI);
-        recordVisitedLandmark(hud.zoneName, -77, 50);
-        hud.setToast('Used Escape Rope! Warped back to Pallet Town!');
+        const targetDoorId = state.lastHealCenterDoorId || 'house_1f';
+        const exitPos = overworld?.getDoorExitPosition?.(targetDoorId) || getDoorExitPosition(targetDoorId);
+        overworld.fastTravelTo(exitPos.x, exitPos.z, exitPos.yaw ?? Math.PI);
+        recordVisitedLandmark(hud.zoneName, exitPos.x, exitPos.z);
+        hud.setToast('Used Escape Rope! Warped back to your last heal point!');
         saveGame(false);
         hud.render(state);
       }
@@ -3011,6 +3866,7 @@ async function boot() {
 
   tradeOfferModal = createTradeOfferModal(uiRoot);
   fossilChoiceModal = createFossilChoiceModal(uiRoot);
+  quizModal = createQuizModal(uiRoot);
 
   evolutionUI = new EvolutionUI(uiRoot);
 
@@ -3068,7 +3924,20 @@ async function boot() {
     onTownMap: () => {
       overworld.keys.clear();
       interiors.keys.clear();
-      townMapUI.open(state, overworld.getMinimapState());
+      if (hasKeyItem('town_map')) {
+        townMapUI.open(state, overworld.getMinimapState());
+      } else {
+        audio.playDialog?.() ?? audio.playSelect();
+        const msg = formatDialogueLines(
+          ["You don't have a Town Map yet! Visit {RIVAL}'s sister Daisy Joe in Pallet Town!"],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        )[0];
+        hud.setToast(msg);
+        dialogueUI.show({
+          speaker: 'Town Map',
+          lines: [msg],
+        });
+      }
     },
     onTrainerCard: () => {
       overworld.keys.clear();
@@ -3124,6 +3993,12 @@ async function boot() {
   overworld.setActive(false);
   interiors.setActive(false);
   battle.setActive(false);
+  try {
+    vfx?.prewarm?.(renderer, camera);
+    battle?.prewarm?.(renderer, camera);
+  } catch (err) {
+    console.warn('Prewarm skipped:', err);
+  }
   await loadingScreen.hide();
 
   if (typeof window !== 'undefined') {
@@ -3143,6 +4018,7 @@ async function boot() {
         interiors?.keys?.clear?.();
         overworld?.setActive?.(false);
         interiors?.setActive?.(false);
+        hud?.setDarkCaveMode?.(false);
         hud?.hide?.();
 
         if (!Array.isArray(state.party) || state.party.length === 0) {
@@ -3301,7 +4177,7 @@ async function boot() {
           battleActive: Boolean(battle?.active),
           busy: Boolean(battle?.busy),
           turnCount: battle?.turnCount ?? 0,
-          hasBloomComposer: Boolean(battleComposer),
+          hasBloomComposer: false,
           player: battle?.playerCreature
             ? {
                 speciesId: battle.playerCreature.speciesId,
@@ -3397,7 +4273,8 @@ async function boot() {
         slotsUI?.isOpen ||
         daycareUI?.isOpen ||
         tradeOfferModal?.isOpen ||
-        fossilChoiceModal?.isOpen
+        fossilChoiceModal?.isOpen ||
+        quizModal?.isOpen
       ) {
         e.preventDefault();
         audio.playSelect();
@@ -3414,6 +4291,9 @@ async function boot() {
     }
 
     if (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') return;
+
+    const activeTag = e.target?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
 
     if (e.code === 'KeyM') {
       e.preventDefault();
@@ -3447,6 +4327,11 @@ async function boot() {
         interiors.keys.clear();
         bagUI.open(state);
       }
+    } else if (e.code === 'KeyC') {
+      if (state.mode === 'OVERWORLD' && !isOverlayOpen()) {
+        e.preventDefault();
+        toggleBicycle();
+      }
     }
   });
 }
@@ -3454,15 +4339,11 @@ async function boot() {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const pr = Math.min(window.devicePixelRatio || 1, 2);
+  const pr = Math.min(window.devicePixelRatio || 1, 1.5);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h);
-  if (battleComposer) {
-    battleComposer.setPixelRatio(pr);
-    battleComposer.setSize(w, h);
-  }
 });
 
 const clock = new THREE.Clock();
@@ -3521,11 +4402,7 @@ function animate() {
   sun.target.updateMatrixWorld();
 
   vfx.update(dt);
-  if (state.mode === 'BATTLE' && battleComposer) {
-    battleComposer.render();
-  } else {
-    renderer.render(scene, camera);
-  }
+  renderer.render(scene, camera);
 }
 
 boot().catch((err) => {

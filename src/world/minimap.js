@@ -1,47 +1,12 @@
-const DEFAULT_BOUNDS = { minX: -120, maxX: 120, minZ: -120, maxZ: 120 };
-
-const KANTO_MAINLAND_POLY = [
-  [-116, -112],
-  [-90, -112],
-  [-65, -108],
-  [20, -108],
-  [65, -112],
-  [114, -106],
-  [114, 28],
-  [96, 32],
-  [82, 32],
-  [68, 28],
-  [48, 26],
-  [23, 28],
-  [20, 52],
-  [20, 68],
-  [44, 72],
-  [54, 83],
-  [-28, 84],
-  [-48, 76],
-  [-50, 24],
-  [-54, 20],
-  [-65, 42],
-  [-64, 62],
-  [-90, 62],
-  [-95, 40],
-  [-96, 16],
-  [-115, 16],
-];
-
-const KANTO_TOWN_MARKERS = [
-  { x: -77, z: 49, w: 12, h: 10 },  // Pallet Town
-  { x: -77, z: 7, w: 13, h: 11 },   // Viridian City
-  { x: -77, z: -63, w: 13, h: 11 }, // Pewter City
-  { x: 35, z: -77, w: 13, h: 10 },  // Cerulean City
-  { x: 35, z: -35, w: 14, h: 12 },  // Saffron City
-  { x: 35, z: 21, w: 13, h: 10 },   // Vermilion City
-  { x: -7, z: -35, w: 15, h: 12 },  // Celadon City
-  { x: 91, z: -35, w: 10, h: 10 },  // Lavender Town
-  { x: 7, z: 77, w: 13, h: 10 },    // Fuchsia City
-  { x: -77, z: 105, w: 14, h: 10 }, // Cinnabar Island
-  { x: -105, z: -77, w: 12, h: 12 },// Indigo Plateau
-];
+import {
+  WORLD_BOUNDS,
+  KANTO_MAINLAND_POLY,
+  KANTO_ISLANDS,
+  KANTO_TOWNS,
+  KANTO_BRIDGES,
+  KANTO_ROADS,
+  KANTO_SEA_ROUTES,
+} from '../data/kantoMapData.js';
 
 export class MinimapRenderer {
   constructor(canvasEl) {
@@ -83,10 +48,10 @@ export class MinimapRenderer {
   _toCanvas(x, z, bounds) {
     const pad = 6;
     const span = this.size - pad * 2;
-    const minX = bounds?.minX ?? DEFAULT_BOUNDS.minX;
-    const maxX = bounds?.maxX ?? DEFAULT_BOUNDS.maxX;
-    const minZ = bounds?.minZ ?? DEFAULT_BOUNDS.minZ;
-    const maxZ = bounds?.maxZ ?? DEFAULT_BOUNDS.maxZ;
+    const minX = bounds?.minX ?? WORLD_BOUNDS.minX;
+    const maxX = bounds?.maxX ?? WORLD_BOUNDS.maxX;
+    const minZ = bounds?.minZ ?? WORLD_BOUNDS.minZ;
+    const maxZ = bounds?.maxZ ?? WORLD_BOUNDS.maxZ;
     const cx = pad + ((x - minX) / (maxX - minX)) * span;
     const cy = pad + ((z - minZ) / (maxZ - minZ)) * span;
     return [cx, cy];
@@ -95,9 +60,18 @@ export class MinimapRenderer {
   _toRadius(r, bounds) {
     const pad = 6;
     const span = this.size - pad * 2;
-    const minX = bounds?.minX ?? DEFAULT_BOUNDS.minX;
-    const maxX = bounds?.maxX ?? DEFAULT_BOUNDS.maxX;
+    const minX = bounds?.minX ?? WORLD_BOUNDS.minX;
+    const maxX = bounds?.maxX ?? WORLD_BOUNDS.maxX;
     return Math.max(2.5, (r / (maxX - minX)) * span);
+  }
+
+  _zoneBiomeColor(biome, alpha = 0.62) {
+    if (biome === 'ember') return `rgba(234, 88, 12, ${alpha})`;
+    if (biome === 'frost') return `rgba(139, 92, 246, ${alpha})`;
+    if (biome === 'cave') return `rgba(99, 102, 241, ${alpha * 0.9})`;
+    if (biome === 'rock') return `rgba(161, 98, 7, ${alpha * 0.9})`;
+    if (biome === 'water') return `rgba(56, 189, 248, ${alpha})`;
+    return `rgba(21, 128, 61, ${alpha})`;
   }
 
   _buildStaticLayer(state, bounds) {
@@ -131,7 +105,7 @@ export class MinimapRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Clip interior regional biomes to mainland
+    // Clip interior regional biomes & river channels to mainland
     ctx.clip();
 
     // Northern Mountain Rim & Mt. Moon / Rock Tunnel highlands
@@ -165,34 +139,49 @@ export class MinimapRenderer {
     ctx.arc(sfx, sfy, sfr, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cerulean Cave moat & island highlight
-    const [ccx, ccy] = this._toCanvas(21, -92, bounds);
+    // Cerulean River & Cerulean Cave moat
+    const [ccx, ccy] = this._toCanvas(21, -93, bounds);
+    const [crx, cry] = this._toCanvas(33, -84, bounds);
+    ctx.strokeStyle = '#0ea5e9';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(3, this._toRadius(5.5, bounds));
+    ctx.beginPath();
+    ctx.moveTo(crx, cry);
+    ctx.lineTo(ccx, ccy);
+    ctx.stroke();
     ctx.fillStyle = '#0ea5e9';
     ctx.beginPath();
     ctx.arc(ccx, ccy, this._toRadius(11.5, bounds), 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#6d5e8c';
+
+    // Power Plant River channel & moat (Route 10)
+    const [ppx, ppy] = this._toCanvas(105, -50, bounds);
+    const [r10x, r10y] = this._toCanvas(93, -58, bounds);
+    ctx.strokeStyle = '#0ea5e9';
+    ctx.lineWidth = Math.max(3, this._toRadius(5.2, bounds));
     ctx.beginPath();
-    ctx.arc(ccx, ccy, this._toRadius(8.2, bounds), 0, Math.PI * 2);
+    ctx.moveTo(r10x, r10y);
+    ctx.lineTo(ppx, ppy);
+    ctx.stroke();
+    ctx.fillStyle = '#0ea5e9';
+    ctx.beginPath();
+    ctx.arc(ppx, ppy, this._toRadius(10.5, bounds), 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
 
-    // 3. Southern & Eastern Kanto Islands
-    const drawIsland = (ix, iz, rad, fill, stroke = '#e7d7a7') => {
-      const [cx, cy] = this._toCanvas(ix, iz, bounds);
-      const r = this._toRadius(rad, bounds);
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 1.6;
+    // 3. Kanto Islands (Cinnabar, Seafoam, Silence Peninsula, Cerulean Cave Isle, Power Plant Isle)
+    for (const isl of KANTO_ISLANDS) {
+      const [cx, cy] = this._toCanvas(isl.x, isl.z, bounds);
+      const r = this._toRadius(isl.radius, bounds);
+      ctx.fillStyle = isl.color || '#489b4c';
+      ctx.strokeStyle = '#e7d7a7';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-    };
-    drawIsland(-77, 105, 14.0, '#7c3f34'); // Cinnabar Island (volcanic)
-    drawIsland(-38, 105, 11.0, '#cbd5e1'); // Seafoam Islands (icy)
-    drawIsland(77, 56, 10.5, '#489b4c');   // Silence Bridge Peninsula
+    }
 
     // Subtle coordinate grid
     ctx.strokeStyle = 'rgba(255,255,255,0.07)';
@@ -207,81 +196,104 @@ export class MinimapRenderer {
       ctx.stroke();
     }
 
-    // 4. Roads
-    if (Array.isArray(state.roads)) {
-      ctx.strokeStyle = '#dec89a';
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = 2.8;
-      for (const road of state.roads) {
-        if (!road.points || road.points.length < 2) continue;
-        ctx.beginPath();
-        road.points.forEach(([rx, rz], i) => {
-          const [px, py] = this._toCanvas(rx, rz, bounds);
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.stroke();
-      }
+    // 4. Surf Sea Routes (dashed cyan corridors — Routes 19-21, Cerulean River, Route 10 River)
+    const seaRoutes =
+      Array.isArray(state.seaRoutes) && state.seaRoutes.length ? state.seaRoutes : KANTO_SEA_ROUTES;
+    ctx.save();
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.0;
+    ctx.setLineDash([3.5, 2.5]);
+    for (const sr of seaRoutes) {
+      if (!sr.points || sr.points.length < 2) continue;
+      ctx.beginPath();
+      sr.points.forEach(([sx, sz], i) => {
+        const [px, py] = this._toCanvas(sx, sz, bounds);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 5. Authentic Kanto Land Roads
+    const roads = Array.isArray(state.roads) && state.roads.length ? state.roads : KANTO_ROADS;
+    ctx.strokeStyle = '#dec89a';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.6;
+    for (const road of roads) {
+      if (!road.points || road.points.length < 2) continue;
+      ctx.beginPath();
+      road.points.forEach(([rx, rz], i) => {
+        const [px, py] = this._toCanvas(rx, rz, bounds);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
     }
 
-    // 5. Coastal Boardwalks & Sea Bridges
-    if (Array.isArray(state.bridges)) {
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (const bridge of state.bridges) {
-        if (!bridge.points || bridge.points.length < 2) continue;
-        ctx.strokeStyle = '#713f12';
-        ctx.lineWidth = 4.2;
-        ctx.beginPath();
-        bridge.points.forEach(([bx, bz], i) => {
-          const [px, py] = this._toCanvas(bx, bz, bounds);
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.stroke();
+    // 6. Genuine Wooden Bridges & Boardwalks
+    const bridges =
+      Array.isArray(state.bridges) && state.bridges.length ? state.bridges : KANTO_BRIDGES;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const bridge of bridges) {
+      if (!bridge.points || bridge.points.length < 2) continue;
+      ctx.strokeStyle = '#713f12';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      bridge.points.forEach(([bx, bz], i) => {
+        const [px, py] = this._toCanvas(bx, bz, bounds);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
 
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 2.2;
-        ctx.stroke();
-      }
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
     }
 
-    // 6. Kanto Town Squares
+    // 7. Kanto Town Squares
     ctx.fillStyle = '#e5dcc5';
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
-    ctx.lineWidth = 0.8;
-    for (const tm of KANTO_TOWN_MARKERS) {
-      const [tx, ty] = this._toCanvas(tm.x, tm.z, bounds);
-      const tw = Math.max(4, this._toRadius(tm.w * 0.5, bounds) * 2);
-      const th = Math.max(4, this._toRadius(tm.h * 0.5, bounds) * 2);
-      ctx.fillRect(tx - tw * 0.5, ty - th * 0.5, tw, th);
-      ctx.strokeRect(tx - tw * 0.5, ty - th * 0.5, tw, th);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+    ctx.lineWidth = 0.9;
+    for (const town of KANTO_TOWNS) {
+      const [tx, ty] = this._toCanvas(town.x, town.z, bounds);
+      const side = Math.max(4.5, this._toRadius(town.r || 10.5, bounds) * 1.05);
+      ctx.fillRect(tx - side * 0.5, ty - side * 0.5, side, side);
+      ctx.strokeRect(tx - side * 0.5, ty - side * 0.5, side, side);
     }
 
-    // 7. Tall Grass Wild Zones (22 Kanto zones)
+    // 8. Tall Grass & Wild Encounter Zones (including explicit grassPatches)
     if (Array.isArray(state.zones)) {
       for (const z of state.zones) {
-        const [zx, zy] = this._toCanvas(z.x, z.z, bounds);
-        const zr = Math.max(3.6, this._toRadius(z.radius, bounds));
-        ctx.fillStyle =
-          z.biome === 'ember'
-            ? 'rgba(234, 88, 12, 0.5)'
-            : z.biome === 'frost'
-            ? 'rgba(139, 92, 246, 0.5)'
-            : z.biome === 'cave'
-            ? 'rgba(99, 102, 241, 0.45)'
-            : z.biome === 'rock'
-            ? 'rgba(161, 98, 7, 0.48)'
-            : z.biome === 'water'
-            ? 'rgba(56, 189, 248, 0.5)'
-            : 'rgba(21, 128, 61, 0.62)';
-        ctx.beginPath();
-        ctx.arc(zx, zy, zr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.24)';
-        ctx.lineWidth = 0.7;
-        ctx.stroke();
+        const patches = Array.isArray(z.grassPatches) ? z.grassPatches : [];
+        if (patches.length > 0) {
+          ctx.fillStyle = this._zoneBiomeColor(z.biome, 0.72);
+          ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+          ctx.lineWidth = 0.6;
+          for (const p of patches) {
+            const [x0, y0] = this._toCanvas(p.x - p.hw, p.z - p.hd, bounds);
+            const [x1, y1] = this._toCanvas(p.x + p.hw, p.z + p.hd, bounds);
+            const pw = Math.max(3, x1 - x0);
+            const ph = Math.max(3, y1 - y0);
+            ctx.fillRect(x0, y0, pw, ph);
+            ctx.strokeRect(x0, y0, pw, ph);
+          }
+        } else if (typeof z.x === 'number' && typeof z.z === 'number') {
+          const [zx, zy] = this._toCanvas(z.x, z.z, bounds);
+          const zr = Math.max(3.6, this._toRadius(z.radius || 6, bounds));
+          ctx.fillStyle = this._zoneBiomeColor(z.biome, 0.54);
+          ctx.beginPath();
+          ctx.arc(zx, zy, zr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+        }
       }
     }
   }
@@ -297,9 +309,9 @@ export class MinimapRenderer {
 
     const ctx = this.ctx;
     const S = this.size;
-    const bounds = state.worldBounds || DEFAULT_BOUNDS;
+    const bounds = state.worldBounds || WORLD_BOUNDS;
 
-    const staticKey = `${S}:${bounds.minX},${bounds.maxX},${bounds.minZ},${bounds.maxZ}:${state.roads?.length || 0}:${state.bridges?.length || 0}:${state.zones?.length || 0}`;
+    const staticKey = `${S}:${bounds.minX},${bounds.maxX},${bounds.minZ},${bounds.maxZ}:${state.roads?.length || 0}:${state.bridges?.length || 0}:${state.seaRoutes?.length || 0}:${state.zones?.length || 0}`;
     if (this.staticCanvas && this._staticKey !== staticKey) {
       this._staticKey = staticKey;
       this._buildStaticLayer(state, bounds);
@@ -325,6 +337,51 @@ export class MinimapRenderer {
 
     if (this.staticCanvas) {
       ctx.drawImage(this.staticCanvas, 0, 0, S, S);
+    }
+
+    // Cut Bushes (uncut HM01 Cut obstacles)
+    if (Array.isArray(state.cutBushes)) {
+      for (const bush of state.cutBushes) {
+        if (bush?.cut || bush?.cleared) continue;
+        if (typeof bush?.x !== 'number' || typeof bush?.z !== 'number') continue;
+        const [bx, by] = this._toCanvas(bush.x, bush.z, bounds);
+        ctx.fillStyle = '#15803d';
+        ctx.strokeStyle = '#bbf7d0';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Active World Progression Gates
+    if (Array.isArray(state.worldGates)) {
+      for (const gate of state.worldGates) {
+        if (gate?.open || gate?.cleared || gate?.unlocked) continue;
+        if (typeof gate?.x !== 'number' || typeof gate?.z !== 'number') continue;
+        const [gx, gy] = this._toCanvas(gate.x, gate.z, bounds);
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.0;
+        ctx.fillRect(gx - 2.6, gy - 1.4, 5.2, 2.8);
+        ctx.strokeRect(gx - 2.6, gy - 1.4, 5.2, 2.8);
+      }
+    }
+
+    // Dungeon Portals
+    if (Array.isArray(state.dungeonPortals)) {
+      for (const dp of state.dungeonPortals) {
+        if (typeof dp?.x !== 'number' || typeof dp?.z !== 'number') continue;
+        const [dx, dy] = this._toCanvas(dp.x, dp.z, bounds);
+        ctx.fillStyle = '#7c3aed';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(dx, dy, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
     }
 
     // Item Orbs
@@ -368,14 +425,14 @@ export class MinimapRenderer {
           ctx.fillRect(lx - 3, ly - 3, 6, 6);
           ctx.fillStyle = '#bfdbfe';
           ctx.fillRect(lx - 1.5, ly - 1.5, 3, 3);
-        } else if (lm.kind === 'lab') {
+        } else if (lm.kind === 'lab' || lm.kind === 'museum') {
           ctx.fillStyle = '#f8fafc';
           ctx.fillRect(lx - 3.5, ly - 3, 7, 6);
           ctx.strokeStyle = '#334155';
           ctx.lineWidth = 0.9;
           ctx.strokeRect(lx - 3.5, ly - 3, 7, 6);
-        } else if (lm.kind === 'house') {
-          ctx.fillStyle = '#fb923c';
+        } else if (lm.kind === 'house' || lm.kind === 'shop' || lm.kind === 'corner') {
+          ctx.fillStyle = lm.kind === 'corner' ? '#f43f5e' : lm.kind === 'shop' ? '#14b8a6' : '#fb923c';
           ctx.fillRect(lx - 2.4, ly - 2.4, 4.8, 4.8);
           ctx.strokeStyle = '#7c2d12';
           ctx.lineWidth = 0.8;
@@ -386,8 +443,22 @@ export class MinimapRenderer {
           ctx.strokeStyle = '#ddd6fe';
           ctx.lineWidth = 0.9;
           ctx.strokeRect(lx - 3, ly - 3.5, 6, 7);
-        } else if (lm.kind === 'gym') {
-          ctx.fillStyle = '#facc15';
+        } else if (lm.kind === 'cave' || lm.kind === 'underground') {
+          ctx.fillStyle = '#57534e';
+          ctx.strokeStyle = '#e7e5e4';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(lx, ly, 2.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (lm.kind === 'ship') {
+          ctx.fillStyle = '#f8fafc';
+          ctx.strokeStyle = '#0284c7';
+          ctx.lineWidth = 1.0;
+          ctx.fillRect(lx - 3.5, ly - 2.2, 7, 4.4);
+          ctx.strokeRect(lx - 3.5, ly - 2.2, 7, 4.4);
+        } else if (lm.kind === 'gym' || lm.kind === 'dojo') {
+          ctx.fillStyle = lm.kind === 'dojo' ? '#fb923c' : '#facc15';
           ctx.strokeStyle = '#713f12';
           ctx.lineWidth = 1.0;
           ctx.beginPath();

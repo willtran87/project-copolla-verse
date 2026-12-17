@@ -200,22 +200,20 @@ function getPalette(style) {
 
 function makeHexBarrierMaterial(colorHex, accentHex) {
   return new THREE.ShaderMaterial({
+    customProgramCacheKey: () => 'battle_vfx_shader',
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(colorHex) },
       uAccent: { value: new THREE.Color(accentHex) },
-      uOpacity: { value: 0.72 },
+      uOpacity: { value: 0.74 },
     },
     vertexShader: `
       varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewPos;
+      varying vec2 vPos;
       void main() {
         vUv = uv;
-        vNormal = normalize(normalMatrix * normal);
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vViewPos = -mv.xyz;
-        gl_Position = projectionMatrix * mv;
+        vPos = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
     fragmentShader: `
@@ -224,13 +222,18 @@ function makeHexBarrierMaterial(colorHex, accentHex) {
       uniform vec3 uAccent;
       uniform float uOpacity;
       varying vec2 vUv;
-      varying vec3 vNormal;
-      varying vec3 vViewPos;
+      varying vec2 vPos;
 
       float hexDist(vec2 p) {
         p = abs(p);
         float c = dot(p, normalize(vec2(1.0, 1.7320508)));
         return max(c, p.x);
+      }
+
+      float flatHexDist(vec2 p) {
+        p = abs(p);
+        float c = dot(p, normalize(vec2(1.7320508, 1.0)));
+        return max(c, p.y);
       }
 
       float hexGrid(vec2 uv, float scale) {
@@ -241,23 +244,20 @@ function makeHexBarrierMaterial(colorHex, accentHex) {
         vec2 b = mod(p - h, r) - h;
         vec2 gv = dot(a, a) < dot(b, b) ? a : b;
         float d = 0.5 - hexDist(gv);
-        return smoothstep(0.035, 0.0, d);
+        return 1.0 - step(0.036, d);
       }
 
       void main() {
-        vec2 centered = vUv * 2.0 - 1.0;
-        float rad = length(centered);
-        if (rad > 1.0) discard;
+        float hDist = flatHexDist(vPos / 0.831384);
 
-        float grid = hexGrid(centered + vec2(0.0, -uTime * 0.08), 4.2);
-        float rim = smoothstep(0.74, 0.98, rad);
-        float scan = 0.5 + 0.5 * sin(rad * 14.0 - uTime * 4.5);
-        float pulse = 0.78 + 0.22 * sin(uTime * 3.2);
-        float edgeFade = 1.0 - smoothstep(0.92, 1.0, rad);
+        float grid = hexGrid(vPos + vec2(0.0, -uTime * 0.14), 3.6);
+        float rim = step(0.84, hDist);
+        float scan = step(0.55, sin(hDist * 14.0 - uTime * 4.5));
+        float pulse = 0.84 + 0.16 * sin(uTime * 3.2);
 
-        vec3 col = mix(uColor, uAccent, rim * 0.42 + grid * 0.32 + scan * 0.12);
-        col *= (1.05 + rim * 0.34 + grid * 0.28) * pulse;
-        float alpha = clamp((0.12 + grid * 0.62 + rim * 0.68 + scan * 0.08) * uOpacity * edgeFade, 0.0, 0.9);
+        vec3 col = mix(uColor, uAccent, rim * 0.5 + grid * 0.35 + scan * 0.18);
+        col *= (1.02 + rim * 0.25 + grid * 0.22) * pulse;
+        float alpha = clamp((0.18 + grid * 0.56 + rim * 0.62 + scan * 0.1) * uOpacity, 0.0, 0.92);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -269,71 +269,18 @@ function makeHexBarrierMaterial(colorHex, accentHex) {
   });
 }
 
-function makeDaimonjiStarMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uProgress: { value: 0 },
-      uTime: { value: 0 },
-      uOuterColor: { value: new THREE.Color(0xff3b00) },
-      uCoreColor: { value: new THREE.Color(0xfacc15) },
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float uProgress;
-      uniform float uTime;
-      uniform vec3 uOuterColor;
-      uniform vec3 uCoreColor;
-      varying vec2 vUv;
-
-      float sdSeg(vec2 p, vec2 a, vec2 b) {
-        vec2 pa = p - a;
-        vec2 ba = b - a;
-        float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-        return length(pa - ba * h);
-      }
-
-      void main() {
-        vec2 p = vUv * 2.0 - 1.0;
-        float d = 10.0;
-        // 5-pointed Daimonji / Fire Blast star arms
-        vec2 c = vec2(0.0, 0.08);
-        d = min(d, sdSeg(p, vec2(0.0, 0.85), vec2(0.0, -0.05)));
-        d = min(d, sdSeg(p, vec2(-0.78, 0.25), vec2(0.78, 0.25)));
-        d = min(d, sdSeg(p, c, vec2(-0.62, -0.78)));
-        d = min(d, sdSeg(p, c, vec2(0.62, -0.78)));
-        d = min(d, sdSeg(p, vec2(0.0, 0.05), vec2(0.0, 0.05)));
-
-        // Flicker turbulence along star arms
-        float n = sin(p.x * 18.0 + uTime * 22.0) * cos(p.y * 18.0 - uTime * 17.0) * 0.028;
-        float dist = d + n;
-
-        float outerGlow = exp(-dist * 7.5);
-        float innerFlame = smoothstep(0.16, 0.02, dist);
-        float hotCore = smoothstep(0.065, 0.0, dist);
-
-        float fadeIn = smoothstep(0.0, 0.16, uProgress);
-        float fadeOut = 1.0 - smoothstep(0.58, 1.0, uProgress);
-        float env = fadeIn * fadeOut;
-
-        vec3 col = mix(uOuterColor, uCoreColor, innerFlame * 0.55 + hotCore * 0.85);
-        col *= (1.18 + hotCore * 0.36);
-        float alpha = clamp((outerGlow * 0.68 + innerFlame * 0.92) * env, 0.0, 0.96);
-        if (alpha < 0.01) discard;
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.NormalBlending,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-  });
+function createBlazingStarShape(outerR = 0.95, innerR = 0.38, points = 5) {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const ang = (i / (points * 2)) * Math.PI * 2 + Math.PI / 2;
+    const x = Math.cos(ang) * r;
+    const y = Math.sin(ang) * r;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+  return shape;
 }
 
 export class BattleVfxController {
@@ -398,18 +345,43 @@ export class BattleVfxController {
 
   _ensureShared() {
     if (this._shared) return this._shared;
+    const starGeo = new THREE.ExtrudeGeometry(createBlazingStarShape(0.95, 0.38, 5), {
+      depth: 0.14,
+      bevelEnabled: true,
+      bevelThickness: 0.06,
+      bevelSize: 0.05,
+      bevelSegments: 1,
+    });
+    starGeo.center();
+
+    const barrierGeo = new THREE.CircleGeometry(0.96, 6);
+    const barrierEdgeGeo = new THREE.EdgesGeometry(barrierGeo);
+    const barrierRimGeo = new THREE.RingGeometry(0.85, 0.99, 6);
+    const barrierRimEdgeGeo = new THREE.EdgesGeometry(barrierRimGeo);
+    const icePrismGeo = new THREE.CylinderGeometry(0.56, 0.72, 1.24, 6, 1, false);
+    const icePrismEdgeGeo = new THREE.EdgesGeometry(icePrismGeo);
+    const iceShardGeo = new THREE.ConeGeometry(0.24, 0.85, 5);
+    const iceShardEdgeGeo = new THREE.EdgesGeometry(iceShardGeo);
+    const ringGeo = new THREE.RingGeometry(0.62, 0.74, 8);
+    const ringEdgeGeo = new THREE.EdgesGeometry(ringGeo);
+
     this._shared = {
-      starGeo: new THREE.PlaneGeometry(2.15, 2.15, 1, 1),
-      barrierGeo: new THREE.CircleGeometry(0.92, 32),
-      barrierRimGeo: new THREE.RingGeometry(0.86, 0.94, 32),
-      icePrismGeo: new THREE.CylinderGeometry(0.56, 0.72, 1.24, 6, 1, false),
-      iceShardGeo: new THREE.ConeGeometry(0.24, 0.85, 5),
+      starGeo,
+      barrierGeo,
+      barrierEdgeGeo,
+      barrierRimGeo,
+      barrierRimEdgeGeo,
+      icePrismGeo,
+      icePrismEdgeGeo,
+      iceShardGeo,
+      iceShardEdgeGeo,
       seedGeo: new THREE.OctahedronGeometry(0.085, 0),
-      bubbleGeo: new THREE.SphereGeometry(0.07, 10, 8),
+      bubbleGeo: new THREE.IcosahedronGeometry(0.08, 0),
       emberGeo: new THREE.OctahedronGeometry(0.055, 0),
-      moteGeo: new THREE.SphereGeometry(0.055, 8, 8),
+      moteGeo: new THREE.OctahedronGeometry(0.075, 0),
       confusedStarGeo: new THREE.OctahedronGeometry(0.075, 0),
-      ringGeo: new THREE.RingGeometry(0.62, 0.74, 28),
+      ringGeo,
+      ringEdgeGeo,
     };
     return this._shared;
   }
@@ -480,55 +452,97 @@ export class BattleVfxController {
     this.callbacks.triggerCameraPulse?.(zoomDelta, duration);
   }
 
-  _spawnDaimonjiStar(pos, duration = 0.55, scale = 1.15) {
+  _createDaimonjiStarGroup() {
     const shared = this._ensureShared();
-    const mat = makeDaimonjiStarMaterial();
-    const mesh = new THREE.Mesh(shared.starGeo, mat);
-    mesh.position.copy(pos);
-    mesh.scale.setScalar(scale * 0.4);
+    const outerMat = new THREE.MeshLambertMaterial({
+      color: 0xff551a,
+      emissive: 0xff3d00,
+      emissiveIntensity: 0.65,
+      flatShading: true,
+    });
+    const coreMat = new THREE.MeshLambertMaterial({
+      color: 0xfef08a,
+      emissive: 0xffb703,
+      emissiveIntensity: 0.85,
+      flatShading: true,
+    });
+
+    const outerMesh = new THREE.Mesh(shared.starGeo, outerMat);
+    const coreMesh = new THREE.Mesh(shared.starGeo, coreMat);
+    coreMesh.scale.set(0.56, 0.56, 1.24);
+    coreMesh.position.z = 0.02;
+
+    const spinGroup = new THREE.Group();
+    spinGroup.add(outerMesh, coreMesh);
+
+    const root = new THREE.Group();
+    root.add(spinGroup);
+
+    return { root, spinGroup, outerMat, coreMat };
+  }
+
+  _spawnDaimonjiStar(pos, duration = 0.55, scale = 1.15) {
+    const { root, spinGroup, outerMat, coreMat } = this._createDaimonjiStarGroup();
+    root.position.copy(pos);
+    root.scale.setScalar(scale * 0.25);
     if (this.scene?.userData?.camera) {
-      mesh.lookAt(this.scene.userData.camera.position);
+      root.lookAt(this.scene.userData.camera.position);
     } else {
-      mesh.lookAt(pos.x - 2.2, pos.y + 1.4, pos.z + 5.0);
+      root.lookAt(pos.x - 2.2, pos.y + 1.4, pos.z + 5.0);
     }
     this._addTransient({
-      mesh,
+      mesh: root,
       age: 0,
       duration,
       baseScale: scale,
       update: (t) => {
-        mat.uniforms.uProgress.value = t;
-        mat.uniforms.uTime.value += 0.016;
-        const grow = 0.45 + 0.85 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.5);
-        mesh.scale.setScalar(scale * grow);
-        mesh.rotation.z = Math.sin(t * Math.PI) * 0.14;
+        let pop;
+        if (t < 0.18) {
+          const k = t / 0.18;
+          pop = 0.2 + 1.02 * Math.sin(k * Math.PI * 0.55);
+        } else if (t < 0.72) {
+          pop = 1.0 + 0.08 * Math.sin((t - 0.18) * 26.0);
+        } else {
+          const k = (1 - t) / 0.28;
+          pop = Math.max(0.01, k * k);
+        }
+        root.scale.setScalar(scale * pop);
+        spinGroup.rotation.z = t * Math.PI * 1.4;
+        spinGroup.rotation.x = Math.sin(t * Math.PI) * 0.22;
+        spinGroup.rotation.y = Math.cos(t * Math.PI * 2) * 0.18;
       },
       dispose: () => {
-        mat.dispose();
+        outerMat.dispose();
+        coreMat.dispose();
       },
     });
   }
 
   _spawnFlyingDaimonji(fromPos, toPos, duration = 0.38) {
-    const shared = this._ensureShared();
-    const mat = makeDaimonjiStarMaterial();
-    const mesh = new THREE.Mesh(shared.starGeo, mat);
-    mesh.position.copy(fromPos);
-    mesh.scale.setScalar(0.55);
+    const { root, spinGroup, outerMat, coreMat } = this._createDaimonjiStarGroup();
+    root.position.copy(fromPos);
+    root.scale.setScalar(0.45);
     this._addTransient({
-      mesh,
+      mesh: root,
       age: 0,
       duration,
       update: (t) => {
-        mat.uniforms.uProgress.value = t;
-        mat.uniforms.uTime.value += 0.016;
-        mesh.position.lerpVectors(fromPos, toPos, t);
-        mesh.position.y += Math.sin(t * Math.PI) * 0.35;
-        mesh.lookAt(fromPos.x - 2.0, fromPos.y + 1.5, fromPos.z + 5.2);
-        mesh.scale.setScalar(0.55 + t * 0.72);
+        root.position.lerpVectors(fromPos, toPos, t);
+        root.position.y += Math.sin(t * Math.PI) * 0.38;
+        if (this.scene?.userData?.camera) {
+          root.lookAt(this.scene.userData.camera.position);
+        } else {
+          root.lookAt(root.position.x - 2.0, root.position.y + 1.5, root.position.z + 5.2);
+        }
+        const popIn = t < 0.14 ? 0.35 + (t / 0.14) * 0.65 : 1.0;
+        const popOut = t > 0.9 ? Math.max(0.05, (1 - t) / 0.1) : 1.0;
+        root.scale.setScalar((0.52 + t * 0.72) * popIn * popOut);
+        spinGroup.rotation.z = t * Math.PI * 3.0;
+        spinGroup.rotation.x = 0.26;
       },
       dispose: () => {
-        mat.dispose();
+        outerMat.dispose();
+        coreMat.dispose();
       },
     });
   }
@@ -629,7 +643,7 @@ export class BattleVfxController {
         duration: animOff ? 0.25 : 0.72,
         direction: 'up',
         rings: animOff ? 2 : 4,
-        hdrBoost: 1.85,
+        hdrBoost: 1.28,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -645,7 +659,7 @@ export class BattleVfxController {
         swirl: 5.5,
         radius: 0.9,
         layer: 'glow',
-        hdrBoost: 1.9,
+        hdrBoost: 1.3,
       });
       this.vfx.spawnLightFlash(center, 0xfef08a, { intensity: 5.5, distance: 8, duration: animOff ? 0.16 : 0.45 });
       return;
@@ -657,7 +671,7 @@ export class BattleVfxController {
         startRadius: 0.22,
         endRadius: 2.1,
         duration: animOff ? 0.16 : 0.44,
-        hdrBoost: 1.7,
+        hdrBoost: 1.24,
       });
       this.vfx.spawnParticles({
         origin: ground,
@@ -669,7 +683,7 @@ export class BattleVfxController {
         swirl: 4.2,
         life: animOff ? 0.2 : 0.55,
         layer: 'spark',
-        hdrBoost: 1.75,
+        hdrBoost: 1.26,
       });
       return;
     }
@@ -680,7 +694,7 @@ export class BattleVfxController {
         radius: 1.35,
         duration: animOff ? 0.22 : 0.58,
         spikes: 7,
-        hdrBoost: 1.4,
+        hdrBoost: 1.18,
       });
       this.vfx.spawnParticles({
         origin: ground,
@@ -700,7 +714,8 @@ export class BattleVfxController {
         upward: 0.9,
         gravity: -0.4,
         life: animOff ? 0.22 : 0.6,
-        size: 0.5,
+        size: 0.38,
+        sizeEnd: 0.72,
         layer: 'smoke',
       });
       return;
@@ -716,7 +731,7 @@ export class BattleVfxController {
       duration: animOff ? 0.22 : 0.64,
       direction: 'up',
       rings: 3,
-      hdrBoost: 1.65,
+      hdrBoost: 1.22,
     });
     this.vfx.spawnParticles({
       origin: center,
@@ -728,7 +743,7 @@ export class BattleVfxController {
       gravity: -0.8,
       life: animOff ? 0.22 : 0.56,
       layer: 'glow',
-      hdrBoost: 1.75,
+      hdrBoost: 1.25,
     });
     this.vfx.spawnLightFlash(center, pal[0], { intensity: 4.5, distance: 7, duration: animOff ? 0.15 : 0.36 });
   }
@@ -756,7 +771,7 @@ export class BattleVfxController {
         endRadius: 0.22,
         duration: animOff ? 0.12 : 0.3,
         opacity: 0.75,
-        hdrBoost: 2.1,
+        hdrBoost: 1.32,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -766,7 +781,7 @@ export class BattleVfxController {
         swirl: 6.0,
         life: animOff ? 0.14 : 0.34,
         layer: 'spark',
-        hdrBoost: 2.0,
+        hdrBoost: 1.3,
       });
       return;
     }
@@ -780,7 +795,7 @@ export class BattleVfxController {
         jitter: 0.25,
         width: 0.06,
         duration: animOff ? 0.1 : 0.24,
-        hdrBoost: 2.1,
+        hdrBoost: 1.32,
       });
       this.vfx.spawnLightFlash(center, 0xfacc15, { intensity: 5.5, distance: 8, duration: animOff ? 0.1 : 0.26 });
       return;
@@ -793,7 +808,7 @@ export class BattleVfxController {
         startRadius: 0.25,
         endRadius: 1.55,
         duration: animOff ? 0.12 : 0.28,
-        hdrBoost: 1.5,
+        hdrBoost: 1.2,
       });
       this.vfx.spawnParticles({
         origin: ground,
@@ -803,7 +818,8 @@ export class BattleVfxController {
         upward: 1.0,
         gravity: 3.5,
         life: animOff ? 0.14 : 0.34,
-        size: 0.42,
+        size: 0.34,
+        sizeEnd: 0.68,
         layer: 'smoke',
       });
       return;
@@ -818,7 +834,7 @@ export class BattleVfxController {
         endRadius: 0.18,
         duration: animOff ? 0.12 : 0.28,
         normal: to.clone().sub(from).normalize(),
-        hdrBoost: 1.9,
+        hdrBoost: 1.28,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -829,7 +845,7 @@ export class BattleVfxController {
         swirl: 5.0,
         life: animOff ? 0.12 : 0.3,
         layer: 'glow',
-        hdrBoost: 2.0,
+        hdrBoost: 1.3,
       });
       this.vfx.spawnLightFlash(center, pal[2], { intensity: 6.5, distance: 8.5, duration: animOff ? 0.1 : 0.26 });
       return;
@@ -845,7 +861,7 @@ export class BattleVfxController {
       endRadius: 0.95 * info.intensity,
       duration: animOff ? 0.1 : 0.24,
       normal: info.isContact ? dir : null,
-      hdrBoost: 1.6,
+      hdrBoost: 1.22,
     });
     this.vfx.spawnParticles({
       origin: center,
@@ -857,7 +873,7 @@ export class BattleVfxController {
       life: animOff ? 0.12 : 0.28,
       size: 0.26,
       layer: info.archetype === 'heavy_strike' ? 'spark' : 'glow',
-      hdrBoost: 1.75,
+      hdrBoost: 1.24,
     });
     this.vfx.spawnLightFlash(center, pal[0], { intensity: 4.0 * info.intensity, distance: 6.5, duration: animOff ? 0.09 : 0.22 });
   }
@@ -888,7 +904,7 @@ export class BattleVfxController {
         speed: 5.5,
         life: 0.26 * durScale,
         layer: 'spark',
-        hdrBoost: 2.2,
+        hdrBoost: 1.34,
       });
       return ms;
     }
@@ -907,7 +923,7 @@ export class BattleVfxController {
           jitter: 0.52,
           width: 0.14,
           duration: 0.44 * durScale,
-          hdrBoost: 2.1,
+          hdrBoost: 1.32,
         });
         this.vfx.spawnLightning(from, toCenter, {
           style: 'Electric',
@@ -918,7 +934,7 @@ export class BattleVfxController {
           jitter: 0.3,
           width: 0.07,
           duration: 0.32 * durScale,
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
         });
         return ms;
       }
@@ -932,7 +948,7 @@ export class BattleVfxController {
           duration: 0.36 * durScale,
           helixCount: 2,
           pulseSpeed: 18,
-          hdrBoost: 2.0,
+          hdrBoost: 1.3,
         });
         return ms;
       }
@@ -948,7 +964,7 @@ export class BattleVfxController {
         jitter: isBolt ? 0.38 : 0.28,
         width: isBolt ? 0.115 : 0.075,
         duration: (isBolt ? 0.38 : 0.3) * durScale,
-        hdrBoost: 2.25,
+        hdrBoost: isBolt ? 1.34 : 1.28,
       });
       return ms;
     }
@@ -965,7 +981,7 @@ export class BattleVfxController {
           duration: 0.46 * durScale,
           helixCount: 2,
           pulseSpeed: 18,
-          hdrBoost: 2.2,
+          hdrBoost: 1.32,
         });
         return ms;
       }
@@ -979,7 +995,7 @@ export class BattleVfxController {
           duration: 0.5 * durScale,
           helixCount: 3,
           pulseSpeed: 22,
-          hdrBoost: 2.35,
+          hdrBoost: 1.35,
         });
         return ms;
       }
@@ -993,7 +1009,7 @@ export class BattleVfxController {
           duration: 0.44 * durScale,
           helixCount: 2,
           pulseSpeed: 18,
-          hdrBoost: 1.95,
+          hdrBoost: 1.28,
         });
         return ms;
       }
@@ -1010,7 +1026,7 @@ export class BattleVfxController {
           count: animOff ? 3 : 6,
           stagger: animOff ? 0.015 : 0.04,
           spread: 0.28,
-          hdrBoost: 1.75,
+          hdrBoost: 1.25,
         });
         return ms;
       }
@@ -1025,7 +1041,7 @@ export class BattleVfxController {
           duration: 0.42 * durScale,
           helixCount: 2,
           pulseSpeed: 16,
-          hdrBoost: 2.05,
+          hdrBoost: 1.3,
         });
         return ms;
       }
@@ -1039,7 +1055,7 @@ export class BattleVfxController {
           duration: 0.4 * durScale,
           helixCount: 2,
           pulseSpeed: 20,
-          hdrBoost: 2.0,
+          hdrBoost: 1.3,
         });
         return ms;
       }
@@ -1053,7 +1069,7 @@ export class BattleVfxController {
           duration: 0.44 * durScale,
           helixCount: 2,
           pulseSpeed: 17,
-          hdrBoost: 2.1,
+          hdrBoost: 1.32,
         });
         const mid = from.clone().lerp(toCenter, 0.5);
         this.vfx.spawnParticles({
@@ -1064,7 +1080,8 @@ export class BattleVfxController {
           spread: 1.0,
           gravity: -1.5,
           life: 0.42 * durScale,
-          size: 0.45,
+          size: 0.36,
+          sizeEnd: 0.72,
           layer: 'smoke',
         });
         return ms;
@@ -1079,7 +1096,7 @@ export class BattleVfxController {
           duration: 0.42 * durScale,
           helixCount: 2,
           pulseSpeed: 19,
-          hdrBoost: 2.15,
+          hdrBoost: 1.32,
         });
         return ms;
       }
@@ -1093,7 +1110,7 @@ export class BattleVfxController {
         duration: 0.36 * durScale,
         helixCount: info.intensity >= 1.1 ? 2 : 1,
         pulseSpeed: 15,
-        hdrBoost: 1.9,
+        hdrBoost: 1.26,
       });
       return ms;
     }
@@ -1116,7 +1133,7 @@ export class BattleVfxController {
           count: animOff ? 2 : 4,
           stagger: 0.03,
           spread: 0.32,
-          hdrBoost: 2.0,
+          hdrBoost: 1.3,
         });
         return ms;
       }
@@ -1133,7 +1150,7 @@ export class BattleVfxController {
           count: animOff ? 2 : 4,
           stagger: 0.045,
           spread: 0.42,
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
         });
         this.vfx.spawnAuraPillar(toGround, {
           style: 'Fire',
@@ -1142,7 +1159,7 @@ export class BattleVfxController {
           duration: 0.6 * durScale,
           direction: 'up',
           rings: 3,
-          hdrBoost: 1.75,
+          hdrBoost: 1.25,
         });
         return ms;
       }
@@ -1161,7 +1178,7 @@ export class BattleVfxController {
           count: animOff ? 3 : 7,
           stagger: animOff ? 0.015 : 0.035,
           spread: 0.62,
-          hdrBoost: 1.95,
+          hdrBoost: 1.28,
         });
         return ms;
       }
@@ -1179,7 +1196,7 @@ export class BattleVfxController {
           count: animOff ? 3 : 6,
           stagger: 0.038,
           spread: 0.55,
-          hdrBoost: 1.85,
+          hdrBoost: 1.26,
         });
         return ms;
       }
@@ -1196,7 +1213,7 @@ export class BattleVfxController {
           count: animOff ? 2 : 5,
           stagger: 0.03,
           spread: 0.58,
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
         });
         return ms;
       }
@@ -1211,7 +1228,7 @@ export class BattleVfxController {
           duration: 0.46 * durScale,
           hexPattern: false,
           opacity: 0.82,
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
         });
         const dir = toCenter.clone().sub(from).normalize();
         const ringCount = animOff ? 1 : 3;
@@ -1225,7 +1242,7 @@ export class BattleVfxController {
               endRadius: 0.95,
               duration: 0.28 * durScale,
               normal: dir,
-              hdrBoost: 1.85,
+              hdrBoost: 1.26,
             });
           });
         }
@@ -1245,7 +1262,7 @@ export class BattleVfxController {
         count: animOff ? 2 : 4,
         stagger: 0.04,
         spread: 0.45,
-        hdrBoost: 1.8,
+        hdrBoost: 1.24,
       });
       return ms;
     }
@@ -1261,7 +1278,7 @@ export class BattleVfxController {
           radius: 1.25,
           duration: 0.55 * durScale,
           spikes: 5,
-          hdrBoost: 1.45,
+          hdrBoost: 1.18,
         });
         this._schedule(0.12 * durScale, () => {
           this.vfx?.spawnGroundCrack(toGround, {
@@ -1270,7 +1287,7 @@ export class BattleVfxController {
             radius: sig === 'fissure' ? 2.15 : 1.75,
             duration: 0.78 * durScale,
             spikes: sig === 'fissure' ? 12 : 9,
-            hdrBoost: 1.65,
+            hdrBoost: 1.24,
           });
         });
         this._shake(animOff ? 0.09 : 0.2, 0.32 * durScale);
@@ -1283,7 +1300,7 @@ export class BattleVfxController {
           radius: 1.55,
           duration: 0.65 * durScale,
           spikes: 8,
-          hdrBoost: 1.5,
+          hdrBoost: 1.2,
         });
         return ms;
       }
@@ -1303,7 +1320,7 @@ export class BattleVfxController {
         count: animOff ? 2 : isSlide ? 5 : sig === 'bonemerang' ? 2 : 1,
         stagger: 0.055,
         spread: isSlide ? 0.65 : 0.18,
-        hdrBoost: 1.4,
+        hdrBoost: 1.18,
       });
       return ms;
     }
@@ -1324,7 +1341,7 @@ export class BattleVfxController {
           count: animOff ? 2 : 5,
           stagger: 0.04,
           spread: 0.36,
-          hdrBoost: 1.8,
+          hdrBoost: 1.24,
         });
         return ms;
       }
@@ -1338,7 +1355,7 @@ export class BattleVfxController {
           duration: 0.26 * durScale,
           helixCount: 1,
           pulseSpeed: 22,
-          hdrBoost: 1.75,
+          hdrBoost: 1.24,
         });
         return ms;
       }
@@ -1353,7 +1370,7 @@ export class BattleVfxController {
         velocity: toCenter.clone().sub(from).normalize().multiplyScalar(5.0),
         life: 0.22 * durScale,
         layer: 'spark',
-        hdrBoost: 1.8,
+        hdrBoost: 1.26,
       });
       return ms;
     }
@@ -1369,7 +1386,7 @@ export class BattleVfxController {
         duration: 0.34 * durScale,
         helixCount: 2,
         pulseSpeed: 16,
-        hdrBoost: 1.85,
+        hdrBoost: 1.26,
       });
       return ms;
     }
@@ -1405,7 +1422,7 @@ export class BattleVfxController {
         count,
         stagger: animOff ? 0.015 : 0.045,
         spread: count > 1 ? 0.34 : 0.1,
-        hdrBoost: 1.85,
+        hdrBoost: 1.26,
       });
       return ms;
     }
@@ -1423,7 +1440,7 @@ export class BattleVfxController {
       velocity: dir.clone().multiplyScalar(isQuick ? 9.0 : 6.0),
       life: 0.22 * durScale,
       layer: 'spark',
-      hdrBoost: 1.85,
+      hdrBoost: 1.26,
     });
     return ms;
   }
@@ -1463,7 +1480,7 @@ export class BattleVfxController {
         duration: 0.56 * durScale,
         hexPattern: false,
         opacity: 0.88,
-        hdrBoost: 2.25,
+        hdrBoost: 1.34,
       });
       const colors = [0xffffff, 0xffb703, 0xff551a];
       for (let i = 0; i < (animOff ? 2 : 3); i++) {
@@ -1476,7 +1493,7 @@ export class BattleVfxController {
             duration: 0.45 * durScale,
             opacity: 0.95,
             thickness: 0.36,
-            hdrBoost: 2.2,
+            hdrBoost: 1.32,
           });
         });
       }
@@ -1489,7 +1506,7 @@ export class BattleVfxController {
         life: 0.65 * durScale,
         size: 0.38,
         layer: 'spark',
-        hdrBoost: 2.2,
+        hdrBoost: 1.34,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1499,7 +1516,8 @@ export class BattleVfxController {
         spread: 1.4,
         gravity: -1.4,
         life: 0.8 * durScale,
-        size: 0.72,
+        size: 0.54,
+        sizeEnd: 0.95,
         layer: 'smoke',
       });
       this.vfx.spawnLightFlash(center, 0xffb703, { intensity: 11.0, distance: 14, duration: 0.48 * durScale });
@@ -1519,14 +1537,14 @@ export class BattleVfxController {
         duration: 0.6 * durScale,
         direction: 'up',
         rings: 3,
-        hdrBoost: 2.0,
+        hdrBoost: 1.3,
       });
       this.vfx.spawnShockwave(center, {
         style: 'Fire',
         startRadius: 0.24,
         endRadius: 2.7 * effScale,
         duration: 0.46 * durScale,
-        hdrBoost: 2.1,
+        hdrBoost: 1.32,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1535,16 +1553,17 @@ export class BattleVfxController {
         speed: 5.8,
         life: 0.58 * durScale,
         layer: 'spark',
-        hdrBoost: 2.1,
+        hdrBoost: 1.32,
       });
       this.vfx.spawnParticles({
         origin: center,
         style: 'Fire',
-        count: animOff ? 6 : 16,
+        count: animOff ? 6 : 18,
         speed: 2.4,
         gravity: -1.5,
         life: 0.68 * durScale,
-        size: 0.58,
+        size: 0.46,
+        sizeEnd: 0.88,
         layer: 'smoke',
       });
       this.vfx.spawnLightFlash(center, 0xff551a, { intensity: 8.5, distance: 11, duration: 0.4 * durScale });
@@ -1560,7 +1579,7 @@ export class BattleVfxController {
         duration: 0.64 * durScale,
         direction: 'up',
         rings: 4,
-        hdrBoost: 2.1,
+        hdrBoost: 1.32,
       });
       this.vfx.spawnShockwave(center, {
         style: 'Grass',
@@ -1568,7 +1587,7 @@ export class BattleVfxController {
         startRadius: 0.22,
         endRadius: 2.8 * effScale,
         duration: 0.46 * durScale,
-        hdrBoost: 2.15,
+        hdrBoost: 1.32,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1578,7 +1597,7 @@ export class BattleVfxController {
         speed: 6.0,
         life: 0.6 * durScale,
         layer: 'spark',
-        hdrBoost: 2.1,
+        hdrBoost: 1.32,
       });
       this.vfx.spawnLightFlash(center, 0xfef08a, { intensity: 9.0, distance: 11, duration: 0.42 * durScale });
       this._shake(animOff ? 0.1 : 0.26, 0.34 * durScale);
@@ -1588,7 +1607,7 @@ export class BattleVfxController {
         startRadius: 0.3,
         endRadius: (sig === 'fissure' ? 3.2 : 2.75) * effScale,
         duration: 0.52 * durScale,
-        hdrBoost: 1.75,
+        hdrBoost: 1.24,
       });
       this.vfx.spawnParticles({
         origin: ground,
@@ -1604,12 +1623,13 @@ export class BattleVfxController {
       this.vfx.spawnParticles({
         origin: ground,
         style: 'Ground',
-        count: animOff ? 8 : 20,
+        count: animOff ? 8 : 22,
         speed: 3.2,
         upward: 1.0,
         gravity: -0.5,
         life: 0.7 * durScale,
-        size: 0.62,
+        size: 0.48,
+        sizeEnd: 0.9,
         layer: 'smoke',
       });
       this.vfx.spawnLightFlash(center, 0xfbbf24, { intensity: 7.0, distance: 10, duration: 0.36 * durScale });
@@ -1622,7 +1642,7 @@ export class BattleVfxController {
         startRadius: 0.2,
         endRadius: 2.2 * impactScale,
         duration: 0.38 * durScale,
-        hdrBoost: 2.3,
+        hdrBoost: 1.34,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1631,7 +1651,7 @@ export class BattleVfxController {
         speed: 6.4,
         life: 0.45 * durScale,
         layer: 'spark',
-        hdrBoost: 2.3,
+        hdrBoost: 1.34,
       });
       this.vfx.spawnLightFlash(center, 0xfef08a, { intensity: 9.5, distance: 11, duration: 0.36 * durScale });
       this._shake(animOff ? 0.08 : 0.24 * impactScale, 0.3 * durScale);
@@ -1644,7 +1664,7 @@ export class BattleVfxController {
         duration: 0.48 * durScale,
         hexPattern: false,
         opacity: 0.85,
-        hdrBoost: 2.05,
+        hdrBoost: 1.3,
       });
       this.vfx.spawnShockwave(center, {
         style: 'Psychic',
@@ -1653,7 +1673,7 @@ export class BattleVfxController {
         startRadius: 0.2,
         endRadius: 2.4 * impactScale,
         duration: 0.44 * durScale,
-        hdrBoost: 2.05,
+        hdrBoost: 1.3,
       });
       if (!animOff) {
         this._schedule(0.075, () => {
@@ -1664,7 +1684,7 @@ export class BattleVfxController {
             endRadius: 1.95 * impactScale,
             duration: 0.38,
             normal: atkDir,
-            hdrBoost: 1.95,
+            hdrBoost: 1.28,
           });
         });
       }
@@ -1677,7 +1697,7 @@ export class BattleVfxController {
         swirl: 5.5,
         life: 0.56 * durScale,
         layer: 'glow',
-        hdrBoost: 2.0,
+        hdrBoost: 1.3,
       });
       this.vfx.spawnLightFlash(center, 0xec4899, { intensity: 7.5, distance: 10, duration: 0.38 * durScale });
       this._shake(animOff ? 0.06 : 0.18 * impactScale, 0.28 * durScale);
@@ -1690,7 +1710,7 @@ export class BattleVfxController {
         endRadius: 2.2 * effScale,
         duration: 0.5 * durScale,
         opacity: 0.82,
-        hdrBoost: 2.2,
+        hdrBoost: 1.32,
       });
       this.vfx.spawnShockwave(center, {
         style: 'Normal',
@@ -1699,7 +1719,7 @@ export class BattleVfxController {
         startRadius: 0.25,
         endRadius: 2.95 * effScale,
         duration: 0.48 * durScale,
-        hdrBoost: 2.3,
+        hdrBoost: 1.35,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1709,7 +1729,7 @@ export class BattleVfxController {
         speed: 6.6,
         life: 0.58 * durScale,
         layer: 'spark',
-        hdrBoost: 2.2,
+        hdrBoost: 1.34,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1718,7 +1738,8 @@ export class BattleVfxController {
         speed: 2.8,
         gravity: -0.9,
         life: 0.68 * durScale,
-        size: 0.62,
+        size: 0.44,
+        sizeEnd: 0.84,
         layer: 'smoke',
       });
       this.vfx.spawnLightFlash(center, 0xfef08a, { intensity: 10.0, distance: 12, duration: 0.44 * durScale });
@@ -1734,7 +1755,7 @@ export class BattleVfxController {
         duration: 0.56 * durScale,
         direction: 'up',
         rings: 3,
-        hdrBoost: 2.05,
+        hdrBoost: 1.3,
       });
       this.vfx.spawnShockwave(center, {
         style: 'Dragon',
@@ -1743,7 +1764,7 @@ export class BattleVfxController {
         startRadius: 0.22,
         endRadius: 2.4 * impactScale,
         duration: 0.44 * durScale,
-        hdrBoost: 2.05,
+        hdrBoost: 1.3,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1753,7 +1774,7 @@ export class BattleVfxController {
         speed: 5.4,
         life: 0.52 * durScale,
         layer: 'spark',
-        hdrBoost: 2.05,
+        hdrBoost: 1.3,
       });
       this.vfx.spawnLightFlash(center, 0x818cf8, { intensity: 7.5, distance: 10, duration: 0.36 * durScale });
       this._shake(animOff ? 0.08 : 0.22, 0.3 * durScale);
@@ -1763,7 +1784,7 @@ export class BattleVfxController {
         startRadius: 0.2,
         endRadius: 2.3 * impactScale,
         duration: 0.42 * durScale,
-        hdrBoost: 2.0,
+        hdrBoost: 1.28,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1774,16 +1795,17 @@ export class BattleVfxController {
         life: 0.56 * durScale,
         size: 0.22,
         layer: 'shard',
-        hdrBoost: 1.85,
+        hdrBoost: 1.25,
       });
       this.vfx.spawnParticles({
         origin: center,
         style: 'Ice',
-        count: animOff ? 6 : 16,
+        count: animOff ? 6 : 18,
         speed: 2.2,
         gravity: -0.6,
         life: 0.68 * durScale,
-        size: 0.54,
+        size: 0.42,
+        sizeEnd: 0.82,
         layer: 'smoke',
       });
       this.vfx.spawnLightFlash(center, 0x67e8f9, { intensity: 7.0, distance: 9.5, duration: 0.36 * durScale });
@@ -1794,7 +1816,7 @@ export class BattleVfxController {
         startRadius: 0.25,
         endRadius: 2.5 * impactScale,
         duration: 0.44 * durScale,
-        hdrBoost: 1.95,
+        hdrBoost: 1.28,
       });
       if (!animOff) {
         this._schedule(0.08, () => {
@@ -1804,7 +1826,7 @@ export class BattleVfxController {
             startRadius: 0.2,
             endRadius: 1.95 * impactScale,
             duration: 0.38,
-            hdrBoost: 1.8,
+            hdrBoost: 1.24,
           });
         });
       }
@@ -1817,7 +1839,7 @@ export class BattleVfxController {
         gravity: 4.5,
         life: 0.56 * durScale,
         layer: 'glow',
-        hdrBoost: 1.9,
+        hdrBoost: 1.28,
       });
       this.vfx.spawnLightFlash(center, 0x38bdf8, { intensity: 6.8, distance: 9.5, duration: 0.34 * durScale });
       this._shake(animOff ? 0.07 : 0.22 * impactScale, 0.3 * durScale);
@@ -1831,7 +1853,7 @@ export class BattleVfxController {
         radius: 1.05 * Math.min(1.25, impactScale),
         duration: 0.34 * durScale,
         spreadAngle: 0.72,
-        hdrBoost: 2.0,
+        hdrBoost: 1.3,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1841,7 +1863,7 @@ export class BattleVfxController {
         speed: 5.6,
         life: 0.42 * durScale,
         layer: 'spark',
-        hdrBoost: 2.0,
+        hdrBoost: 1.3,
       });
       this.vfx.spawnLightFlash(center, pal[0], { intensity: 5.5 * impactScale, distance: 8, duration: 0.26 * durScale });
       this._shake(animOff ? 0.06 : 0.16 * impactScale, 0.22 * durScale);
@@ -1851,7 +1873,7 @@ export class BattleVfxController {
         startRadius: 0.2,
         endRadius: 1.85 * impactScale,
         duration: 0.38 * durScale,
-        hdrBoost: 1.85,
+        hdrBoost: 1.26,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1860,7 +1882,7 @@ export class BattleVfxController {
         speed: 4.2,
         life: 0.45 * durScale,
         layer: 'glow',
-        hdrBoost: 1.85,
+        hdrBoost: 1.26,
       });
       if (this._lastMoveFromPos) {
         this.vfx.spawnProjectile(center, this._lastMoveFromPos, {
@@ -1874,7 +1896,7 @@ export class BattleVfxController {
           count: animOff ? 2 : 4,
           stagger: 0.04,
           spread: 0.28,
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
           onImpact: (p) => {
             this.vfx?.spawnAuraPillar(this._splitPos(p, true).ground, {
               style: 'Heal',
@@ -1883,14 +1905,15 @@ export class BattleVfxController {
               duration: 0.48 * durScale,
               direction: 'up',
               rings: 2,
-              hdrBoost: 1.65,
+              hdrBoost: 1.22,
             });
           },
         });
       }
       this._shake(animOff ? 0.05 : 0.14 * impactScale, 0.22 * durScale);
     } else {
-      // Standard & heavy impacts (Hyper Beam, Psychic, Rock Slide, Mega Punch, Body Slam, Sludge, etc.)
+      // Standard & heavy impacts (Rock Slide, Mega Punch, Body Slam, Sludge, Smog, etc.)
+      const isToxicCloud = sig === 'sludge' || sig === 'smog';
       this.vfx.spawnShockwave(center, {
         style: info.style,
         color: pal[0],
@@ -1899,7 +1922,7 @@ export class BattleVfxController {
         endRadius: 2.1 * impactScale,
         duration: 0.4 * durScale,
         normal: info.isContact ? atkDir : null,
-        hdrBoost: 1.95,
+        hdrBoost: 1.28,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1909,17 +1932,18 @@ export class BattleVfxController {
         speed: 4.8 * Math.min(1.4, impactScale),
         life: 0.48 * durScale,
         layer: info.archetype === 'heavy_strike' ? 'spark' : 'glow',
-        hdrBoost: 1.95,
+        hdrBoost: 1.28,
       });
       this.vfx.spawnParticles({
         origin: center,
         style: info.style,
         colors: pal,
-        count: animOff ? 4 : 10,
-        speed: 2.1,
+        count: animOff ? (isToxicCloud ? 6 : 4) : (isToxicCloud ? 16 : 10),
+        speed: isToxicCloud ? 2.6 : 2.1,
         gravity: -0.7,
-        life: 0.55 * durScale,
-        size: 0.48,
+        life: (isToxicCloud ? 0.68 : 0.55) * durScale,
+        size: isToxicCloud ? 0.42 : 0.34,
+        sizeEnd: isToxicCloud ? 0.84 : 0.66,
         layer: 'smoke',
       });
       if (sig === 'rockslide' || sig === 'rockthrow') {
@@ -1939,14 +1963,14 @@ export class BattleVfxController {
 
     // 3. CRITICAL HIT & SUPER EFFECTIVE & OHKO DRAMATIC AMPLIFIERS
     if (isOhko) {
-      this.vfx.spawnGroundCrack(ground, { style: info.style, radius: 2.1, duration: 0.72 * durScale, spikes: 10, hdrBoost: 1.9 });
+      this.vfx.spawnGroundCrack(ground, { style: info.style, radius: 2.1, duration: 0.72 * durScale, spikes: 10, hdrBoost: 1.28 });
       this.vfx.spawnShockwave(center, {
         style: info.style,
         color: 0xffffff,
         startRadius: 0.25,
         endRadius: 3.1,
         duration: 0.5 * durScale,
-        hdrBoost: 2.35,
+        hdrBoost: 1.35,
       });
       this._shake(animOff ? 0.12 : 0.36, 0.45 * durScale);
       this._cameraPulse(-5.0, 0.35 * durScale);
@@ -1963,7 +1987,7 @@ export class BattleVfxController {
         duration: 0.42 * durScale,
         normal: tiltNormal,
         thickness: 0.36,
-        hdrBoost: 2.35,
+        hdrBoost: 1.35,
       });
       this.vfx.spawnParticles({
         origin: center,
@@ -1975,7 +1999,7 @@ export class BattleVfxController {
         life: 0.46 * durScale,
         size: 0.32,
         layer: 'spark',
-        hdrBoost: 2.4,
+        hdrBoost: 1.35,
       });
       this.vfx.spawnLightFlash(center, 0xfef08a, { intensity: 9.5, distance: 12, duration: 0.38 * durScale });
       this._shake(animOff ? 0.08 : 0.2, 0.28 * durScale);
@@ -1991,7 +2015,7 @@ export class BattleVfxController {
         endRadius: 2.65,
         duration: 0.46 * durScale,
         opacity: 0.92,
-        hdrBoost: 2.1,
+        hdrBoost: 1.3,
       });
       this._pulseLight(pal[0], 0.24, 0.34 * durScale);
       this._shake(animOff ? 0.06 : 0.14, 0.24 * durScale);
@@ -2018,7 +2042,7 @@ export class BattleVfxController {
           duration: 0.68 * durScale,
           direction: 'up',
           rings: animOff ? 2 : 4,
-          hdrBoost: 1.75,
+          hdrBoost: 1.25,
         });
         this.vfx.spawnParticles({
           origin: fromSplit.center,
@@ -2030,7 +2054,7 @@ export class BattleVfxController {
           gravity: -1.4,
           life: 0.65 * durScale,
           layer: 'glow',
-          hdrBoost: 1.85,
+          hdrBoost: 1.28,
         });
         this.vfx.spawnLightFlash(fromSplit.center, 0x4ade80, { intensity: 5.5, distance: 8, duration: 0.4 * durScale });
         break;
@@ -2046,14 +2070,14 @@ export class BattleVfxController {
           duration: 0.6 * durScale,
           direction: 'up',
           rings: 3,
-          hdrBoost: 1.75,
+          hdrBoost: 1.25,
         });
         this.vfx.spawnShockwave(fromSplit.ground, {
           style: effStyle,
           startRadius: 0.2,
           endRadius: 1.65,
           duration: 0.38 * durScale,
-          hdrBoost: 1.65,
+          hdrBoost: 1.22,
         });
         this.vfx.spawnParticles({
           origin: fromSplit.ground,
@@ -2064,7 +2088,7 @@ export class BattleVfxController {
           gravity: -1.2,
           life: 0.55 * durScale,
           layer: 'spark',
-          hdrBoost: 1.8,
+          hdrBoost: 1.26,
         });
         break;
       }
@@ -2079,7 +2103,7 @@ export class BattleVfxController {
           duration: 0.58 * durScale,
           direction: 'down',
           rings: 3,
-          hdrBoost: 1.65,
+          hdrBoost: 1.22,
         });
         this.vfx.spawnParticles({
           origin: toSplit.center,
@@ -2091,7 +2115,7 @@ export class BattleVfxController {
           gravity: 3.0,
           life: 0.5 * durScale,
           layer: 'glow',
-          hdrBoost: 1.7,
+          hdrBoost: 1.24,
         });
         break;
       }
@@ -2105,7 +2129,7 @@ export class BattleVfxController {
           duration: 0.58 * durScale,
           hexPattern: true,
           opacity: 0.88,
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
         });
         this.vfx.spawnParticles({
           origin: fromSplit.center,
@@ -2115,7 +2139,7 @@ export class BattleVfxController {
           swirl: 3.5,
           life: 0.5 * durScale,
           layer: 'spark',
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
         });
         this.vfx.spawnLightFlash(fromSplit.center, 0xfbbf24, { intensity: 6.0, distance: 8, duration: 0.35 * durScale });
         break;
@@ -2130,7 +2154,7 @@ export class BattleVfxController {
           duration: 0.58 * durScale,
           hexPattern: true,
           opacity: 0.88,
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
         });
         this.vfx.spawnParticles({
           origin: fromSplit.center,
@@ -2140,7 +2164,7 @@ export class BattleVfxController {
           swirl: 3.5,
           life: 0.5 * durScale,
           layer: 'spark',
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
         });
         this.vfx.spawnLightFlash(fromSplit.center, 0x38bdf8, { intensity: 6.0, distance: 8, duration: 0.35 * durScale });
         break;
@@ -2156,7 +2180,7 @@ export class BattleVfxController {
           duration: 0.62 * durScale,
           direction: 'up',
           rings: 4,
-          hdrBoost: 1.95,
+          hdrBoost: 1.3,
         });
         this.vfx.spawnParticles({
           origin: fromSplit.center,
@@ -2167,7 +2191,7 @@ export class BattleVfxController {
           swirl: 6.0,
           life: 0.52 * durScale,
           layer: 'spark',
-          hdrBoost: 2.0,
+          hdrBoost: 1.3,
         });
         this._cameraPulse(-2.4, 0.24 * durScale);
         break;
@@ -2186,14 +2210,14 @@ export class BattleVfxController {
           count: 2,
           stagger: 0.06,
           spread: 0.22,
-          hdrBoost: 1.75,
+          hdrBoost: 1.24,
           onImpact: (p) => {
             this.vfx?.spawnShockwave(p, {
               style: 'Grass',
               startRadius: 0.18,
               endRadius: 1.5,
               duration: 0.38 * durScale,
-              hdrBoost: 1.7,
+              hdrBoost: 1.24,
             });
           },
         });
@@ -2209,7 +2233,7 @@ export class BattleVfxController {
           duration: 0.45 * durScale,
           hexPattern: false,
           opacity: 0.78,
-          hdrBoost: 1.85,
+          hdrBoost: 1.26,
         });
         this.vfx.spawnParticles({
           origin: toSplit.center.clone().add(new THREE.Vector3(0, 0.35, 0)),
@@ -2220,7 +2244,7 @@ export class BattleVfxController {
           swirl: 6.5,
           life: 0.56 * durScale,
           layer: 'glow',
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
         });
         break;
       }
@@ -2234,7 +2258,7 @@ export class BattleVfxController {
             jitter: 0.28,
             width: 0.08,
             duration: 0.32 * durScale,
-            hdrBoost: 2.1,
+            hdrBoost: 1.32,
           });
         } else {
           this.vfx.spawnProjectile(fromSplit.center, toSplit.center, {
@@ -2248,7 +2272,7 @@ export class BattleVfxController {
             count: animOff ? 1 : 3,
             stagger: 0.04,
             spread: 0.25,
-            hdrBoost: 1.8,
+            hdrBoost: 1.26,
           });
         }
         this._schedule(0.22 * durScale, () => {
@@ -2258,7 +2282,7 @@ export class BattleVfxController {
             startRadius: 0.18,
             endRadius: 1.55,
             duration: 0.38 * durScale,
-            hdrBoost: 1.8,
+            hdrBoost: 1.26,
           });
           this.vfx?.spawnParticles({
             origin: toSplit.center,
@@ -2268,8 +2292,10 @@ export class BattleVfxController {
             speed: 3.4,
             gravity: effStyle === 'Poison' ? -1.2 : 1.5,
             life: 0.54 * durScale,
+            size: effStyle === 'Grass' ? 0.34 : 0.24,
+            sizeEnd: effStyle === 'Grass' ? 0.68 : 0.04,
             layer: effStyle === 'Grass' ? 'smoke' : 'glow',
-            hdrBoost: 1.8,
+            hdrBoost: 1.26,
           });
         });
         break;
@@ -2283,7 +2309,7 @@ export class BattleVfxController {
             startRadius: 0.25,
             endRadius: 2.6,
             duration: 0.55 * durScale,
-            hdrBoost: 1.5,
+            hdrBoost: 1.2,
           });
           this.vfx.spawnParticles({
             origin: pt,
@@ -2293,7 +2319,8 @@ export class BattleVfxController {
             speed: 2.8,
             gravity: -0.6,
             life: 0.72 * durScale,
-            size: 0.65,
+            size: 0.46,
+            sizeEnd: 0.88,
             layer: 'smoke',
           });
         }
@@ -2308,7 +2335,7 @@ export class BattleVfxController {
           endRadius: 1.55,
           duration: 0.55 * durScale,
           opacity: 0.65,
-          hdrBoost: 1.45,
+          hdrBoost: 1.18,
         });
         this.vfx.spawnParticles({
           origin: fromSplit.ground,
@@ -2317,7 +2344,8 @@ export class BattleVfxController {
           speed: 2.4,
           gravity: -0.5,
           life: 0.7 * durScale,
-          size: 0.6,
+          size: 0.42,
+          sizeEnd: 0.82,
           layer: 'smoke',
         });
         break;
@@ -2333,7 +2361,7 @@ export class BattleVfxController {
           duration: 0.62 * durScale,
           direction: 'up',
           rings: 4,
-          hdrBoost: 2.0,
+          hdrBoost: 1.3,
         });
         this.vfx.spawnParticles({
           origin: fromSplit.center,
@@ -2343,7 +2371,7 @@ export class BattleVfxController {
           swirl: 6.5,
           life: 0.56 * durScale,
           layer: 'glow',
-          hdrBoost: 2.0,
+          hdrBoost: 1.3,
         });
         this.vfx.spawnLightFlash(fromSplit.center, 0xffffff, { intensity: 7.5, distance: 9, duration: 0.36 * durScale });
         break;
@@ -2356,7 +2384,7 @@ export class BattleVfxController {
           startRadius: 0.2,
           endRadius: 1.65,
           duration: 0.4 * durScale,
-          hdrBoost: 1.75,
+          hdrBoost: 1.24,
         });
         this.vfx.spawnParticles({
           origin: fromSplit.center,
@@ -2365,7 +2393,8 @@ export class BattleVfxController {
           speed: 3.0,
           gravity: -0.5,
           life: 0.55 * durScale,
-          size: 0.55,
+          size: 0.4,
+          sizeEnd: 0.76,
           layer: 'smoke',
         });
         this.vfx.spawnParticles({
@@ -2375,7 +2404,7 @@ export class BattleVfxController {
           speed: 4.0,
           life: 0.45 * durScale,
           layer: 'spark',
-          hdrBoost: 1.8,
+          hdrBoost: 1.26,
         });
         break;
       }
@@ -2392,7 +2421,7 @@ export class BattleVfxController {
           count: animOff ? 2 : 4,
           stagger: 0.04,
           spread: 0.25,
-          hdrBoost: 1.9,
+          hdrBoost: 1.28,
           onImpact: () => {
             this.vfx?.spawnAuraPillar(fromSplit.ground, {
               style: 'Heal',
@@ -2401,7 +2430,7 @@ export class BattleVfxController {
               duration: 0.48 * durScale,
               direction: 'up',
               rings: 3,
-              hdrBoost: 1.7,
+              hdrBoost: 1.24,
             });
           },
         });
@@ -2414,7 +2443,7 @@ export class BattleVfxController {
           startRadius: 0.2,
           endRadius: 1.5,
           duration: 0.38 * durScale,
-          hdrBoost: 1.65,
+          hdrBoost: 1.22,
         });
         this.vfx.spawnParticles({
           origin: fromSplit.center,
@@ -2423,7 +2452,7 @@ export class BattleVfxController {
           speed: 3.6,
           life: 0.48 * durScale,
           layer: 'glow',
-          hdrBoost: 1.75,
+          hdrBoost: 1.24,
         });
       }
     }
@@ -2445,7 +2474,7 @@ export class BattleVfxController {
       duration: (isLegendary ? 0.85 : 0.6) * durScale,
       direction: 'up',
       rings: isLegendary ? 5 : 3,
-      hdrBoost: isLegendary ? 2.15 : 1.75,
+      hdrBoost: isLegendary ? 1.32 : 1.24,
     });
 
     this.vfx.spawnShockwave(ground, {
@@ -2455,7 +2484,7 @@ export class BattleVfxController {
       startRadius: 0.2,
       endRadius: isLegendary ? 2.9 : 2.1,
       duration: 0.46 * durScale,
-      hdrBoost: isLegendary ? 2.1 : 1.75,
+      hdrBoost: isLegendary ? 1.32 : 1.24,
     });
 
     this.vfx.spawnParticles({
@@ -2467,7 +2496,7 @@ export class BattleVfxController {
       upward: 1.6,
       life: 0.58 * durScale,
       layer: 'spark',
-      hdrBoost: isLegendary ? 2.1 : 1.8,
+      hdrBoost: isLegendary ? 1.32 : 1.26,
     });
 
     this.vfx.spawnLightFlash(center, pal[0], {
@@ -2485,7 +2514,7 @@ export class BattleVfxController {
             startRadius: 0.25,
             endRadius: 3.4,
             duration: 0.55,
-            hdrBoost: 2.2,
+            hdrBoost: 1.34,
           });
         });
       }
@@ -2509,7 +2538,7 @@ export class BattleVfxController {
       endRadius: 1.75,
       duration: 0.42 * durScale,
       opacity: 0.72,
-      hdrBoost: 1.4,
+      hdrBoost: 1.16,
     });
     this.vfx.spawnParticles({
       origin: center,
@@ -2521,7 +2550,7 @@ export class BattleVfxController {
       gravity: 1.2,
       life: 0.62 * durScale,
       layer: 'glow',
-      hdrBoost: 1.45,
+      hdrBoost: 1.18,
     });
     this.vfx.spawnParticles({
       origin: ground,
@@ -2530,7 +2559,8 @@ export class BattleVfxController {
       speed: 2.2,
       gravity: -0.5,
       life: 0.65 * durScale,
-      size: 0.52,
+      size: 0.38,
+      sizeEnd: 0.74,
       layer: 'smoke',
     });
     this.vfx.spawnLightFlash(center, pal[1], { intensity: 3.8, distance: 6.5, duration: 0.3 * durScale });
@@ -2561,7 +2591,7 @@ export class BattleVfxController {
           life: 0.32 * durScale,
           size: 0.22,
           layer: 'glow',
-          hdrBoost: 1.8,
+          hdrBoost: 1.26,
         });
       });
     }
@@ -2581,7 +2611,7 @@ export class BattleVfxController {
       endRadius: 0.14,
       duration: 0.38 * durScale,
       opacity: 0.85,
-      hdrBoost: 2.1,
+      hdrBoost: 1.3,
     });
     this.vfx.spawnShockwave(center, {
       style: 'Catch',
@@ -2590,7 +2620,7 @@ export class BattleVfxController {
       startRadius: 0.18,
       endRadius: 1.9,
       duration: 0.38 * durScale,
-      hdrBoost: 2.0,
+      hdrBoost: 1.28,
     });
     this.vfx.spawnParticles({
       origin: center,
@@ -2601,7 +2631,7 @@ export class BattleVfxController {
       swirl: 5.5,
       life: 0.45 * durScale,
       layer: 'spark',
-      hdrBoost: 2.0,
+      hdrBoost: 1.28,
     });
     this.vfx.spawnLightFlash(center, pal[0], { intensity: 7.5, distance: 9, duration: 0.32 * durScale });
   }
@@ -2613,6 +2643,7 @@ export class BattleVfxController {
     const ringCenter = ground.clone().add(new THREE.Vector3(0, 0.22, 0));
     const durScale = animOff ? 0.38 : 1.0;
     const heat = 1 + Math.min(2, wobbleIndex) * 0.25;
+    const boost = 1.18 + Math.min(2, wobbleIndex) * 0.06;
 
     this.vfx.spawnShockwave(ringCenter, {
       style: 'Catch',
@@ -2620,7 +2651,7 @@ export class BattleVfxController {
       startRadius: 0.16,
       endRadius: 0.95 * heat,
       duration: 0.28 * durScale,
-      hdrBoost: 1.65 * heat,
+      hdrBoost: boost,
     });
     this.vfx.spawnParticles({
       origin: ringCenter,
@@ -2630,7 +2661,7 @@ export class BattleVfxController {
       upward: 1.4,
       life: 0.34 * durScale,
       layer: 'spark',
-      hdrBoost: 1.8,
+      hdrBoost: boost,
     });
   }
 
@@ -2650,7 +2681,7 @@ export class BattleVfxController {
       duration: 0.72 * durScale,
       direction: 'up',
       rings: 3,
-      hdrBoost: 2.1,
+      hdrBoost: 1.32,
     });
     this.vfx.spawnShockwave(burstPos, {
       style: 'Catch',
@@ -2658,7 +2689,7 @@ export class BattleVfxController {
       startRadius: 0.2,
       endRadius: 2.5,
       duration: 0.5 * durScale,
-      hdrBoost: 2.2,
+      hdrBoost: 1.34,
     });
     // 3 iconic celebratory stars bursting upward
     const starOffsets = [
@@ -2677,7 +2708,7 @@ export class BattleVfxController {
         shape: 'star',
         spin: 12,
         count: 1,
-        hdrBoost: 2.2,
+        hdrBoost: 1.34,
       });
     }
     this.vfx.spawnParticles({
@@ -2688,7 +2719,7 @@ export class BattleVfxController {
       upward: 2.0,
       life: 0.75 * durScale,
       layer: 'spark',
-      hdrBoost: 2.2,
+      hdrBoost: 1.34,
     });
     this.vfx.spawnLightFlash(burstPos, 0xfef08a, { intensity: 8.5, distance: 10, duration: 0.45 * durScale });
     this._pulseLight(0xfacc15, 0.18, 0.45 * durScale);
@@ -2707,7 +2738,7 @@ export class BattleVfxController {
       endRadius: 1.65,
       duration: 0.36 * durScale,
       opacity: 0.85,
-      hdrBoost: 2.0,
+      hdrBoost: 1.3,
     });
     this.vfx.spawnShockwave(center, {
       style: 'Normal',
@@ -2715,7 +2746,7 @@ export class BattleVfxController {
       startRadius: 0.2,
       endRadius: 2.2,
       duration: 0.38 * durScale,
-      hdrBoost: 2.0,
+      hdrBoost: 1.3,
     });
     this.vfx.spawnParticles({
       origin: center,
@@ -2725,7 +2756,7 @@ export class BattleVfxController {
       speed: 5.8,
       life: 0.46 * durScale,
       layer: 'spark',
-      hdrBoost: 2.0,
+      hdrBoost: 1.3,
     });
     this.vfx.spawnLightFlash(center, 0xffffff, { intensity: 7.0, distance: 9, duration: 0.3 * durScale });
     this._shake(animOff ? 0.06 : 0.16, 0.22 * durScale);
@@ -2805,18 +2836,23 @@ export class BattleVfxController {
     const group = new THREE.Group();
 
     if (status === 'freeze') {
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshLambertMaterial({
         color: 0x22d3ee,
         emissive: 0x0284c7,
         emissiveIntensity: 0.42,
-        roughness: 0.12,
-        metalness: 0.15,
+        flatShading: true,
         transparent: true,
         opacity: 0.52,
         depthWrite: false,
       });
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: 0xecfeff,
+        transparent: true,
+        opacity: 0.9,
+      });
       const prism = new THREE.Mesh(shared.icePrismGeo, mat);
       prism.position.y = 0.62;
+      prism.add(new THREE.LineSegments(shared.icePrismEdgeGeo, edgeMat));
       group.add(prism);
 
       const shards = [];
@@ -2825,6 +2861,7 @@ export class BattleVfxController {
         const s = new THREE.Mesh(shared.iceShardGeo, mat);
         s.position.set(Math.cos(ang) * 0.52, 0.36, Math.sin(ang) * 0.52);
         s.rotation.set((Math.random() - 0.5) * 0.4, ang, 0.28);
+        s.add(new THREE.LineSegments(shared.iceShardEdgeGeo, edgeMat));
         group.add(s);
         shards.push(s);
       }
@@ -2832,20 +2869,22 @@ export class BattleVfxController {
         kind: 'freeze',
         group,
         mat,
+        edgeMat,
         prism,
         shards,
-        dispose: () => mat.dispose(),
+        dispose: () => {
+          mat.dispose();
+          edgeMat.dispose();
+        },
       };
     }
 
     if (status === 'burn') {
       const mat = new THREE.MeshBasicMaterial({
-        color: 0xff4500,
+        color: 0xff551a,
         transparent: true,
         opacity: 0.92,
-        blending: THREE.NormalBlending,
         depthWrite: false,
-        toneMapped: false,
       });
       const embers = [];
       for (let i = 0; i < 6; i++) {
@@ -2867,9 +2906,8 @@ export class BattleVfxController {
       const mat = new THREE.MeshBasicMaterial({
         color,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.84,
         depthWrite: false,
-        toneMapped: false,
       });
       const bubbles = [];
       for (let i = 0; i < 6; i++) {
@@ -2890,10 +2928,8 @@ export class BattleVfxController {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xa5f3fc,
         transparent: true,
-        opacity: 0.85,
-        blending: THREE.AdditiveBlending,
+        opacity: 0.88,
         depthWrite: false,
-        toneMapped: false,
       });
       const motes = [];
       for (let i = 0; i < 4; i++) {
@@ -2914,22 +2950,30 @@ export class BattleVfxController {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xfacc15,
         transparent: true,
-        opacity: 0.65,
-        blending: THREE.AdditiveBlending,
+        opacity: 0.68,
         side: THREE.DoubleSide,
         depthWrite: false,
-        toneMapped: false,
+      });
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: 0xfef9c3,
+        transparent: true,
+        opacity: 0.92,
       });
       const ring = new THREE.Mesh(shared.ringGeo, mat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.06;
+      ring.add(new THREE.LineSegments(shared.ringEdgeGeo, edgeMat));
       group.add(ring);
       return {
         kind: 'paralyze',
         group,
         mat,
+        edgeMat,
         ring,
-        dispose: () => mat.dispose(),
+        dispose: () => {
+          mat.dispose();
+          edgeMat.dispose();
+        },
       };
     }
 
@@ -2940,34 +2984,63 @@ export class BattleVfxController {
     const shared = this._ensureShared();
     const group = new THREE.Group();
     const mat = makeHexBarrierMaterial(colorHex, accentHex);
-    const disc = new THREE.Mesh(shared.barrierGeo, mat);
+    const rimMat = new THREE.MeshBasicMaterial({
+      color: accentHex,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const edgeMat = new THREE.LineBasicMaterial({
+      color: accentHex,
+      transparent: true,
+      opacity: 0.95,
+    });
+
+    const shieldPivot = new THREE.Group();
+    const face = new THREE.Mesh(shared.barrierGeo, mat);
+    const rim = new THREE.Mesh(shared.barrierRimGeo, rimMat);
+    rim.position.z = 0.004;
+    const outerEdgeFront = new THREE.LineSegments(shared.barrierRimEdgeGeo, edgeMat);
+    outerEdgeFront.position.z = 0.008;
+    const innerEdgeFront = new THREE.LineSegments(shared.barrierEdgeGeo, edgeMat);
+    innerEdgeFront.position.z = -0.006;
+    shieldPivot.add(face, rim, outerEdgeFront, innerEdgeFront);
 
     const dir = otherPos.clone().sub(basePos);
     dir.y = 0;
     if (dir.lengthSq() < 1e-5) dir.set(0, 0, -1);
     dir.normalize();
 
-    disc.position.set(dir.x * forwardDist, heightY, dir.z * forwardDist);
-    disc.lookAt(dir.x * (forwardDist + 2), heightY, dir.z * (forwardDist + 2));
-    group.add(disc);
+    shieldPivot.position.set(dir.x * forwardDist, heightY, dir.z * forwardDist);
+    shieldPivot.lookAt(dir.x * (forwardDist + 2), heightY, dir.z * (forwardDist + 2));
+    group.add(shieldPivot);
 
     return {
       group,
       mat,
-      disc,
+      rimMat,
+      edgeMat,
+      disc: shieldPivot,
       baseY: heightY,
-      dispose: () => mat.dispose(),
+      dispose: () => {
+        mat.dispose();
+        rimMat.dispose();
+        edgeMat.dispose();
+      },
     };
   }
 
   _buildLeechSeedVisual() {
     const shared = this._ensureShared();
     const group = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({
+    const mat = new THREE.MeshLambertMaterial({
       color: 0x4ade80,
+      emissive: 0x22c55e,
+      emissiveIntensity: 0.55,
+      flatShading: true,
       transparent: true,
-      opacity: 0.92,
-      toneMapped: false,
+      opacity: 0.94,
     });
     const seeds = [];
     for (let i = 0; i < 3; i++) {
@@ -2986,11 +3059,13 @@ export class BattleVfxController {
   _buildConfusedVisual() {
     const shared = this._ensureShared();
     const group = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({
+    const mat = new THREE.MeshLambertMaterial({
       color: 0xfef08a,
+      emissive: 0xfacc15,
+      emissiveIntensity: 0.75,
+      flatShading: true,
       transparent: true,
       opacity: 0.95,
-      toneMapped: false,
     });
     const stars = [];
     for (let i = 0; i < 3; i++) {
@@ -3013,20 +3088,28 @@ export class BattleVfxController {
       color: 0xf97316,
       transparent: true,
       opacity: 0.72,
-      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
-      toneMapped: false,
+    });
+    const edgeMat = new THREE.LineBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.9,
     });
     const ring = new THREE.Mesh(shared.ringGeo, mat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.05;
+    ring.add(new THREE.LineSegments(shared.ringEdgeGeo, edgeMat));
     group.add(ring);
     return {
       group,
       mat,
+      edgeMat,
       ring,
-      dispose: () => mat.dispose(),
+      dispose: () => {
+        mat.dispose();
+        edgeMat.dispose();
+      },
     };
   }
 
@@ -3036,22 +3119,30 @@ export class BattleVfxController {
     const mat = new THREE.MeshBasicMaterial({
       color: 0xbae6fd,
       transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.45,
       side: THREE.DoubleSide,
       depthWrite: false,
-      toneMapped: false,
+    });
+    const edgeMat = new THREE.LineBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.75,
     });
     const ring = new THREE.Mesh(shared.ringGeo, mat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.08;
     ring.scale.setScalar(1.28);
+    ring.add(new THREE.LineSegments(shared.ringEdgeGeo, edgeMat));
     group.add(ring);
     return {
       group,
       mat,
+      edgeMat,
       ring,
-      dispose: () => mat.dispose(),
+      dispose: () => {
+        mat.dispose();
+        edgeMat.dispose();
+      },
     };
   }
 
@@ -3133,7 +3224,7 @@ export class BattleVfxController {
             life: 0.48,
             size: 0.22,
             layer: 'glow',
-            hdrBoost: 1.65,
+            hdrBoost: 1.25,
           });
         }
       } else if (st.kind === 'poison' || st.kind === 'toxic') {
@@ -3143,6 +3234,8 @@ export class BattleVfxController {
           const ang = b.phase + t * 1.4;
           b.mesh.position.set(Math.cos(ang) * b.radius, 0.14 + cycle * 1.25, Math.sin(ang) * b.radius);
           b.mesh.scale.setScalar(0.6 + 0.55 * Math.sin(cycle * Math.PI));
+          b.mesh.rotation.y = t * 2.2;
+          b.mesh.rotation.x = t * 1.4;
         }
         if (this.vfx && t >= sideState.nextPoisonAt) {
           sideState.nextPoisonAt = t + 0.48;
@@ -3156,7 +3249,7 @@ export class BattleVfxController {
             life: 0.55,
             size: 0.24,
             layer: 'glow',
-            hdrBoost: 1.5,
+            hdrBoost: 1.22,
           });
         }
       } else if (st.kind === 'sleep') {
@@ -3165,6 +3258,8 @@ export class BattleVfxController {
           const ang = m.phase + t * 1.1;
           m.mesh.position.set(Math.cos(ang) * 0.24, 1.15 + cycle * 0.65, Math.sin(ang) * 0.24);
           m.mesh.scale.setScalar(0.55 + 0.55 * Math.sin(cycle * Math.PI));
+          m.mesh.rotation.y = t * 1.8;
+          m.mesh.rotation.z = t * 0.9;
         }
       } else if (st.kind === 'paralyze') {
         const pulse = 0.92 + 0.12 * Math.sin(t * 14.0);
@@ -3183,7 +3278,7 @@ export class BattleVfxController {
             jitter: 0.22,
             width: 0.045,
             duration: 0.18,
-            hdrBoost: 2.0,
+            hdrBoost: 1.3,
           });
         }
       }

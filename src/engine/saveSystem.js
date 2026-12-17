@@ -55,7 +55,7 @@ const DEFAULT_OPTIONS = {
   sfxVol: 0.85,
 };
 
-const DEFAULT_KEY_ITEMS = ['town_map', 'running_shoes', 'joe_finder'];
+const DEFAULT_KEY_ITEMS = ['running_shoes', 'joe_finder'];
 
 const LEGACY_LANDMARK_MAP = {
   village: 'pallet_town',
@@ -159,6 +159,10 @@ export function createDefaultSave() {
     rivalStarterId: null,
     locationId: 'bedroom_2f',
     interiorPos: null,
+    lastHealCenterDoorId: 'house_1f',
+    returnDoorId: null,
+    bikeActive: false,
+    surfActive: false,
     hasStarter: false,
     labRivalDone: false,
     bedroomPotionTaken: false,
@@ -187,6 +191,8 @@ export function createDefaultSave() {
     collectedOrbs: new Set(),
     hiddenItemsFound: new Set(),
     storyFlags: new Set(),
+    cutBushesCleared: new Set(),
+    pushedBoulders: new Set(),
     tradeCompleted: false,
     legendaryCaught: false,
     playerPos: { x: 0, z: -2 },
@@ -227,6 +233,16 @@ export function writeSave(state) {
               yaw: Number.isFinite(Number(state.interiorPos.yaw)) ? Number(state.interiorPos.yaw) : 0,
             }
           : null,
+      lastHealCenterDoorId:
+        typeof state.lastHealCenterDoorId === 'string' && state.lastHealCenterDoorId.trim()
+          ? state.lastHealCenterDoorId.trim()
+          : 'house_1f',
+      returnDoorId:
+        typeof state.returnDoorId === 'string' && state.returnDoorId.trim()
+          ? state.returnDoorId.trim()
+          : null,
+      bikeActive: Boolean(state.bikeActive),
+      surfActive: Boolean(state.surfActive),
       hasStarter: Boolean(state.hasStarter),
       labRivalDone: Boolean(state.labRivalDone),
       bedroomPotionTaken: Boolean(state.bedroomPotionTaken),
@@ -255,6 +271,8 @@ export function writeSave(state) {
       collectedOrbs: toArray(state.collectedOrbs),
       hiddenItemsFound: toArray(state.hiddenItemsFound),
       storyFlags: normalizeStringFlagArray(state.storyFlags),
+      cutBushesCleared: normalizeStringFlagArray(state.cutBushesCleared),
+      pushedBoulders: normalizeStringFlagArray(state.pushedBoulders),
       tradeCompleted: Boolean(state.tradeCompleted),
       legendaryCaught: Boolean(state.legendaryCaught || defeatedStaticsSet.has('static_mewtwo')),
       playerPos: state.playerPos
@@ -350,6 +368,11 @@ export function loadSave() {
       ? parsed.playerYaw
       : defaults.playerYaw;
 
+    const keyItems = normalizeKeyItems(parsed.keyItems);
+    if (party.length > 0 && !keyItems.includes('town_map')) {
+      keyItems.push('town_map');
+    }
+
     return {
       ...defaults,
       version: 3,
@@ -370,6 +393,16 @@ export function loadSave() {
         : defaults.rivalStarterId,
       locationId,
       interiorPos,
+      lastHealCenterDoorId:
+        typeof parsed.lastHealCenterDoorId === 'string' && parsed.lastHealCenterDoorId.trim()
+          ? parsed.lastHealCenterDoorId.trim()
+          : defaults.lastHealCenterDoorId,
+      returnDoorId:
+        typeof parsed.returnDoorId === 'string' && parsed.returnDoorId.trim()
+          ? parsed.returnDoorId.trim()
+          : defaults.returnDoorId,
+      bikeActive: Boolean(parsed.bikeActive),
+      surfActive: Boolean(parsed.surfActive),
       hasStarter,
       labRivalDone,
       bedroomPotionTaken: Boolean(parsed.bedroomPotionTaken),
@@ -380,7 +413,7 @@ export function loadSave() {
       joedexCaught: toSet(parsed.joedexCaught),
       joedexSeen: toSet(parsed.joedexSeen),
       badges: migratedBadges,
-      keyItems: normalizeKeyItems(parsed.keyItems),
+      keyItems,
       hallOfFame: Boolean(parsed.hallOfFame || hadCrownBadge || hallOfFameTeam.length > 0),
       hallOfFameTeam,
       hallOfFameHistory: hydrateHallOfFameHistory(parsed.hallOfFameHistory),
@@ -400,6 +433,8 @@ export function loadSave() {
       collectedOrbs: toSet(parsed.collectedOrbs),
       hiddenItemsFound: toSet(parsed.hiddenItemsFound),
       storyFlags: new Set(normalizeStringFlagArray(parsed.storyFlags)),
+      cutBushesCleared: new Set(normalizeStringFlagArray(parsed.cutBushesCleared)),
+      pushedBoulders: new Set(normalizeStringFlagArray(parsed.pushedBoulders)),
       tradeCompleted: Boolean(parsed.tradeCompleted),
       legendaryCaught,
       playerPos,

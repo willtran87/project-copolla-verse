@@ -100,7 +100,7 @@ function buildGroundCanvasTexture(biome) {
     ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
 
     // Grass blade speckles
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 450; i++) {
       const x = rand() * VIRT_TEX_SIZE;
       const y = rand() * VIRT_TEX_SIZE;
       const shade = rand();
@@ -221,7 +221,7 @@ function buildGroundCanvasTexture(biome) {
       }
       ctx.stroke();
     }
-    for (let i = 0; i < 1200; i++) {
+    for (let i = 0; i < 260; i++) {
       ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(20,16,12,0.18)';
       ctx.fillRect(rand() * VIRT_TEX_SIZE, rand() * VIRT_TEX_SIZE, 2 + rand() * 3, 2 + rand() * 3);
     }
@@ -248,7 +248,7 @@ function buildGroundCanvasTexture(biome) {
       }
       ctx.stroke();
     }
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 220; i++) {
       ctx.fillStyle = 'rgba(255, 220, 180, 0.06)';
       ctx.fillRect(rand() * VIRT_TEX_SIZE, rand() * VIRT_TEX_SIZE, 2 + rand() * 3, 2 + rand() * 3);
     }
@@ -267,7 +267,7 @@ function buildGroundCanvasTexture(biome) {
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.stroke();
     }
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 90; i++) {
       const rx = rand() * VIRT_TEX_SIZE;
       const ry = rand() * VIRT_TEX_SIZE;
       ctx.fillStyle = 'rgba(186, 230, 253, 0.22)';

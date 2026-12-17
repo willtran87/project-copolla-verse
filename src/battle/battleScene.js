@@ -86,63 +86,63 @@ function faceTargetYaw(obj, fromPos, toPos) {
 const BIOME_ARENA_COLORS = {
   meadow: {
     ground: 0xa7d996, playerPad: 0x76c473, wildPad: 0x76c473, padTrim: 0xfef9c3, sky: 0xdbeafe,
-    zenith: 0x2d6cdf, mid: 0x67b3ef, horizon: 0xaad6f5, halo: 0xdac898, mote: 0xfef08a, rim: 0xa3e635,
-    fogColor: 0xaad6f5, fogDensity: 0.011, fillSky: 0xdbeafe, fillGround: 0x3b6e38, fillInt: 0.58,
-    keyColor: 0xfff1d6, keyInt: 0.98, rimColor: 0xe0f2fe, rimInt: 0.85,
+    zenith: 0x2d6cdf, mid: 0x67b3ef, horizon: 0xaad6f5, mote: 0xfef08a, rim: 0xa3e635,
+    fogColor: 0xaad6f5, fogDensity: 0.011, fillSky: 0xdbeafe, fillGround: 0x3b6e38, fillInt: 0.82,
+    keyColor: 0xfff1d6, keyInt: 1.18,
   },
   forest: {
     ground: 0x6ba368, playerPad: 0x4f8a4b, wildPad: 0x4f8a4b, padTrim: 0xd9f99d, sky: 0xbfe3c0,
-    zenith: 0x1e4d3b, mid: 0x3b8a64, horizon: 0x8cc7a1, halo: 0xc2df9b, mote: 0xbef264, rim: 0x4ade80,
-    fogColor: 0x6ca882, fogDensity: 0.015, fillSky: 0xbfe3c0, fillGround: 0x274e2b, fillInt: 0.54,
-    keyColor: 0xecfccb, keyInt: 0.92, rimColor: 0x86efac, rimInt: 0.8,
+    zenith: 0x1e4d3b, mid: 0x3b8a64, horizon: 0x8cc7a1, mote: 0xbef264, rim: 0x4ade80,
+    fogColor: 0x6ca882, fogDensity: 0.015, fillSky: 0xbfe3c0, fillGround: 0x274e2b, fillInt: 0.74,
+    keyColor: 0xecfccb, keyInt: 1.05,
   },
   lab: {
     ground: 0xe2e8f0, playerPad: 0xcbd5e1, wildPad: 0xcbd5e1, padTrim: 0x94a3b8, sky: 0xf1f5f9,
-    zenith: 0x475569, mid: 0x7b8ea3, horizon: 0xb8c4d1, halo: 0xb8d4f0, mote: 0x7dd3fc, rim: 0x38bdf8,
-    fogColor: 0xc8d2de, fogDensity: 0.008, fillSky: 0xe2e8f0, fillGround: 0x475569, fillInt: 0.62,
-    keyColor: 0xf8fafc, keyInt: 0.9, rimColor: 0xbae6fd, rimInt: 0.78,
+    zenith: 0x475569, mid: 0x7b8ea3, horizon: 0xb8c4d1, mote: 0x7dd3fc, rim: 0x38bdf8,
+    fogColor: 0xc8d2de, fogDensity: 0.008, fillSky: 0xe2e8f0, fillGround: 0x475569, fillInt: 0.86,
+    keyColor: 0xf8fafc, keyInt: 1.08,
   },
   ember: {
     ground: 0xf3c6a5, playerPad: 0xe09f7d, wildPad: 0xe09f7d, padTrim: 0xfef3c7, sky: 0xffedd5,
-    zenith: 0x3b1208, mid: 0x8c2f14, horizon: 0xcc6b24, halo: 0xe59632, mote: 0xfb923c, rim: 0xf97316,
-    fogColor: 0x6b2814, fogDensity: 0.016, fillSky: 0xfed7aa, fillGround: 0x3b1810, fillInt: 0.52,
-    keyColor: 0xffedd5, keyInt: 1.0, rimColor: 0xfb923c, rimInt: 0.95,
+    zenith: 0x3b1208, mid: 0x8c2f14, horizon: 0xcc6b24, mote: 0xfb923c, rim: 0xf97316,
+    fogColor: 0x6b2814, fogDensity: 0.016, fillSky: 0xfed7aa, fillGround: 0x3b1810, fillInt: 0.70,
+    keyColor: 0xffedd5, keyInt: 1.12,
   },
   rock: {
     ground: 0xb8a389, playerPad: 0x9c866c, wildPad: 0x9c866c, padTrim: 0xfef3c7, sky: 0xe7e5e4,
-    zenith: 0x4a433d, mid: 0x85715c, horizon: 0xbfad93, halo: 0xd9be8a, mote: 0xfcd34d, rim: 0xf59e0b,
-    fogColor: 0xb5a38e, fogDensity: 0.013, fillSky: 0xfef3c7, fillGround: 0x57483a, fillInt: 0.56,
-    keyColor: 0xfff0d4, keyInt: 0.96, rimColor: 0xfde68a, rimInt: 0.8,
+    zenith: 0x4a433d, mid: 0x85715c, horizon: 0xbfad93, mote: 0xfcd34d, rim: 0xf59e0b,
+    fogColor: 0xb5a38e, fogDensity: 0.013, fillSky: 0xfef3c7, fillGround: 0x57483a, fillInt: 0.78,
+    keyColor: 0xfff0d4, keyInt: 1.14,
   },
   cave: {
     ground: 0x78716c, playerPad: 0x57534e, wildPad: 0x57534e, padTrim: 0xd6d3d1, sky: 0x44403c,
-    zenith: 0x0f1420, mid: 0x1e2436, horizon: 0x33394d, halo: 0x4f46e5, mote: 0x818cf8, rim: 0x6366f1,
-    fogColor: 0x1e2436, fogDensity: 0.022, fillSky: 0x818cf8, fillGround: 0x1c1917, fillInt: 0.5,
-    keyColor: 0xe0e7ff, keyInt: 0.88, rimColor: 0xa855f7, rimInt: 0.92,
+    zenith: 0x0f1420, mid: 0x1e2436, horizon: 0x33394d, mote: 0x818cf8, rim: 0x6366f1,
+    fogColor: 0x1e2436, fogDensity: 0.022, fillSky: 0x818cf8, fillGround: 0x1c1917, fillInt: 0.68,
+    keyColor: 0xe0e7ff, keyInt: 0.96,
   },
   water: {
     ground: 0x7dd3fc, playerPad: 0x38bdf8, wildPad: 0x38bdf8, padTrim: 0xe0f2fe, sky: 0xbae6fd,
-    zenith: 0x075985, mid: 0x2299d4, horizon: 0x82c7eb, halo: 0xaedbf2, mote: 0x67e8f9, rim: 0x0ea5e9,
-    fogColor: 0x7fc4e8, fogDensity: 0.012, fillSky: 0xe0f2fe, fillGround: 0x0c4a6e, fillInt: 0.6,
-    keyColor: 0xf8fafc, keyInt: 0.96, rimColor: 0x7dd3fc, rimInt: 0.88,
+    zenith: 0x075985, mid: 0x2299d4, horizon: 0x82c7eb, mote: 0x67e8f9, rim: 0x0ea5e9,
+    fogColor: 0x7fc4e8, fogDensity: 0.012, fillSky: 0xe0f2fe, fillGround: 0x0c4a6e, fillInt: 0.84,
+    keyColor: 0xf8fafc, keyInt: 1.16,
   },
   frost: {
     ground: 0xdce8f5, playerPad: 0xb6d6f2, wildPad: 0xb6d6f2, padTrim: 0xffffff, sky: 0xe0f2fe,
-    zenith: 0x355c85, mid: 0x6da1cc, horizon: 0xaecae0, halo: 0xc2def0, mote: 0xa5f3fc, rim: 0x67e8f9,
-    fogColor: 0xaecae0, fogDensity: 0.013, fillSky: 0xe0f2fe, fillGround: 0x3b5978, fillInt: 0.58,
-    keyColor: 0xf0f9ff, keyInt: 0.9, rimColor: 0x67e8f9, rimInt: 0.88,
+    zenith: 0x355c85, mid: 0x6da1cc, horizon: 0xaecae0, mote: 0xa5f3fc, rim: 0x67e8f9,
+    fogColor: 0xaecae0, fogDensity: 0.013, fillSky: 0xe0f2fe, fillGround: 0x3b5978, fillInt: 0.84,
+    keyColor: 0xf0f9ff, keyInt: 1.10,
   },
   summit: {
     ground: 0xe5def7, playerPad: 0xcbc0eb, wildPad: 0xcbc0eb, padTrim: 0xfef08a, sky: 0xede9fe,
-    zenith: 0x1c1642, mid: 0x43207d, horizon: 0x6e3aa8, halo: 0xb57ce8, mote: 0xe9d5ff, rim: 0xc084fc,
-    fogColor: 0x45277a, fogDensity: 0.013, fillSky: 0xe9d5ff, fillGround: 0x2e1065, fillInt: 0.58,
-    keyColor: 0xfef3c7, keyInt: 0.96, rimColor: 0xd8b4fe, rimInt: 0.92,
+    zenith: 0x1c1642, mid: 0x43207d, horizon: 0x6e3aa8, mote: 0xe9d5ff, rim: 0xc084fc,
+    fogColor: 0x45277a, fogDensity: 0.013, fillSky: 0xe9d5ff, fillGround: 0x2e1065, fillInt: 0.80,
+    keyColor: 0xfef3c7, keyInt: 1.15,
   },
   gym: {
     ground: 0xcbd5e1, playerPad: 0x94a3b8, wildPad: 0x94a3b8, padTrim: 0xf8fafc, sky: 0xe2e8f0,
-    zenith: 0x1c2738, mid: 0x425269, horizon: 0x8396ab, halo: 0x8bb8e8, mote: 0x60a5fa, rim: 0x38bdf8,
-    fogColor: 0x607085, fogDensity: 0.011, fillSky: 0xdbeafe, fillGround: 0x334155, fillInt: 0.58,
-    keyColor: 0xf8fafc, keyInt: 0.94, rimColor: 0x93c5fd, rimInt: 0.86,
+    zenith: 0x1c2738, mid: 0x425269, horizon: 0x8396ab, mote: 0x60a5fa, rim: 0x38bdf8,
+    fogColor: 0x607085, fogDensity: 0.011, fillSky: 0xdbeafe, fillGround: 0x334155, fillInt: 0.82,
+    keyColor: 0xf8fafc, keyInt: 1.12,
   },
 };
 
@@ -319,7 +319,6 @@ export class BattleScene {
     this.arenaMotes = null;
     this._moteSeeds = null;
     this._moteDummy = new THREE.Object3D();
-    this.arenaPulseLight = null;
 
     this.options = { ...DEFAULT_BATTLE_OPTIONS };
     this.playerName = 'Joe';
@@ -338,8 +337,12 @@ export class BattleScene {
     this._camPulse = null;
     this._lightPulse = null;
     this._shakeOffset = new THREE.Vector3();
-    this._baseFillIntensity = 0.55;
-    this._baseKeyIntensity = 0.95;
+    this._sceneHemi = null;
+    this._sceneSun = null;
+    this._savedLights = null;
+    this._baseFillColor = new THREE.Color(0xdbeafe);
+    this._baseFillIntensity = 0.82;
+    this._baseKeyIntensity = 1.18;
     this._savedFog = null;
     this.arenaEnv = null;
 
@@ -355,6 +358,7 @@ export class BattleScene {
   _buildArena() {
     const skyGeo = new THREE.SphereGeometry(48, 32, 20);
     const skyMat = new THREE.ShaderMaterial({
+      customProgramCacheKey: () => 'battle_sky_dome',
       uniforms: {
         uZenith: { value: new THREE.Color(0x2d6cdf) },
         uMid: { value: new THREE.Color(0x67b3ef) },
@@ -398,10 +402,8 @@ export class BattleScene {
     this.group.add(this.skyMesh);
 
     const groundGeo = new THREE.CylinderGeometry(28, 28, 0.4, 40);
-    const groundMat = new THREE.MeshStandardMaterial({
+    const groundMat = new THREE.MeshLambertMaterial({
       color: 0xa7d996,
-      roughness: 0.95,
-      metalness: 0.0,
     });
     this.groundMesh = new THREE.Mesh(groundGeo, groundMat);
     this.groundMesh.position.set(ARENA_ORIGIN.x, ARENA_ORIGIN.y - 0.2, ARENA_ORIGIN.z);
@@ -413,9 +415,8 @@ export class BattleScene {
       [WILD_POS, 0x76c473, 'wildPadMesh', 'wildTrimMesh', 'wildRimRing'],
     ]) {
       const trimGeo = new THREE.CylinderGeometry(1.52, 1.56, 0.03, 32);
-      const trimMat = new THREE.MeshStandardMaterial({
+      const trimMat = new THREE.MeshLambertMaterial({
         color: 0xfef9c3,
-        roughness: 0.88,
       });
       const trim = new THREE.Mesh(trimGeo, trimMat);
       trim.position.set(pos.x, ARENA_ORIGIN.y + 0.005, pos.z);
@@ -426,9 +427,8 @@ export class BattleScene {
       this.group.add(trim);
 
       const padGeo = new THREE.CylinderGeometry(1.34, 1.38, 0.04, 32);
-      const padMat = new THREE.MeshStandardMaterial({
+      const padMat = new THREE.MeshLambertMaterial({
         color: col,
-        roughness: 0.86,
       });
       const pad = new THREE.Mesh(padGeo, padMat);
       pad.position.set(pos.x, ARENA_ORIGIN.y + 0.015, pos.z);
@@ -440,14 +440,13 @@ export class BattleScene {
 
       const rimGeo = new THREE.TorusGeometry(1.56, 0.028, 4, 16);
       rimGeo.rotateX(Math.PI / 2);
-      const rimMat = new THREE.MeshStandardMaterial({
+      const rimMat = new THREE.MeshLambertMaterial({
         color: 0xa3e635,
         emissive: 0xa3e635,
         emissiveIntensity: 0.35,
         flatShading: true,
         transparent: true,
         opacity: 0.65,
-        roughness: 0.5,
       });
       const rim = new THREE.Mesh(rimGeo, rimMat);
       rim.position.set(pos.x, ARENA_ORIGIN.y + 0.026, pos.z);
@@ -457,18 +456,17 @@ export class BattleScene {
       this.group.add(rim);
     }
 
-    // Crisp low-poly faceted diamond atmospheric motes (42 instanced octahedra)
-    const moteCount = 42;
+    // Crisp low-poly faceted diamond atmospheric motes (24 instanced octahedra)
+    const moteCount = 24;
     this._moteSeeds = new Array(moteCount);
     const moteGeo = new THREE.OctahedronGeometry(0.048, 0);
-    const moteMat = new THREE.MeshStandardMaterial({
+    const moteMat = new THREE.MeshLambertMaterial({
       color: 0xfef08a,
       emissive: 0xfef08a,
       emissiveIntensity: 0.4,
       flatShading: true,
       transparent: true,
       opacity: 0.78,
-      roughness: 0.4,
     });
     this.arenaMotes = new THREE.InstancedMesh(moteGeo, moteMat, moteCount);
     this.arenaMotes.frustumCulled = false;
@@ -503,25 +501,49 @@ export class BattleScene {
     this.arenaMotes.instanceMatrix.needsUpdate = true;
     this.group.add(this.arenaMotes);
 
-    // 3-point studio lighting scoped to BattleArenaGroup
-    this.fillLight = new THREE.HemisphereLight(0xdbeafe, 0x3b4d70, 0.55);
-    this.group.add(this.fillLight);
-
-    this.keyLight = new THREE.DirectionalLight(0xfff1d6, 0.95);
-    this.keyLight.position.set(ARENA_ORIGIN.x - 4.5, ARENA_ORIGIN.y + 6.5, ARENA_ORIGIN.z + 6.5);
-    this.keyLight.target.position.copy(ARENA_ORIGIN);
-    this.group.add(this.keyLight, this.keyLight.target);
-
-    this.rimLight = new THREE.DirectionalLight(0xe0f2fe, 0.85);
-    this.rimLight.position.set(ARENA_ORIGIN.x + 4.5, ARENA_ORIGIN.y + 4.2, ARENA_ORIGIN.z - 6.8);
-    this.rimLight.target.position.copy(ARENA_ORIGIN);
-    this.group.add(this.rimLight, this.rimLight.target);
-
-    this.arenaPulseLight = new THREE.PointLight(0xffffff, 0, 18, 1.4);
-    this.arenaPulseLight.position.set(ARENA_ORIGIN.x, ARENA_ORIGIN.y + 2.8, ARENA_ORIGIN.z);
-    this.group.add(this.arenaPulseLight);
-
+    this._resolveSceneLights();
     this.arenaEnv = new BattleArenaEnvironment(this.group, ARENA_ORIGIN, PLAYER_POS, WILD_POS);
+  }
+
+  _resolveSceneLights() {
+    if ((!this._sceneHemi || !this._sceneSun) && this.scene) {
+      this.scene.traverse((obj) => {
+        if (!this._sceneHemi && obj.isHemisphereLight) this._sceneHemi = obj;
+        if (!this._sceneSun && obj.isDirectionalLight) this._sceneSun = obj;
+      });
+    }
+  }
+
+  prewarm(renderer, camera) {
+    if (!renderer || !camera || !this.scene) return;
+    this.arenaEnv?.getGroundTexture?.('lab');
+    this.arenaEnv?.getGroundTexture?.('meadow');
+    const prevVis = this.group.visible;
+    const prevTheme = this.arenaEnv?.activeBiome || 'meadow';
+    this._applyBiomeTheme('meadow');
+    this.group.visible = true;
+    renderer.compile(this.scene, camera);
+    this.group.visible = prevVis;
+    this._applyBiomeTheme(prevTheme);
+    if (!this.active) {
+      if (this._savedLights) {
+        if (this._sceneHemi) {
+          this._sceneHemi.color.setHex(this._savedLights.hemiSky);
+          this._sceneHemi.groundColor.setHex(this._savedLights.hemiGround);
+          this._sceneHemi.intensity = this._savedLights.hemiInt;
+        }
+        if (this._sceneSun) {
+          this._sceneSun.color.setHex(this._savedLights.sunColor);
+          this._sceneSun.intensity = this._savedLights.sunInt;
+        }
+        this._savedLights = null;
+      }
+      if (this.scene?.fog && this._savedFog) {
+        this.scene.fog.color.setHex(this._savedFog.color);
+        if ('density' in this.scene.fog) this.scene.fog.density = this._savedFog.density;
+        this._savedFog = null;
+      }
+    }
   }
 
   _applyBiomeTheme(biome) {
@@ -566,20 +588,28 @@ export class BattleScene {
       this.arenaMotes.material.emissive.setHex(moteHex);
     }
 
-    this._baseFillIntensity = pal.fillInt ?? 0.55;
-    this._baseKeyIntensity = pal.keyInt ?? 0.95;
-    if (this.fillLight) {
-      this.fillLight.color.setHex(pal.fillSky ?? 0xdbeafe);
-      this.fillLight.groundColor.setHex(pal.fillGround ?? 0x3b4d70);
-      this.fillLight.intensity = this._baseFillIntensity;
+    this._resolveSceneLights();
+    if (!this._savedLights) {
+      this._savedLights = {
+        hemiSky: this._sceneHemi?.color?.getHex?.() ?? 0xf0f9ff,
+        hemiGround: this._sceneHemi?.groundColor?.getHex?.() ?? 0x3b6e38,
+        hemiInt: this._sceneHemi?.intensity ?? 1.08,
+        sunColor: this._sceneSun?.color?.getHex?.() ?? 0xfff5db,
+        sunInt: this._sceneSun?.intensity ?? 1.55,
+      };
     }
-    if (this.keyLight) {
-      this.keyLight.color.setHex(pal.keyColor ?? 0xfff1d6);
-      this.keyLight.intensity = this._baseKeyIntensity;
+
+    this._baseFillColor.setHex(pal.fillSky ?? 0xdbeafe);
+    this._baseFillIntensity = pal.fillInt ?? 0.82;
+    this._baseKeyIntensity = pal.keyInt ?? 1.18;
+    if (this._sceneHemi) {
+      this._sceneHemi.color.copy(this._baseFillColor);
+      this._sceneHemi.groundColor.setHex(pal.fillGround ?? 0x3b4d70);
+      this._sceneHemi.intensity = this._baseFillIntensity;
     }
-    if (this.rimLight) {
-      this.rimLight.color.setHex(pal.rimColor ?? 0xe0f2fe);
-      this.rimLight.intensity = pal.rimInt ?? 0.85;
+    if (this._sceneSun) {
+      this._sceneSun.color.setHex(pal.keyColor ?? 0xfff1d6);
+      this._sceneSun.intensity = this._baseKeyIntensity;
     }
 
     if (this.scene?.fog) {
@@ -846,8 +876,10 @@ export class BattleScene {
       this.wildCreature = createCreatureInstance(wildSpeciesId, wildLevel);
     }
 
-    await this._spawnPlayerModel(this.playerCreature.speciesId);
-    await this._spawnWildModel(this.wildCreature.speciesId);
+    await Promise.all([
+      this._spawnPlayerModel(this.playerCreature.speciesId),
+      this._spawnWildModel(this.wildCreature.speciesId),
+    ]);
 
     this._setHeroCamera();
     this.camCurrentPos.copy(this.camTargetPos);
@@ -938,9 +970,18 @@ export class BattleScene {
       this._camShake = null;
       this._camPulse = null;
       this._lightPulse = null;
-      if (this.fillLight) this.fillLight.intensity = this._baseFillIntensity;
-      if (this.keyLight) this.keyLight.intensity = this._baseKeyIntensity;
-      if (this.arenaPulseLight) this.arenaPulseLight.intensity = 0;
+      if (this._savedLights) {
+        if (this._sceneHemi) {
+          this._sceneHemi.color.setHex(this._savedLights.hemiSky);
+          this._sceneHemi.groundColor.setHex(this._savedLights.hemiGround);
+          this._sceneHemi.intensity = this._savedLights.hemiInt;
+        }
+        if (this._sceneSun) {
+          this._sceneSun.color.setHex(this._savedLights.sunColor);
+          this._sceneSun.intensity = this._savedLights.sunInt;
+        }
+        this._savedLights = null;
+      }
       if (this.scene?.fog && this._savedFog) {
         this.scene.fog.color.setHex(this._savedFog.color);
         if ('density' in this.scene.fog) this.scene.fog.density = this._savedFog.density;
@@ -3828,27 +3869,28 @@ export class BattleScene {
       this.arenaMotes.instanceMatrix.needsUpdate = true;
     }
 
-    // Arena light pulse (cinema dip + accent glow)
+    // Arena light pulse (cinema dip + accent tint on shared scene lights)
     if (this._lightPulse) {
       this._lightPulse.elapsed += dt;
       const p = this._lightPulse.elapsed / this._lightPulse.duration;
       if (p >= 1) {
         this._lightPulse = null;
-        if (this.fillLight) this.fillLight.intensity = this._baseFillIntensity;
-        if (this.keyLight) this.keyLight.intensity = this._baseKeyIntensity;
-        if (this.arenaPulseLight) this.arenaPulseLight.intensity = 0;
+        if (this._sceneHemi) {
+          this._sceneHemi.color.copy(this._baseFillColor);
+          this._sceneHemi.intensity = this._baseFillIntensity;
+        }
+        if (this._sceneSun) {
+          this._sceneSun.intensity = this._baseKeyIntensity;
+        }
       } else {
         const env = p < 0.18 ? p / 0.18 : Math.pow(1 - (p - 0.18) / 0.82, 1.5);
         const dip = this._lightPulse.dipAmount * env;
-        if (this.fillLight) {
-          this.fillLight.intensity = Math.max(0.1, this._baseFillIntensity * (1 - dip));
+        if (this._sceneHemi) {
+          this._sceneHemi.intensity = Math.max(0.18, this._baseFillIntensity * (1 - dip));
+          this._sceneHemi.color.copy(this._baseFillColor).lerp(this._lightPulse.color, 0.35 * env);
         }
-        if (this.keyLight) {
-          this.keyLight.intensity = Math.max(0.25, this._baseKeyIntensity * (1 - dip * 0.72));
-        }
-        if (this.arenaPulseLight) {
-          this.arenaPulseLight.color.copy(this._lightPulse.color);
-          this.arenaPulseLight.intensity = 2.8 * env;
+        if (this._sceneSun) {
+          this._sceneSun.intensity = Math.max(0.32, this._baseKeyIntensity * (1 - dip * 0.72));
         }
       }
     }

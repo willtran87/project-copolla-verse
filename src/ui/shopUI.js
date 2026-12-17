@@ -20,32 +20,10 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function ensureShopStyles() {
-  if (typeof document === 'undefined' || document.getElementById('copolla-shop-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'copolla-shop-styles';
-  style.textContent = `
-    :where(.shop-mode-tabs) {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 10px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    }
-    :where(.shop-cat-pill.treasure-tag) {
-      background: rgba(250, 204, 21, 0.22);
-      color: #fef08a;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
 export class ShopUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
-
-    ensureShopStyles();
 
     this.el = document.createElement('div');
     this.el.className = 'modal-backdrop hidden';
@@ -293,7 +271,7 @@ export class ShopUI {
           </div>
           <div class="modal-header-right">
             <div class="money-pill">₽ ${money.toLocaleString()}</div>
-            <button type="button" class="hud-btn close" id="btn-close-shop">✕ Leave (Esc)</button>
+            <button type="button" class="hud-btn close" id="btn-close-shop">[ESC] LEAVE</button>
           </div>
         </div>
 

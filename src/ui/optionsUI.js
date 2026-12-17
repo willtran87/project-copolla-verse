@@ -9,34 +9,19 @@ const DEFAULT_OPTIONS = {
   sfxVol: 0.85,
 };
 
-function ensureOptionsStyles() {
-  if (typeof document === 'undefined' || document.getElementById('copolla-options-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'copolla-options-styles';
-  style.textContent = `
-    :where(.options-card) { width: min(640px, 94vw); }
-    :where(.options-grid) { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
-    :where(.option-row) {
-      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-      background: #ececd8; border: 2px solid #181818;
-      border-radius: 3px; padding: 10px 14px; color: #181818;
-    }
-    :where(.option-label) { display: flex; flex-direction: column; gap: 2px; }
-    :where(.option-seg-group) { display: flex; gap: 6px; flex-wrap: wrap; }
-    :where(.option-slider-wrap) { display: flex; align-items: center; gap: 10px; min-width: 195px; }
-    :where(.option-slider-wrap input[type="range"]) { flex: 1; accent-color: #cc2929; cursor: pointer; }
-    :where(.option-vol-val) { width: 46px; text-align: right; font-weight: 800; color: #181818; }
-    :where(.options-footer) { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-  `;
-  document.head.appendChild(style);
-}
+const OPTION_ROWS = [
+  { key: 'textSpeed', type: 'seg', values: ['slow', 'mid', 'fast'] },
+  { key: 'battleAnims', type: 'seg', values: [true, false] },
+  { key: 'battleStyle', type: 'seg', values: ['shift', 'set'] },
+  { key: 'graphics', type: 'seg', values: ['high', 'balanced'] },
+  { key: 'musicVol', type: 'slider' },
+  { key: 'sfxVol', type: 'slider' },
+];
 
 export class OptionsUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
-
-    ensureOptionsStyles();
 
     this.el = document.createElement('div');
     this.el.className = 'modal-backdrop hidden options-modal';
@@ -44,6 +29,7 @@ export class OptionsUI {
 
     this.isOpen = false;
     this.options = { ...DEFAULT_OPTIONS };
+    this.focusRowIdx = 0;
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -51,11 +37,43 @@ export class OptionsUI {
         this.close();
       }
     });
+
+    this._onKeyDown = (e) => {
+      if (!this.isOpen) return;
+      const count = OPTION_ROWS.length;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.focusRowIdx = (this.focusRowIdx + 1) % count;
+        this._syncFocusedRow();
+        audio.playSelect?.();
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.focusRowIdx = (this.focusRowIdx + count - 1) % count;
+        this._syncFocusedRow();
+        audio.playSelect?.();
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD') {
+        const dir = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : -1;
+        e.preventDefault();
+        e.stopPropagation();
+        this._stepRowOption(this.focusRowIdx, dir);
+      } else if (e.code === 'Enter' || e.code === 'Space') {
+        const row = OPTION_ROWS[this.focusRowIdx];
+        if (row?.type === 'seg' && row.values.length === 2) {
+          e.preventDefault();
+          e.stopPropagation();
+          this._stepRowOption(this.focusRowIdx, 1);
+        }
+      }
+    };
+    window.addEventListener('keydown', this._onKeyDown);
   }
 
   open(options = {}) {
     this.options = { ...DEFAULT_OPTIONS, ...(options || {}) };
     this.isOpen = true;
+    this.focusRowIdx = 0;
     this.el.classList.remove('hidden');
     this.render();
   }
@@ -65,6 +83,32 @@ export class OptionsUI {
     this.isOpen = false;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
+  }
+
+  _syncFocusedRow() {
+    const titles = ['TEXT SPEED', 'BATTLE ANIMS', 'BATTLE STYLE', 'GRAPHICS', 'MUSIC VOL', 'SFX VOL'];
+    this.el.querySelectorAll('.option-row').forEach((rowEl, idx) => {
+      const focused = idx === this.focusRowIdx;
+      rowEl.classList.toggle('focused', focused);
+      const strongEl = rowEl.querySelector('.option-label strong');
+      if (strongEl && titles[idx]) {
+        strongEl.textContent = focused ? `▶ ${titles[idx]}` : titles[idx];
+      }
+    });
+  }
+
+  _stepRowOption(rowIdx, dir) {
+    const row = OPTION_ROWS[rowIdx];
+    if (!row) return;
+    if (row.type === 'seg') {
+      const curIdx = Math.max(0, row.values.indexOf(this.options[row.key]));
+      const nextIdx = (curIdx + dir + row.values.length) % row.values.length;
+      this._updateOption(row.key, row.values[nextIdx], true);
+    } else if (row.type === 'slider') {
+      const curPct = Math.round((this.options[row.key] ?? 0.7) * 100);
+      const nextPct = Math.max(0, Math.min(100, curPct + dir * 5));
+      this._updateOption(row.key, nextPct / 100, true);
+    }
   }
 
   _updateOption(key, value, playSound = true) {
@@ -95,21 +139,22 @@ export class OptionsUI {
     const o = this.options;
     const musicPct = Math.round((o.musicVol ?? 0.7) * 100);
     const sfxPct = Math.round((o.sfxVol ?? 0.85) * 100);
+    const titleFor = (idx, text) => (this.focusRowIdx === idx ? `▶ ${text}` : text);
 
     this.el.innerHTML = `
       <div class="modal-card options-card" role="dialog" aria-label="Game Options">
         <div class="modal-header">
           <div>
-            <h2>OPTION</h2>
+            <h2>⚙️ OPTION</h2>
             <div class="muted">Text speed, battle rules, graphics, and sound settings.</div>
           </div>
           <button type="button" class="hud-btn close" id="btn-close-options">[ESC] CLOSE</button>
         </div>
 
         <div class="options-grid">
-          <div class="option-row">
+          <div class="option-row ${this.focusRowIdx === 0 ? 'focused' : ''}" data-opt-row="0">
             <div class="option-label">
-              <strong>TEXT SPEED</strong>
+              <strong>${titleFor(0, 'TEXT SPEED')}</strong>
               <span class="muted">Dialogue reveal &amp; battle pace</span>
             </div>
             <div class="option-seg-group">
@@ -121,9 +166,9 @@ export class OptionsUI {
             </div>
           </div>
 
-          <div class="option-row">
+          <div class="option-row ${this.focusRowIdx === 1 ? 'focused' : ''}" data-opt-row="1">
             <div class="option-label">
-              <strong>BATTLE ANIMS</strong>
+              <strong>${titleFor(1, 'BATTLE ANIMS')}</strong>
               <span class="muted">VFX bursts &amp; attack animations</span>
             </div>
             <div class="option-seg-group">
@@ -134,9 +179,9 @@ export class OptionsUI {
             </div>
           </div>
 
-          <div class="option-row">
+          <div class="option-row ${this.focusRowIdx === 2 ? 'focused' : ''}" data-opt-row="2">
             <div class="option-label">
-              <strong>BATTLE STYLE</strong>
+              <strong>${titleFor(2, 'BATTLE STYLE')}</strong>
               <span class="muted">Shift allows free switch between trainer foes</span>
             </div>
             <div class="option-seg-group">
@@ -147,9 +192,9 @@ export class OptionsUI {
             </div>
           </div>
 
-          <div class="option-row">
+          <div class="option-row ${this.focusRowIdx === 3 ? 'focused' : ''}" data-opt-row="3">
             <div class="option-label">
-              <strong>GRAPHICS</strong>
+              <strong>${titleFor(3, 'GRAPHICS')}</strong>
               <span class="muted">Resolution scaling &amp; distant detail</span>
             </div>
             <div class="option-seg-group">
@@ -160,9 +205,9 @@ export class OptionsUI {
             </div>
           </div>
 
-          <div class="option-row">
+          <div class="option-row ${this.focusRowIdx === 4 ? 'focused' : ''}" data-opt-row="4">
             <div class="option-label">
-              <strong>MUSIC VOL</strong>
+              <strong>${titleFor(4, 'MUSIC VOL')}</strong>
               <span class="muted">Overworld, battle &amp; title synth BGM</span>
             </div>
             <div class="option-slider-wrap">
@@ -171,9 +216,9 @@ export class OptionsUI {
             </div>
           </div>
 
-          <div class="option-row">
+          <div class="option-row ${this.focusRowIdx === 5 ? 'focused' : ''}" data-opt-row="5">
             <div class="option-label">
-              <strong>SFX VOL</strong>
+              <strong>${titleFor(5, 'SFX VOL')}</strong>
               <span class="muted">Menu blips, cries, hits &amp; chimes</span>
             </div>
             <div class="option-slider-wrap">
@@ -187,6 +232,7 @@ export class OptionsUI {
           <button type="button" class="action-btn secondary" id="btn-reset-options">RESET DEFAULTS</button>
           <button type="button" class="action-btn primary-cta-inline" id="btn-done-options">SAVE &amp; CLOSE</button>
         </div>
+        <div class="options-hint">UP/DOWN SELECT · LEFT/RIGHT ADJUST · ESC CLOSE</div>
       </div>
     `;
 
@@ -207,11 +253,23 @@ export class OptionsUI {
       this.render();
     });
 
+    this.el.querySelectorAll('[data-opt-row]').forEach((rowEl) => {
+      rowEl.addEventListener('mouseenter', () => {
+        const idx = Number(rowEl.dataset.optRow);
+        if (Number.isFinite(idx) && idx !== this.focusRowIdx) {
+          this.focusRowIdx = idx;
+          this._syncFocusedRow();
+        }
+      });
+    });
+
     this.el.querySelectorAll('[data-opt-key]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.optKey;
         const raw = btn.dataset.optVal;
         const val = raw === 'true' ? true : raw === 'false' ? false : raw;
+        const rIdx = OPTION_ROWS.findIndex((r) => r.key === key);
+        if (rIdx >= 0) this.focusRowIdx = rIdx;
         this._updateOption(key, val, true);
       });
     });

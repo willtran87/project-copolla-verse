@@ -457,6 +457,7 @@ function ensureBattleUiStyles() {
       padding: 10px 10px;
       background: #f8f8f0;
       border: 2px solid #181818;
+      border-left: 4px solid #181818;
       border-radius: 3px;
       font-family: inherit;
       font-size: 12px;
@@ -465,11 +466,14 @@ function ensureBattleUiStyles() {
       color: #181818;
       cursor: pointer;
       text-align: left;
-      transition: background 0.08s ease, transform 0.08s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      transition: background 0.08s ease, border-color 0.08s ease, transform 0.08s ease;
     }
     .battle-ui .pkred-cmd-btn:hover:not(:disabled),
-    .battle-ui .pkred-cmd-btn:focus-visible:not(:disabled) {
+    .battle-ui .pkred-cmd-btn:focus-visible:not(:disabled),
+    .battle-ui .pkred-cmd-btn.is-focused:not(:disabled) {
       background: #ececd8;
+      border-left-color: #cc2929;
       outline: none;
       transform: translateX(2px);
     }
@@ -502,6 +506,7 @@ function ensureBattleUiStyles() {
       gap: 6px;
       background: #f8f8f0;
       border: 2px solid #181818;
+      border-left: 4px solid #181818;
       border-radius: 3px;
       padding: 10px 10px;
       font-family: inherit;
@@ -510,12 +515,15 @@ function ensureBattleUiStyles() {
       color: #181818;
       cursor: pointer;
       text-align: left;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      transition: background 0.08s ease, border-color 0.08s ease, transform 0.08s ease;
     }
     .battle-ui .move-btn:hover:not(:disabled),
     .battle-ui .move-btn:focus-visible:not(:disabled),
     .battle-ui .move-btn.is-focused {
       background: #ececd8;
       border-color: #cc2929;
+      transform: translateX(2px);
       outline: none;
     }
     .battle-ui .move-btn:disabled {

@@ -2,6 +2,7 @@ import * as itemsData from '../data/items.js';
 import * as creaturesMod from '../data/creatures.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { BADGES, BADGE_LIST } from '../data/trainers.js';
+import { HM_REQUIREMENTS } from '../data/kantoMapData.js';
 import { audio } from '../engine/audio.js';
 
 const { ITEMS, ITEM_LIST } = itemsData;
@@ -51,6 +52,29 @@ export class BagUI {
         this.close();
       }
     });
+
+    this._onKeyDown = (e) => {
+      if (!this.isOpen) return;
+      const tabs = ['balls', 'medicine', 'stones', 'tms', 'key', 'treasure'];
+      let nextTab = null;
+      if (e.code === 'ArrowRight') {
+        nextTab = tabs[(tabs.indexOf(this.activeTab) + 1) % tabs.length];
+      } else if (e.code === 'ArrowLeft') {
+        nextTab = tabs[(tabs.indexOf(this.activeTab) + tabs.length - 1) % tabs.length];
+      } else if (/^Digit[1-6]$/.test(e.code)) {
+        nextTab = tabs[Number(e.code.slice(5)) - 1];
+      }
+      if (nextTab && nextTab !== this.activeTab) {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.playSelect?.();
+        this.activeTab = nextTab;
+        this.selectedItemId = null;
+        this.feedback = this._defaultFeedbackForTab(nextTab);
+        this.render(this.state);
+      }
+    };
+    window.addEventListener('keydown', this._onKeyDown);
   }
 
   open(state, tab = null) {
@@ -279,9 +303,12 @@ export class BagUI {
 
   _renderKeyItemsHtml(state) {
     const keyItems =
-      Array.isArray(state.keyItems) && state.keyItems.length
-        ? state.keyItems
-        : ['town_map', 'running_shoes', 'joe_finder'];
+      state.keyItems instanceof Set
+        ? Array.from(state.keyItems)
+        : Array.isArray(state.keyItems)
+          ? state.keyItems
+          : [];
+    const ownsKeyItem = (id) => keyItems.includes(id) || (state.bag?.[id] ?? 0) > 0;
     const badges = state.badges || [];
     const badgeList =
       Array.isArray(BADGE_LIST) && BADGE_LIST.length
@@ -305,7 +332,23 @@ export class BagUI {
         </div>
       `);
     }
-    if (keyItems.includes('joe_finder') || keyItems.length <= 2) {
+    if (ownsKeyItem('bicycle')) {
+      const bikeItem = ITEMS.bicycle;
+      const mounted = Boolean(state.bikeActive);
+      keyCards.push(`
+        <div class="bag-key-card">
+          <div class="bag-item-left">
+            <span class="bag-item-icon">${bikeItem?.icon || '🚲'}</span>
+            <div>
+              <div><strong>${escapeHtml(bikeItem?.name || 'Bicycle')}</strong></div>
+              <div class="muted">${escapeHtml(bikeItem?.desc || 'A folding bike for high-speed travel and Cycling Road access!')}</div>
+            </div>
+          </div>
+          <button type="button" class="action-btn" id="btn-bag-toggle-bike">${mounted ? '🚶 Dismount' : '🚲 Mount'}</button>
+        </div>
+      `);
+    }
+    if (ownsKeyItem('joe_finder')) {
       keyCards.push(`
         <div class="bag-key-card">
           <div class="bag-item-left">
@@ -319,7 +362,7 @@ export class BagUI {
         </div>
       `);
     }
-    if (keyItems.includes('running_shoes')) {
+    if (ownsKeyItem('running_shoes')) {
       keyCards.push(`
         <div class="bag-key-card">
           <div class="bag-item-left">
@@ -346,19 +389,95 @@ export class BagUI {
       </div>
     `);
 
+    const HM_IDS = ['hm01_cut', 'hm02_fly', 'hm03_surf', 'hm04_strength', 'hm05_flash'];
+    for (const hmId of HM_IDS) {
+      if (!ownsKeyItem(hmId)) continue;
+      const item = ITEMS[hmId];
+      if (!item) continue;
+      const reqBadgeId = HM_REQUIREMENTS[hmId] || item.badgeReq;
+      const badgeName = reqBadgeId ? BADGES[reqBadgeId]?.name || reqBadgeId : '';
+      const unlocked = reqBadgeId ? this._hasBadge(badges, reqBadgeId) : true;
+      const statusPill = unlocked
+        ? `<span class="key-equipped-pill">✓ Ready</span>`
+        : `<span class="key-equipped-pill" style="background:#fee2e2;border-color:#991b1b;color:#991b1b">🔒 Needs ${escapeHtml(badgeName)}</span>`;
+      keyCards.push(`
+        <div class="bag-key-card">
+          <div class="bag-item-left">
+            <span class="bag-item-icon">${item.icon || '💿'}</span>
+            <div>
+              <div><strong>${escapeHtml(item.name)}</strong></div>
+              <div class="muted">${escapeHtml(item.desc || '')}</div>
+            </div>
+          </div>
+          ${statusPill}
+        </div>
+      `);
+    }
+
+    const ROD_IDS = ['old_rod', 'good_rod', 'super_rod'];
+    for (const rodId of ROD_IDS) {
+      if (!ownsKeyItem(rodId)) continue;
+      const item = ITEMS[rodId];
+      if (!item) continue;
+      keyCards.push(`
+        <div class="bag-key-card">
+          <div class="bag-item-left">
+            <span class="bag-item-icon">${item.icon || '🎣'}</span>
+            <div>
+              <div><strong>${escapeHtml(item.name)}</strong></div>
+              <div class="muted">${escapeHtml(item.desc || '')}</div>
+            </div>
+          </div>
+          <button type="button" class="action-btn" data-use-rod="${escapeHtml(item.id)}">🎣 Fish</button>
+        </div>
+      `);
+    }
+
     const KEY_ICONS = {
       oaks_parcel: '📦',
+      bike_voucher: '🎟️',
+      fresh_water: '🥤',
+      gold_teeth: '🦷',
+      old_amber: '🟠',
+      helix_fossil: '🐚',
+      dome_fossil: '🦀',
+      card_key: '💳',
       ss_ticket: '🎫',
       silph_scope: '🔭',
       poke_flute: '🪈',
       secret_key: '🗝️',
     };
-    const storyKeyItems = ITEM_LIST.filter(
-      (item) =>
-        item.category === 'key' &&
-        (keyItems.includes(item.id) || (state.bag?.[item.id] ?? 0) > 0)
-    );
-    for (const item of storyKeyItems) {
+    const STORY_KEY_IDS = [
+      'oaks_parcel',
+      'bike_voucher',
+      'fresh_water',
+      'gold_teeth',
+      'old_amber',
+      'helix_fossil',
+      'dome_fossil',
+      'card_key',
+      'ss_ticket',
+      'silph_scope',
+      'poke_flute',
+      'secret_key',
+    ];
+    const handledIds = new Set([
+      'town_map',
+      'bicycle',
+      'joe_finder',
+      'running_shoes',
+      ...HM_IDS,
+      ...ROD_IDS,
+      ...STORY_KEY_IDS,
+    ]);
+    const extraStoryItems = ITEM_LIST.filter(
+      (item) => item.category === 'key' && !handledIds.has(item.id) && ownsKeyItem(item.id)
+    ).map((item) => item.id);
+
+    for (const keyId of [...STORY_KEY_IDS, ...extraStoryItems]) {
+      if (!ownsKeyItem(keyId)) continue;
+      const item = ITEMS[keyId];
+      if (!item) continue;
       keyCards.push(`
         <div class="bag-key-card">
           <div class="bag-item-left">
@@ -486,6 +605,28 @@ export class BagUI {
         `;
       })
       .join('');
+  }
+
+  _pocketCounts(state) {
+    const bag = state?.bag || {};
+    const keyItems = state?.keyItems;
+    const ownsKey = (id) =>
+      (keyItems instanceof Set ? keyItems.has(id) : Array.isArray(keyItems) && keyItems.includes(id)) ||
+      (bag[id] ?? 0) > 0;
+    const counts = { balls: 0, medicine: 0, stones: 0, tms: 0, key: 0, treasure: 0 };
+    for (const item of ITEM_LIST) {
+      const qty = bag[item.id] ?? 0;
+      if (item.category === 'key') {
+        if (ownsKey(item.id) || item.id === 'town_map' || item.id === 'running_shoes') counts.key += 1;
+      } else if (qty > 0) {
+        if (item.category === 'ball') counts.balls += 1;
+        else if (item.category === 'stone') counts.stones += 1;
+        else if (item.category === 'tm' || item.tmId) counts.tms += 1;
+        else if (item.category === 'treasure') counts.treasure += 1;
+        else counts.medicine += 1;
+      }
+    }
+    return counts;
   }
 
   render(state = this.state) {
@@ -683,6 +824,19 @@ export class BagUI {
       })
       .join('');
 
+    const counts = this._pocketCounts(state);
+    const selectedBannerHtml = selectedItem
+      ? `
+        <div class="bag-selected-banner">
+          <div class="bag-selected-head">
+            <span>${escapeHtml(selectedItem.icon || '📦')} ${escapeHtml(selectedItem.name)}</span>
+            <span>×${bag[selectedItem.id] ?? 0}</span>
+          </div>
+          <div class="muted">${escapeHtml(selectedTmMove?.desc || selectedItem.desc || '')}</div>
+        </div>
+      `
+      : '';
+
     this.el.innerHTML = `
       <div class="modal-card bag-card" role="dialog" aria-label="Trainer Bag">
         <div class="modal-header">
@@ -692,17 +846,17 @@ export class BagUI {
           </div>
           <div class="modal-header-right" style="flex-wrap:wrap">
             <div class="counter-pill">🪙 ${coins.toLocaleString()} Coins</div>
-            <button type="button" class="hud-btn close" id="btn-close-bag">✕ Close (Esc)</button>
+            <button type="button" class="hud-btn close" id="btn-close-bag">[ESC] CLOSE</button>
           </div>
         </div>
 
         <div class="dex-tab-row" style="margin-bottom:12px">
-          <button type="button" class="hud-btn ${this.activeTab === 'balls' ? 'active' : ''}" id="tab-bag-balls">🔴 Joeballs</button>
-          <button type="button" class="hud-btn ${this.activeTab === 'medicine' ? 'active' : ''}" id="tab-bag-med">🧪 Medicine</button>
-          <button type="button" class="hud-btn ${this.activeTab === 'stones' ? 'active' : ''}" id="tab-bag-stones">🪨 Stones</button>
-          <button type="button" class="hud-btn ${this.activeTab === 'tms' ? 'active' : ''}" id="tab-bag-tms">💿 TMs</button>
-          <button type="button" class="hud-btn ${this.activeTab === 'key' ? 'active' : ''}" id="tab-bag-key">🗝️ Key Items</button>
-          <button type="button" class="hud-btn ${this.activeTab === 'treasure' ? 'active' : ''}" id="tab-bag-treasure">💎 Treasure</button>
+          <button type="button" class="hud-btn ${this.activeTab === 'balls' ? 'active' : ''}" id="tab-bag-balls">🔴 Joeballs <span class="bag-tab-count">${counts.balls}</span></button>
+          <button type="button" class="hud-btn ${this.activeTab === 'medicine' ? 'active' : ''}" id="tab-bag-med">🧪 Medicine <span class="bag-tab-count">${counts.medicine}</span></button>
+          <button type="button" class="hud-btn ${this.activeTab === 'stones' ? 'active' : ''}" id="tab-bag-stones">🪨 Stones <span class="bag-tab-count">${counts.stones}</span></button>
+          <button type="button" class="hud-btn ${this.activeTab === 'tms' ? 'active' : ''}" id="tab-bag-tms">💿 TMs <span class="bag-tab-count">${counts.tms}</span></button>
+          <button type="button" class="hud-btn ${this.activeTab === 'key' ? 'active' : ''}" id="tab-bag-key">🗝️ Key Items <span class="bag-tab-count">${counts.key}</span></button>
+          <button type="button" class="hud-btn ${this.activeTab === 'treasure' ? 'active' : ''}" id="tab-bag-treasure">💎 Treasure <span class="bag-tab-count">${counts.treasure}</span></button>
         </div>
 
         <div class="bag-body">
@@ -710,6 +864,7 @@ export class BagUI {
             ${leftColHtml}
           </div>
           <div class="bag-party-col">
+            ${selectedBannerHtml}
             <h3>Party (${party.length}/6)</h3>
             <div class="bag-party-list">${partyHtml}</div>
           </div>
@@ -764,6 +919,20 @@ export class BagUI {
       audio.playSelect?.();
       this.close();
       this.handlers.onOpenMap?.();
+    });
+    this.el.querySelector('#btn-bag-toggle-bike')?.addEventListener('click', () => {
+      audio.playSelect?.();
+      this.handlers.onToggleBike?.();
+      if (this.isOpen) this.render(this.state);
+    });
+    this.el.querySelectorAll('[data-use-rod]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const rodId = btn.dataset.useRod;
+        if (!rodId) return;
+        audio.playSelect?.();
+        this.close();
+        this.handlers.onUseRod?.(rodId);
+      });
     });
     this.el.querySelector('#btn-bag-itemfinder')?.addEventListener('click', () => {
       audio.playItemfinderPing?.() ?? audio.playSelect?.();

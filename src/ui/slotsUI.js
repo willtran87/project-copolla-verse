@@ -109,118 +109,10 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function ensureSlotsStyles() {
-  if (typeof document === 'undefined' || document.getElementById('copolla-slots-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'copolla-slots-styles';
-  style.textContent = `
-    :where(.slots-card) {
-      width: min(760px, 95vw);
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    :where(.slots-balances) {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    :where(.coin-pill) {
-      background: rgba(245, 158, 11, 0.22);
-      border: 1px solid rgba(251, 191, 36, 0.55);
-      color: #fde68a;
-      font-weight: 800;
-      padding: 7px 14px;
-      border-radius: 999px;
-    }
-    :where(.slots-buy-bar) {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 14px;
-      padding: 10px 14px;
-    }
-    :where(.slots-machine-cabinet) {
-      background: linear-gradient(160deg, #1e1b4b 0%, #0f172a 65%, #3b0764 100%);
-      border: 2px solid rgba(250, 204, 21, 0.55);
-      border-radius: 18px;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      box-shadow: inset 0 0 28px rgba(250, 204, 21, 0.1);
-    }
-    :where(.slots-reels-row) {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-    }
-    :where(.slot-reel-col) {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-    }
-    :where(.slot-reel-window) {
-      width: 100%;
-      height: 92px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 44px;
-      border-radius: 14px;
-      background: rgba(2, 6, 23, 0.85);
-      border: 2px solid rgba(250, 204, 21, 0.45);
-      box-shadow: inset 0 6px 14px rgba(0, 0, 0, 0.7);
-      user-select: none;
-      cursor: pointer;
-    }
-    :where(.slot-reel-window.spinning) {
-      border-color: #38bdf8;
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.38), inset 0 6px 14px rgba(0, 0, 0, 0.7);
-    }
-    :where(.slot-reel-window.winner) {
-      border-color: #4ade80;
-      box-shadow: 0 0 22px rgba(74, 222, 128, 0.5);
-    }
-    :where(.slots-controls-row) {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    :where(.slots-payout-grid) {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 8px;
-    }
-    :where(.slots-payout-chip) {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 10px;
-      padding: 7px 10px;
-      font-size: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
 export class SlotsUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
-
-    ensureSlotsStyles();
 
     this.el = document.createElement('div');
     this.el.className = 'modal-backdrop hidden';
@@ -523,10 +415,10 @@ export class SlotsUI {
       </div>
 
       <div class="slots-payout-grid">
-        <div class="slots-payout-chip"><span>7️⃣ 7️⃣ 7️⃣</span><strong style="color:#facc15">100×</strong></div>
-        <div class="slots-payout-chip"><span>😀 😀 😀</span><strong style="color:#4ade80">40×</strong></div>
-        <div class="slots-payout-chip"><span>🔴/🔥/⚡ ×3</span><strong style="color:#38bdf8">15×</strong></div>
-        <div class="slots-payout-chip"><span>🔴 🔴 (Any 2)</span><strong style="color:#fca5a5">4×</strong></div>
+        <div class="slots-payout-chip"><span>7️⃣ 7️⃣ 7️⃣</span><strong style="color:#9a5b00">100×</strong></div>
+        <div class="slots-payout-chip"><span>😀 😀 😀</span><strong style="color:#15803d">40×</strong></div>
+        <div class="slots-payout-chip"><span>🔴/🔥/⚡ ×3</span><strong style="color:#0369a1">15×</strong></div>
+        <div class="slots-payout-chip"><span>🔴 🔴 (Any 2)</span><strong style="color:#cc2929">4×</strong></div>
       </div>
     `;
   }
@@ -585,7 +477,7 @@ export class SlotsUI {
           <div class="slots-balances">
             <div class="money-pill">₽ ${money.toLocaleString()}</div>
             <div class="coin-pill">🪙 ${coins.toLocaleString()} Coins</div>
-            <button type="button" class="hud-btn close" id="btn-close-slots" ${spinning ? 'disabled' : ''}>✕ Leave (Esc)</button>
+            <button type="button" class="hud-btn close" id="btn-close-slots" ${spinning ? 'disabled' : ''}>[ESC] LEAVE</button>
           </div>
         </div>
 

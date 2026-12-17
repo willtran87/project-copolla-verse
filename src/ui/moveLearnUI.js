@@ -17,97 +17,10 @@ function getMoveCategoryMeta(move) {
   return { key: 'physical', label: 'Phys', icon: '💥' };
 }
 
-function ensureMoveLearnStyles() {
-  if (typeof document === 'undefined' || document.getElementById('copolla-movelearn-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'copolla-movelearn-styles';
-  style.textContent = `
-    :where(.movelearn-card) {
-      width: min(640px, 95vw);
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    :where(.movelearn-new-card) {
-      background: linear-gradient(135deg, rgba(250, 204, 21, 0.14), rgba(59, 130, 246, 0.14));
-      border: 1px solid rgba(250, 204, 21, 0.55);
-      border-radius: 14px;
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    :where(.movelearn-grid) {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-    }
-    :where(.movelearn-slot-btn) {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      text-align: left;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 14px;
-      padding: 11px 13px;
-      color: #fff;
-      cursor: pointer;
-      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
-    }
-    :where(.movelearn-slot-btn:hover) {
-      transform: translateY(-1px);
-      border-color: #facc15;
-      background: rgba(250, 204, 21, 0.12);
-    }
-    :where(.movelearn-head-row) {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    :where(.movelearn-meta-row) {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      font-size: 12px;
-      color: #cbd5e1;
-    }
-    :where(.move-cat-pill) {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-size: 10.5px;
-      font-weight: 800;
-      letter-spacing: 0.03em;
-    }
-    :where(.move-cat-pill.physical) {
-      background: rgba(239, 68, 68, 0.24);
-      color: #fca5a5;
-    }
-    :where(.move-cat-pill.special) {
-      background: rgba(56, 189, 248, 0.24);
-      color: #7dd3fc;
-    }
-    :where(.move-cat-pill.status) {
-      background: rgba(168, 85, 247, 0.24);
-      color: #d8b4fe;
-    }
-    @media (max-width: 640px) {
-      :where(.movelearn-grid) { grid-template-columns: 1fr; }
-    }
-  `;
-  document.head.appendChild(style);
-}
-
 export class MoveLearnUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
-
-    ensureMoveLearnStyles();
 
     this.el = document.createElement('div');
     this.el.className = 'modal-backdrop hidden movelearn-modal';
@@ -226,7 +139,7 @@ export class MoveLearnUI {
         (cur, idx) => `
           <button type="button" class="movelearn-slot-btn" data-replace-idx="${idx}">
             ${this._renderMoveDetails(cur)}
-            <div style="font-size:11px;font-weight:800;color:#facc15;margin-top:2px">Click to forget &amp; learn ${escapeHtml(m.name)}</div>
+            <div class="accent-note" style="font-size:11px;margin-top:2px">Click to forget &amp; learn ${escapeHtml(m.name)}</div>
           </button>
         `
       )

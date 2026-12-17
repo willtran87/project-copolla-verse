@@ -189,6 +189,7 @@ TRACKS.final = TRACKS.champion;
 TRACKS.league = TRACKS.indigo;
 TRACKS.static = TRACKS.battle;
 TRACKS.legendary = TRACKS.gymBattle;
+TRACKS.rocketHideout = TRACKS.silphCo;
 
 const CRY_PROFILES = {
   pyrojoe: { wave: 'square', accent: 'triangle', steps: [[440, 0.09, 680], [660, 0.12, 520]] },
@@ -259,6 +260,63 @@ class SoundEngine {
     this._lowHpAlarmId = null;
     this._lowHpAlarmActive = false;
     this._lastBumpTime = -Infinity;
+
+    this._tabHidden = typeof document !== 'undefined' ? Boolean(document.hidden) : false;
+    this._bindVisibilityHandlers();
+  }
+
+  _isHidden() {
+    return Boolean(this._tabHidden || (typeof document !== 'undefined' && document.hidden));
+  }
+
+  _bindVisibilityHandlers() {
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          this._onTabHidden();
+        } else {
+          this._onTabVisible();
+        }
+      });
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pagehide', () => this._onTabHidden());
+      window.addEventListener('pageshow', () => {
+        if (typeof document === 'undefined' || !document.hidden) {
+          this._onTabVisible();
+        }
+      });
+    }
+  }
+
+  _onTabHidden() {
+    this._tabHidden = true;
+    this._stopScheduler();
+    this._stopLowHpTimer();
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  _onTabVisible() {
+    this._tabHidden = false;
+    if (!this.ctx) return;
+
+    const resumePlayback = () => {
+      if (this._isHidden() || !this.ctx) return;
+      if (this.currentTrack !== 'none' && !this.musicMuted && !this._schedulerId) {
+        this._startScheduler();
+      }
+      if (this._lowHpAlarmActive && this._lowHpAlarmId === null) {
+        this._startLowHpTimer();
+      }
+    };
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().then(resumePlayback).catch(() => {});
+    } else {
+      resumePlayback();
+    }
   }
 
   _initWaves() {
@@ -327,6 +385,7 @@ class SoundEngine {
       this._initWaves();
       this._initNoiseBuffer();
     }
+    if (this._isHidden()) return;
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
@@ -356,7 +415,7 @@ class SoundEngine {
     }
     if (this.musicMuted) {
       this._stopScheduler();
-    } else if (this.currentTrack !== 'none') {
+    } else if (this.currentTrack !== 'none' && !this._isHidden()) {
       this._startScheduler();
     }
   }
@@ -389,15 +448,16 @@ class SoundEngine {
 
   playMusic(trackName = 'none') {
     const next = TRACKS[trackName] ? trackName : 'none';
-    if (next === this.currentTrack && (next === 'none' || this._schedulerId)) {
+    if (next === this.currentTrack && (next === 'none' || this._schedulerId || this._isHidden())) {
       return;
     }
     this.currentTrack = next;
     this._stepIndex = 0;
+    this._nextNoteTime = 0;
     this._stopScheduler();
     if (next === 'none') return;
     this.unlock();
-    if (!this.musicMuted) {
+    if (!this.musicMuted && !this._isHidden()) {
       this._startScheduler();
     }
   }
@@ -407,10 +467,17 @@ class SoundEngine {
     this.setLowHpAlarm(false);
   }
 
+  _stopLowHpTimer() {
+    if (this._lowHpAlarmId !== null) {
+      clearInterval(this._lowHpAlarmId);
+      this._lowHpAlarmId = null;
+    }
+  }
+
   _startLowHpTimer() {
-    if (typeof window === 'undefined' || !this.ctx || this._lowHpAlarmId !== null) return;
+    if (typeof window === 'undefined' || !this.ctx || this._lowHpAlarmId !== null || this._isHidden()) return;
     const pulse = () => {
-      if (!this._lowHpAlarmActive || this.muted || !this.ctx || this.ctx.state === 'suspended') return;
+      if (!this._lowHpAlarmActive || this.muted || this._isHidden() || !this.ctx || this.ctx.state === 'suspended') return;
       this._tone(740, 0.11, 'pulse25', 0.045, 0);
       this._tone(554, 0.13, 'pulse25', 0.042, 0.12);
     };
@@ -422,16 +489,15 @@ class SoundEngine {
     const next = Boolean(active);
     if (!next) {
       this._lowHpAlarmActive = false;
-      if (this._lowHpAlarmId !== null) {
-        clearInterval(this._lowHpAlarmId);
-        this._lowHpAlarmId = null;
-      }
+      this._stopLowHpTimer();
       return;
     }
     if (this._lowHpAlarmActive && this._lowHpAlarmId !== null) return;
     this._lowHpAlarmActive = true;
     this.unlock();
-    this._startLowHpTimer();
+    if (!this._isHidden()) {
+      this._startLowHpTimer();
+    }
   }
 
   _stopScheduler() {
@@ -442,14 +508,14 @@ class SoundEngine {
   }
 
   _startScheduler() {
-    if (typeof window === 'undefined' || !this.ctx || this._schedulerId !== null) return;
+    if (typeof window === 'undefined' || !this.ctx || this._schedulerId !== null || this._isHidden()) return;
     if (!TRACKS[this.currentTrack]) return;
-    this._nextNoteTime = this.ctx.currentTime + 0.04;
+    this._nextNoteTime = Math.max(this._nextNoteTime, this.ctx.currentTime + 0.04);
     this._schedulerId = setInterval(() => this._tickMusic(), 25);
   }
 
   _tickMusic() {
-    if (!this.ctx || this.musicMuted || !TRACKS[this.currentTrack]) return;
+    if (!this.ctx || this.musicMuted || this._isHidden() || !TRACKS[this.currentTrack]) return;
     if (this.ctx.state === 'suspended') return;
     const track = TRACKS[this.currentTrack];
     const totalSteps = track.channels[0].notes.length;
@@ -792,7 +858,7 @@ class SoundEngine {
   }
 
   _tone(freq, dur, type = 'triangle', gainVal = 0.12, delay = 0, slideTo = null) {
-    if (this.muted || !this.ctx) return;
+    if (this.muted || this._isHidden() || !this.ctx) return;
     const t0 = Math.max(this.ctx.currentTime, this.ctx.currentTime + delay);
     const d = Math.max(0.015, dur);
     const osc = this.ctx.createOscillator();
@@ -817,7 +883,7 @@ class SoundEngine {
   }
 
   _noiseSfx(dur, filterType = 'bandpass', freq = 1800, q = 0.9, gainVal = 0.12, delay = 0) {
-    if (this.muted || !this.ctx || !this._noiseBuffer) return;
+    if (this.muted || this._isHidden() || !this.ctx || !this._noiseBuffer) return;
     const t0 = Math.max(this.ctx.currentTime, this.ctx.currentTime + delay);
     const d = Math.max(0.02, dur);
     const src = this.ctx.createBufferSource();
@@ -895,7 +961,7 @@ class SoundEngine {
   playFaint() {
     this.unlock();
     // Part 1: SFX_FAINT_FALL (stepped descending pulse25 glide 640Hz -> 125Hz over 0.30s)
-    if (!this.muted && this.ctx) {
+    if (!this.muted && !this._isHidden() && this.ctx) {
       const t0 = this.ctx.currentTime;
       const fallDur = 0.30;
       const steps = 10;
@@ -1330,6 +1396,54 @@ class SoundEngine {
     [523.25, 392.0, 261.63].forEach((f, i) => {
       this._tone(f, 0.09, 'pulse50', 0.085, i * 0.075, f * 0.86);
       this._tone(f * 0.5, 0.09, 'triangle', 0.065, i * 0.075, f * 0.43);
+    });
+  }
+
+  playCut() {
+    this.unlock();
+    this._noiseSfx(0.11, 'highpass', 2400, 0.85, 0.14, 0);
+    this._tone(920, 0.09, 'pulse12', 0.1, 0, 260);
+    this._tone(580, 0.06, 'pulse25', 0.08, 0.03, 210);
+  }
+
+  playSplash() {
+    this.unlock();
+    this._tone(320, 0.11, 'triangle', 0.095, 0, 150);
+    this._noiseSfx(0.18, 'bandpass', 1100, 0.75, 0.14, 0.01);
+    this._tone(540, 0.09, 'sine', 0.075, 0.05, 780);
+  }
+
+  playPush() {
+    this.unlock();
+    this._tone(110, 0.16, 'sawtooth', 0.1, 0, 62);
+    this._noiseSfx(0.18, 'lowpass', 480, 0.9, 0.14, 0);
+  }
+
+  playWarp() {
+    this.unlock();
+    this._tone(330, 0.22, 'pulse12', 0.085, 0, 990);
+    this._bellTone(880, 0.18, 0.07, 0.05);
+  }
+
+  playSwitch() {
+    this.unlock();
+    this._noiseSfx(0.035, 'highpass', 2800, 0.9, 0.1, 0);
+    this._tone(660, 0.05, 'pulse25', 0.09, 0, 990);
+    this._tone(990, 0.07, 'pulse25', 0.085, 0.045);
+  }
+
+  playFlute() {
+    this.unlock();
+    const melody = [
+      [587.33, 0.14, 0.0],
+      [659.25, 0.14, 0.14],
+      [783.99, 0.22, 0.28],
+      [659.25, 0.14, 0.52],
+      [880.0, 0.34, 0.66],
+    ];
+    melody.forEach(([f, dur, delay]) => {
+      this._tone(f, dur, 'sine', 0.11, delay);
+      this._tone(f * 2, dur * 0.85, 'triangle', 0.04, delay);
     });
   }
 

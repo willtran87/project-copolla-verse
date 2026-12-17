@@ -9,37 +9,10 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function ensureStartMenuStyles() {
-  if (typeof document === 'undefined' || document.getElementById('copolla-startmenu-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'copolla-startmenu-styles';
-  style.textContent = `
-    :where(.start-menu-backdrop) {
-      position: fixed; inset: 0; pointer-events: auto; z-index: 25;
-      background: rgba(15, 15, 18, 0.32);
-      display: flex; justify-content: flex-end; align-items: flex-start;
-      padding: 18px 22px;
-    }
-    :where(.start-menu-panel) {
-      width: min(290px, 88vw);
-      background: #f8f8f0;
-      color: #181818;
-      border: 3px solid #181818;
-      box-shadow: inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818, 4px 4px 0 rgba(24, 24, 24, 0.35);
-      border-radius: 4px;
-      padding: 16px 16px 14px;
-      display: flex; flex-direction: column; gap: 10px;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
 export class StartMenuUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
-
-    ensureStartMenuStyles();
 
     this.el = document.createElement('div');
     this.el.className = 'start-menu-backdrop hidden';
@@ -48,6 +21,7 @@ export class StartMenuUI {
     this.isOpen = false;
     this.state = null;
     this.focusIdx = 0;
+    this._items = [];
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -60,17 +34,19 @@ export class StartMenuUI {
       if (!this.isOpen) return;
       const btns = this.el.querySelectorAll('.start-menu-item');
       const count = btns.length || 9;
-      if (e.code === 'ArrowDown') {
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
         e.preventDefault();
+        e.stopPropagation();
         this.focusIdx = (this.focusIdx + 1) % count;
         this._syncFocusClass();
         audio.playSelect?.();
-      } else if (e.code === 'ArrowUp') {
+      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
+        e.stopPropagation();
         this.focusIdx = (this.focusIdx + count - 1) % count;
         this._syncFocusClass();
         audio.playSelect?.();
-      } else if (e.code === 'Enter' || e.code === 'KeyF') {
+      } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
         if (e.repeat) return;
         if (btns[this.focusIdx]) {
           e.preventDefault();
@@ -107,6 +83,16 @@ export class StartMenuUI {
         cursorEl.textContent = focused ? '▶' : '';
       }
     });
+    const descEl = this.el.querySelector('#start-menu-desc');
+    if (descEl && this._items[this.focusIdx]) {
+      descEl.textContent = this._items[this.focusIdx].desc;
+    }
+  }
+
+  _hasBadge(badges, id) {
+    if (badges instanceof Set) return badges.has(id);
+    if (Array.isArray(badges)) return badges.includes(id);
+    return false;
   }
 
   _badgeCount(badges) {
@@ -120,40 +106,62 @@ export class StartMenuUI {
     const s = this.state || {};
     const playerName = String(s.playerName || 'JOE').toUpperCase();
     const money = Math.max(0, Math.floor(Number(s.money ?? 0)));
-    const badges = this._badgeCount(s.badges);
+    const party = Array.isArray(s.party) ? s.party : [];
+    const totalBadges = BADGE_LIST.length || 8;
+    const badgesCount = this._badgeCount(s.badges);
 
-    const items = [
-      { id: 'joedex', label: 'JOEDEX', meta: 'TAB' },
-      { id: 'party', label: 'JOE-TEAM', meta: `${s.party?.length ?? 0}/6` },
-      { id: 'bag', label: 'ITEM', meta: 'B' },
-      { id: 'trainercard', label: escapeHtml(playerName), meta: '' },
-      { id: 'townmap', label: 'TOWN MAP', meta: '' },
-      { id: 'save', label: 'SAVE', meta: '' },
-      { id: 'options', label: 'OPTION', meta: '' },
-      { id: 'title', label: 'TITLE', meta: '' },
-      { id: 'close', label: 'EXIT', meta: 'ESC', cls: 'danger' },
+    const partyPipsHtml = Array.from({ length: 6 }, (_, idx) => {
+      const c = party[idx];
+      if (!c) return '<span class="pkball-pip empty" title="Empty Slot"></span>';
+      const alive = (c.hp ?? 0) > 0;
+      return `<span class="pkball-pip ${alive ? 'alive' : 'fainted'}" title="${escapeHtml(c.nickname || c.name || 'Copollamon')}"></span>`;
+    }).join('');
+
+    const badgePipsHtml = (BADGE_LIST.length ? BADGE_LIST : Array.from({ length: 8 }, (_, i) => ({ id: i }))).map((b) => {
+      const earned = BADGE_LIST.length ? this._hasBadge(s.badges, b.id) : false;
+      return `<span class="start-badge-pip ${earned ? 'earned' : ''}" title="${escapeHtml(b.name || 'Gym Badge')}"></span>`;
+    }).join('');
+
+    this._items = [
+      { id: 'joedex', icon: '📖', label: 'JOEDEX', meta: 'TAB', desc: 'Browse all 151 Copollamons, 3D models & cries.' },
+      { id: 'party', icon: '🔴', label: 'JOE-TEAM', meta: `${party.length}/6`, desc: 'Inspect party HP, moves, summaries & swap lead.' },
+      { id: 'bag', icon: '🎒', label: 'BAG', meta: 'B', desc: 'Use Medicine, Joeballs, Stones, TMs & Key Items.' },
+      { id: 'trainercard', icon: '🪪', label: escapeHtml(playerName), meta: 'CARD', desc: 'View Trainer Card, play time & Kanto Gym Badges.' },
+      { id: 'townmap', icon: '🗺️', label: 'TOWN MAP', meta: 'FLY', desc: 'Explore Kanto landmarks & Fly to visited towns.' },
+      { id: 'save', icon: '💾', label: 'SAVE', meta: '', desc: 'Save your adventure progress right now.' },
+      { id: 'options', icon: '⚙️', label: 'OPTION', meta: '', desc: 'Adjust text speed, battle rules, graphics & audio.' },
+      { id: 'title', icon: '🏠', label: 'TITLE', meta: '', desc: 'Return to the title screen.' },
+      { id: 'close', icon: '✕', label: 'EXIT', meta: 'ESC', cls: 'danger', desc: 'Close menu and return to the adventure.' },
     ];
 
     this.el.innerHTML = `
       <div class="start-menu-panel" role="menu" aria-label="Start Menu">
         <div class="start-menu-header">
-          <div class="start-menu-player">${escapeHtml(playerName)}</div>
+          <div class="start-menu-title-row">
+            <div class="start-menu-player">${escapeHtml(playerName)}</div>
+            <div class="start-menu-money">₽${money.toLocaleString()}</div>
+          </div>
           <div class="start-menu-stats">
-            <span>BADGES ${badges}/${BADGE_LIST.length || 8}</span>
-            <span>P${money.toLocaleString()}</span>
+            <div class="hud-party-pips" aria-label="Party Status">${partyPipsHtml}</div>
+            <div class="start-menu-badges" title="Badges ${badgesCount}/${totalBadges}">
+              <span>BADGES ${badgesCount}/${totalBadges}</span>
+              ${badgePipsHtml}
+            </div>
           </div>
         </div>
         <div class="start-menu-list">
-          ${items
+          ${this._items
             .map(
               (item, idx) => `
                 <button
                   type="button"
+                  role="menuitem"
                   class="start-menu-item ${idx === this.focusIdx ? 'focused' : ''} ${item.cls || ''}"
                   data-menu-action="${item.id}"
                 >
                   <span class="start-menu-left">
                     <span class="start-menu-cursor" aria-hidden="true">${idx === this.focusIdx ? '▶' : ''}</span>
+                    <span class="start-menu-icon" aria-hidden="true">${item.icon}</span>
                     <span>${item.label}</span>
                   </span>
                   ${item.meta ? `<span class="start-menu-meta">${item.meta}</span>` : ''}
@@ -162,6 +170,7 @@ export class StartMenuUI {
             )
             .join('')}
         </div>
+        <div class="start-menu-footer" id="start-menu-desc">${escapeHtml(this._items[this.focusIdx]?.desc || '')}</div>
       </div>
     `;
 

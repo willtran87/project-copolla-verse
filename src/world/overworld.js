@@ -1,7 +1,25 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { instantiateModel, preloadModel } from '../engine/assetLoader.js';
 import { SPECIES } from '../data/creatures.js';
-import { KANTO_ENCOUNTER_ZONES, rollPokeredEncounter } from '../data/kantoEncounters.js';
+import {
+  KANTO_ENCOUNTER_ZONES,
+  getEncounterZoneById,
+  rollPokeredEncounter,
+} from '../data/kantoEncounters.js';
+import {
+  WORLD_BOUNDS,
+  HM_REQUIREMENTS,
+  KANTO_TOWNS,
+  KANTO_BRIDGES,
+  KANTO_SEA_ROUTES,
+  KANTO_ROADS,
+  KANTO_LEDGES,
+  KANTO_CUT_BUSHES,
+  KANTO_WORLD_GATES,
+  KANTO_DOORS,
+  KANTO_LANDMARKS,
+} from '../data/kantoMapData.js';
 import * as trainersMod from '../data/trainers.js';
 import { ITEMS } from '../data/items.js';
 import { audio } from '../engine/audio.js';
@@ -17,266 +35,45 @@ const {
 } = trainersMod;
 
 export const ZONES = KANTO_ENCOUNTER_ZONES;
-
-export const WORLD_BOUNDS = { minX: -120, maxX: 120, minZ: -120, maxZ: 120 };
+export { WORLD_BOUNDS };
+export const DOORS = KANTO_DOORS;
+export const LEDGES = KANTO_LEDGES;
 
 const SEA_Y = -0.55;
-const BRIDGE_DECK_Y = 0.42;
-const BRIDGE_HALF_WIDTH = 1.65;
-
-export const LEDGES = [
-  {
-    id: 'ledge_r1_1',
-    name: 'Route 1 South Ledge',
-    x: -77,
-    z: 36,
-    halfWidth: 3.0,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r1_2',
-    name: 'Route 1 Ridge Ledge',
-    x: -77,
-    z: 24,
-    halfWidth: 3.0,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r3',
-    name: 'Route 3 Canyon Ledge',
-    x: -49,
-    z: -59,
-    halfWidth: 3.0,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r9',
-    name: 'Route 9 Cliff Ledge',
-    x: 77,
-    z: -72,
-    halfWidth: 3.0,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-];
-
-const LANDMARKS = [
-  // Pallet Town
-  { id: 'pallet_house', kind: 'house', label: "Player's House", x: -83, z: 45 },
-  { id: 'pallet_rival', kind: 'house', label: "Rival's House", x: -71, z: 45 },
-  { id: 'prof_lab', kind: 'lab', label: "Prof. Joe's Lab", x: -71, z: 54.5 },
-
-  // Viridian City
-  { id: 'viridian_center', kind: 'center', label: 'Viridian Joe-Center', x: -84, z: 7 },
-  { id: 'viridian_mart', kind: 'mart', label: 'Viridian Joe-Mart', x: -70, z: 7 },
-  { id: 'viridian_gym', kind: 'gym', label: 'Viridian Gym', x: -70, z: -1.2 },
-
-  // Pewter City
-  { id: 'pewter_center', kind: 'center', label: 'Pewter Joe-Center', x: -85, z: -60 },
-  { id: 'pewter_gym', kind: 'gym', label: 'Pewter Gym', x: -77, z: -68.2 },
-
-  // Cerulean City
-  { id: 'cerulean_center', kind: 'center', label: 'Cerulean Joe-Center', x: 28, z: -77 },
-  { id: 'cerulean_gym', kind: 'gym', label: 'Cerulean Gym', x: 41, z: -78.2 },
-
-  // Saffron City
-  { id: 'saffron_center', kind: 'center', label: 'Saffron Joe-Center', x: 28, z: -33 },
-  { id: 'saffron_gym', kind: 'gym', label: 'Saffron Gym', x: 42, z: -37.2 },
-  { id: 'silph_co', kind: 'lab', label: 'Silph Co. HQ', x: 35, z: -42.4 },
-
-  // Vermilion City
-  { id: 'vermilion_center', kind: 'center', label: 'Vermilion Joe-Center', x: 28, z: 21 },
-  { id: 'vermilion_gym', kind: 'gym', label: 'Vermilion Gym', x: 41, z: 20.8 },
-
-  // Celadon City
-  { id: 'celadon_mart', kind: 'mart', label: 'Celadon Dept. Store', x: -7, z: -41 },
-  { id: 'celadon_gym', kind: 'gym', label: 'Celadon Gym', x: -13, z: -31.2 },
-  { id: 'celadon_corner', kind: 'mart', label: 'Celadon Game Corner', x: -1, z: -31.2 },
-
-  // Lavender Town
-  { id: 'lavender_tower', kind: 'tower', label: 'Pokemon Tower', x: 95, z: -35 },
-
-  // Fuchsia City
-  { id: 'fuchsia_center', kind: 'center', label: 'Fuchsia Joe-Center', x: 0, z: 77 },
-  { id: 'fuchsia_gym', kind: 'gym', label: 'Fuchsia Gym', x: 13, z: 76.8 },
-
-  // Cinnabar Island
-  { id: 'cinnabar_center', kind: 'center', label: 'Cinnabar Joe-Center', x: -84, z: 104 },
-  { id: 'cinnabar_gym', kind: 'gym', label: 'Cinnabar Gym', x: -71, z: 103.8 },
-  { id: 'pokemon_mansion', kind: 'lab', label: 'Pokemon Mansion', x: -84, z: 95.6 },
-
-  // Indigo Plateau
-  { id: 'indigo_league', kind: 'summit', label: 'Indigo Plateau League', x: -105, z: -83 },
-];
-
-export const DOORS = [
-  // Pallet Town
-  { doorId: 'house_1f', roomId: 'house_1f', label: "{PLAYER}'s House", x: -83, z: 47.8, exitX: -83, exitZ: 49.0 },
-  { doorId: 'rival_house', roomId: 'rival_house', label: "{RIVAL}'s House", x: -71, z: 47.8, exitX: -71, exitZ: 49.0 },
-  { doorId: 'prof_lab', roomId: 'prof_lab', label: "Prof. Joe's Lab", x: -71, z: 57.6, exitX: -71, exitZ: 59.0 },
-
-  // Viridian City
-  { doorId: 'joe_center', roomId: 'joe_center', label: 'Viridian Joe-Center', x: -84, z: 10.2, exitX: -84, exitZ: 11.5 },
-  { doorId: 'joe_mart', roomId: 'joe_mart', label: 'Viridian Joe-Mart', x: -70, z: 10.2, exitX: -70, exitZ: 11.5 },
-  { doorId: 'viridian_gym', roomId: 'viridian_gym', label: 'Viridian Gym', x: -70, z: 1.6, exitX: -70, exitZ: 3.0 },
-
-  // Pewter City
-  { doorId: 'pewter_gym', roomId: 'pewter_gym', label: 'Pewter Gym', x: -77, z: -65.4, exitX: -77, exitZ: -64.0 },
-  { doorId: 'joe_center_pewter', roomId: 'joe_center', label: 'Pewter Joe-Center', x: -85, z: -56.8, exitX: -85, exitZ: -55.5 },
-
-  // Cerulean City
-  { doorId: 'cerulean_gym', roomId: 'cerulean_gym', label: 'Cerulean Gym', x: 41, z: -75.4, exitX: 41, exitZ: -74.0 },
-  { doorId: 'joe_center_cerulean', roomId: 'joe_center', label: 'Cerulean Joe-Center', x: 28, z: -73.8, exitX: 28, exitZ: -72.5 },
-
-  // Saffron City
-  { doorId: 'saffron_gym', roomId: 'saffron_gym', label: 'Saffron Gym', x: 42, z: -34.4, exitX: 42, exitZ: -33.0 },
-  { doorId: 'silph_co', roomId: 'silph_co', label: 'Silph Co. HQ', x: 35, z: -39.5, exitX: 35, exitZ: -38.1 },
-  { doorId: 'joe_center_saffron', roomId: 'joe_center', label: 'Saffron Joe-Center', x: 28, z: -29.8, exitX: 28, exitZ: -28.5 },
-
-  // Vermilion City
-  { doorId: 'vermilion_gym', roomId: 'vermilion_gym', label: 'Vermilion Gym', x: 41, z: 23.6, exitX: 41, exitZ: 25.0 },
-  { doorId: 'joe_center_vermilion', roomId: 'joe_center', label: 'Vermilion Joe-Center', x: 28, z: 24.2, exitX: 28, exitZ: 25.5 },
-
-  // Celadon City
-  { doorId: 'celadon_gym', roomId: 'celadon_gym', label: 'Celadon Gym', x: -13, z: -28.4, exitX: -13, exitZ: -27.0 },
-  { doorId: 'joe_corner', roomId: 'joe_corner', label: 'Celadon Game Corner', x: -1, z: -28.4, exitX: -1, exitZ: -27.0 },
-  { doorId: 'joe_mart_celadon', roomId: 'joe_mart', label: 'Celadon Dept. Store', x: -7, z: -37.8, exitX: -7, exitZ: -36.5 },
-
-  // Lavender Town
-  { doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Pokemon Tower', x: 95, z: -31.8, exitX: 95, exitZ: -30.5 },
-
-  // Fuchsia City
-  { doorId: 'fuchsia_gym', roomId: 'fuchsia_gym', label: 'Fuchsia Gym', x: 13, z: 79.6, exitX: 13, exitZ: 81.0 },
-  { doorId: 'joe_center_fuchsia', roomId: 'joe_center', label: 'Fuchsia Joe-Center', x: 0, z: 80.2, exitX: 0, exitZ: 81.5 },
-
-  // Cinnabar Island
-  { doorId: 'cinnabar_gym', roomId: 'cinnabar_gym', label: 'Cinnabar Gym', x: -71, z: 106.6, exitX: -71, exitZ: 108.0 },
-  { doorId: 'pokemon_mansion', roomId: 'pokemon_mansion', label: 'Pokemon Mansion', x: -84, z: 98.5, exitX: -84, exitZ: 99.9 },
-  { doorId: 'joe_center_cinnabar', roomId: 'joe_center', label: 'Cinnabar Joe-Center', x: -84, z: 107.2, exitX: -84, exitZ: 108.5 },
-
-  // Indigo Plateau
-  { doorId: 'indigo_league', roomId: 'indigo_league', label: 'Indigo Plateau League', x: -105, z: -79.5, exitX: -105, exitZ: -78.0 },
-];
+const HARBOR_PIER = {
+  id: 'pier_ss_anne',
+  points: [[35, 28.2], [35, 33.4]],
+  halfWidth: 1.75,
+  deckY: 0.35,
+};
 
 export function getDoorExitPosition(doorOrRoomId) {
   const door =
-    DOORS.find((d) => d.doorId === doorOrRoomId) ||
-    DOORS.find((d) => d.roomId === doorOrRoomId);
+    KANTO_DOORS.find((d) => d.doorId === doorOrRoomId) ||
+    KANTO_DOORS.find((d) => d.roomId === doorOrRoomId);
   if (door) {
-    return { x: door.exitX, z: door.exitZ, yaw: 0 };
+    return { x: door.exitX, z: door.exitZ, yaw: door.exitYaw ?? 0 };
   }
   return { x: -77, z: 50, yaw: Math.PI };
 }
 
-const SEA_BRIDGES = [
-  // Route 21: Pallet South Shore -> Cinnabar Island
-  { id: 'bridge_r21', points: [[-77, 58], [-77, 94]], halfWidth: BRIDGE_HALF_WIDTH, deckY: BRIDGE_DECK_Y },
-  // Route 20 West: Cinnabar Island -> Seafoam Islands
-  { id: 'bridge_r20', points: [[-64, 105], [-47, 105]], halfWidth: BRIDGE_HALF_WIDTH, deckY: BRIDGE_DECK_Y },
-  // Route 19-20 East: Seafoam Islands -> Fuchsia Coast
-  { id: 'bridge_r19', points: [[-28, 105], [7, 85], [7, 82]], halfWidth: BRIDGE_HALF_WIDTH, deckY: BRIDGE_DECK_Y },
-  // Route 12-13 Silence Bridge North: Lavender/Route 11 -> Silence Peninsula
-  { id: 'bridge_r12_n', points: [[91, 24], [91, 35], [81, 49]], halfWidth: BRIDGE_HALF_WIDTH, deckY: BRIDGE_DECK_Y },
-  // Route 13-15 Silence Bridge South: Silence Peninsula -> Fuchsia City
-  { id: 'bridge_r13_s', points: [[69, 62], [49, 77], [18, 77]], halfWidth: BRIDGE_HALF_WIDTH, deckY: BRIDGE_DECK_Y },
-  // Route 16-18 Cycling Road Causeway: Route 16 -> Cycling Road -> Fuchsia
-  { id: 'bridge_cycling', points: [[-35, -35], [-42, 14], [-21, 77], [-2, 77]], halfWidth: 1.85, deckY: BRIDGE_DECK_Y + 0.08 },
-  // Route 24 Nugget Bridge
-  { id: 'bridge_nugget', points: [[35, -80], [35, -94]], halfWidth: BRIDGE_HALF_WIDTH, deckY: BRIDGE_DECK_Y },
-  // Cerulean Cave Bridge
-  { id: 'bridge_cerulean_cave', points: [[33, -84], [24, -90]], halfWidth: BRIDGE_HALF_WIDTH, deckY: BRIDGE_DECK_Y },
-];
-
-const ROADS = [
-  // Pallet Town streets & Lab spur
-  { points: [[-83, 49], [-77, 49], [-71, 49]], width: 2.2 },
-  { points: [[-77, 49], [-77, 59], [-71, 59]], width: 1.9 },
-  // Route 1 (main bypass west of the 2 south ledges + straight ledge path)
-  { points: [[-77, 49], [-77, 40], [-82.5, 36], [-82.5, 24], [-77, 19], [-77, 7]], width: 2.0 },
-  { points: [[-77, 40], [-77, 19]], width: 1.6 },
-  // Viridian City streets
-  { points: [[-84, 11.5], [-77, 11.5], [-70, 11.5]], width: 2.2 },
-  { points: [[-77, 7], [-77, 11.5]], width: 2.0 },
-  { points: [[-70, 11.5], [-70, 3.0]], width: 1.8 },
-  // Route 2 & Viridian Forest -> Pewter City
-  { points: [[-77, 7], [-77, -38], [-77, -63]], width: 2.1 },
-  // Pewter City streets
-  { points: [[-85, -55.5], [-77, -55.5], [-77, -64.0]], width: 2.1 },
-  // Route 3 -> Mt. Moon -> Route 4 -> Cerulean City
-  { points: [[-77, -63], [-49, -63], [-21, -77], [7, -77], [35, -77]], width: 2.1 },
-  // Cerulean City streets
-  { points: [[28, -72.5], [35, -72.5], [41, -74.0]], width: 2.0 },
-  { points: [[35, -77], [35, -72.5]], width: 1.9 },
-  // Cerulean Cape (Route 24-25) & Cerulean Cave
-  { points: [[35, -77], [35, -96], [56, -102]], width: 1.9 },
-  { points: [[35, -84], [21, -92]], width: 1.8 },
-  // Route 9 -> Route 10 (Rock Tunnel) -> Power Plant -> Lavender Town
-  { points: [[35, -77], [77, -77], [91, -77], [91, -56], [91, -35]], width: 2.1 },
-  { points: [[91, -56], [103, -49]], width: 1.8 },
-  // Route 5 -> Saffron City -> Route 6 -> Vermilion City -> Route 11
-  { points: [[35, -77], [35, -56], [35, -35], [35, -7], [35, 21]], width: 2.1 },
-  { points: [[28, -28.5], [35, -28.5], [42, -33.0]], width: 2.0 },
-  { points: [[35, -35], [35, -28.5]], width: 1.9 },
-  { points: [[28, 25.5], [35, 25.5], [41, 25.0]], width: 2.0 },
-  { points: [[35, 21], [35, 25.5]], width: 1.9 },
-  { points: [[35, 21], [63, 21], [91, 21]], width: 2.1 },
-  // Lavender -> Route 8 -> Saffron -> Route 7 -> Celadon -> Route 16
-  { points: [[91, -35], [35, -35], [14, -35], [-7, -35], [-35, -35]], width: 2.1 },
-  // Celadon City streets
-  { points: [[-13, -27.0], [-7, -27.0], [-1, -27.0]], width: 2.1 },
-  { points: [[-7, -27.0], [-7, -36.5]], width: 2.0 },
-  // Cycling Road (Celadon/Route 16 -> Fuchsia)
-  { points: [[-35, -35], [-42, 14], [-21, 77], [7, 77]], width: 2.1 },
-  // Fuchsia City & Safari Zone
-  { points: [[0, 81.5], [7, 81.5], [13, 81.0]], width: 2.0 },
-  { points: [[7, 77], [7, 81.5]], width: 1.9 },
-  { points: [[7, 77], [7, 58]], width: 2.0 },
-  // Route 12-15 Silence Bridge (Lavender -> Silence Peninsula -> Fuchsia)
-  { points: [[91, -35], [91, 35], [77, 56], [49, 77], [7, 77]], width: 2.0 },
-  // Route 19-20 Seafoam Islands -> Cinnabar Island -> Route 21 -> Pallet Town
-  { points: [[7, 77], [7, 85], [-38, 105], [-77, 105], [-77, 58]], width: 2.0 },
-  // Cinnabar Island streets
-  { points: [[-84, 108.5], [-77, 108.5], [-71, 108.0]], width: 2.0 },
-  { points: [[-77, 105], [-77, 108.5]], width: 1.9 },
-  // Route 22 -> Route 23 Victory Road -> Indigo Plateau
-  { points: [[-77, 7], [-105, 7], [-105, -78]], width: 2.2 },
-];
-
-const TOWN_CENTERS = [
-  { name: 'Pallet Town', x: -77, z: 49, r: 10.5 },
-  { name: 'Viridian City', x: -77, z: 7, r: 11.0 },
-  { name: 'Pewter City', x: -77, z: -63, r: 11.0 },
-  { name: 'Cerulean City', x: 35, z: -77, r: 10.5 },
-  { name: 'Saffron City', x: 35, z: -35, r: 11.0 },
-  { name: 'Vermilion City', x: 35, z: 21, r: 10.5 },
-  { name: 'Celadon City', x: -7, z: -35, r: 12.0 },
-  { name: 'Lavender Town', x: 91, z: -35, r: 9.5 },
-  { name: 'Fuchsia City', x: 7, z: 77, r: 10.5 },
-  { name: 'Cinnabar Island', x: -77, z: 105, r: 11.0 },
-  { name: 'Indigo Plateau', x: -105, z: -77, r: 11.0 },
-];
-
 const FALLBACK_STATICS = [
-  { id: 'static_snorlax', speciesId: 'snorlaxjoe', name: 'Snorlajoe', level: 30, x: -32, z: -35, zone: 'Route 16 · Cycling Road Gate' },
-  { id: 'static_articuno', speciesId: 'articunojoe', name: 'Articunojoe', level: 50, x: -41, z: 109, zone: 'Seafoam Islands' },
-  { id: 'static_zapdos', speciesId: 'zapdosjoe', name: 'Zapdosjoe', level: 50, x: 105, z: -51, zone: 'Power Plant' },
-  { id: 'static_moltres', speciesId: 'moltresjoe', name: 'Moltresjoe', level: 50, x: -108, z: -50, zone: 'Victory Road' },
-  { id: 'static_mewtwo', speciesId: 'omnijoe', name: 'Mewtwojoe', level: 70, x: 21, z: -96, zone: 'Cerulean Cave', isMewtwo: true },
+  { id: 'static_snorlax_r16', aliasId: 'static_snorlax', speciesId: 'snorlaxjoe', name: 'Snorlajoe', level: 30, x: -32, z: -35, zone: 'Route 16 · Cycling Road Gate' },
+  { id: 'static_snorlax_r12', speciesId: 'snorlaxjoe', name: 'Snorlajoe', level: 30, x: 91, z: 26, zone: 'Route 12 · Silence Bridge' },
 ];
 
 function clamp01(v) {
   return Math.max(0, Math.min(1, v));
+}
+
+function mergeGeoParts(parts) {
+  const normalized = parts.map((g) => (g.index ? g.toNonIndexed() : g));
+  const merged = mergeGeometries(normalized, false);
+  for (let i = 0; i < parts.length; i++) {
+    if (normalized[i] !== parts[i]) normalized[i].dispose();
+    parts[i].dispose();
+  }
+  return merged;
 }
 
 function smoothstep(edge0, edge1, x) {
@@ -296,8 +93,8 @@ function distToSegment(px, pz, ax, az, bx, bz) {
 
 function minRoadDistance(x, z) {
   let minD = 999;
-  for (let ri = 0; ri < ROADS.length; ri++) {
-    const r = ROADS[ri];
+  for (let ri = 0; ri < KANTO_ROADS.length; ri++) {
+    const r = KANTO_ROADS[ri];
     for (let i = 0; i < r.points.length - 1; i++) {
       const [ax, az] = r.points[i];
       const [bx, bz] = r.points[i + 1];
@@ -309,8 +106,8 @@ function minRoadDistance(x, z) {
 }
 
 function getBridgeAt(x, z) {
-  for (let bi = 0; bi < SEA_BRIDGES.length; bi++) {
-    const b = SEA_BRIDGES[bi];
+  for (let bi = 0; bi < KANTO_BRIDGES.length; bi++) {
+    const b = KANTO_BRIDGES[bi];
     for (let i = 0; i < b.points.length - 1; i++) {
       const [ax, az] = b.points[i];
       const [bx, bz] = b.points[i + 1];
@@ -322,15 +119,26 @@ function getBridgeAt(x, z) {
   return null;
 }
 
-function computeSeaMask(x, z) {
-  // Southern Kanto Sea (south of z = 83)
-  let sea = smoothstep(82, 88, z);
+function getHarborPierAt(x, z) {
+  for (let i = 0; i < HARBOR_PIER.points.length - 1; i++) {
+    const [ax, az] = HARBOR_PIER.points[i];
+    const [bx, bz] = HARBOR_PIER.points[i + 1];
+    if (distToSegment(x, z, ax, az, bx, bz) <= HARBOR_PIER.halfWidth) {
+      return HARBOR_PIER;
+    }
+  }
+  return null;
+}
 
-  // Western Bay (Route 21 sea corridor between Pallet south z=61 and Cinnabar, plus west of Cycling Road)
+function computeSeaMask(x, z) {
+  // Southern Kanto Sea (south of z = 83; sandy beach at Fuchsia launch z = 83)
+  let sea = smoothstep(82.5, 88.0, z);
+
+  // Western Bay (Route 21 sea corridor between Pallet south beach z=60 and Cinnabar beach z=94, plus west of Cycling Road)
   const r21Sea =
     smoothstep(-93, -88, x) *
     (1 - smoothstep(-66, -61, x)) *
-    smoothstep(61, 66, z) *
+    smoothstep(61.0, 66.0, z) *
     (1 - smoothstep(86, 92, z));
   const westBay =
     smoothstep(-65, -59, x) *
@@ -339,11 +147,11 @@ function computeSeaMask(x, z) {
     (1 - smoothstep(78, 84, z));
   sea = Math.max(sea, r21Sea, westBay);
 
-  // Vermilion Harbor / Bay
+  // Vermilion Harbor / Bay (keep shore z <= 29.5 dry for pier approach)
   const vermilionBay =
     smoothstep(22, 27, x) *
     (1 - smoothstep(61, 66, x)) *
-    smoothstep(29, 34, z) *
+    smoothstep(29.5, 34.5, z) *
     (1 - smoothstep(66, 72, z));
   sea = Math.max(sea, vermilionBay);
 
@@ -352,26 +160,41 @@ function computeSeaMask(x, z) {
   const southEastBay = smoothstep(46, 54, x) * smoothstep(78, 85, z);
   sea = Math.max(sea, eastSea, southEastBay);
 
-  // Cerulean Cave moat/river separating Cerulean Cave from Route 4/Cerulean City
+  // Cerulean River separating Cerulean Cave Isle from Route 4/Cerulean City (spanned by Nugget Bridge at x=35)
+  // Sandy launch beaches at (33, -84) and (24, -90)
   const ceruleanMoat =
     smoothstep(10, 14, x) *
-    (1 - smoothstep(32, 36, x)) *
-    smoothstep(-99, -95, z) *
-    (1 - smoothstep(-85, -81, z));
-  sea = Math.max(sea, ceruleanMoat * 0.95);
+    (1 - smoothstep(36, 39, x)) *
+    smoothstep(-96, -92, z) *
+    (1 - smoothstep(-85.5, -83.2, z));
+  sea = Math.max(sea, ceruleanMoat * 0.96);
 
-  // Land islands rising out of the sea
+  // Route 10 River channel between Route 9/10 mainland (~x=94) and Power Plant Isle (~x=105), z in [-58..-44]
+  const route10River =
+    smoothstep(93.8, 95.8, x) *
+    (1 - smoothstep(112, 115.5, x)) *
+    smoothstep(-59.5, -57.0, z) *
+    (1 - smoothstep(-44.5, -42.0, z));
+  sea = Math.max(sea, route10River * 0.96);
+
+  // Land islands & sandy launch shores rising out of the sea
   const cinnabarDist = Math.hypot(x + 77, z - 105);
-  const cinnabarIsland = 1 - smoothstep(11.5, 15.5, cinnabarDist);
+  const cinnabarIsland = 1 - smoothstep(12.6, 16.2, cinnabarDist);
 
   const seafoamDist = Math.hypot(x + 38, z - 105);
-  const seafoamIsland = 1 - smoothstep(9.0, 12.5, seafoamDist);
+  const seafoamIsland = 1 - smoothstep(9.8, 13.0, seafoamDist);
 
   const silenceDist = Math.hypot(x - 77, z - 56);
   const silenceIsland = 1 - smoothstep(8.8, 12.0, silenceDist);
 
-  const ceruleanCaveDist = Math.hypot(x - 21, z + 94);
-  const ceruleanCaveIsland = 1 - smoothstep(6.8, 9.6, ceruleanCaveDist);
+  const ceruleanCaveDist = Math.hypot(x - 21, z + 93);
+  const ceruleanCaveIsland = 1 - smoothstep(4.2, 6.4, ceruleanCaveDist);
+
+  const powerPlantDist = Math.hypot(x - 106.5, z + 50.5);
+  const powerPlantIsle = 1 - smoothstep(4.2, 6.5, powerPlantDist);
+
+  // Protect Rock Tunnel South cave bank around (95.5, -47.5)
+  const rockTunnelBank = 1 - smoothstep(3.2, 5.2, Math.hypot(x - 95.5, z + 47.5));
 
   // Keep Cycling Road land strip dry along its southern curve near (-21, 77)
   const cyclingLand =
@@ -385,6 +208,8 @@ function computeSeaMask(x, z) {
     seafoamIsland,
     silenceIsland,
     ceruleanCaveIsland,
+    powerPlantIsle,
+    rockTunnelBank,
     cyclingLand
   );
   return clamp01(sea * (1 - landProtect));
@@ -395,8 +220,8 @@ export function getTerrainHeight(x, z) {
 
   // Flat city pads
   let cityFlat = 0;
-  for (let i = 0; i < TOWN_CENTERS.length; i++) {
-    const tc = TOWN_CENTERS[i];
+  for (let i = 0; i < KANTO_TOWNS.length; i++) {
+    const tc = KANTO_TOWNS[i];
     const d = Math.hypot(x - tc.x, z - tc.z);
     if (d < tc.r + 3) {
       cityFlat = Math.max(cityFlat, 1 - smoothstep(tc.r * 0.65, tc.r + 3, d));
@@ -446,17 +271,21 @@ export function getTerrainHeight(x, z) {
   return h;
 }
 
-function getEffectiveGroundHeight(x, z) {
+function getEffectiveGroundHeight(x, z, surfActive = false) {
   const terrainY = getTerrainHeight(x, z);
-  const bridge = getBridgeAt(x, z);
-  if (bridge) {
-    return Math.max(terrainY, bridge.deckY);
+  const deck = getBridgeAt(x, z) || getHarborPierAt(x, z);
+  if (deck) {
+    return Math.max(terrainY, deck.deckY);
+  }
+  if (surfActive && terrainY < SEA_Y + 0.08) {
+    return Math.max(terrainY, SEA_Y + 0.08);
   }
   return terrainY;
 }
 
-function canWalkAt(x, z) {
-  if (getBridgeAt(x, z)) return true;
+function canWalkAt(x, z, surfActive = false) {
+  if (surfActive) return true;
+  if (getBridgeAt(x, z) || getHarborPierAt(x, z)) return true;
   return getTerrainHeight(x, z) >= -0.22;
 }
 
@@ -530,8 +359,20 @@ export class Overworld {
     this.orbEntities = [];
     this.signEntities = [];
     this.staticEntities = [];
+    this.cutBushEntities = [];
+    this.worldGateEntities = [];
     this.defeatedStatics = new Set();
-    this.doors = DOORS.map((d) => ({ ...d }));
+    this.badges = new Set();
+    this.keyItems = new Set();
+    this.cutBushesCleared = new Set();
+    this.hallOfFame = false;
+    this.surfActive = false;
+    this.bikeActive = false;
+    this._surfEnteredWater = false;
+    this._facingWater = false;
+    this.surfboardMesh = null;
+    this.surfRippleMesh = null;
+    this.doors = KANTO_DOORS.map((d) => ({ ...d }));
     this.legendaryEntity = null;
     this.legendaryRing = null;
 
@@ -578,6 +419,60 @@ export class Overworld {
     this._camDesiredPos = new THREE.Vector3();
     this._scratchDummy = new THREE.Object3D();
     this._scratchMat4 = new THREE.Matrix4();
+    this._archGeos = new Map();
+    this._archMats = new Map();
+  }
+
+  _cachedGeo(key, factory) {
+    let geo = this._archGeos.get(key);
+    if (!geo) {
+      geo = factory();
+      this._archGeos.set(key, geo);
+    }
+    return geo;
+  }
+
+  _boxGeo(w, h, d) {
+    const kw = w.toFixed(3);
+    const kh = h.toFixed(3);
+    const kd = d.toFixed(3);
+    return this._cachedGeo(`box:${kw}:${kh}:${kd}`, () => new THREE.BoxGeometry(w, h, d));
+  }
+
+  _cachedMat(key, factory) {
+    let mat = this._archMats.get(key);
+    if (!mat) {
+      mat = factory();
+      this._archMats.set(key, mat);
+    }
+    return mat;
+  }
+
+  _stdMat(color, opts = {}) {
+    const {
+      roughness = 0.82,
+      metalness = 0.0,
+      flatShading = false,
+      emissive = 0x000000,
+      emissiveIntensity = 0.0,
+      transparent = false,
+      opacity = 1.0,
+    } = opts;
+    const key = `std:${color}:${roughness}:${metalness}:${flatShading ? 1 : 0}:${emissive}:${emissiveIntensity}:${transparent ? 1 : 0}:${opacity}`;
+    return this._cachedMat(
+      key,
+      () =>
+        new THREE.MeshStandardMaterial({
+          color,
+          roughness,
+          metalness,
+          flatShading,
+          emissive,
+          emissiveIntensity,
+          transparent,
+          opacity,
+        })
+    );
   }
 
   async init() {
@@ -587,6 +482,8 @@ export class Overworld {
     this._buildLedges();
     await this._populateBuildingsAndLandmarks();
     this._buildPalletTownDetails();
+    this._buildCutBushes();
+    await this._buildWorldGates();
     await this._populateInstancedProps();
     await this._spawnPlayer();
     await this._spawnNpcsAndTrainers();
@@ -634,7 +531,7 @@ export class Overworld {
   }
 
   setTrainerPosition(x, z, yaw = Math.PI) {
-    const y = getEffectiveGroundHeight(x, z);
+    const y = getEffectiveGroundHeight(x, z, this.surfActive);
     this.trainerPos.set(x, y, z);
     this.trainerYaw = yaw;
     this.doorCooldown = 0.85;
@@ -770,6 +667,102 @@ export class Overworld {
     return `${tr.title} ${name}`;
   }
 
+  setBikeActive(active) {
+    this.bikeActive = Boolean(active);
+    if (this.bikeActive && this.surfActive) {
+      this.surfActive = false;
+      this._surfEnteredWater = false;
+      if (this.surfboardMesh) this.surfboardMesh.visible = false;
+      if (this.surfRippleMesh) this.surfRippleMesh.visible = false;
+    }
+  }
+
+  setSurfActive(active) {
+    const next = Boolean(active);
+    this.surfActive = next;
+    if (next) {
+      this.bikeActive = false;
+      const curTerrainY = getTerrainHeight(this.trainerPos.x, this.trainerPos.z);
+      if (curTerrainY < -0.18 && !getBridgeAt(this.trainerPos.x, this.trainerPos.z)) {
+        this._surfEnteredWater = true;
+      } else {
+        this._surfEnteredWater = false;
+        // Nudge onto adjacent water along facing direction if launching from shoreline
+        const fx = Math.sin(this.trainerYaw);
+        const fz = Math.cos(this.trainerYaw);
+        for (const dist of [1.1, 1.8, 2.5, 3.2]) {
+          const wx = this.trainerPos.x + fx * dist;
+          const wz = this.trainerPos.z + fz * dist;
+          if (getTerrainHeight(wx, wz) < -0.22 && !getBridgeAt(wx, wz)) {
+            this.trainerPos.x = wx;
+            this.trainerPos.z = wz;
+            this._surfEnteredWater = true;
+            this.vfx?.spawnBurst(
+              new THREE.Vector3(wx, SEA_Y + 0.35, wz),
+              'Water',
+              18,
+              3.5,
+              0.55
+            );
+            break;
+          }
+        }
+      }
+    } else {
+      this._surfEnteredWater = false;
+    }
+
+    if (this.surfboardMesh) this.surfboardMesh.visible = this.surfActive;
+    if (this.surfRippleMesh) this.surfRippleMesh.visible = this.surfActive;
+
+    this.trainerPos.y = getEffectiveGroundHeight(
+      this.trainerPos.x,
+      this.trainerPos.z,
+      this.surfActive
+    );
+    if (this.trainer) {
+      this.trainer.root.position.copy(this.trainerPos);
+    }
+    this._promptKey = '';
+    this.currentPrompt = null;
+    this._updateInteractionPrompt();
+  }
+
+  _isWorldGateBlocked(gate) {
+    if (!gate) return false;
+    const cond = gate.flagOrCondition;
+    if (!cond) return false;
+    if (cond === 'hasStarter') return !this.hasStarter;
+    if (cond === 'badges>=8') return this.badges.size < 8;
+    if (cond === 'hallOfFame') return !this.hallOfFame;
+    if (cond.endsWith('_badge')) return !this.badges.has(cond);
+    return !this.storyFlags.has(cond);
+  }
+
+  _refreshWorldGates() {
+    for (const g of this.worldGateEntities) {
+      const blocked = this._isWorldGateBlocked(g.data);
+      g.blocked = blocked;
+      if (g.group) g.group.visible = blocked;
+    }
+  }
+
+  markCutBushCleared(id) {
+    if (!id) return;
+    this.cutBushesCleared.add(id);
+    const found = this.cutBushEntities.find((b) => b.id === id);
+    if (found) {
+      found.cleared = true;
+      if (found.mesh) found.mesh.visible = false;
+      const gy = getEffectiveGroundHeight(found.x, found.z);
+      this.vfx?.spawnBurst(new THREE.Vector3(found.x, gy + 0.65, found.z), 'Grass', 26, 4.2, 0.55);
+      audio.playSlash?.() ?? audio.playHit?.() ?? audio.playSelect?.();
+    }
+    this._promptKey = '';
+    this.currentPrompt = null;
+    this._updateInteractionPrompt();
+  }
+
   syncWorldState({
     defeatedTrainers,
     collectedOrbs,
@@ -783,9 +776,40 @@ export class Overworld {
     leadLevel,
     party,
     hasStarter,
+    badges,
+    keyItems,
+    cutBushesCleared,
+    surfActive,
+    bikeActive,
+    hallOfFame,
   } = {}) {
     if (typeof hasStarter === 'boolean') {
       this.hasStarter = hasStarter;
+    }
+    if (typeof hallOfFame === 'boolean') {
+      this.hallOfFame = hallOfFame;
+    }
+    if (badges) {
+      this.badges = badges instanceof Set ? new Set(badges) : new Set(badges);
+    }
+    if (keyItems) {
+      this.keyItems = keyItems instanceof Set ? new Set(keyItems) : new Set(keyItems);
+    }
+    if (cutBushesCleared) {
+      this.cutBushesCleared =
+        cutBushesCleared instanceof Set
+          ? new Set(cutBushesCleared)
+          : new Set(cutBushesCleared);
+      for (const b of this.cutBushEntities) {
+        b.cleared = this.cutBushesCleared.has(b.id);
+        if (b.mesh) b.mesh.visible = !b.cleared;
+      }
+    }
+    if (typeof bikeActive === 'boolean') {
+      this.setBikeActive(bikeActive);
+    }
+    if (typeof surfActive === 'boolean') {
+      this.setSurfActive(surfActive);
     }
     if (playerName || rivalName) {
       this.setNames({ playerName, rivalName });
@@ -825,8 +849,9 @@ export class Overworld {
       const set = defeatedStatics instanceof Set ? defeatedStatics : new Set(defeatedStatics);
       this.defeatedStatics = new Set(set);
       for (const s of this.staticEntities) {
-        s.defeated = set.has(s.id);
-        s.inst.root.visible = !s.defeated;
+        const isDef = set.has(s.id) || Boolean(s.aliasId && set.has(s.aliasId));
+        s.defeated = isDef;
+        s.inst.root.visible = !isDef;
       }
       if (this.legendaryRing) {
         this.legendaryRing.visible = !set.has('static_mewtwo');
@@ -842,10 +867,11 @@ export class Overworld {
           st.inst.root.visible = !done;
         }
       }
-      this._promptKey = '';
-      this.currentPrompt = null;
-      this._updateInteractionPrompt();
     }
+    this._refreshWorldGates();
+    this._promptKey = '';
+    this.currentPrompt = null;
+    this._updateInteractionPrompt();
     if (typeof omnijoeDefeated === 'boolean') {
       if (omnijoeDefeated) {
         this.markStaticDefeated('static_mewtwo');
@@ -886,10 +912,14 @@ export class Overworld {
   markStaticDefeated(staticId) {
     if (!staticId) return;
     this.defeatedStatics.add(staticId);
-    const found = this.staticEntities.find((s) => s.id === staticId);
+    const found = this.staticEntities.find(
+      (s) => s.id === staticId || s.aliasId === staticId
+    );
     if (found) {
       found.defeated = true;
       found.inst.root.visible = false;
+      this.defeatedStatics.add(found.id);
+      if (found.aliasId) this.defeatedStatics.add(found.aliasId);
     }
     if (staticId === 'static_mewtwo') {
       if (this.legendaryEntity) this.legendaryEntity.defeated = true;
@@ -1053,8 +1083,8 @@ export class Overworld {
       if (mysticMix > 0) tmp.lerp(cMystic, mysticMix * 0.48);
 
       // City Plazas
-      for (let ti = 0; ti < TOWN_CENTERS.length; ti++) {
-        const tc = TOWN_CENTERS[ti];
+      for (let ti = 0; ti < KANTO_TOWNS.length; ti++) {
+        const tc = KANTO_TOWNS[ti];
         const td = Math.hypot(x - tc.x, z - tc.z);
         if (td < tc.r) {
           tmp.lerp(cCityPlaza, clamp01(1 - td / tc.r) * 0.75);
@@ -1075,24 +1105,38 @@ export class Overworld {
         tmp.lerp(cSand, clamp01(sandMix) * 0.88);
       }
 
-      // Wild encounter tall-grass patches
+      // Wild encounter tall-grass patches (matching explicit grassPatches when present)
       for (let zi = 0; zi < ZONES.length; zi++) {
         const zone = ZONES[zi];
-        const dz = Math.hypot(x - zone.center.x, z - zone.center.z);
-        if (dz < zone.radius) {
-          const zCol =
-            zone.biome === 'forest'
-              ? cGrassForest
-              : zone.biome === 'rock'
-              ? cGrassRock
-              : zone.biome === 'cave'
-              ? cGrassCave
-              : zone.biome === 'ember'
-              ? cGrassEmber
-              : zone.biome === 'frost'
-              ? cGrassFrost
-              : cGrassMeadow;
-          tmp.lerp(zCol, 0.58 * (1 - dz / zone.radius));
+        if (zone.isWater) continue;
+        const zCol =
+          zone.biome === 'forest'
+            ? cGrassForest
+            : zone.biome === 'rock'
+            ? cGrassRock
+            : zone.biome === 'cave'
+            ? cGrassCave
+            : zone.biome === 'ember'
+            ? cGrassEmber
+            : zone.biome === 'frost'
+            ? cGrassFrost
+            : cGrassMeadow;
+        const patches = zone.grassPatches;
+        if (Array.isArray(patches) && patches.length > 0) {
+          for (let pi = 0; pi < patches.length; pi++) {
+            const p = patches[pi];
+            const dx = Math.abs(x - p.x) / Math.max(0.5, p.hw + 0.6);
+            const dz = Math.abs(z - p.z) / Math.max(0.5, p.hd + 0.6);
+            const boxD = Math.max(dx, dz);
+            if (boxD < 1.0) {
+              tmp.lerp(zCol, 0.62 * (1 - boxD * 0.4));
+            }
+          }
+        } else {
+          const dz = Math.hypot(x - zone.center.x, z - zone.center.z);
+          if (dz < zone.radius) {
+            tmp.lerp(zCol, 0.58 * (1 - dz / zone.radius));
+          }
         }
       }
 
@@ -1132,19 +1176,43 @@ export class Overworld {
   }
 
   _buildSeaBridges() {
-    const deckMat = new THREE.MeshStandardMaterial({
-      color: 0xa16207,
-      roughness: 0.86,
-      flatShading: true,
-    });
-    const railMat = new THREE.MeshStandardMaterial({
-      color: 0x713f12,
-      roughness: 0.9,
-      flatShading: true,
+    const deckMat = this._stdMat(0xa16207, { roughness: 0.86, flatShading: true });
+    const plankAltMat = this._stdMat(0x92400e, { roughness: 0.88, flatShading: true });
+    const cleatMat = this._stdMat(0x78350f, { roughness: 0.9, flatShading: true });
+    const railMat = this._stdMat(0x713f12, { roughness: 0.88, flatShading: true });
+    const pilingMat = this._stdMat(0x5c3721, { roughness: 0.92, flatShading: true });
+    const capMat = this._stdMat(0x451a03, { roughness: 0.82, flatShading: true });
+    const lanternFrameMat = this._stdMat(0x1e293b, { roughness: 0.65, metalness: 0.25 });
+    const lanternGlowMat = this._stdMat(0xfef08a, {
+      roughness: 0.25,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.82,
     });
 
-    for (const bridge of SEA_BRIDGES) {
+    const postGeo = this._cachedGeo('bridge:post', () => new THREE.CylinderGeometry(0.095, 0.115, 0.94, 6));
+    const postCapGeo = this._cachedGeo('bridge:postCap', () => {
+      const g = new THREE.ConeGeometry(0.145, 0.1, 4);
+      g.rotateY(Math.PI * 0.25);
+      return g;
+    });
+    const pilingGeo = this._cachedGeo('bridge:piling', () => new THREE.CylinderGeometry(0.15, 0.22, 1.55, 7));
+    const lanternRoofGeo = this._cachedGeo('bridge:lanternRoof', () => {
+      const g = new THREE.ConeGeometry(0.16, 0.11, 4);
+      g.rotateY(Math.PI * 0.25);
+      return g;
+    });
+
+    for (const bridge of KANTO_BRIDGES) {
       const w = bridge.halfWidth * 2;
+      const spanW = w - 0.18;
+      const braceSpan = spanW - 0.08;
+      const braceLen = Math.hypot(braceSpan, 0.62);
+      const braceAngle = Math.atan2(0.62, braceSpan);
+      const braceGeo = this._cachedGeo(`bridge:brace:${braceLen.toFixed(2)}`, () =>
+        new THREE.BoxGeometry(braceLen, 0.085, 0.085)
+      );
+      const tieGeo = this._boxGeo(braceSpan + 0.1, 0.11, 0.13);
+
       for (let i = 0; i < bridge.points.length - 1; i++) {
         const [ax, az] = bridge.points[i];
         const [bx, bz] = bridge.points[i + 1];
@@ -1161,26 +1229,109 @@ export class Overworld {
         segGrp.position.set(cx, bridge.deckY, cz);
         segGrp.rotation.y = yaw;
 
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, len + 0.9), deckMat);
-        deck.position.y = -0.11;
-        deck.castShadow = true;
-        deck.receiveShadow = true;
-        segGrp.add(deck);
+        // Structural under-deck base & side timber stringers (top surface stays at y = 0)
+        const deckBase = new THREE.Mesh(this._boxGeo(w - 0.12, 0.18, len + 0.9), cleatMat);
+        deckBase.position.y = -0.11;
+        deckBase.castShadow = true;
+        deckBase.receiveShadow = true;
+        segGrp.add(deckBase);
 
-        for (const side of [-1, 1]) {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, len + 0.6), railMat);
-          rail.position.set(side * (bridge.halfWidth - 0.1), 0.1, 0);
-          rail.castShadow = true;
-          segGrp.add(rail);
+        // Cross-plank wooden deck striping & cleats
+        const plankCount = Math.max(2, Math.floor((len + 0.6) / 0.65));
+        const plankStep = (len + 0.6) / plankCount;
+        const plankGeo = this._boxGeo(spanW, 0.024, Math.min(0.54, plankStep * 0.86));
+        const cleatStripGeo = this._boxGeo(spanW - 0.08, 0.02, 0.06);
+        for (let k = 0; k < plankCount; k++) {
+          const pz = -(len + 0.6) * 0.5 + (k + 0.5) * plankStep;
+          const plank = new THREE.Mesh(plankGeo, k % 2 === 0 ? deckMat : plankAltMat);
+          plank.position.set(0, -0.012, pz);
+          plank.receiveShadow = true;
+          segGrp.add(plank);
+          if (k % 3 === 0) {
+            const cleat = new THREE.Mesh(cleatStripGeo, cleatMat);
+            cleat.position.set(0, -0.008, pz + plankStep * 0.45);
+            cleat.receiveShadow = true;
+            segGrp.add(cleat);
+          }
         }
 
-        const postCount = Math.max(2, Math.floor(len / 6));
+        for (const side of [-1, 1]) {
+          const rx = side * (bridge.halfWidth - 0.07);
+
+          const stringer = new THREE.Mesh(this._boxGeo(0.22, 0.26, len + 0.88), railMat);
+          stringer.position.set(side * (bridge.halfWidth - 0.08), -0.15, 0);
+          stringer.castShadow = true;
+          stringer.receiveShadow = true;
+          segGrp.add(stringer);
+
+          const curb = new THREE.Mesh(this._boxGeo(0.14, 0.14, len + 0.52), railMat);
+          curb.position.set(rx, 0.07, 0);
+          curb.castShadow = true;
+          segGrp.add(curb);
+
+          const midRail = new THREE.Mesh(this._boxGeo(0.09, 0.07, len + 0.46), deckMat);
+          midRail.position.set(rx, 0.42, 0);
+          midRail.castShadow = true;
+          segGrp.add(midRail);
+
+          const topRail = new THREE.Mesh(this._boxGeo(0.14, 0.1, len + 0.46), railMat);
+          topRail.position.set(rx, 0.78, 0);
+          topRail.castShadow = true;
+          segGrp.add(topRail);
+        }
+
+        const postCount = Math.max(2, Math.floor(len / 5.5));
+        const midPostIdx = Math.floor(postCount / 2);
         for (let pi = 0; pi <= postCount; pi++) {
           const pz = -len * 0.5 + (pi / postCount) * len;
+          const hasLantern = pi === 0 || pi === postCount || (postCount >= 4 && pi === midPostIdx);
+
           for (const side of [-1, 1]) {
-            const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.5, 0.24), railMat);
-            post.position.set(side * (bridge.halfWidth - 0.1), -0.6, pz);
+            const rx = side * (bridge.halfWidth - 0.07);
+
+            const post = new THREE.Mesh(postGeo, railMat);
+            post.position.set(rx, 0.41, pz);
+            post.castShadow = true;
             segGrp.add(post);
+
+            const collar = new THREE.Mesh(this._boxGeo(0.24, 0.06, 0.24), capMat);
+            collar.position.set(rx, 0.88, pz);
+            segGrp.add(collar);
+
+            if (hasLantern) {
+              const lBase = new THREE.Mesh(this._boxGeo(0.18, 0.04, 0.18), lanternFrameMat);
+              lBase.position.set(rx, 0.93, pz);
+              segGrp.add(lBase);
+
+              const lGlass = new THREE.Mesh(this._boxGeo(0.14, 0.17, 0.14), lanternGlowMat);
+              lGlass.position.set(rx, 1.035, pz);
+              segGrp.add(lGlass);
+
+              const lRoof = new THREE.Mesh(lanternRoofGeo, lanternFrameMat);
+              lRoof.position.set(rx, 1.165, pz);
+              segGrp.add(lRoof);
+            } else {
+              const cap = new THREE.Mesh(postCapGeo, capMat);
+              cap.position.set(rx, 0.96, pz);
+              segGrp.add(cap);
+            }
+
+            // Tapered pier piling extending deep into the water
+            const piling = new THREE.Mesh(pilingGeo, pilingMat);
+            piling.position.set(side * (bridge.halfWidth - 0.12), -0.92, pz);
+            segGrp.add(piling);
+          }
+
+          // Under-deck horizontal tie beam & X cross-braces at each pier bent
+          const tie = new THREE.Mesh(tieGeo, pilingMat);
+          tie.position.set(0, -0.52, pz);
+          segGrp.add(tie);
+
+          for (const dir of [-1, 1]) {
+            const brace = new THREE.Mesh(braceGeo, capMat);
+            brace.position.set(0, -0.58, pz);
+            brace.rotation.z = dir * braceAngle;
+            segGrp.add(brace);
           }
         }
 
@@ -1190,214 +1341,793 @@ export class Overworld {
   }
 
   _buildLedges() {
-    for (const ledge of LEDGES) {
+    const buttressGeo = this._cachedGeo('ledge:buttress', () => {
+      const g = new THREE.CylinderGeometry(0.15, 0.25, 0.36, 5);
+      g.scale(1.0, 1.0, 0.65);
+      return g;
+    });
+
+    for (const ledge of KANTO_LEDGES) {
       const grp = new THREE.Group();
       const baseY = getTerrainHeight(ledge.x, ledge.z);
-      const isRock = ledge.z < -40;
+      const isRock = ledge.z < -40 || ledge.x < -88;
 
-      const bodyColor = isRock ? 0x64748b : 0x7c4a2d;
-      const lipColor = isRock ? 0x94a3b8 : 0x5c3721;
-      const cliffColor = isRock ? 0x334155 : 0x3d2314;
+      const baseColor = isRock ? 0x334155 : 0x3d2314;
+      const bodyColor = isRock ? 0x475569 : 0x6b3e24;
+      const strataColor = isRock ? 0x64748b : 0x7c4a2d;
+      const lipColor = isRock ? 0x94a3b8 : 0x5c8a3a;
+      const trimColor = isRock ? 0xcbd5e1 : 0x84cc16;
+
+      const baseMat = this._stdMat(baseColor, { roughness: 0.96, flatShading: true });
+      const bodyMat = this._stdMat(bodyColor, { roughness: 0.93, flatShading: true });
+      const strataMat = this._stdMat(strataColor, { roughness: 0.9, flatShading: true });
+      const lipMat = this._stdMat(lipColor, { roughness: 0.86, flatShading: true });
+      const trimMat = this._stdMat(trimColor, { roughness: 0.82, flatShading: true });
 
       const w = ledge.halfWidth * 2;
-      const bodyGeo = new THREE.BoxGeometry(w, 0.46, 0.72);
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color: bodyColor,
-        roughness: 0.92,
-        flatShading: true,
-      });
-      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-      bodyMesh.position.set(0, 0.16, 0);
-      bodyMesh.castShadow = true;
-      bodyMesh.receiveShadow = true;
-      grp.add(bodyMesh);
 
-      const capGeo = new THREE.BoxGeometry(w + 0.12, 0.14, 0.84);
-      const capMat = new THREE.MeshStandardMaterial({
-        color: lipColor,
-        roughness: 0.88,
-        flatShading: true,
-      });
-      const capMesh = new THREE.Mesh(capGeo, capMat);
-      capMesh.position.set(0, 0.42, 0.04);
+      // Stepped stratified cliff base
+      const step1 = new THREE.Mesh(this._boxGeo(w + 0.24, 0.14, 0.94), baseMat);
+      step1.position.set(0, 0.07, 0.04);
+      step1.castShadow = true;
+      step1.receiveShadow = true;
+      grp.add(step1);
+
+      const step2 = new THREE.Mesh(this._boxGeo(w + 0.1, 0.18, 0.78), bodyMat);
+      step2.position.set(0, 0.22, 0.0);
+      step2.castShadow = true;
+      step2.receiveShadow = true;
+      grp.add(step2);
+
+      const step3 = new THREE.Mesh(this._boxGeo(w + 0.02, 0.14, 0.7), strataMat);
+      step3.position.set(0, 0.36, -0.02);
+      step3.castShadow = true;
+      step3.receiveShadow = true;
+      grp.add(step3);
+
+      // Boulder/earth buttress ribs along the south-facing cliff face
+      const ribCount = Math.max(4, Math.round(w / 0.95));
+      for (let ri = 0; ri < ribCount; ri++) {
+        const t = ribCount === 1 ? 0.5 : ri / (ribCount - 1);
+        const rx = -w * 0.44 + t * (w * 0.88);
+        const rib = new THREE.Mesh(buttressGeo, ri % 2 === 0 ? bodyMat : baseMat);
+        const s = 0.86 + ((ri * 37) % 10) * 0.026;
+        rib.position.set(rx, 0.2, 0.38);
+        rib.scale.set(s, 0.92 + (ri % 3) * 0.08, s);
+        rib.castShadow = true;
+        rib.receiveShadow = true;
+        grp.add(rib);
+      }
+
+      // Overhanging beveled turf/stone top lip
+      const bevelUnder = new THREE.Mesh(this._boxGeo(w + 0.16, 0.07, 0.86), strataMat);
+      bevelUnder.position.set(0, 0.43, 0.06);
+      bevelUnder.castShadow = true;
+      grp.add(bevelUnder);
+
+      const capMesh = new THREE.Mesh(this._boxGeo(w + 0.24, 0.09, 0.92), lipMat);
+      capMesh.position.set(0, 0.495, 0.08);
       capMesh.castShadow = true;
       capMesh.receiveShadow = true;
       grp.add(capMesh);
 
-      const cliffGeo = new THREE.BoxGeometry(w + 0.04, 0.34, 0.12);
-      const cliffMat = new THREE.MeshStandardMaterial({
-        color: cliffColor,
-        roughness: 0.96,
-        flatShading: true,
-      });
-      const cliffMesh = new THREE.Mesh(cliffGeo, cliffMat);
-      cliffMesh.position.set(0, 0.16, 0.38);
-      grp.add(cliffMesh);
+      // Subtle directional jump-lip trim & south edge notches
+      const jumpTrim = new THREE.Mesh(this._boxGeo(w + 0.18, 0.04, 0.08), trimMat);
+      jumpTrim.position.set(0, 0.46, 0.51);
+      grp.add(jumpTrim);
+
+      const notchGeo = this._boxGeo(0.24, 0.035, 0.08);
+      const notchCount = 3;
+      for (let ni = 0; ni < notchCount; ni++) {
+        const nx = (ni - 1) * (w * 0.3);
+        const notch = new THREE.Mesh(notchGeo, trimMat);
+        notch.position.set(nx, 0.49, 0.53);
+        grp.add(notch);
+      }
 
       grp.position.set(ledge.x, baseY - 0.06, ledge.z);
+      grp.rotation.y = Math.atan2(ledge.dirX || 0, ledge.dirZ ?? 1);
       this.group.add(grp);
     }
   }
 
+  _buildCaveEntrance(lm) {
+    const grp = new THREE.Group();
+    const baseY = getTerrainHeight(lm.x, lm.z) - 0.06;
+    grp.position.set(lm.x, baseY, lm.z);
+
+    const isIce = lm.id.includes('seafoam');
+    const isCrystal = lm.id.includes('cerulean_cave');
+    const isEarth = lm.id.includes('diglett');
+
+    const rockDarkMat = this._stdMat(
+      isIce ? 0x475569 : isCrystal ? 0x3b0764 : isEarth ? 0x5c3721 : 0x334155,
+      { roughness: 0.94, flatShading: true }
+    );
+    const rockMidMat = this._stdMat(
+      isIce ? 0x94a3b8 : isCrystal ? 0x6d28d9 : isEarth ? 0x854d0e : 0x57534e,
+      { roughness: 0.9, flatShading: true }
+    );
+    const rockTopMat = this._stdMat(
+      isIce ? 0xe0f2fe : isCrystal ? 0xa855f7 : isEarth ? 0xa16207 : 0x78716c,
+      { roughness: 0.86, flatShading: true }
+    );
+    const voidMat = this._stdMat(0x090d16, { roughness: 0.98 });
+    const torchMat = this._stdMat(0xfef08a, {
+      emissive: isIce ? 0x38bdf8 : isCrystal ? 0xc084fc : 0xf59e0b,
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+    });
+    const postMat = this._stdMat(0x451a03, { roughness: 0.88, flatShading: true });
+
+    // Layered craggy rock mound
+    const base = new THREE.Mesh(this._boxGeo(4.3, 1.35, 3.2), rockDarkMat);
+    base.position.y = 0.675;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    grp.add(base);
+
+    const mid = new THREE.Mesh(this._boxGeo(3.6, 1.15, 2.7), rockMidMat);
+    mid.position.set(0, 1.82, -0.1);
+    mid.castShadow = true;
+    mid.receiveShadow = true;
+    grp.add(mid);
+
+    const peak = new THREE.Mesh(this._boxGeo(2.3, 0.72, 1.9), rockTopMat);
+    peak.position.set(0, 2.68, -0.15);
+    peak.castShadow = true;
+    grp.add(peak);
+
+    // Flanking stone buttresses
+    for (const sx of [-1, 1]) {
+      const boulder = new THREE.Mesh(this._boxGeo(1.05, 1.9, 2.9), rockMidMat);
+      boulder.position.set(sx * 1.48, 0.95, 0.14);
+      boulder.castShadow = true;
+      grp.add(boulder);
+
+      const post = new THREE.Mesh(this._boxGeo(0.16, 1.2, 0.16), postMat);
+      post.position.set(sx * 1.15, 0.6, 1.66);
+      grp.add(post);
+
+      const lantern = new THREE.Mesh(this._boxGeo(0.22, 0.22, 0.22), torchMat);
+      lantern.position.set(sx * 1.15, 1.26, 1.66);
+      grp.add(lantern);
+    }
+
+    // Arched dark cavern portal facing +Z
+    const archLint = new THREE.Mesh(this._boxGeo(2.15, 0.38, 0.52), rockDarkMat);
+    archLint.position.set(0, 1.72, 1.45);
+    grp.add(archLint);
+
+    const caveVoid = new THREE.Mesh(this._boxGeo(1.62, 1.56, 0.42), voidMat);
+    caveVoid.position.set(0, 0.78, 1.44);
+    grp.add(caveVoid);
+
+    this.group.add(grp);
+    this.obstacles.push({ x: lm.x, z: lm.z, hw: 2.05, hd: 1.6 });
+  }
+
+  _buildUndergroundPortal(lm) {
+    const grp = new THREE.Group();
+    const baseY = getTerrainHeight(lm.x, lm.z) - 0.04;
+    grp.position.set(lm.x, baseY, lm.z);
+
+    const brickMat = this._stdMat(0xb91c1c, { roughness: 0.86, flatShading: true });
+    const trimMat = this._stdMat(0x94a3b8, { roughness: 0.82, flatShading: true });
+    const roofMat = this._stdMat(0x166534, { roughness: 0.74, flatShading: true });
+    const stepMat = this._stdMat(0x475569, { roughness: 0.9, flatShading: true });
+    const darkMat = this._stdMat(0x0f172a, { roughness: 0.95 });
+    const signGlow = this._stdMat(0xfef08a, {
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.8,
+      roughness: 0.25,
+    });
+
+    const plinth = new THREE.Mesh(this._boxGeo(3.5, 0.22, 3.0), trimMat);
+    plinth.position.y = 0.11;
+    plinth.receiveShadow = true;
+    grp.add(plinth);
+
+    const walls = new THREE.Mesh(this._boxGeo(3.2, 2.0, 2.7), brickMat);
+    walls.position.y = 1.22;
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    grp.add(walls);
+
+    const roof = new THREE.Mesh(this._boxGeo(3.65, 0.36, 3.15), roofMat);
+    roof.position.y = 2.38;
+    roof.castShadow = true;
+    grp.add(roof);
+
+    const headerSign = new THREE.Mesh(this._boxGeo(1.6, 0.3, 0.12), signGlow);
+    headerSign.position.set(0, 2.05, 1.38);
+    grp.add(headerSign);
+
+    const recess = new THREE.Mesh(this._boxGeo(1.26, 1.5, 0.22), darkMat);
+    recess.position.set(0, 0.95, 1.32);
+    grp.add(recess);
+
+    // Descending stairwell steps
+    for (let si = 0; si < 3; si++) {
+      const st = new THREE.Mesh(this._boxGeo(1.16, 0.12, 0.26), stepMat);
+      st.position.set(0, 0.22 - si * 0.05, 1.52 - si * 0.16);
+      grp.add(st);
+    }
+
+    this.group.add(grp);
+    this.obstacles.push({ x: lm.x, z: lm.z, hw: 1.7, hd: 1.5 });
+  }
+
+  _buildSSAnneShip(x, z) {
+    // 1. Wooden Vermilion Harbor Pier extending from shoreline z=28.2 to z=33.6
+    const pierDeckMat = this._stdMat(0xa16207, { roughness: 0.86, flatShading: true });
+    const pierRailMat = this._stdMat(0x78350f, { roughness: 0.88, flatShading: true });
+    const pilingMat = this._stdMat(0x5c3721, { roughness: 0.92, flatShading: true });
+
+    const pierGrp = new THREE.Group();
+    pierGrp.position.set(x, HARBOR_PIER.deckY, 30.8);
+
+    const pierDeck = new THREE.Mesh(this._boxGeo(3.5, 0.18, 5.4), pierDeckMat);
+    pierDeck.position.y = -0.09;
+    pierDeck.receiveShadow = true;
+    pierDeck.castShadow = true;
+    pierGrp.add(pierDeck);
+
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(this._boxGeo(0.14, 0.12, 5.2), pierRailMat);
+      rail.position.set(side * 1.62, 0.68, 0);
+      pierGrp.add(rail);
+      for (const pz of [-2.3, -0.8, 0.8, 2.3]) {
+        const post = new THREE.Mesh(this._boxGeo(0.16, 0.78, 0.16), pierRailMat);
+        post.position.set(side * 1.62, 0.36, pz);
+        pierGrp.add(post);
+        const piling = new THREE.Mesh(
+          this._cachedGeo('ssanne:piling', () => new THREE.CylinderGeometry(0.15, 0.2, 1.5, 7)),
+          pilingMat
+        );
+        piling.position.set(side * 1.55, -0.85, pz);
+        pierGrp.add(piling);
+      }
+    }
+    this.group.add(pierGrp);
+
+    // 2. Stylized 3D S.S. Anne Cruise Ship moored at (x, z + 1.5)
+    const shipGrp = new THREE.Group();
+    shipGrp.position.set(x, SEA_Y + 0.15, z + 1.5);
+
+    const hullNavy = this._stdMat(0x1e3a8a, { roughness: 0.72, flatShading: true });
+    const hullRed = this._stdMat(0xb91c1c, { roughness: 0.76, flatShading: true });
+    const cabinWhite = this._stdMat(0xf8fafc, { roughness: 0.68, flatShading: true });
+    const deckWood = this._stdMat(0xd97706, { roughness: 0.84, flatShading: true });
+    const stackYellow = this._stdMat(0xfacc15, { roughness: 0.5 });
+    const darkTrim = this._stdMat(0x0f172a, { roughness: 0.6 });
+    const portholeGlow = this._stdMat(0xfef08a, {
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+    });
+
+    // Lower crimson waterline hull + upper navy hull
+    const lowerHull = new THREE.Mesh(this._boxGeo(12.2, 0.85, 3.8), hullRed);
+    lowerHull.position.y = 0.25;
+    lowerHull.castShadow = true;
+    shipGrp.add(lowerHull);
+
+    const upperHull = new THREE.Mesh(this._boxGeo(12.6, 1.25, 4.1), hullNavy);
+    upperHull.position.y = 1.28;
+    upperHull.castShadow = true;
+    upperHull.receiveShadow = true;
+    shipGrp.add(upperHull);
+
+    // Bow & stern tapered prows
+    for (const sx of [-1, 1]) {
+      const prow = new THREE.Mesh(this._boxGeo(1.7, 1.85, 2.7), hullNavy);
+      prow.position.set(sx * 6.8, 1.05, 0);
+      prow.castShadow = true;
+      shipGrp.add(prow);
+    }
+
+    // Promenade wood deck & 2-tier white cabins
+    const promDeck = new THREE.Mesh(this._boxGeo(12.2, 0.14, 4.0), deckWood);
+    promDeck.position.y = 1.96;
+    promDeck.receiveShadow = true;
+    shipGrp.add(promDeck);
+
+    const cabin1 = new THREE.Mesh(this._boxGeo(8.8, 1.35, 3.1), cabinWhite);
+    cabin1.position.y = 2.68;
+    cabin1.castShadow = true;
+    shipGrp.add(cabin1);
+
+    const cabin2 = new THREE.Mesh(this._boxGeo(5.8, 1.05, 2.4), cabinWhite);
+    cabin2.position.y = 3.88;
+    cabin2.castShadow = true;
+    shipGrp.add(cabin2);
+
+    const bridge = new THREE.Mesh(this._boxGeo(2.4, 0.85, 2.7), hullNavy);
+    bridge.position.set(-1.6, 4.75, 0);
+    bridge.castShadow = true;
+    shipGrp.add(bridge);
+
+    // Twin iconic S.S. Anne smokestacks
+    const stackGeo = this._cachedGeo('ssanne:stack', () => new THREE.CylinderGeometry(0.42, 0.48, 1.65, 10));
+    const bandGeo = this._cachedGeo('ssanne:stackBand', () => new THREE.CylinderGeometry(0.45, 0.46, 0.36, 10));
+    for (const fx of [0.8, 2.4]) {
+      const stack = new THREE.Mesh(stackGeo, hullRed);
+      stack.position.set(fx, 5.1, 0);
+      stack.castShadow = true;
+      shipGrp.add(stack);
+
+      const band = new THREE.Mesh(bandGeo, stackYellow);
+      band.position.set(fx, 5.3, 0);
+      shipGrp.add(band);
+
+      const rim = new THREE.Mesh(bandGeo, darkTrim);
+      rim.position.set(fx, 5.76, 0);
+      shipGrp.add(rim);
+    }
+
+    // Glowing portholes along hull facing pier (-Z) and bay (+Z)
+    for (const sz of [-2.06, 2.06]) {
+      for (let pi = -4; pi <= 4; pi++) {
+        const port = new THREE.Mesh(this._boxGeo(0.36, 0.32, 0.08), portholeGlow);
+        port.position.set(pi * 1.15, 1.38, sz);
+        shipGrp.add(port);
+      }
+    }
+
+    // Boarding gangplank connecting pier (z=33.4) to ship
+    const gangplank = new THREE.Mesh(this._boxGeo(1.3, 0.12, 2.1), deckWood);
+    gangplank.position.set(0, 1.18, -2.55);
+    gangplank.rotation.x = 0.38;
+    shipGrp.add(gangplank);
+
+    this.group.add(shipGrp);
+    this.obstacles.push({ x, z: z + 1.5, hw: 6.2, hd: 2.0 });
+  }
+
+  _buildCutBushes() {
+    const trunkMat = this._stdMat(0x451a03, { roughness: 0.92, flatShading: true });
+    const bushDarkMat = this._stdMat(0x14532d, { roughness: 0.85, flatShading: true });
+    const bushMidMat = this._stdMat(0x166534, { roughness: 0.82, flatShading: true });
+    const thornMat = this._stdMat(0x84cc16, {
+      roughness: 0.7,
+      emissive: 0x3f6212,
+      emissiveIntensity: 0.25,
+      flatShading: true,
+    });
+    const postMat = this._stdMat(0x3f6212, { roughness: 0.9, flatShading: true });
+
+    const crownGeo = this._cachedGeo('cutbush:crown', () => new THREE.DodecahedronGeometry(0.68, 0));
+    const thornGeo = this._cachedGeo('cutbush:thorn', () => new THREE.ConeGeometry(0.11, 0.38, 4));
+    const trunkGeo = this._cachedGeo('cutbush:trunk', () => new THREE.CylinderGeometry(0.18, 0.24, 0.55, 6));
+
+    // Flankers framing narrow Cut corridors so players must use HM01 Cut
+    const flankers = [
+      { id: 'cut_vermilion_gym', offsets: [[0, -2.1], [0, 2.1]] },
+      { id: 'cut_route_9', offsets: [[0, -2.1], [0, 2.1]] },
+      { id: 'cut_celadon_gym', offsets: [[0, -2.1], [0, 2.1]] },
+      { id: 'cut_route_16_fly', offsets: [[-2.1, 0], [2.1, 0]] },
+      { id: 'cut_route_2_east', offsets: [[0, -2.1], [0, 2.1]] },
+    ];
+
+    for (const b of KANTO_CUT_BUSHES) {
+      const grp = new THREE.Group();
+      const baseY = getEffectiveGroundHeight(b.x, b.z);
+      grp.position.set(b.x, baseY, b.z);
+
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      trunk.position.y = 0.275;
+      trunk.castShadow = true;
+      grp.add(trunk);
+
+      const mainCrown = new THREE.Mesh(crownGeo, bushDarkMat);
+      mainCrown.position.y = 0.85;
+      mainCrown.scale.set(1.18, 0.96, 1.18);
+      mainCrown.castShadow = true;
+      mainCrown.receiveShadow = true;
+      grp.add(mainCrown);
+
+      const upperCrown = new THREE.Mesh(crownGeo, bushMidMat);
+      upperCrown.position.set(0.1, 1.18, -0.05);
+      upperCrown.scale.set(0.75, 0.72, 0.75);
+      upperCrown.castShadow = true;
+      grp.add(upperCrown);
+
+      // Stylized thorns jutting outward
+      for (let ti = 0; ti < 6; ti++) {
+        const ang = (ti / 6) * Math.PI * 2;
+        const thorn = new THREE.Mesh(thornGeo, thornMat);
+        thorn.position.set(Math.cos(ang) * 0.65, 0.86, Math.sin(ang) * 0.65);
+        thorn.rotation.z = -Math.cos(ang) * 0.95;
+        thorn.rotation.x = Math.sin(ang) * 0.95;
+        grp.add(thorn);
+      }
+
+      const cleared = this.cutBushesCleared.has(b.id);
+      grp.visible = !cleared;
+      this.group.add(grp);
+
+      const ent = {
+        id: b.id,
+        data: b,
+        x: b.x,
+        z: b.z,
+        mesh: grp,
+        cleared,
+      };
+      this.cutBushEntities.push(ent);
+      this.obstacles.push({
+        x: b.x,
+        z: b.z,
+        radius: 1.0,
+        isActive: () => !this.cutBushesCleared.has(b.id),
+      });
+
+      const flankCfg = flankers.find((f) => f.id === b.id);
+      if (flankCfg) {
+        for (const [ox, oz] of flankCfg.offsets) {
+          const fx = b.x + ox;
+          const fz = b.z + oz;
+          const fy = getEffectiveGroundHeight(fx, fz);
+          const hedge = new THREE.Mesh(this._boxGeo(1.1, 1.35, 1.1), postMat);
+          hedge.position.set(fx, fy + 0.675, fz);
+          hedge.castShadow = true;
+          hedge.receiveShadow = true;
+          this.group.add(hedge);
+          this.obstacles.push({ x: fx, z: fz, radius: 0.72 });
+        }
+      }
+    }
+  }
+
+  async _buildWorldGates() {
+    const postMat = this._stdMat(0xdc2626, { roughness: 0.72, flatShading: true });
+    const barMat = this._stdMat(0xfef2f2, { roughness: 0.65, flatShading: true });
+    const capMat = this._stdMat(0xfacc15, {
+      emissive: 0xd97706,
+      emissiveIntensity: 0.45,
+      roughness: 0.4,
+    });
+
+    const storyList =
+      Array.isArray(STORY_NPCS) && STORY_NPCS.length > 0
+        ? STORY_NPCS
+        : Array.isArray(trainersMod.STORY_NPCS)
+        ? trainersMod.STORY_NPCS
+        : [];
+
+    for (const gate of KANTO_WORLD_GATES) {
+      if (gate.id === 'gate_pallet_north') continue; // Uses dedicated !hasStarter barrier
+
+      const grp = new THREE.Group();
+      const gy = getEffectiveGroundHeight(gate.x, gate.z);
+      grp.position.set(gate.x, gy, gate.z);
+
+      const isEastWestRoad =
+        gate.id === 'gate_pewter_east' ||
+        gate.id === 'gate_saffron_w' ||
+        gate.id === 'gate_saffron_e' ||
+        gate.id === 'gate_cerulean_cave';
+      const rotY = isEastWestRoad ? Math.PI * 0.5 : 0;
+
+      const barrierGrp = new THREE.Group();
+      barrierGrp.rotation.y = rotY;
+      for (const sx of [-1.45, 1.45]) {
+        const post = new THREE.Mesh(this._boxGeo(0.24, 1.15, 0.24), postMat);
+        post.position.set(sx, 0.575, 0);
+        post.castShadow = true;
+        barrierGrp.add(post);
+
+        const cap = new THREE.Mesh(this._boxGeo(0.3, 0.14, 0.3), capMat);
+        cap.position.set(sx, 1.2, 0);
+        barrierGrp.add(cap);
+      }
+      const crossBar = new THREE.Mesh(this._boxGeo(3.0, 0.16, 0.12), barMat);
+      crossBar.position.set(0, 0.85, 0);
+      crossBar.castShadow = true;
+      barrierGrp.add(crossBar);
+      grp.add(barrierGrp);
+
+      // Spawn a checkpoint Guard NPC when no STORY_NPC already stands right beside this gate
+      const hasNearbyStoryGuard = storyList.some(
+        (sn) => !sn.interiorId && Math.hypot((sn.x ?? 0) - gate.x, (sn.z ?? 0) - gate.z) < 1.8
+      );
+      let guardInst = null;
+      if (!hasNearbyStoryGuard) {
+        guardInst = await instantiateModel('/models/npcs/trainer_scout.glb', {
+          targetHeight: 1.58,
+          fallbackColor: 0x3b82f6,
+        });
+        guardInst.root.position.set(0, 0, 0.45);
+        guardInst.root.rotation.y = rotY;
+        guardInst.play('Idle');
+        grp.add(guardInst.root);
+      }
+
+      const blocked = this._isWorldGateBlocked(gate);
+      grp.visible = blocked;
+      this.group.add(grp);
+
+      this.worldGateEntities.push({
+        id: gate.id,
+        data: gate,
+        x: gate.x,
+        z: gate.z,
+        group: grp,
+        guardInst,
+        blocked,
+      });
+
+      const gateColRadius =
+        gate.id === 'gate_cerulean_cave' ? 1.55 : Math.max(2.1, (gate.radius || 2.6) * 0.82);
+      this.obstacles.push({
+        x: gate.x,
+        z: gate.z,
+        radius: gateColRadius,
+        isActive: () => this._isWorldGateBlocked(gate),
+      });
+    }
+  }
+
   async _populateBuildingsAndLandmarks() {
-    // 1. GLB Buildings: Prof. Joe's Lab, 7 Joe-Centers, 2 Joe-Marts
-    const glbBuildings = [
-      { url: '/models/props/lab_building.glb', x: -71, z: 54.5, height: 5.0, radius: 2.5, fallbackColor: 0xe2e8f0 },
-      // Joe-Centers
-      { url: '/models/props/joecenter.glb', x: -84, z: 7, height: 4.7, radius: 2.5, fallbackColor: 0xf43f5e },
-      { url: '/models/props/joecenter.glb', x: -85, z: -60, height: 4.7, radius: 2.5, fallbackColor: 0xf43f5e },
-      { url: '/models/props/joecenter.glb', x: 28, z: -77, height: 4.7, radius: 2.5, fallbackColor: 0xf43f5e },
-      { url: '/models/props/joecenter.glb', x: 28, z: -33, height: 4.7, radius: 2.5, fallbackColor: 0xf43f5e },
-      { url: '/models/props/joecenter.glb', x: 28, z: 21, height: 4.7, radius: 2.5, fallbackColor: 0xf43f5e },
-      { url: '/models/props/joecenter.glb', x: 0, z: 77, height: 4.7, radius: 2.5, fallbackColor: 0xf43f5e },
-      { url: '/models/props/joecenter.glb', x: -84, z: 104, height: 4.7, radius: 2.5, fallbackColor: 0xf43f5e },
-      // Joe-Marts
-      { url: '/models/props/joemart.glb', x: -70, z: 7, height: 4.5, radius: 2.5, fallbackColor: 0x3b82f6 },
-      { url: '/models/props/joemart.glb', x: -7, z: -41, height: 4.8, radius: 2.5, fallbackColor: 0x3b82f6 },
-    ];
+    const gymColors = {
+      pewter_gym: { roof: 0x78716c, trim: 0xd6d3d1 },
+      cerulean_gym: { roof: 0x0284c7, trim: 0xbae6fd },
+      vermilion_gym: { roof: 0xeab308, trim: 0x1e293b },
+      celadon_gym: { roof: 0x16a34a, trim: 0xbbf7d0 },
+      fuchsia_gym: { roof: 0x7e22ce, trim: 0xe9d5ff },
+      saffron_gym: { roof: 0xdb2777, trim: 0xfbcfe8 },
+      cinnabar_gym: { roof: 0xdc2626, trim: 0xfde047 },
+      viridian_gym: { roof: 0xb45309, trim: 0xfef08a },
+    };
 
-    for (const b of glbBuildings) {
-      const inst = await instantiateModel(b.url, {
-        targetHeight: b.height,
-        fallbackColor: b.fallbackColor,
-      });
-      inst.root.position.set(b.x, getTerrainHeight(b.x, b.z) - 0.04, b.z);
-      this.group.add(inst.root);
-      this.props.push(inst);
-      this.obstacles.push({ x: b.x, z: b.z, radius: b.radius });
+    const houseColors = {
+      pallet_house: { wall: 0xf8fafc, roof: 0xdc2626, box: false },
+      pallet_rival: { wall: 0xfef3c7, roof: 0x2563eb, box: true },
+      route2_aide_house: { wall: 0xf1f5f9, roof: 0x0284c7, box: true },
+      bills_cottage: { wall: 0xfefce8, roof: 0x0d9488, box: true },
+      route5_daycare: { wall: 0xfff1f2, roof: 0xe11d48, box: true },
+      vermilion_fan_club: { wall: 0xfef3c7, roof: 0xd97706, box: true },
+      celadon_mansion: { wall: 0xf1f5f9, roof: 0x0f766e, wallHeight: 3.35, width: 4.4, box: true },
+      route16_fly_house: { wall: 0xf8fafc, roof: 0x7c3aed, box: true },
+      fuji_house: { wall: 0xf5f3ff, roof: 0x6d28d9, box: true },
+      warden_house: { wall: 0xfef9c3, roof: 0x65a30d, box: true },
+      safari_secret_house: { wall: 0xecfdf5, roof: 0x15803d, box: true },
+    };
+
+    for (const lm of KANTO_LANDMARKS) {
+      if (lm.kind === 'center') {
+        const inst = await instantiateModel('/models/props/joecenter.glb', {
+          targetHeight: 4.7,
+          fallbackColor: 0xf43f5e,
+        });
+        inst.root.position.set(lm.x, getTerrainHeight(lm.x, lm.z) - 0.04, lm.z);
+        this.group.add(inst.root);
+        this.props.push(inst);
+        this.obstacles.push({ x: lm.x, z: lm.z, hw: 2.25, hd: 1.7 });
+      } else if (lm.kind === 'mart') {
+        const inst = await instantiateModel('/models/props/joemart.glb', {
+          targetHeight: lm.id === 'celadon_dept' ? 5.2 : 4.5,
+          fallbackColor: 0x3b82f6,
+        });
+        inst.root.position.set(lm.x, getTerrainHeight(lm.x, lm.z) - 0.04, lm.z);
+        this.group.add(inst.root);
+        this.props.push(inst);
+        this.obstacles.push({ x: lm.x, z: lm.z, hw: 2.25, hd: 1.7 });
+      } else if (lm.kind === 'gym') {
+        const g = gymColors[lm.id] || { roof: 0x0284c7, trim: 0xbae6fd };
+        this._buildStylizedBuilding({
+          x: lm.x,
+          z: lm.z,
+          width: 4.3,
+          depth: 3.6,
+          wallHeight: 2.6,
+          roofHeight: 1.5,
+          wallColor: 0xf1f5f9,
+          roofColor: g.roof,
+          trimColor: g.trim,
+          doorColor: 0x1e293b,
+          style: 'gym',
+          obstacleRadius: 2.15,
+        });
+      } else if (lm.kind === 'house') {
+        const hc = houseColors[lm.id] || { wall: 0xf8fafc, roof: 0xdc2626, box: true };
+        this._buildStylizedBuilding({
+          x: lm.x,
+          z: lm.z,
+          width: hc.width || 4.0,
+          depth: 3.5,
+          wallHeight: hc.wallHeight || 2.35,
+          roofHeight: 1.5,
+          wallColor: hc.wall,
+          roofColor: hc.roof,
+          trimColor: 0x1e293b,
+          doorColor: 0x7c2d12,
+          style: 'house',
+          obstacleRadius: 2.1,
+          boxCollider: hc.box ? { hw: (hc.width || 4.0) * 0.5, hd: 1.68 } : null,
+        });
+      } else if (lm.kind === 'lab') {
+        if (lm.id === 'prof_lab') {
+          const inst = await instantiateModel('/models/props/lab_building.glb', {
+            targetHeight: 5.0,
+            fallbackColor: 0xe2e8f0,
+          });
+          inst.root.position.set(lm.x, getTerrainHeight(lm.x, lm.z) - 0.04, lm.z);
+          this.group.add(inst.root);
+          this.props.push(inst);
+          this.obstacles.push({ x: lm.x, z: lm.z, radius: 2.45 });
+        } else if (lm.id === 'silph_co') {
+          this._buildStylizedBuilding({
+            x: lm.x,
+            z: lm.z,
+            width: 5.0,
+            depth: 3.6,
+            wallHeight: 5.4,
+            roofHeight: 1.4,
+            wallColor: 0xe2e8f0,
+            roofColor: 0x0284c7,
+            trimColor: 0x0f172a,
+            doorColor: 0x1e293b,
+            hasNeonBand: true,
+            style: 'hq',
+            boxCollider: { hw: 2.5, hd: 1.8 },
+          });
+        } else if (lm.id === 'pokemon_mansion') {
+          this._buildStylizedBuilding({
+            x: lm.x,
+            z: lm.z,
+            width: 4.6,
+            depth: 3.6,
+            wallHeight: 2.9,
+            roofHeight: 1.4,
+            wallColor: 0x9ca3af,
+            roofColor: 0x7f1d1d,
+            trimColor: 0x451a03,
+            doorColor: 0x292524,
+            style: 'mansion',
+            boxCollider: { hw: 2.3, hd: 1.8 },
+          });
+        } else if (lm.id === 'power_plant') {
+          this._buildStylizedBuilding({
+            x: lm.x,
+            z: lm.z,
+            width: 4.5,
+            depth: 3.4,
+            wallHeight: 3.2,
+            roofHeight: 1.2,
+            wallColor: 0x94a3b8,
+            roofColor: 0xeab308,
+            trimColor: 0x1e293b,
+            doorColor: 0x0f172a,
+            hasNeonBand: true,
+            style: 'hq',
+            boxCollider: { hw: 2.25, hd: 1.65 },
+          });
+        } else {
+          // cinnabar_lab
+          this._buildStylizedBuilding({
+            x: lm.x,
+            z: lm.z,
+            width: 4.2,
+            depth: 3.4,
+            wallHeight: 2.55,
+            roofHeight: 1.2,
+            wallColor: 0xe0f2fe,
+            roofColor: 0x0369a1,
+            trimColor: 0x0f172a,
+            doorColor: 0x1e293b,
+            hasNeonBand: true,
+            style: 'house',
+            boxCollider: { hw: 2.1, hd: 1.65 },
+          });
+        }
+      } else if (lm.kind === 'museum') {
+        this._buildStylizedBuilding({
+          x: lm.x,
+          z: lm.z,
+          width: 4.6,
+          depth: 3.4,
+          wallHeight: 2.8,
+          roofHeight: 1.4,
+          wallColor: 0xe7e5e4,
+          roofColor: 0x57534e,
+          trimColor: 0x292524,
+          doorColor: 0x44403c,
+          style: 'mansion',
+          boxCollider: { hw: 2.3, hd: 1.65 },
+        });
+      } else if (lm.kind === 'shop') {
+        this._buildStylizedBuilding({
+          x: lm.x,
+          z: lm.z,
+          width: 3.8,
+          depth: 3.3,
+          wallHeight: 2.45,
+          roofHeight: 1.2,
+          wallColor: 0xf8fafc,
+          roofColor: 0x0ea5e9,
+          trimColor: 0xef4444,
+          doorColor: 0x1e293b,
+          hasNeonBand: true,
+          style: 'arcade',
+          boxCollider: { hw: 1.9, hd: 1.6 },
+        });
+      } else if (lm.kind === 'corner') {
+        this._buildStylizedBuilding({
+          x: lm.x,
+          z: lm.z,
+          width: 3.8,
+          depth: 3.4,
+          wallHeight: 2.55,
+          roofHeight: 1.35,
+          wallColor: 0xfff1f2,
+          roofColor: 0xb91c1c,
+          trimColor: 0xfacc15,
+          doorColor: 0x312e81,
+          hasNeonBand: true,
+          style: 'arcade',
+          obstacleRadius: 2.15,
+        });
+      } else if (lm.kind === 'dojo') {
+        this._buildStylizedBuilding({
+          x: lm.x,
+          z: lm.z,
+          width: 4.1,
+          depth: 3.4,
+          wallHeight: 2.45,
+          roofHeight: 1.45,
+          wallColor: 0xfef3c7,
+          roofColor: 0x991b1b,
+          trimColor: 0x451a03,
+          doorColor: 0x7c2d12,
+          style: 'house',
+          boxCollider: { hw: 2.05, hd: 1.65 },
+        });
+      } else if (lm.kind === 'tower') {
+        this._buildStylizedBuilding({
+          x: lm.x,
+          z: lm.z,
+          width: 4.2,
+          depth: 4.0,
+          wallHeight: 4.8,
+          roofHeight: 2.0,
+          wallColor: 0xede9fe,
+          roofColor: 0x6d28d9,
+          trimColor: 0x3b0764,
+          doorColor: 0x4c1d95,
+          style: 'tower',
+          boxCollider: { hw: 2.1, hd: 2.0 },
+        });
+      } else if (lm.kind === 'summit') {
+        this._buildStylizedBuilding({
+          x: lm.x,
+          z: lm.z,
+          width: 5.8,
+          depth: 4.2,
+          wallHeight: 3.5,
+          roofHeight: 2.1,
+          wallColor: 0xe2e8f0,
+          roofColor: 0x4f46e5,
+          trimColor: 0xfacc15,
+          doorColor: 0x1e1b4b,
+          hasNeonBand: true,
+          style: 'league',
+          obstacleRadius: 2.65,
+        });
+      } else if (lm.kind === 'cave') {
+        this._buildCaveEntrance(lm);
+      } else if (lm.kind === 'underground') {
+        this._buildUndergroundPortal(lm);
+      } else if (lm.kind === 'ship') {
+        this._buildSSAnneShip(lm.x, lm.z);
+      }
     }
 
-    // 2. Pallet Town Houses (Player's House & Rival's House)
-    this._buildStylizedBuilding({
-      x: -83,
-      z: 45,
-      width: 4.1,
-      depth: 3.6,
-      wallHeight: 2.35,
-      roofHeight: 1.55,
-      wallColor: 0xf8fafc,
-      roofColor: 0xdc2626,
-      trimColor: 0x1e293b,
-      doorColor: 0x7c2d12,
-      obstacleRadius: 2.15,
-    });
-    this._buildStylizedBuilding({
-      x: -71,
-      z: 45,
-      width: 4.1,
-      depth: 3.6,
-      wallHeight: 2.35,
-      roofHeight: 1.55,
-      wallColor: 0xfef3c7,
-      roofColor: 0x2563eb,
-      trimColor: 0x1e293b,
-      doorColor: 0x7c2d12,
-      boxCollider: { hw: 2.05, hd: 1.8 },
-    });
-
-    // 3. Celadon Game Corner
-    this._buildStylizedBuilding({
-      x: -1,
-      z: -31.2,
-      width: 3.8,
-      depth: 3.4,
-      wallHeight: 2.55,
-      roofHeight: 1.35,
-      wallColor: 0xfff1f2,
-      roofColor: 0xb91c1c,
-      trimColor: 0xfacc15,
-      doorColor: 0x312e81,
-      hasNeonBand: true,
-      obstacleRadius: 2.15,
-    });
-
-    // 4. All 8 Kanto Gym Halls
-    const gymSpecs = [
-      { x: -77, z: -68.2, roof: 0x78716c, trim: 0xd6d3d1 }, // Pewter (Rock)
-      { x: 41, z: -78.2, roof: 0x0284c7, trim: 0xbae6fd },  // Cerulean (Water)
-      { x: 41, z: 20.8, roof: 0xeab308, trim: 0x1e293b },   // Vermilion (Electric)
-      { x: -13, z: -31.2, roof: 0x16a34a, trim: 0xbbf7d0 }, // Celadon (Grass)
-      { x: 13, z: 76.8, roof: 0x7e22ce, trim: 0xe9d5ff },   // Fuchsia (Poison)
-      { x: 42, z: -37.2, roof: 0xdb2777, trim: 0xfbcfe8 },  // Saffron (Psychic)
-      { x: -71, z: 103.8, roof: 0xdc2626, trim: 0xfde047 }, // Cinnabar (Fire)
-      { x: -70, z: -1.2, roof: 0xb45309, trim: 0xfef08a },  // Viridian (Ground)
-    ];
-    for (const g of gymSpecs) {
-      this._buildStylizedBuilding({
-        x: g.x,
-        z: g.z,
-        width: 4.3,
-        depth: 3.6,
-        wallHeight: 2.6,
-        roofHeight: 1.5,
-        wallColor: 0xf1f5f9,
-        roofColor: g.roof,
-        trimColor: g.trim,
-        doorColor: 0x1e293b,
-        obstacleRadius: 2.15,
-      });
-    }
-
-    // 5. Lavender Town Pokemon Tower, Saffron Silph Co. HQ, Cinnabar Pokemon Mansion & Indigo Plateau League Hall
-    this._buildStylizedBuilding({
-      x: 95,
-      z: -35,
-      width: 4.2,
-      depth: 4.0,
-      wallHeight: 4.8,
-      roofHeight: 2.0,
-      wallColor: 0xede9fe,
-      roofColor: 0x6d28d9,
-      trimColor: 0x3b0764,
-      doorColor: 0x4c1d95,
-      boxCollider: { hw: 2.1, hd: 2.0 },
-    });
-    this._buildStylizedBuilding({
-      x: 35,
-      z: -42.4,
-      width: 5.0,
-      depth: 3.6,
-      wallHeight: 5.4,
-      roofHeight: 1.4,
-      wallColor: 0xe2e8f0,
-      roofColor: 0x0284c7,
-      trimColor: 0x0f172a,
-      doorColor: 0x1e293b,
-      hasNeonBand: true,
-      boxCollider: { hw: 2.5, hd: 1.8 },
-    });
-    this._buildStylizedBuilding({
-      x: -84,
-      z: 95.6,
-      width: 4.6,
-      depth: 3.6,
-      wallHeight: 2.9,
-      roofHeight: 1.4,
-      wallColor: 0x9ca3af,
-      roofColor: 0x7f1d1d,
-      trimColor: 0x451a03,
-      doorColor: 0x292524,
-      boxCollider: { hw: 2.3, hd: 1.8 },
-    });
-    this._buildStylizedBuilding({
-      x: -105,
-      z: -83,
-      width: 5.8,
-      depth: 4.2,
-      wallHeight: 3.5,
-      roofHeight: 2.1,
-      wallColor: 0xe2e8f0,
-      roofColor: 0x4f46e5,
-      trimColor: 0xfacc15,
-      doorColor: 0x1e1b4b,
-      hasNeonBand: true,
-      obstacleRadius: 2.65,
-    });
-
-    // 6. Red Welcome Door Mats
+    // Red Welcome Door Mats
     this._buildDoorMats();
 
-    // 7. Landmark Gates (Indigo Plateau Gate & Safari Zone Gate)
+    // Landmark Gates (Indigo Plateau Gate & Safari Zone Gate)
     const gates = [
       { x: -105, z: -74, h: 5.4, col: 0xa855f7 },
       { x: 7, z: 66, h: 5.0, col: 0x22c55e },
@@ -1544,6 +2274,337 @@ export class Overworld {
     }
   }
 
+  _addDetailedWindow(
+    grp,
+    {
+      x,
+      y,
+      z,
+      rotY = 0,
+      w = 0.76,
+      h = 0.72,
+      frameMat,
+      glassMat,
+      sillMat,
+      shutterMat = null,
+      awningMat = null,
+      hasFlowerBox = false,
+      isArched = false,
+    }
+  ) {
+    const winGrp = new THREE.Group();
+    winGrp.position.set(x, y, z);
+    winGrp.rotation.y = rotY;
+
+    const frame = new THREE.Mesh(this._boxGeo(w + 0.14, h + 0.14, 0.07), frameMat);
+    winGrp.add(frame);
+
+    const sill = new THREE.Mesh(this._boxGeo(w + 0.24, 0.065, 0.14), sillMat);
+    sill.position.set(0, -(h * 0.5 + 0.055), 0.03);
+    winGrp.add(sill);
+
+    const glass = new THREE.Mesh(this._boxGeo(w, h, 0.04), glassMat);
+    glass.position.set(0, 0, 0.02);
+    winGrp.add(glass);
+
+    // Muntins (crossbars)
+    const vBar = new THREE.Mesh(this._boxGeo(0.042, h + 0.02, 0.06), frameMat);
+    vBar.position.set(0, 0, 0.025);
+    winGrp.add(vBar);
+
+    const hBar = new THREE.Mesh(this._boxGeo(w + 0.02, 0.042, 0.06), frameMat);
+    hBar.position.set(0, h * 0.06, 0.025);
+    winGrp.add(hBar);
+
+    if (isArched) {
+      const r = w * 0.5;
+      const archFrameGeo = this._cachedGeo(`archFrame:${r.toFixed(2)}`, () => {
+        const s = new THREE.Shape();
+        s.absarc(0, 0, r + 0.07, 0, Math.PI, false);
+        s.closePath();
+        return new THREE.ExtrudeGeometry(s, { depth: 0.065, bevelEnabled: false });
+      });
+      const archGlassGeo = this._cachedGeo(`archGlass:${r.toFixed(2)}`, () => {
+        const s = new THREE.Shape();
+        s.absarc(0, 0, r - 0.01, 0, Math.PI, false);
+        s.closePath();
+        return new THREE.ExtrudeGeometry(s, { depth: 0.045, bevelEnabled: false });
+      });
+      const archFrame = new THREE.Mesh(archFrameGeo, frameMat);
+      archFrame.position.set(0, h * 0.5, -0.025);
+      winGrp.add(archFrame);
+
+      const archGlass = new THREE.Mesh(archGlassGeo, glassMat);
+      archGlass.position.set(0, h * 0.5, 0.005);
+      winGrp.add(archGlass);
+    }
+
+    if (shutterMat) {
+      const shutterGeo = this._boxGeo(0.22, h + 0.06, 0.05);
+      for (const side of [-1, 1]) {
+        const sh = new THREE.Mesh(shutterGeo, shutterMat);
+        sh.position.set(side * (w * 0.5 + 0.19), 0, 0.02);
+        winGrp.add(sh);
+      }
+    }
+
+    if (awningMat) {
+      const awning = new THREE.Mesh(this._boxGeo(w + 0.22, 0.1, 0.24), awningMat);
+      awning.position.set(0, h * 0.5 + 0.1, 0.1);
+      awning.rotation.x = 0.28;
+      winGrp.add(awning);
+    }
+
+    if (hasFlowerBox) {
+      const boxWood = this._stdMat(0x78350f, { roughness: 0.85, flatShading: true });
+      const boxFoliage = this._stdMat(0x16a34a, { roughness: 0.85, flatShading: true });
+      const planter = new THREE.Mesh(this._boxGeo(w + 0.12, 0.13, 0.18), boxWood);
+      planter.position.set(0, -(h * 0.5 + 0.14), 0.08);
+      winGrp.add(planter);
+
+      const leafBed = new THREE.Mesh(this._boxGeo(w + 0.04, 0.07, 0.13), boxFoliage);
+      leafBed.position.set(0, -(h * 0.5 + 0.07), 0.085);
+      winGrp.add(leafBed);
+
+      const bloomCols = [0xf43f5e, 0xfacc15, 0x38bdf8];
+      const bloomGeo = this._boxGeo(0.09, 0.08, 0.09);
+      for (let bi = 0; bi < 3; bi++) {
+        const bloom = new THREE.Mesh(
+          bloomGeo,
+          this._stdMat(bloomCols[bi], { roughness: 0.65, flatShading: true })
+        );
+        bloom.position.set((bi - 1) * (w * 0.28), -(h * 0.5 + 0.02), 0.09);
+        winGrp.add(bloom);
+      }
+    }
+
+    grp.add(winGrp);
+  }
+
+  _addBuildingDoorway(
+    grp,
+    { depth, plinthHeight, trimMat, doorMat, stoneMat, glassMat, brassMat, style }
+  ) {
+    const frontZ = depth * 0.5;
+    const isDouble =
+      style === 'gym' || style === 'league' || style === 'hq' || style === 'mansion';
+    const doorW = isDouble ? 1.04 : 0.9;
+    const frameW = doorW + 0.28;
+
+    // Outer recessed doorway surround
+    const lintel = new THREE.Mesh(this._boxGeo(frameW + 0.08, 0.13, 0.14), trimMat);
+    lintel.position.set(0, plinthHeight + 1.56, frontZ + 0.03);
+    grp.add(lintel);
+
+    for (const side of [-1, 1]) {
+      const jamb = new THREE.Mesh(this._boxGeo(0.12, 1.56, 0.13), trimMat);
+      jamb.position.set(side * (doorW * 0.5 + 0.07), plinthHeight + 0.78, frontZ + 0.03);
+      grp.add(jamb);
+    }
+
+    // Recessed backing
+    const recess = new THREE.Mesh(this._boxGeo(doorW + 0.04, 1.48, 0.05), trimMat);
+    recess.position.set(0, plinthHeight + 0.74, frontZ + 0.005);
+    grp.add(recess);
+
+    // Door panel
+    const doorPanel = new THREE.Mesh(this._boxGeo(doorW, 1.24, 0.07), doorMat);
+    doorPanel.position.set(0, plinthHeight + 0.63, frontZ + 0.02);
+    grp.add(doorPanel);
+
+    // Kickplate
+    const kick = new THREE.Mesh(this._boxGeo(doorW - 0.04, 0.1, 0.08), brassMat);
+    kick.position.set(0, plinthHeight + 0.06, frontZ + 0.022);
+    grp.add(kick);
+
+    // Transom bar & softly lit transom glass above door
+    const tBar = new THREE.Mesh(this._boxGeo(doorW + 0.02, 0.05, 0.09), trimMat);
+    tBar.position.set(0, plinthHeight + 1.27, frontZ + 0.025);
+    grp.add(tBar);
+
+    const transom = new THREE.Mesh(this._boxGeo(doorW - 0.06, 0.18, 0.06), glassMat);
+    transom.position.set(0, plinthHeight + 1.39, frontZ + 0.02);
+    grp.add(transom);
+
+    if (isDouble) {
+      const seam = new THREE.Mesh(this._boxGeo(0.04, 1.2, 0.085), trimMat);
+      seam.position.set(0, plinthHeight + 0.63, frontZ + 0.025);
+      grp.add(seam);
+      for (const side of [-1, 1]) {
+        const handle = new THREE.Mesh(this._boxGeo(0.045, 0.16, 0.05), brassMat);
+        handle.position.set(side * 0.09, plinthHeight + 0.64, frontZ + 0.06);
+        grp.add(handle);
+      }
+    } else {
+      const insetPanel = new THREE.Mesh(this._boxGeo(doorW - 0.24, 0.42, 0.08), trimMat);
+      insetPanel.position.set(0, plinthHeight + 0.36, frontZ + 0.022);
+      grp.add(insetPanel);
+      const upperWindow = new THREE.Mesh(this._boxGeo(doorW - 0.28, 0.34, 0.08), glassMat);
+      upperWindow.position.set(0, plinthHeight + 0.92, frontZ + 0.022);
+      grp.add(upperWindow);
+      const handle = new THREE.Mesh(this._boxGeo(0.05, 0.13, 0.05), brassMat);
+      handle.position.set(0.32, plinthHeight + 0.62, frontZ + 0.06);
+      grp.add(handle);
+    }
+
+    // Protective entrance porch/canopy (ground columns kept <= depth * 0.5 + 0.44)
+    if (style === 'house') {
+      const porchRoof = new THREE.Mesh(this._boxGeo(1.54, 0.1, 0.44), trimMat);
+      porchRoof.position.set(0, plinthHeight + 1.72, frontZ + 0.22);
+      porchRoof.rotation.x = 0.22;
+      porchRoof.castShadow = true;
+      grp.add(porchRoof);
+
+      const postGeo = this._cachedGeo('bldg:porchPost', () => new THREE.CylinderGeometry(0.042, 0.048, 1.66, 6));
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(postGeo, trimMat);
+        post.position.set(side * 0.64, plinthHeight + 0.83, frontZ + 0.36);
+        post.castShadow = true;
+        grp.add(post);
+      }
+    } else if (style === 'mansion') {
+      const pedGeo = this._cachedGeo('bldg:mansionPed', () => {
+        const s = new THREE.Shape();
+        s.moveTo(-0.92, 0);
+        s.lineTo(0, 0.42);
+        s.lineTo(0.92, 0);
+        s.closePath();
+        const g = new THREE.ExtrudeGeometry(s, { depth: 0.42, bevelEnabled: false });
+        g.translate(0, 0, -0.21);
+        return g;
+      });
+      const entablature = new THREE.Mesh(this._boxGeo(1.8, 0.14, 0.44), stoneMat);
+      entablature.position.set(0, plinthHeight + 1.72, frontZ + 0.22);
+      grp.add(entablature);
+
+      const pediment = new THREE.Mesh(pedGeo, trimMat);
+      pediment.position.set(0, plinthHeight + 1.79, frontZ + 0.22);
+      grp.add(pediment);
+
+      const colGeo = this._cachedGeo('bldg:mansionCol', () => new THREE.CylinderGeometry(0.075, 0.088, 1.66, 8));
+      for (const side of [-1, 1]) {
+        const col = new THREE.Mesh(colGeo, stoneMat);
+        col.position.set(side * 0.72, plinthHeight + 0.83, frontZ + 0.33);
+        col.castShadow = true;
+        grp.add(col);
+      }
+    } else if (style === 'hq') {
+      const canopy = new THREE.Mesh(this._boxGeo(2.14, 0.1, 0.48), trimMat);
+      canopy.position.set(0, plinthHeight + 1.78, frontZ + 0.24);
+      canopy.castShadow = true;
+      grp.add(canopy);
+      const trimGlow = new THREE.Mesh(
+        this._boxGeo(2.16, 0.045, 0.04),
+        this._stdMat(0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.85, roughness: 0.25 })
+      );
+      trimGlow.position.set(0, plinthHeight + 1.78, frontZ + 0.49);
+      grp.add(trimGlow);
+      for (const side of [-1, 1]) {
+        const strut = new THREE.Mesh(this._boxGeo(0.07, 1.74, 0.07), trimMat);
+        strut.position.set(side * 0.88, plinthHeight + 0.87, frontZ + 0.37);
+        grp.add(strut);
+      }
+    } else if (style === 'tower') {
+      const eaveMat = this._stdMat(0x4c1d95, { roughness: 0.78, flatShading: true });
+      const canopy = new THREE.Mesh(this._boxGeo(1.66, 0.11, 0.44), eaveMat);
+      canopy.position.set(0, plinthHeight + 1.72, frontZ + 0.22);
+      canopy.rotation.x = 0.18;
+      grp.add(canopy);
+      for (const side of [-1, 1]) {
+        const pillar = new THREE.Mesh(this._boxGeo(0.1, 1.68, 0.1), trimMat);
+        pillar.position.set(side * 0.68, plinthHeight + 0.84, frontZ + 0.32);
+        grp.add(pillar);
+      }
+    }
+  }
+
+  _addGableRoof(
+    grp,
+    { width, depth, roofY, roofHeight, roofMat, trimMat, roofColor, hasChimney = false, hasCresting = false }
+  ) {
+    const halfW = width * 0.5 + 0.3;
+    const roofDepth = depth + 0.52;
+    const roofKey = `bldg:gable:${halfW.toFixed(2)}:${roofHeight.toFixed(2)}:${roofDepth.toFixed(2)}`;
+    const roofGeo = this._cachedGeo(roofKey, () => {
+      const s = new THREE.Shape();
+      s.moveTo(-halfW, 0);
+      s.lineTo(0, roofHeight);
+      s.lineTo(halfW, 0);
+      s.closePath();
+      const g = new THREE.ExtrudeGeometry(s, { depth: roofDepth, bevelEnabled: false });
+      g.translate(0, 0, -roofDepth * 0.5);
+      return g;
+    });
+    const roof = new THREE.Mesh(roofGeo, roofMat);
+    roof.position.y = roofY;
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    grp.add(roof);
+
+    // Eave soffit & ridge beam
+    const eave = new THREE.Mesh(this._boxGeo(width + 0.46, 0.12, depth + 0.42), trimMat);
+    eave.position.y = roofY - 0.04;
+    grp.add(eave);
+
+    const ridge = new THREE.Mesh(this._boxGeo(0.18, 0.13, roofDepth + 0.08), trimMat);
+    ridge.position.y = roofY + roofHeight + 0.02;
+    grp.add(ridge);
+
+    // Front & back bargeboards + roof shingle ribs
+    const slopeLen = Math.hypot(halfW, roofHeight);
+    const slopeAngle = Math.atan2(roofHeight, halfW);
+    const bargeGeo = this._boxGeo(slopeLen + 0.08, 0.1, 0.08);
+    const ribGeo = this._boxGeo(0.06, 0.05, roofDepth - 0.04);
+    const ribMat = this._stdMat(roofColor, { roughness: 0.85, flatShading: true });
+
+    for (const side of [-1, 1]) {
+      for (const ez of [-roofDepth * 0.5, roofDepth * 0.5]) {
+        const barge = new THREE.Mesh(bargeGeo, trimMat);
+        barge.position.set(side * halfW * 0.5, roofY + roofHeight * 0.5 + 0.02, ez);
+        barge.rotation.z = -side * slopeAngle;
+        grp.add(barge);
+      }
+      for (const frac of [0.28, 0.56, 0.82]) {
+        const rib = new THREE.Mesh(ribGeo, ribMat);
+        rib.position.set(side * halfW * (1 - frac), roofY + roofHeight * frac + 0.02, 0);
+        rib.rotation.z = -side * slopeAngle;
+        grp.add(rib);
+      }
+    }
+
+    if (hasChimney) {
+      const brickMat = this._stdMat(0x991b1b, { roughness: 0.9, flatShading: true });
+      const capStoneMat = this._stdMat(0xcbd5e1, { roughness: 0.82, flatShading: true });
+      const chH = Math.max(0.95, roofHeight * 0.72);
+      const cx = width * 0.28;
+      const cz = -depth * 0.18;
+      const chY = roofY + roofHeight * 0.45 + chH * 0.5;
+      const chimney = new THREE.Mesh(this._boxGeo(0.42, chH, 0.42), brickMat);
+      chimney.position.set(cx, chY, cz);
+      chimney.castShadow = true;
+      grp.add(chimney);
+
+      const cap = new THREE.Mesh(this._boxGeo(0.54, 0.1, 0.54), capStoneMat);
+      cap.position.set(cx, chY + chH * 0.5 + 0.04, cz);
+      grp.add(cap);
+    }
+
+    if (hasCresting) {
+      const ironMat = this._stdMat(0x1e293b, { roughness: 0.55, metalness: 0.45 });
+      const rail = new THREE.Mesh(this._boxGeo(0.05, 0.04, roofDepth - 0.3), ironMat);
+      rail.position.y = roofY + roofHeight + 0.18;
+      grp.add(rail);
+      const spikeGeo = this._boxGeo(0.045, 0.18, 0.045);
+      const count = 6;
+      for (let i = 0; i < count; i++) {
+        const sz = -(roofDepth * 0.38) + (i / (count - 1)) * (roofDepth * 0.76);
+        const spike = new THREE.Mesh(spikeGeo, ironMat);
+        spike.position.set(0, roofY + roofHeight + 0.16, sz);
+        grp.add(spike);
+      }
+    }
+  }
+
   _buildStylizedBuilding({
     x,
     z,
@@ -1556,6 +2617,7 @@ export class Overworld {
     trimColor = 0x1e293b,
     doorColor = 0x7c2d12,
     hasNeonBand = false,
+    style = 'house',
     obstacleRadius = 2.15,
     boxCollider = null,
   }) {
@@ -1563,106 +2625,666 @@ export class Overworld {
     const baseY = getTerrainHeight(x, z) - 0.04;
     grp.position.set(x, baseY, z);
 
-    const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.24, 0.22, depth + 0.24),
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9, flatShading: true })
+    const plinthHeight = style === 'league' ? 0.34 : 0.26;
+    const footMat = this._stdMat(style === 'mansion' ? 0x334155 : 0x64748b, { roughness: 0.94, flatShading: true });
+    const plinthColor = style === 'league' ? 0xe2e8f0 : style === 'mansion' ? 0x475569 : 0x94a3b8;
+    const plinthMat = this._stdMat(plinthColor, { roughness: 0.88, flatShading: true });
+    const wallMat = this._stdMat(wallColor, { roughness: 0.84, flatShading: true });
+    const roofMat = this._stdMat(roofColor, { roughness: 0.7, flatShading: true });
+    const trimMat = this._stdMat(trimColor, { roughness: 0.72, flatShading: true });
+    const doorMat = this._stdMat(doorColor, { roughness: 0.65 });
+    const brassMat = this._stdMat(0xfbbf24, { roughness: 0.28, metalness: 0.72 });
+    const sillMat = this._stdMat(style === 'league' ? 0xf8fafc : 0xcbd5e1, { roughness: 0.85, flatShading: true });
+    const glassMat = this._stdMat(
+      style === 'tower' ? 0xfde68a : style === 'arcade' ? 0xfef08a : 0x7dd3fc,
+      {
+        color: style === 'tower' ? 0xfde68a : style === 'arcade' ? 0xfef08a : 0x7dd3fc,
+        emissive: style === 'tower' ? 0xd97706 : style === 'arcade' ? 0xf59e0b : 0x0284c7,
+        emissiveIntensity: style === 'tower' || style === 'arcade' ? 0.55 : 0.26,
+        roughness: 0.22,
+        metalness: style === 'hq' ? 0.35 : 0.05,
+      }
     );
-    plinth.position.y = 0.11;
-    plinth.receiveShadow = true;
-    grp.add(plinth);
 
-    const walls = new THREE.Mesh(
-      new THREE.BoxGeometry(width, wallHeight, depth),
-      new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85, flatShading: true })
+    // 1. Stepped stone foundation plinth & front threshold steps (max Z <= depth * 0.5 + 0.44)
+    const footing = new THREE.Mesh(this._boxGeo(width + 0.34, 0.11, depth + 0.34), footMat);
+    footing.position.y = 0.055;
+    footing.receiveShadow = true;
+    grp.add(footing);
+
+    const plinthBody = new THREE.Mesh(
+      this._boxGeo(width + 0.22, plinthHeight - 0.11, depth + 0.22),
+      plinthMat
     );
-    walls.position.y = 0.22 + wallHeight * 0.5;
+    plinthBody.position.y = 0.11 + (plinthHeight - 0.11) * 0.5;
+    plinthBody.receiveShadow = true;
+    grp.add(plinthBody);
+
+    const baseMolding = new THREE.Mesh(this._boxGeo(width + 0.26, 0.05, depth + 0.26), footMat);
+    baseMolding.position.y = plinthHeight;
+    grp.add(baseMolding);
+
+    const stepW = style === 'league' ? width * 0.72 : 1.44;
+    const stepLow = new THREE.Mesh(this._boxGeo(stepW, 0.1, 0.36), footMat);
+    stepLow.position.set(0, 0.05, depth * 0.5 + 0.22);
+    stepLow.receiveShadow = true;
+    grp.add(stepLow);
+
+    const stepTop = new THREE.Mesh(this._boxGeo(stepW - 0.2, 0.08, 0.22), plinthMat);
+    stepTop.position.set(0, plinthHeight - 0.04, depth * 0.5 + 0.11);
+    stepTop.receiveShadow = true;
+    grp.add(stepTop);
+
+    const frontZ = depth * 0.5;
+
+    // 2. Pagoda Tower has a dedicated 3-tier narrowing silhouette
+    if (style === 'tower') {
+      const tiers = [
+        { scale: 1.0, h: wallHeight * 0.39, y0: plinthHeight },
+        { scale: 0.78, h: wallHeight * 0.33, y0: plinthHeight + wallHeight * 0.39 + 0.24 },
+        { scale: 0.56, h: wallHeight * 0.28, y0: plinthHeight + wallHeight * 0.72 + 0.46 },
+      ];
+      const darkVioletMat = this._stdMat(0x3b0764, { roughness: 0.76, flatShading: true });
+      const lanternGlow = this._stdMat(0xfef08a, {
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.75,
+        roughness: 0.25,
+      });
+
+      tiers.forEach((t, ti) => {
+        const tw = width * t.scale;
+        const td = depth * t.scale;
+        const body = new THREE.Mesh(this._boxGeo(tw, t.h, td), wallMat);
+        body.position.y = t.y0 + t.h * 0.5;
+        body.castShadow = true;
+        body.receiveShadow = true;
+        grp.add(body);
+
+        // Dark-violet corner pillars on all 4 corners of each tier
+        const pilGeo = this._boxGeo(0.2, t.h + 0.04, 0.2);
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const pil = new THREE.Mesh(pilGeo, darkVioletMat);
+            pil.position.set(sx * (tw * 0.5 - 0.02), t.y0 + t.h * 0.5, sz * (td * 0.5 - 0.02));
+            grp.add(pil);
+          }
+        }
+
+        // Upturned pagoda eave tier
+        const eaveY = t.y0 + t.h;
+        const eaveLower = new THREE.Mesh(this._boxGeo(tw + 0.72, 0.1, td + 0.72), darkVioletMat);
+        eaveLower.position.y = eaveY + 0.03;
+        eaveLower.castShadow = true;
+        grp.add(eaveLower);
+
+        const skirtH = ti === 2 ? roofHeight * 0.68 : 0.36;
+        const skirtGeo = this._cachedGeo(`tower:skirt:${ti}`, () => {
+          const g = new THREE.ConeGeometry((Math.max(tw, td) + 0.78) * 0.68, skirtH, 4);
+          g.rotateY(Math.PI * 0.25);
+          return g;
+        });
+        const skirt = new THREE.Mesh(skirtGeo, roofMat);
+        skirt.position.y = eaveY + 0.08 + skirtH * 0.5;
+        skirt.castShadow = true;
+        grp.add(skirt);
+
+        // Upturned corner eave tips
+        const tipGeo = this._boxGeo(0.26, 0.08, 0.26);
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const tip = new THREE.Mesh(tipGeo, darkVioletMat);
+            tip.position.set(sx * (tw * 0.5 + 0.38), eaveY + 0.1, sz * (td * 0.5 + 0.38));
+            tip.rotation.z = -sx * 0.32;
+            tip.rotation.x = sz * 0.32;
+            grp.add(tip);
+          }
+        }
+
+        // Spirit-lantern windows on front & sides
+        if (ti > 0) {
+          this._addDetailedWindow(grp, {
+            x: 0,
+            y: t.y0 + t.h * 0.52,
+            z: td * 0.5 + 0.01,
+            w: 0.68 * t.scale + 0.18,
+            h: 0.66,
+            frameMat: darkVioletMat,
+            glassMat,
+            sillMat: darkVioletMat,
+          });
+        } else {
+          for (const sx of [-1, 1]) {
+            this._addDetailedWindow(grp, {
+              x: sx * (tw * 0.32),
+              y: t.y0 + t.h * 0.56,
+              z: td * 0.5 + 0.01,
+              w: 0.64,
+              h: 0.66,
+              frameMat: darkVioletMat,
+              glassMat,
+              sillMat: darkVioletMat,
+            });
+            // Hanging corner spirit lanterns under tier 1 eaves
+            const lnt = new THREE.Mesh(this._boxGeo(0.16, 0.22, 0.16), lanternGlow);
+            lnt.position.set(sx * (tw * 0.5 + 0.24), eaveY - 0.14, td * 0.5 + 0.24);
+            grp.add(lnt);
+          }
+        }
+        for (const sx of [-1, 1]) {
+          this._addDetailedWindow(grp, {
+            x: sx * (tw * 0.5 + 0.01),
+            y: t.y0 + t.h * 0.52,
+            z: 0,
+            rotY: sx * Math.PI * 0.5,
+            w: 0.68 * t.scale + 0.16,
+            h: 0.64,
+            frameMat: darkVioletMat,
+            glassMat,
+            sillMat: darkVioletMat,
+          });
+        }
+      });
+
+      // Golden spire finial crowning the top tier
+      const topTier = tiers[2];
+      const topRoofPeakY = topTier.y0 + topTier.h + 0.08 + roofHeight * 0.68;
+      const spireBase = new THREE.Mesh(this._boxGeo(0.42, 0.16, 0.42), brassMat);
+      spireBase.position.y = topRoofPeakY + 0.04;
+      grp.add(spireBase);
+
+      const spireGeo = this._cachedGeo('tower:spire', () => new THREE.CylinderGeometry(0.035, 0.11, 1.05, 8));
+      const spire = new THREE.Mesh(spireGeo, brassMat);
+      spire.position.y = topRoofPeakY + 0.56;
+      grp.add(spire);
+
+      const orbGeo = this._cachedGeo('tower:orb', () => new THREE.SphereGeometry(0.13, 10, 8));
+      const orb = new THREE.Mesh(orbGeo, brassMat);
+      orb.position.y = topRoofPeakY + 1.1;
+      grp.add(orb);
+
+      this._addBuildingDoorway(grp, {
+        depth,
+        plinthHeight,
+        trimMat: darkVioletMat,
+        doorMat,
+        stoneMat: plinthMat,
+        glassMat,
+        brassMat,
+        style,
+      });
+
+      this.group.add(grp);
+      if (boxCollider && typeof boxCollider.hw === 'number' && typeof boxCollider.hd === 'number') {
+        this.obstacles.push({ x, z, hw: boxCollider.hw, hd: boxCollider.hd });
+      } else {
+        this.obstacles.push({ x, z, radius: obstacleRadius });
+      }
+      return;
+    }
+
+    // 3. Standard & Monument Main Walls + Corner Pilasters / Quoins + Mid-Wall Trim
+    const walls = new THREE.Mesh(this._boxGeo(width, wallHeight, depth), wallMat);
+    walls.position.y = plinthHeight + wallHeight * 0.5;
     walls.castShadow = true;
     walls.receiveShadow = true;
     grp.add(walls);
 
-    const roofShape = new THREE.Shape();
-    const halfW = width * 0.5 + 0.28;
-    roofShape.moveTo(-halfW, 0);
-    roofShape.lineTo(0, roofHeight);
-    roofShape.lineTo(halfW, 0);
-    roofShape.closePath();
-
-    const roofGeo = new THREE.ExtrudeGeometry(roofShape, {
-      depth: depth + 0.44,
-      bevelEnabled: false,
-    });
-    roofGeo.translate(0, 0, -(depth + 0.44) * 0.5);
-    const roofMat = new THREE.MeshStandardMaterial({
-      color: roofColor,
-      roughness: 0.72,
-      flatShading: true,
-    });
-    const roof = new THREE.Mesh(roofGeo, roofMat);
-    roof.position.y = 0.22 + wallHeight;
-    roof.castShadow = true;
-    roof.receiveShadow = true;
-    grp.add(roof);
-
-    const eave = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.36, 0.14, depth + 0.36),
-      new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.75, flatShading: true })
-    );
-    eave.position.y = 0.22 + wallHeight - 0.04;
-    grp.add(eave);
-
-    const frontZ = depth * 0.5 + 0.02;
-    const doorFrame = new THREE.Mesh(
-      new THREE.BoxGeometry(1.16, 1.56, 0.1),
-      new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.7 })
-    );
-    doorFrame.position.set(0, 0.22 + 0.78, frontZ);
-    grp.add(doorFrame);
-
-    const doorPanel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.92, 1.4, 0.12),
-      new THREE.MeshStandardMaterial({ color: doorColor, roughness: 0.65 })
-    );
-    doorPanel.position.set(0, 0.22 + 0.72, frontZ + 0.02);
-    grp.add(doorPanel);
-
-    const winFrameMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.7 });
-    const winGlassMat = new THREE.MeshStandardMaterial({
-      color: 0x7dd3fc,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.22,
-      roughness: 0.25,
-    });
-    for (const wx of [-width * 0.3, width * 0.3]) {
-      const wf = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.76, 0.08), winFrameMat);
-      wf.position.set(wx, 0.22 + wallHeight * 0.56, frontZ);
-      grp.add(wf);
-      const wg = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.58, 0.1), winGlassMat);
-      wg.position.set(wx, 0.22 + wallHeight * 0.56, frontZ + 0.01);
-      grp.add(wg);
+    const pilasterMat = style === 'mansion' ? footMat : style === 'hq' ? trimMat : style === 'league' ? sillMat : trimMat;
+    if (style === 'mansion') {
+      const quoinGeo = this._boxGeo(0.24, 0.22, 0.24);
+      const qCount = Math.max(4, Math.floor(wallHeight / 0.44));
+      for (let qi = 0; qi < qCount; qi++) {
+        const qy = plinthHeight + 0.16 + qi * (wallHeight / qCount);
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const quoin = new THREE.Mesh(quoinGeo, qi % 2 === 0 ? footMat : plinthMat);
+            quoin.position.set(sx * (width * 0.5 - 0.02), qy, sz * (depth * 0.5 - 0.02));
+            grp.add(quoin);
+          }
+        }
+      }
+    } else {
+      const pilGeo = this._boxGeo(0.2, wallHeight, 0.2);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const pil = new THREE.Mesh(pilGeo, pilasterMat);
+          pil.position.set(sx * (width * 0.5 - 0.02), plinthHeight + wallHeight * 0.5, sz * (depth * 0.5 - 0.02));
+          grp.add(pil);
+        }
+      }
     }
 
-    if (hasNeonBand) {
-      const neonMat = new THREE.MeshStandardMaterial({
-        color: 0xfacc15,
+    if (wallHeight >= 2.8) {
+      const midBand = new THREE.Mesh(this._boxGeo(width + 0.12, 0.09, depth + 0.12), pilasterMat);
+      midBand.position.y = plinthHeight + wallHeight * 0.52;
+      grp.add(midBand);
+    }
+
+    // 4. Recessed Doorway
+    this._addBuildingDoorway(grp, {
+      depth,
+      plinthHeight,
+      trimMat,
+      doorMat,
+      stoneMat: plinthMat,
+      glassMat,
+      brassMat,
+      style,
+    });
+
+    // 5. Multi-pane Mullioned Windows on BOTH front & side walls
+    const shutterMat =
+      style === 'house'
+        ? roofMat
+        : style === 'mansion'
+        ? this._stdMat(0x292524, { roughness: 0.85, flatShading: true })
+        : null;
+    const awningMat = style === 'arcade' ? roofMat : null;
+
+    if (style === 'hq') {
+      // Modern horizontal curtain-wall glass bands wrapping front & sides + vertical steel mullions
+      const floorBands = [0.42, 0.62, 0.80];
+      for (const frac of floorBands) {
+        const by = plinthHeight + wallHeight * frac;
+        const band = new THREE.Mesh(this._boxGeo(width + 0.04, 0.62, depth + 0.04), glassMat);
+        band.position.y = by;
+        grp.add(band);
+        const ledge = new THREE.Mesh(this._boxGeo(width + 0.14, 0.07, depth + 0.14), trimMat);
+        ledge.position.y = by - 0.34;
+        grp.add(ledge);
+      }
+      for (const mx of [-width * 0.25, 0, width * 0.25]) {
+        const mullion = new THREE.Mesh(
+          this._boxGeo(0.11, wallHeight * 0.62, depth + 0.08),
+          trimMat
+        );
+        mullion.position.set(mx, plinthHeight + wallHeight * 0.64, 0);
+        grp.add(mullion);
+      }
+      for (const wx of [-width * 0.32, width * 0.32]) {
+        this._addDetailedWindow(grp, {
+          x: wx,
+          y: plinthHeight + 1.05,
+          z: frontZ + 0.01,
+          w: 0.92,
+          h: 1.05,
+          frameMat: trimMat,
+          glassMat,
+          sillMat: trimMat,
+        });
+      }
+    } else if (style === 'gym') {
+      // Front upper windows + clerestory side windows
+      for (const wx of [-width * 0.33, width * 0.33]) {
+        this._addDetailedWindow(grp, {
+          x: wx,
+          y: plinthHeight + wallHeight * 0.68,
+          z: frontZ + 0.01,
+          w: 0.72,
+          h: 0.62,
+          frameMat: trimMat,
+          glassMat,
+          sillMat,
+        });
+      }
+      for (const sx of [-1, 1]) {
+        for (const sz of [-depth * 0.22, depth * 0.22]) {
+          this._addDetailedWindow(grp, {
+            x: sx * (width * 0.5 + 0.01),
+            y: plinthHeight + wallHeight * 0.74,
+            z: sz,
+            rotY: sx * Math.PI * 0.5,
+            w: 0.92,
+            h: 0.44,
+            frameMat: trimMat,
+            glassMat,
+            sillMat,
+          });
+        }
+      }
+    } else {
+      const frontWinY =
+        style === 'mansion'
+          ? plinthHeight + wallHeight * 0.46
+          : style === 'league'
+          ? plinthHeight + wallHeight * 0.48
+          : plinthHeight + wallHeight * 0.56;
+      const winH = style === 'mansion' || style === 'league' ? 1.02 : style === 'arcade' ? 0.94 : 0.72;
+      const winW = style === 'arcade' ? 0.86 : 0.72;
+      const frontWinX = style === 'league' ? [-width * 0.38, width * 0.38] : [-width * 0.31, width * 0.31];
+
+      for (const wx of frontWinX) {
+        this._addDetailedWindow(grp, {
+          x: wx,
+          y: frontWinY,
+          z: frontZ + 0.01,
+          w: winW,
+          h: winH,
+          frameMat: trimMat,
+          glassMat,
+          sillMat,
+          shutterMat,
+          awningMat,
+          hasFlowerBox: style === 'house',
+          isArched: style === 'mansion',
+        });
+      }
+
+      if (style === 'mansion' || style === 'league') {
+        for (const wx of frontWinX) {
+          this._addDetailedWindow(grp, {
+            x: wx,
+            y: plinthHeight + wallHeight * 0.78,
+            z: frontZ + 0.01,
+            w: 0.64,
+            h: 0.54,
+            frameMat: trimMat,
+            glassMat,
+            sillMat,
+          });
+        }
+      }
+
+      // Side windows on left & right walls
+      const sideZs = width >= 4.4 ? [-depth * 0.23, depth * 0.23] : [0];
+      for (const sx of [-1, 1]) {
+        for (const sz of sideZs) {
+          this._addDetailedWindow(grp, {
+            x: sx * (width * 0.5 + 0.01),
+            y: frontWinY,
+            z: sz,
+            rotY: sx * Math.PI * 0.5,
+            w: 0.74,
+            h: winH * 0.9,
+            frameMat: trimMat,
+            glassMat,
+            sillMat,
+            shutterMat,
+            awningMat,
+            isArched: style === 'mansion',
+          });
+        }
+      }
+    }
+
+    // 6. Roof & Style-Specific Architectural Silhouettes
+    const roofY = plinthHeight + wallHeight;
+
+    if (style === 'house') {
+      this._addGableRoof(grp, {
+        width,
+        depth,
+        roofY,
+        roofHeight,
+        roofMat,
+        trimMat,
+        roofColor,
+        hasChimney: true,
+      });
+    } else if (style === 'mansion') {
+      this._addGableRoof(grp, {
+        width,
+        depth,
+        roofY,
+        roofHeight,
+        roofMat,
+        trimMat,
+        roofColor,
+        hasChimney: false,
+        hasCresting: true,
+      });
+      // Twin stone chimneys
+      for (const sx of [-1, 1]) {
+        const ch = new THREE.Mesh(this._boxGeo(0.42, roofHeight * 0.85, 0.42), footMat);
+        ch.position.set(sx * (width * 0.32), roofY + roofHeight * 0.56, -depth * 0.16);
+        ch.castShadow = true;
+        grp.add(ch);
+        const cap = new THREE.Mesh(this._boxGeo(0.54, 0.11, 0.54), plinthMat);
+        cap.position.set(sx * (width * 0.32), roofY + roofHeight * 0.56 + roofHeight * 0.43, -depth * 0.16);
+        grp.add(cap);
+      }
+    } else if (style === 'gym') {
+      // Grand colonnaded entrance pillars flanking the door
+      const colGeo = this._cachedGeo('gym:col', () => new THREE.CylinderGeometry(0.11, 0.13, 1.72, 8));
+      for (const side of [-1, 1]) {
+        const col = new THREE.Mesh(colGeo, sillMat);
+        col.position.set(side * 0.78, plinthHeight + 0.86, frontZ + 0.3);
+        col.castShadow = true;
+        grp.add(col);
+        const cap = new THREE.Mesh(this._boxGeo(0.32, 0.1, 0.32), trimMat);
+        cap.position.set(side * 0.78, plinthHeight + 1.72, frontZ + 0.3);
+        grp.add(cap);
+      }
+      const entab = new THREE.Mesh(this._boxGeo(1.94, 0.16, 0.52), roofMat);
+      entab.position.set(0, plinthHeight + 1.84, frontZ + 0.24);
+      entab.castShadow = true;
+      grp.add(entab);
+
+      // Type-colored roof cornice & stepped parapet + hipped arena roof
+      const cornice = new THREE.Mesh(this._boxGeo(width + 0.44, 0.18, depth + 0.44), roofMat);
+      cornice.position.y = roofY + 0.04;
+      cornice.castShadow = true;
+      grp.add(cornice);
+
+      const parapet = new THREE.Mesh(this._boxGeo(width + 0.18, 0.36, depth + 0.18), trimMat);
+      parapet.position.y = roofY + 0.28;
+      grp.add(parapet);
+
+      const monitor = new THREE.Mesh(this._boxGeo(width * 0.76, roofHeight * 0.62, depth * 0.74), roofMat);
+      monitor.position.y = roofY + 0.46 + roofHeight * 0.31;
+      monitor.castShadow = true;
+      grp.add(monitor);
+
+      // Glowing geometric Gym crest medallion above entrance
+      const crestRim = new THREE.Mesh(this._boxGeo(0.64, 0.64, 0.1), trimMat);
+      crestRim.position.set(0, roofY + 0.16, frontZ + 0.22);
+      crestRim.rotation.z = Math.PI * 0.25;
+      grp.add(crestRim);
+
+      const crestGlow = new THREE.Mesh(
+        this._boxGeo(0.42, 0.42, 0.13),
+        this._stdMat(roofColor, { emissive: roofColor, emissiveIntensity: 0.9, roughness: 0.2 })
+      );
+      crestGlow.position.set(0, roofY + 0.16, frontZ + 0.23);
+      crestGlow.rotation.z = Math.PI * 0.25;
+      grp.add(crestGlow);
+
+      // Hanging type-colored banners on front facade
+      for (const side of [-1, 1]) {
+        const bx = side * (width * 0.36);
+        const rod = new THREE.Mesh(this._boxGeo(0.44, 0.05, 0.06), trimMat);
+        rod.position.set(bx, plinthHeight + 1.48, frontZ + 0.06);
+        grp.add(rod);
+        const banner = new THREE.Mesh(this._boxGeo(0.32, 0.86, 0.04), roofMat);
+        banner.position.set(bx, plinthHeight + 1.02, frontZ + 0.06);
+        grp.add(banner);
+        const tip = new THREE.Mesh(this._boxGeo(0.22, 0.22, 0.045), brassMat);
+        tip.position.set(bx, plinthHeight + 0.59, frontZ + 0.06);
+        tip.rotation.z = Math.PI * 0.25;
+        grp.add(tip);
+      }
+    } else if (style === 'arcade') {
+      // Retro neon entertainment hall: marquee canopy + multi-color neon bands + rooftop crown sign
+      const neonGold = this._stdMat(0xfacc15, { emissive: 0xf59e0b, emissiveIntensity: 0.9, roughness: 0.25 });
+      const neonCyan = this._stdMat(0x22d3ee, { emissive: 0x06b6d4, emissiveIntensity: 0.9, roughness: 0.25 });
+      const neonPink = this._stdMat(0xf472b6, { emissive: 0xec4899, emissiveIntensity: 0.9, roughness: 0.25 });
+
+      const marquee = new THREE.Mesh(this._boxGeo(2.05, 0.26, 0.52), roofMat);
+      marquee.position.set(0, plinthHeight + 1.76, frontZ + 0.24);
+      marquee.castShadow = true;
+      grp.add(marquee);
+      const marqueeRim = new THREE.Mesh(this._boxGeo(2.12, 0.07, 0.56), neonGold);
+      marqueeRim.position.set(0, plinthHeight + 1.88, frontZ + 0.24);
+      grp.add(marqueeRim);
+
+      // Multi-color neon trim bands around upper frieze
+      const band1 = new THREE.Mesh(this._boxGeo(width + 0.16, 0.14, depth + 0.16), neonPink);
+      band1.position.y = roofY - 0.18;
+      grp.add(band1);
+      const band2 = new THREE.Mesh(this._boxGeo(width + 0.2, 0.1, depth + 0.2), neonCyan);
+      band2.position.y = roofY - 0.02;
+      grp.add(band2);
+
+      // Stepped parapet + illuminated rooftop crown sign
+      const parapet = new THREE.Mesh(this._boxGeo(width + 0.3, 0.26, depth + 0.3), roofMat);
+      parapet.position.y = roofY + 0.13;
+      grp.add(parapet);
+
+      const crownSign = new THREE.Mesh(this._boxGeo(2.4, 0.72, 0.22), trimMat);
+      crownSign.position.set(0, roofY + 0.62, frontZ * 0.62);
+      grp.add(crownSign);
+      const crownFace = new THREE.Mesh(this._boxGeo(2.14, 0.5, 0.25), neonPink);
+      crownFace.position.set(0, roofY + 0.62, frontZ * 0.62);
+      grp.add(crownFace);
+      const crownStar = new THREE.Mesh(this._boxGeo(0.36, 0.36, 0.28), neonGold);
+      crownStar.position.set(0, roofY + 0.62, frontZ * 0.62);
+      crownStar.rotation.z = Math.PI * 0.25;
+      grp.add(crownStar);
+    } else if (style === 'hq') {
+      // Corporate skyscraper crown + glowing blue neon band + rooftop helipad + twin comm spires
+      const neonBlue = this._stdMat(0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 0.9, roughness: 0.22 });
+      const padMat = this._stdMat(0x334155, { roughness: 0.85, flatShading: true });
+      const steelMat = this._stdMat(0x475569, { roughness: 0.4, metalness: 0.65 });
+
+      const neonBand = new THREE.Mesh(this._boxGeo(width + 0.18, 0.22, depth + 0.18), neonBlue);
+      neonBand.position.y = roofY - 0.18;
+      grp.add(neonBand);
+
+      const crown = new THREE.Mesh(this._boxGeo(width + 0.28, 0.28, depth + 0.28), trimMat);
+      crown.position.y = roofY + 0.14;
+      grp.add(crown);
+
+      const roofDeck = new THREE.Mesh(this._boxGeo(width * 0.92, 0.14, depth * 0.92), roofMat);
+      roofDeck.position.y = roofY + 0.32;
+      grp.add(roofDeck);
+
+      // Helipad
+      const heliGeo = this._cachedGeo('hq:helipad', () => new THREE.CylinderGeometry(1.05, 1.05, 0.08, 16));
+      const heli = new THREE.Mesh(heliGeo, padMat);
+      heli.position.set(-0.55, roofY + 0.42, 0);
+      grp.add(heli);
+      const hMarkMat = this._stdMat(0xfef08a, { roughness: 0.6 });
+      for (const hx of [-0.82, -0.28]) {
+        const bar = new THREE.Mesh(this._boxGeo(0.11, 0.09, 0.72), hMarkMat);
+        bar.position.set(hx, roofY + 0.43, 0);
+        grp.add(bar);
+      }
+      const hCross = new THREE.Mesh(this._boxGeo(0.54, 0.09, 0.12), hMarkMat);
+      hCross.position.set(-0.55, roofY + 0.43, 0);
+      grp.add(hCross);
+
+      // Twin communication spires
+      const spireGeo = this._cachedGeo('hq:spire', () => new THREE.CylinderGeometry(0.035, 0.09, 1.35, 6));
+      const tipMat = this._stdMat(0xef4444, { emissive: 0xef4444, emissiveIntensity: 0.95, roughness: 0.2 });
+      const tipGeo = this._cachedGeo('hq:spireTip', () => new THREE.SphereGeometry(0.08, 8, 6));
+      for (const sz of [-0.65, 0.65]) {
+        const spire = new THREE.Mesh(spireGeo, steelMat);
+        spire.position.set(width * 0.3, roofY + 0.4 + 0.675, sz);
+        grp.add(spire);
+        const tip = new THREE.Mesh(tipGeo, tipMat);
+        tip.position.set(width * 0.3, roofY + 0.4 + 1.38, sz);
+        grp.add(tip);
+      }
+    } else if (style === 'league') {
+      // Grand Pokemon League palace: 4 fluted front marble columns, golden pediment, domed pavilion & royal banners
+      const colGeo = this._cachedGeo('league:col', () => new THREE.CylinderGeometry(0.12, 0.145, 2.35, 8));
+      for (const cx of [-1.68, -0.78, 0.78, 1.68]) {
+        const col = new THREE.Mesh(colGeo, sillMat);
+        col.position.set(cx, plinthHeight + 1.18, frontZ + 0.28);
+        col.castShadow = true;
+        grp.add(col);
+        const cap = new THREE.Mesh(this._boxGeo(0.34, 0.1, 0.34), brassMat);
+        cap.position.set(cx, plinthHeight + 2.36, frontZ + 0.28);
+        grp.add(cap);
+      }
+
+      const porticoBeam = new THREE.Mesh(this._boxGeo(width * 0.78, 0.2, 0.56), sillMat);
+      porticoBeam.position.set(0, plinthHeight + 2.48, frontZ + 0.26);
+      grp.add(porticoBeam);
+
+      const pedW = width * 0.4;
+      const pedGeo = this._cachedGeo('league:pediment', () => {
+        const s = new THREE.Shape();
+        s.moveTo(-pedW, 0);
+        s.lineTo(0, 0.88);
+        s.lineTo(pedW, 0);
+        s.closePath();
+        const g = new THREE.ExtrudeGeometry(s, { depth: 0.48, bevelEnabled: false });
+        g.translate(0, 0, -0.24);
+        return g;
+      });
+      const pediment = new THREE.Mesh(pedGeo, roofMat);
+      pediment.position.set(0, plinthHeight + 2.58, frontZ + 0.26);
+      pediment.castShadow = true;
+      grp.add(pediment);
+
+      const goldRim = new THREE.Mesh(this._boxGeo(width * 0.82, 0.08, 0.58), brassMat);
+      goldRim.position.set(0, plinthHeight + 2.58, frontZ + 0.26);
+      grp.add(goldRim);
+
+      // Glowing champion crest in the pediment
+      const crest = new THREE.Mesh(
+        this._boxGeo(0.42, 0.42, 0.14),
+        this._stdMat(0xfacc15, { emissive: 0xf59e0b, emissiveIntensity: 0.95, roughness: 0.2 })
+      );
+      crest.position.set(0, plinthHeight + 2.95, frontZ + 0.5);
+      crest.rotation.z = Math.PI * 0.25;
+      grp.add(crest);
+
+      // Royal banners flanking facade
+      const bannerMat = this._stdMat(0xb91c1c, { roughness: 0.72 });
+      for (const bx of [-width * 0.22, width * 0.22]) {
+        const banner = new THREE.Mesh(this._boxGeo(0.34, 1.35, 0.05), bannerMat);
+        banner.position.set(bx, plinthHeight + 1.5, frontZ + 0.05);
+        grp.add(banner);
+        const trim = new THREE.Mesh(this._boxGeo(0.36, 0.1, 0.06), brassMat);
+        trim.position.set(bx, plinthHeight + 0.82, frontZ + 0.055);
+        grp.add(trim);
+      }
+
+      // Vaulted/domed central roof pavilion with golden finial
+      const cornice = new THREE.Mesh(this._boxGeo(width + 0.44, 0.2, depth + 0.44), brassMat);
+      cornice.position.y = roofY + 0.06;
+      grp.add(cornice);
+
+      const drumGeo = this._cachedGeo('league:drum', () => new THREE.CylinderGeometry(1.55, 1.7, 0.58, 12));
+      const drum = new THREE.Mesh(drumGeo, sillMat);
+      drum.position.y = roofY + 0.42;
+      drum.castShadow = true;
+      grp.add(drum);
+
+      const domeGeo = this._cachedGeo(
+        'league:dome',
+        () => new THREE.SphereGeometry(1.55, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)
+      );
+      const dome = new THREE.Mesh(domeGeo, roofMat);
+      dome.position.y = roofY + 0.7;
+      dome.castShadow = true;
+      grp.add(dome);
+
+      const finialPole = new THREE.Mesh(
+        this._cachedGeo('league:finialPole', () => new THREE.CylinderGeometry(0.05, 0.09, 0.58, 8)),
+        brassMat
+      );
+      finialPole.position.y = roofY + 2.38;
+      grp.add(finialPole);
+      const finialOrb = new THREE.Mesh(
+        this._cachedGeo('league:finialOrb', () => new THREE.SphereGeometry(0.16, 10, 8)),
+        brassMat
+      );
+      finialOrb.position.y = roofY + 2.7;
+      grp.add(finialOrb);
+    }
+
+    if (hasNeonBand && style !== 'arcade' && style !== 'hq' && style !== 'league') {
+      const neonMat = this._stdMat(0xfacc15, {
         emissive: 0xf59e0b,
         emissiveIntensity: 0.85,
         roughness: 0.3,
       });
-      const band = new THREE.Mesh(new THREE.BoxGeometry(width + 0.18, 0.24, depth + 0.18), neonMat);
-      band.position.y = 0.22 + wallHeight - 0.32;
+      const band = new THREE.Mesh(this._boxGeo(width + 0.18, 0.22, depth + 0.18), neonMat);
+      band.position.y = roofY - 0.28;
       grp.add(band);
-
-      const signBox = new THREE.Mesh(
-        new THREE.BoxGeometry(1.9, 0.44, 0.14),
-        new THREE.MeshStandardMaterial({
-          color: 0xdc2626,
-          emissive: 0xef4444,
-          emissiveIntensity: 0.45,
-          roughness: 0.4,
-        })
-      );
-      signBox.position.set(0, 0.22 + wallHeight - 0.32, frontZ + 0.08);
-      grp.add(signBox);
     }
 
     this.group.add(grp);
@@ -1674,26 +3296,73 @@ export class Overworld {
   }
 
   _buildDoorMats() {
-    const borderMat = new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.85 });
-    const matFill = new THREE.MeshStandardMaterial({
-      color: 0xdc2626,
+    const stonePadMat = this._stdMat(0x94a3b8, { roughness: 0.92, flatShading: true });
+    const borderMat = this._stdMat(0xfef2f2, { roughness: 0.85 });
+    const trimMat = this._stdMat(0x991b1b, { roughness: 0.82 });
+    const matFill = this._stdMat(0xdc2626, {
+      roughness: 0.78,
       emissive: 0x991b1b,
-      emissiveIntensity: 0.25,
-      roughness: 0.8,
+      emissiveIntensity: 0.24,
     });
+    const accentMat = this._stdMat(0xfef3c7, { roughness: 0.7 });
+
+    const padGeo = this._boxGeo(1.58, 0.036, 1.04);
+    const outerGeo = this._boxGeo(1.42, 0.038, 0.9);
+    const trimGeo = this._boxGeo(1.28, 0.044, 0.76);
+    const innerGeo = this._boxGeo(1.16, 0.048, 0.64);
+    const cornerGeo = this._boxGeo(0.11, 0.052, 0.11);
+    const stripeGeo = this._boxGeo(0.86, 0.052, 0.045);
+    const arrowBarGeo = this._boxGeo(0.18, 0.054, 0.055);
+    const arrowTipGeo = this._boxGeo(0.12, 0.054, 0.12);
+
     for (const d of this.doors) {
       const y = getEffectiveGroundHeight(d.x, d.z) + 0.04;
       const matGrp = new THREE.Group();
       matGrp.position.set(d.x, y, d.z);
 
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.05, 0.92), borderMat);
-      base.receiveShadow = true;
-      matGrp.add(base);
+      const stonePad = new THREE.Mesh(padGeo, stonePadMat);
+      stonePad.position.y = -0.018;
+      stonePad.receiveShadow = true;
+      matGrp.add(stonePad);
 
-      const inner = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 0.68), matFill);
-      inner.position.y = 0.01;
+      const outer = new THREE.Mesh(outerGeo, borderMat);
+      outer.position.y = 0.003;
+      outer.receiveShadow = true;
+      matGrp.add(outer);
+
+      const trim = new THREE.Mesh(trimGeo, trimMat);
+      trim.position.y = 0.008;
+      trim.receiveShadow = true;
+      matGrp.add(trim);
+
+      const inner = new THREE.Mesh(innerGeo, matFill);
+      inner.position.y = 0.013;
       inner.receiveShadow = true;
       matGrp.add(inner);
+
+      for (const cx of [-0.52, 0.52]) {
+        for (const cz of [-0.26, 0.26]) {
+          const corner = new THREE.Mesh(cornerGeo, accentMat);
+          corner.position.set(cx, 0.015, cz);
+          matGrp.add(corner);
+        }
+      }
+
+      for (const sz of [-0.24, 0.24]) {
+        const stripe = new THREE.Mesh(stripeGeo, borderMat);
+        stripe.position.set(0, 0.015, sz);
+        matGrp.add(stripe);
+      }
+
+      const arrowShaft = new THREE.Mesh(arrowBarGeo, accentMat);
+      arrowShaft.position.set(0, 0.016, 0.05);
+      arrowShaft.rotation.y = Math.PI * 0.5;
+      matGrp.add(arrowShaft);
+
+      const arrowHead = new THREE.Mesh(arrowTipGeo, accentMat);
+      arrowHead.position.set(0, 0.016, -0.06);
+      arrowHead.rotation.y = Math.PI * 0.25;
+      matGrp.add(arrowHead);
 
       this.group.add(matGrp);
     }
@@ -1701,24 +3370,45 @@ export class Overworld {
 
   _isClearForProp(x, z, minRoadClear = 2.6) {
     if (getTerrainHeight(x, z) < 0.02) return false;
-    if (getBridgeAt(x, z)) return false;
+    if (getBridgeAt(x, z) || getHarborPierAt(x, z)) return false;
     if (minRoadDistance(x, z) < minRoadClear) return false;
 
-    for (const tc of TOWN_CENTERS) {
+    for (const tc of KANTO_TOWNS) {
       if (Math.hypot(x - tc.x, z - tc.z) < tc.r * 0.88) return false;
     }
-    for (const lm of LANDMARKS) {
+    for (const lm of KANTO_LANDMARKS) {
       if (Math.hypot(x - lm.x, z - lm.z) < 5.5) return false;
     }
     for (const d of this.doors) {
       if (Math.hypot(x - d.x, z - d.z) < 3.6) return false;
       if (Math.hypot(x - d.exitX, z - d.exitZ) < 3.2) return false;
     }
-    for (const zObj of ZONES) {
-      if (Math.hypot(x - zObj.center.x, z - zObj.center.z) < zObj.radius + 1.1) return false;
+    for (const b of KANTO_CUT_BUSHES) {
+      if (Math.hypot(x - b.x, z - b.z) < 3.2) return false;
     }
-    for (const ledge of LEDGES) {
-      if (Math.abs(x - ledge.x) < ledge.halfWidth + 1.8 && Math.abs(z - ledge.z) < 2.8) {
+    for (const g of KANTO_WORLD_GATES) {
+      if (Math.hypot(x - g.x, z - g.z) < (g.radius || 2.8) + 1.4) return false;
+    }
+    for (const zObj of ZONES) {
+      if (zObj.isWater) continue;
+      if (Array.isArray(zObj.grassPatches) && zObj.grassPatches.length > 0) {
+        for (const p of zObj.grassPatches) {
+          if (Math.abs(x - p.x) < p.hw + 1.2 && Math.abs(z - p.z) < p.hd + 1.2) {
+            return false;
+          }
+        }
+      } else if (Math.hypot(x - zObj.center.x, z - zObj.center.z) < zObj.radius + 1.1) {
+        return false;
+      }
+    }
+    for (const ledge of KANTO_LEDGES) {
+      const fx = ledge.dirX || 0;
+      const fz = ledge.dirZ ?? 1;
+      const tx = fz;
+      const tz = -fx;
+      const alongT = Math.abs((x - ledge.x) * tx + (z - ledge.z) * tz);
+      const alongF = Math.abs((x - ledge.x) * fx + (z - ledge.z) * fz);
+      if (alongT < ledge.halfWidth + 1.8 && alongF < 2.8) {
         return false;
       }
     }
@@ -1727,7 +3417,8 @@ export class Overworld {
         ? STATIC_ENCOUNTERS
         : FALLBACK_STATICS;
     for (const st of statics) {
-      if (Math.hypot(x - st.x, z - st.z) < 3.5) return false;
+      if (st?.interiorId) continue;
+      if (Math.hypot(x - st.x, z - st.z) < 4.0) return false;
     }
     const storyList =
       Array.isArray(STORY_NPCS) && STORY_NPCS.length > 0
@@ -1740,6 +3431,31 @@ export class Overworld {
       const sx = sn?.x ?? sn?.pos?.x;
       const sz = sn?.z ?? sn?.pos?.z;
       if (typeof sx === 'number' && typeof sz === 'number' && Math.hypot(x - sx, z - sz) < 3.0) {
+        return false;
+      }
+    }
+    const trainerList = Array.isArray(TRAINERS) ? TRAINERS : Object.values(TRAINERS || {});
+    for (const tr of trainerList) {
+      if (tr?.interiorId) continue;
+      const tx = tr?.x ?? tr?.pos?.x;
+      const tz = tr?.z ?? tr?.pos?.z;
+      if (typeof tx === 'number' && typeof tz === 'number' && Math.hypot(x - tx, z - tz) < 2.4) {
+        return false;
+      }
+    }
+    const orbList = Array.isArray(ITEM_ORBS) ? ITEM_ORBS : Object.values(ITEM_ORBS || {});
+    for (const o of orbList) {
+      const ox = o?.x ?? o?.pos?.x;
+      const oz = o?.z ?? o?.pos?.z;
+      if (typeof ox === 'number' && typeof oz === 'number' && Math.hypot(x - ox, z - oz) < 2.2) {
+        return false;
+      }
+    }
+    const signList = Array.isArray(ROUTE_SIGNS) ? ROUTE_SIGNS : [];
+    for (const s of signList) {
+      const sx = s?.x ?? s?.pos?.x;
+      const sz = s?.z ?? s?.pos?.z;
+      if (typeof sx === 'number' && typeof sz === 'number' && Math.hypot(x - sx, z - sz) < 2.2) {
         return false;
       }
     }
@@ -1767,27 +3483,50 @@ export class Overworld {
     // Iconic Pallet Town interior white wooden fence south of Player's House
     addFenceRunX([-84.4, -82.4], 52.8);
 
-    const whiteWoodMat = new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      roughness: 0.72,
-      flatShading: true,
+    const whiteWoodMat = this._stdMat(0xf8fafc, { roughness: 0.72, flatShading: true });
+    const postGeo = this._cachedGeo('pallet:fencePost', () => {
+      const shaft = new THREE.BoxGeometry(0.18, 0.86, 0.18);
+      shaft.translate(0, 0.43, 0);
+      const collar = new THREE.BoxGeometry(0.22, 0.05, 0.22);
+      collar.translate(0, 0.885, 0);
+      const cap = new THREE.ConeGeometry(0.15, 0.14, 4);
+      cap.rotateY(Math.PI * 0.25);
+      cap.translate(0, 0.98, 0);
+      return mergeGeoParts([shaft, collar, cap]);
     });
-    const postGeo = new THREE.BoxGeometry(0.18, 0.92, 0.18);
-    postGeo.translate(0, 0.46, 0);
-    const railGeo = new THREE.BoxGeometry(2.18, 0.14, 0.1);
+    const railGeo = this._boxGeo(2.16, 0.11, 0.08);
+    const picketGeo = this._cachedGeo('pallet:fencePicket', () => {
+      const slat = new THREE.BoxGeometry(0.12, 0.68, 0.05);
+      slat.translate(0, 0.42, 0);
+      const tip = new THREE.ConeGeometry(0.082, 0.12, 4);
+      tip.rotateY(Math.PI * 0.25);
+      tip.scale(1.0, 1.0, 0.45);
+      tip.translate(0, 0.82, 0);
+      return mergeGeoParts([slat, tip]);
+    });
 
+    const picketOffsets = [-0.64, -0.32, 0, 0.32, 0.64];
     const postInst = new THREE.InstancedMesh(postGeo, whiteWoodMat, fenceSegments.length * 2);
     const railInst = new THREE.InstancedMesh(railGeo, whiteWoodMat, fenceSegments.length * 2);
+    const picketInst = new THREE.InstancedMesh(
+      picketGeo,
+      whiteWoodMat,
+      fenceSegments.length * picketOffsets.length
+    );
     postInst.castShadow = this.graphicsQuality === 'high';
     postInst.receiveShadow = true;
     railInst.castShadow = this.graphicsQuality === 'high';
     railInst.receiveShadow = true;
+    picketInst.castShadow = this.graphicsQuality === 'high';
+    picketInst.receiveShadow = true;
     postInst.userData.defaultCastShadow = true;
     railInst.userData.defaultCastShadow = true;
+    picketInst.userData.defaultCastShadow = true;
 
     const dummy = new THREE.Object3D();
     let postIdx = 0;
     let railIdx = 0;
+    let picketIdx = 0;
     for (const seg of fenceSegments) {
       const baseY = getTerrainHeight(seg.x, seg.z) - 0.03;
       const cosR = Math.cos(seg.rotY);
@@ -1800,20 +3539,28 @@ export class Overworld {
         dummy.updateMatrix();
         postInst.setMatrixAt(postIdx++, dummy.matrix);
       }
-      for (const railY of [0.34, 0.68]) {
+      for (const railY of [0.28, 0.68]) {
         dummy.position.set(seg.x, baseY + railY, seg.z);
         dummy.rotation.set(0, seg.rotY, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         railInst.setMatrixAt(railIdx++, dummy.matrix);
       }
+      for (const pOff of picketOffsets) {
+        dummy.position.set(seg.x + cosR * pOff, baseY, seg.z - sinR * pOff);
+        dummy.rotation.set(0, seg.rotY, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        picketInst.setMatrixAt(picketIdx++, dummy.matrix);
+      }
 
       this.obstacles.push({ x: seg.x, z: seg.z, radius: 0.56 });
     }
     postInst.instanceMatrix.needsUpdate = true;
     railInst.instanceMatrix.needsUpdate = true;
-    this.group.add(postInst, railInst);
-    this.instancedBatches.push(postInst, railInst);
+    picketInst.instanceMatrix.needsUpdate = true;
+    this.group.add(postInst, railInst, picketInst);
+    this.instancedBatches.push(postInst, railInst, picketInst);
 
     // Small bright Pallet Town flower patches (walkable, non-blocking)
     const flowerSpots = [
@@ -1838,23 +3585,64 @@ export class Overworld {
       { x: -67.6, z: 48.1, c: 0xef4444 },
     ];
 
-    const leafGeo = new THREE.BoxGeometry(0.42, 0.08, 0.42);
-    leafGeo.translate(0, 0.04, 0);
-    const leafMat = new THREE.MeshStandardMaterial({
-      color: 0x22c55e,
-      roughness: 0.88,
-      flatShading: true,
+    const leafGeo = this._cachedGeo('pallet:flowerLeaf', () => {
+      const parts = [];
+      for (let li = 0; li < 6; li++) {
+        const ang = (li / 6) * Math.PI * 2;
+        const blade = new THREE.ConeGeometry(0.085, 0.28, 4);
+        blade.rotateX(Math.PI * 0.42);
+        blade.scale(1.0, 0.45, 1.0);
+        blade.translate(0, 0.045, 0.14);
+        blade.rotateY(ang);
+        parts.push(blade);
+      }
+      return mergeGeoParts(parts);
     });
-    const petalGeo = new THREE.BoxGeometry(0.28, 0.14, 0.28);
-    petalGeo.translate(0, 0.14, 0);
-    const petalMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.65,
-      flatShading: true,
+    const leafMat = this._stdMat(0x22c55e, { roughness: 0.86, flatShading: true });
+
+    const blossomCenters = [
+      { x: 0, y: 0.18, z: 0, s: 1.05 },
+      { x: -0.12, y: 0.125, z: 0.09, s: 0.78 },
+      { x: 0.12, y: 0.135, z: -0.08, s: 0.82 },
+    ];
+
+    const petalGeo = this._cachedGeo('pallet:flowerPetals', () => {
+      const parts = [];
+      for (const bc of blossomCenters) {
+        for (let pi = 0; pi < 5; pi++) {
+          const ang = (pi / 5) * Math.PI * 2;
+          const petal = new THREE.SphereGeometry(0.052 * bc.s, 6, 5);
+          petal.scale(1.05, 0.55, 1.38);
+          petal.translate(0, 0, 0.072 * bc.s);
+          petal.rotateX(-0.18);
+          petal.rotateY(ang);
+          petal.translate(bc.x, bc.y, bc.z);
+          parts.push(petal);
+        }
+      }
+      return mergeGeoParts(parts);
+    });
+    const petalMat = this._stdMat(0xffffff, { roughness: 0.62, flatShading: true });
+
+    const stamenGeo = this._cachedGeo('pallet:flowerStamen', () => {
+      const parts = [];
+      for (const bc of blossomCenters) {
+        const dome = new THREE.SphereGeometry(0.042 * bc.s, 6, 5);
+        dome.scale(1.0, 0.75, 1.0);
+        dome.translate(bc.x, bc.y + 0.015, bc.z);
+        parts.push(dome);
+      }
+      return mergeGeoParts(parts);
+    });
+    const stamenMat = this._stdMat(0xfbbf24, {
+      roughness: 0.45,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.25,
     });
 
     const leafInst = new THREE.InstancedMesh(leafGeo, leafMat, flowerSpots.length);
     const petalInst = new THREE.InstancedMesh(petalGeo, petalMat, flowerSpots.length);
+    const stamenInst = new THREE.InstancedMesh(stamenGeo, stamenMat, flowerSpots.length);
     leafInst.receiveShadow = true;
     const tmpCol = new THREE.Color();
 
@@ -1866,33 +3654,71 @@ export class Overworld {
       dummy.updateMatrix();
       leafInst.setMatrixAt(i, dummy.matrix);
       petalInst.setMatrixAt(i, dummy.matrix);
+      stamenInst.setMatrixAt(i, dummy.matrix);
       petalInst.setColorAt(i, tmpCol.setHex(fl.c));
     });
     leafInst.instanceMatrix.needsUpdate = true;
     petalInst.instanceMatrix.needsUpdate = true;
+    stamenInst.instanceMatrix.needsUpdate = true;
     if (petalInst.instanceColor) petalInst.instanceColor.needsUpdate = true;
-    this.group.add(leafInst, petalInst);
-    this.instancedBatches.push(leafInst, petalInst);
+    this.group.add(leafInst, petalInst, stamenInst);
+    this.instancedBatches.push(leafInst, petalInst, stamenInst);
   }
 
   async _populateInstancedProps() {
-    // 1. Tall Grass across all 22 Kanto Encounter Zones (9 tufts each = 198 instances)
+    // 1. Tall Grass placed strictly inside each land zone's grassPatches
     const grassPlacements = [];
     for (let zi = 0; zi < ZONES.length; zi++) {
       const zone = ZONES[zi];
-      for (let i = 0; i < 9; i++) {
-        const ang = (i / 9) * Math.PI * 2 + ((zi + i) % 3) * 0.42;
-        const dist = (0.24 + ((i * 31 + zi * 17) % 100) / 145) * (zone.radius - 1.1);
-        const gx = zone.center.x + Math.cos(ang) * dist;
-        const gz = zone.center.z + Math.sin(ang) * dist;
-        if (getTerrainHeight(gx, gz) < -0.15) continue;
-        grassPlacements.push({
-          x: gx,
-          y: getEffectiveGroundHeight(gx, gz) - 0.04,
-          z: gz,
-          rotY: ang * 1.6,
-          scale: 0.92 + (i % 3) * 0.12,
-        });
+      if (zone.isWater) continue;
+      const patches = zone.grassPatches;
+      if (Array.isArray(patches) && patches.length > 0) {
+        for (let pi = 0; pi < patches.length; pi++) {
+          const p = patches[pi];
+          const cols = Math.max(2, Math.round((p.hw * 2) / 1.45));
+          const rows = Math.max(2, Math.round((p.hd * 2) / 1.45));
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const u = ((c + 0.5) / cols) * 2 - 1;
+              const v = ((r + 0.5) / rows) * 2 - 1;
+              const jx = Math.sin((zi + 1) * 3.1 + c * 1.7 + r * 2.3 + pi) * 0.22;
+              const jz = Math.cos((zi + 2) * 2.7 + c * 2.1 + r * 1.3 + pi) * 0.22;
+              const gx = THREE.MathUtils.clamp(
+                p.x + u * Math.max(0.2, p.hw - 0.35) + jx,
+                p.x - p.hw + 0.2,
+                p.x + p.hw - 0.2
+              );
+              const gz = THREE.MathUtils.clamp(
+                p.z + v * Math.max(0.2, p.hd - 0.35) + jz,
+                p.z - p.hd + 0.2,
+                p.z + p.hd - 0.2
+              );
+              if (getTerrainHeight(gx, gz) < -0.15) continue;
+              grassPlacements.push({
+                x: gx,
+                y: getEffectiveGroundHeight(gx, gz) - 0.04,
+                z: gz,
+                rotY: ((c * 1.9 + r * 2.7 + zi) % (Math.PI * 2)),
+                scale: 0.9 + ((c + r) % 3) * 0.1,
+              });
+            }
+          }
+        }
+      } else {
+        for (let i = 0; i < 9; i++) {
+          const ang = (i / 9) * Math.PI * 2 + ((zi + i) % 3) * 0.42;
+          const dist = (0.24 + ((i * 31 + zi * 17) % 100) / 145) * (zone.radius - 1.1);
+          const gx = zone.center.x + Math.cos(ang) * dist;
+          const gz = zone.center.z + Math.sin(ang) * dist;
+          if (getTerrainHeight(gx, gz) < -0.15) continue;
+          grassPlacements.push({
+            x: gx,
+            y: getEffectiveGroundHeight(gx, gz) - 0.04,
+            z: gz,
+            rotY: ang * 1.6,
+            scale: 0.92 + (i % 3) * 0.12,
+          });
+        }
       }
     }
     await this._addInstancedProp('/models/props/tall_grass.glb', grassPlacements, {
@@ -2051,6 +3877,47 @@ export class Overworld {
     this.trainer.root.position.copy(this.trainerPos);
     this.trainer.root.rotation.y = this.trainerYaw;
     this.trainer.play('Idle');
+
+    // Glowing Surfboard + water-ripple ring attached to player (visible only when surfActive)
+    const boardGrp = new THREE.Group();
+    const boardMat = this._stdMat(0x06b6d4, {
+      roughness: 0.25,
+      metalness: 0.15,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.45,
+    });
+    const stripeMat = this._stdMat(0xf8fafc, {
+      roughness: 0.35,
+      emissive: 0xbae6fd,
+      emissiveIntensity: 0.35,
+    });
+    const boardGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.09, 14);
+    boardGeo.scale(0.95, 1.0, 2.25);
+    const boardMesh = new THREE.Mesh(boardGeo, boardMat);
+    boardMesh.position.y = 0.05;
+    boardGrp.add(boardMesh);
+
+    const stripeMesh = new THREE.Mesh(this._boxGeo(0.16, 0.1, 1.5), stripeMat);
+    stripeMesh.position.y = 0.06;
+    boardGrp.add(stripeMesh);
+
+    boardGrp.visible = this.surfActive;
+    this.surfboardMesh = boardGrp;
+    this.trainer.root.add(boardGrp);
+
+    const rippleGeo = new THREE.RingGeometry(0.66, 0.94, 24);
+    rippleGeo.rotateX(-Math.PI / 2);
+    const rippleMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.68,
+    });
+    this.surfRippleMesh = new THREE.Mesh(rippleGeo, rippleMat);
+    this.surfRippleMesh.position.y = 0.03;
+    this.surfRippleMesh.visible = this.surfActive;
+    this.trainer.root.add(this.surfRippleMesh);
+
     this.group.add(this.trainer.root);
   }
 
@@ -2230,20 +4097,27 @@ export class Overworld {
   }
 
   async _spawnWildCreatures() {
-    // Spawn 1 wandering animated wild Copollamon per Kanto zone (22 total)
+    // Spawn 1 wandering animated wild Copollamon inside a tall grass patch per land zone
     for (let zi = 0; zi < ZONES.length; zi++) {
       const zone = ZONES[zi];
+      if (zone.isWater) continue;
       const spId =
         zone.pool?.find((id) => Boolean(SPECIES[id])) ||
         zone.slots?.find((s) => Boolean(SPECIES[s.speciesId]))?.speciesId;
       if (!spId) continue;
-      const dx = zi % 2 === 0 ? 1.4 : -1.4;
-      const dz = zi % 3 === 0 ? -1.2 : 1.2;
-      await this._createWildInstance(zone, spId, zone.center.x + dx, zone.center.z + dz);
+      const patches = zone.grassPatches;
+      if (Array.isArray(patches) && patches.length > 0) {
+        const homePatch = patches[zi % patches.length];
+        await this._createWildInstance(zone, spId, homePatch.x, homePatch.z, homePatch);
+      } else {
+        const dx = zi % 2 === 0 ? 1.4 : -1.4;
+        const dz = zi % 3 === 0 ? -1.2 : 1.2;
+        await this._createWildInstance(zone, spId, zone.center.x + dx, zone.center.z + dz, null);
+      }
     }
   }
 
-  async _createWildInstance(zone, speciesId, x, z) {
+  async _createWildInstance(zone, speciesId, x, z, homePatch = null) {
     const spec = SPECIES[speciesId];
     const inst = await instantiateModel(spec.modelUrl, {
       targetHeight: spec.targetHeight || 1.0,
@@ -2259,6 +4133,7 @@ export class Overworld {
 
     const wild = {
       zone,
+      homePatch,
       speciesId,
       level,
       inst,
@@ -2279,7 +4154,11 @@ export class Overworld {
         ? STATIC_ENCOUNTERS
         : FALLBACK_STATICS;
 
+    const postMat = this._stdMat(0x78350f, { roughness: 0.9, flatShading: true });
+    const railMat = this._stdMat(0x92400e, { roughness: 0.86, flatShading: true });
+
     for (const stat of staticsList) {
+      if (stat.interiorId) continue; // Dungeon statics live inside their interiors!
       const spec = SPECIES[stat.speciesId];
       const groundY = getEffectiveGroundHeight(stat.x, stat.z);
       const isFloating = stat.isMewtwo || stat.speciesId === 'articunojoe' || stat.speciesId === 'zapdosjoe' || stat.speciesId === 'moltresjoe';
@@ -2288,7 +4167,7 @@ export class Overworld {
       const inst = await instantiateModel(
         spec?.modelUrl || `/models/creatures/${stat.speciesId}.glb`,
         {
-          targetHeight: spec?.targetHeight || (stat.isMewtwo ? 1.72 : 1.35),
+          targetHeight: spec?.targetHeight || (stat.isMewtwo ? 1.72 : stat.speciesId === 'snorlaxjoe' ? 1.85 : 1.35),
           fallbackColor: stat.isMewtwo ? 0xfef08a : 0x38bdf8,
         }
       );
@@ -2296,9 +4175,14 @@ export class Overworld {
       inst.play('Idle');
       this.group.add(inst.root);
 
+      const isDefeated =
+        this.defeatedStatics.has(stat.id) ||
+        Boolean(stat.aliasId && this.defeatedStatics.has(stat.aliasId));
+
       const entity = {
         data: stat,
         id: stat.id,
+        aliasId: stat.aliasId || null,
         speciesId: stat.speciesId,
         level: stat.level,
         isMewtwo: Boolean(stat.isMewtwo),
@@ -2307,7 +4191,7 @@ export class Overworld {
         x: stat.x,
         baseY,
         z: stat.z,
-        defeated: this.defeatedStatics.has(stat.id),
+        defeated: isDefeated,
       };
       entity.inst.root.visible = !entity.defeated;
       this.staticEntities.push(entity);
@@ -2328,6 +4212,34 @@ export class Overworld {
         this.legendaryEntity = entity;
       }
     }
+
+    // Flanking wooden/rock fence posts near Snorlax blockers (-32, -35) and (91, 26)
+    const snorlaxFlankPosts = [
+      // Route 16 Cycling Road entrance flanking posts (north/south of (-32, -35))
+      { x: -32.0, z: -37.6 },
+      { x: -32.0, z: -39.4 },
+      { x: -32.0, z: -32.4 },
+      { x: -32.0, z: -30.6 },
+      // Route 12 Silence Bridge entrance flanking posts (east/west of (91, 26))
+      { x: 88.2, z: 25.5 },
+      { x: 86.4, z: 25.5 },
+      { x: 93.8, z: 25.5 },
+      { x: 95.6, z: 25.5 },
+    ];
+    for (const fp of snorlaxFlankPosts) {
+      const fy = getEffectiveGroundHeight(fp.x, fp.z);
+      const post = new THREE.Mesh(this._boxGeo(0.56, 1.05, 0.56), postMat);
+      post.position.set(fp.x, fy + 0.525, fp.z);
+      post.castShadow = true;
+      post.receiveShadow = true;
+      this.group.add(post);
+
+      const cap = new THREE.Mesh(this._boxGeo(0.66, 0.14, 0.66), railMat);
+      cap.position.set(fp.x, fy + 1.08, fp.z);
+      this.group.add(cap);
+
+      this.obstacles.push({ x: fp.x, z: fp.z, radius: 0.72 });
+    }
   }
 
   _bindInput() {
@@ -2337,8 +4249,14 @@ export class Overworld {
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
       const code = e.code;
+      if (code === 'Space') e.preventDefault();
       this.keys.add(code);
-      if (code === 'KeyF' && this.currentPrompt && !this._trainerAlertPending) {
+      if (
+        !e.repeat &&
+        (code === 'KeyF' || code === 'Space' || code === 'Enter' || code === 'KeyZ') &&
+        this.currentPrompt &&
+        !this._trainerAlertPending
+      ) {
         this.interact();
       }
     });
@@ -2425,7 +4343,7 @@ export class Overworld {
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) strafe += 1;
 
       const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-      const moveSpeed = sprinting ? 10.2 : 6.2;
+      const moveSpeed = this.bikeActive ? 11.6 : sprinting ? 9.6 : 6.2;
 
       const camFwdX = -Math.sin(this.cameraYaw);
       const camFwdZ = -Math.cos(this.cameraYaw);
@@ -2436,30 +4354,64 @@ export class Overworld {
       let mz = camFwdZ * forward + camRightZ * strafe;
       const len = Math.hypot(mx, mz);
 
-      if (len > 0.01) {
-        mx /= len;
-        mz /= len;
+      const curPx = this.trainerPos.x;
+      const curPz = this.trainerPos.z;
+      const onCyclingRoad =
+        !this.surfActive &&
+        curPx >= -46 &&
+        curPx <= -16 &&
+        curPz >= -32 &&
+        curPz <= 72 &&
+        Boolean(getBridgeAt(curPx, curPz)?.id === 'bridge_cycling' || minRoadDistance(curPx, curPz) < 2.2);
+      const cyclingDriftZ = onCyclingRoad && forward <= 0 ? 2.2 * dt : 0;
 
-        const nx = this.trainerPos.x + mx * moveSpeed * dt;
-        const nz = this.trainerPos.z + mz * moveSpeed * dt;
-        const hopLedge = this._checkLedgeHop(
-          this.trainerPos.x,
-          this.trainerPos.z,
-          nx,
-          nz,
-          mx,
-          mz
-        );
+      if (len > 0.01 || cyclingDriftZ > 0) {
+        if (len > 0.01) {
+          mx /= len;
+          mz /= len;
+        } else {
+          mx = 0;
+          mz = 1;
+        }
+
+        const nx =
+          len > 0.01
+            ? this.trainerPos.x + mx * moveSpeed * dt
+            : this.trainerPos.x;
+        const nz =
+          (len > 0.01
+            ? this.trainerPos.z + mz * moveSpeed * dt
+            : this.trainerPos.z) + cyclingDriftZ;
+        const hopLedge =
+          !this.surfActive && len > 0.01
+            ? this._checkLedgeHop(
+                this.trainerPos.x,
+                this.trainerPos.z,
+                nx,
+                nz,
+                mx,
+                mz
+              )
+            : null;
 
         if (hopLedge) {
-          const clampedX = THREE.MathUtils.clamp(
-            this.trainerPos.x,
-            hopLedge.x - hopLedge.halfWidth + 0.45,
-            hopLedge.x + hopLedge.halfWidth - 0.45
+          const fx = hopLedge.dirX || 0;
+          const fz = hopLedge.dirZ ?? 1;
+          const tx = fz;
+          const tz = -fx;
+          const curT =
+            (this.trainerPos.x - hopLedge.x) * tx +
+            (this.trainerPos.z - hopLedge.z) * tz;
+          const clampedT = THREE.MathUtils.clamp(
+            curT,
+            -hopLedge.halfWidth + 0.45,
+            hopLedge.halfWidth - 0.45
           );
+          const rawLandX = hopLedge.x + tx * clampedT + fx * 1.45;
+          const rawLandZ = hopLedge.z + tz * clampedT + fz * 1.45;
           const landTarget = this._resolveCollisions(
-            clampedX,
-            hopLedge.z + 1.45,
+            rawLandX,
+            rawLandZ,
             0.52,
             true
           );
@@ -2468,12 +4420,12 @@ export class Overworld {
             startY: this.trainerPos.y,
             startZ: this.trainerPos.z,
             endX: landTarget.x,
-            endY: getEffectiveGroundHeight(landTarget.x, landTarget.z),
+            endY: getEffectiveGroundHeight(landTarget.x, landTarget.z, this.surfActive),
             endZ: landTarget.z,
             t: 0,
             duration: 0.42,
           };
-          this.trainerYaw = Math.atan2(hopLedge.dirX, hopLedge.dirZ);
+          this.trainerYaw = Math.atan2(fx, fz);
           this.trainer.play('Run', { timeScale: 1.15 });
           audio.playLedgeHop?.();
         } else {
@@ -2494,6 +4446,15 @@ export class Overworld {
             }
           }
 
+          if (!this.surfActive) {
+            this._facingWater =
+              getTerrainHeight(targetX, targetZ) < -0.22 &&
+              !getBridgeAt(targetX, targetZ) &&
+              !getHarborPierAt(targetX, targetZ);
+          } else {
+            this._facingWater = false;
+          }
+
           const resolved = this._resolveCollisions(targetX, targetZ, 0.52);
           const movedDist = Math.hypot(
             resolved.x - this.trainerPos.x,
@@ -2505,22 +4466,44 @@ export class Overworld {
           );
           const blockedDist = Math.hypot(resolved.x - targetX, resolved.z - targetZ);
 
-          if (!guardTriggered && intendedDist > 0.001 && blockedDist > intendedDist * 0.55 && movedDist < intendedDist * 0.35) {
+          if (!guardTriggered && !this._facingWater && intendedDist > 0.001 && blockedDist > intendedDist * 0.55 && movedDist < intendedDist * 0.35) {
             audio.playBump?.();
           }
 
           this.trainerPos.x = resolved.x;
           this.trainerPos.z = resolved.z;
-          this.trainerPos.y = getEffectiveGroundHeight(this.trainerPos.x, this.trainerPos.z);
 
-          const targetYaw = Math.atan2(mx, mz);
-          let diff = targetYaw - this.trainerYaw;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          this.trainerYaw += diff * Math.min(1, dt * 20);
+          if (this.surfActive) {
+            const curTerrainH = getTerrainHeight(this.trainerPos.x, this.trainerPos.z);
+            const onDeck = Boolean(
+              getBridgeAt(this.trainerPos.x, this.trainerPos.z) ||
+              getHarborPierAt(this.trainerPos.x, this.trainerPos.z)
+            );
+            if (curTerrainH < -0.18 && !onDeck) {
+              this._surfEnteredWater = true;
+            }
+            if (this._surfEnteredWater && curTerrainH >= -0.05 && !onDeck) {
+              this.setSurfActive(false);
+              this.callbacks.onSurfStateChange?.(false);
+            }
+          }
 
-          this.trainer.play(sprinting ? 'Run' : 'Walk', {
-            timeScale: sprinting ? 1.15 : 1.0,
+          this.trainerPos.y = getEffectiveGroundHeight(
+            this.trainerPos.x,
+            this.trainerPos.z,
+            this.surfActive
+          );
+
+          if (len > 0.01) {
+            const targetYaw = Math.atan2(mx, mz);
+            let diff = targetYaw - this.trainerYaw;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            this.trainerYaw += diff * Math.min(1, dt * 20);
+          }
+
+          this.trainer.play(this.bikeActive || sprinting ? 'Run' : 'Walk', {
+            timeScale: this.bikeActive ? 1.25 : sprinting ? 1.15 : 1.0,
           });
 
           if (guardTriggered) {
@@ -2543,8 +4526,27 @@ export class Overworld {
             }
           }
 
-          const zone = this._getZoneAt(this.trainerPos.x, this.trainerPos.z);
-          if (zone && movedDist > 0 && this.repelSteps > 0) {
+          const inWater =
+            this.surfActive &&
+            getTerrainHeight(this.trainerPos.x, this.trainerPos.z) < -0.18 &&
+            !getBridgeAt(this.trainerPos.x, this.trainerPos.z) &&
+            !getHarborPierAt(this.trainerPos.x, this.trainerPos.z);
+
+          let encounterZone = null;
+          if (inWater) {
+            const isCeruleanRiver =
+              this.trainerPos.x > 5 &&
+              this.trainerPos.x < 50 &&
+              this.trainerPos.z < -78;
+            encounterZone = isCeruleanRiver
+              ? getEncounterZoneById('cerulean_river') ||
+                getEncounterZoneById('route_19_21_water')
+              : getEncounterZoneById('route_19_21_water');
+          } else {
+            encounterZone = this._getGrassPatchAt(this.trainerPos.x, this.trainerPos.z)?.zone || null;
+          }
+
+          if (encounterZone && movedDist > 0 && this.repelSteps > 0) {
             this.repelStepAccum += movedDist;
             while (this.repelStepAccum >= 1.8 && this.repelSteps > 0) {
               this.repelStepAccum -= 1.8;
@@ -2558,24 +4560,24 @@ export class Overworld {
             }
           }
 
-          if (zone && this.encounterCooldown <= 0) {
+          if (encounterZone && this.encounterCooldown <= 0) {
             this.grassStepAccum += movedDist;
             if (this.grassStepAccum > 4.6) {
               this.grassStepAccum = 0;
               const rateProb = Math.min(
                 0.85,
-                Math.max(0.18, ((zone.encounterRate ?? 20) / 256) * 4.5)
+                Math.max(0.18, ((encounterZone.encounterRate ?? 20) / 256) * 4.5)
               );
               if (Math.random() < rateProb) {
-                const rolled = rollPokeredEncounter(zone);
+                const rolled = rollPokeredEncounter(encounterZone);
                 let spId = rolled?.speciesId;
                 let lvl = rolled?.level;
                 if (!spId || !SPECIES[spId]) {
-                  const validPool = (zone.pool || []).filter((id) => Boolean(SPECIES[id]));
+                  const validPool = (encounterZone.pool || []).filter((id) => Boolean(SPECIES[id]));
                   if (validPool.length > 0) {
                     spId = validPool[Math.floor(Math.random() * validPool.length)];
-                    const minL = zone.levelRange?.[0] ?? 3;
-                    const maxL = zone.levelRange?.[1] ?? minL;
+                    const minL = encounterZone.levelRange?.[0] ?? 3;
+                    const maxL = encounterZone.levelRange?.[1] ?? minL;
                     lvl = minL + Math.floor(Math.random() * (maxL - minL + 1));
                   }
                 }
@@ -2592,7 +4594,7 @@ export class Overworld {
                 }
               }
             }
-          } else if (!zone) {
+          } else if (!encounterZone) {
             this.grassStepAccum = Math.max(0, this.grassStepAccum - dt * 1.5);
           }
         }
@@ -2606,6 +4608,18 @@ export class Overworld {
     this.trainer.root.position.copy(this.trainerPos);
     this.trainer.root.rotation.y = this.trainerYaw;
     this.trainer.update(dt);
+
+    if (this.surfActive) {
+      if (this.surfboardMesh) {
+        this.surfboardMesh.visible = true;
+        this.surfboardMesh.position.y = 0.04 + Math.sin(elapsed * 4.4) * 0.02;
+      }
+      if (this.surfRippleMesh) {
+        this.surfRippleMesh.visible = true;
+        const rs = 1.0 + Math.sin(elapsed * 5.2) * 0.14;
+        this.surfRippleMesh.scale.set(rs, rs, 1);
+      }
+    }
 
     this._frameCount = (this._frameCount + 1) | 0;
     const cullRadius = this.animCullRadius;
@@ -2650,6 +4664,7 @@ export class Overworld {
     // Check building Door Mats
     if (this.doorCooldown <= 0 && !this._trainerAlertPending) {
       for (const d of this.doors) {
+        if (d.doorId === 'cerulean_cave' && !this.hallOfFame) continue;
         if (Math.hypot(px - d.x, pz - d.z) < 0.85) {
           this.doorCooldown = 0.85;
           this.keys.clear();
@@ -2685,6 +4700,17 @@ export class Overworld {
         st.inst.update(dt);
       } else if (((this._frameCount + i) & 3) === 0) {
         st.inst.update(dt * 4);
+      }
+    }
+    for (let i = 0; i < this.worldGateEntities.length; i++) {
+      const g = this.worldGateEntities[i];
+      if (!g.blocked || !g.guardInst) continue;
+      const dx = g.x - px;
+      const dz = g.z - pz;
+      if (dx * dx + dz * dz <= cullSq) {
+        g.guardInst.update(dt);
+      } else if (((this._frameCount + i) & 3) === 0) {
+        g.guardInst.update(dt * 4);
       }
     }
     this._checkTrainerSight(dt, elapsed, px, pz, cullSq);
@@ -2736,11 +4762,20 @@ export class Overworld {
         w.respawnTimer -= dt;
         if (w.respawnTimer <= 0) {
           w.alive = true;
-          w.pos.set(
-            w.zone.center.x + (Math.random() - 0.5) * 3.6,
-            0,
-            w.zone.center.z + (Math.random() - 0.5) * 3.6
-          );
+          if (w.homePatch) {
+            const p = w.homePatch;
+            w.pos.set(
+              p.x + (Math.random() - 0.5) * 2 * Math.max(0.3, p.hw - 0.45),
+              0,
+              p.z + (Math.random() - 0.5) * 2 * Math.max(0.3, p.hd - 0.45)
+            );
+          } else {
+            w.pos.set(
+              w.zone.center.x + (Math.random() - 0.5) * 3.6,
+              0,
+              w.zone.center.z + (Math.random() - 0.5) * 3.6
+            );
+          }
           w.pos.y = getEffectiveGroundHeight(w.pos.x, w.pos.z);
           w.inst.root.position.copy(w.pos);
           w.inst.root.visible = true;
@@ -2765,6 +4800,18 @@ export class Overworld {
             const spd = 1.65;
             w.pos.x += (dx / d) * spd * dt;
             w.pos.z += (dz / d) * spd * dt;
+            if (w.homePatch) {
+              w.pos.x = THREE.MathUtils.clamp(
+                w.pos.x,
+                w.homePatch.x - Math.max(0.25, w.homePatch.hw - 0.35),
+                w.homePatch.x + Math.max(0.25, w.homePatch.hw - 0.35)
+              );
+              w.pos.z = THREE.MathUtils.clamp(
+                w.pos.z,
+                w.homePatch.z - Math.max(0.25, w.homePatch.hd - 0.35),
+                w.homePatch.z + Math.max(0.25, w.homePatch.hd - 0.35)
+              );
+            }
             w.pos.y = getEffectiveGroundHeight(w.pos.x, w.pos.z);
             w.inst.root.position.copy(w.pos);
             w.inst.root.rotation.y = Math.atan2(dx, dz);
@@ -2774,13 +4821,22 @@ export class Overworld {
           w.waitTimer -= dt;
           w.inst.play('Idle');
           if (w.waitTimer <= 0) {
-            const ang = Math.random() * Math.PI * 2;
-            const r = Math.random() * Math.max(1.2, w.zone.radius - 1.5);
-            w.target.set(
-              w.zone.center.x + Math.cos(ang) * r,
-              0,
-              w.zone.center.z + Math.sin(ang) * r
-            );
+            if (w.homePatch) {
+              const p = w.homePatch;
+              w.target.set(
+                p.x + (Math.random() - 0.5) * 2 * Math.max(0.3, p.hw - 0.4),
+                0,
+                p.z + (Math.random() - 0.5) * 2 * Math.max(0.3, p.hd - 0.4)
+              );
+            } else {
+              const ang = Math.random() * Math.PI * 2;
+              const r = Math.random() * Math.max(1.2, w.zone.radius - 1.5);
+              w.target.set(
+                w.zone.center.x + Math.cos(ang) * r,
+                0,
+                w.zone.center.z + Math.sin(ang) * r
+              );
+            }
             w.moving = true;
           }
         }
@@ -2796,7 +4852,12 @@ export class Overworld {
           const spName = SPECIES[w.speciesId]?.name || w.speciesId;
           nearestWildLabel = `Wild ${spName} (Lv.${w.level})`;
         }
-        if (dTrainer < 1.35 && this.encounterCooldown <= 0 && !this._trainerAlertPending) {
+        if (
+          dTrainer < 1.35 &&
+          this.encounterCooldown <= 0 &&
+          !this._trainerAlertPending &&
+          this._isInGrassPatch(px, pz)
+        ) {
           this.encounterCooldown = 3.0;
           this.callbacks.onTriggerEncounter?.(w.speciesId, w.level, w);
           return;
@@ -2941,13 +5002,70 @@ export class Overworld {
           const fx = Math.sin(t.yaw);
           const fz = Math.cos(t.yaw);
           const dot = (dx * fx + dz * fz) / d;
-          if (dot > 0.72) {
+          if (dot > 0.72 && this._hasLineOfSight(t.x, t.z, px, pz, t.obstacleRef)) {
             this._triggerTrainerSightAlert(t);
             return;
           }
         }
       }
     }
+  }
+
+  _hasLineOfSight(ax, az, bx, bz, ignoreObstacle = null) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const segLenSq = dx * dx + dz * dz;
+    if (segLenSq < 1e-4) return true;
+
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const obs = this.obstacles[i];
+      if (!obs || obs === ignoreObstacle) continue;
+      if (obs.isActive && !obs.isActive()) continue;
+      if (Math.hypot(obs.x - ax, obs.z - az) < 0.72) continue;
+
+      if (typeof obs.hw === 'number' && typeof obs.hd === 'number') {
+        const minX = obs.x - obs.hw;
+        const maxX = obs.x + obs.hw;
+        const minZ = obs.z - obs.hd;
+        const maxZ = obs.z + obs.hd;
+        let tmin = 0;
+        let tmax = 1;
+
+        if (Math.abs(dx) < 1e-8) {
+          if (ax < minX || ax > maxX) continue;
+        } else {
+          const invDx = 1 / dx;
+          let t1 = (minX - ax) * invDx;
+          let t2 = (maxX - ax) * invDx;
+          if (t1 > t2) [t1, t2] = [t2, t1];
+          tmin = Math.max(tmin, t1);
+          tmax = Math.min(tmax, t2);
+          if (tmin > tmax) continue;
+        }
+
+        if (Math.abs(dz) < 1e-8) {
+          if (az < minZ || az > maxZ) continue;
+        } else {
+          const invDz = 1 / dz;
+          let t1 = (minZ - az) * invDz;
+          let t2 = (maxZ - az) * invDz;
+          if (t1 > t2) [t1, t2] = [t2, t1];
+          tmin = Math.max(tmin, t1);
+          tmax = Math.min(tmax, t2);
+          if (tmin > tmax) continue;
+        }
+
+        return false;
+      }
+
+      const r = obs.radius || 0;
+      if (r < 0.4) continue;
+      const d = distToSegment(obs.x, obs.z, ax, az, bx, bz);
+      if (d < r * 0.92) {
+        return false;
+      }
+    }
+    return true;
   }
 
   _triggerTrainerSightAlert(t) {
@@ -3118,11 +5236,11 @@ export class Overworld {
       }
     }
 
-    // 4. Static Copollamons (Snorlax, Articuno, Zapdos, Moltres, Mewtwo)
+    // 4. Static Copollamons (Snorlax blockers)
     for (const stat of this.staticEntities) {
       if (stat.defeated) continue;
       const d = Math.hypot(this.trainerPos.x - stat.x, this.trainerPos.z - stat.z);
-      const maxRange = stat.isMewtwo ? 4.0 : 3.4;
+      const maxRange = stat.isMewtwo ? 4.0 : stat.speciesId === 'snorlaxjoe' ? 3.8 : 3.4;
       if (d < maxRange && d < bestDist + 0.6) {
         bestDist = d;
         const spName = stat.data?.name || SPECIES[stat.speciesId]?.name || stat.speciesId;
@@ -3139,13 +5257,94 @@ export class Overworld {
       }
     }
 
+    // 5. Cuttable Bushes (KANTO_CUT_BUSHES)
+    for (const b of this.cutBushEntities) {
+      if (b.cleared || this.cutBushesCleared.has(b.id)) continue;
+      const d = Math.hypot(this.trainerPos.x - b.x, this.trainerPos.z - b.z);
+      if (d < Math.min(bestDist, 2.8)) {
+        bestDist = d;
+        const canCut =
+          this.keyItems.has('hm01_cut') &&
+          this.badges.has(HM_REQUIREMENTS.hm01_cut || 'cascade_badge');
+        best = {
+          kind: 'cut_bush',
+          id: b.id,
+          bush: b.data,
+          canCut,
+          label: canCut
+            ? 'Cut Bush (HM01 Cut)'
+            : 'Thorny Tree (Needs HM01 Cut + Cascade Badge)',
+        };
+      }
+    }
+
+    // 6. Active World Progression Gates (KANTO_WORLD_GATES)
+    for (const g of this.worldGateEntities) {
+      if (!this._isWorldGateBlocked(g.data)) continue;
+      const d = Math.hypot(this.trainerPos.x - g.x, this.trainerPos.z - g.z);
+      const gatePromptRange = Math.max(3.2, (g.data.radius || 2.6) + 1.0);
+      if (d < gatePromptRange && d < bestDist + 0.5) {
+        bestDist = d;
+        best = {
+          kind: 'world_gate',
+          id: g.id,
+          gate: g.data,
+          label: `Talk to ${g.data.blockedSpeaker || g.data.name || 'Guard'}`,
+        };
+      }
+    }
+
+    // 7. Water Edge (Surf & Fishing prompt when facing deep water)
+    if (!best && !this.surfActive) {
+      const fx = Math.sin(this.trainerYaw);
+      const fz = Math.cos(this.trainerYaw);
+      let facingWater = this._facingWater;
+      if (!facingWater) {
+        for (const probeDist of [0.9, 1.45, 2.0]) {
+          const wx = this.trainerPos.x + fx * probeDist;
+          const wz = this.trainerPos.z + fz * probeDist;
+          if (
+            getTerrainHeight(wx, wz) < -0.22 &&
+            !getBridgeAt(wx, wz) &&
+            !getHarborPierAt(wx, wz)
+          ) {
+            facingWater = true;
+            break;
+          }
+        }
+      }
+      if (facingWater) {
+        const canSurf =
+          this.keyItems.has('hm03_surf') &&
+          this.badges.has(HM_REQUIREMENTS.hm03_surf || 'soul_badge');
+        const rodId = this.keyItems.has('super_rod')
+          ? 'super_rod'
+          : this.keyItems.has('good_rod')
+          ? 'good_rod'
+          : this.keyItems.has('old_rod')
+          ? 'old_rod'
+          : null;
+        const canFish = Boolean(rodId);
+        best = {
+          kind: 'water_edge',
+          id: 'surf_water',
+          label: canSurf ? 'Use HM03 Surf' : 'Deep Water (Needs HM03 Surf + Soul Badge)',
+          canSurf,
+          canFish,
+          rodId,
+        };
+      }
+    }
+
     const nearHeal = best?.kind === 'heal';
     if (nearHeal !== this.nearShrine) {
       this.nearShrine = nearHeal;
       this.callbacks.onShrineProximity?.(nearHeal);
     }
 
-    const nextKey = best ? `${best.kind}:${best.id}:${best.defeated ? 1 : 0}` : '';
+    const nextKey = best
+      ? `${best.kind}:${best.id}:${best.defeated ? 1 : 0}:${best.canSurf ? 1 : 0}:${best.canCut ? 1 : 0}`
+      : '';
     if (nextKey !== this._promptKey) {
       this._promptKey = nextKey;
       this.currentPrompt = best;
@@ -3158,22 +5357,21 @@ export class Overworld {
     const x = this.trainerPos.x;
     const z = this.trainerPos.z;
 
-    if (Math.hypot(x + 77, z - 49) < 13.5) return 'Pallet Town';
-    if (Math.hypot(x + 77, z - 7) < 13.0) return 'Viridian City';
-    if (Math.hypot(x + 77, z + 63) < 13.0) return 'Pewter City';
-    if (Math.hypot(x - 35, z + 77) < 13.0) return 'Cerulean City';
-    if (Math.hypot(x - 91, z + 35) < 12.0) return 'Lavender Town';
-    if (Math.hypot(x - 35, z + 35) < 13.0) return 'Saffron City';
-    if (Math.hypot(x + 7, z + 35) < 14.0) return 'Celadon City';
-    if (Math.hypot(x - 35, z - 21) < 13.0) return 'Vermilion City';
-    if (Math.hypot(x - 7, z - 77) < 13.0) return 'Fuchsia City';
-    if (Math.hypot(x + 77, z - 105) < 15.0) return 'Cinnabar Island';
     if (x < -94 && z < -66) return 'Indigo Plateau';
+    for (let i = 0; i < KANTO_TOWNS.length; i++) {
+      const t = KANTO_TOWNS[i];
+      if (Math.hypot(x - t.x, z - t.z) < t.r + 2.5) {
+        return t.name;
+      }
+    }
 
+    if (Math.hypot(x - 105, z + 50) < 8.5) return 'Power Plant';
+    if (Math.hypot(x - 7, z - 58) < 13) return 'Safari Zone';
+    if (x >= 24 && x <= 46 && z >= 26 && z <= 42) return 'Vermilion Harbor';
     if (x < -94 && z >= -66 && z < 0) return 'Route 23 · Victory Road';
     if (x < -86 && z >= 0 && z < 20) return 'Route 22';
-    if (x >= -88 && x <= -66 && z >= 20 && z < 41) return 'Route 1';
-    if (x >= -88 && x <= -66 && z >= -26 && z < -5) return 'Route 2';
+    if (x >= -88 && x <= -66 && z >= 18 && z < 41) return 'Route 1';
+    if (x >= -88 && x <= -62 && z >= -26 && z < -4) return 'Route 2';
     if (x >= -88 && x <= -66 && z >= -52 && z < -26) return 'Viridian Forest';
     if (x >= -64 && x < -34 && z >= -72 && z < -50) return 'Route 3';
     if (x >= -34 && x < -6 && z >= -86 && z < -66) return 'Mt. Moon';
@@ -3181,24 +5379,54 @@ export class Overworld {
     if (x >= 12 && x <= 30 && z < -84) return 'Cerulean Cave';
     if (x >= 24 && x <= 46 && z < -86) return 'Route 24 · Nugget Bridge';
     if (x > 46 && z < -86) return 'Route 25 · Sea Cottage';
-    if (x >= 48 && x < 86 && z < -64) return 'Route 9';
-    if (x >= 82 && z >= -68 && z < -44) return 'Route 10 · Rock Tunnel';
+    if (x >= 46 && x < 84 && z < -64) return 'Route 9';
+    if (x >= 82 && z >= -70 && z < -43) return 'Route 10 · Rock Tunnel';
     if (x >= 24 && x <= 46 && z >= -66 && z < -46) return 'Route 5';
     if (x >= 24 && x <= 46 && z >= -22 && z < 10) return 'Route 6';
     if (x >= 4 && x <= 24 && z >= -46 && z < -24) return 'Route 7';
-    if (x >= 48 && x < 82 && z >= -46 && z < -24) return 'Route 8';
-    if (x >= 48 && x < 84 && z >= 10 && z < 32) return 'Route 11';
+    if (x >= 46 && x < 82 && z >= -46 && z < -24) return 'Route 8';
+    if (x >= 46 && x < 86 && z >= 10 && z < 32) return 'Route 11';
     if (x >= 42 && z >= 24 && z <= 86) return 'Route 12-15 · Silence Bridge';
-    if (x >= -56 && x <= -16 && z >= -44 && z <= 84) return 'Route 16-18 · Cycling Road';
-    if (Math.hypot(x - 7, z - 58) < 13) return 'Safari Zone';
-    if (x >= -64 && x <= 20 && z > 84) return 'Route 19-20 · Seafoam Islands';
+    if (x >= -56 && x <= -16 && z >= -46 && z <= 84) return 'Route 16-18 · Cycling Road';
+    if (x >= -64 && x <= 20 && z > 82) return 'Route 19-20 · Seafoam Islands';
     if (x <= -64 && z >= 60 && z <= 94) return 'Route 21 · Sea Route';
 
     return 'Kanto Region';
   }
 
+  _getGrassPatchAt(x, z) {
+    for (let zi = 0; zi < ZONES.length; zi++) {
+      const zone = ZONES[zi];
+      if (zone.isWater) continue;
+      const patches = zone.grassPatches;
+      if (Array.isArray(patches) && patches.length > 0) {
+        for (let pi = 0; pi < patches.length; pi++) {
+          const p = patches[pi];
+          if (Math.abs(x - p.x) <= p.hw && Math.abs(z - p.z) <= p.hd) {
+            return { zone, patch: p };
+          }
+        }
+      } else if (Math.hypot(x - zone.center.x, z - zone.center.z) <= zone.radius) {
+        return { zone, patch: null };
+      }
+    }
+    return null;
+  }
+
+  _isInGrassPatch(x, z) {
+    return Boolean(this._getGrassPatchAt(x, z));
+  }
+
   _getZoneAt(x, z) {
+    const grassHit = this._getGrassPatchAt(x, z);
+    if (grassHit) return grassHit.zone;
     for (const zone of ZONES) {
+      if (zone.isWater) {
+        if (this.surfActive && Math.hypot(x - zone.center.x, z - zone.center.z) <= zone.radius) {
+          return zone;
+        }
+        continue;
+      }
       if (Math.hypot(x - zone.center.x, z - zone.center.z) <= zone.radius) {
         return zone;
       }
@@ -3207,11 +5435,22 @@ export class Overworld {
   }
 
   _checkLedgeHop(px, pz, nx, nz, mx, mz) {
-    if (mz <= 0.25) return null;
-    for (const ledge of LEDGES) {
-      if (Math.abs(nx - ledge.x) > ledge.halfWidth + 0.1) continue;
-      const approachBoundary = ledge.z - (ledge.thickness + 0.56);
-      if (pz < ledge.z - 0.05 && pz >= ledge.z - 1.35 && nz >= approachBoundary) {
+    for (const ledge of KANTO_LEDGES) {
+      const fx = ledge.dirX || 0;
+      const fz = ledge.dirZ ?? 1;
+      const tx = fz;
+      const tz = -fx;
+
+      const moveDot = mx * fx + mz * fz;
+      if (moveDot <= 0.25) continue;
+
+      const nextAlongT = (nx - ledge.x) * tx + (nz - ledge.z) * tz;
+      if (Math.abs(nextAlongT) > ledge.halfWidth + 0.1) continue;
+
+      const prevAlongF = (px - ledge.x) * fx + (pz - ledge.z) * fz;
+      const nextAlongF = (nx - ledge.x) * fx + (nz - ledge.z) * fz;
+      const approachBoundary = -(ledge.thickness + 0.56);
+      if (prevAlongF < -0.05 && prevAlongF >= -1.35 && nextAlongF >= approachBoundary) {
         return ledge;
       }
     }
@@ -3223,14 +5462,22 @@ export class Overworld {
     let rz = Math.max(WORLD_BOUNDS.minZ + 1.5, Math.min(WORLD_BOUNDS.maxZ - 1.5, z));
 
     if (!ignoreLedges) {
-      for (const ledge of LEDGES) {
-        if (Math.abs(rx - ledge.x) <= ledge.halfWidth + playerRad * 0.55) {
-          const minZDist = ledge.thickness + playerRad;
-          if (Math.abs(rz - ledge.z) < minZDist) {
-            rz =
-              this.trainerPos.z >= ledge.z
-                ? ledge.z + minZDist
-                : ledge.z - minZDist;
+      for (const ledge of KANTO_LEDGES) {
+        const fx = ledge.dirX || 0;
+        const fz = ledge.dirZ ?? 1;
+        const tx = fz;
+        const tz = -fx;
+        const alongT = (rx - ledge.x) * tx + (rz - ledge.z) * tz;
+        if (Math.abs(alongT) <= ledge.halfWidth + playerRad * 0.55) {
+          const alongF = (rx - ledge.x) * fx + (rz - ledge.z) * fz;
+          const minFDist = ledge.thickness + playerRad;
+          if (Math.abs(alongF) < minFDist) {
+            const prevAlongF =
+              (this.trainerPos.x - ledge.x) * fx + (this.trainerPos.z - ledge.z) * fz;
+            const targetAlongF = prevAlongF >= 0 ? minFDist : -minFDist;
+            const deltaF = targetAlongF - alongF;
+            rx += fx * deltaF;
+            rz += fz * deltaF;
           }
         }
       }
@@ -3269,18 +5516,19 @@ export class Overworld {
       const dx = rx - stat.x;
       const dz = rz - stat.z;
       const d = Math.hypot(dx, dz);
-      const minD = 0.85 + playerRad;
+      const statRad = stat.speciesId === 'snorlaxjoe' ? 1.9 : 0.85;
+      const minD = statRad + playerRad;
       if (d < minD && d > 1e-4) {
         rx = stat.x + (dx / d) * minD;
         rz = stat.z + (dz / d) * minD;
       }
     }
 
-    // Prevent walking into deep sea outside bridges/land
-    if (!canWalkAt(rx, rz)) {
-      if (canWalkAt(rx, this.trainerPos.z)) {
+    // Prevent walking into deep sea outside bridges/land unless surfing
+    if (!canWalkAt(rx, rz, this.surfActive)) {
+      if (canWalkAt(rx, this.trainerPos.z, this.surfActive)) {
         rz = this.trainerPos.z;
-      } else if (canWalkAt(this.trainerPos.x, rz)) {
+      } else if (canWalkAt(this.trainerPos.x, rz, this.surfActive)) {
         rx = this.trainerPos.x;
       } else {
         rx = this.trainerPos.x;
@@ -3299,6 +5547,8 @@ export class Overworld {
         z: this.trainerPos.z,
         yaw: this.trainerYaw,
       },
+      surfActive: this.surfActive,
+      bikeActive: this.bikeActive,
       zones: ZONES.map((z) => ({
         id: z.id,
         name: z.name,
@@ -3306,10 +5556,19 @@ export class Overworld {
         x: z.center.x,
         z: z.center.z,
         radius: z.radius,
+        isWater: Boolean(z.isWater),
+        grassPatches: z.grassPatches || [],
       })),
-      landmarks: LANDMARKS,
-      roads: ROADS,
-      bridges: SEA_BRIDGES,
+      landmarks: KANTO_LANDMARKS,
+      roads: KANTO_ROADS,
+      bridges: KANTO_BRIDGES,
+      seaRoutes: KANTO_SEA_ROUTES,
+      cutBushes: this.cutBushEntities
+        .filter((b) => !b.cleared && !this.cutBushesCleared.has(b.id))
+        .map((b) => ({ id: b.id, x: b.x, z: b.z })),
+      worldGates: this.worldGateEntities
+        .filter((g) => this._isWorldGateBlocked(g.data))
+        .map((g) => ({ id: g.id, x: g.x, z: g.z })),
       trainers: this.trainerEntities.map((t) => ({
         id: t.data.id,
         name: t.data.name,

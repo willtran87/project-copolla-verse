@@ -11,46 +11,10 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function ensureDaycareStyles() {
-  if (typeof document === 'undefined' || document.getElementById('copolla-daycare-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'copolla-daycare-styles';
-  style.textContent = `
-    :where(.daycare-card) {
-      width: min(760px, 95vw);
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    :where(.daycare-slot-box) {
-      background: linear-gradient(155deg, rgba(16, 185, 129, 0.12), rgba(15, 23, 42, 0.92));
-      border: 1px solid rgba(52, 211, 153, 0.4);
-      border-radius: 16px;
-      padding: 16px 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    :where(.daycare-stats-strip) {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    :where(.daycare-party-grid) {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 10px;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
 export class DaycareUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
-
-    ensureDaycareStyles();
 
     this.el = document.createElement('div');
     this.el.className = 'modal-backdrop hidden';
@@ -199,7 +163,7 @@ export class DaycareUI {
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
               <strong style="font-size:18px">${escapeHtml(getDisplayName(c))}</strong>
               ${this._renderTypePills(c)}
-              <span class="lvl" style="color:#facc15;font-weight:800">Lv.${c.level}</span>
+              <span class="lvl lvl-accent">Lv.${c.level}</span>
             </div>
             <button type="button" class="mini-btn" id="btn-daycare-inspect">📋 Summary</button>
           </div>

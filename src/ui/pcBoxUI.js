@@ -12,130 +12,6 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function ensurePcTerminalStyles() {
-  if (typeof document === 'undefined' || document.getElementById('copolla-pc-terminal-styles')) return;
-  const style = document.createElement('style');
-  style.id = 'copolla-pc-terminal-styles';
-  style.textContent = `
-    :where(.pc-card) {
-      width: min(900px, 96vw);
-    }
-    :where(.pc-tabs) {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 12px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    }
-    :where(.pc-slot-btns) {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      flex-wrap: wrap;
-      margin-left: auto;
-    }
-    :where(.mini-btn.danger) {
-      border-color: rgba(239, 68, 68, 0.45);
-      background: rgba(239, 68, 68, 0.16);
-      color: #fca5a5;
-    }
-    :where(.mini-btn.danger:hover:not(:disabled)) {
-      background: rgba(239, 68, 68, 0.32);
-    }
-    :where(.mini-btn:disabled) {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-    :where(.pc-release-confirm) {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: 6px;
-      padding: 6px 8px;
-      border-radius: 8px;
-      background: rgba(239, 68, 68, 0.14);
-      border: 1px solid rgba(239, 68, 68, 0.45);
-      font-size: 12px;
-      color: #fecaca;
-    }
-    :where(.pc-item-row) {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 12px;
-      padding: 9px 12px;
-    }
-    :where(.pc-item-left) {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      min-width: 0;
-    }
-    :where(.pc-prof-panel) {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(250, 204, 21, 0.32);
-      border-radius: 16px;
-      padding: 18px 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    :where(.pc-prof-quote) {
-      background: rgba(2, 6, 23, 0.55);
-      border-left: 4px solid #facc15;
-      border-radius: 10px;
-      padding: 12px 16px;
-      font-size: 15px;
-      line-height: 1.5;
-      color: #f8fafc;
-    }
-    :where(.pc-hof-list) {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      max-height: 58vh;
-      overflow-y: auto;
-    }
-    :where(.pc-hof-entry) {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(250, 204, 21, 0.32);
-      border-radius: 14px;
-      padding: 12px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    :where(.pc-hof-head) {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    :where(.pc-hof-team) {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-      gap: 8px;
-    }
-    :where(.pc-hof-mon) {
-      background: rgba(2, 6, 23, 0.45);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 10px;
-      padding: 8px 10px;
-      font-size: 12.5px;
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
 function fallbackJoedexRating(seen, caught) {
   const total = SPECIES_LIST.length || 18;
   if (caught >= total) {
@@ -194,8 +70,6 @@ export class PCBoxUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
-
-    ensurePcTerminalStyles();
 
     this.el = document.createElement('div');
     this.el.className = 'modal-backdrop hidden';
@@ -698,7 +572,7 @@ export class PCBoxUI {
         </div>
 
         <div class="pc-prof-quote">
-          <div style="font-size:12px;font-weight:800;color:#facc15;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px">
+          <div class="accent-note" style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px">
             ${escapeHtml(ratingTitle)}
           </div>
           <div>“${escapeHtml(ratingMsg)}”</div>
@@ -774,7 +648,7 @@ export class PCBoxUI {
               <div class="pc-hof-mon">
                 <div style="display:flex;justify-content:space-between;gap:6px">
                   <strong>${mIdx === 0 ? '👑 ' : ''}${escapeHtml(getDisplayName(c))}</strong>
-                  <span style="color:#facc15;font-weight:800">Lv.${c.level ?? '?'}</span>
+                  <span class="lvl-accent">Lv.${c.level ?? '?'}</span>
                 </div>
                 <div class="muted">${escapeHtml(types.join(' / '))}</div>
               </div>
@@ -786,7 +660,7 @@ export class PCBoxUI {
           <div class="pc-hof-entry">
             <div class="pc-hof-head">
               <div>
-                <strong style="color:#fef08a">🏆 Hall of Fame Induction #${runNumber}</strong>
+                <strong class="accent-note">🏆 Hall of Fame Induction #${runNumber}</strong>
                 <span class="muted" style="margin-left:8px">${escapeHtml(dateStr)}</span>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -830,7 +704,7 @@ export class PCBoxUI {
           </div>
           <div class="modal-header-right">
             <button type="button" class="action-btn heal-btn" id="btn-pc-heal">💖 Full Heal Party</button>
-            <button type="button" class="hud-btn close" id="btn-close-pc">✕ Close (Esc)</button>
+            <button type="button" class="hud-btn close" id="btn-close-pc">[ESC] CLOSE</button>
           </div>
         </div>
 
