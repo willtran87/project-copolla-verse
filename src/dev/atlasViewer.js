@@ -2,44 +2,51 @@ import { SPECIES, SPECIES_LIST } from '../data/creatures.js';
 import { TYPE_COLORS, TYPES } from '../data/types.js';
 import './atlasViewer.css';
 
-/** Compiled PNG atlas, scale lineup, evidence, and comparison sheets generated under /dev/models/. */
+const APP_ROOT_PATH = window.location.pathname.replace(/\/dev\/(?:models|atlas)(?:\/index\.html)?\/?$/i, '');
+
+function appUrl(relPath) {
+  const clean = String(relPath || '').replace(/^\/+/, '');
+  return clean ? `${APP_ROOT_PATH}/${clean}` : `${APP_ROOT_PATH}/`;
+}
+
+/** Compiled PNG atlas, scale lineup, evidence, and comparison sheets generated under dev/models/. */
 const SHEET_GROUPS = [
   {
     label: 'Scale & Overhaul Evidence (6)',
     items: [
-      { id: 'scale_lineup', title: 'Battle-Scale Lineup (Tiny to Colossal)', sub: 'scale_lineup.png', src: '/dev/models/scale_lineup.png' },
-      { id: 'evidence_core_starters', title: 'Evidence: Core Starters (6)', sub: 'evidence_core_starters.png', src: '/dev/models/evidence_core_starters.png' },
-      { id: 'evidence_flagship_evos', title: 'Evidence: Flagship Evos (13)', sub: 'evidence_flagship_evos.png', src: '/dev/models/evidence_flagship_evos.png' },
-      { id: 'evidence_title_icons', title: 'Evidence: Title & Iconic (12)', sub: 'evidence_title_icons.png', src: '/dev/models/evidence_title_icons.png' },
-      { id: 'evidence_early_dex', title: 'Evidence: Early Dex #002–#080 (60)', sub: 'evidence_early_dex.png', src: '/dev/models/evidence_early_dex.png' },
-      { id: 'evidence_late_dex', title: 'Evidence: Late Dex #081–#151 (60)', sub: 'evidence_late_dex.png', src: '/dev/models/evidence_late_dex.png' },
+      { id: 'scale_lineup', title: 'Battle-Scale Lineup (Tiny to Colossal)', sub: 'scale_lineup.png', src: appUrl('dev/models/scale_lineup.png') },
+      { id: 'evidence_core_starters', title: 'Evidence: Core Starters (6)', sub: 'evidence_core_starters.png', src: appUrl('dev/models/evidence_core_starters.png') },
+      { id: 'evidence_flagship_evos', title: 'Evidence: Flagship Evos (13)', sub: 'evidence_flagship_evos.png', src: appUrl('dev/models/evidence_flagship_evos.png') },
+      { id: 'evidence_title_icons', title: 'Evidence: Title & Iconic (12)', sub: 'evidence_title_icons.png', src: appUrl('dev/models/evidence_title_icons.png') },
+      { id: 'evidence_early_dex', title: 'Evidence: Early Dex #002–#080 (60)', sub: 'evidence_early_dex.png', src: appUrl('dev/models/evidence_early_dex.png') },
+      { id: 'evidence_late_dex', title: 'Evidence: Late Dex #081–#151 (60)', sub: 'evidence_late_dex.png', src: appUrl('dev/models/evidence_late_dex.png') },
     ],
   },
   {
     label: 'Full-Dex Atlas (5)',
     items: [
-      { id: 'atlas_001_030', title: 'Atlas #001–#030', sub: 'atlas_001_030.png', src: '/dev/models/atlas_001_030.png' },
-      { id: 'atlas_031_060', title: 'Atlas #031–#060', sub: 'atlas_031_060.png', src: '/dev/models/atlas_031_060.png' },
-      { id: 'atlas_061_090', title: 'Atlas #061–#090', sub: 'atlas_061_090.png', src: '/dev/models/atlas_061_090.png' },
-      { id: 'atlas_091_120', title: 'Atlas #091–#120', sub: 'atlas_091_120.png', src: '/dev/models/atlas_091_120.png' },
-      { id: 'atlas_121_151', title: 'Atlas #121–#151', sub: 'atlas_121_151.png', src: '/dev/models/atlas_121_151.png' },
+      { id: 'atlas_001_030', title: 'Atlas #001–#030', sub: 'atlas_001_030.png', src: appUrl('dev/models/atlas_001_030.png') },
+      { id: 'atlas_031_060', title: 'Atlas #031–#060', sub: 'atlas_031_060.png', src: appUrl('dev/models/atlas_031_060.png') },
+      { id: 'atlas_061_090', title: 'Atlas #061–#090', sub: 'atlas_061_090.png', src: appUrl('dev/models/atlas_061_090.png') },
+      { id: 'atlas_091_120', title: 'Atlas #091–#120', sub: 'atlas_091_120.png', src: appUrl('dev/models/atlas_091_120.png') },
+      { id: 'atlas_121_151', title: 'Atlas #121–#151', sub: 'atlas_121_151.png', src: appUrl('dev/models/atlas_121_151.png') },
     ],
   },
   {
     label: 'Comparison Showcases (3)',
     items: [
-      { id: 'comparison_showcase_1', title: 'Comparison Showcase 1', sub: 'comparison_showcase_1.png', src: '/dev/models/comparison_showcase_1.png' },
-      { id: 'comparison_showcase_2', title: 'Comparison Showcase 2', sub: 'comparison_showcase_2.png', src: '/dev/models/comparison_showcase_2.png' },
-      { id: 'comparison_showcase_3', title: 'Comparison Showcase 3', sub: 'comparison_showcase_3.png', src: '/dev/models/comparison_showcase_3.png' },
+      { id: 'comparison_showcase_1', title: 'Comparison Showcase 1', sub: 'comparison_showcase_1.png', src: appUrl('dev/models/comparison_showcase_1.png') },
+      { id: 'comparison_showcase_2', title: 'Comparison Showcase 2', sub: 'comparison_showcase_2.png', src: appUrl('dev/models/comparison_showcase_2.png') },
+      { id: 'comparison_showcase_3', title: 'Comparison Showcase 3', sub: 'comparison_showcase_3.png', src: appUrl('dev/models/comparison_showcase_3.png') },
     ],
   },
   {
     label: 'Reference Overviews (4)',
     items: [
-      { id: 'ref_sheet_001_051', title: 'Gen-1 Refs #001–#051', sub: 'ref_sheet_001_051.png', src: '/dev/models/ref_sheet_001_051.png' },
-      { id: 'ref_sheet_052_102', title: 'Gen-1 Refs #052–#102', sub: 'ref_sheet_052_102.png', src: '/dev/models/ref_sheet_052_102.png' },
-      { id: 'ref_sheet_103_151', title: 'Gen-1 Refs #103–#151', sub: 'ref_sheet_103_151.png', src: '/dev/models/ref_sheet_103_151.png' },
-      { id: 'ref_overhaul_targets', title: 'Overhaul Targets Sheet', sub: 'ref_overhaul_targets.png', src: '/dev/models/ref_overhaul_targets.png' },
+      { id: 'ref_sheet_001_051', title: 'Gen-1 Refs #001–#051', sub: 'ref_sheet_001_051.png', src: appUrl('dev/models/ref_sheet_001_051.png') },
+      { id: 'ref_sheet_052_102', title: 'Gen-1 Refs #052–#102', sub: 'ref_sheet_052_102.png', src: appUrl('dev/models/ref_sheet_052_102.png') },
+      { id: 'ref_sheet_103_151', title: 'Gen-1 Refs #103–#151', sub: 'ref_sheet_103_151.png', src: appUrl('dev/models/ref_sheet_103_151.png') },
+      { id: 'ref_overhaul_targets', title: 'Overhaul Targets Sheet', sub: 'ref_overhaul_targets.png', src: appUrl('dev/models/ref_overhaul_targets.png') },
     ],
   },
 ];
@@ -74,11 +81,11 @@ function padDexNumber(num) {
 }
 
 function getDefaultRefUrl(sp) {
-  return `/dev/models/refs/${padDexNumber(sp.number)}_${sp.id}.png`;
+  return appUrl(`dev/models/refs/${padDexNumber(sp.number)}_${sp.id}.png`);
 }
 
 function getPreviewUrl(sp) {
-  return `/models/previews/${sp.id}.png`;
+  return appUrl(`models/previews/${sp.id}.png`);
 }
 
 function formatScaleLabel(sp, manifestEntry) {
@@ -136,8 +143,8 @@ class DevAtlasViewer {
         </nav>
 
         <div class="at-nav">
-          <a class="mv-back-link" href="/dev/models">3D Models ↗</a>
-          <a class="mv-back-link" href="/">← Game</a>
+          <a class="mv-back-link" href="${escapeHtml(appUrl('dev/models/'))}">3D Models ↗</a>
+          <a class="mv-back-link" href="${escapeHtml(appUrl(''))}">← Game</a>
         </div>
       </header>
 
@@ -259,7 +266,7 @@ class DevAtlasViewer {
             <div class="at-lightbox-actions">
               <button id="at-lb-prev" class="at-btn" type="button">◀ Prev</button>
               <button id="at-lb-next" class="at-btn" type="button">Next ▶</button>
-              <a id="at-lb-inspect" class="mv-back-link" href="/dev/models">Inspect 3D →</a>
+              <a id="at-lb-inspect" class="mv-back-link" href="${escapeHtml(appUrl('dev/models/'))}">Inspect 3D →</a>
               <button id="at-lb-close" class="at-btn" type="button">Close (Esc)</button>
             </div>
           </div>
@@ -459,7 +466,7 @@ class DevAtlasViewer {
 
   async _loadManifest() {
     try {
-      const res = await fetch('/dev/models/manifest.json');
+      const res = await fetch(appUrl('dev/models/manifest.json'));
       if (!res.ok) return;
       this.manifest = await res.json();
       this._renderDex();
@@ -474,7 +481,7 @@ class DevAtlasViewer {
   _getRefUrl(sp) {
     const entry = this.manifest[sp.id];
     if (entry?.refPath) {
-      return entry.refPath.startsWith('/') ? entry.refPath : `/${entry.refPath}`;
+      return appUrl(entry.refPath);
     }
     return getDefaultRefUrl(sp);
   }
@@ -599,7 +606,7 @@ class DevAtlasViewer {
               </div>
               <div class="at-card-actions">
                 <button type="button" class="at-btn" data-compare-id="${escapeHtml(sp.id)}">Compare</button>
-                <a class="at-inspect-link" href="/dev/models?species=${encodeURIComponent(sp.id)}">Inspect 3D →</a>
+                <a class="at-inspect-link" href="${escapeHtml(`${appUrl('dev/models/')}?species=${encodeURIComponent(sp.id)}`)}">Inspect 3D →</a>
               </div>
             </div>
           </article>
@@ -690,7 +697,7 @@ class DevAtlasViewer {
     this.els.lbTypes.innerHTML = renderTypePills(sp);
     this.els.lbScale.textContent = scaleLabel || '—';
     this.els.lbScale.hidden = !scaleLabel;
-    this.els.lbInspect.href = `/dev/models?species=${encodeURIComponent(sp.id)}`;
+    this.els.lbInspect.href = `${appUrl('dev/models/')}?species=${encodeURIComponent(sp.id)}`;
 
     this.els.lbRefRaw.href = refUrl;
     this.els.lbRefImg.src = refUrl;

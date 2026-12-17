@@ -97,9 +97,16 @@ function renderTypePills(sp) {
     .join('');
 }
 
+const APP_ROOT_PATH = window.location.pathname.replace(/\/dev\/(?:models|atlas)(?:\/index\.html)?\/?$/i, '');
+
+function appUrl(relPath) {
+  const clean = String(relPath || '').replace(/^\/+/, '');
+  return clean ? `${APP_ROOT_PATH}/${clean}` : `${APP_ROOT_PATH}/`;
+}
+
 function resolveModelUrl(modelUrl) {
   if (!modelUrl) return '';
-  return new URL(modelUrl, window.location.origin).href;
+  return new URL(appUrl(modelUrl), window.location.origin).href;
 }
 
 function formatDims(vec) {
@@ -241,10 +248,10 @@ class CopollomonModelViewer {
               <h1 class="mv-title">Copollomon Models</h1>
               <span class="mv-dev-badge">DEV</span>
             </div>
-            <a class="mv-back-link" href="/">← Game</a>
+            <a class="mv-back-link" href="${escapeHtml(appUrl(''))}">← Game</a>
           </div>
           <div class="mv-sub-row">
-            <a class="mv-back-link" href="/dev/atlas">Atlas Viewer ↗</a>
+            <a class="mv-back-link" href="${escapeHtml(appUrl('dev/atlas/'))}">Atlas Viewer ↗</a>
             <span id="mv-count">0 / ${SPECIES_LIST.length}</span>
           </div>
         </div>
