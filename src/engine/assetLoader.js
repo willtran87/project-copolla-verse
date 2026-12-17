@@ -53,6 +53,27 @@ function resolveAssetUrl(url) {
   return `${base.replace(/\/+$/, '')}/${clean}`;
 }
 
+const _skillAxis = new THREE.Vector3();
+const _skillQuat = new THREE.Quaternion();
+
+function addBoneAxisRot(bone, ax, ay, az, rad) {
+  if (!bone || Math.abs(rad) < 1e-5) return;
+  _skillAxis.set(ax, ay, az);
+  if (bone._restInv) {
+    _skillAxis.applyQuaternion(bone._restInv);
+  }
+  _skillAxis.normalize();
+  _skillQuat.setFromAxisAngle(_skillAxis, rad);
+  bone.quaternion.multiply(_skillQuat);
+}
+
+function addBoneRot(bone, rx, ry, rz) {
+  if (!bone) return;
+  if (Math.abs(rx) >= 1e-5) addBoneAxisRot(bone, 1, 0, 0, rx);
+  if (Math.abs(ry) >= 1e-5) addBoneAxisRot(bone, 0, 1, 0, ry);
+  if (Math.abs(rz) >= 1e-5) addBoneAxisRot(bone, 0, 0, 1, rz);
+}
+
 export function preloadModel(url) {
   if (!url) return Promise.resolve(createFallbackEntry('missing'));
   const resolved = resolveAssetUrl(url);
@@ -119,6 +140,7 @@ export async function instantiateModel(
     receiveShadow = true,
     fallbackColor = 0x94a3b8,
     combatMode = false,
+    proceduralMotion = !/\/(trainer|npcs\/[^/]+)\.glb(\?|$)/i.test(String(url)),
   } = {}
 ) {
   const entry = await preloadModel(url);
@@ -130,6 +152,24 @@ export async function instantiateModel(
   const ownedMats = [];
   let clips = [];
   let mixer = null;
+
+  const bones = {};
+  const cachedBones = [];
+  const registerBone = (boneObj) => {
+    if (!boneObj || !boneObj.name) return;
+    bones[boneObj.name] = boneObj;
+    const norm = boneObj.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (norm && !bones[norm]) bones[norm] = boneObj;
+    cachedBones.push(boneObj);
+  };
+  const findBone = (...names) => {
+    for (const n of names) {
+      if (bones[n]) return bones[n];
+      const norm = n.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (bones[norm]) return bones[norm];
+    }
+    return null;
+  };
 
   if (entry.isFallback || !entry.gltf) {
     const fb = createFallbackGroup(targetHeight || 1.0, fallbackColor, castShadow, receiveShadow);
@@ -149,7 +189,18 @@ export async function instantiateModel(
     sceneClone.position.set(-rawCenter.x * scale, -rawBox.min.y * scale, -rawCenter.z * scale);
     root.add(sceneClone);
 
+    sceneClone.updateMatrixWorld(true);
+    const invSceneQuat = new THREE.Quaternion();
+    sceneClone.getWorldQuaternion(invSceneQuat).invert();
+    const tmpBoneQuat = new THREE.Quaternion();
+
     sceneClone.traverse((obj) => {
+      if (obj.isBone || obj.type === 'Bone') {
+        obj._baseQuat = obj.quaternion.clone();
+        obj.getWorldQuaternion(tmpBoneQuat);
+        obj._restInv = invSceneQuat.clone().multiply(tmpBoneQuat).invert();
+        registerBone(obj);
+      }
       if (obj.isMesh) {
         obj.castShadow = castShadow;
         obj.receiveShadow = receiveShadow;
@@ -203,37 +254,340 @@ export async function instantiateModel(
   let juiceKind = null;
   let juiceTimer = 0;
   let juiceDuration = 0;
+  let juiceOpts = {};
   let disposed = false;
 
   const resetTransformToBase = () => {
     sceneClone.scale.copy(baseScale);
     sceneClone.position.copy(basePos);
     sceneClone.rotation.copy(baseRot);
+    if (!mixer && cachedBones.length > 0) {
+      for (const b of cachedBones) {
+        if (b._baseQuat) b.quaternion.copy(b._baseQuat);
+      }
+    }
   };
 
-  const triggerJuice = (kind) => {
+  const JUICE_DURATIONS = {
+    attack: 0.52,
+    hit: 0.46,
+    victory: 0.85,
+    sendout: 0.38,
+    beam_brace: 0.62,
+    cannon_brace: 0.64,
+    sky_call: 0.65,
+    dash_rush: 0.48,
+    heavy_slam: 0.58,
+    seismic_quake: 0.64,
+    ram_charge: 0.56,
+    slash_combo: 0.56,
+    claw_swipe: 0.56,
+    punch_flurry: 0.58,
+    kick_spin: 0.54,
+    kick_strike: 0.52,
+    chomp_lunge: 0.48,
+    head_snap: 0.50,
+    tail_whip: 0.56,
+    wing_sweep: 0.60,
+    metronome_wag: 0.72,
+    sleep_rest: 0.72,
+    fortify_tuck: 0.60,
+    roar_shout: 0.58,
+    spin_vortex: 0.62,
+    lob_toss: 0.50,
+    psychic_levitate: 0.66,
+    self_detonate: 0.60,
+    power_up: 0.56,
+    splash_flop: 0.64,
+    taunt_wiggle: 0.54,
+    drain_siphon: 0.62,
+    seismic_toss: 0.68,
+    growth_swell: 0.62,
+    acid_melt: 0.68,
+    shell_tuck: 0.62,
+    mirror_guard: 0.60,
+    low_sweep: 0.54,
+    sky_drop: 0.64,
+    spit_lob: 0.54,
+    arm_throw: 0.56,
+    ear_glare: 0.58,
+    sing_sway: 0.68,
+    berserk_thrash: 0.64,
+    warp_stretch: 0.56,
+    hit_heavy: 0.54,
+    hit_shock: 0.48,
+    hit_psychic: 0.54,
+    hit_freeze: 0.52,
+    hit_flinch: 0.40,
+    hit_trip: 0.56,
+    hit_daze: 0.64,
+    hit_crush: 0.56,
+    hit_bind: 0.58,
+  };
+
+  const applySkillBonePose = (kind, u, env, opts = {}) => {
+    if (cachedBones.length === 0) return;
+    const intenRaw = Number(opts.intensity);
+    const inten = Number.isFinite(intenRaw) && intenRaw > 0 ? Math.min(1.6, intenRaw) : 1.0;
+
+    const bBody = findBone('Body', 'Mid');
+    const bHead = findBone('Head');
+    const bArmL = findBone('Arm.L', 'ArmL', 'Vine.L', 'Fin.L');
+    const bArmR = findBone('Arm.R', 'ArmR', 'Vine.R', 'Fin.R');
+    const bWingL = findBone('Wing.L', 'WingL');
+    const bWingR = findBone('Wing.R', 'WingR');
+    const bLegL = findBone('Leg.L', 'LegL', 'LegFL', 'LegBL');
+    const bLegR = findBone('Leg.R', 'LegR', 'LegFR', 'LegBR');
+    const bTail = findBone('Tail', 'Tail1');
+    const bTail2 = findBone('Tail2');
+    const bCanL = findBone('Cannon.L', 'CannonL');
+    const bCanR = findBone('Cannon.R', 'CannonR');
+    const bEarL = findBone('Ear.L', 'EarL');
+    const bEarR = findBone('Ear.R', 'EarR');
+
+    if (kind === 'tail_whip') {
+      const wag = Math.sin(u * Math.PI * 4) * env * inten;
+      addBoneRot(bBody, 0, wag * 0.25, wag * 0.14);
+      addBoneRot(bTail, 0, wag * 0.95, 0);
+      addBoneRot(bTail2, 0, wag * 0.85, 0);
+    } else if (kind === 'wing_sweep') {
+      const flap = Math.sin(u * Math.PI * 3) * env * inten;
+      const wL = bWingL || bArmL;
+      const wR = bWingR || bArmR;
+      addBoneRot(bBody, -0.15 * env + 0.22 * flap, 0, 0);
+      addBoneRot(bHead, -0.14 * env, 0, 0);
+      addBoneRot(wL, 0.28 * flap, 0.35 * flap, 0.85 * env + 0.45 * flap);
+      addBoneRot(wR, 0.28 * flap, -0.35 * flap, -0.85 * env - 0.45 * flap);
+    } else if (kind === 'head_snap' || kind === 'chomp_lunge' || kind === 'ram_charge') {
+      const cock = u < 0.28 ? Math.sin((u / 0.28) * Math.PI) : 0;
+      const snap = u >= 0.28 ? Math.sin(((u - 0.28) / 0.72) * Math.PI) : 0;
+      const pitch = (-0.45 * cock + 0.62 * snap) * inten;
+      addBoneRot(bHead, pitch, 0, 0);
+      addBoneRot(bBody, (-0.14 * cock + 0.22 * snap) * inten, 0, 0);
+      addBoneRot(bEarL, -0.25 * snap, 0, 0);
+      addBoneRot(bEarR, -0.25 * snap, 0, 0);
+    } else if (kind === 'claw_swipe' || kind === 'slash_combo') {
+      const hits = Math.max(2, Math.min(5, Number(opts.hits) || 2));
+      const sw = Math.sin(u * Math.PI * hits * 2) * env * inten;
+      addBoneRot(bBody, 0.16 * env, sw * 0.22, 0);
+      addBoneRot(bArmL, -0.55 * env + sw * 0.95, 0, 0.35 * env);
+      addBoneRot(bArmR, -0.55 * env - sw * 0.95, 0, -0.35 * env);
+      addBoneRot(bHead, 0.10 * env, -sw * 0.15, 0);
+    } else if (kind === 'punch_flurry') {
+      const hits = Math.max(1, Math.min(5, Number(opts.hits) || 3));
+      if (hits === 1) {
+        const cock = u < 0.30 ? Math.sin((u / 0.30) * Math.PI) : 0;
+        const drive = u >= 0.30 ? Math.sin(((u - 0.30) / 0.70) * Math.PI) : 0;
+        addBoneRot(bBody, 0.18 * drive * inten, (-0.28 * cock + 0.42 * drive) * inten, 0);
+        addBoneRot(bArmR, (0.45 * cock - 1.05 * drive) * inten, 0, -0.22 * drive);
+        addBoneRot(bArmL, 0.25 * drive, 0, 0.35 * env);
+      } else {
+        const jab = Math.sin(u * Math.PI * hits * 2) * env * inten;
+        addBoneRot(bBody, 0.14 * env, jab * 0.28, 0);
+        addBoneRot(bArmR, -0.55 * env - jab * 0.95, 0, -0.18 * env);
+        addBoneRot(bArmL, -0.55 * env + jab * 0.95, 0, 0.18 * env);
+      }
+    } else if (kind === 'kick_strike' || kind === 'kick_spin') {
+      const alt = Math.sin(u * Math.PI * 2);
+      const kickL = Math.max(0, alt) * env * inten;
+      const kickR = Math.max(0, -alt) * env * inten;
+      addBoneRot(bBody, -0.18 * env, 0, 0);
+      addBoneRot(bLegL, -0.95 * (kind === 'kick_spin' ? env * inten : kickL), 0, 0.15 * env);
+      addBoneRot(bLegR, -0.95 * (kind === 'kick_spin' ? 0.3 * env : kickR), 0, -0.15 * env);
+      addBoneRot(bArmL, -0.35 * env, 0, 0.45 * env);
+      addBoneRot(bArmR, -0.35 * env, 0, -0.45 * env);
+    } else if (kind === 'beam_brace' || kind === 'cannon_brace') {
+      const inhale = u < 0.24 ? Math.sin((u / 0.24) * Math.PI) : 0;
+      const fire = u >= 0.24 ? Math.sin(((u - 0.24) / 0.76) * Math.PI) : 0;
+      const tremor = Math.sin(u * Math.PI * 20) * 0.06 * fire;
+      addBoneRot(bBody, (-0.18 * inhale - 0.12 * fire) * inten + tremor, 0, 0);
+      addBoneRot(bHead, (-0.30 * inhale + 0.10 * fire) * inten, 0, 0);
+      addBoneRot(bArmL, -0.30 * fire, 0, 0.72 * env * inten);
+      addBoneRot(bArmR, -0.30 * fire, 0, -0.72 * env * inten);
+      addBoneRot(bWingL, 0, 0, 0.65 * env * inten);
+      addBoneRot(bWingR, 0, 0, -0.65 * env * inten);
+      addBoneRot(bCanL, 0.32 * fire + tremor * 1.5, 0, 0);
+      addBoneRot(bCanR, 0.32 * fire + tremor * 1.5, 0, 0);
+    } else if (kind === 'metronome_wag') {
+      const wag = Math.sin(u * Math.PI * 6) * env * inten;
+      addBoneRot(bArmR, -0.95 * env, 0, -0.35 * env + wag * 0.75);
+      addBoneRot(bHead, 0.12 * Math.abs(wag), wag * 0.25, wag * 0.22);
+      addBoneRot(bBody, 0, wag * 0.12, wag * 0.08);
+    } else if (kind === 'sleep_rest') {
+      const breath = Math.sin(u * Math.PI * 2) * 0.08;
+      addBoneRot(bHead, 0.42 * env + breath, 0, 0.12 * env);
+      addBoneRot(bBody, 0.10 * env + breath * 0.5, 0, 0);
+      addBoneRot(bArmL, 0.25 * env, 0, -0.25 * env);
+      addBoneRot(bArmR, 0.25 * env, 0, 0.25 * env);
+    } else if (kind === 'fortify_tuck' || (kind === 'spin_vortex' && opts.tuck)) {
+      addBoneRot(bHead, 0.38 * env * inten, 0, 0);
+      addBoneRot(bBody, 0.14 * env, 0, 0);
+      addBoneRot(bArmL, -0.45 * env, 0.55 * env, -0.48 * env);
+      addBoneRot(bArmR, -0.45 * env, -0.55 * env, 0.48 * env);
+      addBoneRot(bWingL, 0, 0, -0.55 * env);
+      addBoneRot(bWingR, 0, 0, 0.55 * env);
+    } else if (kind === 'psychic_levitate') {
+      const sway = Math.sin(u * Math.PI * 2) * env;
+      addBoneRot(bHead, -0.20 * env, sway * 0.18, 0);
+      addBoneRot(bArmL, -0.75 * env, 0, 0.65 * env);
+      addBoneRot(bArmR, -0.75 * env, 0, -0.65 * env);
+      addBoneRot(bWingL, 0, 0, 0.42 * env);
+      addBoneRot(bWingR, 0, 0, -0.42 * env);
+    } else if (kind === 'roar_shout' || kind === 'taunt_wiggle') {
+      const osc = Math.sin(u * Math.PI * 4) * env;
+      addBoneRot(bHead, (-0.34 * env + 0.22 * osc) * inten, osc * 0.24, 0);
+      addBoneRot(bBody, -0.14 * env, osc * 0.18, osc * 0.10);
+      addBoneRot(bArmL, -0.35 * env, 0, 0.45 * env);
+      addBoneRot(bArmR, -0.35 * env, 0, -0.45 * env);
+      addBoneRot(bTail, 0, osc * 0.48, 0);
+    } else if (kind === 'power_up' || kind === 'sky_call' || kind === 'drain_siphon') {
+      if (opts.shrink) {
+        addBoneRot(bHead, 0.30 * env, 0, 0);
+        addBoneRot(bArmL, 0, 0, -0.35 * env);
+        addBoneRot(bArmR, 0, 0, 0.35 * env);
+      } else {
+        addBoneRot(bHead, -0.32 * env * inten, 0, 0);
+        addBoneRot(bBody, -0.16 * env * inten, 0, 0);
+        addBoneRot(bArmL, -0.95 * env * inten, 0, 0.65 * env);
+        addBoneRot(bArmR, -0.95 * env * inten, 0, -0.65 * env);
+        addBoneRot(bWingL, 0, 0, 0.72 * env);
+        addBoneRot(bWingR, 0, 0, -0.72 * env);
+      }
+    } else if (kind === 'heavy_slam' || kind === 'seismic_quake' || kind === 'seismic_toss') {
+      const lift = u < 0.45 ? Math.sin((u / 0.45) * Math.PI) : 0;
+      const slam = u >= 0.45 ? Math.sin(((u - 0.45) / 0.55) * Math.PI) : 0;
+      addBoneRot(bBody, -0.22 * lift + 0.32 * slam, 0, 0);
+      addBoneRot(bArmL, -1.05 * lift + 0.45 * slam, 0, 0.40 * lift);
+      addBoneRot(bArmR, -1.05 * lift + 0.45 * slam, 0, -0.40 * lift);
+      addBoneRot(bHead, -0.20 * lift + 0.25 * slam, 0, 0);
+    } else if (kind === 'growth_swell') {
+      addBoneRot(bHead, -0.35 * env * inten, 0, 0);
+      addBoneRot(bBody, -0.16 * env * inten, 0, 0);
+      addBoneRot(bArmL, -0.85 * env * inten, 0, 0.65 * env);
+      addBoneRot(bArmR, -0.85 * env * inten, 0, -0.65 * env);
+      addBoneRot(bWingL, 0, 0, 0.70 * env);
+      addBoneRot(bWingR, 0, 0, -0.70 * env);
+    } else if (kind === 'acid_melt') {
+      const wob = Math.sin(u * Math.PI * 6) * env;
+      addBoneRot(bHead, 0.35 * env, 0, wob * 0.22);
+      addBoneRot(bBody, 0.22 * env, 0, wob * 0.16);
+      addBoneRot(bArmL, 0.35 * env, 0, -0.45 * env);
+      addBoneRot(bArmR, 0.35 * env, 0, 0.45 * env);
+    } else if (kind === 'shell_tuck') {
+      addBoneRot(bHead, 0.65 * env * inten, 0, 0);
+      addBoneRot(bBody, 0.26 * env, 0, 0);
+      addBoneRot(bArmL, -0.48 * env, 0.55 * env, -0.55 * env);
+      addBoneRot(bArmR, -0.48 * env, -0.55 * env, 0.55 * env);
+      addBoneRot(bLegL, -0.40 * env, 0, 0);
+      addBoneRot(bLegR, -0.40 * env, 0, 0);
+    } else if (kind === 'mirror_guard') {
+      addBoneRot(bHead, 0.16 * env, 0, 0);
+      addBoneRot(bBody, 0.12 * env, 0, 0);
+      addBoneRot(bArmL, -0.85 * env * inten, 0.70 * env, -0.42 * env);
+      addBoneRot(bArmR, -0.85 * env * inten, -0.70 * env, 0.42 * env);
+    } else if (kind === 'low_sweep') {
+      const sw = Math.sin(u * Math.PI * 2) * env;
+      addBoneRot(bBody, 0.24 * env, sw * 0.35, 0);
+      addBoneRot(bLegR, -0.85 * env * inten, 0, -0.55 * env);
+      addBoneRot(bArmL, -0.35 * env, sw * 0.65, 0.75 * env);
+      addBoneRot(bArmR, -0.35 * env, sw * 0.65, -0.75 * env);
+    } else if (kind === 'sky_drop') {
+      const tuck = u < 0.48 ? Math.sin((u / 0.48) * Math.PI) : 0;
+      const dive = u >= 0.48 ? Math.sin(((u - 0.48) / 0.52) * Math.PI) : 0;
+      addBoneRot(bHead, 0.42 * tuck - 0.22 * dive, 0, 0);
+      addBoneRot(bArmL, -0.80 * tuck + 0.45 * dive, 0, 0.55 * env);
+      addBoneRot(bArmR, -0.80 * tuck + 0.45 * dive, 0, -0.55 * env);
+      addBoneRot(bLegL, -0.65 * dive, 0, 0);
+      addBoneRot(bLegR, -0.65 * dive, 0, 0);
+    } else if (kind === 'spit_lob') {
+      const inh = u < 0.34 ? Math.sin((u / 0.34) * Math.PI) : 0;
+      const spit = u >= 0.34 ? Math.sin(((u - 0.34) / 0.66) * Math.PI) : 0;
+      addBoneRot(bHead, (-0.38 * inh + 0.48 * spit) * inten, 0, 0);
+      addBoneRot(bBody, (-0.16 * inh + 0.22 * spit) * inten, 0, 0);
+      addBoneRot(bArmL, 0.20 * inh - 0.30 * spit, 0, 0.35 * spit);
+      addBoneRot(bArmR, 0.20 * inh - 0.30 * spit, 0, -0.35 * spit);
+    } else if (kind === 'arm_throw') {
+      const wind = u < 0.36 ? Math.sin((u / 0.36) * Math.PI) : 0;
+      const heave = u >= 0.36 ? Math.sin(((u - 0.36) / 0.64) * Math.PI) : 0;
+      addBoneRot(bBody, 0.15 * heave, (-0.45 * wind + 0.48 * heave) * inten, 0);
+      addBoneRot(bArmR, (0.75 * wind - 1.25 * heave) * inten, 0, -0.30 * wind);
+      addBoneRot(bArmL, 0.35 * heave, 0, 0.35 * env);
+      addBoneRot(bHead, 0.12 * heave, 0.22 * wind - 0.20 * heave, 0);
+    } else if (kind === 'ear_glare') {
+      addBoneRot(bBody, 0.22 * env, 0, 0);
+      addBoneRot(bHead, -0.24 * env, 0, 0);
+      addBoneRot(bEarL, -0.30 * env, 0, 0);
+      addBoneRot(bEarR, -0.30 * env, 0, 0);
+      addBoneRot(bArmL, -0.25 * env, 0, 0.25 * env);
+      addBoneRot(bArmR, -0.25 * env, 0, -0.25 * env);
+    } else if (kind === 'sing_sway') {
+      const sw = Math.sin(u * Math.PI * 4) * env;
+      addBoneRot(bHead, 0.08 * env, sw * 0.20, sw * 0.26);
+      addBoneRot(bBody, 0, sw * 0.16, sw * 0.14);
+      addBoneRot(bArmL, -0.45 * env + sw * 0.35, 0, 0.45 * env);
+      addBoneRot(bArmR, -0.45 * env - sw * 0.35, 0, -0.45 * env);
+      addBoneRot(bTail, 0, sw * 0.45, 0);
+    } else if (kind === 'berserk_thrash') {
+      const fl = Math.sin(u * Math.PI * 8) * env * inten;
+      addBoneRot(bBody, 0.14 * env, fl * 0.30, Math.sin(u * Math.PI * 6) * 0.18 * env);
+      addBoneRot(bHead, Math.sin(u * Math.PI * 10) * 0.42 * env, fl * 0.22, 0);
+      addBoneRot(bArmL, -0.75 * env + fl * 0.90, 0, 0.50 * env);
+      addBoneRot(bArmR, -0.75 * env - fl * 0.90, 0, -0.50 * env);
+      addBoneRot(bLegL, -0.55 * Math.max(0, fl), 0, 0);
+      addBoneRot(bLegR, -0.55 * Math.max(0, -fl), 0, 0);
+    } else if (kind === 'warp_stretch') {
+      addBoneRot(bHead, -0.20 * env, 0, 0);
+      addBoneRot(bArmL, -0.55 * env, 0, 0.55 * env);
+      addBoneRot(bArmR, -0.55 * env, 0, -0.55 * env);
+    } else if (kind === 'hit_trip') {
+      addBoneRot(bBody, -0.48 * env, 0, 0.38 * env);
+      addBoneRot(bHead, -0.30 * env, 0, 0.28 * env);
+      addBoneRot(bLegL, -0.65 * env, 0, 0.25 * env);
+      addBoneRot(bLegR, -0.65 * env, 0, -0.25 * env);
+      addBoneRot(bArmL, -0.45 * env, 0, 0.65 * env);
+      addBoneRot(bArmR, -0.45 * env, 0, -0.65 * env);
+    } else if (kind === 'hit_daze') {
+      const wob = Math.sin(u * Math.PI * 3) * env;
+      const tilt = Math.cos(u * Math.PI * 4) * env;
+      addBoneRot(bHead, 0.38 * env, wob * 0.32, tilt * 0.28);
+      addBoneRot(bBody, 0.12 * env, wob * 0.24, tilt * 0.16);
+      addBoneRot(bArmL, 0.20 * env, 0, wob * 0.25);
+      addBoneRot(bArmR, 0.20 * env, 0, -wob * 0.25);
+    } else if (kind === 'hit_crush') {
+      addBoneRot(bHead, 0.25 * env, 0, 0);
+      addBoneRot(bBody, 0.18 * env, 0, 0);
+      addBoneRot(bArmL, 0.20 * env, 0, -0.50 * env);
+      addBoneRot(bArmR, 0.20 * env, 0, 0.50 * env);
+    } else if (kind === 'hit_bind') {
+      const wig = Math.sin(u * Math.PI * 12) * env;
+      addBoneRot(bBody, 0.10 * env, wig * 0.16, wig * 0.12);
+      addBoneRot(bHead, 0.16 * env, -wig * 0.18, 0);
+      addBoneRot(bArmL, -0.30 * env, 0.40 * env, -0.45 * env);
+      addBoneRot(bArmR, -0.30 * env, -0.40 * env, 0.45 * env);
+    } else if (kind === 'hit_heavy' || kind === 'hit_shock' || kind === 'hit_psychic' || kind === 'hit_freeze' || kind === 'hit_flinch' || kind === 'hit') {
+      const spasm = kind === 'hit_shock' ? Math.sin(u * Math.PI * 18) * (1 - u) * 0.25 : 0;
+      addBoneRot(bHead, -0.32 * env + spasm, kind === 'hit_flinch' ? 0.35 * env : 0, spasm);
+      addBoneRot(bBody, -0.22 * env, 0, spasm);
+      addBoneRot(bArmL, -0.40 * env, 0, 0.45 * env);
+      addBoneRot(bArmR, -0.40 * env, 0, -0.45 * env);
+    }
+  };
+
+  const triggerJuice = (kind, opts = {}) => {
     if (disposed) return;
-    if (kind === 'attack') {
-      juiceKind = 'attack';
-      juiceDuration = 0.52;
-      juiceTimer = juiceDuration;
-    } else if (kind === 'hit') {
-      juiceKind = 'hit';
-      juiceDuration = 0.46;
-      juiceTimer = juiceDuration;
-    } else if (kind === 'victory') {
-      juiceKind = 'victory';
-      juiceDuration = 0.85;
-      juiceTimer = juiceDuration;
-    } else if (kind === 'sendout') {
-      juiceKind = 'sendout';
-      juiceDuration = 0.38;
-      juiceTimer = juiceDuration;
-    } else {
+    if (!kind || !(kind in JUICE_DURATIONS)) {
       juiceKind = null;
       juiceDuration = 0;
       juiceTimer = 0;
+      juiceOpts = {};
+      resetTransformToBase();
+      return;
     }
+    juiceKind = kind;
+    juiceOpts = opts && typeof opts === 'object' ? { ...opts } : {};
+    const customDur = Number(juiceOpts.duration);
+    juiceDuration = Number.isFinite(customDur) && customDur > 0 ? customDur : JUICE_DURATIONS[kind];
+    juiceTimer = juiceDuration;
   };
 
   const defaultTimeScale = combatMode ? 1.25 : 1.0;
@@ -260,6 +614,7 @@ export async function instantiateModel(
       juiceKind = null;
       juiceDuration = 0;
       juiceTimer = 0;
+      juiceOpts = {};
       resetTransformToBase();
     }
     const nextAction = mixer.clipAction(clip);
@@ -320,7 +675,7 @@ export async function instantiateModel(
 
       const safeDt = Math.max(0, Math.min(Number(dt) || 0, 0.1));
       const hasProceduralClip =
-        activeName === 'Idle' || activeName === 'Walk' || activeName === 'Run';
+        proceduralMotion && (activeName === 'Idle' || activeName === 'Walk' || activeName === 'Run');
       const hasJuice = juiceTimer > 0 && Boolean(juiceKind);
 
       if (!hasProceduralClip && !hasJuice) {
@@ -376,6 +731,16 @@ export async function instantiateModel(
       if (hasJuice) {
         const u = Math.min(1, Math.max(0, 1 - juiceTimer / Math.max(1e-4, juiceDuration)));
         const env = Math.sin(u * Math.PI);
+        const intenRaw = Number(juiceOpts.intensity);
+        const inten = Number.isFinite(intenRaw) && intenRaw > 0 ? Math.min(2.5, intenRaw) : 1.0;
+
+        if (!mixer && cachedBones.length > 0) {
+          for (const b of cachedBones) {
+            if (b._baseQuat) b.quaternion.copy(b._baseQuat);
+          }
+        }
+        applySkillBonePose(juiceKind, u, env, juiceOpts);
+
         if (juiceKind === 'attack') {
           if (u < 0.22) {
             const windup = Math.sin((u / 0.22) * Math.PI);
@@ -421,11 +786,428 @@ export async function instantiateModel(
           sy *= 1 + 0.18 * spring;
           sx *= 1 - 0.09 * spring;
           sz *= 1 - 0.09 * spring;
+        } else if (juiceKind === 'beam_brace' || juiceKind === 'cannon_brace') {
+          if (u < 0.24) {
+            const w = Math.sin((u / 0.24) * Math.PI);
+            pz -= 0.14 * w * inten;
+            rx -= 0.10 * w * inten;
+            sy *= 1 - 0.08 * w * inten;
+            sx *= 1 + 0.04 * w * inten;
+            sz *= 1 + 0.04 * w * inten;
+          } else if (u < 0.80) {
+            const hold = Math.sin(((u - 0.24) / 0.56) * Math.PI);
+            const hum = Math.sin(u * Math.PI * 18);
+            pz -= (0.20 + 0.03 * hum) * hold * inten;
+            rx -= 0.15 * hold * inten;
+            px += Math.sin(u * Math.PI * 22) * 0.03 * hold * inten;
+            sy *= 1 + 0.04 * hum * hold;
+          } else {
+            const settle = Math.sin(((u - 0.80) / 0.20) * Math.PI) * 0.25;
+            rx += 0.05 * settle;
+          }
+        } else if (juiceKind === 'sky_call') {
+          py += 0.22 * env * inten;
+          rx -= 0.30 * env * inten;
+          ry += Math.sin(u * Math.PI * 2) * 0.18 * env * inten;
+          sy *= 1 + 0.10 * env * inten;
+          sx *= 1 - 0.04 * env * inten;
+          sz *= 1 - 0.04 * env * inten;
+        } else if (juiceKind === 'dash_rush') {
+          if (u < 0.18) {
+            const w = Math.sin((u / 0.18) * Math.PI);
+            pz -= 0.15 * w * inten;
+            sy *= 1 - 0.14 * w * inten;
+            sx *= 1 + 0.07 * w * inten;
+            sz *= 1 + 0.07 * w * inten;
+          } else {
+            const d = Math.sin(((u - 0.18) / 0.82) * Math.PI);
+            const zig = Math.sin(u * Math.PI * 3);
+            pz += 0.68 * d * inten;
+            px += zig * 0.18 * d * inten;
+            rx += 0.26 * d * inten;
+            rz -= zig * 0.22 * d * inten;
+            sz *= 1 + 0.10 * d;
+          }
+        } else if (juiceKind === 'heavy_slam') {
+          if (u < 0.48) {
+            const p = u / 0.48;
+            py += 0.46 * Math.sin(p * Math.PI * 0.85) * inten;
+            rx -= 0.18 * Math.sin(p * Math.PI) * inten;
+            pz += 0.20 * p * inten;
+          } else if (u < 0.76) {
+            const p = (u - 0.48) / 0.28;
+            const slam = Math.sin(p * Math.PI);
+            pz += (0.20 + 0.42 * slam) * inten;
+            rx += 0.34 * slam * inten;
+            sy *= 1 - 0.22 * slam * inten;
+            sx *= 1 + 0.12 * slam * inten;
+            sz *= 1 + 0.12 * slam * inten;
+          } else {
+            const settle = Math.sin(((u - 0.76) / 0.24) * Math.PI) * 0.3;
+            py += 0.06 * settle;
+          }
+        } else if (juiceKind === 'seismic_quake') {
+          if (u < 0.35) {
+            const hop = Math.sin((u / 0.35) * Math.PI);
+            py += 0.34 * hop * inten;
+            sy *= 1 + 0.10 * hop;
+          } else {
+            const p = (u - 0.35) / 0.65;
+            const stomp = Math.abs(Math.sin(p * Math.PI * 2));
+            py += 0.08 * stomp * (1 - p) * inten;
+            px += Math.sin(p * Math.PI * 16) * 0.07 * (1 - p) * inten;
+            sy *= 1 - 0.18 * (1 - stomp) * (1 - p) * inten;
+            sx *= 1 + 0.10 * (1 - stomp) * (1 - p) * inten;
+            sz *= 1 + 0.10 * (1 - stomp) * (1 - p) * inten;
+          }
+        } else if (juiceKind === 'ram_charge') {
+          if (u < 0.24) {
+            const w = Math.sin((u / 0.24) * Math.PI);
+            pz -= 0.22 * w * inten;
+            rx -= 0.16 * w * inten;
+            sy *= 1 - 0.10 * w;
+          } else {
+            const p = (u - 0.24) / 0.76;
+            const ch = Math.sin(p * Math.PI);
+            pz += 0.75 * ch * inten;
+            rx += 0.34 * ch * inten;
+            if (juiceOpts.drill) {
+              rz += p * Math.PI * 6 * inten;
+            }
+          }
+        } else if (juiceKind === 'slash_combo' || juiceKind === 'claw_swipe') {
+          const hits = Math.max(2, Math.min(5, Number(juiceOpts.hits) || 2));
+          pz += 0.45 * env * inten;
+          rx += 0.18 * env * inten;
+          ry += Math.sin(u * Math.PI * hits * 2) * 0.52 * env * inten;
+          rz += Math.cos(u * Math.PI * hits * 2) * 0.18 * env * inten;
+        } else if (juiceKind === 'punch_flurry') {
+          const hits = Math.max(1, Math.min(5, Number(juiceOpts.hits) || 3));
+          if (hits === 1) {
+            if (u < 0.30) {
+              const w = Math.sin((u / 0.30) * Math.PI);
+              ry -= 0.45 * w * inten;
+              pz -= 0.16 * w * inten;
+            } else {
+              const p = Math.sin(((u - 0.30) / 0.70) * Math.PI);
+              ry += 0.55 * p * inten;
+              pz += 0.65 * p * inten;
+              rx += 0.22 * p * inten;
+            }
+          } else {
+            const jab = Math.sin(u * Math.PI * hits * 2);
+            pz += (0.36 + 0.18 * Math.abs(Math.sin(u * Math.PI * hits))) * env * inten;
+            ry += jab * 0.38 * env * inten;
+            px += jab * 0.08 * env * inten;
+            rx += 0.14 * env * inten;
+          }
+        } else if (juiceKind === 'kick_spin') {
+          const smoothU = u * u * (3 - 2 * u);
+          py += 0.36 * env * inten;
+          pz += 0.42 * env * inten;
+          ry += Math.PI * 2 * smoothU;
+          rz += 0.22 * env * inten;
+        } else if (juiceKind === 'kick_strike') {
+          py += 0.20 * env * inten;
+          pz += 0.48 * env * inten;
+          rx -= 0.14 * env * inten;
+        } else if (juiceKind === 'chomp_lunge' || juiceKind === 'head_snap') {
+          if (u < 0.25) {
+            const w = Math.sin((u / 0.25) * Math.PI);
+            rx -= 0.24 * w * inten;
+            pz -= 0.14 * w * inten;
+            sy *= 1 + 0.10 * w * inten;
+          } else {
+            const snap = Math.sin(((u - 0.25) / 0.75) * Math.PI);
+            pz += 0.68 * snap * inten;
+            rx += 0.36 * snap * inten;
+            sy *= 1 - 0.15 * snap * inten;
+            sz *= 1 + 0.12 * snap * inten;
+          }
+        } else if (juiceKind === 'spin_vortex') {
+          if (juiceOpts.tuck) {
+            sy *= 1 - 0.20 * env * inten;
+            sx *= 1 + 0.10 * env * inten;
+            sz *= 1 + 0.10 * env * inten;
+            ry += u * Math.PI * 6;
+          } else {
+            py += 0.16 * env * inten;
+            ry += u * Math.PI * 4;
+            sy *= 1 + 0.08 * env;
+            sx *= 1 - 0.06 * env;
+            sz *= 1 - 0.06 * env;
+          }
+        } else if (juiceKind === 'lob_toss') {
+          if (u < 0.35) {
+            const w = Math.sin((u / 0.35) * Math.PI);
+            rx -= 0.24 * w * inten;
+            pz -= 0.12 * w * inten;
+          } else {
+            const snap = Math.sin(((u - 0.35) / 0.65) * Math.PI);
+            rx += 0.30 * snap * inten;
+            pz += 0.24 * snap * inten;
+            py += 0.08 * snap * inten;
+          }
+        } else if (juiceKind === 'psychic_levitate') {
+          const pulse = Math.sin(u * Math.PI * 6) * env;
+          py += 0.28 * env * inten;
+          ry += Math.sin(u * Math.PI * 2) * 0.22 * env * inten;
+          rz += Math.sin(u * Math.PI * 2) * 0.12 * env * inten;
+          sx *= 1 + 0.06 * pulse;
+          sy *= 1 + 0.06 * pulse;
+          sz *= 1 + 0.06 * pulse;
+        } else if (juiceKind === 'self_detonate') {
+          if (u < 0.48) {
+            const p = u / 0.48;
+            const swell = 1 + 0.28 * p * inten;
+            sx *= swell;
+            sy *= swell;
+            sz *= swell;
+            px += Math.sin(u * 60) * 0.04 * p * inten;
+          } else {
+            const burst = Math.sin(((u - 0.48) / 0.52) * Math.PI);
+            const rec = 1 - 0.22 * burst;
+            sx *= rec;
+            sy *= rec;
+            sz *= rec;
+            py += 0.25 * burst * inten;
+          }
+        } else if (juiceKind === 'power_up') {
+          if (juiceOpts.shrink) {
+            const sc = Math.max(0.55, 1 - 0.32 * env * inten);
+            sx *= sc;
+            sy *= sc;
+            sz *= sc;
+          } else {
+            py += 0.16 * env * inten;
+            ry += Math.sin(u * Math.PI * 2) * 0.15 * env * inten;
+            sy *= 1 + 0.22 * env * inten;
+            sx *= 1 - 0.08 * env * inten;
+            sz *= 1 - 0.08 * env * inten;
+          }
+        } else if (juiceKind === 'splash_flop') {
+          const hop3 = Math.abs(Math.sin(u * Math.PI * 3));
+          py += 0.30 * hop3 * inten;
+          rz += Math.sin(u * Math.PI * 6) * 0.42 * inten;
+          rx += Math.cos(u * Math.PI * 3) * 0.24 * inten;
+          sy *= 1 + 0.14 * (hop3 - 0.4);
+        } else if (juiceKind === 'taunt_wiggle' || juiceKind === 'roar_shout') {
+          const wig = Math.sin(u * Math.PI * 4);
+          ry += wig * 0.34 * env * inten;
+          rz += wig * 0.22 * env * inten;
+          py += Math.abs(wig) * 0.08 * env * inten;
+        } else if (juiceKind === 'tail_whip') {
+          const wag = Math.sin(u * Math.PI * 4);
+          ry += wag * 0.38 * env * inten;
+          pz += 0.14 * env * inten;
+          py += 0.06 * env;
+        } else if (juiceKind === 'wing_sweep') {
+          const fl = Math.sin(u * Math.PI * 3);
+          py += (0.24 + 0.08 * fl) * env * inten;
+          rx -= 0.16 * env * inten;
+          pz -= 0.10 * env * inten;
+        } else if (juiceKind === 'metronome_wag') {
+          const wag = Math.sin(u * Math.PI * 6);
+          rz += wag * 0.14 * env * inten;
+          py += Math.abs(wag) * 0.05 * env;
+        } else if (juiceKind === 'sleep_rest') {
+          const breath = Math.sin(u * Math.PI * 2);
+          sy *= 1 + 0.08 * breath;
+          sx *= 1 - 0.04 * breath;
+          sz *= 1 - 0.04 * breath;
+          py -= 0.04 * env;
+        } else if (juiceKind === 'fortify_tuck') {
+          sy *= 1 - 0.18 * env * inten;
+          sx *= 1 + 0.10 * env * inten;
+          sz *= 1 + 0.10 * env * inten;
+          py -= 0.03 * env;
+        } else if (juiceKind === 'growth_swell') {
+          sy *= 1 + 0.32 * env * inten;
+          sx *= 1 + 0.16 * env * inten;
+          sz *= 1 + 0.16 * env * inten;
+          py += 0.08 * env * inten;
+        } else if (juiceKind === 'acid_melt') {
+          const wob = Math.sin(u * Math.PI * 6) * env;
+          sy *= 1 - 0.56 * env * inten;
+          sx *= 1 + 0.46 * env * inten;
+          sz *= 1 + 0.46 * env * inten;
+          py -= 0.06 * env;
+          rz += wob * 0.18 * inten;
+          rx += Math.cos(u * Math.PI * 4) * 0.12 * env;
+        } else if (juiceKind === 'shell_tuck') {
+          sy *= 1 - 0.32 * env * inten;
+          sx *= 1 + 0.14 * env * inten;
+          sz *= 1 + 0.14 * env * inten;
+          py -= 0.04 * env;
+          ry += u * Math.PI * 4;
+        } else if (juiceKind === 'mirror_guard') {
+          sy *= 1 - 0.14 * env * inten;
+          sx *= 1 + 0.08 * env * inten;
+          sz *= 1 + 0.08 * env * inten;
+          pz -= 0.12 * env * inten;
+          rx += 0.10 * env;
+        } else if (juiceKind === 'low_sweep') {
+          sy *= 1 - 0.22 * env * inten;
+          sx *= 1 + 0.10 * env;
+          sz *= 1 + 0.10 * env;
+          rx += 0.30 * env * inten;
+          pz += 0.38 * env * inten;
+          ry += Math.sin(u * Math.PI * 2) * 0.42 * env * inten;
+        } else if (juiceKind === 'sky_drop') {
+          const smoothU = u * u * (3 - 2 * u);
+          py += 0.55 * env * inten;
+          pz += 0.32 * env * inten;
+          rx += Math.PI * 2 * smoothU;
+        } else if (juiceKind === 'spit_lob') {
+          if (u < 0.34) {
+            const w = Math.sin((u / 0.34) * Math.PI);
+            sx *= 1 + 0.14 * w * inten;
+            sz *= 1 + 0.14 * w * inten;
+            pz -= 0.12 * w * inten;
+            rx -= 0.14 * w * inten;
+          } else {
+            const snap = Math.sin(((u - 0.34) / 0.66) * Math.PI);
+            pz += 0.24 * snap * inten;
+            rx += 0.24 * snap * inten;
+            sx *= 1 - 0.08 * snap;
+            sz *= 1 - 0.08 * snap;
+          }
+        } else if (juiceKind === 'arm_throw') {
+          if (u < 0.36) {
+            const w = Math.sin((u / 0.36) * Math.PI);
+            ry -= 0.55 * w * inten;
+            pz -= 0.14 * w * inten;
+          } else {
+            const heave = Math.sin(((u - 0.36) / 0.64) * Math.PI);
+            ry += 0.58 * heave * inten;
+            pz += 0.32 * heave * inten;
+            rx += 0.18 * heave * inten;
+          }
+        } else if (juiceKind === 'ear_glare') {
+          rx += 0.26 * env * inten;
+          pz += 0.18 * env * inten;
+          px += Math.sin(u * Math.PI * 28) * 0.025 * env * inten;
+        } else if (juiceKind === 'sing_sway') {
+          const sw = Math.sin(u * Math.PI * 4) * env;
+          rz += sw * 0.22 * inten;
+          ry += sw * 0.18 * inten;
+          py += Math.abs(sw) * 0.14 * inten;
+        } else if (juiceKind === 'berserk_thrash') {
+          const fl = Math.sin(u * Math.PI * 8) * env;
+          const stomp = Math.abs(Math.sin(u * Math.PI * 4)) * env;
+          py += 0.18 * stomp * inten;
+          px += Math.sin(u * Math.PI * 6) * 0.12 * env * inten;
+          ry += fl * 0.34 * inten;
+          rz += Math.sin(u * Math.PI * 6) * 0.20 * env * inten;
+        } else if (juiceKind === 'warp_stretch') {
+          if (juiceOpts.juke) {
+            const jk = Math.sin(u * Math.PI * 6) * env;
+            px += jk * 0.42 * inten;
+            rz -= jk * 0.24 * inten;
+            sx *= 1 - 0.12 * env;
+            sz *= 1 + 0.12 * env;
+          } else if (juiceOpts.morph) {
+            const mp = Math.sin(u * Math.PI * 6) * env;
+            const baseSc = juiceOpts.shrink ? 1 - 0.28 * env : 1.0;
+            sx *= baseSc * (1 + 0.26 * mp);
+            sy *= baseSc * (1 - 0.20 * mp);
+            sz *= baseSc * (1 + 0.26 * mp);
+            ry += u * Math.PI * 2;
+          } else {
+            sy *= 1 + 0.55 * env * inten;
+            sx *= Math.max(0.45, 1 - 0.42 * env * inten);
+            sz *= Math.max(0.45, 1 - 0.42 * env * inten);
+            py += 0.28 * env * inten;
+            ry += u * Math.PI * 2;
+          }
+        } else if (juiceKind === 'hit_trip') {
+          py += 0.24 * env * inten;
+          pz -= 0.34 * env * inten;
+          rx -= 0.72 * env * inten;
+          rz += 0.48 * env * inten;
+        } else if (juiceKind === 'hit_daze') {
+          const wob = Math.sin(u * Math.PI * 3) * env;
+          const tilt = Math.cos(u * Math.PI * 3) * env;
+          ry += wob * 0.38 * inten;
+          rz += tilt * 0.24 * inten;
+          px += wob * 0.14 * inten;
+        } else if (juiceKind === 'hit_crush') {
+          sy *= Math.max(0.48, 1 - 0.44 * env * inten);
+          sx *= 1 + 0.36 * env * inten;
+          sz *= 1 + 0.36 * env * inten;
+          py -= 0.04 * env;
+        } else if (juiceKind === 'hit_bind') {
+          const wig = Math.sin(u * Math.PI * 14) * env;
+          sx *= 1 - 0.20 * env * inten;
+          sz *= 1 - 0.20 * env * inten;
+          sy *= 1 + 0.12 * env * inten;
+          px += wig * 0.06 * inten;
+          rz += Math.sin(u * Math.PI * 12) * 0.14 * env * inten;
+        } else if (juiceKind === 'drain_siphon') {
+          const pulse = Math.sin(u * Math.PI * 6) * env;
+          pz += 0.18 * env * inten;
+          rx += 0.14 * env * inten;
+          py += 0.10 * env * inten;
+          sy *= 1 + 0.10 * pulse;
+        } else if (juiceKind === 'seismic_toss') {
+          if (u < 0.28) {
+            const w = Math.sin((u / 0.28) * Math.PI);
+            pz += 0.40 * w * inten;
+            sy *= 1 - 0.14 * w;
+          } else if (u < 0.74) {
+            const p = (u - 0.28) / 0.46;
+            const arc = Math.sin(p * Math.PI);
+            py += 0.44 * arc * inten;
+            ry += p * Math.PI * 2;
+          } else {
+            const slam = Math.sin(((u - 0.74) / 0.26) * Math.PI);
+            rx += 0.26 * slam * inten;
+            sy *= 1 - 0.12 * slam;
+          }
+        } else if (juiceKind === 'hit_heavy') {
+          pz -= 0.62 * env * inten;
+          rx -= 0.40 * env * inten;
+          py += 0.16 * env * inten;
+          px += Math.sin(u * Math.PI * 5) * 0.16 * (1 - u) * inten;
+          sy *= 1 - 0.24 * env * inten;
+          sx *= 1 + 0.18 * env * inten;
+          sz *= 1 + 0.18 * env * inten;
+        } else if (juiceKind === 'hit_shock') {
+          const decay = 1 - u;
+          px += Math.sin(u * Math.PI * 22) * 0.10 * decay * inten;
+          rz += Math.sin(u * Math.PI * 24) * 0.16 * decay * inten;
+          pz -= 0.24 * env * inten;
+          sy *= 1 + 0.08 * Math.sin(u * Math.PI * 16) * decay;
+        } else if (juiceKind === 'hit_psychic') {
+          py += 0.26 * env * inten;
+          pz -= 0.28 * env * inten;
+          rz += Math.sin(u * Math.PI * 3) * 0.24 * env * inten;
+          ry += Math.sin(u * Math.PI * 2) * 0.28 * env * inten;
+        } else if (juiceKind === 'hit_freeze') {
+          const decay = 1 - u;
+          rx -= 0.16 * env * inten;
+          pz -= 0.20 * env * inten;
+          px += Math.sin(u * Math.PI * 26) * 0.045 * decay * inten;
+          sy *= 1 - 0.05 * env;
+        } else if (juiceKind === 'hit_flinch') {
+          pz -= 0.22 * env * inten;
+          ry += 0.26 * env * inten;
+          rx += 0.12 * env * inten;
+          sy *= 1 - 0.16 * env * inten;
+          sx *= 1 + 0.08 * env * inten;
+          sz *= 1 + 0.08 * env * inten;
         }
+
         juiceTimer = Math.max(0, juiceTimer - safeDt);
         if (juiceTimer <= 0) {
           juiceKind = null;
           juiceDuration = 0;
+          juiceOpts = {};
+          if (!mixer && cachedBones.length > 0) {
+            for (const b of cachedBones) {
+              if (b._baseQuat) b.quaternion.copy(b._baseQuat);
+            }
+          }
         }
       }
 

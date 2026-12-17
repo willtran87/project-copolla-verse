@@ -731,6 +731,7 @@ export class VfxManager {
     this.scene = scene;
     this.elapsed = 0;
     this.activeEffects = [];
+    this._poolActiveCount = { glow: 0, smoke: 0, spark: 0, shard: 0 };
 
     this._initSharedAssets();
     this._initGlowPool();
@@ -874,6 +875,7 @@ export class VfxManager {
       mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor.needsUpdate = true;
     }
+    mesh.visible = false;
     this.scene?.add(mesh);
     return { slots, mesh };
   }
@@ -1336,7 +1338,11 @@ export class VfxManager {
       const dirZ = Math.sin(theta) * cosPhi;
       const spd = speed * (0.45 + Math.random() * 0.75);
 
+      const wasActive = slot.active;
       slot.active = true;
+      if (!wasActive) {
+        this._poolActiveCount[layer] += 1;
+      }
       slot.x = px;
       slot.y = py;
       slot.z = pz;
@@ -1498,11 +1504,15 @@ export class VfxManager {
   _markLayerDirty(layer) {
     const mesh = this._meshForLayer(layer);
     if (!mesh) return;
+    if (this._poolActiveCount[layer] > 0) {
+      mesh.visible = true;
+    }
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
   _updatePointPool(dt, slots, layer) {
+    if (this._poolActiveCount[layer] <= 0) return;
     const mesh = this._meshForLayer(layer);
     let dirty = false;
     for (let i = 0; i < slots.length; i++) {
@@ -1512,6 +1522,7 @@ export class VfxManager {
       slot.life -= dt;
       if (slot.life <= 0) {
         slot.active = false;
+        this._poolActiveCount[layer] = Math.max(0, this._poolActiveCount[layer] - 1);
         _tmpDummy.position.set(0, 0, 0);
         _tmpDummy.scale.setScalar(0);
         _tmpDummy.updateMatrix();
@@ -1558,6 +1569,9 @@ export class VfxManager {
 
     if (dirty) {
       this._markLayerDirty(layer);
+    }
+    if (this._poolActiveCount[layer] <= 0) {
+      mesh.visible = false;
     }
   }
 
@@ -2535,7 +2549,19 @@ export class VfxManager {
     if (!renderer || !camera || !this.scene || !this._shaderAnchorGroup) return;
     const prevVis = this._shaderAnchorGroup.visible;
     this._shaderAnchorGroup.visible = true;
+    const poolPairs = [
+      ['glow', this.glowMesh],
+      ['smoke', this.smokeMesh],
+      ['spark', this.sparkMesh],
+      ['shard', this.shardMesh],
+    ];
+    for (const [, m] of poolPairs) {
+      if (m) m.visible = true;
+    }
     renderer.compile(this.scene, camera);
+    for (const [layer, m] of poolPairs) {
+      if (m) m.visible = this._poolActiveCount[layer] > 0;
+    }
     this._shaderAnchorGroup.visible = prevVis;
   }
 
@@ -2578,6 +2604,8 @@ export class VfxManager {
   }
 
   _clearInstancedPool(slots, mesh, layer) {
+    this._poolActiveCount[layer] = 0;
+    if (mesh) mesh.visible = false;
     for (let i = 0; i < slots.length; i++) {
       slots[i].active = false;
       mesh.setMatrixAt(i, _tmpDummy.matrix);

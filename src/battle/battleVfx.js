@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { VFX_COLORS } from '../engine/vfx.js';
+import { BespokeSkillVfx, BESPOKE_SIGNATURE_KEYS } from './bespokeVfx.js';
 
 const FALLBACK_PALETTES = {
   Normal: [0xf8fafc, 0xcbd5e1, 0xffffff],
@@ -42,6 +43,7 @@ const SIGNATURE_SPECS = {
   thunder: { archetype: 'sky_strike', signature: 'thunder', isContact: false },
   thunderbolt: { archetype: 'sky_strike', signature: 'thunderbolt', isContact: false },
   thundershock: { archetype: 'sky_strike', signature: 'thundershock', isContact: false },
+  voltsurge: { archetype: 'sky_strike', signature: 'voltsurge', isContact: false },
   skyattack: { archetype: 'sky_strike', signature: 'skyattack', isContact: true },
 
   // Beams & torrents
@@ -55,9 +57,11 @@ const SIGNATURE_SPECS = {
   hydropump: { archetype: 'beam', signature: 'hydropump', isContact: false },
   watergun: { archetype: 'beam', signature: 'watergun', isContact: false },
   dragonrage: { archetype: 'beam', signature: 'dragonrage', isContact: false },
+  dragonbreath: { archetype: 'beam', signature: 'dragonbreath', isContact: false },
+  dracopulse: { archetype: 'beam', signature: 'dracopulse', isContact: false },
   sonicboom: { archetype: 'beam', signature: 'sonicboom', isContact: false },
 
-  // Slashes & blades & whips
+  // Slashes & blades & whips & fangs
   slash: { archetype: 'slash', signature: 'slash', isContact: true },
   scratch: { archetype: 'slash', signature: 'scratch', isContact: true },
   furyswipes: { archetype: 'slash', signature: 'furyswipes', isContact: true },
@@ -66,12 +70,14 @@ const SIGNATURE_SPECS = {
   wingattack: { archetype: 'slash', signature: 'wingattack', isContact: true },
   karatechop: { archetype: 'slash', signature: 'karatechop', isContact: true },
   vinewhip: { archetype: 'slash', signature: 'vinewhip', isContact: true },
+  lotuswhip: { archetype: 'slash', signature: 'lotuswhip', isContact: true },
   guillotine: { archetype: 'slash', signature: 'guillotine', isContact: true },
   horndrill: { archetype: 'slash', signature: 'horndrill', isContact: true },
   drillpeck: { archetype: 'slash', signature: 'drillpeck', isContact: true },
   peck: { archetype: 'slash', signature: 'peck', isContact: true },
   hornattack: { archetype: 'slash', signature: 'hornattack', isContact: true },
   bite: { archetype: 'slash', signature: 'bite', isContact: true },
+  crunch: { archetype: 'slash', signature: 'crunch', isContact: true },
   hyperfang: { archetype: 'slash', signature: 'hyperfang', isContact: true },
   vicegrip: { archetype: 'slash', signature: 'vicegrip', isContact: true },
 
@@ -90,6 +96,8 @@ const SIGNATURE_SPECS = {
   thrash: { archetype: 'storm', signature: 'thrash', isContact: true },
   smog: { archetype: 'storm', signature: 'smog', isContact: false },
   waterfall: { archetype: 'storm', signature: 'waterfall', isContact: true },
+  outrage: { archetype: 'storm', signature: 'outrage', isContact: true },
+  twister: { archetype: 'storm', signature: 'twister', isContact: false },
 
   // Earth & rocks
   earthquake: { archetype: 'earth', signature: 'earthquake', isContact: false },
@@ -106,12 +114,15 @@ const SIGNATURE_SPECS = {
   pinmissile: { archetype: 'projectile', signature: 'pinmissile', isContact: false },
   twineedle: { archetype: 'projectile', signature: 'twineedle', isContact: false },
   barrage: { archetype: 'projectile', signature: 'barrage', isContact: false },
+  eggbomb: { archetype: 'projectile', signature: 'eggbomb', isContact: false },
   spikecannon: { archetype: 'projectile', signature: 'spikecannon', isContact: false },
   sludge: { archetype: 'projectile', signature: 'sludge', isContact: false },
+  sludgebomb: { archetype: 'projectile', signature: 'sludge', isContact: false },
   acid: { archetype: 'projectile', signature: 'acid', isContact: false },
   poisonsting: { archetype: 'projectile', signature: 'poisonsting', isContact: false },
   bubble: { archetype: 'projectile', signature: 'bubble', isContact: false },
   nightshade: { archetype: 'projectile', signature: 'nightshade', isContact: false },
+  shadowball: { archetype: 'projectile', signature: 'shadowball', isContact: false },
   payday: { archetype: 'projectile', signature: 'payday', isContact: false },
   triattack: { archetype: 'projectile', signature: 'triattack', isContact: false },
   furyattack: { archetype: 'projectile', signature: 'furyattack', isContact: true },
@@ -137,8 +148,11 @@ const SIGNATURE_SPECS = {
   doubleedge: { archetype: 'heavy_strike', signature: 'doubleedge', isContact: true },
   skullbash: { archetype: 'heavy_strike', signature: 'skullbash', isContact: true },
   highjumpkick: { archetype: 'heavy_strike', signature: 'highjumpkick', isContact: true },
+  hijumpkick: { archetype: 'heavy_strike', signature: 'highjumpkick', isContact: true },
   jumpkick: { archetype: 'heavy_strike', signature: 'jumpkick', isContact: true },
   submission: { archetype: 'heavy_strike', signature: 'submission', isContact: true },
+  strength: { archetype: 'heavy_strike', signature: 'strength', isContact: true },
+  machpunch: { archetype: 'heavy_strike', signature: 'machpunch', isContact: true },
   slam: { archetype: 'heavy_strike', signature: 'slam', isContact: true },
   stomp: { archetype: 'heavy_strike', signature: 'stomp', isContact: true },
   headbutt: { archetype: 'heavy_strike', signature: 'headbutt', isContact: true },
@@ -161,19 +175,74 @@ const SIGNATURE_SPECS = {
   rage: { archetype: 'heavy_strike', signature: 'rage', isContact: true },
   bide: { archetype: 'heavy_strike', signature: 'bide', isContact: true },
   struggle: { archetype: 'heavy_strike', signature: 'struggle', isContact: true },
+
+  // Status, utility & flair
+  swordsdance: { archetype: 'status', signature: 'swordsdance', isContact: false },
+  harden: { archetype: 'status', signature: 'harden', isContact: false },
+  withdraw: { archetype: 'status', signature: 'withdraw', isContact: false },
+  defensecurl: { archetype: 'status', signature: 'defensecurl', isContact: false },
+  acidarmor: { archetype: 'status', signature: 'acidarmor', isContact: false },
+  barrier: { archetype: 'status', signature: 'barrier', isContact: false },
+  reflect: { archetype: 'status', signature: 'reflect', isContact: false },
+  lightscreen: { archetype: 'status', signature: 'lightscreen', isContact: false },
+  amnesia: { archetype: 'status', signature: 'amnesia', isContact: false },
+  meditate: { archetype: 'status', signature: 'meditate', isContact: false },
+  agility: { archetype: 'status', signature: 'agility', isContact: false },
+  growth: { archetype: 'status', signature: 'growth', isContact: false },
+  sharpen: { archetype: 'status', signature: 'sharpen', isContact: false },
+  minimize: { archetype: 'status', signature: 'minimize', isContact: false },
+  focusenergy: { archetype: 'status', signature: 'focusenergy', isContact: false },
+  rest: { archetype: 'status', signature: 'rest', isContact: false },
+  recover: { archetype: 'status', signature: 'recover', isContact: false },
+  softboiled: { archetype: 'status', signature: 'softboiled', isContact: false },
+  sing: { archetype: 'status', signature: 'sing', isContact: false },
+  lovelykiss: { archetype: 'status', signature: 'lovelykiss', isContact: false },
+  growl: { archetype: 'status', signature: 'growl', isContact: false },
+  tailwhip: { archetype: 'status', signature: 'tailwhip', isContact: false },
+  screech: { archetype: 'status', signature: 'screech', isContact: false },
+  supersonic: { archetype: 'status', signature: 'supersonic', isContact: false },
+  leer: { archetype: 'status', signature: 'leer', isContact: false },
+  glare: { archetype: 'status', signature: 'glare', isContact: false },
+  hypnosis: { archetype: 'status', signature: 'hypnosis', isContact: false },
+  confuseray: { archetype: 'status', signature: 'confuseray', isContact: false },
+  disable: { archetype: 'status', signature: 'disable', isContact: false },
+  stringshot: { archetype: 'status', signature: 'stringshot', isContact: false },
+  sandattack: { archetype: 'status', signature: 'sandattack', isContact: false },
+  smokescreen: { archetype: 'status', signature: 'smokescreen', isContact: false },
+  doubleteam: { archetype: 'status', signature: 'doubleteam', isContact: false },
+  splash: { archetype: 'status', signature: 'splash', isContact: false },
+  toxic: { archetype: 'status', signature: 'toxic', isContact: false },
+  poisongas: { archetype: 'status', signature: 'poisongas', isContact: false },
+  sleeppowder: { archetype: 'status', signature: 'sleeppowder', isContact: false },
+  poisonpowder: { archetype: 'status', signature: 'poisonpowder', isContact: false },
+  stunspore: { archetype: 'status', signature: 'stunspore', isContact: false },
+  spore: { archetype: 'status', signature: 'spore', isContact: false },
+  thunderwave: { archetype: 'status', signature: 'thunderwave', isContact: false },
+  leechseed: { archetype: 'status', signature: 'leechseed', isContact: false },
+  haze: { archetype: 'status', signature: 'haze', isContact: false },
+  mist: { archetype: 'status', signature: 'mist', isContact: false },
+  transform: { archetype: 'status', signature: 'transform', isContact: false },
+  conversion: { archetype: 'status', signature: 'conversion', isContact: false },
+  substitute: { archetype: 'status', signature: 'substitute', isContact: false },
+  teleport: { archetype: 'status', signature: 'teleport', isContact: false },
+  metronome: { archetype: 'status', signature: 'metronome', isContact: false },
+  mimic: { archetype: 'status', signature: 'mimic', isContact: false },
+  mirrormove: { archetype: 'status', signature: 'mirrormove', isContact: false },
+  flash: { archetype: 'status', signature: 'flash', isContact: false },
+  roar: { archetype: 'status', signature: 'roar', isContact: false },
 };
 
 function cleanMoveKey(move) {
   const rawName = String(move?.name || move?.id || '')
     .toLowerCase()
-    .replace(/^tm_/, '')
+    .replace(/^tm\d*_?/i, '')
     .replace(/[^a-z0-9]/g, '');
-  if (SIGNATURE_SPECS[rawName]) return rawName;
+  if (SIGNATURE_SPECS[rawName] || BESPOKE_SIGNATURE_KEYS.has(rawName)) return rawName;
   const rawId = String(move?.id || '')
     .toLowerCase()
-    .replace(/^tm_/, '')
+    .replace(/^tm\d*_?/i, '')
     .replace(/[^a-z0-9]/g, '');
-  if (SIGNATURE_SPECS[rawId]) return rawId;
+  if (SIGNATURE_SPECS[rawId] || BESPOKE_SIGNATURE_KEYS.has(rawId)) return rawId;
   return rawName || rawId;
 }
 
@@ -317,6 +386,7 @@ export class BattleVfxController {
     this._shared = null;
     this._shaderAnchorGroup = null;
     this._anchorMaterials = [];
+    this.bespoke = new BespokeSkillVfx(this);
   }
 
   _createSideState(side) {
@@ -390,6 +460,7 @@ export class BattleVfxController {
 
   prewarm() {
     const shared = this._ensureShared();
+    this.bespoke?.prewarm?.();
     if (this._shaderAnchorGroup) return;
     const anchor = new THREE.Group();
     anchor.name = 'BattleVfxShaderAnchors';
@@ -398,7 +469,21 @@ export class BattleVfxController {
     anchor.visible = false;
 
     const hexMat = makeHexBarrierMaterial(0x38bdf8, 0xe0f2fe);
-    const lambertMat = new THREE.MeshLambertMaterial({
+    const opaqueFront = new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      emissive: 0x111111,
+      emissiveIntensity: 0.1,
+      flatShading: true,
+      side: THREE.FrontSide,
+    });
+    const opaqueDouble = new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      emissive: 0x111111,
+      emissiveIntensity: 0.1,
+      flatShading: true,
+      side: THREE.DoubleSide,
+    });
+    const transFront = new THREE.MeshLambertMaterial({
       color: 0x22d3ee,
       emissive: 0x0284c7,
       emissiveIntensity: 0.42,
@@ -406,6 +491,17 @@ export class BattleVfxController {
       transparent: true,
       opacity: 0.52,
       depthWrite: false,
+      side: THREE.FrontSide,
+    });
+    const transDouble = new THREE.MeshLambertMaterial({
+      color: 0x22d3ee,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.42,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     });
     const lineMat = new THREE.LineBasicMaterial({
       color: 0xffffff,
@@ -414,15 +510,21 @@ export class BattleVfxController {
     });
 
     const hexMesh = new THREE.Mesh(shared.barrierGeo, hexMat);
-    const lambertMesh = new THREE.Mesh(shared.icePrismGeo, lambertMat);
+    const m1 = new THREE.Mesh(shared.icePrismGeo, opaqueFront);
+    const m2 = new THREE.Mesh(shared.icePrismGeo, opaqueDouble);
+    const m3 = new THREE.Mesh(shared.icePrismGeo, transFront);
+    const m4 = new THREE.Mesh(shared.icePrismGeo, transDouble);
     const edgeLines = new THREE.LineSegments(shared.barrierEdgeGeo, lineMat);
     hexMesh.frustumCulled = false;
-    lambertMesh.frustumCulled = false;
+    m1.frustumCulled = false;
+    m2.frustumCulled = false;
+    m3.frustumCulled = false;
+    m4.frustumCulled = false;
     edgeLines.frustumCulled = false;
 
-    anchor.add(hexMesh, lambertMesh, edgeLines);
+    anchor.add(hexMesh, m1, m2, m3, m4, edgeLines);
     this._shaderAnchorGroup = anchor;
-    this._anchorMaterials = [hexMat, lambertMat, lineMat];
+    this._anchorMaterials = [hexMat, opaqueFront, opaqueDouble, transFront, transDouble, lineMat];
     this.rootGroup.add(anchor);
   }
 
@@ -673,6 +775,7 @@ export class BattleVfxController {
 
   /** Beat 0 (2-turn charge turn: Fly, Dig, Solar Beam, Skull Bash, Razor Wind, Sky Attack, Bide). */
   playChargeEffect(move, fromPos, toPos, { animOff = false } = {}) {
+    this.bespoke?.playBespoke('charge', move, fromPos, toPos || fromPos, { animOff });
     if (!this.vfx) return;
     const { ground, center } = this._splitPos(fromPos, true);
     const info = this.classifyMove(move);
@@ -796,11 +899,13 @@ export class BattleVfxController {
 
   /** Beat 1: Move windup at attacker right before launch/travel. */
   playMoveWindup(move, fromPos, toPos, { animOff = false } = {}) {
-    if (!this.vfx) return;
     const from = _resolveSafeVec(fromPos);
     const to = _resolveSafeVec(toPos);
     this._lastMoveFromPos = from.clone();
     this._lastMoveToPos = to.clone();
+
+    this.bespoke?.playBespoke('windup', move, from, to, { animOff });
+    if (!this.vfx) return;
 
     const { ground, center } = this._splitPos(from, true);
     const info = this.classifyMove(move);
@@ -808,26 +913,17 @@ export class BattleVfxController {
     const sig = info.signature;
 
     if (info.archetype === 'explosion') {
-      this._pulseLight(0xff551a, 0.45, animOff ? 0.18 : 0.45);
+      this._pulseLight(0xff551a, 0.38, animOff ? 0.18 : 0.45);
       this._shake(animOff ? 0.08 : 0.18, animOff ? 0.12 : 0.3);
-      this.vfx.spawnDome(center, {
-        style: 'Fire',
-        color: 0xffb703,
-        startRadius: 1.15,
-        endRadius: 0.22,
-        duration: animOff ? 0.12 : 0.3,
-        opacity: 0.75,
-        hdrBoost: 1.32,
-      });
       this.vfx.spawnParticles({
         origin: center,
         style: 'Fire',
-        count: animOff ? 8 : 24,
+        count: animOff ? 8 : 20,
         speed: 3.4,
         swirl: 6.0,
         life: animOff ? 0.14 : 0.34,
         layer: 'spark',
-        hdrBoost: 1.3,
+        hdrBoost: 1.24,
       });
       return;
     }
@@ -931,13 +1027,33 @@ export class BattleVfxController {
     this._lastMoveFromPos = from.clone();
     this._lastMoveToPos = to.clone();
 
-    if (!this.vfx) return animOff ? 90 : 300;
-
     const info = this.classifyMove(move);
     const pal = getPalette(info.style);
     const sig = info.signature;
     const { ground: toGround, center: toCenter } = this._splitPos(to, true);
     const durScale = animOff ? 0.3 : 1.0;
+
+    const bespokeRes = this.bespoke?.playBespoke('travel', move, from, to, { animOff });
+    // Bespoke handles its own 3D travel mesh for almost every signature move;
+    // keep complementary travel beams/shards/cracks ONLY for moves whose bespoke mesh spawns at impact.
+    const keepComplementaryTravel =
+      sig === 'icebeam' || sig === 'blizzard' || sig === 'earthquake' || sig === 'fissure';
+    if (bespokeRes?.handled && !keepComplementaryTravel) {
+      if (this.vfx) {
+        if (sig === 'thunder') {
+          this._pulseLight(0xfacc15, 0.32, 0.36 * durScale);
+        } else if (sig === 'flamethrower' || sig === 'solarbeam' || sig === 'aurorabeam' || sig === 'psybeam') {
+          this.vfx.spawnLightFlash(from, pal[0], {
+            intensity: 4.2,
+            distance: 6.5,
+            duration: 0.18 * durScale,
+          });
+        }
+      }
+      return bespokeRes.travelMs || (animOff ? 90 : 260);
+    }
+
+    if (!this.vfx) return bespokeRes?.travelMs || (animOff ? 90 : 300);
 
     // 1. EXPLOSION / SELF-DESTRUCT
     if (info.archetype === 'explosion') {
@@ -1497,7 +1613,6 @@ export class BattleVfxController {
     toPos,
     { eff = 1, crit = false, hitIndex = 0, totalHits = 1, isOhko = false, isExplode = false, animOff = false } = {}
   ) {
-    if (!this.vfx) return;
     const { ground, center } = this._splitPos(toPos, true);
     const info = this.classifyMove(move);
     const pal = getPalette(info.style);
@@ -1516,8 +1631,26 @@ export class BattleVfxController {
       ? center.clone().sub(this._lastMoveFromPos).normalize()
       : new THREE.Vector3(1, 0.2, -1).normalize();
 
-    // 1. EXPLOSION / SELF-DESTRUCT TRIPLE NOVA
-    if (isExplode || info.archetype === 'explosion') {
+    const fallbackFrom = center.clone().add(new THREE.Vector3(-1, -0.2, 1));
+    const bespokeRes = this.bespoke?.playBespoke('impact', move, this._lastMoveFromPos || fallbackFrom, toPos, {
+      eff,
+      crit,
+      hitIndex,
+      totalHits,
+      isOhko,
+      isExplode,
+      animOff,
+    });
+
+    if (!this.vfx) return;
+
+    if (bespokeRes?.handled) {
+      this.vfx.spawnLightFlash(center, pal[0], {
+        intensity: 3.4 * Math.min(1.2, impactScale),
+        distance: 7.0,
+        duration: 0.22 * durScale,
+      });
+    } else if (isExplode || info.archetype === 'explosion') {
       this.vfx.spawnDome(center, {
         style: 'Fire',
         color: 0xffb703,
@@ -1702,24 +1835,14 @@ export class BattleVfxController {
       this.vfx.spawnLightFlash(center, 0xfef08a, { intensity: 9.5, distance: 11, duration: 0.36 * durScale });
       this._shake(animOff ? 0.08 : 0.24 * impactScale, 0.3 * durScale);
     } else if (sig === 'psychic' || sig === 'psybeam' || sig === 'confusion' || sig === 'psywave' || sig === 'psychic_wave') {
-      this.vfx.spawnDome(center, {
-        style: 'Psychic',
-        color: 0xec4899,
-        startRadius: 0.25,
-        endRadius: (sig === 'psychic' ? 1.85 : 1.45) * effScale,
-        duration: 0.48 * durScale,
-        hexPattern: false,
-        opacity: 0.85,
-        hdrBoost: 1.3,
-      });
       this.vfx.spawnShockwave(center, {
         style: 'Psychic',
         color: 0xec4899,
         secondaryColor: 0x67e8f9,
         startRadius: 0.2,
-        endRadius: 2.4 * impactScale,
-        duration: 0.44 * durScale,
-        hdrBoost: 1.3,
+        endRadius: 2.2 * impactScale,
+        duration: 0.42 * durScale,
+        hdrBoost: 1.24,
       });
       if (!animOff) {
         this._schedule(0.075, () => {
@@ -1727,10 +1850,10 @@ export class BattleVfxController {
             style: 'Psychic',
             color: 0x67e8f9,
             startRadius: 0.2,
-            endRadius: 1.95 * impactScale,
-            duration: 0.38,
+            endRadius: 1.85 * impactScale,
+            duration: 0.36,
             normal: atkDir,
-            hdrBoost: 1.28,
+            hdrBoost: 1.22,
           });
         });
       }
@@ -1738,57 +1861,48 @@ export class BattleVfxController {
         origin: center,
         style: 'Psychic',
         colors: [0xec4899, 0x67e8f9, 0xfce7f3],
-        count: animOff ? 10 : 28,
-        speed: 4.8,
+        count: animOff ? 8 : 20,
+        speed: 4.6,
         swirl: 5.5,
-        life: 0.56 * durScale,
+        life: 0.5 * durScale,
         layer: 'glow',
-        hdrBoost: 1.3,
+        hdrBoost: 1.24,
       });
-      this.vfx.spawnLightFlash(center, 0xec4899, { intensity: 7.5, distance: 10, duration: 0.38 * durScale });
+      this.vfx.spawnLightFlash(center, 0xec4899, { intensity: 5.2, distance: 9, duration: 0.32 * durScale });
       this._shake(animOff ? 0.06 : 0.18 * impactScale, 0.28 * durScale);
       this._cameraPulse(-3.4, 0.26 * durScale);
     } else if (sig === 'hyperbeam') {
-      this.vfx.spawnDome(center, {
-        style: 'Normal',
-        color: 0xf59e0b,
-        startRadius: 0.25,
-        endRadius: 2.2 * effScale,
-        duration: 0.5 * durScale,
-        opacity: 0.82,
-        hdrBoost: 1.32,
-      });
       this.vfx.spawnShockwave(center, {
         style: 'Normal',
         color: 0xffffff,
         secondaryColor: 0xf59e0b,
         startRadius: 0.25,
-        endRadius: 2.95 * effScale,
-        duration: 0.48 * durScale,
-        hdrBoost: 1.35,
+        endRadius: 2.75 * effScale,
+        duration: 0.46 * durScale,
+        hdrBoost: 1.28,
       });
       this.vfx.spawnParticles({
         origin: center,
         style: 'Normal',
         colors: [0xffffff, 0xfef08a, 0xf97316],
-        count: animOff ? 12 : 38,
-        speed: 6.6,
-        life: 0.58 * durScale,
+        count: animOff ? 10 : 28,
+        speed: 6.2,
+        life: 0.52 * durScale,
         layer: 'spark',
-        hdrBoost: 1.34,
+        hdrBoost: 1.26,
       });
       this.vfx.spawnParticles({
         origin: center,
         style: 'Normal',
-        count: animOff ? 6 : 16,
-        speed: 2.8,
+        count: animOff ? 5 : 14,
+        speed: 2.6,
         gravity: -0.9,
-        life: 0.68 * durScale,
-        size: 0.44,
-        sizeEnd: 0.84,
+        life: 0.62 * durScale,
+        size: 0.42,
+        sizeEnd: 0.8,
         layer: 'smoke',
       });
-      this.vfx.spawnLightFlash(center, 0xfef08a, { intensity: 10.0, distance: 12, duration: 0.44 * durScale });
+      this.vfx.spawnLightFlash(center, 0xfef08a, { intensity: 6.5, distance: 10.5, duration: 0.38 * durScale });
       this._shake(animOff ? 0.1 : 0.3, 0.38 * durScale);
       this._cameraPulse(-4.6, 0.32 * durScale);
     } else if (sig === 'dragonrage') {
@@ -2070,12 +2184,78 @@ export class BattleVfxController {
 
   /** Status, heal, barrier, stat boost/drop, confusion, leech seed, haze, mist, transform, substitute, drain. */
   playStatusMove(kind, fromPos, toPos, { style = 'Status', move = null, animOff = false } = {}) {
-    if (!this.vfx) return;
-    const fromSplit = this._splitPos(fromPos, true);
-    const toSplit = this._splitPos(toPos || fromPos, true);
+    const fromVec = _resolveSafeVec(fromPos);
+    let resolvedToPos = toPos ? _resolveSafeVec(toPos) : fromVec.clone();
+    if (fromVec.distanceToSquared(resolvedToPos) < 1e-4) {
+      const p = this._persistent?.player;
+      const e = this._persistent?.enemy;
+      if (p?.hasCreature && e?.hasCreature) {
+        const dP = fromVec.distanceToSquared(p.basePos);
+        const dE = fromVec.distanceToSquared(e.basePos);
+        resolvedToPos = (dP <= dE ? e.basePos : p.basePos).clone().add(new THREE.Vector3(0, 0.72, 0));
+      } else {
+        resolvedToPos = fromVec.clone().add(new THREE.Vector3(fromVec.x <= 0 ? 3.8 : -3.8, 0, fromVec.z >= 0 ? -3.8 : 3.8));
+      }
+    }
+
+    const fromSplit = this._splitPos(fromVec, true);
+    const toSplit = this._splitPos(resolvedToPos, true);
     const effStyle = move?.vfx || move?.type || style || 'Status';
     const pal = getPalette(effStyle);
     const durScale = animOff ? 0.32 : 1.0;
+
+    const KIND_TO_MOVE = {
+      splash: { id: 'splash', name: 'Splash', type: 'Water' },
+      rest: { id: 'rest', name: 'Rest', type: 'Psychic' },
+      metronome: { id: 'metronome', name: 'Metronome', type: 'Normal' },
+      substitute: { id: 'substitute', name: 'Substitute', type: 'Normal' },
+      transform: { id: 'transform', name: 'Transform', type: 'Normal' },
+      reflect: { id: 'reflect', name: 'Reflect', type: 'Psychic' },
+      lightScreen: { id: 'lightscreen', name: 'Light Screen', type: 'Psychic' },
+      lightscreen: { id: 'lightscreen', name: 'Light Screen', type: 'Psychic' },
+      leechSeed: { id: 'leechseed', name: 'Leech Seed', type: 'Grass' },
+      haze: { id: 'haze', name: 'Haze', type: 'Ice' },
+      mist: { id: 'mist', name: 'Mist', type: 'Ice' },
+      disable: { id: 'disable', name: 'Disable', type: 'Normal' },
+      roar: { id: 'roar', name: 'Roar', type: 'Normal' },
+      whirlwind: { id: 'whirlwind', name: 'Whirlwind', type: 'Normal' },
+      teleport: { id: 'teleport', name: 'Teleport', type: 'Psychic' },
+      conversion: { id: 'conversion', name: 'Conversion', type: 'Normal' },
+      flash: { id: 'flash', name: 'Flash', type: 'Normal' },
+    };
+    const statusMove = move || KIND_TO_MOVE[kind] || null;
+    const bespokeRes = statusMove
+      ? this.bespoke?.playBespoke('status', statusMove, fromVec, resolvedToPos, {
+          style: effStyle,
+          move: statusMove,
+          kind,
+          animOff,
+        })
+      : null;
+
+    if (!this.vfx) return;
+
+    if (bespokeRes?.handled) {
+      if (kind === 'splash') {
+        this.vfx.spawnShockwave(fromSplit.ground, {
+          style: 'Water',
+          color: 0x38bdf8,
+          secondaryColor: 0xe0f2fe,
+          startRadius: 0.16,
+          endRadius: 1.45,
+          duration: 0.36 * durScale,
+          hdrBoost: 1.2,
+        });
+      } else {
+        const key = cleanMoveKey(statusMove);
+        this.vfx.spawnLightFlash(kind === 'statUp' ? fromSplit.center : toSplit.center, pal[0], {
+          intensity: key === 'flash' ? 6.0 : 2.8,
+          distance: key === 'flash' ? 9.5 : 6.0,
+          duration: 0.24 * durScale,
+        });
+      }
+      return;
+    }
 
     switch (kind) {
       case 'heal': {
@@ -2479,6 +2659,30 @@ export class BattleVfxController {
               hdrBoost: 1.24,
             });
           },
+        });
+        break;
+      }
+
+      case 'splash': {
+        this.vfx.spawnShockwave(fromSplit.ground, {
+          style: 'Water',
+          color: 0x38bdf8,
+          secondaryColor: 0xe0f2fe,
+          startRadius: 0.16,
+          endRadius: 1.5,
+          duration: 0.38 * durScale,
+          hdrBoost: 1.22,
+        });
+        this.vfx.spawnParticles({
+          origin: fromSplit.ground,
+          style: 'Water',
+          count: animOff ? 6 : 16,
+          speed: 3.2,
+          upward: 2.8,
+          gravity: 7.0,
+          life: 0.45 * durScale,
+          layer: 'glow',
+          hdrBoost: 1.22,
         });
         break;
       }
@@ -3381,6 +3585,8 @@ export class BattleVfxController {
   /** Full cleanup & resource disposal. */
   dispose() {
     this.clear();
+    this.bespoke?.dispose?.();
+    this.bespoke = null;
     if (this._shaderAnchorGroup) {
       this.rootGroup.remove(this._shaderAnchorGroup);
       this._shaderAnchorGroup = null;

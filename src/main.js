@@ -32,7 +32,14 @@ import {
   KANTO_DOORS,
   KANTO_TOWNS,
   KANTO_WORLD_GATES,
+  isInsideWalkableFootprint,
 } from './data/kantoMapData.js';
+import {
+  TILE_CODES,
+  worldToTile,
+  getPokeredTile,
+  getPokeredMapAt,
+} from './data/pokeredWorldGrid.js';
 import {
   rollFishingEncounter,
   getDungeonEncounterZone,
@@ -140,11 +147,16 @@ function persistStoredOptions(opts) {
   }
 }
 
+const PALLET_FLY_X = KANTO_TOWNS[0]?.flyX ?? -160.3;
+const PALLET_FLY_Z = KANTO_TOWNS[0]?.flyZ ?? 84.7;
+const WORLD_SAVE_VERSION = 'pokered_v1';
+
 // Game state
 const defaultSave = createDefaultSave();
 const state = {
   mode: 'LOADING', // 'LOADING' | 'OPENING' | 'PROF_INTRO' | 'STARTER' | 'OVERWORLD' | 'INTERIOR' | 'BATTLE' | 'EVOLUTION' | 'HALL_OF_FAME'
   ...defaultSave,
+  worldVersion: WORLD_SAVE_VERSION,
   options: { ...defaultSave.options, ...(loadStoredOptions() || {}) },
   activeWildRef: null,
   activeBattleMeta: null,
@@ -655,6 +667,8 @@ function saveGame(showToast = false) {
     state.playerPos = { x: overworld.trainerPos.x, z: overworld.trainerPos.z };
     state.playerYaw = overworld.trainerYaw;
   }
+  state.worldVersion = WORLD_SAVE_VERSION;
+  state.storyFlags?.add?.('world_pokered_v1');
   const ok = writeSave(state);
   if (showToast && ok) {
     audio.playSave?.() ?? audio.playSelect();
@@ -740,9 +754,27 @@ function applySaveData(saved) {
     saved?.interiorPos && typeof saved.interiorPos === 'object' ? { ...saved.interiorPos } : null;
   state.options = { ...fresh.options, ...(saved?.options || {}), ...(state.options || {}) };
   state.hallOfFame = Boolean(state.hallOfFame || hasBadge('crown_badge'));
+  const hasWorldFlag =
+    saved?.worldVersion === WORLD_SAVE_VERSION ||
+    state.storyFlags.has('world_pokered_v1');
+  const posX = Number(state.playerPos?.x);
+  const posZ = Number(state.playerPos?.z);
+  const validPos =
+    Number.isFinite(posX) &&
+    Number.isFinite(posZ) &&
+    isInsideWalkableFootprint(posX, posZ);
+  if (!hasWorldFlag || !validPos) {
+    const safeExit = getDoorExitPosition(state.lastHealCenterDoorId || 'house_1f');
+    const safeX = isInsideWalkableFootprint(safeExit.x, safeExit.z) ? safeExit.x : PALLET_FLY_X;
+    const safeZ = isInsideWalkableFootprint(safeExit.x, safeExit.z) ? safeExit.z : PALLET_FLY_Z;
+    state.playerPos = { x: safeX, z: safeZ };
+    state.playerYaw = safeExit.yaw ?? Math.PI;
+  }
+  state.worldVersion = WORLD_SAVE_VERSION;
+  state.storyFlags.add('world_pokered_v1');
 }
 
-function recordVisitedLandmark(zoneLabel = '', x = overworld?.trainerPos?.x ?? -77, z = overworld?.trainerPos?.z ?? 50) {
+function recordVisitedLandmark(zoneLabel = '', x = overworld?.trainerPos?.x ?? PALLET_FLY_X, z = overworld?.trainerPos?.z ?? PALLET_FLY_Z) {
   if (!Array.isArray(state.visitedLandmarks)) {
     state.visitedLandmarks = ['pallet_town'];
   }
@@ -754,48 +786,58 @@ function recordVisitedLandmark(zoneLabel = '', x = overworld?.trainerPos?.x ?? -
   add('pallet_town');
   if (zoneLabel) add(zoneLabel);
   const zl = String(zoneLabel || '').toLowerCase();
+  const { tx, tz } = worldToTile(x, z);
+  const mapId = getPokeredMapAt(tx, tz)?.id || '';
 
-  if (zl.includes('pallet') || (x >= -90 && x <= -64 && z >= 40 && z <= 64)) add('pallet_town');
-  if (zl.includes('route 1') && !zl.includes('route 10') && !zl.includes('route 11') && !zl.includes('route 12')) add('route_1');
-  if (zl.includes('viridian city') || zl.includes('viridian gym') || (x >= -92 && x <= -62 && z >= -4 && z <= 20)) {
+  if (zl.includes('pallet') || mapId === 'pallet_town') add('pallet_town');
+  if ((zl.includes('route 1') && !zl.includes('route 10') && !zl.includes('route 11') && !zl.includes('route 12')) || mapId === 'route_1') {
+    add('route_1');
+  }
+  if (zl.includes('viridian city') || zl.includes('viridian gym') || mapId === 'viridian_city') {
     add('viridian_city');
   }
   if (zl.includes('viridian forest')) add('viridian_forest');
-  if (zl.includes('pewter') || (x >= -92 && x <= -62 && z >= -74 && z <= -50)) {
+  if (zl.includes('pewter') || mapId === 'pewter_city') {
     add('pewter_city');
   }
   if (zl.includes('mt. moon') || zl.includes('mt moon')) add('mt_moon');
-  if (zl.includes('cerulean city') || zl.includes('cerulean gym') || (x >= 24 && x <= 48 && z >= -86 && z <= -66)) {
+  if (zl.includes('cerulean city') || zl.includes('cerulean gym') || mapId === 'cerulean_city') {
     add('cerulean_city');
   }
   if (zl.includes('cerulean cave')) add('cerulean_cave');
-  if (zl.includes('route 24') || zl.includes('route 25')) add('route_24');
+  if (zl.includes('route 24') || zl.includes('route 25') || mapId === 'route_24' || mapId === 'route_25') {
+    add('route_24');
+  }
   if (zl.includes('power plant')) add('power_plant');
-  if (zl.includes('lavender') || (x >= 80 && x <= 104 && z >= -44 && z <= -18)) {
+  if (zl.includes('lavender') || mapId === 'lavender_town') {
     add('lavender_town');
   }
-  if (zl.includes('vermilion') || (x >= 22 && x <= 50 && z >= 12 && z <= 32)) {
+  if (zl.includes('vermilion') || mapId === 'vermilion_city') {
     add('vermilion_city');
   }
-  if (zl.includes('saffron') || (x >= 22 && x <= 50 && z >= -44 && z <= -24)) {
+  if (zl.includes('saffron') || mapId === 'saffron_city') {
     add('saffron_city');
   }
-  if (zl.includes('celadon') || (x >= -20 && x <= 6 && z >= -44 && z <= -22)) {
+  if (zl.includes('celadon') || mapId === 'celadon_city') {
     add('celadon_city');
   }
-  if (zl.includes('cycling road') || zl.includes('route 16')) add('cycling_road');
-  if (zl.includes('fuchsia') || (x >= -6 && x <= 22 && z >= 68 && z <= 88)) {
+  if (zl.includes('cycling road') || zl.includes('route 16') || mapId === 'route_16' || mapId === 'route_17' || mapId === 'route_18') {
+    add('cycling_road');
+  }
+  if (zl.includes('fuchsia') || mapId === 'fuchsia_city') {
     add('fuchsia_city');
   }
   if (zl.includes('safari zone')) add('safari_zone');
-  if (zl.includes('seafoam') || zl.includes('route 19') || zl.includes('route 20') || zl.includes('route 21')) {
+  if (zl.includes('seafoam') || zl.includes('route 19') || zl.includes('route 20') || zl.includes('route 21') || mapId === 'route_19' || mapId === 'route_20' || mapId === 'route_21') {
     add('seafoam_islands');
   }
-  if (zl.includes('cinnabar') || (x >= -92 && x <= -62 && z >= 95 && z <= 116)) {
+  if (zl.includes('cinnabar') || mapId === 'cinnabar_island') {
     add('cinnabar_island');
   }
-  if (zl.includes('victory road') || zl.includes('route 22') || zl.includes('route 23')) add('victory_road');
-  if (zl.includes('indigo') || (x <= -94 && z <= -68)) {
+  if (zl.includes('victory road') || zl.includes('route 22') || zl.includes('route 23') || mapId === 'route_22' || mapId === 'route_23') {
+    add('victory_road');
+  }
+  if (zl.includes('indigo') || mapId === 'indigo_plateau') {
     add('indigo_plateau');
   }
 }
@@ -925,6 +967,7 @@ const INTERIOR_TRACKS = {
   mt_moon: 'cave',
   rock_tunnel: 'cave',
   digletts_cave: 'cave',
+  viridian_forest: 'forest',
   victory_road: 'cave',
   cerulean_cave: 'cave',
   seafoam_islands: 'cave',
@@ -1046,8 +1089,8 @@ function enterOverworld() {
   battleUI.hide();
   overworld.setActive(true);
   hud.setInteriorMode(false);
-  const px = overworld?.trainerPos?.x ?? -77;
-  const pz = overworld?.trainerPos?.z ?? 50;
+  const px = overworld?.trainerPos?.x ?? PALLET_FLY_X;
+  const pz = overworld?.trainerPos?.z ?? PALLET_FLY_Z;
   const ovZone =
     overworld?._computeZoneLabel?.(overworld?._getZoneAt?.(px, pz)) ||
     overworld?.currentZoneName ||
@@ -1064,14 +1107,14 @@ function enterOverworld() {
 }
 
 function getBiomeAt(x, z) {
-  if (x <= -94 && z <= -66) return 'summit';
-  if (x <= -94 && z < -10) return 'cave';
-  if (z >= 90) return 'water';
-  if ((x >= 10 && x <= 32 && z <= -84) || (x >= -34 && x <= -8 && z <= -65)) return 'cave';
-  if (x >= 80 && z >= -44 && z <= -16) return 'frost';
-  if (x >= 80 && z < -44) return 'ember';
-  if (x <= -62 && z >= -50 && z <= -25) return 'forest';
-  if (x >= -56 && x <= -28 && z >= -20 && z <= 40) return 'ember';
+  const { tx, tz } = worldToTile(x, z);
+  if (getPokeredTile(tx, tz) === TILE_CODES.WATER) return 'water';
+  const mapId = getPokeredMapAt(tx, tz)?.id || '';
+  if (mapId === 'indigo_plateau') return 'summit';
+  if (mapId === 'route_23' || mapId === 'route_22' || mapId === 'route_3' || mapId === 'route_9' || mapId === 'route_10') return 'cave';
+  if (mapId === 'route_19' || mapId === 'route_20' || mapId === 'route_21') return 'water';
+  if (mapId === 'lavender_town') return 'frost';
+  if (mapId === 'cinnabar_island' || mapId === 'route_16' || mapId === 'route_17' || mapId === 'route_18') return 'ember';
   return 'meadow';
 }
 
@@ -1115,8 +1158,8 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
   interiors?.setActive(false);
   hud.hide();
 
-  const px = overworld?.trainerPos?.x ?? -77;
-  const pz = overworld?.trainerPos?.z ?? 50;
+  const px = overworld?.trainerPos?.x ?? PALLET_FLY_X;
+  const pz = overworld?.trainerPos?.z ?? PALLET_FLY_Z;
   const resolvedBiome =
     biome ||
     (fromInterior ? getDungeonEncounterZone(state.returnLocationId)?.biome || 'cave' : getBiomeAt(px, pz));
@@ -1138,6 +1181,9 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
         battleUI.show(bState, state.party, state.bag);
       },
     });
+    renderer.compile(scene, camera);
+    renderer.render(scene, camera);
+    await new Promise((r) => requestAnimationFrame(r));
   } finally {
     clearBattleTransition();
     isBattleTransitioning = false;
@@ -1237,8 +1283,8 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
   interiors?.setActive(false);
   hud.hide();
 
-  const tx = trainer.x ?? trainer.pos?.x ?? overworld?.trainerPos?.x ?? -77;
-  const tz = trainer.z ?? trainer.pos?.z ?? overworld?.trainerPos?.z ?? 50;
+  const tx = trainer.x ?? trainer.pos?.x ?? overworld?.trainerPos?.x ?? PALLET_FLY_X;
+  const tz = trainer.z ?? trainer.pos?.z ?? overworld?.trainerPos?.z ?? PALLET_FLY_Z;
   const battleBiome =
     trainer.interiorId === 'prof_lab' || trainer.isLabBattle
       ? 'lab'
@@ -1266,6 +1312,9 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
         battleUI.show(bState, state.party, state.bag);
       },
     });
+    renderer.compile(scene, camera);
+    renderer.render(scene, camera);
+    await new Promise((r) => requestAnimationFrame(r));
   } finally {
     clearBattleTransition();
     isBattleTransitioning = false;
@@ -1634,7 +1683,7 @@ function handleBattleEnd(res = {}) {
       }
       state.returnLocationId = 'overworld';
       state.returnInteriorPos = null;
-      saveGame(false);
+      setTimeout(() => saveGame(false), 180);
       if (triggerHallOfFame) {
         const openHof = () => {
           state.mode = 'HALL_OF_FAME';
@@ -3300,6 +3349,12 @@ async function boot() {
         blockedMsg = [
           'Only Kanto League Champions who have entered the Hall of Fame may enter Cerulean Cave!',
         ];
+      } else if (doorId === 'cerulean_trashed_house' && !state.storyFlags.has('bill_helped')) {
+        blockedSpeaker = 'Officer Joe';
+        blockedMsg = [
+          'Hold it! Team Rocket just burgled this house!',
+          '(Cross Nugget Bridge north of Cerulean City and help Bill Joe at Route 25 Sea Cottage first!)',
+        ];
       } else if ((doorId === 'indigo_league' || targetRoom === 'indigo_league') && badgeCount() < 8) {
         blockedSpeaker = 'Indigo League Gatekeeper';
         blockedMsg = [
@@ -3338,6 +3393,12 @@ async function boot() {
         hud.render(state);
       }
       saveGame(false);
+    },
+    onBikeAutoMount: (active) => {
+      state.bikeActive = Boolean(active);
+      audio.playMusic?.(getOverworldTrack(hud.zoneName));
+      hud.setToast('Entered Cycling Road — mounted Bicycle!');
+      hud.render(state);
     },
     onNoStarterBlocked: () => {
       if (state.mode !== 'OVERWORLD' || dialogueUI.isOpen || isOverlayOpen() || isRoomTransitioning) return;
@@ -3554,9 +3615,9 @@ async function boot() {
       applySaveData(saved);
       applyOptions(state.options, { persist: false });
       overworld.setTrainerPosition(
-        saved.playerPos?.x ?? -77,
-        saved.playerPos?.z ?? 50,
-        saved.playerYaw ?? Math.PI
+        state.playerPos?.x ?? PALLET_FLY_X,
+        state.playerPos?.z ?? PALLET_FLY_Z,
+        state.playerYaw ?? saved.playerYaw ?? Math.PI
       );
       if (saved.locationId && saved.locationId !== 'overworld') {
         enterInterior(saved.locationId, saved.interiorPos || 'default', saved.returnDoorId || null);
@@ -3601,7 +3662,7 @@ async function boot() {
       state.visitedLandmarks = ['pallet_town'];
       state.options = keptOptions;
       applyOptions(state.options, { persist: false });
-      overworld.setTrainerPosition(-77, 50, Math.PI);
+      overworld.setTrainerPosition(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
       saveGame(false);
       enterInterior('bedroom_2f', 'default');
       hud.setToast(`Welcome home, ${state.playerName}! Head downstairs or check your PC!`);
@@ -3627,7 +3688,7 @@ async function boot() {
 
       const starter = createCreatureInstance(starterId, 5);
       addCreatureToCollection(state, starter);
-      overworld.setTrainerPosition(-77, 50, Math.PI);
+      overworld.setTrainerPosition(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
       saveGame(false);
       enterOverworld();
       hud.setToast(`${starter.name} joined ${state.playerName}'s adventure!`);
@@ -3987,7 +4048,7 @@ async function boot() {
 
   hallOfFameUI = new HallOfFameUI(uiRoot, {
     onContinue: () => {
-      overworld?.setTrainerPosition?.(-77, 50, Math.PI);
+      overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
       saveGame(false);
       enterOverworld();
       hud?.setToast(`Welcome home to Pallet Town, Champion ${state.playerName}!`);
@@ -3995,7 +4056,7 @@ async function boot() {
     },
     onClose: () => {
       if (state.mode === 'HALL_OF_FAME') {
-        overworld?.setTrainerPosition?.(-77, 50, Math.PI);
+        overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
         saveGame(false);
         enterOverworld();
         hud?.setToast(`Welcome home to Pallet Town, Champion ${state.playerName}!`);
@@ -4244,7 +4305,28 @@ async function boot() {
     };
   }
 
-  enterOpening();
+  const inspectSection = new URLSearchParams(window.location.search).get('inspect');
+  const INSPECT_COORDS = {
+    pallet_town: { x: -153.3, z: 87.5, yaw: Math.PI },
+    route_1: { x: -153.3, z: 56.0, yaw: Math.PI },
+    viridian_city: { x: -151.9, z: 5.0, yaw: Math.PI },
+    cerulean_city: { x: 97.3, z: -175.0, yaw: Math.PI },
+    saffron_city: { x: 98.7, z: -74.0, yaw: Math.PI },
+    town_map: { x: -153.3, z: 87.5, yaw: Math.PI },
+  };
+  if (inspectSection && INSPECT_COORDS[inspectSection]) {
+    const target = INSPECT_COORDS[inspectSection];
+    state.hasStarter = true;
+    addKeyItem('town_map');
+    overworld.setTrainerPosition(target.x, target.z, target.yaw);
+    enterOverworld();
+    hud.render(state);
+    if (inspectSection === 'town_map') {
+      townMapUI.open(state, overworld.getMinimapState());
+    }
+  } else {
+    enterOpening();
+  }
 
   // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {

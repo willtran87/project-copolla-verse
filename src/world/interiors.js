@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { SPECIES } from '../data/creatures.js';
-import { getDungeonEncounterZone, rollPokeredEncounter } from '../data/kantoEncounters.js';
+import { getDungeonEncounterZone, getEncounterZoneById, rollPokeredEncounter } from '../data/kantoEncounters.js';
 import * as trainersMod from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
 
@@ -111,6 +111,38 @@ function createWoodFloorTexture(plankA = '#c99660', plankB = '#b8824b', seam = '
     ctx.fillRect(0, r * rowH, size, 2);
     const offset = (r % 2) * 64;
     ctx.fillRect((offset + 128) % size, r * rowH, 2, rowH);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createForestFloorTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#15803d';
+  ctx.fillRect(0, 0, size, size);
+  const cells = 16;
+  const step = size / cells;
+  for (let y = 0; y < cells; y++) {
+    for (let x = 0; x < cells; x++) {
+      const n = (x * 17 + y * 31) % 7;
+      ctx.fillStyle = n < 2 ? '#166534' : n < 5 ? '#15803d' : '#16a34a';
+      ctx.fillRect(x * step, y * step, step, step);
+      if ((x + y) % 3 === 0) {
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(x * step + 4, y * step + 5, 3, 3);
+      }
+      if ((x * 3 + y * 5) % 11 === 0) {
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(x * step + 9, y * step + 10, 4, 3);
+      }
+    }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1337,7 +1369,7 @@ export class InteriorManager {
         this.stepAccum += movedDist;
         if (this.stepAccum >= 4.8) {
           this.stepAccum = 0;
-          const zone = getDungeonEncounterZone(room.id);
+          const zone = getDungeonEncounterZone(room.id) || getEncounterZoneById(room.id);
           if (zone) {
             const rateProb = Math.min(0.75, Math.max(0.18, ((zone.encounterRate ?? 15) / 256) * 4.2));
             if (Math.random() < rateProb) {
@@ -2531,6 +2563,75 @@ export class InteriorManager {
     }
   }
 
+  async _populateRoomTrainers(room, fallbackCoords = {}) {
+    const existingIds = new Set(room.entities.map((e) => e.id));
+    const roomTrainers = Object.values(TRAINERS).filter(
+      (t) => t && t.interiorId === room.id && !existingIds.has(t.id)
+    );
+    for (const t of roomTrainers) {
+      const pos = t.interiorPos || fallbackCoords[t.id] || { x: 0, z: 0, yaw: 0 };
+      await this._addTrainerEntity(room, t, {
+        x: pos.x,
+        z: pos.z,
+        yaw: pos.yaw ?? 0,
+        interactRadius: pos.interactRadius ?? 2.5,
+      });
+    }
+  }
+
+  _addForestTree(room, x, z, { scale = 1, collide = true, radius = 0.62 } = {}) {
+    const trunkMat = getStdMat(0x5c2d0c);
+    const lowMat = getStdMat(0x14532d);
+    const midMat = getStdMat(0x166534);
+    const topMat = getStdMat(0x15803d);
+    this._addDecor(room, getCylGeo(0.18 * scale, 0.26 * scale, 0.85 * scale, 8), trunkMat, x, 0.425 * scale, z);
+    this._addDecor(room, getCylGeo(0.42 * scale, 0.78 * scale, 0.95 * scale, 8), lowMat, x, 1.05 * scale, z);
+    this._addDecor(room, getCylGeo(0.28 * scale, 0.62 * scale, 0.85 * scale, 8), midMat, x, 1.62 * scale, z);
+    this._addDecor(room, getCylGeo(0.05 * scale, 0.42 * scale, 0.7 * scale, 8), topMat, x, 2.15 * scale, z);
+    if (collide) {
+      room.circles.push({ x, z, radius });
+    }
+  }
+
+  _addForestHedge(room, x, z, w, d) {
+    room.boxes.push({ x, z, hw: w * 0.5, hd: d * 0.5 });
+    this._addBoxProp(room, x, z, w, 0.36, d, 0x14532d, { collide: false });
+    this._addBoxProp(room, x, z, Math.max(0.4, w - 0.16), 0.72, Math.max(0.4, d - 0.16), 0x166534, {
+      collide: false,
+      yOffset: 0.36,
+    });
+    const treeCount = Math.max(2, Math.floor(w / 1.65));
+    const span = Math.max(0.4, w - 1.2);
+    for (let i = 0; i < treeCount; i++) {
+      const frac = treeCount === 1 ? 0.5 : i / (treeCount - 1);
+      const tx = x - span * 0.5 + frac * span;
+      this._addForestTree(room, tx, z, { scale: 0.92 + (i % 2) * 0.12, collide: false });
+    }
+  }
+
+  _addTallGrassPatch(room, x, z, w, d) {
+    this._addDecor(room, getBoxGeo(w + 0.1, 0.016, d + 0.1), getStdMat(0x14532d), x, 0.008, z, {
+      castShadow: false,
+    });
+    this._addDecor(room, getBoxGeo(w, 0.03, d), getStdMat(0x15803d), x, 0.015, z, {
+      castShadow: false,
+    });
+    const bladeGeo = getBoxGeo(0.14, 0.34, 0.04);
+    const bladeMatA = getStdMat(0x22c55e);
+    const bladeMatB = getStdMat(0x4ade80);
+    const cols = Math.max(2, Math.floor(w / 0.65));
+    const rows = Math.max(2, Math.floor(d / 0.65));
+    for (let r = 0; r < rows; r++) {
+      const gz = z - (d - 0.45) * 0.5 + (rows === 1 ? 0.5 : r / (rows - 1)) * Math.max(0.2, d - 0.45);
+      for (let c = 0; c < cols; c++) {
+        const gx = x - (w - 0.45) * 0.5 + (cols === 1 ? 0.5 : c / (cols - 1)) * Math.max(0.2, w - 0.45);
+        const mat = (r + c) % 2 === 0 ? bladeMatA : bladeMatB;
+        this._addDecor(room, bladeGeo, mat, gx, 0.18, gz, { rotY: 0.45, castShadow: false });
+        this._addDecor(room, bladeGeo, mat, gx, 0.18, gz, { rotY: -0.45, castShadow: false });
+      }
+    }
+  }
+
   async _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true, gymId = null, guide = null }) {
     const inst = await instantiateModel(npc.modelUrl || '/models/npcs/prof_copolla.glb', {
       targetHeight: 1.6,
@@ -3073,7 +3174,7 @@ export class InteriorManager {
     }
   }
 
-  // ---------- Build All 45 Kanto Interiors ----------
+  // ---------- Build All 46 Kanto Interiors ----------
 
   async _buildAllRooms() {
     await this._buildBedroom2F(0);
@@ -3114,6 +3215,8 @@ export class InteriorManager {
     await this._buildCinnabarLab(42);
     await this._buildBillsCottage(43);
     await this._buildFujiHouse(44);
+    await this._buildViridianForest(45);
+    await this._buildCeruleanTrashedHouse(46);
   }
 
   async _buildBedroom2F(idx) {
@@ -5206,7 +5309,9 @@ export class InteriorManager {
       isDungeon: true,
     });
     room.spawns = {
-      default: { x: 0, z: 6.0, yaw: Math.PI },
+      default: { x: 4.5, z: 5.8, yaw: Math.PI },
+      seafoam_islands: { x: 4.5, z: 5.8, yaw: Math.PI },
+      seafoam_islands_w: { x: -4.5, z: 5.8, yaw: Math.PI },
     };
 
     // Frozen glacial pillars & ice walls leaving 3.2m central bridge gated by twin Strength boulders
@@ -5226,7 +5331,9 @@ export class InteriorManager {
     this._addStrengthBoulder(room, 'seafoam_boulder_2', 0.85, -1.5, 0.85, -3.1, -0.45);
 
     await this._populateRoomStatics(room); // Spawns static_articuno Lv.50
-    this._addExitOrStairMat(room, 0, 7.2, { exitToOverworld: 'seafoam_islands' });
+    // East Exit (Route 20 East) & West Exit (Route 20 West)
+    this._addExitOrStairMat(room, 4.8, 7.2, { exitToOverworld: 'seafoam_islands' });
+    this._addExitOrStairMat(room, -4.8, 7.2, { exitToOverworld: 'seafoam_islands_w' });
   }
 
   async _buildVictoryRoad(idx) {
@@ -5809,5 +5916,97 @@ export class InteriorManager {
     });
 
     this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'fuji_house' });
+  }
+
+  async _buildViridianForest(idx) {
+    const room = this._createRoomShell('viridian_forest', idx, 'VIRIDIAN FOREST', 9.0, 9.5, {
+      floorTex: createForestFloorTexture(),
+      wallColor: 0x052e16,
+      trimColor: 0x4d7c0f,
+      isDungeon: true,
+    });
+    room.spawns = {
+      default: { x: -4.5, z: 7.0, yaw: Math.PI },
+      viridian_forest_s: { x: -4.5, z: 7.0, yaw: Math.PI },
+      viridian_forest_n: { x: -4.5, z: -6.2, yaw: 0 },
+    };
+
+    // Dark pine-forest perimeter trees (leaving North exit around x = -4.5 clear)
+    for (const pz of [-7.6, -5.8, -4.0, -2.2, -0.4, 1.4, 3.2, 5.0, 6.8]) {
+      this._addForestTree(room, -8.3, pz, { scale: 1.05, collide: true, radius: 0.62 });
+      this._addForestTree(room, 8.3, pz, { scale: 1.05, collide: true, radius: 0.62 });
+    }
+    for (const px of [-7.2, -2.0, -0.2, 1.6, 3.4, 5.2, 7.0]) {
+      this._addForestTree(room, px, -8.75, { scale: 1.02, collide: true, radius: 0.62 });
+    }
+
+    // Iconic winding S-curve tree hedges (x in [-8..8], z in [-8.5..8.5])
+    // 1. South-West hedge forces path East toward (5.2, 6.4) then North
+    this._addForestHedge(room, -3.0, 4.2, 10.6, 1.3);
+    // 2. Middle-East hedge forces path West toward (-5.0, 2.0) then North
+    this._addForestHedge(room, 3.0, 0.0, 10.6, 1.3);
+    // 3. North-West hedge forces path East toward (5.0, -2.0) then North & West to North exit
+    this._addForestHedge(room, -3.0, -4.0, 10.6, 1.3);
+
+    // Tall-grass patches along the walkable S-curve trail (non-colliding)
+    this._addTallGrassPatch(room, 0.4, 6.4, 3.6, 1.8);
+    this._addTallGrassPatch(room, 5.2, 2.2, 2.2, 2.4);
+    this._addTallGrassPatch(room, -1.2, 2.1, 3.2, 1.6);
+    this._addTallGrassPatch(room, -5.0, -1.9, 2.4, 2.0);
+    this._addTallGrassPatch(room, 5.0, -5.8, 2.4, 1.8);
+    this._addTallGrassPatch(room, 0.0, -6.2, 3.2, 1.6);
+
+    // Subtle mossy forest posts flanking entrance & exit clearings
+    this._addCylProp(room, -6.8, 7.4, 0.24, 0.28, 0.62, 0x78350f, { collide: true, radius: 0.34 });
+    this._addCylProp(room, -6.8, -6.2, 0.24, 0.28, 0.62, 0x78350f, { collide: true, radius: 0.34 });
+
+    // Support any Bug Catcher trainers configured with interiorId: 'viridian_forest'
+    await this._populateRoomTrainers(room, {
+      bug_catcher_vf: { x: 6.1, z: 2.2, yaw: Math.PI },
+      vf_bug_2: { x: -1.2, z: 1.35, yaw: Math.PI * 0.5 },
+      vf_bug_3: { x: 0.4, z: -5.3, yaw: 0 },
+    });
+
+    // Two-way exit mats: South (Route 2 South Gate) & North (Route 2 North Gate)
+    this._addExitOrStairMat(room, -4.5, 8.4, { exitToOverworld: 'viridian_forest_s' });
+    this._addExitOrStairMat(room, -4.5, -7.8, { exitToOverworld: 'viridian_forest_n' });
+  }
+
+  async _buildCeruleanTrashedHouse(idx) {
+    const room = this._createRoomShell('cerulean_trashed_house', idx, "CERULEAN · BURGLED HOUSE", 4.6, 4.4, {
+      floorTex: createWoodFloorTexture('#d4a373', '#c6915f', '#8d5b32'),
+      wallColor: 0xf1f5f9,
+      trimColor: 0x0284c7,
+    });
+    room.spawns = {
+      default: { x: 0, z: 2.6, yaw: Math.PI },
+      cerulean_trashed_house: { x: 0, z: 2.6, yaw: Math.PI },
+      cerulean_trashed_back: { x: 0, z: -2.6, yaw: 0 },
+    };
+
+    this._addRug(room, 0, 0, 2.8, 2.4, 0x0369a1, 0xe0f2fe);
+    this._addDiningSet(room, -2.6, 0.2, { hasRunner: false, tableW: 1.4, chairOffset: 1.0 });
+
+    await this._addNpcEntity(room, {
+      id: 'cerulean_burgled_owner',
+      kind: 'npc',
+      npc: {
+        id: 'cerulean_burgled_owner',
+        name: 'Cerulean Homeowner',
+        modelUrl: '/models/npcs/prof_copolla.glb',
+        dialogue: [
+          'A Team Rocket grunt smashed a hole straight through my back wall and stole my Dig TM!',
+          'Go right through the backyard exit to reach Route 5 south!',
+        ],
+      },
+      x: 2.4,
+      z: -0.6,
+      yaw: -Math.PI * 0.5,
+      label: 'Talk to Cerulean Homeowner',
+      interactRadius: 2.4,
+    });
+
+    this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'cerulean_trashed_house' });
+    this._addExitOrStairMat(room, 0, -3.6, { exitToOverworld: 'cerulean_trashed_back' });
   }
 }

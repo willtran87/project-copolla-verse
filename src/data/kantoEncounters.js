@@ -1,4 +1,26 @@
 // Wild encounter tables aligned with pret/pokered (data/wild/maps/*.asm & probabilities.asm)
+import { POKERED_MAP_RECTS, tileToWorld } from './pokeredWorldGrid.js';
+
+const RECT_BY_KEY = new Map(POKERED_MAP_RECTS.map((m) => [m.key, m]));
+
+function rectWorld(key) {
+  const m = RECT_BY_KEY.get(key);
+  if (!m) return { x: 0, z: 0 };
+  const tl = tileToWorld(m.tx, m.tz);
+  const br = tileToWorld(m.tx + m.w - 1, m.tz + m.h - 1);
+  return {
+    x: Number(((tl.x + br.x) * 0.5).toFixed(2)),
+    z: Number(((tl.z + br.z) * 0.5).toFixed(2)),
+  };
+}
+
+function tilePt(tx, tz) {
+  const p = tileToWorld(tx, tz);
+  return {
+    x: Number(p.x.toFixed(2)),
+    z: Number(p.z.toFixed(2)),
+  };
+}
 
 export const POKERED_SLOT_THRESHOLDS = [50, 101, 140, 165, 190, 215, 228, 241, 252, 255];
 
@@ -39,13 +61,13 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_1',
     name: 'Route 1',
     biome: 'meadow',
-    center: { x: -77, z: 29 },
-    radius: 7.2,
+    center: rectWorld('route_1'),
+    radius: 25.0,
     encounterRate: 25,
     grassPatches: [
-      // Forced-grass strip northbound while ledges along x=-77 bypass going south
-      { x: -80.5, z: 29.0, hw: 3.4, hd: 2.2 },
-      { x: -73.0, z: 31.5, hw: 2.2, hd: 2.8 },
+      { x: -148.4, z: 36.4, hw: 5.6, hd: 2.8 },
+      { x: -145.6, z: 44.8, hw: 2.8, hd: 2.8 },
+      { x: -148.4, z: 58.8, hw: 2.8, hd: 2.8 },
     ],
     slots: [
       { speciesId: 'aerojoe', level: 3 },
@@ -64,12 +86,12 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_2',
     name: 'Route 2',
     biome: 'meadow',
-    center: { x: -77, z: -12 },
-    radius: 6.2,
+    center: rectWorld('route_2'),
+    radius: 36.0,
     encounterRate: 25,
     grassPatches: [
-      { x: -81.5, z: -11.0, hw: 2.0, hd: 3.2 },
-      { x: -72.5, z: -20.5, hw: 2.0, hd: 2.6 },
+      { x: -162.4, z: -119.0, hw: 5.6, hd: 4.2 },
+      { x: -158.9, z: -56.7, hw: 3.5, hd: 2.8 },
     ],
     slots: [
       { speciesId: 'rattatajoe', level: 3 },
@@ -88,12 +110,11 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'viridian_forest',
     name: 'Viridian Forest',
     biome: 'forest',
-    center: { x: -77, z: -38 },
-    radius: 8.2,
+    center: tilePt(56, 139),
+    radius: 16.0,
     encounterRate: 8,
     grassPatches: [
-      { x: -82.0, z: -36.0, hw: 2.4, hd: 3.6 },
-      { x: -72.0, z: -40.0, hw: 2.4, hd: 3.6 },
+      { x: -158.9, z: -56.7, hw: 4.2, hd: 2.8 },
     ],
     slots: [
       { speciesId: 'weedlejoe', level: 4 },
@@ -112,12 +133,12 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_3',
     name: 'Route 3',
     biome: 'rock',
-    center: { x: -49, z: -63 },
-    radius: 6.8,
+    center: rectWorld('route_3'),
+    radius: 49.0,
     encounterRate: 20,
     grassPatches: [
-      { x: -53.0, z: -57.0, hw: 3.0, hd: 2.0 },
-      { x: -42.0, z: -60.5, hw: 2.4, hd: 1.8 },
+      { x: -82.6, z: -148.4, hw: 9.8, hd: 2.8 },
+      { x: -39.2, z: -149.8, hw: 5.6, hd: 4.2 },
     ],
     slots: [
       { speciesId: 'aerojoe', level: 6 },
@@ -136,12 +157,11 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_4',
     name: 'Route 4',
     biome: 'meadow',
-    center: { x: 7, z: -77 },
-    radius: 6.5,
+    center: rectWorld('route_4'),
+    radius: 63.0,
     encounterRate: 20,
     grassPatches: [
-      { x: 6.0, z: -71.5, hw: 3.5, hd: 2.2 },
-      { x: 14.0, z: -82.0, hw: 3.0, hd: 2.0 },
+      { x: 40.6, z: -172.2, hw: 7.0, hd: 4.2 },
     ],
     slots: [
       { speciesId: 'rattatajoe', level: 10 },
@@ -160,12 +180,11 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_24',
     name: 'Route 24 · Nugget Bridge',
     biome: 'meadow',
-    center: { x: 35, z: -96 },
-    radius: 6.5,
+    center: rectWorld('route_24'),
+    radius: 25.0,
     encounterRate: 25,
     grassPatches: [
-      { x: 41.5, z: -90.5, hw: 2.2, hd: 2.2 },
-      { x: 30.0, z: -97.5, hw: 2.2, hd: 2.4 },
+      { x: 91.0, z: -217.0, hw: 1.4, hd: 9.8 },
     ],
     slots: [
       { speciesId: 'weedlejoe', level: 7 },
@@ -184,12 +203,11 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_25',
     name: 'Route 25 · Sea Cottage',
     biome: 'meadow',
-    center: { x: 52, z: -101 },
-    radius: 6.8,
+    center: rectWorld('route_25'),
+    radius: 42.0,
     encounterRate: 15,
     grassPatches: [
-      { x: 49.0, z: -93.0, hw: 2.6, hd: 1.8 },
-      { x: 54.0, z: -97.0, hw: 2.6, hd: 1.8 },
+      { x: 119.0, z: -245.0, hw: 4.2, hd: 1.4 },
     ],
     slots: [
       { speciesId: 'weedlejoe', level: 8 },
@@ -208,12 +226,13 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_5',
     name: 'Route 5',
     biome: 'meadow',
-    center: { x: 35, z: -56 },
-    radius: 6.2,
+    center: rectWorld('route_5'),
+    radius: 25.0,
     encounterRate: 15,
     grassPatches: [
-      { x: 40.5, z: -57.5, hw: 2.4, hd: 3.0 },
-      { x: 29.5, z: -52.5, hw: 2.2, hd: 2.4 },
+      { x: 98.0, z: -144.2, hw: 5.6, hd: 1.4 },
+      { x: 98.0, z: -138.6, hw: 5.6, hd: 1.4 },
+      { x: 98.0, z: -133.0, hw: 5.6, hd: 1.4 },
     ],
     slots: [
       { speciesId: 'oddishjoe', level: 13 },
@@ -232,12 +251,12 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_6',
     name: 'Route 6',
     biome: 'meadow',
-    center: { x: 35, z: -7 },
-    radius: 6.5,
+    center: rectWorld('route_6'),
+    radius: 25.0,
     encounterRate: 15,
     grassPatches: [
-      { x: 29.5, z: -6.0, hw: 2.4, hd: 3.2 },
-      { x: 40.5, z: -4.0, hw: 2.4, hd: 3.0 },
+      { x: 95.2, z: -21.0, hw: 11.2, hd: 9.8 },
+      { x: 102.2, z: -18.2, hw: 9.8, hd: 12.6 },
     ],
     slots: [
       { speciesId: 'oddishjoe', level: 13 },
@@ -256,12 +275,11 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_7',
     name: 'Route 7',
     biome: 'meadow',
-    center: { x: 14, z: -35 },
-    radius: 5.8,
+    center: rectWorld('route_7'),
+    radius: 14.0,
     encounterRate: 15,
     grassPatches: [
-      { x: 13.0, z: -29.5, hw: 3.2, hd: 2.0 },
-      { x: 8.5, z: -40.5, hw: 2.6, hd: 2.0 },
+      { x: 58.8, z: -84.0, hw: 5.6, hd: 2.8 },
     ],
     slots: [
       { speciesId: 'aerojoe', level: 19 },
@@ -280,12 +298,11 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_8',
     name: 'Route 8',
     biome: 'meadow',
-    center: { x: 64, z: -35 },
-    radius: 6.2,
+    center: rectWorld('route_8'),
+    radius: 42.0,
     encounterRate: 15,
     grassPatches: [
-      { x: 66.0, z: -29.5, hw: 3.5, hd: 2.2 },
-      { x: 68.0, z: -40.5, hw: 3.2, hd: 2.2 },
+      { x: 175.0, z: -74.2, hw: 4.2, hd: 4.2 },
     ],
     slots: [
       { speciesId: 'aerojoe', level: 18 },
@@ -304,12 +321,12 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_9',
     name: 'Route 9',
     biome: 'rock',
-    center: { x: 68, z: -77 },
-    radius: 6.8,
+    center: rectWorld('route_9'),
+    radius: 42.0,
     encounterRate: 15,
     grassPatches: [
-      { x: 68.0, z: -82.5, hw: 3.4, hd: 2.0 },
-      { x: 64.0, z: -71.5, hw: 3.2, hd: 2.0 },
+      { x: 141.4, z: -184.8, hw: 7.0, hd: 2.8 },
+      { x: 170.8, z: -186.2, hw: 2.8, hd: 1.4 },
     ],
     slots: [
       { speciesId: 'rattatajoe', level: 16 },
@@ -328,13 +345,12 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_10',
     name: 'Route 10',
     biome: 'rock',
-    center: { x: 91, z: -69 },
-    radius: 6.2,
+    center: rectWorld('route_10'),
+    radius: 50.0,
     encounterRate: 15,
     aliases: ['route_10_rock_tunnel'],
     grassPatches: [
-      { x: 96.5, z: -71.0, hw: 2.2, hd: 2.8 },
-      { x: 86.0, z: -55.0, hw: 2.0, hd: 2.6 },
+      { x: 222.6, z: -179.2, hw: 7.0, hd: 2.8 },
     ],
     slots: [
       { speciesId: 'voltorbjoe', level: 16 },
@@ -353,12 +369,12 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_11',
     name: 'Route 11',
     biome: 'ember',
-    center: { x: 63, z: 21 },
-    radius: 7.2,
+    center: rectWorld('route_11'),
+    radius: 42.0,
     encounterRate: 15,
     grassPatches: [
-      { x: 63.0, z: 15.5, hw: 3.8, hd: 2.2 },
-      { x: 74.0, z: 15.5, hw: 3.2, hd: 2.2 },
+      { x: 163.8, z: 18.2, hw: 4.2, hd: 7.0 },
+      { x: 180.6, z: 22.4, hw: 9.8, hd: 11.2 },
     ],
     slots: [
       { speciesId: 'ekansjoe', level: 14 },
@@ -377,12 +393,12 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_12_15',
     name: 'Route 12-15 · Silence Bridge',
     biome: 'meadow',
-    center: { x: 77, z: 56 },
-    radius: 7.8,
+    center: rectWorld('route_13'),
+    radius: 75.0,
     encounterRate: 15,
     grassPatches: [
-      { x: 83.0, z: 58.0, hw: 2.4, hd: 2.0 },
-      { x: 64.0, z: 72.5, hw: 2.4, hd: 1.8 },
+      { x: 218.4, z: 81.2, hw: 2.8, hd: 5.6 },
+      { x: 135.8, z: 116.2, hw: 4.2, hd: 4.2 },
     ],
     slots: [
       { speciesId: 'oddishjoe', level: 24 },
@@ -401,13 +417,14 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_16_18',
     name: 'Route 16-18 · Cycling Road',
     biome: 'ember',
-    center: { x: -42, z: 14 },
-    radius: 7.8,
+    center: rectWorld('route_17'),
+    radius: 100.0,
     encounterRate: 25,
     aliases: ['cycling_road'],
     grassPatches: [
-      { x: -19.0, z: -42.0, hw: 2.4, hd: 1.8 },
-      { x: -16.5, z: 68.5, hw: 2.4, hd: 2.0 },
+      { x: -39.2, z: -84.0, hw: 5.6, hd: 2.8 },
+      { x: -63.0, z: -44.8, hw: 4.2, hd: 8.4 },
+      { x: -29.4, z: 156.8, hw: 4.2, hd: 2.8 },
     ],
     slots: [
       { speciesId: 'doduojoe', level: 18 },
@@ -426,12 +443,11 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'safari_zone',
     name: 'Safari Zone',
     biome: 'meadow',
-    center: { x: 7, z: 58 },
-    radius: 8.2,
+    center: tilePt(190, 287),
+    radius: 18.0,
     encounterRate: 30,
     grassPatches: [
-      { x: 1.5, z: 58.0, hw: 2.4, hd: 3.6 },
-      { x: 12.5, z: 60.0, hw: 2.4, hd: 3.4 },
+      { x: 71.4, z: 149.8, hw: 4.2, hd: 1.4 },
     ],
     slots: [
       { speciesId: 'nidoranjoe', level: 22 },
@@ -450,8 +466,8 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_19_21_water',
     name: 'Route 19-21 · Sea Routes',
     biome: 'water',
-    center: { x: -38, z: 98 },
-    radius: 9.0,
+    center: rectWorld('route_20'),
+    radius: 90.0,
     encounterRate: 5,
     isWater: true,
     grassPatches: [],
@@ -470,14 +486,36 @@ export const KANTO_ENCOUNTER_ZONES = [
     ],
   }),
   makeEncounterZone({
+    id: 'cerulean_river',
+    name: 'Cerulean River · Route 24 Water',
+    biome: 'water',
+    center: rectWorld('route_24'),
+    radius: 25.0,
+    encounterRate: 5,
+    isWater: true,
+    grassPatches: [],
+    slots: [
+      { speciesId: 'tentacooljoe', level: 15 },
+      { speciesId: 'goldeenjoe', level: 18 },
+      { speciesId: 'psyduckjoe', level: 18 },
+      { speciesId: 'slowpokejoe', level: 20 },
+      { speciesId: 'tentacooljoe', level: 20 },
+      { speciesId: 'poliwagjoe', level: 20 },
+      { speciesId: 'staryujoe', level: 22 },
+      { speciesId: 'goldeenjoe', level: 24 },
+      { speciesId: 'psyduckjoe', level: 25 },
+      { speciesId: 'tentacrueljoe', level: 30 },
+    ],
+  }),
+  makeEncounterZone({
     id: 'route_21_grass',
     name: 'Route 21 · Cinnabar Coast',
     biome: 'meadow',
-    center: { x: -77, z: 91 },
-    radius: 5.5,
+    center: tilePt(61, 259),
+    radius: 14.0,
     encounterRate: 25,
     grassPatches: [
-      { x: -72.0, z: 95.5, hw: 2.2, hd: 2.4 },
+      { x: -152.6, z: 110.6, hw: 4.2, hd: 4.2 },
     ],
     slots: [
       { speciesId: 'rattatajoe', level: 21 },
@@ -496,12 +534,12 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_22',
     name: 'Route 22',
     biome: 'rock',
-    center: { x: -94, z: 7 },
-    radius: 6.2,
+    center: rectWorld('route_22'),
+    radius: 28.0,
     encounterRate: 25,
     grassPatches: [
-      { x: -93.0, z: 1.5, hw: 3.4, hd: 2.2 },
-      { x: -100.0, z: 12.5, hw: 2.6, hd: 2.0 },
+      { x: -211.4, z: 0.0, hw: 4.2, hd: 2.8 },
+      { x: -193.2, z: 0.0, hw: 2.8, hd: 2.8 },
     ],
     slots: [
       { speciesId: 'rattatajoe', level: 3 },
@@ -520,13 +558,10 @@ export const KANTO_ENCOUNTER_ZONES = [
     id: 'route_23',
     name: 'Route 23',
     biome: 'rock',
-    center: { x: -105, z: -26 },
-    radius: 6.8,
+    center: rectWorld('route_23'),
+    radius: 100.0,
     encounterRate: 10,
-    grassPatches: [
-      { x: -100.0, z: -24.0, hw: 2.2, hd: 3.2 },
-      { x: -100.0, z: -42.0, hw: 2.2, hd: 3.2 },
-    ],
+    grassPatches: [],
     slots: [
       { speciesId: 'ekansjoe', level: 26 },
       { speciesId: 'dittojoe', level: 33 },
@@ -547,8 +582,8 @@ export const DUNGEON_ENCOUNTER_ZONES = [
     id: 'mt_moon',
     name: 'Mt. Moon',
     biome: 'cave',
-    center: { x: -19, z: -77 },
-    radius: 7.5,
+    center: tilePt(151, 49),
+    radius: 12.0,
     encounterRate: 10,
     isDungeon: true,
     slots: [
@@ -568,8 +603,8 @@ export const DUNGEON_ENCOUNTER_ZONES = [
     id: 'digletts_cave',
     name: "Diglett's Cave",
     biome: 'cave',
-    center: { x: -66, z: -18 },
-    radius: 6.0,
+    center: tilePt(62, 99),
+    radius: 10.0,
     encounterRate: 20,
     isDungeon: true,
     slots: [
@@ -589,8 +624,8 @@ export const DUNGEON_ENCOUNTER_ZONES = [
     id: 'rock_tunnel',
     name: 'Rock Tunnel',
     biome: 'cave',
-    center: { x: 96, z: -56 },
-    radius: 7.2,
+    center: tilePt(328, 79),
+    radius: 18.0,
     encounterRate: 15,
     isDungeon: true,
     aliases: ['route_10_rock_tunnel'],
@@ -611,8 +646,8 @@ export const DUNGEON_ENCOUNTER_ZONES = [
     id: 'power_plant',
     name: 'Power Plant',
     biome: 'ember',
-    center: { x: 105, z: -50 },
-    radius: 6.5,
+    center: tilePt(326, 83),
+    radius: 10.0,
     encounterRate: 10,
     isDungeon: true,
     slots: [
@@ -632,8 +667,8 @@ export const DUNGEON_ENCOUNTER_ZONES = [
     id: 'pokemon_tower',
     name: 'Pokemon Tower',
     biome: 'frost',
-    center: { x: 95, z: -35 },
-    radius: 6.8,
+    center: tilePt(334, 121),
+    radius: 10.0,
     encounterRate: 15,
     isDungeon: true,
     aliases: ['lavender_tower'],
@@ -654,8 +689,8 @@ export const DUNGEON_ENCOUNTER_ZONES = [
     id: 'pokemon_mansion',
     name: 'Pokemon Mansion',
     biome: 'ember',
-    center: { x: -84, z: 95.6 },
-    radius: 6.2,
+    center: tilePt(56, 345),
+    radius: 10.0,
     encounterRate: 10,
     isDungeon: true,
     slots: [
@@ -675,8 +710,8 @@ export const DUNGEON_ENCOUNTER_ZONES = [
     id: 'seafoam_islands',
     name: 'Seafoam Islands',
     biome: 'frost',
-    center: { x: -38, z: 105 },
-    radius: 7.5,
+    center: tilePt(123, 350),
+    radius: 12.0,
     encounterRate: 10,
     isDungeon: true,
     slots: [
@@ -696,8 +731,8 @@ export const DUNGEON_ENCOUNTER_ZONES = [
     id: 'victory_road',
     name: 'Victory Road',
     biome: 'cave',
-    center: { x: -109.5, z: -49 },
-    radius: 7.8,
+    center: tilePt(9, 57),
+    radius: 14.0,
     encounterRate: 15,
     isDungeon: true,
     slots: [
@@ -717,8 +752,8 @@ export const DUNGEON_ENCOUNTER_ZONES = [
     id: 'cerulean_cave',
     name: 'Cerulean Cave',
     biome: 'frost',
-    center: { x: 21, z: -93 },
-    radius: 6.8,
+    center: tilePt(224, 47),
+    radius: 10.0,
     encounterRate: 15,
     isDungeon: true,
     slots: [
@@ -759,6 +794,7 @@ export const FISHING_ENCOUNTERS = {
 const ALL_ZONES = [...KANTO_ENCOUNTER_ZONES, ...DUNGEON_ENCOUNTER_ZONES];
 
 const ROOM_TO_DUNGEON_ID = {
+  viridian_forest: 'viridian_forest',
   mt_moon: 'mt_moon',
   mt_moon_east: 'mt_moon',
   digletts_cave: 'digletts_cave',
@@ -777,6 +813,39 @@ const ROOM_TO_DUNGEON_ID = {
   cerulean_cave: 'cerulean_cave',
 };
 
+const MAP_KEY_TO_ZONE_ID = {
+  PalletTown: 'route_1',
+  Route1: 'route_1',
+  Route2: 'route_2',
+  ViridianForest: 'viridian_forest',
+  Route3: 'route_3',
+  Route4: 'route_4',
+  Route5: 'route_5',
+  Route6: 'route_6',
+  Route7: 'route_7',
+  Route8: 'route_8',
+  Route9: 'route_9',
+  Route10: 'route_10',
+  Route11: 'route_11',
+  Route12: 'route_12_15',
+  Route13: 'route_12_15',
+  Route14: 'route_12_15',
+  Route15: 'route_12_15',
+  Route16: 'route_16_18',
+  Route17: 'route_16_18',
+  Route18: 'route_16_18',
+  Route19: 'route_19_21_water',
+  Route20: 'route_19_21_water',
+  Route21: 'route_21_grass',
+  Route22: 'route_22',
+  Route23: 'route_23',
+  Route24: 'route_24',
+  Route25: 'route_25',
+  CeruleanCity: 'route_4',
+  FuchsiaCity: 'safari_zone',
+  CinnabarIsland: 'route_21_grass',
+};
+
 export function getEncounterZoneById(id) {
   if (!id) return null;
   return (
@@ -786,10 +855,33 @@ export function getEncounterZoneById(id) {
   );
 }
 
+export function getEncounterZoneByMapKey(mapKey, opts = {}) {
+  const isWater = typeof opts === 'boolean' ? opts : Boolean(opts?.isWater);
+  if (!mapKey) {
+    return isWater ? getEncounterZoneById('route_19_21_water') : null;
+  }
+  const key = String(mapKey).trim();
+  if (isWater) {
+    if (key === 'CeruleanCity' || key === 'Route24' || key === 'Route25' || key === 'cerulean_city' || key === 'route_24') {
+      return getEncounterZoneById('cerulean_river') || getEncounterZoneById('route_19_21_water');
+    }
+    if (key === 'Route19' || key === 'Route20' || key === 'Route21' || key === 'CinnabarIsland' || key === 'FuchsiaCity' || key === 'PalletTown') {
+      return getEncounterZoneById('route_19_21_water');
+    }
+    return getEncounterZoneById('route_19_21_water');
+  }
+  const mappedId = MAP_KEY_TO_ZONE_ID[key] || key;
+  return getEncounterZoneById(mappedId);
+}
+
 export function getDungeonEncounterZone(roomId) {
   if (!roomId) return null;
   const mapped = ROOM_TO_DUNGEON_ID[roomId] || roomId;
-  return DUNGEON_ENCOUNTER_ZONES.find((z) => z.id === mapped) || null;
+  return (
+    DUNGEON_ENCOUNTER_ZONES.find((z) => z.id === mapped) ||
+    ALL_ZONES.find((z) => z.id === mapped) ||
+    null
+  );
 }
 
 export function rollPokeredEncounter(zone) {

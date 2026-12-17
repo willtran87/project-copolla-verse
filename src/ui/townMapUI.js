@@ -6,15 +6,53 @@ import {
   WORLD_BOUNDS,
   HM_REQUIREMENTS,
   KANTO_TOWN_MAP_LOCATIONS,
-  KANTO_MAINLAND_POLY,
-  KANTO_ISLANDS,
-  KANTO_ROADS,
-  KANTO_BRIDGES,
-  KANTO_SEA_ROUTES,
 } from '../data/kantoMapData.js';
+import {
+  POKERED_W,
+  POKERED_H,
+  POKERED_MAP_RECTS,
+  WORLD_BOUNDS as POKERED_WORLD_BOUNDS,
+} from '../data/pokeredWorldGrid.js';
+import { getPokeredGridCanvas } from '../world/minimap.js';
 import { audio } from '../engine/audio.js';
 
 const ZONE_BY_ID = new Map((KANTO_ENCOUNTER_ZONES || []).map((z) => [z.id, z]));
+const TOWN_RECT_IDS = new Set([
+  'pallet_town',
+  'viridian_city',
+  'pewter_city',
+  'cerulean_city',
+  'lavender_town',
+  'vermilion_city',
+  'celadon_city',
+  'fuchsia_city',
+  'cinnabar_island',
+  'indigo_plateau',
+  'saffron_city',
+]);
+const SEA_ROUTE_IDS = new Set(['route_19', 'route_20', 'route_21']);
+
+let cachedBaseMapDataUrl = undefined;
+
+/**
+ * Generate the crisp 340 x 360 Kanto base map PNG data URL once from POKERED_GRID.
+ * Returns null in headless environments where canvas 2D is unavailable.
+ */
+function getBaseMapDataUrl() {
+  if (cachedBaseMapDataUrl !== undefined) return cachedBaseMapDataUrl;
+  const gridCanvas = getPokeredGridCanvas();
+  if (!gridCanvas || typeof gridCanvas.toDataURL !== 'function') {
+    cachedBaseMapDataUrl = null;
+    return null;
+  }
+  try {
+    const url = gridCanvas.toDataURL('image/png');
+    cachedBaseMapDataUrl = typeof url === 'string' && url.startsWith('data:image/') ? url : null;
+  } catch {
+    cachedBaseMapDataUrl = null;
+  }
+  return cachedBaseMapDataUrl;
+}
 
 function zoneWilds(...zoneIds) {
   const wildSet = new Set();
@@ -161,8 +199,19 @@ export class TownMapUI {
     this.minimapState = minimapState || null;
     this.isOpen = true;
 
-    const px = minimapState?.player?.x ?? state?.playerPos?.x ?? -77;
-    const pz = minimapState?.player?.z ?? state?.playerPos?.z ?? 50;
+    const fallbackLoc = MAP_LOCATIONS[0];
+    const px =
+      minimapState?.player?.x ??
+      state?.playerPos?.x ??
+      fallbackLoc?.flyX ??
+      fallbackLoc?.x ??
+      -153.3;
+    const pz =
+      minimapState?.player?.z ??
+      state?.playerPos?.z ??
+      fallbackLoc?.flyZ ??
+      fallbackLoc?.z ??
+      88.9;
     let closest = MAP_LOCATIONS[0];
     let bestD = Infinity;
     for (const loc of MAP_LOCATIONS) {
@@ -186,20 +235,35 @@ export class TownMapUI {
   }
 
   _getBounds() {
-    return this.minimapState?.worldBounds || WORLD_BOUNDS;
+    const b = this.minimapState?.worldBounds || WORLD_BOUNDS;
+    if (b && b.maxX >= 200) return b;
+    return POKERED_WORLD_BOUNDS;
+  }
+
+  _getMapMetrics() {
+    const bounds = this._getBounds();
+    const pad = 0;
+    const span = 100;
+    const dx = bounds.maxX - bounds.minX || 476;
+    const dz = bounds.maxZ - bounds.minZ || 504;
+    return { bounds, pad, span, dx, dz };
+  }
+
+  _vx(wx, metrics = this._getMapMetrics()) {
+    return metrics.pad + ((wx - metrics.bounds.minX) / metrics.dx) * metrics.span;
+  }
+
+  _vz(wz, metrics = this._getMapMetrics()) {
+    return metrics.pad + ((wz - metrics.bounds.minZ) / metrics.dz) * metrics.span;
   }
 
   _toPercent(x, z) {
-    const bounds = this._getBounds();
-    const pad = 7;
-    const span = 100 - pad * 2;
-    const dx = bounds.maxX - bounds.minX || 240;
-    const dz = bounds.maxZ - bounds.minZ || 240;
-    const left = pad + ((x - bounds.minX) / dx) * span;
-    const top = pad + ((z - bounds.minZ) / dz) * span;
+    const metrics = this._getMapMetrics();
+    const left = this._vx(x, metrics);
+    const top = this._vz(z, metrics);
     return {
-      left: Math.max(4, Math.min(96, left)).toFixed(2),
-      top: Math.max(4, Math.min(96, top)).toFixed(2),
+      left: Math.max(0, Math.min(100, left)).toFixed(2),
+      top: Math.max(0, Math.min(100, top)).toFixed(2),
     };
   }
 
@@ -286,112 +350,38 @@ export class TownMapUI {
     return this._getFlyStatus(loc).allowed;
   }
 
+  _buildFallbackMapRectsSvg() {
+    return POKERED_MAP_RECTS.map((r) => {
+      const x = ((r.tx / POKERED_W) * 100).toFixed(2);
+      const y = ((r.tz / POKERED_H) * 100).toFixed(2);
+      const w = ((r.w / POKERED_W) * 100).toFixed(2);
+      const h = ((r.h / POKERED_H) * 100).toFixed(2);
+      const isTown = TOWN_RECT_IDS.has(r.id);
+      const isSea = SEA_ROUTE_IDS.has(r.id);
+      const fill = isSea
+        ? '#0ea5e9'
+        : r.tileset === 'PLATEAU'
+          ? '#64748b'
+          : isTown
+            ? '#e6d29e'
+            : '#4ea952';
+      const stroke = isTown ? '#14532d' : 'rgba(20, 83, 45, 0.55)';
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${isTown ? '0.45' : '0.25'}" />`;
+    }).join('');
+  }
+
   _buildSvgMapHtml() {
-    const bounds = this._getBounds();
-    const pad = 7;
-    const span = 100 - pad * 2;
-    const dx = bounds.maxX - bounds.minX || 240;
-    const dz = bounds.maxZ - bounds.minZ || 240;
-    const vx = (wx) => (pad + ((wx - bounds.minX) / dx) * span).toFixed(2);
-    const vz = (wz) => (pad + ((wz - bounds.minZ) / dz) * span).toFixed(2);
-    const vr = (rad) => ((rad / dx) * span).toFixed(2);
-
-    const pointsToAttr = (pts) => pts.map(([x, z]) => `${vx(x)},${vz(z)}`).join(' ');
-    const pathFromPoints = (pts) =>
-      pts.map(([x, z], i) => `${i === 0 ? 'M' : 'L'} ${vx(x)} ${vz(z)}`).join(' ');
-
-    const mainlandPointsAttr = pointsToAttr(KANTO_MAINLAND_POLY);
-
-    const islandsHtml = KANTO_ISLANDS.map(
-      (isl) => `
-        <circle
-          cx="${vx(isl.x)}"
-          cy="${vz(isl.z)}"
-          r="${vr(isl.radius)}"
-          fill="${isl.color || '#489b4c'}"
-          stroke="#e7d7a7"
-          stroke-width="0.7"
-        />
-      `
-    ).join('');
-
-    const seaRoutesHtml = KANTO_SEA_ROUTES.filter((sr) => sr.points?.length >= 2)
-      .map(
-        (sr) => `
-          <path
-            d="${pathFromPoints(sr.points)}"
-            stroke="#38bdf8"
-            stroke-width="1.35"
-            stroke-dasharray="2.1 1.5"
-            fill="none"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            opacity="0.92"
-          />
-        `
-      )
-      .join('');
-
-    const roadsHtml = KANTO_ROADS.filter((road) => road.points?.length >= 2)
-      .map((road) => {
-        const w = Math.max(0.85, (road.width || 2) * 0.56).toFixed(2);
-        return `
-          <path
-            d="${pathFromPoints(road.points)}"
-            stroke="#e7d3a3"
-            stroke-width="${w}"
-            fill="none"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            opacity="0.9"
-          />
-        `;
-      })
-      .join('');
-
-    const bridgesHtml = KANTO_BRIDGES.filter((b) => b.points?.length >= 2)
-      .map(
-        (b) => `
-          <path
-            d="${pathFromPoints(b.points)}"
-            stroke="#713f12"
-            stroke-width="2.2"
-            fill="none"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <path
-            d="${pathFromPoints(b.points)}"
-            stroke="#d97706"
-            stroke-width="1.2"
-            fill="none"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        `
-      )
-      .join('');
+    const mapDataUrl = getBaseMapDataUrl();
+    const baseLayerHtml = mapDataUrl
+      ? `<image href="${mapDataUrl}" x="0" y="0" width="100" height="100" preserveAspectRatio="none" style="image-rendering: pixelated; image-rendering: crisp-edges;" />`
+      : `<rect x="0" y="0" width="100" height="100" fill="#0b3c61" />${this._buildFallbackMapRectsSvg()}`;
 
     return `
-      <svg viewBox="0 0 100 100" class="townmap-svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="townmap-land-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#3c8d45" />
-            <stop offset="55%" stop-color="#489b4c" />
-            <stop offset="100%" stop-color="#2f7a3d" />
-          </linearGradient>
-          <linearGradient id="townmap-mtn-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#64748b" />
-            <stop offset="60%" stop-color="#78716c" stop-opacity="0.72" />
-            <stop offset="100%" stop-color="#78716c" stop-opacity="0" />
-          </linearGradient>
-          <clipPath id="townmap-mainland-clip">
-            <polygon points="${mainlandPointsAttr}" />
-          </clipPath>
-        </defs>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="townmap-svg" aria-hidden="true">
+        ${baseLayerHtml}
 
         <!-- Coordinate grid -->
-        <g stroke="rgba(255,255,255,0.08)" stroke-width="0.35">
+        <g stroke="rgba(255,255,255,0.08)" stroke-width="0.3">
           <line x1="25" y1="0" x2="25" y2="100" />
           <line x1="50" y1="0" x2="50" y2="100" />
           <line x1="75" y1="0" x2="75" y2="100" />
@@ -399,43 +389,6 @@ export class TownMapUI {
           <line x1="0" y1="50" x2="100" y2="50" />
           <line x1="0" y1="75" x2="100" y2="75" />
         </g>
-
-        <!-- Kanto Mainland -->
-        <polygon
-          points="${mainlandPointsAttr}"
-          fill="url(#townmap-land-grad)"
-          stroke="#e7d7a7"
-          stroke-width="0.9"
-          stroke-linejoin="round"
-        />
-
-        <!-- Clipped Interior Biomes & River Channels -->
-        <g clip-path="url(#townmap-mainland-clip)">
-          <rect x="0" y="0" width="100" height="${vz(-68)}" fill="url(#townmap-mtn-grad)" />
-          <rect x="0" y="0" width="${vx(-92)}" height="${vz(12)}" fill="rgba(100, 116, 139, 0.68)" />
-          <circle cx="${vx(-77)}" cy="${vz(-38)}" r="${vr(14)}" fill="rgba(21, 128, 61, 0.62)" />
-          <circle cx="${vx(7)}" cy="${vz(58)}" r="${vr(14)}" fill="rgba(34, 197, 94, 0.42)" />
-
-          <!-- Cerulean River & Cerulean Cave moat -->
-          <path d="M ${vx(33)} ${vz(-84)} L ${vx(21)} ${vz(-93)}" stroke="#0ea5e9" stroke-width="${vr(5.5)}" stroke-linecap="round" />
-          <circle cx="${vx(21)}" cy="${vz(-93)}" r="${vr(11.5)}" fill="#0ea5e9" />
-
-          <!-- Route 10 River & Power Plant channel -->
-          <path d="M ${vx(93)} ${vz(-58)} L ${vx(105)} ${vz(-50)}" stroke="#0ea5e9" stroke-width="${vr(5.2)}" stroke-linecap="round" />
-          <circle cx="${vx(105)}" cy="${vz(-50)}" r="${vr(10.5)}" fill="#0ea5e9" />
-        </g>
-
-        <!-- Kanto Islands -->
-        ${islandsHtml}
-
-        <!-- Surf Sea Routes -->
-        ${seaRoutesHtml}
-
-        <!-- Land Routes -->
-        ${roadsHtml}
-
-        <!-- Genuine Wooden Bridges -->
-        ${bridgesHtml}
       </svg>
     `;
   }
@@ -444,8 +397,19 @@ export class TownMapUI {
     if (!this.isOpen || !this.state) return;
     const loc = MAP_LOCATIONS.find((l) => l.id === this.selectedId) || MAP_LOCATIONS[0];
 
-    const px = this.minimapState?.player?.x ?? this.state?.playerPos?.x ?? -77;
-    const pz = this.minimapState?.player?.z ?? this.state?.playerPos?.z ?? 50;
+    const fallbackLoc = MAP_LOCATIONS[0];
+    const px =
+      this.minimapState?.player?.x ??
+      this.state?.playerPos?.x ??
+      fallbackLoc?.flyX ??
+      fallbackLoc?.x ??
+      -153.3;
+    const pz =
+      this.minimapState?.player?.z ??
+      this.state?.playerPos?.z ??
+      fallbackLoc?.flyZ ??
+      fallbackLoc?.z ??
+      88.9;
     const playerPct = this._toPercent(px, pz);
 
     const caughtSet =

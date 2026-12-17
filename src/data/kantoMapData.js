@@ -1,13 +1,22 @@
-// Canonical Kanto Region map data — single source of truth for geography,
-// towns, roads, bridges, sea routes, ledges, Cut bushes, progression gates,
-// landmarks, doors, Town Map locations, and HM badge requirements.
+// Canonical Kanto Region map data — aligned 1:1 with pret/pokered world grid
+// (src/data/pokeredWorldGrid.js, 340 x 360 tiles, TILE_SIZE = 1.4, [-238..238, -252..252]).
 
-export const WORLD_BOUNDS = {
-  minX: -120,
-  maxX: 120,
-  minZ: -120,
-  maxZ: 120,
-};
+import {
+  WORLD_BOUNDS,
+  TILE_CODES,
+  TILE_SIZE,
+  POKERED_MAP_RECTS,
+  POKERED_WARPS,
+  POKERED_LEDGES,
+  POKERED_CUT_TREES,
+  tileToWorld,
+  worldToTile,
+  getPokeredTile,
+  canWalkPokeredTile,
+  isWalkableTileCode,
+} from './pokeredWorldGrid.js';
+
+export { WORLD_BOUNDS };
 
 export const HM_REQUIREMENTS = {
   hm01_cut: 'cascade_badge',
@@ -17,191 +26,275 @@ export const HM_REQUIREMENTS = {
   hm05_flash: 'boulder_badge',
 };
 
+const RECT_BY_ID = new Map(POKERED_MAP_RECTS.map((m) => [m.id, m]));
+
+function rectCenter(id) {
+  const m = RECT_BY_ID.get(id);
+  if (!m) return { x: 0, z: 0 };
+  const tl = tileToWorld(m.tx, m.tz);
+  const br = tileToWorld(m.tx + m.w - 1, m.tz + m.h - 1);
+  return {
+    x: Number(((tl.x + br.x) * 0.5).toFixed(2)),
+    z: Number(((tl.z + br.z) * 0.5).toFixed(2)),
+  };
+}
+
+function pt(tx, tz) {
+  const w = tileToWorld(tx, tz);
+  return [Number(w.x.toFixed(2)), Number(w.z.toFixed(2))];
+}
+
+function findWarp(mapKey, destMap, warpIndex) {
+  return (
+    POKERED_WARPS.find(
+      (w) =>
+        w.mapKey === mapKey &&
+        w.destMap === destMap &&
+        (warpIndex == null || w.warpIndex === warpIndex)
+    ) || null
+  );
+}
+
+function resolveWalkableExit(tx, tz, preferDir = 's') {
+  const candidates =
+    preferDir === 'n'
+      ? [
+          [tx, tz - 1, Math.PI],
+          [tx, tz + 1, 0],
+          [tx + 1, tz, -Math.PI * 0.5],
+          [tx - 1, tz, Math.PI * 0.5],
+        ]
+      : [
+          [tx, tz + 1, 0],
+          [tx, tz - 1, Math.PI],
+          [tx + 1, tz, -Math.PI * 0.5],
+          [tx - 1, tz, Math.PI * 0.5],
+        ];
+  for (const [ex, ez, yaw] of candidates) {
+    if (isWalkableTileCode(getPokeredTile(ex, ez))) {
+      const pos = tileToWorld(ex, ez);
+      return {
+        exitX: Number(pos.x.toFixed(2)),
+        exitZ: Number(pos.z.toFixed(2)),
+        exitYaw: yaw,
+      };
+    }
+  }
+  const fallback = tileToWorld(tx, tz + 1);
+  return {
+    exitX: Number(fallback.x.toFixed(2)),
+    exitZ: Number(fallback.z.toFixed(2)),
+    exitYaw: 0,
+  };
+}
+
+function makeDoor({ doorId, roomId, label, mapKey, destMap, warpIndex, kind, preferDir = 's', txOffset = 0 }) {
+  const w = findWarp(mapKey, destMap, warpIndex);
+  if (!w) {
+    throw new Error(`Missing POKERED_WARPS entry for ${doorId} (${mapKey} -> ${destMap} #${warpIndex})`);
+  }
+  const basePos = tileToWorld(w.tx + txOffset, w.tz);
+  const exit = resolveWalkableExit(w.tx, w.tz, preferDir);
+  return {
+    doorId,
+    roomId,
+    label,
+    x: Number(basePos.x.toFixed(2)),
+    z: Number(basePos.z.toFixed(2)),
+    exitX: exit.exitX,
+    exitZ: exit.exitZ,
+    exitYaw: exit.exitYaw,
+    kind,
+  };
+}
+
+function makeTown({
+  id,
+  name,
+  r,
+  flyMapKey,
+  flyDestMap,
+  flyWarpIndex = 1,
+  centerDoorId,
+  gymDoorId = null,
+  badgeId = null,
+  gymLeaderId = null,
+}) {
+  const center = rectCenter(id);
+  const w = findWarp(flyMapKey, flyDestMap, flyWarpIndex);
+  const exit = w ? resolveWalkableExit(w.tx, w.tz, 's') : { exitX: center.x, exitZ: center.z };
+  return {
+    id,
+    name,
+    x: center.x,
+    z: center.z,
+    r,
+    flyX: exit.exitX,
+    flyZ: exit.exitZ,
+    flyYaw: Math.PI,
+    centerDoorId,
+    gymDoorId,
+    badgeId,
+    gymLeaderId,
+  };
+}
+
 export const KANTO_TOWNS = [
-  {
+  makeTown({
     id: 'pallet_town',
     name: 'Pallet Town',
-    x: -77,
-    z: 49,
-    r: 10.5,
-    flyX: -77,
-    flyZ: 50,
-    flyYaw: Math.PI,
+    r: 12.6,
+    flyMapKey: 'PalletTown',
+    flyDestMap: 'REDS_HOUSE_1F',
+    flyWarpIndex: 1,
     centerDoorId: 'house_1f',
-    gymDoorId: null,
-    badgeId: null,
-    gymLeaderId: null,
-  },
-  {
+  }),
+  makeTown({
     id: 'viridian_city',
     name: 'Viridian City',
-    x: -77,
-    z: 7,
-    r: 11.0,
-    flyX: -77,
-    flyZ: 8,
-    flyYaw: Math.PI,
+    r: 25.0,
+    flyMapKey: 'ViridianCity',
+    flyDestMap: 'VIRIDIAN_POKECENTER',
+    flyWarpIndex: 1,
     centerDoorId: 'joe_center',
     gymDoorId: 'viridian_gym',
     badgeId: 'earth_badge',
     gymLeaderId: 'gym_viridian',
-  },
-  {
+  }),
+  makeTown({
     id: 'pewter_city',
     name: 'Pewter City',
-    x: -77,
-    z: -63,
-    r: 11.0,
-    flyX: -77,
-    flyZ: -61,
-    flyYaw: Math.PI,
+    r: 25.0,
+    flyMapKey: 'PewterCity',
+    flyDestMap: 'PEWTER_POKECENTER',
+    flyWarpIndex: 1,
     centerDoorId: 'joe_center_pewter',
     gymDoorId: 'pewter_gym',
     badgeId: 'boulder_badge',
     gymLeaderId: 'gym_pewter',
-  },
-  {
+  }),
+  makeTown({
     id: 'cerulean_city',
     name: 'Cerulean City',
-    x: 35,
-    z: -77,
-    r: 10.5,
-    flyX: 35,
-    flyZ: -75,
-    flyYaw: Math.PI,
+    r: 25.0,
+    flyMapKey: 'CeruleanCity',
+    flyDestMap: 'CERULEAN_POKECENTER',
+    flyWarpIndex: 1,
     centerDoorId: 'joe_center_cerulean',
     gymDoorId: 'cerulean_gym',
     badgeId: 'cascade_badge',
     gymLeaderId: 'gym_cerulean',
-  },
-  {
+  }),
+  makeTown({
     id: 'saffron_city',
     name: 'Saffron City',
-    x: 35,
-    z: -35,
-    r: 11.0,
-    flyX: 35,
-    flyZ: -33,
-    flyYaw: Math.PI,
+    r: 25.0,
+    flyMapKey: 'SaffronCity',
+    flyDestMap: 'SAFFRON_POKECENTER',
+    flyWarpIndex: 1,
     centerDoorId: 'joe_center_saffron',
     gymDoorId: 'saffron_gym',
     badgeId: 'marsh_badge',
     gymLeaderId: 'gym_saffron',
-  },
-  {
+  }),
+  makeTown({
     id: 'vermilion_city',
     name: 'Vermilion City',
-    x: 35,
-    z: 21,
-    r: 10.5,
-    flyX: 35,
-    flyZ: 23,
-    flyYaw: Math.PI,
+    r: 25.0,
+    flyMapKey: 'VermilionCity',
+    flyDestMap: 'VERMILION_POKECENTER',
+    flyWarpIndex: 1,
     centerDoorId: 'joe_center_vermilion',
     gymDoorId: 'vermilion_gym',
     badgeId: 'thunder_badge',
     gymLeaderId: 'gym_vermilion',
-  },
-  {
+  }),
+  makeTown({
     id: 'celadon_city',
     name: 'Celadon City',
-    x: -7,
-    z: -35,
-    r: 12.0,
-    flyX: -7,
-    flyZ: -35,
-    flyYaw: Math.PI,
+    r: 28.0,
+    flyMapKey: 'CeladonCity',
+    flyDestMap: 'CELADON_POKECENTER',
+    flyWarpIndex: 1,
     centerDoorId: 'joe_center_celadon',
     gymDoorId: 'celadon_gym',
     badgeId: 'rainbow_badge',
     gymLeaderId: 'gym_celadon',
-  },
-  {
+  }),
+  makeTown({
     id: 'lavender_town',
     name: 'Lavender Town',
-    x: 91,
-    z: -35,
-    r: 9.5,
-    flyX: 91,
-    flyZ: -35,
-    flyYaw: Math.PI,
+    r: 12.6,
+    flyMapKey: 'LavenderTown',
+    flyDestMap: 'LAVENDER_POKECENTER',
+    flyWarpIndex: 1,
     centerDoorId: 'joe_center_lavender',
-    gymDoorId: null,
-    badgeId: null,
-    gymLeaderId: null,
-  },
-  {
+  }),
+  makeTown({
     id: 'fuchsia_city',
     name: 'Fuchsia City',
-    x: 7,
-    z: 77,
-    r: 10.5,
-    flyX: 7,
-    flyZ: 79,
-    flyYaw: Math.PI,
+    r: 25.0,
+    flyMapKey: 'FuchsiaCity',
+    flyDestMap: 'FUCHSIA_POKECENTER',
+    flyWarpIndex: 1,
     centerDoorId: 'joe_center_fuchsia',
     gymDoorId: 'fuchsia_gym',
     badgeId: 'soul_badge',
     gymLeaderId: 'gym_fuchsia',
-  },
-  {
+  }),
+  makeTown({
     id: 'cinnabar_island',
     name: 'Cinnabar Island',
-    x: -77,
-    z: 105,
-    r: 11.0,
-    flyX: -77,
-    flyZ: 106,
-    flyYaw: Math.PI,
+    r: 12.6,
+    flyMapKey: 'CinnabarIsland',
+    flyDestMap: 'CINNABAR_POKECENTER',
+    flyWarpIndex: 1,
     centerDoorId: 'joe_center_cinnabar',
     gymDoorId: 'cinnabar_gym',
     badgeId: 'volcano_badge',
     gymLeaderId: 'gym_cinnabar',
-  },
-  {
+  }),
+  makeTown({
     id: 'indigo_plateau',
     name: 'Indigo Plateau',
-    x: -105,
-    z: -77,
-    r: 11.0,
-    flyX: -105,
-    flyZ: -76,
-    flyYaw: Math.PI,
+    r: 12.6,
+    flyMapKey: 'IndigoPlateau',
+    flyDestMap: 'INDIGO_PLATEAU_LOBBY',
+    flyWarpIndex: 1,
     centerDoorId: 'indigo_lobby',
     gymDoorId: 'indigo_lobby',
-    badgeId: null,
     gymLeaderId: 'champion_rival',
-  },
+  }),
 ];
 
-// Only genuine Pokemon Red bridges and boardwalks (NO fake bridges on Routes 19-21 or Cerulean Cave)
+// Genuine Pokemon Red bridges and boardwalks (for minimap & Town Map rendering)
 export const KANTO_BRIDGES = [
   {
     id: 'bridge_r12_n',
     name: 'Route 12 Silence Bridge North',
-    points: [[91, 24], [91, 35], [81, 49]],
-    halfWidth: 1.65,
+    points: [pt(330.5, 138), pt(330.5, 217), pt(323.5, 217), pt(323.5, 210)],
+    halfWidth: 1.5,
     deckY: 0.42,
   },
   {
     id: 'bridge_r13_s',
-    name: 'Route 13-15 Silence Bridge South',
-    points: [[69, 62], [49, 77], [18, 77]],
-    halfWidth: 1.65,
+    name: 'Route 12-13 Silence Bridge South',
+    points: [pt(330.5, 217), pt(330.5, 241), pt(323.5, 248), pt(300, 248)],
+    halfWidth: 1.5,
     deckY: 0.42,
   },
   {
     id: 'bridge_cycling',
     name: 'Route 16-18 Cycling Road Causeway',
-    points: [[-35, -35], [-42, 14], [-21, 77], [-2, 77]],
-    halfWidth: 1.85,
+    points: [pt(114, 126), pt(114, 286), pt(146, 286)],
+    halfWidth: 1.8,
     deckY: 0.5,
   },
   {
     id: 'bridge_nugget',
     name: 'Route 24 Nugget Bridge',
-    points: [[35, -80], [35, -94]],
-    halfWidth: 1.65,
+    points: [pt(240.5, 16), pt(240.5, 39)],
+    halfWidth: 1.5,
     deckY: 0.42,
   },
 ];
@@ -211,288 +304,74 @@ export const KANTO_SEA_ROUTES = [
   {
     id: 'route_21_sea',
     name: 'Route 21 Sea Route',
-    launchFrom: { x: -77, z: 60 },
-    launchTo: { x: -77, z: 94 },
-    points: [[-77, 60], [-77, 77], [-77, 94]],
+    launchFrom: tileToWorld(54, 250),
+    launchTo: tileToWorld(60, 342),
+    points: [pt(54, 250), pt(58, 296), pt(60, 342)],
   },
   {
     id: 'route_20_west',
     name: 'Route 20 West (Cinnabar - Seafoam)',
-    launchFrom: { x: -64, z: 105 },
-    launchTo: { x: -47, z: 105 },
-    points: [[-64, 105], [-55, 105], [-47, 105]],
+    launchFrom: tileToWorld(69, 348),
+    launchTo: tileToWorld(118, 348),
+    points: [pt(69, 348), pt(94, 350), pt(118, 348)],
   },
   {
     id: 'route_19_20_east',
     name: 'Route 19-20 East (Fuchsia - Seafoam)',
-    launchFrom: { x: 7, z: 83 },
-    launchTo: { x: -28, z: 105 },
-    points: [[7, 83], [7, 95], [-12, 105], [-28, 105]],
+    launchFrom: tileToWorld(176, 305),
+    launchTo: tileToWorld(128, 351),
+    points: [pt(176, 305), pt(178, 348), pt(128, 351)],
   },
   {
     id: 'cerulean_river',
     name: 'Cerulean River (To Cerulean Cave)',
-    launchFrom: { x: 33, z: -84 },
-    launchTo: { x: 24, z: -90 },
-    points: [[33, -84], [28, -87], [24, -90]],
+    launchFrom: tileToWorld(236, 40),
+    launchTo: tileToWorld(224, 48),
+    points: [pt(236, 40), pt(226, 44), pt(224, 48)],
   },
   {
     id: 'route_10_river',
     name: 'Route 10 River (To Power Plant)',
-    launchFrom: { x: 93, z: -58 },
-    launchTo: { x: 104, z: -49 },
-    points: [[93, -58], [98, -54], [104, -49]],
+    launchFrom: tileToWorld(334, 64),
+    launchTo: tileToWorld(328, 84),
+    points: [pt(334, 64), pt(334, 88), pt(328, 84)],
   },
 ];
 
-// Authentic Kanto land routes (no land roads over deep sea on Routes 19-21 or Cerulean Cave)
+// Summary road spine polylines aligned to POKERED_MAP_RECTS (for minimap & Town Map)
 export const KANTO_ROADS = [
-  // Pallet Town streets, Lab spur & South beach launch
-  { id: 'road_pallet_main', points: [[-83, 49], [-77, 49], [-71, 49]], width: 2.2 },
-  { id: 'road_pallet_lab', points: [[-77, 49], [-77, 59], [-71, 59]], width: 1.9 },
-  { id: 'road_pallet_beach', points: [[-77, 59], [-77, 60.5]], width: 1.8 },
-
-  // Route 1 (west bypass trail + one-way south ledge lane)
-  { id: 'road_route1_bypass', points: [[-77, 49], [-77, 40], [-82.5, 36], [-82.5, 24], [-82.5, 16], [-77, 12], [-77, 7]], width: 2.0 },
-  { id: 'road_route1_ledges', points: [[-77, 40], [-77, 12]], width: 1.6 },
-
-  // Viridian City streets
-  { id: 'road_viridian_main', points: [[-84, 11.5], [-77, 11.5], [-70, 11.5]], width: 2.2 },
-  { id: 'road_viridian_ns', points: [[-77, 7], [-77, 11.5]], width: 2.0 },
-  { id: 'road_viridian_gym', points: [[-70, 11.5], [-70, 3.0]], width: 1.8 },
-
-  // Route 2, Viridian Forest & Route 2 East Cut Spur (Diglett's Cave + Aide House)
-  { id: 'road_route2_main', points: [[-77, 7], [-77, -38], [-77, -63]], width: 2.1 },
-  { id: 'road_route2_east_spur', points: [[-77, -14], [-66, -14]], width: 1.6 },
-  { id: 'road_route2_east_branch', points: [[-66, -15.6], [-66, -4.6]], width: 1.6 },
-
-  // Pewter City streets & Museum / Mart spurs
-  { id: 'road_pewter_main', points: [[-85, -55.5], [-77, -55.5], [-69, -55.5]], width: 2.1 },
-  { id: 'road_pewter_gym', points: [[-77, -55.5], [-77, -64.0]], width: 2.0 },
-  { id: 'road_pewter_museum', points: [[-69, -63], [-69, -65.1]], width: 1.7 },
-
-  // Route 3 -> Mt. Moon -> Route 4 -> Cerulean City
-  { id: 'road_route3_4', points: [[-77, -63], [-49, -63], [-35, -70.5], [-24, -74.6], [-14, -74.6], [7, -77], [35, -77]], width: 2.1 },
-
-  // Cerulean City streets, Mart & Bike Shop spurs
-  { id: 'road_cerulean_main', points: [[28, -72.5], [35, -72.5], [41, -74.0]], width: 2.0 },
-  { id: 'road_cerulean_ns', points: [[35, -77], [35, -72.5]], width: 1.9 },
-  { id: 'road_cerulean_mart', points: [[35, -81], [42, -81]], width: 1.7 },
-  { id: 'road_cerulean_bikeshop', points: [[28, -65.1], [35, -65.1]], width: 1.7 },
-
-  // Cerulean Cape (Route 24-25 -> Bill's Sea Cottage) & Cerulean Cave island landing
-  { id: 'road_route24_25', points: [[35, -77], [35, -96], [56, -102.6]], width: 1.9 },
-  { id: 'road_cerulean_cave_shore', points: [[24, -90], [21, -91.6]], width: 1.7 },
-
-  // Route 9 -> Route 10 -> Rock Tunnel -> Power Plant Riverbank -> Lavender Town
-  { id: 'road_route9_10', points: [[35, -77], [77, -77], [91, -77], [91, -56], [91, -35]], width: 2.1 },
-  { id: 'road_r10_center', points: [[91, -65.5], [85, -65.5]], width: 1.7 },
-  { id: 'road_r10_tunnel_n', points: [[91, -60.6], [96, -60.6]], width: 1.7 },
-  { id: 'road_r10_tunnel_s', points: [[91, -45.6], [96, -45.6]], width: 1.7 },
-  { id: 'road_r10_riverbank', points: [[91, -58], [93.5, -58]], width: 1.7 },
-  { id: 'road_power_plant_pad', points: [[104, -49], [107, -48.6]], width: 1.8 },
-
-  // Route 5 -> Saffron City -> Route 6 -> Vermilion City -> Harbor Pier -> Route 11
-  { id: 'road_route5_6', points: [[35, -77], [35, -56], [35, -35], [35, -7], [35, 21]], width: 2.1 },
-  { id: 'road_r5_daycare', points: [[35, -56.6], [30, -56.6]], width: 1.7 },
-  { id: 'road_ug_5_6_n', points: [[35, -51.5], [40, -49.6]], width: 1.7 },
-  { id: 'road_ug_5_6_s', points: [[35, -13.6], [40, -13.6]], width: 1.7 },
-
-  // Saffron City streets (Gym, Silph Co., Mart, Fighting Dojo)
-  { id: 'road_saffron_main', points: [[28, -28.5], [35, -28.5], [42, -33.0]], width: 2.0 },
-  { id: 'road_saffron_ns', points: [[35, -35], [35, -28.5]], width: 1.9 },
-  { id: 'road_saffron_mart', points: [[35, -23.5], [42, -23.5]], width: 1.7 },
-  { id: 'road_saffron_dojo', points: [[28, -38.0], [35, -38.1]], width: 1.7 },
-
-  // Vermilion City streets, Fan Club, Mart, Harbor Pier & Route 11 Diglett's Cave spur
-  { id: 'road_vermilion_main', points: [[28, 25.5], [35, 25.5], [41, 25.0]], width: 2.0 },
-  { id: 'road_vermilion_ns', points: [[35, 21], [35, 25.5]], width: 1.9 },
-  { id: 'road_vermilion_north_buildings', points: [[28, 18.0], [41, 17.9]], width: 1.7 },
-  { id: 'road_vermilion_pier', points: [[35, 25.5], [35, 30.8]], width: 1.8 },
-  { id: 'road_route11_main', points: [[35, 21], [63, 21], [91, 21]], width: 2.1 },
-  { id: 'road_route11_diglett', points: [[49, 21], [49, 17.9]], width: 1.7 },
-
-  // Lavender Town streets -> Route 8 -> Saffron -> Route 7 -> Celadon -> Route 16 (with UG 7/8 & Cut Fly House spurs)
-  { id: 'road_east_west_corridor', points: [[91, -35], [35, -35], [14, -35], [-7, -35], [-35, -35]], width: 2.1 },
-  { id: 'road_lavender_north', points: [[86, -37.0], [101, -37.0]], width: 1.8 },
-  { id: 'road_lavender_tower', points: [[91, -30.5], [95, -30.5]], width: 1.8 },
-  { id: 'road_lavender_fuji', points: [[86, -24.1], [91, -24.1]], width: 1.7 },
-  { id: 'road_ug_7_8_w', points: [[15, -35], [15, -37.1]], width: 1.7 },
-  { id: 'road_ug_7_8_e', points: [[57, -35], [57, -37.1]], width: 1.7 },
-  { id: 'road_route16_cut_spur', points: [[-24, -35], [-24, -44.6]], width: 1.6 },
-
-  // Celadon City streets
-  { id: 'road_celadon_south', points: [[-13, -27.0], [-7, -27.0], [-1, -27.0]], width: 2.1 },
-  { id: 'road_celadon_north', points: [[-14.5, -36.5], [-7, -36.5], [0.5, -36.5]], width: 2.0 },
-  { id: 'road_celadon_ns', points: [[-7, -27.0], [-7, -36.5]], width: 2.0 },
-
-  // Cycling Road (Celadon/Route 16 -> Fuchsia)
-  { id: 'road_cycling', points: [[-35, -35], [-42, 14], [-21, 77], [7, 77]], width: 2.1 },
-
-  // Fuchsia City, Safari Zone, Secret House & South Beach Launch
-  { id: 'road_fuchsia_south', points: [[0, 81.5], [7, 81.5], [13, 81.0]], width: 2.0 },
-  { id: 'road_fuchsia_north', points: [[0, 73.0], [13, 73.0]], width: 1.8 },
-  { id: 'road_fuchsia_ns', points: [[7, 73.0], [7, 83.0]], width: 1.9 },
-  { id: 'road_fuchsia_safari', points: [[7, 77], [7, 54.4]], width: 2.0 },
-
-  // Route 12-15 Silence Bridge (Lavender -> Silence Peninsula -> Fuchsia)
-  { id: 'road_route12_15', points: [[91, -35], [91, 35], [77, 56], [49, 77], [7, 77]], width: 2.0 },
-
-  // Seafoam Islands & Cinnabar Island dry land aprons only (NO deep-sea roads!)
-  { id: 'road_seafoam_apron', points: [[-47, 105], [-38, 105.4], [-28, 105]], width: 1.9 },
-  { id: 'road_cinnabar_main', points: [[-84, 108.5], [-77, 108.5], [-71, 108.0]], width: 2.0 },
-  { id: 'road_cinnabar_north', points: [[-84, 99.9], [-77, 100.5], [-71, 100.5]], width: 1.8 },
-  { id: 'road_cinnabar_ns', points: [[-77, 94], [-77, 114.6]], width: 1.9 },
-  { id: 'road_cinnabar_east', points: [[-77, 105], [-64, 105]], width: 1.8 },
-
-  // Route 22 -> Route 23 -> Victory Road -> Indigo Plateau
-  { id: 'road_route22_23', points: [[-77, 7], [-105, 7], [-105, -78]], width: 2.2 },
-  { id: 'road_victory_s', points: [[-105, -31.6], [-109.5, -31.6]], width: 1.7 },
-  { id: 'road_victory_n', points: [[-105, -62.6], [-109.5, -62.6]], width: 1.7 },
+  { id: 'road_pallet_route1', points: [pt(60, 241), pt(60, 234), pt(60, 198), pt(60, 188)], width: 2.8, surface: 'trail' },
+  { id: 'road_viridian_route2', points: [pt(58, 188), pt(58, 162), pt(53, 134)], width: 2.8, surface: 'trail' },
+  { id: 'road_route2_pewter', points: [pt(53, 100), pt(58, 90), pt(58, 72)], width: 2.8, surface: 'trail' },
+  { id: 'road_pewter_route3', points: [pt(64, 72), pt(148, 72), pt(148, 50)], width: 2.8, surface: 'rock' },
+  { id: 'road_route4_cerulean', points: [pt(154, 50), pt(239, 50), pt(239, 54)], width: 2.8, surface: 'trail' },
+  { id: 'road_cerulean_r24_r25', points: [pt(240, 52), pt(240, 10), pt(295, 4)], width: 2.6, surface: 'trail' },
+  { id: 'road_cerulean_r9_r10', points: [pt(256, 52), pt(331, 52), pt(331, 64)], width: 2.6, surface: 'rock' },
+  { id: 'road_r10_lavender', points: [pt(328, 98), pt(328, 122)], width: 2.6, surface: 'rock' },
+  { id: 'road_cerulean_r5_saffron', points: [pt(256, 64), pt(240, 72), pt(240, 122)], width: 2.6, surface: 'trail' },
+  { id: 'road_saffron_r6_vermilion', points: [pt(240, 122), pt(240, 184), pt(231, 184)], width: 2.6, surface: 'trail' },
+  { id: 'road_celadon_saffron_lavender', points: [pt(158, 122), pt(240, 122), pt(323, 122)], width: 2.8, surface: 'street' },
+  { id: 'road_vermilion_r11', points: [pt(245, 196), pt(330, 196)], width: 2.6, surface: 'trail' },
+  { id: 'road_r12_fuchsia', points: [pt(330, 134), pt(330, 248), pt(272, 248), pt(272, 286), pt(180, 286)], width: 2.8, surface: 'trail' },
+  { id: 'road_celadon_cycling_fuchsia', points: [pt(150, 126), pt(114, 126), pt(114, 286), pt(180, 286)], width: 2.8, surface: 'trail' },
+  { id: 'road_viridian_r22_r23_indigo', points: [pt(40, 178), pt(8, 178), pt(8, 58), pt(18, 58), pt(10, 14)], width: 2.8, surface: 'rock' },
 ];
 
-// One-way ledges across Kanto
-export const KANTO_LEDGES = [
-  {
-    id: 'ledge_r1_1',
-    name: 'Route 1 South Ledge',
-    x: -77,
-    z: 36,
-    halfWidth: 3.0,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r1_2',
-    name: 'Route 1 Mid Ledge',
-    x: -77,
-    z: 24,
-    halfWidth: 3.0,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r1_3',
-    name: 'Route 1 North Ledge',
-    x: -77,
-    z: 16,
-    halfWidth: 2.6,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r2',
-    name: 'Route 2 Forest Ledge',
-    x: -77,
-    z: -20,
-    halfWidth: 2.8,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r3',
-    name: 'Route 3 Canyon Ledge',
-    x: -49,
-    z: -59,
-    halfWidth: 3.0,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r4',
-    name: 'Route 4 One-Way East Drop',
-    x: -5,
-    z: -74,
-    halfWidth: 3.2,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r5',
-    name: 'Route 5 Meadow Ledge',
-    x: 35,
-    z: -64,
-    halfWidth: 2.8,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r9',
-    name: 'Route 9 Cliff Ledge',
-    x: 77,
-    z: -72,
-    halfWidth: 3.0,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r10',
-    name: 'Route 10 Mountain Ledge',
-    x: 91,
-    z: -50,
-    halfWidth: 2.8,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r22',
-    name: 'Route 22 Foothill Ledge',
-    x: -91,
-    z: 10,
-    halfWidth: 2.8,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-  {
-    id: 'ledge_r23',
-    name: 'Route 23 Plateau Ledge',
-    x: -105,
-    z: -48,
-    halfWidth: 2.8,
-    thickness: 0.45,
-    dirX: 0,
-    dirZ: 1,
-    jumpDist: 2.3,
-  },
-];
+export const KANTO_TOWN_PLAZAS = [];
 
-// Cut bushes requiring HM01 Cut + Cascade Badge
-export const KANTO_CUT_BUSHES = [
-  { id: 'cut_vermilion_gym', x: 38.5, z: 25.2, zone: 'Vermilion City' },
-  { id: 'cut_route_9', x: 47.0, z: -77.0, zone: 'Route 9' },
-  { id: 'cut_celadon_gym', x: -10.2, z: -27.0, zone: 'Celadon City' },
-  { id: 'cut_route_16_fly', x: -24.0, z: -39.5, zone: 'Route 16' },
-  { id: 'cut_route_2_east', x: -71.5, z: -14.0, zone: 'Route 2' },
-];
+export const KANTO_LEDGES = POKERED_LEDGES;
 
-// Declarative progression gates
+export const KANTO_CUT_BUSHES = POKERED_CUT_TREES;
+
 export const KANTO_WORLD_GATES = [
   {
     id: 'gate_pallet_north',
     name: 'Pallet Town North Exit',
-    x: -77,
-    z: 40.2,
-    radius: 3.2,
+    ...tileToWorld(60.5, 234.5),
+    hw: 2.0,
+    hd: 0.7,
+    radius: 2.0,
+    orientation: 'ns',
     flagOrCondition: 'hasStarter',
     blockedSpeaker: 'Prof. Joe Oak',
     blockedLines: [
@@ -503,9 +382,11 @@ export const KANTO_WORLD_GATES = [
   {
     id: 'gate_viridian_old_man',
     name: 'Viridian Old Man Path',
-    x: -77,
-    z: 1.5,
+    ...tileToWorld(58, 164.5),
+    hw: 3.5,
+    hd: 0.8,
     radius: 2.8,
+    orientation: 'ns',
     flagOrCondition: 'delivered_oaks_parcel',
     blockedSpeaker: 'Grumpy Old Man Joe',
     blockedLines: [
@@ -516,9 +397,11 @@ export const KANTO_WORLD_GATES = [
   {
     id: 'gate_pewter_east',
     name: 'Pewter City East Exit',
-    x: -65,
-    z: -63,
+    ...tileToWorld(79.5, 71.5),
+    hw: 0.8,
+    hd: 3.5,
     radius: 2.8,
+    orientation: 'ew',
     flagOrCondition: 'boulder_badge',
     blockedSpeaker: 'Pewter Guide Joe',
     blockedLines: [
@@ -527,11 +410,28 @@ export const KANTO_WORLD_GATES = [
     ],
   },
   {
+    id: 'gate_cerulean_south',
+    name: 'Cerulean City South Exit',
+    ...tileToWorld(256.5, 64),
+    hw: 2.1,
+    hd: 0.8,
+    radius: 2.0,
+    orientation: 'ns',
+    flagOrCondition: 'bill_helped',
+    blockedSpeaker: 'Officer Joe',
+    blockedLines: [
+      'Hold it! A Team Rocket burglar just ransacked a house in Cerulean City!',
+      '(Head north across Nugget Bridge and help Bill Joe at Route 25 Sea Cottage first!)',
+    ],
+  },
+  {
     id: 'gate_saffron_n',
     name: 'Saffron North Gate',
-    x: 35,
-    z: -50,
-    radius: 2.6,
+    ...tileToWorld(239.5, 103.5),
+    hw: 1.4,
+    hd: 2.8,
+    radius: 1.6,
+    orientation: 'ns',
     flagOrCondition: 'saffron_unlocked',
     blockedSpeaker: 'Saffron Gate Guard',
     blockedLines: [
@@ -542,9 +442,11 @@ export const KANTO_WORLD_GATES = [
   {
     id: 'gate_saffron_s',
     name: 'Saffron South Gate',
-    x: 35,
-    z: -20,
-    radius: 2.6,
+    ...tileToWorld(239.5, 148.5),
+    hw: 1.4,
+    hd: 4.2,
+    radius: 1.6,
+    orientation: 'ns',
     flagOrCondition: 'saffron_unlocked',
     blockedSpeaker: 'Saffron Gate Guard',
     blockedLines: [
@@ -555,9 +457,11 @@ export const KANTO_WORLD_GATES = [
   {
     id: 'gate_saffron_w',
     name: 'Saffron West Gate',
-    x: 22,
-    z: -35,
-    radius: 2.6,
+    ...tileToWorld(214, 125.5),
+    hw: 4.9,
+    hd: 1.4,
+    radius: 1.6,
+    orientation: 'ew',
     flagOrCondition: 'saffron_unlocked',
     blockedSpeaker: 'Saffron Gate Guard',
     blockedLines: [
@@ -568,9 +472,11 @@ export const KANTO_WORLD_GATES = [
   {
     id: 'gate_saffron_e',
     name: 'Saffron East Gate',
-    x: 49,
-    z: -35,
-    radius: 2.6,
+    ...tileToWorld(264.5, 125.5),
+    hw: 4.2,
+    hd: 1.4,
+    radius: 1.6,
+    orientation: 'ew',
     flagOrCondition: 'saffron_unlocked',
     blockedSpeaker: 'Saffron Gate Guard',
     blockedLines: [
@@ -579,11 +485,43 @@ export const KANTO_WORLD_GATES = [
     ],
   },
   {
+    id: 'gate_cycling_north',
+    name: 'Cycling Road North Gate',
+    ...tileToWorld(130.5, 126.5),
+    hw: 4.2,
+    hd: 1.4,
+    radius: 1.6,
+    orientation: 'ew',
+    flagOrCondition: 'keyItem:bicycle',
+    blockedSpeaker: 'Cycling Road Guard',
+    blockedLines: [
+      'Whoa there! Only trainers riding a Bicycle may enter Cycling Road!',
+      '(Redeem your Bike Voucher from the Vermilion Fan Club at Miracle Cycle in Cerulean City!)',
+    ],
+  },
+  {
+    id: 'gate_cycling_south',
+    name: 'Cycling Road South Gate',
+    ...tileToWorld(146.5, 286.5),
+    hw: 4.2,
+    hd: 1.4,
+    radius: 1.6,
+    orientation: 'ew',
+    flagOrCondition: 'keyItem:bicycle',
+    blockedSpeaker: 'Cycling Road Guard',
+    blockedLines: [
+      'Hold on! Cycling Road is a bicycle-only highway—you need a Bicycle to enter!',
+      '(Redeem your Bike Voucher from the Vermilion Fan Club at Miracle Cycle in Cerulean City!)',
+    ],
+  },
+  {
     id: 'gate_route23_badges',
     name: 'Route 23 Badge Check Gate',
-    x: -105,
-    z: -18,
-    radius: 2.8,
+    ...tileToWorld(7.5, 170.5),
+    hw: 2.2,
+    hd: 1.5,
+    radius: 2.0,
+    orientation: 'ns',
     flagOrCondition: 'badges>=8',
     blockedSpeaker: 'League Badge Guard',
     blockedLines: [
@@ -594,9 +532,11 @@ export const KANTO_WORLD_GATES = [
   {
     id: 'gate_cerulean_cave',
     name: 'Cerulean Cave Guard',
-    x: 23.5,
-    z: -89.8,
-    radius: 2.3,
+    ...tileToWorld(222.5, 48),
+    hw: 4.5,
+    hd: 1.8,
+    radius: 2.5,
+    orientation: 'ns',
     flagOrCondition: 'hallOfFame',
     blockedSpeaker: 'Cerulean Cave Guard',
     blockedLines: [
@@ -606,249 +546,273 @@ export const KANTO_WORLD_GATES = [
   },
 ];
 
-// All building doors & dungeon entrances/exits
+// All building doors & dungeon entrances/exits mapped directly from POKERED_WARPS
 export const KANTO_DOORS = [
   // Pallet Town
-  { doorId: 'house_1f', roomId: 'house_1f', label: "{PLAYER}'s House", x: -83, z: 47.8, exitX: -83, exitZ: 49.0, exitYaw: 0, kind: 'house' },
-  { doorId: 'rival_house', roomId: 'rival_house', label: "{RIVAL}'s House", x: -71, z: 47.8, exitX: -71, exitZ: 49.0, exitYaw: 0, kind: 'house' },
-  { doorId: 'prof_lab', roomId: 'prof_lab', label: "Prof. Joe Oak's Lab", x: -71, z: 57.6, exitX: -71, exitZ: 59.0, exitYaw: 0, kind: 'lab' },
+  makeDoor({ doorId: 'house_1f', roomId: 'house_1f', label: "{PLAYER}'s House", mapKey: 'PalletTown', destMap: 'REDS_HOUSE_1F', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'rival_house', roomId: 'rival_house', label: "{RIVAL}'s House", mapKey: 'PalletTown', destMap: 'BLUES_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'prof_lab', roomId: 'prof_lab', label: "Prof. Joe Oak's Lab", mapKey: 'PalletTown', destMap: 'OAKS_LAB', warpIndex: 2, kind: 'lab' }),
 
   // Viridian City
-  { doorId: 'joe_center', roomId: 'joe_center', label: 'Viridian Joe-Center', x: -84, z: 10.2, exitX: -84, exitZ: 11.5, exitYaw: 0, kind: 'center' },
-  { doorId: 'joe_mart', roomId: 'joe_mart', label: 'Viridian Joe-Mart', x: -70, z: 10.2, exitX: -70, exitZ: 11.5, exitYaw: 0, kind: 'mart' },
-  { doorId: 'viridian_gym', roomId: 'viridian_gym', label: 'Viridian Gym', x: -70, z: 1.6, exitX: -70, exitZ: 3.0, exitYaw: 0, kind: 'gym' },
+  makeDoor({ doorId: 'joe_center', roomId: 'joe_center', label: 'Viridian Joe-Center', mapKey: 'ViridianCity', destMap: 'VIRIDIAN_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'joe_mart', roomId: 'joe_mart', label: 'Viridian Joe-Mart', mapKey: 'ViridianCity', destMap: 'VIRIDIAN_MART', warpIndex: 1, kind: 'mart' }),
+  makeDoor({ doorId: 'viridian_gym', roomId: 'viridian_gym', label: 'Viridian Gym', mapKey: 'ViridianCity', destMap: 'VIRIDIAN_GYM', warpIndex: 1, kind: 'gym' }),
 
-  // Route 2 (East Cut Spur)
-  { doorId: 'digletts_cave', roomId: 'digletts_cave', label: "Diglett's Cave (North)", x: -66, z: -17.0, exitX: -66, exitZ: -15.6, exitYaw: 0, kind: 'cave' },
-  { doorId: 'route2_aide_house', roomId: 'route2_aide_house', label: 'Route 2 Aide House', x: -66, z: -6.0, exitX: -66, exitZ: -4.6, exitYaw: 0, kind: 'house' },
+  // Route 2 (Viridian Forest Gates + East Cut Spur)
+  makeDoor({ doorId: 'viridian_forest_s', roomId: 'viridian_forest', label: 'Viridian Forest (South Gate)', mapKey: 'Route2', destMap: 'VIRIDIAN_FOREST_SOUTH_GATE', warpIndex: 3, kind: 'cave' }),
+  makeDoor({ doorId: 'viridian_forest_n', roomId: 'viridian_forest', label: 'Viridian Forest (North Gate)', mapKey: 'Route2', destMap: 'VIRIDIAN_FOREST_NORTH_GATE', warpIndex: 2, kind: 'cave', preferDir: 'n' }),
+  makeDoor({ doorId: 'digletts_cave', roomId: 'digletts_cave', label: "Diglett's Cave (North)", mapKey: 'Route2', destMap: 'DIGLETTS_CAVE_ROUTE_2', warpIndex: 1, kind: 'cave' }),
+  makeDoor({ doorId: 'route2_aide_house', roomId: 'route2_aide_house', label: 'Route 2 Aide House', mapKey: 'Route2', destMap: 'ROUTE_2_TRADE_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Pewter City
-  { doorId: 'joe_center_pewter', roomId: 'joe_center', label: 'Pewter Joe-Center', x: -85, z: -56.8, exitX: -85, exitZ: -55.5, exitYaw: 0, kind: 'center' },
-  { doorId: 'joe_mart_pewter', roomId: 'joe_mart', label: 'Pewter Joe-Mart', x: -69, z: -56.8, exitX: -69, exitZ: -55.5, exitYaw: 0, kind: 'mart' },
-  { doorId: 'pewter_gym', roomId: 'pewter_gym', label: 'Pewter Gym', x: -77, z: -65.4, exitX: -77, exitZ: -64.0, exitYaw: 0, kind: 'gym' },
-  { doorId: 'pewter_museum', roomId: 'pewter_museum', label: 'Pewter Museum of Science', x: -69, z: -66.5, exitX: -69, exitZ: -65.1, exitYaw: 0, kind: 'museum' },
+  makeDoor({ doorId: 'joe_center_pewter', roomId: 'joe_center', label: 'Pewter Joe-Center', mapKey: 'PewterCity', destMap: 'PEWTER_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'joe_mart_pewter', roomId: 'joe_mart', label: 'Pewter Joe-Mart', mapKey: 'PewterCity', destMap: 'PEWTER_MART', warpIndex: 1, kind: 'mart' }),
+  makeDoor({ doorId: 'pewter_gym', roomId: 'pewter_gym', label: 'Pewter Gym', mapKey: 'PewterCity', destMap: 'PEWTER_GYM', warpIndex: 1, kind: 'gym' }),
+  makeDoor({ doorId: 'pewter_museum', roomId: 'pewter_museum', label: 'Pewter Museum of Science', mapKey: 'PewterCity', destMap: 'MUSEUM_1F', warpIndex: 1, kind: 'museum' }),
 
-  // Route 3 / 4 & Mt. Moon
-  { doorId: 'joe_center_mtmoon', roomId: 'joe_center', label: 'Mt. Moon Joe-Center', x: -35, z: -71.8, exitX: -35, exitZ: -70.5, exitYaw: 0, kind: 'center' },
-  { doorId: 'mt_moon', roomId: 'mt_moon', label: 'Mt. Moon (West Entrance)', x: -24, z: -76.0, exitX: -24, exitZ: -74.6, exitYaw: 0, kind: 'cave' },
-  { doorId: 'mt_moon_east', roomId: 'mt_moon', label: 'Mt. Moon (East Exit)', x: -14, z: -76.0, exitX: -14, exitZ: -74.6, exitYaw: 0, kind: 'cave' },
+  // Route 4 & Mt. Moon
+  makeDoor({ doorId: 'joe_center_mtmoon', roomId: 'joe_center', label: 'Mt. Moon Joe-Center', mapKey: 'Route4', destMap: 'MT_MOON_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'mt_moon', roomId: 'mt_moon', label: 'Mt. Moon (West Entrance)', mapKey: 'Route4', destMap: 'MT_MOON_1F', warpIndex: 1, kind: 'cave' }),
+  makeDoor({ doorId: 'mt_moon_east', roomId: 'mt_moon', label: 'Mt. Moon (East Exit)', mapKey: 'Route4', destMap: 'MT_MOON_B1F', warpIndex: 8, kind: 'cave' }),
 
   // Cerulean City
-  { doorId: 'joe_center_cerulean', roomId: 'joe_center', label: 'Cerulean Joe-Center', x: 28, z: -73.8, exitX: 28, exitZ: -72.5, exitYaw: 0, kind: 'center' },
-  { doorId: 'joe_mart_cerulean', roomId: 'joe_mart', label: 'Cerulean Joe-Mart', x: 42, z: -82.3, exitX: 42, exitZ: -81.0, exitYaw: 0, kind: 'mart' },
-  { doorId: 'cerulean_gym', roomId: 'cerulean_gym', label: 'Cerulean Gym', x: 41, z: -75.4, exitX: 41, exitZ: -74.0, exitYaw: 0, kind: 'gym' },
-  { doorId: 'bike_shop', roomId: 'bike_shop', label: 'Miracle Cycle Bike Shop', x: 28, z: -66.5, exitX: 28, exitZ: -65.1, exitYaw: 0, kind: 'shop' },
+  makeDoor({ doorId: 'joe_center_cerulean', roomId: 'joe_center', label: 'Cerulean Joe-Center', mapKey: 'CeruleanCity', destMap: 'CERULEAN_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'joe_mart_cerulean', roomId: 'joe_mart', label: 'Cerulean Joe-Mart', mapKey: 'CeruleanCity', destMap: 'CERULEAN_MART', warpIndex: 1, kind: 'mart' }),
+  makeDoor({ doorId: 'cerulean_gym', roomId: 'cerulean_gym', label: 'Cerulean Gym', mapKey: 'CeruleanCity', destMap: 'CERULEAN_GYM', warpIndex: 1, kind: 'gym' }),
+  makeDoor({ doorId: 'bike_shop', roomId: 'bike_shop', label: 'Miracle Cycle Bike Shop', mapKey: 'CeruleanCity', destMap: 'BIKE_SHOP', warpIndex: 1, kind: 'shop' }),
+  makeDoor({ doorId: 'cerulean_trashed_house', roomId: 'cerulean_trashed_house', label: 'Burgled House (Front)', mapKey: 'CeruleanCity', destMap: 'CERULEAN_TRASHED_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'cerulean_trashed_back', roomId: 'cerulean_trashed_house', label: 'Burgled House (Backyard)', mapKey: 'CeruleanCity', destMap: 'CERULEAN_TRASHED_HOUSE', warpIndex: 3, kind: 'house', preferDir: 'n' }),
 
   // Route 25 & Cerulean Cave
-  { doorId: 'bills_cottage', roomId: 'bills_cottage', label: "Bill's Sea Cottage", x: 56, z: -104.0, exitX: 56, exitZ: -102.6, exitYaw: 0, kind: 'house' },
-  { doorId: 'cerulean_cave', roomId: 'cerulean_cave', label: 'Cerulean Cave', x: 21, z: -93.0, exitX: 21, exitZ: -91.6, exitYaw: 0, kind: 'cave' },
+  makeDoor({ doorId: 'bills_cottage', roomId: 'bills_cottage', label: "Bill's Sea Cottage", mapKey: 'Route25', destMap: 'BILLS_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'cerulean_cave', roomId: 'cerulean_cave', label: 'Cerulean Cave', mapKey: 'CeruleanCity', destMap: 'CERULEAN_CAVE_1F', warpIndex: 1, kind: 'cave' }),
 
   // Route 5 / 6
-  { doorId: 'route5_daycare', roomId: 'route5_daycare', label: 'Route 5 Copollamon Daycare', x: 30, z: -58.0, exitX: 30, exitZ: -56.6, exitYaw: 0, kind: 'house' },
-  { doorId: 'underground_5_6_n', roomId: 'underground_5_6', label: 'Underground Path (Route 5)', x: 40, z: -51.0, exitX: 40, exitZ: -49.6, exitYaw: 0, kind: 'underground' },
-  { doorId: 'underground_5_6_s', roomId: 'underground_5_6', label: 'Underground Path (Route 6)', x: 40, z: -15.0, exitX: 40, exitZ: -13.6, exitYaw: 0, kind: 'underground' },
+  makeDoor({ doorId: 'route5_daycare', roomId: 'route5_daycare', label: 'Route 5 Copollamon Daycare', mapKey: 'Route5', destMap: 'DAYCARE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'underground_5_6_n', roomId: 'underground_5_6', label: 'Underground Path (Route 5)', mapKey: 'Route5', destMap: 'UNDERGROUND_PATH_ROUTE_5', warpIndex: 1, kind: 'underground' }),
+  makeDoor({ doorId: 'underground_5_6_s', roomId: 'underground_5_6', label: 'Underground Path (Route 6)', mapKey: 'Route6', destMap: 'UNDERGROUND_PATH_ROUTE_6', warpIndex: 1, kind: 'underground' }),
 
   // Vermilion City
-  { doorId: 'joe_center_vermilion', roomId: 'joe_center', label: 'Vermilion Joe-Center', x: 28, z: 24.2, exitX: 28, exitZ: 25.5, exitYaw: 0, kind: 'center' },
-  { doorId: 'joe_mart_vermilion', roomId: 'joe_mart', label: 'Vermilion Joe-Mart', x: 28, z: 16.7, exitX: 28, exitZ: 18.0, exitYaw: 0, kind: 'mart' },
-  { doorId: 'vermilion_gym', roomId: 'vermilion_gym', label: 'Vermilion Gym', x: 41, z: 23.6, exitX: 41, exitZ: 25.0, exitYaw: 0, kind: 'gym' },
-  { doorId: 'vermilion_fan_club', roomId: 'vermilion_fan_club', label: 'Copollamon Fan Club', x: 41, z: 16.5, exitX: 41, exitZ: 17.9, exitYaw: 0, kind: 'house' },
-  { doorId: 'ss_anne', roomId: 'ss_anne', label: 'S.S. Anne Cruise Ship', x: 35, z: 32.2, exitX: 35, exitZ: 30.8, exitYaw: Math.PI, kind: 'ship' },
+  makeDoor({ doorId: 'joe_center_vermilion', roomId: 'joe_center', label: 'Vermilion Joe-Center', mapKey: 'VermilionCity', destMap: 'VERMILION_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'joe_mart_vermilion', roomId: 'joe_mart', label: 'Vermilion Joe-Mart', mapKey: 'VermilionCity', destMap: 'VERMILION_MART', warpIndex: 1, kind: 'mart' }),
+  makeDoor({ doorId: 'vermilion_gym', roomId: 'vermilion_gym', label: 'Vermilion Gym', mapKey: 'VermilionCity', destMap: 'VERMILION_GYM', warpIndex: 1, kind: 'gym' }),
+  makeDoor({ doorId: 'vermilion_fan_club', roomId: 'vermilion_fan_club', label: 'Copollamon Fan Club', mapKey: 'VermilionCity', destMap: 'POKEMON_FAN_CLUB', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'ss_anne', roomId: 'ss_anne', label: 'S.S. Anne Cruise Ship', mapKey: 'VermilionCity', destMap: 'VERMILION_DOCK', warpIndex: 1, kind: 'ship', preferDir: 'n', txOffset: 0.5 }),
 
   // Route 11
-  { doorId: 'digletts_cave_s', roomId: 'digletts_cave', label: "Diglett's Cave (South)", x: 49, z: 16.5, exitX: 49, exitZ: 17.9, exitYaw: 0, kind: 'cave' },
+  makeDoor({ doorId: 'digletts_cave_s', roomId: 'digletts_cave', label: "Diglett's Cave (South)", mapKey: 'Route11', destMap: 'DIGLETTS_CAVE_ROUTE_11', warpIndex: 1, kind: 'cave' }),
 
   // Route 7 / 8
-  { doorId: 'underground_7_8_w', roomId: 'underground_7_8', label: 'Underground Path (Route 7)', x: 15, z: -38.5, exitX: 15, exitZ: -37.1, exitYaw: 0, kind: 'underground' },
-  { doorId: 'underground_7_8_e', roomId: 'underground_7_8', label: 'Underground Path (Route 8)', x: 57, z: -38.5, exitX: 57, exitZ: -37.1, exitYaw: 0, kind: 'underground' },
+  makeDoor({ doorId: 'underground_7_8_w', roomId: 'underground_7_8', label: 'Underground Path (Route 7)', mapKey: 'Route7', destMap: 'UNDERGROUND_PATH_ROUTE_7', warpIndex: 1, kind: 'underground' }),
+  makeDoor({ doorId: 'underground_7_8_e', roomId: 'underground_7_8', label: 'Underground Path (Route 8)', mapKey: 'Route8', destMap: 'UNDERGROUND_PATH_ROUTE_8', warpIndex: 1, kind: 'underground' }),
 
   // Saffron City
-  { doorId: 'joe_center_saffron', roomId: 'joe_center', label: 'Saffron Joe-Center', x: 28, z: -29.8, exitX: 28, exitZ: -28.5, exitYaw: 0, kind: 'center' },
-  { doorId: 'joe_mart_saffron', roomId: 'joe_mart', label: 'Saffron Joe-Mart', x: 42, z: -24.8, exitX: 42, exitZ: -23.5, exitYaw: 0, kind: 'mart' },
-  { doorId: 'saffron_gym', roomId: 'saffron_gym', label: 'Saffron Gym', x: 42, z: -34.4, exitX: 42, exitZ: -33.0, exitYaw: 0, kind: 'gym' },
-  { doorId: 'fighting_dojo', roomId: 'fighting_dojo', label: 'Saffron Fighting Dojo', x: 28, z: -39.4, exitX: 28, exitZ: -38.0, exitYaw: 0, kind: 'dojo' },
-  { doorId: 'silph_co', roomId: 'silph_co', label: 'Silph Co. HQ', x: 35, z: -39.5, exitX: 35, exitZ: -38.1, exitYaw: 0, kind: 'lab' },
+  makeDoor({ doorId: 'joe_center_saffron', roomId: 'joe_center', label: 'Saffron Joe-Center', mapKey: 'SaffronCity', destMap: 'SAFFRON_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'joe_mart_saffron', roomId: 'joe_mart', label: 'Saffron Joe-Mart', mapKey: 'SaffronCity', destMap: 'SAFFRON_MART', warpIndex: 1, kind: 'mart' }),
+  makeDoor({ doorId: 'saffron_gym', roomId: 'saffron_gym', label: 'Saffron Gym', mapKey: 'SaffronCity', destMap: 'SAFFRON_GYM', warpIndex: 1, kind: 'gym' }),
+  makeDoor({ doorId: 'fighting_dojo', roomId: 'fighting_dojo', label: 'Saffron Fighting Dojo', mapKey: 'SaffronCity', destMap: 'FIGHTING_DOJO', warpIndex: 1, kind: 'dojo' }),
+  makeDoor({ doorId: 'silph_co', roomId: 'silph_co', label: 'Silph Co. HQ', mapKey: 'SaffronCity', destMap: 'SILPH_CO_1F', warpIndex: 1, kind: 'lab' }),
 
   // Celadon City
-  { doorId: 'joe_center_celadon', roomId: 'joe_center', label: 'Celadon Joe-Center', x: -14.5, z: -37.8, exitX: -14.5, exitZ: -36.5, exitYaw: 0, kind: 'center' },
-  { doorId: 'celadon_dept', roomId: 'celadon_dept', label: 'Celadon Dept. Store', x: -7, z: -37.8, exitX: -7, exitZ: -36.5, exitYaw: 0, kind: 'mart' },
-  { doorId: 'joe_corner', roomId: 'joe_corner', label: 'Celadon Game Corner', x: -1, z: -28.4, exitX: -1, exitZ: -27.0, exitYaw: 0, kind: 'corner' },
-  { doorId: 'celadon_mansion', roomId: 'celadon_mansion', label: 'Celadon Condominiums', x: 0.5, z: -37.8, exitX: 0.5, exitZ: -36.5, exitYaw: 0, kind: 'house' },
-  { doorId: 'celadon_gym', roomId: 'celadon_gym', label: 'Celadon Gym', x: -13, z: -28.4, exitX: -13, exitZ: -27.0, exitYaw: 0, kind: 'gym' },
+  makeDoor({ doorId: 'joe_center_celadon', roomId: 'joe_center', label: 'Celadon Joe-Center', mapKey: 'CeladonCity', destMap: 'CELADON_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'celadon_dept', roomId: 'celadon_dept', label: 'Celadon Dept. Store', mapKey: 'CeladonCity', destMap: 'CELADON_MART_1F', warpIndex: 1, kind: 'mart' }),
+  makeDoor({ doorId: 'joe_corner', roomId: 'joe_corner', label: 'Celadon Game Corner', mapKey: 'CeladonCity', destMap: 'GAME_CORNER', warpIndex: 1, kind: 'corner' }),
+  makeDoor({ doorId: 'celadon_mansion', roomId: 'celadon_mansion', label: 'Celadon Condominiums', mapKey: 'CeladonCity', destMap: 'CELADON_MANSION_1F', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'celadon_gym', roomId: 'celadon_gym', label: 'Celadon Gym', mapKey: 'CeladonCity', destMap: 'CELADON_GYM', warpIndex: 1, kind: 'gym' }),
 
   // Route 16
-  { doorId: 'route16_fly_house', roomId: 'route16_fly_house', label: 'Route 16 Secret House', x: -24, z: -46.0, exitX: -24, exitZ: -44.6, exitYaw: 0, kind: 'house' },
+  makeDoor({ doorId: 'route16_fly_house', roomId: 'route16_fly_house', label: 'Route 16 Secret House', mapKey: 'Route16', destMap: 'ROUTE_16_FLY_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Route 10
-  { doorId: 'joe_center_r10', roomId: 'joe_center', label: 'Route 10 Joe-Center', x: 85, z: -66.8, exitX: 85, exitZ: -65.5, exitYaw: 0, kind: 'center' },
-  { doorId: 'rock_tunnel_n', roomId: 'rock_tunnel', label: 'Rock Tunnel (North)', x: 96, z: -62.0, exitX: 96, exitZ: -60.6, exitYaw: 0, kind: 'cave' },
-  { doorId: 'rock_tunnel_s', roomId: 'rock_tunnel', label: 'Rock Tunnel (South)', x: 96, z: -47.0, exitX: 96, exitZ: -45.6, exitYaw: 0, kind: 'cave' },
-  { doorId: 'power_plant', roomId: 'power_plant', label: 'Kanto Power Plant', x: 107, z: -50.0, exitX: 107, exitZ: -48.6, exitYaw: 0, kind: 'lab' },
+  makeDoor({ doorId: 'joe_center_r10', roomId: 'joe_center', label: 'Route 10 Joe-Center', mapKey: 'Route10', destMap: 'ROCK_TUNNEL_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'rock_tunnel_n', roomId: 'rock_tunnel', label: 'Rock Tunnel (North)', mapKey: 'Route10', destMap: 'ROCK_TUNNEL_1F', warpIndex: 1, kind: 'cave' }),
+  makeDoor({ doorId: 'rock_tunnel_s', roomId: 'rock_tunnel', label: 'Rock Tunnel (South)', mapKey: 'Route10', destMap: 'ROCK_TUNNEL_1F', warpIndex: 3, kind: 'cave' }),
+  makeDoor({ doorId: 'power_plant', roomId: 'power_plant', label: 'Kanto Power Plant', mapKey: 'Route10', destMap: 'POWER_PLANT', warpIndex: 1, kind: 'lab' }),
 
   // Lavender Town
-  { doorId: 'joe_center_lavender', roomId: 'joe_center', label: 'Lavender Joe-Center', x: 86, z: -38.3, exitX: 86, exitZ: -37.0, exitYaw: 0, kind: 'center' },
-  { doorId: 'joe_mart_lavender', roomId: 'joe_mart', label: 'Lavender Joe-Mart', x: 101, z: -38.3, exitX: 101, exitZ: -37.0, exitYaw: 0, kind: 'mart' },
-  { doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Pokemon Tower', x: 95, z: -31.8, exitX: 95, exitZ: -30.5, exitYaw: 0, kind: 'tower' },
-  { doorId: 'fuji_house', roomId: 'fuji_house', label: "Mr. Fuji's Volunteer House", x: 86, z: -25.5, exitX: 86, exitZ: -24.1, exitYaw: 0, kind: 'house' },
+  makeDoor({ doorId: 'joe_center_lavender', roomId: 'joe_center', label: 'Lavender Joe-Center', mapKey: 'LavenderTown', destMap: 'LAVENDER_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'joe_mart_lavender', roomId: 'joe_mart', label: 'Lavender Joe-Mart', mapKey: 'LavenderTown', destMap: 'LAVENDER_MART', warpIndex: 1, kind: 'mart' }),
+  makeDoor({ doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Pokemon Tower', mapKey: 'LavenderTown', destMap: 'POKEMON_TOWER_1F', warpIndex: 1, kind: 'tower' }),
+  makeDoor({ doorId: 'fuji_house', roomId: 'fuji_house', label: "Mr. Fuji's Volunteer House", mapKey: 'LavenderTown', destMap: 'MR_FUJIS_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Fuchsia City & Safari Zone
-  { doorId: 'joe_center_fuchsia', roomId: 'joe_center', label: 'Fuchsia Joe-Center', x: 0, z: 80.2, exitX: 0, exitZ: 81.5, exitYaw: 0, kind: 'center' },
-  { doorId: 'joe_mart_fuchsia', roomId: 'joe_mart', label: 'Fuchsia Joe-Mart', x: 0, z: 71.7, exitX: 0, exitZ: 73.0, exitYaw: 0, kind: 'mart' },
-  { doorId: 'fuchsia_gym', roomId: 'fuchsia_gym', label: 'Fuchsia Gym', x: 13, z: 79.6, exitX: 13, exitZ: 81.0, exitYaw: 0, kind: 'gym' },
-  { doorId: 'warden_house', roomId: 'warden_house', label: "Safari Warden's House", x: 13, z: 71.5, exitX: 13, exitZ: 72.9, exitYaw: 0, kind: 'house' },
-  { doorId: 'safari_secret_house', roomId: 'safari_secret_house', label: 'Safari Zone Secret House', x: 7, z: 53.0, exitX: 7, exitZ: 54.4, exitYaw: 0, kind: 'house' },
+  makeDoor({ doorId: 'joe_center_fuchsia', roomId: 'joe_center', label: 'Fuchsia Joe-Center', mapKey: 'FuchsiaCity', destMap: 'FUCHSIA_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'joe_mart_fuchsia', roomId: 'joe_mart', label: 'Fuchsia Joe-Mart', mapKey: 'FuchsiaCity', destMap: 'FUCHSIA_MART', warpIndex: 1, kind: 'mart' }),
+  makeDoor({ doorId: 'fuchsia_gym', roomId: 'fuchsia_gym', label: 'Fuchsia Gym', mapKey: 'FuchsiaCity', destMap: 'FUCHSIA_GYM', warpIndex: 1, kind: 'gym' }),
+  makeDoor({ doorId: 'warden_house', roomId: 'warden_house', label: "Safari Warden's House", mapKey: 'FuchsiaCity', destMap: 'WARDENS_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'safari_secret_house', roomId: 'safari_secret_house', label: 'Safari Zone Secret House', mapKey: 'FuchsiaCity', destMap: 'SAFARI_ZONE_GATE', warpIndex: 1, kind: 'house' }),
 
   // Route 20
-  { doorId: 'seafoam_islands', roomId: 'seafoam_islands', label: 'Seafoam Islands Cavern', x: -38, z: 104.0, exitX: -38, exitZ: 105.4, exitYaw: 0, kind: 'cave' },
+  makeDoor({ doorId: 'seafoam_islands', roomId: 'seafoam_islands', label: 'Seafoam Islands (East)', mapKey: 'Route20', destMap: 'SEAFOAM_ISLANDS_1F', warpIndex: 3, kind: 'cave' }),
+  makeDoor({ doorId: 'seafoam_islands_w', roomId: 'seafoam_islands', label: 'Seafoam Islands (West)', mapKey: 'Route20', destMap: 'SEAFOAM_ISLANDS_1F', warpIndex: 1, kind: 'cave' }),
 
   // Cinnabar Island
-  { doorId: 'joe_center_cinnabar', roomId: 'joe_center', label: 'Cinnabar Joe-Center', x: -84, z: 107.2, exitX: -84, exitZ: 108.5, exitYaw: 0, kind: 'center' },
-  { doorId: 'joe_mart_cinnabar', roomId: 'joe_mart', label: 'Cinnabar Joe-Mart', x: -71, z: 99.2, exitX: -71, exitZ: 100.5, exitYaw: 0, kind: 'mart' },
-  { doorId: 'cinnabar_gym', roomId: 'cinnabar_gym', label: 'Cinnabar Gym', x: -71, z: 106.6, exitX: -71, exitZ: 108.0, exitYaw: 0, kind: 'gym' },
-  { doorId: 'pokemon_mansion', roomId: 'pokemon_mansion', label: 'Pokemon Mansion', x: -84, z: 98.5, exitX: -84, exitZ: 99.9, exitYaw: 0, kind: 'lab' },
-  { doorId: 'cinnabar_lab', roomId: 'cinnabar_lab', label: 'Cinnabar Research Lab', x: -77, z: 113.3, exitX: -77, exitZ: 114.6, exitYaw: 0, kind: 'lab' },
+  makeDoor({ doorId: 'joe_center_cinnabar', roomId: 'joe_center', label: 'Cinnabar Joe-Center', mapKey: 'CinnabarIsland', destMap: 'CINNABAR_POKECENTER', warpIndex: 1, kind: 'center' }),
+  makeDoor({ doorId: 'joe_mart_cinnabar', roomId: 'joe_mart', label: 'Cinnabar Joe-Mart', mapKey: 'CinnabarIsland', destMap: 'CINNABAR_MART', warpIndex: 1, kind: 'mart' }),
+  makeDoor({ doorId: 'cinnabar_gym', roomId: 'cinnabar_gym', label: 'Cinnabar Gym', mapKey: 'CinnabarIsland', destMap: 'CINNABAR_GYM', warpIndex: 1, kind: 'gym' }),
+  makeDoor({ doorId: 'pokemon_mansion', roomId: 'pokemon_mansion', label: 'Pokemon Mansion', mapKey: 'CinnabarIsland', destMap: 'POKEMON_MANSION_1F', warpIndex: 2, kind: 'lab' }),
+  makeDoor({ doorId: 'cinnabar_lab', roomId: 'cinnabar_lab', label: 'Cinnabar Research Lab', mapKey: 'CinnabarIsland', destMap: 'CINNABAR_LAB', warpIndex: 1, kind: 'lab' }),
 
   // Route 23 / Indigo Plateau
-  { doorId: 'victory_road_s', roomId: 'victory_road', label: 'Victory Road (South)', x: -109.5, z: -33.0, exitX: -109.5, exitZ: -31.6, exitYaw: 0, kind: 'cave' },
-  { doorId: 'victory_road_n', roomId: 'victory_road', label: 'Victory Road (North)', x: -109.5, z: -64.0, exitX: -109.5, exitZ: -62.6, exitYaw: 0, kind: 'cave' },
-  { doorId: 'indigo_lobby', roomId: 'indigo_lobby', label: 'Indigo Plateau League Hall', x: -105, z: -79.5, exitX: -105, exitZ: -78.0, exitYaw: 0, kind: 'summit' },
+  makeDoor({ doorId: 'victory_road_s', roomId: 'victory_road', label: 'Victory Road (South)', mapKey: 'Route23', destMap: 'VICTORY_ROAD_1F', warpIndex: 1, kind: 'cave' }),
+  makeDoor({ doorId: 'victory_road_n', roomId: 'victory_road', label: 'Victory Road (North)', mapKey: 'Route23', destMap: 'VICTORY_ROAD_2F', warpIndex: 2, kind: 'cave' }),
+  makeDoor({ doorId: 'indigo_lobby', roomId: 'indigo_lobby', label: 'Indigo Plateau League Hall', mapKey: 'IndigoPlateau', destMap: 'INDIGO_PLATEAU_LOBBY', warpIndex: 1, kind: 'summit', txOffset: 0.5 }),
 ];
+
+const DOOR_BY_ID = new Map(KANTO_DOORS.map((d) => [d.doorId, d]));
+
+function makeLandmark(id, kind, label, doorId, dz = -2.2, dx = 0) {
+  const d = DOOR_BY_ID.get(doorId);
+  if (!d) {
+    throw new Error(`Missing KANTO_DOORS entry '${doorId}' for landmark '${id}'`);
+  }
+  return {
+    id,
+    kind,
+    label,
+    x: Number((d.x + dx).toFixed(2)),
+    z: Number((d.z + dz).toFixed(2)),
+    doorId,
+  };
+}
 
 export const KANTO_LANDMARKS = [
   // Pallet Town
-  { id: 'pallet_house', kind: 'house', label: "Player's House", x: -83, z: 45, doorId: 'house_1f' },
-  { id: 'pallet_rival', kind: 'house', label: "Rival's House", x: -71, z: 45, doorId: 'rival_house' },
-  { id: 'prof_lab', kind: 'lab', label: "Prof. Joe Oak's Lab", x: -71, z: 54.5, doorId: 'prof_lab' },
+  makeLandmark('pallet_house', 'house', "Player's House", 'house_1f'),
+  makeLandmark('pallet_rival', 'house', "Rival's House", 'rival_house'),
+  makeLandmark('prof_lab', 'lab', "Prof. Joe Oak's Lab", 'prof_lab'),
 
   // Viridian City
-  { id: 'viridian_center', kind: 'center', label: 'Viridian Joe-Center', x: -84, z: 7, doorId: 'joe_center' },
-  { id: 'viridian_mart', kind: 'mart', label: 'Viridian Joe-Mart', x: -70, z: 7, doorId: 'joe_mart' },
-  { id: 'viridian_gym', kind: 'gym', label: 'Viridian Gym', x: -70, z: -1.2, doorId: 'viridian_gym' },
+  makeLandmark('viridian_center', 'center', 'Viridian Joe-Center', 'joe_center'),
+  makeLandmark('viridian_mart', 'mart', 'Viridian Joe-Mart', 'joe_mart'),
+  makeLandmark('viridian_gym', 'gym', 'Viridian Gym', 'viridian_gym'),
 
   // Route 2
-  { id: 'digletts_cave_n', kind: 'cave', label: "Diglett's Cave (North)", x: -66, z: -20, doorId: 'digletts_cave' },
-  { id: 'route2_aide_house', kind: 'house', label: 'Route 2 Aide House', x: -66, z: -9, doorId: 'route2_aide_house' },
+  makeLandmark('viridian_forest_s', 'house', 'Viridian Forest South Gate', 'viridian_forest_s'),
+  makeLandmark('viridian_forest_n', 'house', 'Viridian Forest North Gate', 'viridian_forest_n', 2.2),
+  makeLandmark('digletts_cave_n', 'cave', "Diglett's Cave (North)", 'digletts_cave'),
+  makeLandmark('route2_aide_house', 'house', 'Route 2 Aide House', 'route2_aide_house'),
 
   // Pewter City
-  { id: 'pewter_center', kind: 'center', label: 'Pewter Joe-Center', x: -85, z: -60, doorId: 'joe_center_pewter' },
-  { id: 'pewter_mart', kind: 'mart', label: 'Pewter Joe-Mart', x: -69, z: -60, doorId: 'joe_mart_pewter' },
-  { id: 'pewter_gym', kind: 'gym', label: 'Pewter Gym', x: -77, z: -68.2, doorId: 'pewter_gym' },
-  { id: 'pewter_museum', kind: 'museum', label: 'Pewter Museum of Science', x: -69, z: -69.5, doorId: 'pewter_museum' },
+  makeLandmark('pewter_center', 'center', 'Pewter Joe-Center', 'joe_center_pewter'),
+  makeLandmark('pewter_mart', 'mart', 'Pewter Joe-Mart', 'joe_mart_pewter'),
+  makeLandmark('pewter_gym', 'gym', 'Pewter Gym', 'pewter_gym'),
+  makeLandmark('pewter_museum', 'museum', 'Pewter Museum of Science', 'pewter_museum'),
 
   // Route 3 / 4 & Mt. Moon
-  { id: 'mtmoon_center', kind: 'center', label: 'Mt. Moon Joe-Center', x: -35, z: -75, doorId: 'joe_center_mtmoon' },
-  { id: 'mt_moon_w', kind: 'cave', label: 'Mt. Moon (West)', x: -24, z: -79, doorId: 'mt_moon' },
-  { id: 'mt_moon_e', kind: 'cave', label: 'Mt. Moon (East)', x: -14, z: -79, doorId: 'mt_moon_east' },
+  makeLandmark('mtmoon_center', 'center', 'Mt. Moon Joe-Center', 'joe_center_mtmoon'),
+  makeLandmark('mt_moon_w', 'cave', 'Mt. Moon (West)', 'mt_moon'),
+  makeLandmark('mt_moon_e', 'cave', 'Mt. Moon (East)', 'mt_moon_east'),
 
   // Cerulean City & Cape
-  { id: 'cerulean_center', kind: 'center', label: 'Cerulean Joe-Center', x: 28, z: -77, doorId: 'joe_center_cerulean' },
-  { id: 'cerulean_mart', kind: 'mart', label: 'Cerulean Joe-Mart', x: 42, z: -85.5, doorId: 'joe_mart_cerulean' },
-  { id: 'cerulean_gym', kind: 'gym', label: 'Cerulean Gym', x: 41, z: -78.2, doorId: 'cerulean_gym' },
-  { id: 'bike_shop', kind: 'shop', label: 'Miracle Cycle Bike Shop', x: 28, z: -69.5, doorId: 'bike_shop' },
-  { id: 'bills_cottage', kind: 'house', label: "Bill's Sea Cottage", x: 56, z: -107, doorId: 'bills_cottage' },
-  { id: 'cerulean_cave_ent', kind: 'cave', label: 'Cerulean Cave', x: 21, z: -96, doorId: 'cerulean_cave' },
+  makeLandmark('cerulean_center', 'center', 'Cerulean Joe-Center', 'joe_center_cerulean'),
+  makeLandmark('cerulean_mart', 'mart', 'Cerulean Joe-Mart', 'joe_mart_cerulean'),
+  makeLandmark('cerulean_gym', 'gym', 'Cerulean Gym', 'cerulean_gym'),
+  makeLandmark('bike_shop', 'shop', 'Miracle Cycle Bike Shop', 'bike_shop'),
+  makeLandmark('bills_cottage', 'house', "Bill's Sea Cottage", 'bills_cottage'),
+  makeLandmark('cerulean_cave_ent', 'cave', 'Cerulean Cave', 'cerulean_cave'),
 
   // Route 5 / 6
-  { id: 'route5_daycare', kind: 'house', label: 'Route 5 Daycare', x: 30, z: -61, doorId: 'route5_daycare' },
-  { id: 'underground_5_6_n', kind: 'underground', label: 'Underground Path N (R5)', x: 40, z: -54, doorId: 'underground_5_6_n' },
-  { id: 'underground_5_6_s', kind: 'underground', label: 'Underground Path S (R6)', x: 40, z: -18, doorId: 'underground_5_6_s' },
+  makeLandmark('route5_daycare', 'house', 'Route 5 Daycare', 'route5_daycare'),
+  makeLandmark('underground_5_6_n', 'underground', 'Underground Path N (R5)', 'underground_5_6_n'),
+  makeLandmark('underground_5_6_s', 'underground', 'Underground Path S (R6)', 'underground_5_6_s'),
 
   // Vermilion City & Route 11
-  { id: 'vermilion_center', kind: 'center', label: 'Vermilion Joe-Center', x: 28, z: 21, doorId: 'joe_center_vermilion' },
-  { id: 'vermilion_mart', kind: 'mart', label: 'Vermilion Joe-Mart', x: 28, z: 13.5, doorId: 'joe_mart_vermilion' },
-  { id: 'vermilion_gym', kind: 'gym', label: 'Vermilion Gym', x: 41, z: 20.8, doorId: 'vermilion_gym' },
-  { id: 'vermilion_fan_club', kind: 'house', label: 'Copollamon Fan Club', x: 41, z: 13.5, doorId: 'vermilion_fan_club' },
-  { id: 'ss_anne', kind: 'ship', label: 'S.S. Anne Pier', x: 35, z: 35.5, doorId: 'ss_anne' },
-  { id: 'digletts_cave_s', kind: 'cave', label: "Diglett's Cave (South)", x: 49, z: 13.5, doorId: 'digletts_cave_s' },
+  makeLandmark('vermilion_center', 'center', 'Vermilion Joe-Center', 'joe_center_vermilion'),
+  makeLandmark('vermilion_mart', 'mart', 'Vermilion Joe-Mart', 'joe_mart_vermilion'),
+  makeLandmark('vermilion_gym', 'gym', 'Vermilion Gym', 'vermilion_gym'),
+  makeLandmark('vermilion_fan_club', 'house', 'Copollamon Fan Club', 'vermilion_fan_club'),
+  makeLandmark('ss_anne', 'ship', 'S.S. Anne Pier', 'ss_anne', 3.2),
+  makeLandmark('digletts_cave_s', 'cave', "Diglett's Cave (South)", 'digletts_cave_s'),
 
   // Route 7 / 8
-  { id: 'underground_7_8_w', kind: 'underground', label: 'Underground Path W (R7)', x: 15, z: -41.5, doorId: 'underground_7_8_w' },
-  { id: 'underground_7_8_e', kind: 'underground', label: 'Underground Path E (R8)', x: 57, z: -41.5, doorId: 'underground_7_8_e' },
+  makeLandmark('underground_7_8_w', 'underground', 'Underground Path W (R7)', 'underground_7_8_w'),
+  makeLandmark('underground_7_8_e', 'underground', 'Underground Path E (R8)', 'underground_7_8_e'),
 
   // Saffron City
-  { id: 'saffron_center', kind: 'center', label: 'Saffron Joe-Center', x: 28, z: -33, doorId: 'joe_center_saffron' },
-  { id: 'saffron_mart', kind: 'mart', label: 'Saffron Joe-Mart', x: 42, z: -28, doorId: 'joe_mart_saffron' },
-  { id: 'saffron_gym', kind: 'gym', label: 'Saffron Gym', x: 42, z: -37.2, doorId: 'saffron_gym' },
-  { id: 'fighting_dojo', kind: 'dojo', label: 'Fighting Dojo', x: 28, z: -42.4, doorId: 'fighting_dojo' },
-  { id: 'silph_co', kind: 'lab', label: 'Silph Co. HQ', x: 35, z: -42.4, doorId: 'silph_co' },
+  makeLandmark('saffron_center', 'center', 'Saffron Joe-Center', 'joe_center_saffron'),
+  makeLandmark('saffron_mart', 'mart', 'Saffron Joe-Mart', 'joe_mart_saffron'),
+  makeLandmark('saffron_gym', 'gym', 'Saffron Gym', 'saffron_gym'),
+  makeLandmark('fighting_dojo', 'dojo', 'Fighting Dojo', 'fighting_dojo'),
+  makeLandmark('silph_co', 'lab', 'Silph Co. HQ', 'silph_co'),
 
   // Celadon City & Route 16
-  { id: 'celadon_center', kind: 'center', label: 'Celadon Joe-Center', x: -14.5, z: -41, doorId: 'joe_center_celadon' },
-  { id: 'celadon_dept', kind: 'mart', label: 'Celadon Dept. Store', x: -7, z: -41, doorId: 'celadon_dept' },
-  { id: 'celadon_corner', kind: 'corner', label: 'Celadon Game Corner', x: -1, z: -31.2, doorId: 'joe_corner' },
-  { id: 'celadon_mansion', kind: 'house', label: 'Celadon Condominiums', x: 0.5, z: -41, doorId: 'celadon_mansion' },
-  { id: 'celadon_gym', kind: 'gym', label: 'Celadon Gym', x: -13, z: -31.2, doorId: 'celadon_gym' },
-  { id: 'route16_fly_house', kind: 'house', label: 'Route 16 Fly House', x: -24, z: -49, doorId: 'route16_fly_house' },
+  makeLandmark('celadon_center', 'center', 'Celadon Joe-Center', 'joe_center_celadon'),
+  makeLandmark('celadon_dept', 'mart', 'Celadon Dept. Store', 'celadon_dept'),
+  makeLandmark('celadon_corner', 'corner', 'Celadon Game Corner', 'joe_corner'),
+  makeLandmark('celadon_mansion', 'house', 'Celadon Condominiums', 'celadon_mansion'),
+  makeLandmark('celadon_gym', 'gym', 'Celadon Gym', 'celadon_gym'),
+  makeLandmark('route16_fly_house', 'house', 'Route 16 Fly House', 'route16_fly_house'),
 
   // Route 10
-  { id: 'r10_center', kind: 'center', label: 'Route 10 Joe-Center', x: 85, z: -70, doorId: 'joe_center_r10' },
-  { id: 'rock_tunnel_n', kind: 'cave', label: 'Rock Tunnel (North)', x: 96, z: -65, doorId: 'rock_tunnel_n' },
-  { id: 'rock_tunnel_s', kind: 'cave', label: 'Rock Tunnel (South)', x: 96, z: -50, doorId: 'rock_tunnel_s' },
-  { id: 'power_plant', kind: 'lab', label: 'Power Plant', x: 107, z: -53, doorId: 'power_plant' },
+  makeLandmark('r10_center', 'center', 'Route 10 Joe-Center', 'joe_center_r10'),
+  makeLandmark('rock_tunnel_n', 'cave', 'Rock Tunnel (North)', 'rock_tunnel_n'),
+  makeLandmark('rock_tunnel_s', 'cave', 'Rock Tunnel (South)', 'rock_tunnel_s'),
+  makeLandmark('power_plant', 'lab', 'Power Plant', 'power_plant'),
 
   // Lavender Town
-  { id: 'lavender_center', kind: 'center', label: 'Lavender Joe-Center', x: 86, z: -41.5, doorId: 'joe_center_lavender' },
-  { id: 'lavender_mart', kind: 'mart', label: 'Lavender Joe-Mart', x: 101, z: -41.5, doorId: 'joe_mart_lavender' },
-  { id: 'lavender_tower', kind: 'tower', label: 'Pokemon Tower', x: 95, z: -35, doorId: 'pokemon_tower' },
-  { id: 'fuji_house', kind: 'house', label: "Mr. Fuji's House", x: 86, z: -28.5, doorId: 'fuji_house' },
+  makeLandmark('lavender_center', 'center', 'Lavender Joe-Center', 'joe_center_lavender'),
+  makeLandmark('lavender_mart', 'mart', 'Lavender Joe-Mart', 'joe_mart_lavender'),
+  makeLandmark('lavender_tower', 'tower', 'Pokemon Tower', 'pokemon_tower'),
+  makeLandmark('fuji_house', 'house', "Mr. Fuji's House", 'fuji_house'),
 
   // Fuchsia City & Safari Zone
-  { id: 'fuchsia_center', kind: 'center', label: 'Fuchsia Joe-Center', x: 0, z: 77, doorId: 'joe_center_fuchsia' },
-  { id: 'fuchsia_mart', kind: 'mart', label: 'Fuchsia Joe-Mart', x: 0, z: 68.5, doorId: 'joe_mart_fuchsia' },
-  { id: 'fuchsia_gym', kind: 'gym', label: 'Fuchsia Gym', x: 13, z: 76.8, doorId: 'fuchsia_gym' },
-  { id: 'warden_house', kind: 'house', label: "Warden's House", x: 13, z: 68.5, doorId: 'warden_house' },
-  { id: 'safari_secret_house', kind: 'house', label: 'Safari Secret House', x: 7, z: 50, doorId: 'safari_secret_house' },
+  makeLandmark('fuchsia_center', 'center', 'Fuchsia Joe-Center', 'joe_center_fuchsia'),
+  makeLandmark('fuchsia_mart', 'mart', 'Fuchsia Joe-Mart', 'joe_mart_fuchsia'),
+  makeLandmark('fuchsia_gym', 'gym', 'Fuchsia Gym', 'fuchsia_gym'),
+  makeLandmark('warden_house', 'house', "Warden's House", 'warden_house'),
+  makeLandmark('safari_secret_house', 'house', 'Safari Secret House', 'safari_secret_house'),
 
   // Seafoam Islands & Cinnabar Island
-  { id: 'seafoam_islands', kind: 'cave', label: 'Seafoam Islands', x: -38, z: 101, doorId: 'seafoam_islands' },
-  { id: 'cinnabar_center', kind: 'center', label: 'Cinnabar Joe-Center', x: -84, z: 104, doorId: 'joe_center_cinnabar' },
-  { id: 'cinnabar_mart', kind: 'mart', label: 'Cinnabar Joe-Mart', x: -71, z: 96, doorId: 'joe_mart_cinnabar' },
-  { id: 'cinnabar_gym', kind: 'gym', label: 'Cinnabar Gym', x: -71, z: 103.8, doorId: 'cinnabar_gym' },
-  { id: 'pokemon_mansion', kind: 'lab', label: 'Pokemon Mansion', x: -84, z: 95.6, doorId: 'pokemon_mansion' },
-  { id: 'cinnabar_lab', kind: 'lab', label: 'Cinnabar Lab', x: -77, z: 110.5, doorId: 'cinnabar_lab' },
+  makeLandmark('seafoam_islands', 'cave', 'Seafoam Islands (East)', 'seafoam_islands'),
+  makeLandmark('seafoam_islands_w', 'cave', 'Seafoam Islands (West)', 'seafoam_islands_w'),
+  makeLandmark('cinnabar_center', 'center', 'Cinnabar Joe-Center', 'joe_center_cinnabar'),
+  makeLandmark('cinnabar_mart', 'mart', 'Cinnabar Joe-Mart', 'joe_mart_cinnabar'),
+  makeLandmark('cinnabar_gym', 'gym', 'Cinnabar Gym', 'cinnabar_gym'),
+  makeLandmark('pokemon_mansion', 'lab', 'Pokemon Mansion', 'pokemon_mansion'),
+  makeLandmark('cinnabar_lab', 'lab', 'Cinnabar Lab', 'cinnabar_lab'),
 
   // Victory Road & Indigo Plateau
-  { id: 'victory_road_s', kind: 'cave', label: 'Victory Road (South)', x: -109.5, z: -36, doorId: 'victory_road_s' },
-  { id: 'victory_road_n', kind: 'cave', label: 'Victory Road (North)', x: -109.5, z: -67, doorId: 'victory_road_n' },
-  { id: 'indigo_lobby', kind: 'summit', label: 'Indigo Plateau League', x: -105, z: -83, doorId: 'indigo_lobby' },
+  makeLandmark('victory_road_s', 'cave', 'Victory Road (South)', 'victory_road_s'),
+  makeLandmark('victory_road_n', 'cave', 'Victory Road (North)', 'victory_road_n'),
+  makeLandmark('indigo_lobby', 'summit', 'Indigo Plateau League', 'indigo_lobby'),
 ];
 
 export const KANTO_MAINLAND_POLY = [
-  [-116, -112],
-  [-90, -112],
-  [-65, -108],
-  [20, -108],
-  [65, -112],
-  [114, -106],
-  [114, 28],
-  [96, 32],
-  [82, 32],
-  [68, 28],
-  [48, 26],
-  [23, 28],
-  [20, 52],
-  [20, 68],
-  [44, 72],
-  [54, 83],
-  [-28, 84],
-  [-48, 76],
-  [-50, 24],
-  [-54, 20],
-  [-65, 42],
-  [-64, 62],
-  [-90, 62],
-  [-95, 40],
-  [-96, 16],
-  [-115, 16],
+  pt(0, 8),
+  pt(20, 8),
+  pt(80, 54),
+  pt(220, 36),
+  pt(250, 0),
+  pt(310, 0),
+  pt(339, 44),
+  pt(339, 255),
+  pt(280, 259),
+  pt(260, 295),
+  pt(200, 305),
+  pt(160, 305),
+  pt(110, 295),
+  pt(110, 120),
+  pt(80, 198),
+  pt(70, 251),
+  pt(40, 198),
+  pt(0, 187),
 ];
 
 export const KANTO_ISLANDS = [
-  { id: 'cinnabar_island', name: 'Cinnabar Island', x: -77, z: 105, radius: 14.0, color: '#7c3f34', biome: 'volcanic' },
-  { id: 'seafoam_islands', name: 'Seafoam Islands', x: -38, z: 105, radius: 11.0, color: '#cbd5e1', biome: 'frost' },
-  { id: 'silence_peninsula', name: 'Route 13-14 Peninsula', x: 77, z: 56, radius: 10.5, color: '#489b4c', biome: 'meadow' },
-  { id: 'cerulean_cave_isle', name: 'Cerulean Cave Isle', x: 21, z: -93, radius: 8.2, color: '#6d5e8c', biome: 'cave' },
-  { id: 'power_plant_isle', name: 'Power Plant Isle', x: 105, z: -50, radius: 7.5, color: '#eab308', biome: 'electric' },
+  { id: 'cinnabar_island', name: 'Cinnabar Island', ...rectCenter('cinnabar_island'), radius: 14.0, color: '#7c3f34', biome: 'volcanic' },
+  { id: 'seafoam_islands', name: 'Seafoam Islands', ...tileToWorld(123, 350), radius: 11.0, color: '#cbd5e1', biome: 'frost' },
+  { id: 'silence_peninsula', name: 'Route 13-14 Peninsula', ...rectCenter('route_13'), radius: 12.0, color: '#489b4c', biome: 'meadow' },
+  { id: 'cerulean_cave_isle', name: 'Cerulean Cave Isle', ...tileToWorld(223, 47), radius: 6.5, color: '#6d5e8c', biome: 'cave' },
+  { id: 'power_plant_isle', name: 'Power Plant Isle', ...tileToWorld(325, 83), radius: 7.5, color: '#eab308', biome: 'electric' },
 ];
+
+const TOWN_BY_ID = new Map(KANTO_TOWNS.map((t) => [t.id, t]));
+
+function townMapCoords(townId) {
+  const t = TOWN_BY_ID.get(townId);
+  return { x: t.x, z: t.z, flyX: t.flyX, flyZ: t.flyZ, flyYaw: t.flyYaw };
+}
 
 export const KANTO_TOWN_MAP_LOCATIONS = [
   // Cities & Towns (11 Fly destinations)
@@ -857,11 +821,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Pallet Town',
     kind: 'town',
     biome: 'Starting Town',
-    x: -77,
-    z: 49,
-    flyX: -77,
-    flyZ: 50,
-    flyYaw: Math.PI,
+    ...townMapCoords('pallet_town'),
     canFly: true,
     color: '#4ade80',
     icon: '🏘️',
@@ -874,11 +834,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Viridian City',
     kind: 'city',
     biome: 'Kanto City',
-    x: -77,
-    z: 7,
-    flyX: -77,
-    flyZ: 8,
-    flyYaw: Math.PI,
+    ...townMapCoords('viridian_city'),
     canFly: true,
     color: '#16a34a',
     icon: '🌲',
@@ -893,11 +849,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Pewter City',
     kind: 'city',
     biome: 'Stone City',
-    x: -77,
-    z: -63,
-    flyX: -77,
-    flyZ: -61,
-    flyYaw: Math.PI,
+    ...townMapCoords('pewter_city'),
     canFly: true,
     color: '#a8a29e',
     icon: '🪨',
@@ -912,11 +864,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Cerulean City',
     kind: 'city',
     biome: 'Coastal City',
-    x: 35,
-    z: -77,
-    flyX: 35,
-    flyZ: -75,
-    flyYaw: Math.PI,
+    ...townMapCoords('cerulean_city'),
     canFly: true,
     color: '#38bdf8',
     icon: '💧',
@@ -931,11 +879,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Vermilion City',
     kind: 'city',
     biome: 'Harbor Port',
-    x: 35,
-    z: 21,
-    flyX: 35,
-    flyZ: 23,
-    flyYaw: Math.PI,
+    ...townMapCoords('vermilion_city'),
     canFly: true,
     color: '#eab308',
     icon: '⚓',
@@ -950,11 +894,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Lavender Town',
     kind: 'town',
     biome: 'Misty Town',
-    x: 91,
-    z: -35,
-    flyX: 91,
-    flyZ: -35,
-    flyYaw: Math.PI,
+    ...townMapCoords('lavender_town'),
     canFly: true,
     color: '#c084fc',
     icon: '👻',
@@ -967,11 +907,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Celadon City',
     kind: 'city',
     biome: 'Garden Metropolis',
-    x: -7,
-    z: -35,
-    flyX: -7,
-    flyZ: -35,
-    flyYaw: Math.PI,
+    ...townMapCoords('celadon_city'),
     canFly: true,
     color: '#4ade80',
     icon: '🎰',
@@ -986,11 +922,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Saffron City',
     kind: 'city',
     biome: 'Central Metropolis',
-    x: 35,
-    z: -35,
-    flyX: 35,
-    flyZ: -33,
-    flyYaw: Math.PI,
+    ...townMapCoords('saffron_city'),
     canFly: true,
     color: '#ec4899',
     icon: '🏙️',
@@ -1005,11 +937,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Fuchsia City',
     kind: 'city',
     biome: 'Southern City',
-    x: 7,
-    z: 77,
-    flyX: 7,
-    flyZ: 79,
-    flyYaw: Math.PI,
+    ...townMapCoords('fuchsia_city'),
     canFly: true,
     color: '#a855f7',
     icon: '🥷',
@@ -1024,11 +952,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Cinnabar Island',
     kind: 'city',
     biome: 'Volcanic Island',
-    x: -77,
-    z: 105,
-    flyX: -77,
-    flyZ: 106,
-    flyYaw: Math.PI,
+    ...townMapCoords('cinnabar_island'),
     canFly: true,
     color: '#ef4444',
     icon: '🌋',
@@ -1043,11 +967,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Indigo Plateau',
     kind: 'city',
     biome: 'Copollamon League',
-    x: -105,
-    z: -77,
-    flyX: -105,
-    flyZ: -76,
-    flyYaw: Math.PI,
+    ...townMapCoords('indigo_plateau'),
     canFly: true,
     color: '#f59e0b',
     icon: '👑',
@@ -1063,8 +983,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 1',
     kind: 'route',
     biome: 'Kanto Meadow',
-    x: -77,
-    z: 28,
+    ...rectCenter('route_1'),
     color: '#22c55e',
     icon: '🌿',
     desc: 'Gentle country path with one-way south ledges linking Pallet Town and Viridian City.',
@@ -1076,8 +995,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 2',
     kind: 'route',
     biome: 'Woodland Trail',
-    x: -77,
-    z: -14,
+    ...rectCenter('route_2'),
     color: '#4ade80',
     icon: '🌳',
     desc: 'Trail linking Viridian and Pewter around Viridian Forest. East Cut spur leads to Diglett’s Cave.',
@@ -1089,8 +1007,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Viridian Forest',
     kind: 'dungeon',
     biome: 'Dense Forest',
-    x: -77,
-    z: -38,
+    ...tileToWorld(53, 117),
     color: '#15803d',
     icon: '🪲',
     desc: 'Deep emerald woodland teeming with Bug-types and rare wild Pikajoe.',
@@ -1102,8 +1019,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: "Diglett's Cave",
     kind: 'dungeon',
     biome: 'Subterranean Tunnel',
-    x: -66,
-    z: -18,
+    ...tileToWorld(62, 99),
     color: '#a16207',
     icon: '🕳️',
     desc: 'Long tunnel carved by Diglettjoe connecting Route 2 near Pewter to Route 11 near Vermilion.',
@@ -1115,8 +1031,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 3',
     kind: 'route',
     biome: 'Foothill Trail',
-    x: -49,
-    z: -63,
+    ...rectCenter('route_3'),
     color: '#eab308',
     icon: '⛰️',
     desc: 'Winding mountain road east of Pewter City leading up toward Mt. Moon.',
@@ -1128,8 +1043,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Mt. Moon',
     kind: 'dungeon',
     biome: 'Mountain Cavern',
-    x: -19,
-    z: -77,
+    ...tileToWorld(151, 49),
     color: '#78716c',
     icon: '🌙',
     desc: 'Craggy cavern famous for Moon Stones, Clefairyjoe, and ancient Helix/Dome Fossils.',
@@ -1141,8 +1055,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 4',
     kind: 'route',
     biome: 'Highland Slope',
-    x: 7,
-    z: -77,
+    ...rectCenter('route_4'),
     color: '#ca8a04',
     icon: '🪨',
     desc: 'One-way ledge descent from Mt. Moon eastward into Cerulean City.',
@@ -1154,8 +1067,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 24 · Nugget Bridge',
     kind: 'route',
     biome: 'Northern Bridge',
-    x: 35,
-    z: -94,
+    ...rectCenter('route_24'),
     color: '#2dd4bf',
     icon: '🌉',
     desc: 'Iconic five-trainer gauntlet bridge north of Cerulean City.',
@@ -1167,8 +1079,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 25 · Sea Cottage',
     kind: 'route',
     biome: 'Northern Cape',
-    x: 56,
-    z: -102,
+    ...rectCenter('route_25'),
     color: '#14b8a6',
     icon: '🏡',
     desc: 'Scenic coastal headland leading to Bill Joe’s Sea Cottage.',
@@ -1180,8 +1091,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Cerulean Cave',
     kind: 'dungeon',
     biome: 'Mystic Grotto',
-    x: 21,
-    z: -93,
+    ...tileToWorld(224, 47),
     color: '#9333ea',
     icon: '🔮',
     desc: 'Post-Champion grotto across Cerulean River where Lv.70 Mewtwojoe slumbers.',
@@ -1193,8 +1103,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 5',
     kind: 'route',
     biome: 'Meadow Corridor',
-    x: 35,
-    z: -56,
+    ...rectCenter('route_5'),
     color: '#22c55e',
     icon: '🌼',
     desc: 'Southbound road from Cerulean housing the Copollamon Daycare and Underground Path.',
@@ -1206,8 +1115,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 6',
     kind: 'route',
     biome: 'Harbor Approach',
-    x: 35,
-    z: -7,
+    ...rectCenter('route_6'),
     color: '#16a34a',
     icon: '🌿',
     desc: 'Verdant lane connecting Saffron City and the Underground Path south to Vermilion.',
@@ -1219,8 +1127,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 7',
     kind: 'route',
     biome: 'Urban Grass',
-    x: 14,
-    z: -35,
+    ...rectCenter('route_7'),
     color: '#4ade80',
     icon: '🏙️',
     desc: 'Short avenue linking Celadon City and Saffron City.',
@@ -1232,8 +1139,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 8',
     kind: 'route',
     biome: 'East Meadow',
-    x: 64,
-    z: -35,
+    ...rectCenter('route_8'),
     color: '#22c55e',
     icon: '🌾',
     desc: 'Grassland route between Saffron City and Lavender Town.',
@@ -1245,8 +1151,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 9',
     kind: 'route',
     biome: 'Rocky Trail',
-    x: 68,
-    z: -77,
+    ...rectCenter('route_9'),
     color: '#a16207',
     icon: '🥾',
     desc: 'Cut-gated mountain trail heading east from Cerulean toward Rock Tunnel.',
@@ -1258,8 +1163,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 10 · Rock Tunnel',
     kind: 'dungeon',
     biome: 'Pitch-Black Cave',
-    x: 91,
-    z: -56,
+    ...rectCenter('route_10'),
     color: '#57534e',
     icon: '🔦',
     desc: 'Dark cavern between Route 9 and Lavender Town. Use HM05 Flash to light the way!',
@@ -1271,8 +1175,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Power Plant',
     kind: 'dungeon',
     biome: 'Electric Facility',
-    x: 105,
-    z: -50,
+    ...tileToWorld(326, 83),
     color: '#facc15',
     icon: '⚡',
     desc: 'Abandoned substation off Route 10 River where Legendary Zapdosjoe nests.',
@@ -1284,8 +1187,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Pokemon Tower',
     kind: 'dungeon',
     biome: 'Spectral Shrine',
-    x: 95,
-    z: -35,
+    ...tileToWorld(334, 121),
     color: '#7c3aed',
     icon: '🕯️',
     desc: 'Seven-story memorial in Lavender Town haunted by Gastlyjoe and Haunterjoe.',
@@ -1297,8 +1199,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 11',
     kind: 'route',
     biome: 'Coastal Scrub',
-    x: 63,
-    z: 21,
+    ...rectCenter('route_11'),
     color: '#eab308',
     icon: '🌊',
     desc: 'Route stretching east from Vermilion City toward Silence Bridge and Diglett’s Cave.',
@@ -1310,8 +1211,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 12–15 · Silence Bridge',
     kind: 'route',
     biome: 'Coastal Boardwalk',
-    x: 77,
-    z: 56,
+    ...rectCenter('route_12'),
     color: '#10b981',
     icon: '🪈',
     desc: 'Long seaside boardwalk south of Lavender Town blocked by a sleeping Snorlajoe.',
@@ -1323,8 +1223,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 16–18 · Cycling Road',
     kind: 'route',
     biome: 'Elevated Causeway',
-    x: -42,
-    z: 14,
+    ...rectCenter('route_17'),
     color: '#f97316',
     icon: '🚴',
     desc: 'Sweeping downhill cycling highway linking Celadon City to Fuchsia City.',
@@ -1336,8 +1235,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Safari Zone',
     kind: 'dungeon',
     biome: 'Wildlife Preserve',
-    x: 7,
-    z: 58,
+    ...tileToWorld(178, 273),
     color: '#84cc16',
     icon: '🦒',
     desc: 'Rare preserve north of Fuchsia holding HM03 Surf and the Warden’s Gold Teeth.',
@@ -1349,8 +1247,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Seafoam Islands',
     kind: 'dungeon',
     biome: 'Glacial Sea Cavern',
-    x: -38,
-    z: 105,
+    ...tileToWorld(123, 350),
     color: '#67e8f9',
     icon: '❄️',
     desc: 'Twin icy sea caverns on Route 20 where Legendary Articunojoe roosts.',
@@ -1362,8 +1259,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 21 · Sea Route',
     kind: 'route',
     biome: 'Southern Sea & Isle',
-    x: -77,
-    z: 78,
+    ...rectCenter('route_21'),
     color: '#0ea5e9',
     icon: '🌊',
     desc: 'Open surf route connecting Pallet Town’s southern beach to Cinnabar Island.',
@@ -1375,8 +1271,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Pokemon Mansion',
     kind: 'dungeon',
     biome: 'Ruined Lab',
-    x: -84,
-    z: 95.6,
+    ...tileToWorld(56, 345),
     color: '#991b1b',
     icon: '🏚️',
     desc: 'Burned-out Cinnabar mansion holding research logs and Blaine Joe’s Secret Key.',
@@ -1388,8 +1283,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 22',
     kind: 'route',
     biome: 'Western Foothills',
-    x: -94,
-    z: 7,
+    ...rectCenter('route_22'),
     color: '#ca8a04',
     icon: '⚔️',
     desc: 'Foothill path west of Viridian City where your Rival tests your early team.',
@@ -1401,8 +1295,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     name: 'Route 23 · Victory Road',
     kind: 'dungeon',
     biome: 'Championship Cavern',
-    x: -105,
-    z: -49,
+    ...rectCenter('route_23'),
     color: '#d97706',
     icon: '🔥',
     desc: 'Grueling alpine road & Strength cavern before Indigo Plateau. Roost of Moltresjoe!',
@@ -1410,3 +1303,89 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     aliases: ['victory_road', 'route_23', 'Victory Road', 'Route 23 · Victory Road'],
   },
 ];
+
+// Boundary walls are enforced directly by pokeredWorldGrid.js tile collision
+export const KANTO_BOUNDARY_WALLS = [];
+
+export const KANTO_WALKABLE_POCKETS = [];
+
+// Summary Surf Zones (actual water walkability is enforced by pokeredWorldGrid.js TILE_CODES.WATER)
+export const KANTO_SURF_ZONES = [
+  {
+    id: 'surf_southern_sea',
+    name: 'Southern Kanto Sea (Routes 19-21)',
+    rects: [
+      { minX: -168, maxX: -140, minZ: 100, maxZ: 252 },
+      { minX: -168, maxX: 28, minZ: 176, maxZ: 252 },
+    ],
+  },
+  {
+    id: 'surf_cerulean_river',
+    name: 'Cerulean River (To Cerulean Cave Isle)',
+    rects: [
+      { minX: 70, maxX: 112, minZ: -202, maxZ: -176 },
+    ],
+  },
+  {
+    id: 'surf_route10_river',
+    name: 'Route 10 River (To Power Plant Isle)',
+    rects: [
+      { minX: 210, maxX: 238, minZ: -166, maxZ: -120 },
+    ],
+  },
+];
+
+export function isInsideWalkableFootprint(x, z, extraMargin = 0) {
+  const { tx, tz } = worldToTile(x, z);
+  if (canWalkPokeredTile(tx, tz)) return true;
+  const m = Number.isFinite(extraMargin) && extraMargin > 0 ? extraMargin : 0;
+  if (m <= 0) return false;
+  const span = Math.ceil(m / TILE_SIZE);
+  const half = TILE_SIZE * 0.5;
+  for (let dz = -span; dz <= span; dz++) {
+    for (let dx = -span; dx <= span; dx++) {
+      const ntx = tx + dx;
+      const ntz = tz + dz;
+      if (!canWalkPokeredTile(ntx, ntz)) continue;
+      const c = tileToWorld(ntx, ntz);
+      const cx = Math.max(c.x - half, Math.min(c.x + half, x));
+      const cz = Math.max(c.z - half, Math.min(c.z + half, z));
+      if (Math.hypot(x - cx, z - cz) <= m) return true;
+    }
+  }
+  return false;
+}
+
+export function isInsideSurfZone(x, z) {
+  const { tx, tz } = worldToTile(x, z);
+  return getPokeredTile(tx, tz) === TILE_CODES.WATER;
+}
+
+export function isBlockedByBoundaryWall(x, z, radius = 0.36) {
+  const rad = Number.isFinite(radius) ? Math.max(0, radius) : 0.36;
+  const { tx, tz } = worldToTile(x, z);
+  const isWallCode = (code) =>
+    code === TILE_CODES.VOID ||
+    code === TILE_CODES.TREE ||
+    code === TILE_CODES.CLIFF ||
+    code === TILE_CODES.FENCE ||
+    code === TILE_CODES.BUILDING;
+  if (rad <= 0) {
+    return isWallCode(getPokeredTile(tx, tz));
+  }
+  const half = TILE_SIZE * 0.5;
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const ntx = tx + dx;
+      const ntz = tz + dz;
+      if (!isWallCode(getPokeredTile(ntx, ntz))) continue;
+      const c = tileToWorld(ntx, ntz);
+      const cx = Math.max(c.x - half, Math.min(c.x + half, x));
+      const cz = Math.max(c.z - half, Math.min(c.z + half, z));
+      const ddx = x - cx;
+      const ddz = z - cz;
+      if (ddx * ddx + ddz * ddz < rad * rad) return true;
+    }
+  }
+  return false;
+}

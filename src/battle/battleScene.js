@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { instantiateModel } from '../engine/assetLoader.js';
+import { instantiateModel, preloadModel } from '../engine/assetLoader.js';
 import * as creaturesMod from '../data/creatures.js';
 import { getTypeEffectiveness } from '../data/types.js';
 import { ITEMS } from '../data/items.js';
@@ -9,6 +9,7 @@ import { VFX_COLORS } from '../engine/vfx.js';
 import { BattleVfxController } from './battleVfx.js';
 import { BattleArenaEnvironment } from './battleArenaEnv.js';
 import { chooseEnemyMove, chooseTrainerItem } from './trainerAI.js';
+import { animateSkillTrajectory, getSkillChoreography } from './skillChoreography.js';
 
 if (VFX_COLORS) {
   if (!VFX_COLORS.Bug) VFX_COLORS.Bug = [0x84cc16, 0xd9f99d];
@@ -888,6 +889,20 @@ export class BattleScene {
       this._spawnWildModel(this.wildCreature.speciesId),
     ]);
 
+    // Warm remaining party/enemy bench GLBs and Joeball in background so switches/throws never hitch
+    for (const c of this.party.slice(1)) {
+      const u = c?.speciesId && SPECIES[c.speciesId]?.modelUrl;
+      if (u) preloadModel(u);
+    }
+    if (this.mode === 'trainer') {
+      for (const c of this.enemyTeam.slice(1)) {
+        const u = c?.speciesId && SPECIES[c.speciesId]?.modelUrl;
+        if (u) preloadModel(u);
+      }
+    } else {
+      preloadModel('/models/joeball.glb');
+    }
+
     this._setHeroCamera();
     this.camCurrentPos.copy(this.camTargetPos);
     this.camera.position.copy(this.camCurrentPos);
@@ -1024,7 +1039,7 @@ export class BattleScene {
     }
     const sp = SPECIES[speciesId];
     this.playerModel = await instantiateModel(sp.modelUrl, {
-      targetHeight: (sp.targetHeight || 1.0) * 1.25,
+      targetHeight: (sp.targetHeight || 1.0) * 1.12,
       combatMode: true,
     });
     this.playerModel.root.position.copy(PLAYER_POS);
@@ -1043,7 +1058,7 @@ export class BattleScene {
     }
     const sp = SPECIES[speciesId];
     this.wildModel = await instantiateModel(sp.modelUrl, {
-      targetHeight: (sp.targetHeight || 1.0) * 1.32,
+      targetHeight: (sp.targetHeight || 1.0) * 1.18,
       combatMode: true,
     });
     this.wildModel.root.position.copy(WILD_POS);
@@ -1056,8 +1071,14 @@ export class BattleScene {
   }
 
   _setHeroCamera() {
-    this.camTargetPos.set(-2.45, ARENA_ORIGIN.y + 2.35, 6.65);
-    this.camTargetLook.set(0.15, ARENA_ORIGIN.y + 0.58, -0.45);
+    const pSp = this.playerCreature ? SPECIES[this.playerCreature.speciesId] : null;
+    const wSp = this.wildCreature ? SPECIES[this.wildCreature.speciesId] : null;
+    const playerTargetH = (pSp?.targetHeight || 1.0) * 1.12;
+    const wildTargetH = (wSp?.targetHeight || 1.0) * 1.18;
+    const maxH = Math.max(playerTargetH, wildTargetH);
+    const giantExtra = maxH > 1.65 ? maxH - 1.65 : 0;
+    this.camTargetPos.set(-2.45, ARENA_ORIGIN.y + 2.35 + giantExtra * 0.25, 6.65 + giantExtra * 1.15);
+    this.camTargetLook.set(0.15, ARENA_ORIGIN.y + 0.58 + giantExtra * 0.32, -0.45);
   }
 
   addCameraShake(intensity = 0.15, duration = 0.25) {
@@ -1821,6 +1842,7 @@ export class BattleScene {
     const defBasePos = isPlayerAttack ? WILD_POS : PLAYER_POS;
     const fromPos = atkModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
     const toPos = defModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
+    const choreo = getSkillChoreography(move);
 
     if (metaDepth === 0 && mid !== 'metronome' && mid !== 'mirror_move') {
       atkVol.lastMoveUsed = move;
@@ -1837,8 +1859,13 @@ export class BattleScene {
     // Metronome
     if (mid === 'metronome' || mname === 'metronome') {
       this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
-      atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      atkModel?.triggerJuice?.('attack');
+      atkModel?.play(choreo.clip, { loop: THREE.LoopOnce, clampWhenFinished: false, timeScale: choreo.timeScale });
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
+      this.battleVfx?.playStatusMove('metronome', fromPos, fromPos, {
+        style: move.vfx || move.type || 'Normal',
+        move,
+        animOff,
+      });
       await this._wait(260, true);
       if (metaDepth >= 2) {
         this._emitUI('But it failed!');
@@ -1871,9 +1898,14 @@ export class BattleScene {
     // Mirror Move
     if (mid === 'mirror_move' || mname === 'mirrormove') {
       this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
-      atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      atkModel?.triggerJuice?.('attack');
-      await this._wait(260, true);
+      atkModel?.play(choreo.clip, { loop: THREE.LoopOnce, clampWhenFinished: false, timeScale: choreo.timeScale });
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
+      this.battleVfx?.playStatusMove('mirrormove', fromPos, toPos, {
+        style: move.vfx || move.type || 'Flying',
+        move,
+        animOff,
+      });
+      await this._wait(360, true);
       const foeLast = defVol.lastMoveUsed;
       if (
         metaDepth >= 2 ||
@@ -1901,9 +1933,9 @@ export class BattleScene {
     // Bide (2-turn store, then 2x stored damage)
     const isBide = Boolean(move.bide || mid === 'bide' || mid === 'tm_bide' || mname === 'bide');
     if (isBide) {
-      atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      atkModel?.triggerJuice?.('attack');
+      atkModel?.play(choreo.clip, { loop: THREE.LoopOnce, clampWhenFinished: false, timeScale: choreo.timeScale });
       if (!isContinuation && metaDepth === 0) {
+        atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         atkVol.bideTurns = 2;
         atkVol.bideDamage = 0;
         atkVol.bideMove = move;
@@ -1914,6 +1946,7 @@ export class BattleScene {
         return 'ok';
       }
       if (isContinuation && atkVol.bideTurns > 1) {
+        atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         atkVol.bideTurns -= 1;
         this.battleVfx?.playChargeEffect(move, fromPos, toPos, { animOff });
         this._emitUI(`${atkPrefix}${atkName} is storing energy!`);
@@ -1921,6 +1954,7 @@ export class BattleScene {
         atkModel?.play('Idle');
         return 'ok';
       }
+      atkModel?.triggerJuice?.('heavy_slam', { intensity: 1.25 });
       const stored = Math.max(0, atkVol.bideDamage || 0);
       atkVol.bideTurns = 0;
       atkVol.bideDamage = 0;
@@ -1934,7 +1968,7 @@ export class BattleScene {
       const bideDmg = stored * 2;
       const hitRes = this._applyDamageToTarget(defender, defVol, bideDmg, 'Normal');
       defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      defModel?.triggerJuice?.('hit');
+      defModel?.triggerJuice?.(choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 150);
       this.battleVfx?.playMoveImpact(move, toPos, {
         eff: 1,
@@ -1986,23 +2020,29 @@ export class BattleScene {
     );
     if (isChargeMove && !isContinuation && metaDepth === 0) {
       atkVol.chargingMove = move;
-      atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      atkModel?.triggerJuice?.('attack');
+      atkModel?.play(choreo.clip, { loop: THREE.LoopOnce, clampWhenFinished: false, timeScale: choreo.timeScale });
       let chargeMsg = `${atkPrefix}${atkName} is glowing!`;
       if (mid === 'fly' || mname === 'fly') {
         atkVol.semiInvuln = 'fly';
         if (atkModel?.root) atkModel.root.position.y = ARENA_ORIGIN.y + 1.15;
+        atkModel?.triggerJuice?.(choreo.windupJuice, choreo.windupOpts);
         chargeMsg = `${atkPrefix}${atkName} flew up high!`;
       } else if (mid === 'dig' || mname === 'dig') {
         atkVol.semiInvuln = 'dig';
         if (atkModel?.root) atkModel.root.position.y = ARENA_ORIGIN.y - 0.55;
+        atkModel?.triggerJuice?.('ram_charge', { drill: true });
         chargeMsg = `${atkPrefix}${atkName} dug a hole!`;
       } else if (mid === 'solarbeam' || mid === 'solar_beam' || mname === 'solarbeam') {
+        atkModel?.triggerJuice?.('psychic_levitate', choreo.windupOpts);
         chargeMsg = `${atkPrefix}${atkName} took in sunlight!`;
       } else if (mid === 'skull_bash' || mname === 'skullbash') {
+        atkModel?.triggerJuice?.('fortify_tuck', { tuck: true });
         chargeMsg = `${atkPrefix}${atkName} lowered its head!`;
       } else if (mid === 'razor_wind' || mname === 'razorwind') {
+        atkModel?.triggerJuice?.('spin_vortex', choreo.windupOpts);
         chargeMsg = `${atkPrefix}${atkName} made a whirlwind!`;
+      } else {
+        atkModel?.triggerJuice?.(choreo.windupJuice, choreo.windupOpts);
       }
       this.battleVfx?.playChargeEffect(move, fromPos, toPos, { animOff });
       this._emitUI(chargeMsg);
@@ -2032,8 +2072,12 @@ export class BattleScene {
     }
 
     this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
-    atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-    atkModel?.triggerJuice?.('attack');
+    atkModel?.play(choreo.clip, {
+      loop: THREE.LoopOnce,
+      clampWhenFinished: false,
+      timeScale: choreo.timeScale,
+    });
+    atkModel?.triggerJuice?.(choreo.windupJuice, choreo.windupOpts);
     this.battleVfx?.playMoveWindup(move, fromPos, toPos, { animOff });
     await this._wait(240, true);
 
@@ -2065,13 +2109,26 @@ export class BattleScene {
         move.focusEnergy ||
         move.statBoost ||
         mid === 'rest' ||
+        mname === 'rest' ||
+        mid === 'recover' ||
+        mname === 'recover' ||
+        mid === 'softboiled' ||
+        mid === 'soft_boiled' ||
+        mname === 'softboiled' ||
         mid === 'haze' ||
+        mname === 'haze' ||
         mid === 'splash' ||
+        mname === 'splash' ||
         mid === 'substitute' ||
+        mname === 'substitute' ||
         mid === 'teleport' ||
+        mname === 'teleport' ||
         mid === 'mist' ||
+        mname === 'mist' ||
         mid === 'conversion' ||
-        mid === 'counter'
+        mname === 'conversion' ||
+        mid === 'counter' ||
+        mname === 'counter'
     );
     const alwaysHits = Boolean(
       move.alwaysHits ||
@@ -2112,6 +2169,8 @@ export class BattleScene {
 
     // Specific Gen 1 special / support moves
     if (mid === 'splash' || mname === 'splash') {
+      atkModel?.triggerJuice?.('splash_flop', choreo.statusOpts);
+      this.battleVfx?.playStatusMove('splash', fromPos, fromPos, { style: 'Water', move, animOff });
       this._emitUI('But nothing happened!');
       await this._wait(650);
       atkModel?.play('Idle');
@@ -2119,6 +2178,12 @@ export class BattleScene {
     }
 
     if (mid === 'rest' || mname === 'rest') {
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
+      this.battleVfx?.playStatusMove('rest', fromPos, fromPos, {
+        style: move.vfx || move.type || 'Psychic',
+        move,
+        animOff,
+      });
       if (attacker.hp >= attacker.maxHp) {
         this._emitUI(`${atkPrefix}${atkName}'s HP is already full!`);
       } else {
@@ -2127,7 +2192,6 @@ export class BattleScene {
         attacker.statusTurns = 2;
         atkVol.toxicCounter = 0;
         audio.playHeal?.();
-        this.battleVfx?.playStatusMove('heal', fromPos, fromPos, { style: 'Heal', move, animOff });
         this._emitUI(`${atkPrefix}${atkName} went to sleep and became healthy!`);
       }
       await this._wait(760);
@@ -2144,6 +2208,7 @@ export class BattleScene {
       atkVol.lightScreen = 0;
       defVol.reflect = 0;
       defVol.lightScreen = 0;
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
       this.battleVfx?.playStatusMove('haze', fromPos, toPos, { style: 'Ice', move, animOff });
       audio.playStatus?.();
       this._emitUI('All stat changes and effects were eliminated!');
@@ -2187,6 +2252,7 @@ export class BattleScene {
         maxPp: 5,
         pp: 5,
       }));
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
       this.battleVfx?.playStatusMove('transform', fromPos, toPos, {
         style: move.vfx || move.type || 'Normal',
         move,
@@ -2199,7 +2265,26 @@ export class BattleScene {
       return 'ok';
     }
 
-    if (mid === 'teleport' || mid === 'roar' || mid === 'whirlwind') {
+    if (
+      mid === 'teleport' ||
+      mid === 'roar' ||
+      mid === 'whirlwind' ||
+      mname === 'teleport' ||
+      mname === 'roar' ||
+      mname === 'whirlwind'
+    ) {
+      const statusKind =
+        mid === 'teleport' || mname === 'teleport'
+          ? 'teleport'
+          : mid === 'whirlwind' || mname === 'whirlwind'
+          ? 'whirlwind'
+          : 'roar';
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
+      this.battleVfx?.playStatusMove(statusKind, fromPos, toPos, {
+        style: move.vfx || move.type || (statusKind === 'teleport' ? 'Psychic' : 'Normal'),
+        move,
+        animOff,
+      });
       if (this.mode === 'trainer') {
         this._emitUI('But it failed!');
         await this._wait(680);
@@ -2208,7 +2293,7 @@ export class BattleScene {
       }
       audio.playRun ? audio.playRun() : audio.playSelect();
       const fleeMsg =
-        mid === 'teleport'
+        statusKind === 'teleport'
           ? `${atkPrefix}${atkName} teleported away!`
           : `${defPrefix}${defName} was blown away!`;
       this._emitUI(fleeMsg);
@@ -2223,6 +2308,12 @@ export class BattleScene {
       const candidates = defMoves
         .map((m, idx) => ({ m, idx }))
         .filter((x) => (x.m?.pp ?? x.m?.maxPp ?? 1) > 0);
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
+      this.battleVfx?.playStatusMove('disable', fromPos, toPos, {
+        style: move.vfx || move.type || 'Psychic',
+        move,
+        animOff,
+      });
       if (defVol.disabledTurns > 0 || candidates.length === 0) {
         this._emitUI('But it failed!');
       } else {
@@ -2230,11 +2321,7 @@ export class BattleScene {
         defVol.disabledMoveIndex = pick.idx;
         defVol.disabledTurns = 2 + Math.floor(Math.random() * 4);
         audio.playStatus?.();
-        this.battleVfx?.playStatusMove('statusInflict', fromPos, toPos, {
-          style: move.vfx || move.type || 'Psychic',
-          move,
-          animOff,
-        });
+        defModel?.triggerJuice?.(choreo.hitJuice);
         this._emitUI(`${defPrefix}${defName}'s ${pick.m.name} was disabled!`);
       }
       await this._wait(720);
@@ -2252,6 +2339,7 @@ export class BattleScene {
         attacker.hp -= cost;
         atkVol.substituteHp = cost + 1;
         audio.playStatus?.();
+        atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         this.battleVfx?.playStatusMove('substitute', fromPos, fromPos, {
           style: move.vfx || move.type || 'Normal',
           move,
@@ -2270,6 +2358,7 @@ export class BattleScene {
       } else {
         atkVol.mist = 5;
         audio.playStatus?.();
+        atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         this.battleVfx?.playStatusMove('mist', fromPos, fromPos, { style: 'Ice', move, animOff });
         this._emitUI(`${atkPrefix}${atkName} is shrouded in Mist!`);
       }
@@ -2284,13 +2373,60 @@ export class BattleScene {
       attacker.type2 = dTypes[1] || null;
       attacker.types = [...dTypes];
       audio.playStatus?.();
-      this.battleVfx?.playStatusMove('transform', fromPos, toPos, {
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
+      this.battleVfx?.playStatusMove('conversion', fromPos, toPos, {
         style: move.vfx || move.type || 'Normal',
         move,
         animOff,
       });
       this._emitUI(`${atkPrefix}${atkName} converted its type to ${dTypes.join('/')}!`);
       await this._wait(700);
+      atkModel?.play('Idle');
+      return 'ok';
+    }
+
+    if (mid === 'mimic' || mname === 'mimic') {
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
+      this.battleVfx?.playStatusMove('mimic', fromPos, toPos, {
+        style: move.vfx || move.type || 'Normal',
+        move,
+        animOff,
+      });
+      const foeLast = defVol.lastMoveUsed;
+      const foeKey = String(foeLast?.id || foeLast?.name || '').toLowerCase();
+      if (!foeLast || foeKey === 'mimic' || foeKey === 'struggle') {
+        this._emitUI('But it failed!');
+      } else {
+        if (!atkVol.transformBackup) {
+          atkVol.transformBackup = {
+            type: attacker.type,
+            type2: attacker.type2 || null,
+            types: [...this._getEntityTypes(attacker)],
+            atk: attacker.atk,
+            def: attacker.def,
+            spAtk: attacker.spAtk,
+            spDef: attacker.spDef,
+            spd: attacker.spd,
+            moves: attacker.moves,
+          };
+        }
+        const copyMove = { ...foeLast, maxPp: foeLast.maxPp || 10, pp: foeLast.maxPp || 10 };
+        let replaced = false;
+        attacker.moves = (attacker.moves || []).map((m) => {
+          const isMimicSlot =
+            !replaced &&
+            (String(m?.id || '').toLowerCase() === 'mimic' ||
+              String(m?.name || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'mimic');
+          if (isMimicSlot) {
+            replaced = true;
+            return copyMove;
+          }
+          return m;
+        });
+        audio.playStatus?.();
+        this._emitUI(`${atkPrefix}${atkName} learned ${foeLast.name}!`);
+      }
+      await this._wait(720);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2314,14 +2450,29 @@ export class BattleScene {
     if (!isSpecialFixed && (move.category === 'status' || !move.power)) {
       audio.playStatus?.();
 
-      if (move.selfHeal) {
+      const isHealMove = Boolean(
+        move.selfHeal ||
+          mid === 'recover' ||
+          mname === 'recover' ||
+          mid === 'softboiled' ||
+          mid === 'soft_boiled' ||
+          mname === 'softboiled'
+      );
+      if (isHealMove) {
+        const healKind =
+          mid === 'softboiled' || mid === 'soft_boiled' || mname === 'softboiled'
+            ? 'softboiled'
+            : mid === 'recover' || mname === 'recover'
+            ? 'recover'
+            : 'heal';
         if (attacker.hp >= attacker.maxHp) {
           this._emitUI(`${atkPrefix}${atkName}'s HP is already full!`);
         } else {
-          const healAmt = Math.max(1, Math.round(attacker.maxHp * move.selfHeal));
+          const healAmt = Math.max(1, Math.round(attacker.maxHp * (move.selfHeal || 0.5)));
           attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
           audio.playHeal?.();
-          this.battleVfx?.playStatusMove('heal', fromPos, fromPos, { style: 'Heal', move, animOff });
+          atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
+          this.battleVfx?.playStatusMove(healKind, fromPos, fromPos, { style: move.vfx || move.type || 'Heal', move, animOff });
           this._emitUI(`${atkPrefix}${atkName} regained health! (+${healAmt} HP)`);
         }
         await this._wait(760);
@@ -2335,6 +2486,7 @@ export class BattleScene {
           this._emitUI(`But it failed! ${label} is already active!`);
         } else {
           atkVol[move.screen] = 5;
+          atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
           this.battleVfx?.playStatusMove(move.screen, fromPos, fromPos, {
             style: move.vfx || move.type || 'Psychic',
             move,
@@ -2352,6 +2504,7 @@ export class BattleScene {
           this._emitUI(`But it failed! ${atkName} is already pumped!`);
         } else {
           atkVol.focusEnergy = true;
+          atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
           this.battleVfx?.playStatusMove('focusEnergy', fromPos, fromPos, {
             style: move.vfx || 'Fire',
             move,
@@ -2365,6 +2518,7 @@ export class BattleScene {
       }
 
       if (move.leechSeed) {
+        atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         this.battleVfx?.playStatusMove('leechSeed', fromPos, toPos, {
           style: 'Grass',
           move,
@@ -2378,6 +2532,7 @@ export class BattleScene {
           this._emitUI(`${defPrefix}${defName} ${defVol.leechSeed ? 'is already seeded' : 'was unaffected'}!`);
         } else {
           defVol.leechSeed = true;
+          defModel?.triggerJuice?.(choreo.hitJuice);
           this._emitUI(`${defPrefix}${defName} was seeded!`);
         }
         await this._wait(720);
@@ -2386,6 +2541,7 @@ export class BattleScene {
       }
 
       if (move.confuseChance) {
+        atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         this.battleVfx?.playStatusMove('confuse', fromPos, toPos, {
           style: move.vfx || move.type || 'Psychic',
           move,
@@ -2396,6 +2552,7 @@ export class BattleScene {
           this._emitUI(`${defPrefix}${defName} ${defVol.confused > 0 ? 'is already confused!' : 'was unaffected!'}`);
         } else if (Math.random() <= move.confuseChance) {
           defVol.confused = 2 + Math.floor(Math.random() * 4);
+          defModel?.triggerJuice?.(choreo.hitJuice);
           this._emitUI(`${defPrefix}${defName} became confused!`);
         } else {
           this._emitUI('But it failed!');
@@ -2406,6 +2563,7 @@ export class BattleScene {
       }
 
       if (move.statBoost) {
+        atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         this.battleVfx?.playStatusMove('statUp', fromPos, fromPos, {
           style: move.vfx || move.type || 'Status',
           move,
@@ -2433,14 +2591,21 @@ export class BattleScene {
         return 'ok';
       }
 
-      if (move.targetStatDrop) {
-        this.battleVfx?.playStatusMove('statDown', fromPos, toPos, {
+      const isFlash =
+        mid === 'flash' || mname === 'flash' || mid === 'tm_flash' || mid === 'hm05_flash';
+      if (move.targetStatDrop || isFlash) {
+        const statDrops = move.targetStatDrop || { acc: -1 };
+        atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
+        this.battleVfx?.playStatusMove(isFlash ? 'flash' : 'statDown', fromPos, toPos, {
           style: move.vfx || move.type || 'Status',
           move,
           animOff,
         });
         await this._wait(240, true);
-        const dropMsg = this._applyTargetStatDrops(defender, move.targetStatDrop, defPrefix, defName, defVol);
+        const dropMsg = this._applyTargetStatDrops(defender, statDrops, defPrefix, defName, defVol);
+        if (dropMsg && defVol.substituteHp <= 0) {
+          defModel?.triggerJuice?.(choreo.hitJuice);
+        }
         this._emitUI(dropMsg || 'But nothing happened!');
         await this._wait(740);
         atkModel.play('Idle');
@@ -2448,6 +2613,7 @@ export class BattleScene {
       }
 
       if (move.statusEffect) {
+        atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         this.battleVfx?.playStatusMove('statusInflict', fromPos, toPos, {
           style: move.vfx || move.type || 'Status',
           move,
@@ -2466,6 +2632,7 @@ export class BattleScene {
           );
         } else if (Math.random() <= (move.statusChance ?? 1.0)) {
           this._inflictStatus(defender, defModel, move.statusEffect);
+          defModel?.triggerJuice?.(choreo.hitJuice);
           if (isToxicMove) {
             defVol.toxicCounter = 1;
           }
@@ -2478,16 +2645,42 @@ export class BattleScene {
         atkModel.play('Idle');
         return 'ok';
       }
+
+      // Fallback for any other status move so it triggers bespoke VFX & exits cleanly
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
+      this.battleVfx?.playStatusMove(mid || mname || 'status', fromPos, toPos, {
+        style: move.vfx || move.type || 'Status',
+        move,
+        animOff,
+      });
+      this._emitUI(`${atkPrefix}${atkName}'s ${move.name} took effect!`);
+      await this._wait(700);
+      atkModel?.play('Idle');
+      return 'ok';
     }
 
-    // Attacking moves: travel & contact lunge
-    const isContact = this._isContactMove(move);
+    // Attacking moves: bespoke travel trajectory & guaranteed base restoration
+    const travelStyle =
+      choreo.travelStyle && choreo.travelStyle !== 'none'
+        ? choreo.travelStyle
+        : this._isContactMove(move)
+        ? 'lunge'
+        : 'none';
+    const shouldTravel = travelStyle !== 'none';
+    const restorePositions = async () => {
+      if (shouldTravel) {
+        await animateSkillTrajectory(atkModel, defModel, atkBasePos, defBasePos, travelStyle, 'return', animOff);
+      }
+      if (atkModel?.root && atkBasePos) atkModel.root.position.copy(atkBasePos);
+      if (defModel?.root && defBasePos) defModel.root.position.copy(defBasePos);
+    };
+
     const travelMs = Number(this.battleVfx?.playMoveTravel(move, fromPos, toPos, { animOff })) || 0;
     const travelPromise = this._waitRealMs(travelMs > 0 ? Math.min(1800, travelMs) : animOff ? 80 : 280);
-    if (isContact) {
+    if (shouldTravel) {
       await Promise.all([
         travelPromise,
-        this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'forward'),
+        animateSkillTrajectory(atkModel, defModel, atkBasePos, defBasePos, travelStyle, 'forward', animOff),
       ]);
     } else {
       await travelPromise;
@@ -2509,9 +2702,7 @@ export class BattleScene {
           hitEvent: { target: targetKey, dmg: 0, crit: false, eff: 0, moveType: move.type, ts: Date.now() },
         }
       );
-      if (isContact) {
-        await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
-      }
+      await restorePositions();
       await this._wait(720);
       atkModel.play('Idle');
       return 'ok';
@@ -2520,9 +2711,7 @@ export class BattleScene {
     // OHKO Moves (Fissure, Guillotine, Horn Drill)
     if (isOhko) {
       if (this._effectiveSpd(attacker) < this._effectiveSpd(defender)) {
-        if (isContact) {
-          await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
-        }
+        await restorePositions();
         this._emitUI('But it failed!');
         await this._wait(680);
         atkModel.play('Idle');
@@ -2530,9 +2719,7 @@ export class BattleScene {
       }
       const ohkoAcc = (30 * accStageMult(attacker.accStage)) / accStageMult(defender.evaStage);
       if (Math.random() * 100 >= ohkoAcc) {
-        if (isContact) {
-          await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
-        }
+        await restorePositions();
         this._emitUI(`${atkPrefix}${atkName} used ${move.name}, but it missed!`);
         await this._wait(650);
         atkModel.play('Idle');
@@ -2541,7 +2728,7 @@ export class BattleScene {
       const ohkoDmg = defender.hp;
       const hitRes = this._applyDamageToTarget(defender, defVol, ohkoDmg, move.type);
       defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      defModel?.triggerJuice?.('hit');
+      defModel?.triggerJuice?.(choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 180);
       this.battleVfx?.playMoveImpact(move, toPos, {
         eff: 2,
@@ -2568,9 +2755,7 @@ export class BattleScene {
           ts: Date.now() + 99,
         },
       });
-      if (isContact) {
-        await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
-      }
+      await restorePositions();
       await this._wait(760);
       atkModel.play('Idle');
       defModel.play('Idle');
@@ -2586,7 +2771,7 @@ export class BattleScene {
         const counterDmg = atkVol.lastDamageTaken * 2;
         const hitRes = this._applyDamageToTarget(defender, defVol, counterDmg, 'Fighting');
         defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-        defModel?.triggerJuice?.('hit');
+        defModel?.triggerJuice?.(choreo.hitJuice);
         defModel?.flash(0xffffff, animOff ? 70 : 150);
         this.battleVfx?.playMoveImpact(move, toPos, {
           eff: 1,
@@ -2613,17 +2798,13 @@ export class BattleScene {
             ts: Date.now() + 99,
           },
         });
-        if (isContact) {
-          await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
-        }
+        await restorePositions();
         await this._wait(700);
         atkModel.play('Idle');
         defModel.play('Idle');
         return 'ok';
       }
-      if (isContact) {
-        await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
-      }
+      await restorePositions();
       this._emitUI('But it failed!');
       await this._wait(680);
       atkModel.play('Idle');
@@ -2632,9 +2813,7 @@ export class BattleScene {
 
     // Dream Eater requires sleeping target
     if ((mid === 'dream_eater' || mname === 'dreameater') && defender.status !== 'sleep') {
-      if (isContact) {
-        await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
-      }
+      await restorePositions();
       this._emitUI('But it failed!');
       await this._wait(680);
       atkModel.play('Idle');
@@ -2663,7 +2842,7 @@ export class BattleScene {
     if (fixedDmg !== null) {
       const hitRes = this._applyDamageToTarget(defender, defVol, fixedDmg, move.type);
       defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      defModel?.triggerJuice?.('hit');
+      defModel?.triggerJuice?.(choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 150);
       this.battleVfx?.playMoveImpact(move, toPos, {
         eff,
@@ -2690,9 +2869,7 @@ export class BattleScene {
           ts: Date.now() + 99,
         },
       });
-      if (isContact) {
-        await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
-      }
+      await restorePositions();
       await this._wait(700);
       atkModel.play('Idle');
       defModel.play('Idle');
@@ -2765,8 +2942,14 @@ export class BattleScene {
       totalDmg += dmg;
       actualHits += 1;
 
+      if (h > 0) {
+        atkModel?.triggerJuice?.(choreo.windupJuice, {
+          ...choreo.windupOpts,
+          duration: animOff ? 0.08 : 0.19,
+        });
+      }
       defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      defModel?.triggerJuice?.('hit');
+      defModel?.triggerJuice?.(choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 150);
       this.battleVfx?.playMoveImpact(move, toPos, {
         eff,
@@ -2808,9 +2991,7 @@ export class BattleScene {
       }
     }
 
-    if (isContact) {
-      await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
-    }
+    await restorePositions();
 
     // Selfdestruct / Explosion: user faints right after the strike
     if (isExplode) {
@@ -3328,6 +3509,7 @@ export class BattleScene {
       animOff: this.options?.battleAnims === false,
     });
     await this._spawnPlayerModel(next.speciesId);
+    this._setHeroCamera();
     audio.playCreatureCry?.(next.speciesId);
     this._emitUI(`Go! ${getDisplayName(next)}!`);
     await this._wait(650);
@@ -3698,6 +3880,7 @@ export class BattleScene {
         `${trainerDisplay} sent out ${nextName} (Lv.${this.wildCreature.level})!`
       );
       await this._spawnWildModel(this.wildCreature.speciesId);
+      this._setHeroCamera();
       audio.playCreatureCry?.(this.wildCreature.speciesId);
       this.battleVfx?.playSendOut(
         WILD_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
