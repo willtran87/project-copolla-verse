@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { instantiateModel } from '../engine/assetLoader.js';
 import * as trainersMod from '../data/trainers.js';
+import { audio } from '../engine/audio.js';
 
 const {
   NPCS = {},
   TRAINERS = {},
   GYM_GUIDES = {},
+  STORY_NPCS = [],
   formatTrainerName = (tr) => (typeof tr === 'string' ? tr : tr?.name || 'Trainer'),
 } = trainersMod;
 
@@ -92,6 +94,39 @@ function createWoodFloorTexture(plankA = '#c99660', plankB = '#b8824b', seam = '
   return tex;
 }
 
+function createAlertSprite() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 96;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath();
+  ctx.arc(48, 48, 38, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 54px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', 48, 50);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(0.78, 0.78, 0.78);
+  sprite.renderOrder = 999;
+  sprite.visible = false;
+  return sprite;
+}
+
 export class InteriorManager {
   constructor(scene, camera, vfx, callbacks = {}) {
     this.scene = scene;
@@ -115,6 +150,9 @@ export class InteriorManager {
 
     this.keys = new Set();
     this.warpCooldown = 0;
+    this.encounterCooldown = 0;
+    this._trainerAlertPending = false;
+    this._trainerApproach = null;
     this.currentPrompt = null;
     this._promptKey = '';
     this._boundListeners = false;
@@ -126,6 +164,7 @@ export class InteriorManager {
       rivalStarterId: null,
       labRivalDone: false,
       defeatedTrainers: new Set(),
+      badgeCount: null,
       playerName: 'JOE',
       rivalName: 'EVIL JOE',
     };
@@ -157,7 +196,9 @@ export class InteriorManager {
       this.keys.clear();
       this.currentPrompt = null;
       this._promptKey = '';
+      this._clearTrainerApproach();
     } else {
+      this.encounterCooldown = Math.max(this.encounterCooldown, 0.35);
       for (const [id, room] of this.rooms.entries()) {
         room.group.visible = id === this.activeRoomId;
       }
@@ -172,6 +213,8 @@ export class InteriorManager {
     rivalStarterId,
     labRivalDone,
     defeatedTrainers,
+    badges,
+    badgeCount,
     playerName,
     rivalName,
   } = {}) {
@@ -182,6 +225,13 @@ export class InteriorManager {
     if (defeatedTrainers) {
       this.state.defeatedTrainers =
         defeatedTrainers instanceof Set ? new Set(defeatedTrainers) : new Set(defeatedTrainers);
+    }
+    if (typeof badgeCount === 'number' && Number.isFinite(badgeCount)) {
+      this.state.badgeCount = Math.max(0, Math.floor(badgeCount));
+    } else if (Array.isArray(badges)) {
+      this.state.badgeCount = badges.length;
+    } else if (badges instanceof Set) {
+      this.state.badgeCount = badges.size;
     }
     if (typeof playerName === 'string' && playerName.trim()) {
       this.state.playerName = playerName.trim();
@@ -225,7 +275,10 @@ export class InteriorManager {
     const room = this.rooms.get(roomId);
     if (!room) return 'INDOORS';
     const safePlayer = (this.state.playerName || 'JOE').toUpperCase();
-    return room.labelTemplate.replace(/\{PLAYER\}/gi, safePlayer);
+    const safeRival = (this.state.rivalName || 'EVIL JOE').toUpperCase();
+    return room.labelTemplate
+      .replace(/\{PLAYER\}/gi, safePlayer)
+      .replace(/\{RIVAL\}/gi, safeRival);
   }
 
   getDefaultSpawn(roomId = this.activeRoomId) {
@@ -270,7 +323,9 @@ export class InteriorManager {
     }
 
     this.keys.clear();
+    this._clearTrainerApproach();
     this.warpCooldown = 0.65;
+    this.encounterCooldown = 0.65;
 
     let targetX;
     let targetZ;
@@ -338,7 +393,7 @@ export class InteriorManager {
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
       this.keys.add(e.code);
-      if (e.code === 'KeyF' && this.currentPrompt) {
+      if (e.code === 'KeyF' && this.currentPrompt && !this._trainerAlertPending) {
         this.interact();
       }
     });
@@ -356,21 +411,115 @@ export class InteriorManager {
     const dx = lx - ent.x;
     const dz = lz - ent.z;
     if (dx * dx + dz * dz < 1e-6) return;
-    ent.inst.root.rotation.y = Math.atan2(dx, dz);
+    const yaw = Math.atan2(dx, dz);
+    ent.yaw = yaw;
+    ent.inst.root.rotation.y = yaw;
+  }
+
+  _clearTrainerApproach() {
+    if (this._trainerApproach?.ent) {
+      const ent = this._trainerApproach.ent;
+      if (ent.alertSprite) ent.alertSprite.visible = false;
+      ent.alertTimer = 0;
+      ent.inst?.play('Idle');
+    }
+    this._trainerApproach = null;
+    this._trainerAlertPending = false;
+  }
+
+  _dispatchTrainerChallenge(ent) {
+    if (!ent || !ent.trainer) return;
+    const tr = ent.trainer;
+    if (typeof this.callbacks.onTrainerChallenge === 'function') {
+      this.callbacks.onTrainerChallenge(tr);
+    } else if (typeof this.callbacks.onInteract === 'function') {
+      this.callbacks.onInteract({
+        kind: 'trainer',
+        id: tr.id,
+        label: `Challenge ${formatTrainerName(tr, this.state.rivalName)}`,
+        trainer: tr,
+        defeated: false,
+      });
+    } else {
+      this.callbacks.onTriggerTrainerBattle?.(tr);
+    }
+  }
+
+  _startIndoorTrainerAlert(room, ent, { approachToPlayer = true } = {}) {
+    if (!room || !ent || !ent.trainer) return;
+    this._trainerAlertPending = true;
+    this.keys.clear();
+    this.trainer?.play('Idle');
+
+    const lx = this.trainerPos.x - room.offsetX;
+    const lz = this.trainerPos.z;
+    const dx = lx - ent.x;
+    const dz = lz - ent.z;
+    if (dx * dx + dz * dz > 1e-4) {
+      ent.yaw = Math.atan2(dx, dz);
+      ent.inst.root.rotation.y = ent.yaw;
+      this.trainerYaw = Math.atan2(-dx, -dz);
+      if (this.trainer) this.trainer.root.rotation.y = this.trainerYaw;
+    }
+
+    if (ent.alertSprite) {
+      ent.alertSprite.position.set(0, 2.15, 0);
+      ent.alertSprite.visible = true;
+    }
+    ent.alertTimer = 3.0;
+    ent.inst?.play('Idle');
+
+    if (typeof this.callbacks.onTrainerSpotted === 'function') {
+      this.callbacks.onTrainerSpotted(ent.trainer);
+    } else {
+      audio.playExclamation?.() ?? audio.playAlert?.() ?? audio.playEncounter?.();
+    }
+
+    const displayName = formatTrainerName(ent.trainer, this.state.rivalName);
+    this.callbacks.onInteractionPrompt?.({
+      kind: 'alert',
+      id: ent.trainer.id,
+      label: `! ${displayName} spotted you!`,
+    });
+
+    this._trainerApproach = {
+      room,
+      ent,
+      phase: 'alert',
+      timer: 0.48,
+      walkTimer: 0,
+      approachToPlayer,
+    };
   }
 
   interact() {
-    if (!this.active || !this.currentPrompt) return;
+    if (!this.active || !this.currentPrompt || this._trainerAlertPending) return;
     this.keys.clear();
 
     const room = this.rooms.get(this.activeRoomId);
+    let matchedEnt = null;
     if (room) {
       const promptId = this.currentPrompt.id;
-      const ent = room.entities.find(
+      matchedEnt = room.entities.find(
         (e) => e.id === promptId || e.trainer?.id === promptId
       );
-      if (ent && ent.inst?.root && ent.kind !== 'starter_ball') {
-        this._faceEntityTowardPlayer(ent);
+      if (matchedEnt && matchedEnt.inst?.root && matchedEnt.kind !== 'starter_ball') {
+        this._faceEntityTowardPlayer(matchedEnt);
+      }
+    }
+
+    if (
+      this.currentPrompt.kind === 'trainer' &&
+      !this.currentPrompt.defeated &&
+      matchedEnt?.trainer
+    ) {
+      const req = matchedEnt.trainer.requiresBadges;
+      const hasBadges =
+        !req ||
+        (typeof this.state.badgeCount === 'number' && this.state.badgeCount >= req);
+      if (hasBadges) {
+        this._startIndoorTrainerAlert(room, matchedEnt, { approachToPlayer: false });
+        return;
       }
     }
 
@@ -399,16 +548,85 @@ export class InteriorManager {
     if (!this.active || !this.trainer) return;
 
     this.warpCooldown = Math.max(0, this.warpCooldown - dt);
+    this.encounterCooldown = Math.max(0, this.encounterCooldown - dt);
     const room = this.rooms.get(this.activeRoomId);
     if (!room) return;
+
+    if (this._trainerApproach && this._trainerApproach.room?.id === room.id) {
+      const ap = this._trainerApproach;
+      const ent = ap.ent;
+      const lx = this.trainerPos.x - room.offsetX;
+      const lz = this.trainerPos.z;
+      const dx = lx - ent.x;
+      const dz = lz - ent.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (ap.phase === 'alert') {
+        ap.timer -= dt;
+        if (ent.alertSprite) {
+          ent.alertSprite.visible = true;
+          ent.alertSprite.position.y = 2.18 + Math.abs(Math.sin(elapsed * 12)) * 0.14;
+        }
+        ent.inst?.update(dt);
+        if (ap.timer <= 0) {
+          ap.phase = ap.approachToPlayer && dist > 1.85 ? 'walk' : 'finish';
+          ap.walkTimer = 0;
+        }
+      } else if (ap.phase === 'walk') {
+        ap.walkTimer += dt;
+        if (ent.alertSprite) {
+          ent.alertSprite.visible = true;
+          ent.alertSprite.position.y = 2.15;
+        }
+        const stopDist = 1.8;
+        if (dist > stopDist + 0.05 && ap.walkTimer < 2.0) {
+          const walkSpeed = 4.2;
+          const step = Math.min(dist - stopDist, walkSpeed * dt);
+          ent.x += (dx / dist) * step;
+          ent.z += (dz / dist) * step;
+          ent.yaw = Math.atan2(dx, dz);
+          ent.inst.root.position.set(ent.x, 0, ent.z);
+          ent.inst.root.rotation.y = ent.yaw;
+          ent.inst.play('Walk');
+          ent.inst.update(dt);
+          if (ent.obstacleRef) {
+            ent.obstacleRef.x = ent.x;
+            ent.obstacleRef.z = ent.z;
+          }
+          this.trainerYaw = Math.atan2(-dx, -dz);
+          this.trainer.root.rotation.y = this.trainerYaw;
+        } else {
+          ap.phase = 'finish';
+        }
+      }
+
+      if (ap.phase === 'finish') {
+        if (dist > 1e-4) {
+          ent.yaw = Math.atan2(dx, dz);
+          ent.inst.root.rotation.y = ent.yaw;
+          this.trainerYaw = Math.atan2(-dx, -dz);
+          this.trainer.root.rotation.y = this.trainerYaw;
+        }
+        if (ent.alertSprite) ent.alertSprite.visible = false;
+        ent.alertTimer = 0;
+        ent.inst?.play('Idle');
+        this._trainerApproach = null;
+        this._trainerAlertPending = false;
+        this.encounterCooldown = 2.0;
+        this._dispatchTrainerChallenge(ent);
+        return;
+      }
+    }
 
     // Player movement (fixed North = -Z)
     let forward = 0;
     let strafe = 0;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forward -= 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) strafe -= 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) strafe += 1;
+    if (!this._trainerAlertPending) {
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forward -= 1;
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) strafe -= 1;
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) strafe += 1;
+    }
 
     const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const moveSpeed = sprinting ? 7.4 : 4.8;
@@ -417,13 +635,19 @@ export class InteriorManager {
     const mz = -forward;
     const len = Math.hypot(mx, mz);
 
-    if (len > 0.01) {
+    if (len > 0.01 && !this._trainerAlertPending) {
       const ux = mx / len;
       const uz = mz / len;
       const nx = this.trainerPos.x + ux * moveSpeed * dt;
       const nz = this.trainerPos.z + uz * moveSpeed * dt;
 
       const resolved = this._resolveRoomCollisions(room, nx, nz);
+      const intendedDist = Math.hypot(nx - this.trainerPos.x, nz - this.trainerPos.z);
+      const movedDist = Math.hypot(resolved.x - this.trainerPos.x, resolved.z - this.trainerPos.z);
+      const blockedDist = Math.hypot(resolved.x - nx, resolved.z - nz);
+      if (intendedDist > 0.001 && blockedDist > intendedDist * 0.55 && movedDist < intendedDist * 0.35) {
+        audio.playBump?.();
+      }
       this.trainerPos.set(resolved.x, STAGE_Y, resolved.z);
 
       const targetYaw = Math.atan2(ux, uz);
@@ -458,8 +682,30 @@ export class InteriorManager {
       }
     }
 
+    // Check indoor trainer eye-contact sight
+    if (this.warpCooldown <= 0 && this.encounterCooldown <= 0 && !this._trainerAlertPending) {
+      const lx = this.trainerPos.x - room.offsetX;
+      const lz = this.trainerPos.z;
+      for (const ent of room.entities) {
+        if (ent.kind !== 'trainer' || ent.defeated || !(ent.sightRange > 0)) continue;
+        const dx = lx - ent.x;
+        const dz = lz - ent.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq <= ent.sightRange * ent.sightRange && distSq > 0.49) {
+          const d = Math.sqrt(distSq);
+          const fx = Math.sin(ent.yaw || 0);
+          const fz = Math.cos(ent.yaw || 0);
+          const dot = (dx * fx + dz * fz) / d;
+          if (dot > 0.72) {
+            this._startIndoorTrainerAlert(room, ent, { approachToPlayer: true });
+            return;
+          }
+        }
+      }
+    }
+
     // Check stair / exit warps
-    if (this.warpCooldown <= 0) {
+    if (this.warpCooldown <= 0 && !this._trainerAlertPending) {
       const lx = this.trainerPos.x - room.offsetX;
       const lz = this.trainerPos.z;
       for (const w of room.warps) {
@@ -604,8 +850,11 @@ export class InteriorManager {
           best = {
             kind: ent.kind,
             id: ent.id,
-            label: rawLabel.replace(/\{PLAYER\}/gi, safePlayer),
+            label: rawLabel
+              .replace(/\{PLAYER\}/gi, safePlayer)
+              .replace(/\{RIVAL\}/gi, (this.state.rivalName || 'EVIL JOE').toUpperCase()),
             npc: ent.npc || null,
+            storyNpc: ent.storyNpc || (ent.kind === 'story_npc' ? ent.npc || null : null),
           };
         }
       }
@@ -874,14 +1123,25 @@ export class InteriorManager {
     inst.root.rotation.y = yaw;
     inst.play('Idle');
     room.group.add(inst.root);
-    room.circles.push({ x, z, radius: 0.54 });
+
+    const alertSprite = createAlertSprite();
+    alertSprite.position.set(0, 2.15, 0);
+    inst.root.add(alertSprite);
+
+    const obstacleRef = { x, z, radius: 0.54 };
+    room.circles.push(obstacleRef);
     const ent = {
       id: trainer.id,
       kind: 'trainer',
       trainer,
       inst,
+      alertSprite,
+      alertTimer: 0,
+      obstacleRef,
       x,
       z,
+      yaw,
+      sightRange: typeof trainer.sightRange === 'number' ? trainer.sightRange : 0,
       interactRadius,
       defeated: this.state.defeatedTrainers.has(trainer.id),
     };
@@ -987,7 +1247,7 @@ export class InteriorManager {
     });
   }
 
-  // ---------- Build All 15 Kanto Interiors ----------
+  // ---------- Build All 19 Kanto Interiors ----------
 
   async _buildAllRooms() {
     await this._buildBedroom2F(0);
@@ -998,6 +1258,10 @@ export class InteriorManager {
     await this._buildJoeCorner(5);
     await this._buildKantoGyms(6);
     await this._buildIndigoLeague(14);
+    await this._buildRivalHouse(15);
+    await this._buildPokemonTower(16);
+    await this._buildSilphCo(17);
+    await this._buildPokemonMansion(18);
   }
 
   async _buildBedroom2F(idx) {
@@ -1750,6 +2014,323 @@ export class InteriorManager {
     // South Exit Mat
     this._addExitOrStairMat(room, 0, 10.6, {
       exitToOverworld: 'indigo_league',
+    });
+  }
+
+  _getStoryNpcData(id, fallback = {}) {
+    return (
+      NPCS[id] ||
+      STORY_NPCS.find((s) => s && s.id === id) ||
+      { id, ...fallback }
+    );
+  }
+
+  async _buildRivalHouse(idx) {
+    const room = this._createRoomShell('rival_house', idx, "{RIVAL}'S HOUSE", 5.0, 4.4, {
+      floorTex: createWoodFloorTexture('#d8b48a', '#c8a074', '#8f6036'),
+      wallColor: 0xf8fafc,
+      trimColor: 0x2563eb,
+    });
+    room.spawns = {
+      default: { x: 0, z: 2.5, yaw: Math.PI },
+    };
+
+    // Parlor rug + wooden dining table & chairs
+    this._addRug(room, 0, -0.3, 3.6, 2.6, 0x1d4ed8, 0xfef08a);
+    this._addBoxProp(room, 0, -0.3, 1.95, 0.72, 1.25, 0x78350f);
+    this._addBoxProp(room, -1.3, -0.3, 0.5, 0.48, 0.65, 0xb45309);
+    this._addBoxProp(room, 1.3, -0.3, 0.5, 0.48, 0.65, 0xb45309);
+
+    // Kanto Town Map spread on the table + wall map on North wall
+    this._addBoxProp(room, 0, -0.3, 1.05, 0.04, 0.74, 0xfef3c7, { collide: false, yOffset: 0.72 });
+    this._addBoxProp(room, -0.1, -0.34, 0.58, 0.05, 0.42, 0x22c55e, { collide: false, yOffset: 0.73 });
+    this._addBoxProp(room, 0.28, -0.18, 0.34, 0.05, 0.28, 0x38bdf8, { collide: false, yOffset: 0.73 });
+
+    this._addBoxProp(room, 0, -4.25, 1.9, 1.15, 0.08, 0x78350f, { collide: false, yOffset: 1.05 });
+    this._addBoxProp(room, 0, -4.2, 1.65, 0.92, 0.08, 0x38bdf8, { collide: false, yOffset: 1.16 });
+    this._addBoxProp(room, -0.15, -4.17, 0.95, 0.62, 0.08, 0x4ade80, { collide: false, yOffset: 1.32 });
+
+    // Bookshelves & potted plants
+    this._addBookshelf(room, -3.3, -3.7, 1.7);
+    this._addBookshelf(room, 3.3, -3.7, 1.7);
+    for (const px of [-4.0, 4.0]) {
+      this._addBoxProp(room, px, 3.2, 0.7, 0.46, 0.7, 0xb45309);
+      this._addBoxProp(room, px, 3.2, 0.82, 0.72, 0.82, 0x16a34a, { collide: false, yOffset: 0.46 });
+    }
+
+    const daisyData = this._getStoryNpcData('daisy_joe', {
+      name: 'Daisy Joe',
+      role: 'story',
+      modelUrl: '/models/npcs/gym_leader_flora.glb',
+      giftKeyItemId: 'town_map',
+      storyFlag: 'got_town_map',
+    });
+    const daisyEnt = await this._addNpcEntity(room, {
+      id: 'daisy_joe',
+      kind: 'story_npc',
+      npc: daisyData,
+      x: -1.6,
+      z: -1.7,
+      yaw: 0.3,
+      label: daisyData.label || 'Talk to Daisy Joe (Town Map)',
+      interactRadius: 2.6,
+    });
+    daisyEnt.storyNpc = daisyData;
+
+    this._addExitOrStairMat(room, 0, 3.8, {
+      exitToOverworld: 'rival_house',
+    });
+  }
+
+  async _buildPokemonTower(idx) {
+    const room = this._createRoomShell('pokemon_tower', idx, 'LAVENDER · POKEMON TOWER', 5.8, 7.4, {
+      floorTex: createCheckeredFloorTexture('#4c1d95', '#3b0764', 10),
+      wallColor: 0x2e1065,
+      trimColor: 0xa855f7,
+    });
+    room.spawns = {
+      default: { x: 0, z: 5.4, yaw: Math.PI },
+    };
+
+    // Haunted violet runner carpet
+    this._addRug(room, 0, 0.2, 2.2, 9.8, 0x581c87, 0xc084fc);
+
+    // Haunted memorial gravestones & glowing spirit wisps along side aisles
+    for (const pz of [2.6, -0.4, -3.4]) {
+      for (const side of [-1, 1]) {
+        const px = side * 3.8;
+        this._addBoxProp(room, px, pz, 1.1, 0.36, 1.1, 0x475569);
+        this._addBoxProp(room, px, pz, 0.65, 1.25, 0.45, 0x64748b, { collide: false, yOffset: 0.36 });
+        const wisp = this._addBoxProp(room, px, pz, 0.32, 0.32, 0.32, 0xc084fc, {
+          collide: false,
+          emissive: 0xa855f7,
+          yOffset: 1.75,
+        });
+        this._glowMeshes.push({ roomId: room.id, mesh: wisp });
+      }
+    }
+
+    // Purification Altar at top north end
+    this._addBoxProp(room, 0, -5.2, 3.8, 0.24, 2.2, 0x4c1d95, { collide: false });
+    const seal = this._addBoxProp(room, 0, -5.2, 1.9, 0.04, 1.2, 0xfef08a, {
+      collide: false,
+      emissive: 0xf59e0b,
+      yOffset: 0.24,
+    });
+    this._glowMeshes.push({ roomId: room.id, mesh: seal });
+
+    // Channeler Joe trainer guarding the aisle (eye-contact sight enabled!)
+    await this._addTrainerById(
+      room,
+      'tower_channeler',
+      { x: 0, z: 0.8, yaw: 0, interactRadius: 2.6 },
+      {
+        name: 'Channeler Joe',
+        title: 'Channeler',
+        sightRange: 4.5,
+        encounterMusic: 'meetEvilTrainer',
+        modelUrl: '/models/npcs/gym_leader_flora.glb',
+      }
+    );
+
+    // Mr. Fuji Joe rescued at the top altar
+    const fujiData = this._getStoryNpcData('mr_fuji_joe', {
+      name: 'Mr. Fuji Joe',
+      role: 'story',
+      modelUrl: '/models/npcs/prof_copolla.glb',
+      giftKeyItemId: 'poke_flute',
+      storyFlag: 'fuji_saved',
+    });
+    const fujiEnt = await this._addNpcEntity(room, {
+      id: 'mr_fuji_joe',
+      kind: 'story_npc',
+      npc: fujiData,
+      x: 0,
+      z: -5.2,
+      yaw: 0,
+      label: fujiData.label || 'Rescue Mr. Fuji Joe',
+      interactRadius: 2.8,
+    });
+    fujiEnt.storyNpc = fujiData;
+
+    this._addExitOrStairMat(room, 0, 6.6, {
+      exitToOverworld: 'pokemon_tower',
+    });
+  }
+
+  async _buildSilphCo(idx) {
+    const room = this._createRoomShell('silph_co', idx, 'SAFFRON · SILPH CO. HQ', 6.2, 8.4, {
+      floorTex: createCheckeredFloorTexture('#f1f5f9', '#cbd5e1', 12),
+      wallColor: 0xe2e8f0,
+      trimColor: 0x0284c7,
+    });
+    room.spawns = {
+      default: { x: 0, z: 6.4, yaw: Math.PI },
+    };
+
+    // Corporate royal-blue runner carpet
+    this._addRug(room, 0, 0.2, 2.8, 12.0, 0x1d4ed8, 0x93c5fd);
+
+    // Sleek Silph Tech Pillars along sides
+    for (const pz of [3.5, 0.0, -3.5]) {
+      for (const side of [-1, 1]) {
+        const px = side * 4.2;
+        this._addBoxProp(room, px, pz, 1.05, 1.85, 1.05, 0x334155);
+        const core = this._addBoxProp(room, px, pz, 0.65, 0.55, 0.65, 0x38bdf8, {
+          collide: false,
+          emissive: 0x0ea5e9,
+          yOffset: 1.85,
+        });
+        this._glowMeshes.push({ roomId: room.id, mesh: core });
+      }
+    }
+
+    // Executive boardroom dais + flanking conference tables
+    this._addBoxProp(room, 0, -6.4, 4.6, 0.24, 2.8, 0x1e293b, { collide: false });
+    this._addBoxProp(room, -3.6, -6.8, 2.1, 0.82, 1.05, 0x475569);
+    this._addBoxProp(room, 3.6, -6.8, 2.1, 0.82, 1.05, 0x475569);
+
+    // Team Rocket Grunt Joe (eye-contact sight enabled!)
+    await this._addTrainerById(
+      room,
+      'silph_rocket',
+      { x: 0, z: 1.4, yaw: 0, interactRadius: 2.6 },
+      {
+        name: 'Team Rocket Grunt Joe',
+        title: 'Team Rocket',
+        sightRange: 4.5,
+        encounterMusic: 'meetEvilTrainer',
+        modelUrl: '/models/npcs/trainer_scout.glb',
+      }
+    );
+
+    // Boss Giovanni Joe in the boardroom
+    await this._addTrainerById(
+      room,
+      'silph_giovanni',
+      { x: 0, z: -4.4, yaw: 0, interactRadius: 2.8 },
+      {
+        name: 'Boss Giovanni Joe',
+        title: 'Team Rocket Boss',
+        sightRange: 0,
+        encounterMusic: 'meetEvilTrainer',
+        modelUrl: '/models/npcs/gym_leader_draco.glb',
+      }
+    );
+
+    // Silph Co. President Joe
+    const presData = this._getStoryNpcData('silph_president', {
+      name: 'Silph President Joe',
+      role: 'story',
+      modelUrl: '/models/npcs/prof_copolla.glb',
+      giftItemId: 'master_joeball',
+      storyFlag: 'silph_saved',
+    });
+    const presEnt = await this._addNpcEntity(room, {
+      id: 'silph_president',
+      kind: 'story_npc',
+      npc: presData,
+      x: 0,
+      z: -6.4,
+      yaw: 0,
+      label: presData.label || 'Talk to Silph Co. President Joe',
+      interactRadius: 2.8,
+    });
+    presEnt.storyNpc = presData;
+
+    this._addExitOrStairMat(room, 0, 7.6, {
+      exitToOverworld: 'silph_co',
+    });
+  }
+
+  async _buildPokemonMansion(idx) {
+    const room = this._createRoomShell('pokemon_mansion', idx, 'CINNABAR · POKEMON MANSION', 6.0, 7.2, {
+      floorTex: createCheckeredFloorTexture('#57534e', '#44403c', 10),
+      wallColor: 0x3f3f46,
+      trimColor: 0x991b1b,
+    });
+    room.spawns = {
+      default: { x: 0, z: 5.2, yaw: Math.PI },
+    };
+
+    // Weathered crimson carpet
+    this._addRug(room, 0, 0.4, 2.2, 8.8, 0x7f1d1d, 0x78716c);
+
+    // Cracked lab pillars
+    for (const pz of [2.4, -1.0]) {
+      for (const side of [-1, 1]) {
+        const px = side * 3.8;
+        this._addBoxProp(room, px, pz, 1.05, 1.45, 1.05, 0x57534e);
+        this._addBoxProp(room, px + side * 0.1, pz, 0.72, 0.42, 0.72, 0x78716c, {
+          collide: false,
+          yOffset: 1.45,
+        });
+      }
+    }
+
+    // Twin Mewtwo Containment Capsules
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.42,
+      transparent: true,
+      opacity: 0.65,
+      roughness: 0.18,
+    });
+    const metalMat = getStdMat(0x334155, 0.65);
+    for (const cx of [-2.8, 2.8]) {
+      const cz = -4.0;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.42, 16), metalMat);
+      base.position.set(cx, 0.21, cz);
+      base.castShadow = true;
+      base.receiveShadow = true;
+      room.group.add(base);
+
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 1.85, 16), glassMat);
+      tube.position.set(cx, 1.35, cz);
+      room.group.add(tube);
+
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.85, 0.32, 16), metalMat);
+      cap.position.set(cx, 2.42, cz);
+      room.group.add(cap);
+
+      const core = this._addBoxProp(room, cx, cz, 0.42, 0.58, 0.42, 0xa855f7, {
+        collide: false,
+        emissive: 0x9333ea,
+        yOffset: 1.05,
+      });
+      this._glowMeshes.push({ roomId: room.id, mesh: core });
+      room.circles.push({ x: cx, z: cz, radius: 0.95 });
+    }
+
+    // Research Pedestal + Mewtwo Diary & Secret Key
+    this._addBoxProp(room, 0, -4.6, 1.1, 0.95, 0.95, 0x292524);
+    const diaryMesh = this._addBoxProp(room, 0, -4.6, 0.58, 0.14, 0.46, 0xef4444, {
+      collide: false,
+      emissive: 0xdc2626,
+      yOffset: 0.95,
+    });
+    this._glowMeshes.push({ roomId: room.id, mesh: diaryMesh });
+
+    const journalData = this._getStoryNpcData('mansion_journal', {
+      name: 'Pokemon Mansion Diary',
+      role: 'story',
+      giftKeyItemId: 'secret_key',
+      storyFlag: 'has_secret_key',
+    });
+    room.entities.push({
+      id: 'mansion_journal',
+      kind: 'story_npc',
+      npc: journalData,
+      storyNpc: journalData,
+      x: 0,
+      z: -4.6,
+      interactRadius: 2.6,
+      label: journalData.label || 'Read Mewtwo Diary & Take Secret Key',
+    });
+
+    this._addExitOrStairMat(room, 0, 6.4, {
+      exitToOverworld: 'pokemon_mansion',
     });
   }
 }

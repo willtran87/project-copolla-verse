@@ -805,6 +805,7 @@ export const TM_MOVES = {
     accuracy: 100,
     maxPp: 10,
     category: 'physical',
+    bide: true,
     vfx: 'Normal',
     desc: 'Endures blows with calm resolve and strikes back with stored kinetic energy.',
     compatibleAll: true,
@@ -831,6 +832,7 @@ export const TM_MOVES = {
       accuracy: 100,
       maxPp: 10,
       category: 'physical',
+      bide: true,
       vfx: 'Normal',
       desc: 'Endures blows with calm resolve and strikes back with stored kinetic energy.',
     },
@@ -928,6 +930,7 @@ export const TM_MOVES = {
     category: 'status',
     statusEffect: 'poison',
     statusChance: 1.0,
+    badlyPoison: true,
     vfx: 'Poison',
     desc: 'A move that leaves the target badly poisoned.',
     compatibleAll: true,
@@ -956,6 +959,7 @@ export const TM_MOVES = {
       category: 'status',
       statusEffect: 'poison',
       statusChance: 1.0,
+      badlyPoison: true,
       vfx: 'Poison',
       desc: 'A move that leaves the target badly poisoned.',
     },
@@ -969,6 +973,7 @@ export const TM_MOVES = {
     accuracy: 95,
     maxPp: 15,
     category: 'special',
+    psywave: true,
     vfx: 'Psychic',
     desc: 'The target is attacked with an odd psychic wave of shifting intensity.',
     compatibleTypes: ['Psychic', 'Ghost', 'Normal', 'Water', 'Electric'],
@@ -980,6 +985,7 @@ export const TM_MOVES = {
       accuracy: 95,
       maxPp: 15,
       category: 'special',
+      psywave: true,
       vfx: 'Psychic',
       desc: 'The target is attacked with an odd psychic wave of shifting intensity.',
     },
@@ -1021,6 +1027,7 @@ export const TM_MOVES = {
     accuracy: 80,
     maxPp: 5,
     category: 'physical',
+    ohko: true,
     vfx: 'Ground',
     desc: 'Opens a roaring tectonic rift beneath the target for massive Ground damage.',
     compatibleTypes: ['Ground', 'Rock', 'Normal', 'Dragon'],
@@ -1032,6 +1039,7 @@ export const TM_MOVES = {
       accuracy: 80,
       maxPp: 5,
       category: 'physical',
+      ohko: true,
       vfx: 'Ground',
       desc: 'Opens a roaring tectonic rift beneath the target for massive Ground damage.',
     },
@@ -1154,7 +1162,8 @@ export function buildMovesForLevel(speciesId, level = 5) {
 }
 
 export function xpForNextLevel(level) {
-  return 40 + level * 25;
+  const lvl = Math.max(1, Math.floor(Number(level) || 1));
+  return lvl >= 100 ? Infinity : Math.max(15, Math.pow(lvl + 1, 3) - Math.pow(lvl, 3));
 }
 
 function normalizeMoveCategory(move, sp) {
@@ -1199,7 +1208,7 @@ export function ensureCreatureFields(c) {
     c.types = [...sp.types];
     c.level = level;
     c.xp = Math.max(0, Number(c.xp) || 0);
-    c.nextXp = Number(c.nextXp) || xpForNextLevel(level);
+    c.nextXp = xpForNextLevel(level);
     c.maxHp = Number(c.maxHp) || stats.maxHp;
     c.hp = Math.min(c.maxHp, Math.max(0, Number(c.hp ?? c.maxHp)));
     c.atk = Number(c.atk) || stats.atk;
@@ -1214,6 +1223,8 @@ export function ensureCreatureFields(c) {
     c.spAtkStage = Number(c.spAtkStage) || 0;
     c.spDefStage = Number(c.spDefStage) || 0;
     c.spdStage = Number(c.spdStage) || 0;
+    c.accStage = Number(c.accStage) || 0;
+    c.evaStage = Number(c.evaStage) || 0;
     c.isTraded = Boolean(c.isTraded);
     if (Array.isArray(c.moves) && c.moves.length > 0) {
       c.moves = c.moves.map((m, i) => {
@@ -1278,6 +1289,8 @@ export function createCreatureInstance(speciesId, level = 5) {
     spAtkStage: 0,
     spDefStage: 0,
     spdStage: 0,
+    accStage: 0,
+    evaStage: 0,
     isTraded: false,
     moves: buildMovesForLevel(speciesId, level),
   };
@@ -1336,11 +1349,15 @@ export function awardCreatureXp(creature, xpGain) {
   const statDeltas = { maxHp: 0, atk: 0, def: 0, spAtk: 0, spDef: 0, spd: 0 };
   const pendingMoves = [];
 
-  while (creature.xp >= creature.nextXp) {
+  while (creature.level < 100 && creature.xp >= creature.nextXp) {
     creature.xp -= creature.nextXp;
     applySingleLevelUp(creature, statDeltas, pendingMoves);
     leveledUp = true;
     levelsGained += 1;
+  }
+  if (creature.level >= 100) {
+    creature.xp = 0;
+    creature.nextXp = Infinity;
   }
 
   const sp = SPECIES[creature.speciesId];
@@ -1356,6 +1373,15 @@ export function applyRareCandy(creature) {
   ensureCreatureFields(creature);
   const statDeltas = { maxHp: 0, atk: 0, def: 0, spAtk: 0, spDef: 0, spd: 0 };
   const pendingMoves = [];
+  if (creature.level >= 100) {
+    return {
+      leveledUp: false,
+      levelsGained: 0,
+      statDeltas,
+      pendingMoves,
+      canEvolveTo: null,
+    };
+  }
 
   creature.xp = 0;
   applySingleLevelUp(creature, statDeltas, pendingMoves);
@@ -1426,6 +1452,8 @@ export function healCreature(creature) {
   creature.spAtkStage = 0;
   creature.spDefStage = 0;
   creature.spdStage = 0;
+  creature.accStage = 0;
+  creature.evaStage = 0;
   if (Array.isArray(creature.moves)) {
     for (const move of creature.moves) {
       move.pp = move.maxPp;

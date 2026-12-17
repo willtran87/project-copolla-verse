@@ -126,7 +126,7 @@ const TRACKS = {
     drums: [[0,24],['M',6],['M',6],['L',6],['L',6],['S',12],[0,36],['S',12],[0,60],['S',12],['S',12],['S',12],[0,36],['S',12],['S',12],['S',12],[0,36],['M',16],['L',16],['S',16],['M',16],['S',16],['K',16],['S',12],[0,36],['S',12],[0,60],['S',12],['S',12],['M',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['S',12],['M',12],[0,12],['M',12],['S',12],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,12],['S',12],[0,12],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,12],['M',6],['M',6],['L',6],['L',6],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,12],['M',12],['S',12],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,12],['L',12],['M',12],['S',12],[0,36],['M',12],[0,60],['S',12],['L',12],['S',12],[0,12],['M',6],['M',6],['L',6],['L',6],['K',12],[0,36],['S',12],[0,60],['M',12],['S',12],['K',12],[0,36],['S',12],[0,36],['M',12],[0,60],['M',12],['S',12],['M',12],[0,36],['S',12],[0,36],['M',12],[0,60],['S',12],['M',12],['L',12],[0,12],['M',12],['S',12],['S',12],[0,36],['M',12],[0,60],['S',12],['M',12],['S',12],[0,36],['O',12],[0,60],['S',12],['0',36],['M',12],['S',12],['K',12],[0,60],['S',12],['M',12],['S',12],[0,12],['K',12],[0,12],['S',32],['M',32],['K',32],['O',12],[0,60],['S',12],['0',36],['M',12],['S',12],['M',12],[0,60],['S',12],['M',12],['K',12],[0,12],['M',12],['S',12],['S',32],['M',32],['S',32]],
   }),
 
-  // 2-27. Verbatim pret/pokered tracks compiled from POKERED_MUSIC_DATA
+  // 2-41. Verbatim 40 pret/pokered tracks compiled from POKERED_MUSIC_DATA
   ...Object.fromEntries(
     Object.entries(POKERED_MUSIC_DATA).map(([key, data]) => [key, compilePokeredTrack(data)])
   ),
@@ -255,6 +255,10 @@ class SoundEngine {
     this._stepIndex = 0;
     this._nextNoteTime = 0;
     this._schedulerId = null;
+
+    this._lowHpAlarmId = null;
+    this._lowHpAlarmActive = false;
+    this._lastBumpTime = -Infinity;
   }
 
   _initWaves() {
@@ -329,6 +333,9 @@ class SoundEngine {
     if (this.currentTrack !== 'none' && !this.musicMuted && !this._schedulerId) {
       this._startScheduler();
     }
+    if (this._lowHpAlarmActive && this._lowHpAlarmId === null) {
+      this._startLowHpTimer();
+    }
   }
 
   setMuted(muted) {
@@ -397,6 +404,34 @@ class SoundEngine {
 
   stopMusic() {
     this.playMusic('none');
+    this.setLowHpAlarm(false);
+  }
+
+  _startLowHpTimer() {
+    if (typeof window === 'undefined' || !this.ctx || this._lowHpAlarmId !== null) return;
+    const pulse = () => {
+      if (!this._lowHpAlarmActive || this.muted || !this.ctx || this.ctx.state === 'suspended') return;
+      this._tone(740, 0.11, 'pulse25', 0.045, 0);
+      this._tone(554, 0.13, 'pulse25', 0.042, 0.12);
+    };
+    pulse();
+    this._lowHpAlarmId = setInterval(pulse, 550);
+  }
+
+  setLowHpAlarm(active) {
+    const next = Boolean(active);
+    if (!next) {
+      this._lowHpAlarmActive = false;
+      if (this._lowHpAlarmId !== null) {
+        clearInterval(this._lowHpAlarmId);
+        this._lowHpAlarmId = null;
+      }
+      return;
+    }
+    if (this._lowHpAlarmActive && this._lowHpAlarmId !== null) return;
+    this._lowHpAlarmActive = true;
+    this.unlock();
+    this._startLowHpTimer();
   }
 
   _stopScheduler() {
@@ -1220,6 +1255,81 @@ class SoundEngine {
       const delay = i * 0.14;
       this._tone(f, dur, 'pulse50', 0.075, delay, f * 0.91);
       this._tone(f * 0.5, dur, 'triangle', 0.09, delay, f * 0.45);
+    });
+  }
+
+  playExclamation() {
+    this.unlock();
+    // Crisp Gen 1 '!' trainer spot alert
+    this._tone(987.77, 0.045, 'pulse25', 0.11, 0, 1479.98);
+    this._tone(1567.98, 0.13, 'pulse25', 0.12, 0.045);
+    this._tone(783.99, 0.11, 'pulse12', 0.06, 0.045);
+  }
+
+  playDoorEnter() {
+    this.unlock();
+    // Classic Gen 1 SFX_GO_INSIDE door enter/exit swoop
+    this._noiseSfx(0.08, 'bandpass', 1650, 0.85, 0.13, 0);
+    this._noiseSfx(0.11, 'lowpass', 920, 0.8, 0.12, 0.055);
+    this._tone(340, 0.12, 'pulse12', 0.05, 0, 150);
+  }
+
+  playStairs() {
+    this.unlock();
+    // 3-step Gen 1 stair shuffle
+    [0, 0.075, 0.15].forEach((delay, i) => {
+      const freq = 1400 - i * 180;
+      this._noiseSfx(0.05, 'bandpass', freq, 1.0, 0.11 - i * 0.015, delay);
+      this._tone(240 - i * 25, 0.045, 'triangle', 0.065, delay, 140 - i * 15);
+    });
+  }
+
+  playBump() {
+    const now = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+    if (now - this._lastBumpTime < 400) return;
+    this._lastBumpTime = now;
+    this.unlock();
+    // Soft Gen 1 SFX_COLLISION wall-bump thud
+    this._tone(125, 0.085, 'pulse50', 0.085, 0, 58);
+    this._noiseSfx(0.065, 'lowpass', 520, 0.9, 0.09, 0);
+  }
+
+  playPcBoot() {
+    this.unlock();
+    // Iconic Gen 1 SFX_TURN_ON_PC startup beep-chime
+    this._tone(1975.53, 0.14, 'pulse50', 0.095, 0);
+    const seq = [1046.5, 523.25, 698.46, 523.25, 1046.5, 523.25, 1975.53, 523.25];
+    seq.forEach((f, i) => {
+      this._tone(f, 0.036, 'pulse25', 0.075, 0.18 + i * 0.038);
+    });
+  }
+
+  playSave() {
+    this.unlock();
+    // Crisp Gen 1 SFX_SAVE ascending chime & ding-dong
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((f, i) => {
+      this._tone(f, 0.045, 'pulse25', 0.08, i * 0.035);
+    });
+    this._bellTone(1567.98, 0.14, 0.11, 0.18);
+    this._bellTone(2093.0, 0.28, 0.12, 0.27);
+  }
+
+  playStatUp() {
+    this.unlock();
+    // Ascending 3-step Gen 1 stat rose chime
+    [440.0, 587.33, 880.0].forEach((f, i) => {
+      this._tone(f, 0.08, 'pulse25', 0.09, i * 0.065, f * 1.12);
+      this._bellTone(f * 2, 0.09, 0.055, i * 0.065);
+    });
+  }
+
+  playStatDown() {
+    this.unlock();
+    // Descending 3-step Gen 1 stat fell tone
+    [523.25, 392.0, 261.63].forEach((f, i) => {
+      this._tone(f, 0.09, 'pulse50', 0.085, i * 0.075, f * 0.86);
+      this._tone(f * 0.5, 0.09, 'triangle', 0.065, i * 0.075, f * 0.43);
     });
   }
 

@@ -31,6 +31,28 @@ function ensureHofStyles() {
       margin: 8px 0 4px; font-size: 28px; color: #fef08a;
       text-shadow: 0 2px 18px rgba(250, 204, 21, 0.45);
     }
+    :where(.hof-oak-speech) {
+      background: rgba(15, 23, 42, 0.85);
+      border: 2px solid rgba(250, 204, 21, 0.55);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      text-align: left;
+    }
+    :where(.hof-oak-speaker) {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #facc15;
+      margin-bottom: 4px;
+    }
+    :where(.hof-oak-quote) {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #f8fafc;
+    }
     :where(.hof-trainer-meta) {
       display: flex; justify-content: center; flex-wrap: wrap; gap: 10px;
       margin-top: 12px;
@@ -72,7 +94,7 @@ function ensureHofStyles() {
       left: 0;
       right: 0;
       top: 100%;
-      padding: 24px 28px 60px;
+      padding: 24px 28px 180px;
       text-align: center;
       display: flex;
       flex-direction: column;
@@ -95,7 +117,7 @@ function ensureHofStyles() {
     }
     @keyframes copollaCreditsScroll {
       0% { transform: translateY(0%); }
-      100% { transform: translateY(-108%); }
+      100% { transform: translateY(calc(-100% + 220px)); }
     }
   `;
   document.head.appendChild(style);
@@ -135,12 +157,33 @@ export class HallOfFameUI {
     this.render();
   }
 
-  close() {
+  close(skipOnClose = false) {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.phase = 'hof';
     this.el.classList.add('hidden');
-    this.handlers.onClose?.();
+    if (!skipOnClose) {
+      this.handlers.onClose?.();
+    }
+  }
+
+  rollCredits() {
+    if (!this.isOpen || !this.state) return;
+    this.phase = 'credits';
+    audio.stopMusic?.();
+    audio.playMusic?.('credits');
+    this.render();
+  }
+
+  advance() {
+    if (!this.isOpen) return;
+    audio.playSelect?.();
+    if (this.phase === 'hof') {
+      this.rollCredits();
+    } else {
+      this.close(true);
+      this.handlers.onContinue?.();
+    }
   }
 
   _hasBadge(badges, id) {
@@ -195,23 +238,27 @@ export class HallOfFameUI {
             </div>
             <div class="hof-credit-block">
               <h4>RESEARCH DIRECTOR</h4>
-              <p>Prof. Joe • Prof. Joe's Lab</p>
+              <p>Prof. Joe Oak · Pallet Town Lab</p>
             </div>
             <div class="hof-credit-block">
-              <h4>RIVAL &amp; GYM LEADERS</h4>
-              <p>Rival ${escapeHtml(rivalName)} • Sprout Joe • Lt. Joe • Champion Grand Joe</p>
+              <h4>RIVAL &amp; ELITE FOUR</h4>
+              <p>Rival ${escapeHtml(rivalName)} • Lorelei Joe • Bruno Joe • Agatha Joe • Lance Joe</p>
             </div>
             <div class="hof-credit-block">
-              <h4>VILLAGE &amp; FIELD HOSTS</h4>
-              <p>Nurse Joe • Clerk Joe • Trader Joe • Daycare Joe • Dealer Joe</p>
+              <h4>KANTO GYM LEADERS</h4>
+              <p>Brock Joe • Misty Joe • Lt. Joe • Erika Joe • Koga Joe • Sabrina Joe • Blaine Joe • Giovanni Joe</p>
+            </div>
+            <div class="hof-credit-block">
+              <h4>KANTO ALLIES &amp; HOSTS</h4>
+              <p>Mama Joe • Daisy Joe • Bill Joe • Mr. Fuji Joe • Silph President Joe • Nurse Joe • Clerk Joe • Trader Joe</p>
             </div>
             <div class="hof-credit-block">
               <h4>3D COPOLLAMON ENGINE</h4>
-              <p>Gen 1 Copollamon Species Sculpted in Blender 5.1</p>
+              <p>151 Gen 1 Copollamons Sculpted in Blender 5.1</p>
             </div>
             <div class="hof-credit-block">
               <h4>CLASSIC ENGINE PARITY</h4>
-              <p>Inspired by pret/pokered • Gen 1 Mechanics, Slots, Daycare &amp; PC</p>
+              <p>Aligned with pret/pokered • 40 Verbatim Chiptune Tracks, Gen 1 Combat &amp; Indigo League</p>
             </div>
             <div class="hof-credit-block">
               <h4>ADVENTURE RECORD</h4>
@@ -232,7 +279,7 @@ export class HallOfFameUI {
             🔁 Replay Credits
           </button>
           <button type="button" class="action-btn primary-cta" id="btn-credits-finish" style="max-width:260px">
-            ✨ Return to Copolla Region
+            🏠 Return to Pallet Town
           </button>
         </div>
       </div>
@@ -241,15 +288,16 @@ export class HallOfFameUI {
     this.el.querySelector('#btn-credits-back')?.addEventListener('click', () => {
       audio.playSelect?.();
       this.phase = 'hof';
+      audio.playMusic?.('hallOfFame');
       this.render();
     });
     this.el.querySelector('#btn-credits-replay')?.addEventListener('click', () => {
       audio.playSelect?.();
-      this.render();
+      this.rollCredits();
     });
     this.el.querySelector('#btn-credits-finish')?.addEventListener('click', () => {
       audio.playSelect?.();
-      this.close();
+      this.close(true);
       this.handlers.onContinue?.();
     });
   }
@@ -303,10 +351,10 @@ export class HallOfFameUI {
     this.el.innerHTML = `
       <div class="modal-card hof-card" role="dialog" aria-label="Hall of Fame">
         <div class="hof-hero">
-          <div class="brand-badge">🏆 COPOLLA-VERSE CHAMPIONSHIP</div>
+          <div class="brand-badge">🏆 KANTO POKEMON LEAGUE CHAMPIONSHIP</div>
           <h2>WELCOME TO THE HALL OF FAME!</h2>
           <p class="muted" style="margin:4px 0 0">
-            Champion Grand Joe has been defeated! Your bond with your Copollamons is now immortalized in Copolla Region history.
+            Champion ${escapeHtml(rivalName)} has been defeated! Your bond with your Copollamons is now immortalized in Kanto history.
           </p>
           <div class="hof-trainer-meta">
             <div class="counter-pill">🧢 Trainer: <strong>${escapeHtml(playerName)}</strong></div>
@@ -317,6 +365,13 @@ export class HallOfFameUI {
           </div>
         </div>
 
+        <div class="hof-oak-speech">
+          <div class="hof-oak-speaker">Prof. Joe Oak</div>
+          <p class="hof-oak-quote">
+            "Congratulations, ${escapeHtml(playerName)}! Welcome to the Hall of Fame! You and your Copollamons fought with heart, strategy, and trust—this victory will be remembered forever!"
+          </p>
+        </div>
+
         <div class="hof-badges-row">${badgesHtml}</div>
 
         <h3 style="margin:0 0 10px;text-align:center;color:#fef08a">🌟 Winning Champion Party</h3>
@@ -325,11 +380,11 @@ export class HallOfFameUI {
         </div>
 
         <div class="hof-actions-row">
-          <button type="button" class="action-btn secondary" id="btn-hof-credits" style="max-width:230px">
-            🎬 Watch Credits
+          <button type="button" class="action-btn primary-cta" id="btn-hof-credits" style="max-width:240px">
+            🎬 Roll Credits
           </button>
-          <button type="button" class="action-btn primary-cta" id="btn-hof-continue" style="max-width:300px">
-            ✨ Continue Exploring Copolla Region
+          <button type="button" class="action-btn secondary" id="btn-hof-continue" style="max-width:280px">
+            🏠 Return to Pallet Town
           </button>
         </div>
       </div>
@@ -337,12 +392,11 @@ export class HallOfFameUI {
 
     this.el.querySelector('#btn-hof-credits')?.addEventListener('click', () => {
       audio.playSelect?.();
-      this.phase = 'credits';
-      this.render();
+      this.rollCredits();
     });
     this.el.querySelector('#btn-hof-continue')?.addEventListener('click', () => {
       audio.playSelect?.();
-      this.close();
+      this.close(true);
       this.handlers.onContinue?.();
     });
   }

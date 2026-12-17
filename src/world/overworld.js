@@ -93,6 +93,7 @@ const LANDMARKS = [
   // Saffron City
   { id: 'saffron_center', kind: 'center', label: 'Saffron Joe-Center', x: 28, z: -33 },
   { id: 'saffron_gym', kind: 'gym', label: 'Saffron Gym', x: 42, z: -37.2 },
+  { id: 'silph_co', kind: 'lab', label: 'Silph Co. HQ', x: 35, z: -42.4 },
 
   // Vermilion City
   { id: 'vermilion_center', kind: 'center', label: 'Vermilion Joe-Center', x: 28, z: 21 },
@@ -113,6 +114,7 @@ const LANDMARKS = [
   // Cinnabar Island
   { id: 'cinnabar_center', kind: 'center', label: 'Cinnabar Joe-Center', x: -84, z: 104 },
   { id: 'cinnabar_gym', kind: 'gym', label: 'Cinnabar Gym', x: -71, z: 103.8 },
+  { id: 'pokemon_mansion', kind: 'lab', label: 'Pokemon Mansion', x: -84, z: 95.6 },
 
   // Indigo Plateau
   { id: 'indigo_league', kind: 'summit', label: 'Indigo Plateau League', x: -105, z: -83 },
@@ -121,6 +123,7 @@ const LANDMARKS = [
 export const DOORS = [
   // Pallet Town
   { doorId: 'house_1f', roomId: 'house_1f', label: "{PLAYER}'s House", x: -83, z: 47.8, exitX: -83, exitZ: 49.0 },
+  { doorId: 'rival_house', roomId: 'rival_house', label: "{RIVAL}'s House", x: -71, z: 47.8, exitX: -71, exitZ: 49.0 },
   { doorId: 'prof_lab', roomId: 'prof_lab', label: "Prof. Joe's Lab", x: -71, z: 57.6, exitX: -71, exitZ: 59.0 },
 
   // Viridian City
@@ -138,6 +141,7 @@ export const DOORS = [
 
   // Saffron City
   { doorId: 'saffron_gym', roomId: 'saffron_gym', label: 'Saffron Gym', x: 42, z: -34.4, exitX: 42, exitZ: -33.0 },
+  { doorId: 'silph_co', roomId: 'silph_co', label: 'Silph Co. HQ', x: 35, z: -39.5, exitX: 35, exitZ: -38.1 },
   { doorId: 'joe_center_saffron', roomId: 'joe_center', label: 'Saffron Joe-Center', x: 28, z: -29.8, exitX: 28, exitZ: -28.5 },
 
   // Vermilion City
@@ -149,12 +153,16 @@ export const DOORS = [
   { doorId: 'joe_corner', roomId: 'joe_corner', label: 'Celadon Game Corner', x: -1, z: -28.4, exitX: -1, exitZ: -27.0 },
   { doorId: 'joe_mart_celadon', roomId: 'joe_mart', label: 'Celadon Dept. Store', x: -7, z: -37.8, exitX: -7, exitZ: -36.5 },
 
+  // Lavender Town
+  { doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Pokemon Tower', x: 95, z: -31.8, exitX: 95, exitZ: -30.5 },
+
   // Fuchsia City
   { doorId: 'fuchsia_gym', roomId: 'fuchsia_gym', label: 'Fuchsia Gym', x: 13, z: 79.6, exitX: 13, exitZ: 81.0 },
   { doorId: 'joe_center_fuchsia', roomId: 'joe_center', label: 'Fuchsia Joe-Center', x: 0, z: 80.2, exitX: 0, exitZ: 81.5 },
 
   // Cinnabar Island
   { doorId: 'cinnabar_gym', roomId: 'cinnabar_gym', label: 'Cinnabar Gym', x: -71, z: 106.6, exitX: -71, exitZ: 108.0 },
+  { doorId: 'pokemon_mansion', roomId: 'pokemon_mansion', label: 'Pokemon Mansion', x: -84, z: 98.5, exitX: -84, exitZ: 99.9 },
   { doorId: 'joe_center_cinnabar', roomId: 'joe_center', label: 'Cinnabar Joe-Center', x: -84, z: 107.2, exitX: -84, exitZ: 108.5 },
 
   // Indigo Plateau
@@ -487,9 +495,15 @@ function createAlertSprite() {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.75, 0.75, 0.75);
+  sprite.scale.set(0.78, 0.78, 0.78);
+  sprite.renderOrder = 999;
   sprite.visible = false;
   return sprite;
 }
@@ -545,6 +559,7 @@ export class Overworld {
     this.currentPrompt = null;
     this._promptKey = '';
     this._trainerAlertPending = false;
+    this._trainerApproach = null;
     this._ledgeJump = null;
     this.hiddenItemsFound = new Set();
 
@@ -589,6 +604,7 @@ export class Overworld {
       this.keys.clear();
       this.draggingOrbit = false;
       this._ledgeJump = null;
+      this._clearTrainerApproach();
     } else if (this.trainer) {
       this._snapCamera();
     }
@@ -638,14 +654,14 @@ export class Overworld {
     this.encounterCooldown = 2.5;
     this.stepAccum = 0;
     this.grassStepAccum = 0;
-    this._trainerAlertPending = false;
+    this._clearTrainerApproach();
     this._ledgeJump = null;
   }
 
   fastTravelTo(x, z, yaw = Math.PI) {
     this.keys.clear();
     this.draggingOrbit = false;
-    this._trainerAlertPending = false;
+    this._clearTrainerApproach();
     this._ledgeJump = null;
     this.stepAccum = 0;
     this.grassStepAccum = 0;
@@ -1276,7 +1292,7 @@ export class Overworld {
       roofColor: 0x2563eb,
       trimColor: 0x1e293b,
       doorColor: 0x7c2d12,
-      obstacleRadius: 2.15,
+      boxCollider: { hw: 2.05, hd: 1.8 },
     });
 
     // 3. Celadon Game Corner
@@ -1322,7 +1338,7 @@ export class Overworld {
       });
     }
 
-    // 5. Lavender Town Pokemon Tower & Indigo Plateau League Hall
+    // 5. Lavender Town Pokemon Tower, Saffron Silph Co. HQ, Cinnabar Pokemon Mansion & Indigo Plateau League Hall
     this._buildStylizedBuilding({
       x: 95,
       z: -35,
@@ -1334,7 +1350,34 @@ export class Overworld {
       roofColor: 0x6d28d9,
       trimColor: 0x3b0764,
       doorColor: 0x4c1d95,
-      obstacleRadius: 2.35,
+      boxCollider: { hw: 2.1, hd: 2.0 },
+    });
+    this._buildStylizedBuilding({
+      x: 35,
+      z: -42.4,
+      width: 5.0,
+      depth: 3.6,
+      wallHeight: 5.4,
+      roofHeight: 1.4,
+      wallColor: 0xe2e8f0,
+      roofColor: 0x0284c7,
+      trimColor: 0x0f172a,
+      doorColor: 0x1e293b,
+      hasNeonBand: true,
+      boxCollider: { hw: 2.5, hd: 1.8 },
+    });
+    this._buildStylizedBuilding({
+      x: -84,
+      z: 95.6,
+      width: 4.6,
+      depth: 3.6,
+      wallHeight: 2.9,
+      roofHeight: 1.4,
+      wallColor: 0x9ca3af,
+      roofColor: 0x7f1d1d,
+      trimColor: 0x451a03,
+      doorColor: 0x292524,
+      boxCollider: { hw: 2.3, hd: 1.8 },
     });
     this._buildStylizedBuilding({
       x: -105,
@@ -1514,6 +1557,7 @@ export class Overworld {
     doorColor = 0x7c2d12,
     hasNeonBand = false,
     obstacleRadius = 2.15,
+    boxCollider = null,
   }) {
     const grp = new THREE.Group();
     const baseY = getTerrainHeight(x, z) - 0.04;
@@ -1622,7 +1666,11 @@ export class Overworld {
     }
 
     this.group.add(grp);
-    this.obstacles.push({ x, z, radius: obstacleRadius });
+    if (boxCollider && typeof boxCollider.hw === 'number' && typeof boxCollider.hd === 'number') {
+      this.obstacles.push({ x, z, hw: boxCollider.hw, hd: boxCollider.hd });
+    } else {
+      this.obstacles.push({ x, z, radius: obstacleRadius });
+    }
   }
 
   _buildDoorMats() {
@@ -1688,6 +1736,7 @@ export class Overworld {
         ? trainersMod.STORY_NPCS
         : [];
     for (const sn of storyList) {
+      if (sn?.interiorId) continue;
       const sx = sn?.x ?? sn?.pos?.x;
       const sz = sn?.z ?? sn?.pos?.z;
       if (typeof sx === 'number' && typeof sz === 'number' && Math.hypot(x - sx, z - sz) < 3.0) {
@@ -2053,7 +2102,8 @@ export class Overworld {
       inst.root.rotation.y = yaw;
       inst.play('Idle');
       this.group.add(inst.root);
-      this.obstacles.push({ x, z, radius: 0.62 });
+      const obstacleRef = { x, z, radius: 0.62 };
+      this.obstacles.push(obstacleRef);
 
       const alertSprite = createAlertSprite();
       alertSprite.position.set(0, 2.15, 0);
@@ -2068,6 +2118,7 @@ export class Overworld {
         inst,
         alertSprite,
         alertTimer: 0,
+        obstacleRef,
         x,
         y,
         z,
@@ -2089,7 +2140,7 @@ export class Overworld {
 
     for (let i = 0; i < storyList.length; i++) {
       const s = storyList[i];
-      if (!s) continue;
+      if (!s || s.interiorId) continue;
       const x = s.x ?? s.pos?.x ?? 0;
       const z = s.z ?? s.pos?.z ?? 0;
       const groundY = getEffectiveGroundHeight(x, z);
@@ -2448,6 +2499,15 @@ export class Overworld {
             resolved.x - this.trainerPos.x,
             resolved.z - this.trainerPos.z
           );
+          const intendedDist = Math.hypot(
+            nx - this.trainerPos.x,
+            nz - this.trainerPos.z
+          );
+          const blockedDist = Math.hypot(resolved.x - targetX, resolved.z - targetZ);
+
+          if (!guardTriggered && intendedDist > 0.001 && blockedDist > intendedDist * 0.55 && movedDist < intendedDist * 0.35) {
+            audio.playBump?.();
+          }
 
           this.trainerPos.x = resolved.x;
           this.trainerPos.z = resolved.z;
@@ -2627,40 +2687,7 @@ export class Overworld {
         st.inst.update(dt * 4);
       }
     }
-    for (let i = 0; i < this.trainerEntities.length; i++) {
-      const t = this.trainerEntities[i];
-      const dx = px - t.x;
-      const dz = pz - t.z;
-      const distSq = dx * dx + dz * dz;
-      if (distSq <= cullSq || t.alertTimer > 0) {
-        t.inst.update(dt);
-      } else if (((this._frameCount + i) & 3) === 0) {
-        t.inst.update(dt * 4);
-      }
-
-      if (t.alertTimer > 0) {
-        t.alertTimer -= dt;
-        if (t.alertTimer <= 0) t.alertSprite.visible = false;
-      }
-
-      if (
-        !t.defeated &&
-        t.sightRange > 0 &&
-        this.encounterCooldown <= 0 &&
-        !this._trainerAlertPending
-      ) {
-        if (distSq <= t.sightRange * t.sightRange && distSq > 0.49) {
-          const d = Math.sqrt(distSq);
-          const fx = Math.sin(t.yaw);
-          const fz = Math.cos(t.yaw);
-          const dot = (dx * fx + dz * fz) / d;
-          if (dot > 0.72) {
-            this._triggerTrainerSightAlert(t);
-            return;
-          }
-        }
-      }
-    }
+    this._checkTrainerSight(dt, elapsed, px, pz, cullSq);
 
     // Animate collectible item orbs
     for (const o of this.orbEntities) {
@@ -2799,15 +2826,154 @@ export class Overworld {
     );
   }
 
+  _clearTrainerApproach() {
+    if (this._trainerApproach?.trainerEntity) {
+      const t = this._trainerApproach.trainerEntity;
+      t.alertSprite.visible = false;
+      t.alertTimer = 0;
+      t.inst.play('Idle');
+    }
+    this._trainerApproach = null;
+    this._trainerAlertPending = false;
+  }
+
+  _checkTrainerSight(dt, elapsed, px, pz, cullSq) {
+    if (this._trainerApproach) {
+      const ap = this._trainerApproach;
+      const t = ap.trainerEntity;
+      if (!t || t.defeated) {
+        this._clearTrainerApproach();
+        return;
+      }
+
+      const dx = px - t.x;
+      const dz = pz - t.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (ap.phase === 'alert') {
+        ap.timer -= dt;
+        t.alertSprite.visible = true;
+        t.alertSprite.position.y = 2.18 + Math.abs(Math.sin(elapsed * 12)) * 0.14;
+        t.inst.update(dt);
+        if (ap.timer <= 0) {
+          ap.phase = dist > 1.85 ? 'walk' : 'finish';
+          ap.walkTimer = 0;
+        }
+        return;
+      }
+
+      if (ap.phase === 'walk') {
+        ap.walkTimer += dt;
+        t.alertSprite.visible = true;
+        t.alertSprite.position.y = 2.15;
+        const stopDist = 1.8;
+        if (dist > stopDist + 0.05 && ap.walkTimer < 2.2) {
+          const walkSpeed = 4.6;
+          const step = Math.min(dist - stopDist, walkSpeed * dt);
+          const ux = dx / dist;
+          const uz = dz / dist;
+          t.x += ux * step;
+          t.z += uz * step;
+          t.y = getEffectiveGroundHeight(t.x, t.z);
+          t.yaw = Math.atan2(dx, dz);
+          t.inst.root.position.set(t.x, t.y, t.z);
+          t.inst.root.rotation.y = t.yaw;
+          t.inst.play('Walk');
+          t.inst.update(dt);
+          if (t.obstacleRef) {
+            t.obstacleRef.x = t.x;
+            t.obstacleRef.z = t.z;
+          }
+          this.trainerYaw = Math.atan2(-dx, -dz);
+          this.trainer.root.rotation.y = this.trainerYaw;
+          return;
+        }
+        ap.phase = 'finish';
+      }
+
+      if (ap.phase === 'finish') {
+        if (dist > 1e-4) {
+          t.yaw = Math.atan2(dx, dz);
+          t.inst.root.rotation.y = t.yaw;
+          this.trainerYaw = Math.atan2(-dx, -dz);
+          this.trainer.root.rotation.y = this.trainerYaw;
+        }
+        t.alertSprite.visible = false;
+        t.alertTimer = 0;
+        t.inst.play('Idle');
+        const challenged = t.data;
+        this._trainerApproach = null;
+        this._trainerAlertPending = false;
+        this.encounterCooldown = 2.5;
+        if (typeof this.callbacks.onTrainerChallenge === 'function') {
+          this.callbacks.onTrainerChallenge(challenged);
+        } else {
+          this.callbacks.onTriggerTrainerBattle?.(challenged);
+        }
+        return;
+      }
+    }
+
+    for (let i = 0; i < this.trainerEntities.length; i++) {
+      const t = this.trainerEntities[i];
+      const dx = px - t.x;
+      const dz = pz - t.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq <= cullSq || t.alertTimer > 0) {
+        t.inst.update(dt);
+      } else if (((this._frameCount + i) & 3) === 0) {
+        t.inst.update(dt * 4);
+      }
+
+      if (t.alertTimer > 0 && !this._trainerApproach) {
+        t.alertTimer -= dt;
+        if (t.alertTimer <= 0) t.alertSprite.visible = false;
+      }
+
+      if (
+        !t.defeated &&
+        t.sightRange > 0 &&
+        this.encounterCooldown <= 0 &&
+        !this._trainerAlertPending
+      ) {
+        if (distSq <= t.sightRange * t.sightRange && distSq > 0.49) {
+          const d = Math.sqrt(distSq);
+          const fx = Math.sin(t.yaw);
+          const fz = Math.cos(t.yaw);
+          const dot = (dx * fx + dz * fz) / d;
+          if (dot > 0.72) {
+            this._triggerTrainerSightAlert(t);
+            return;
+          }
+        }
+      }
+    }
+  }
+
   _triggerTrainerSightAlert(t) {
     this._trainerAlertPending = true;
     this.keys.clear();
+    this.trainer?.play('Idle');
+
+    const dx = this.trainerPos.x - t.x;
+    const dz = this.trainerPos.z - t.z;
+    if (dx * dx + dz * dz > 1e-4) {
+      t.yaw = Math.atan2(dx, dz);
+      t.inst.root.rotation.y = t.yaw;
+      this.trainerYaw = Math.atan2(-dx, -dz);
+      if (this.trainer) this.trainer.root.rotation.y = this.trainerYaw;
+    }
+
+    t.alertSprite.position.set(0, 2.15, 0);
     t.alertSprite.visible = true;
-    t.alertTimer = 1.2;
-    t.inst.root.rotation.y = Math.atan2(this.trainerPos.x - t.x, this.trainerPos.z - t.z);
-    t.inst.play('Challenge', { loop: THREE.LoopOnce });
-    audio.playAlert?.();
-    if (!audio.playAlert) audio.playEncounter?.();
+    t.alertTimer = 3.0;
+    t.inst.play('Idle');
+
+    if (typeof this.callbacks.onTrainerSpotted === 'function') {
+      this.callbacks.onTrainerSpotted(t.data);
+    } else {
+      audio.playExclamation?.() ?? audio.playAlert?.() ?? audio.playEncounter?.();
+    }
 
     const displayName = this._formatTrainerName(t.data);
     this.callbacks.onInteractionPrompt?.({
@@ -2816,13 +2982,12 @@ export class Overworld {
       label: `! ${displayName} spotted you!`,
     });
 
-    setTimeout(() => {
-      this._trainerAlertPending = false;
-      this.encounterCooldown = 2.5;
-      t.alertSprite.visible = false;
-      t.inst.play('Idle');
-      this.callbacks.onTriggerTrainerBattle?.(t.data);
-    }, 650);
+    this._trainerApproach = {
+      trainerEntity: t,
+      phase: 'alert',
+      timer: 0.52,
+      walkTimer: 0,
+    };
   }
 
   _updateInteractionPrompt() {
@@ -2941,7 +3106,9 @@ export class Overworld {
       const dist = Math.hypot(this.trainerPos.x - d.x, this.trainerPos.z - d.z);
       if (dist < Math.min(bestDist, 2.1)) {
         bestDist = dist;
-        const doorLabel = String(d.label || d.doorId).replace(/\{PLAYER\}/gi, this.playerName || 'JOE');
+        const doorLabel = String(d.label || d.doorId)
+          .replace(/\{PLAYER\}/gi, this.playerName || 'JOE')
+          .replace(/\{RIVAL\}/gi, this.rivalName || 'EVIL JOE');
         best = {
           kind: 'door',
           id: d.doorId,
@@ -3071,6 +3238,22 @@ export class Overworld {
 
     for (const obs of this.obstacles) {
       if (obs.isActive && !obs.isActive()) continue;
+      if (typeof obs.hw === 'number' && typeof obs.hd === 'number') {
+        const expandW = obs.hw + playerRad;
+        const expandD = obs.hd + playerRad;
+        const dx = rx - obs.x;
+        const dz = rz - obs.z;
+        if (Math.abs(dx) < expandW && Math.abs(dz) < expandD) {
+          const overlapX = expandW - Math.abs(dx);
+          const overlapZ = expandD - Math.abs(dz);
+          if (overlapX < overlapZ) {
+            rx = obs.x + (dx >= 0 ? expandW : -expandW);
+          } else {
+            rz = obs.z + (dz >= 0 ? expandD : -expandD);
+          }
+        }
+        continue;
+      }
       const dx = rx - obs.x;
       const dz = rz - obs.z;
       const d = Math.hypot(dx, dz);

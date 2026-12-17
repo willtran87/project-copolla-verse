@@ -223,7 +223,7 @@ function ensureBattleUiStyles() {
       background: #2563eb;
       transition: width 0.25s ease;
     }
-    .battle-ui .trainer-dots-row {
+    .battle-ui .pkred-party-balls {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -234,32 +234,106 @@ function ensureBattleUiStyles() {
       font-size: 9px;
       color: #52525b;
     }
-    .battle-ui .trainer-dots {
-      display: flex;
-      align-items: center;
-      gap: 5px;
+    .battle-ui .pkred-balls-label {
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: #181818;
     }
-    .battle-ui .trainer-dot {
+    .battle-ui .pkred-balls-row {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
-      width: 12px;
-      height: 12px;
+      gap: 5px;
+      margin-left: auto;
+    }
+    .battle-ui .pkred-ball-slot {
+      position: relative;
+      display: inline-block;
+      width: 13px;
+      height: 13px;
       border-radius: 50%;
-      font-size: 9px;
-      font-weight: 900;
-      line-height: 1;
       border: 1.5px solid #181818;
+      box-sizing: border-box;
+      flex-shrink: 0;
     }
-    .battle-ui .trainer-dot.alive {
-      background: linear-gradient(180deg, #dc2626 52%, #f8f8f0 52%);
-      box-shadow: none;
+    .battle-ui .pkred-ball-slot.is-healthy {
+      background: linear-gradient(180deg, #dc2626 48%, #181818 48%, #181818 55%, #f8f8f0 55%);
     }
-    .battle-ui .trainer-dot.fainted {
-      background: #d4d4be;
-      border-color: #71717a;
-      color: #52525b;
+    .battle-ui .pkred-ball-slot.is-status {
+      background: linear-gradient(180deg, #eab308 48%, #181818 48%, #181818 55%, #fef08a 55%);
     }
+    .battle-ui .pkred-ball-slot.is-fainted {
+      background: #9ca3af;
+      border-color: #52525b;
+    }
+    .battle-ui .pkred-ball-slot.is-fainted::after {
+      content: '×';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      line-height: 1;
+      font-weight: 900;
+      color: #181818;
+    }
+    .battle-ui .pkred-ball-slot.is-empty {
+      background: transparent;
+      border: 1.5px dashed #a1a1aa;
+    }
+    .battle-ui .pkred-levelup-box {
+      position: fixed;
+      right: 26px;
+      bottom: 184px;
+      z-index: 25;
+      min-width: 248px;
+      background: #f8f8f0;
+      color: #181818;
+      border: 3px solid #181818;
+      box-shadow: inset 0 0 0 3px #f8f8f0, inset 0 0 0 5px #181818, 5px 5px 0 rgba(24, 24, 24, 0.38);
+      border-radius: 3px;
+      padding: 12px 14px;
+      pointer-events: none;
+    }
+    .battle-ui .pkred-levelup-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 10.5px;
+      font-weight: 900;
+      border-bottom: 2px solid #181818;
+      padding-bottom: 6px;
+      margin-bottom: 7px;
+    }
+    .battle-ui .pkred-levelup-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .battle-ui .pkred-levelup-row {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      align-items: center;
+      gap: 10px;
+      font-size: 10px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .battle-ui .pkred-levelup-delta {
+      color: #15803d;
+      font-weight: 900;
+    }
+    .battle-ui .pkred-levelup-total {
+      min-width: 32px;
+      text-align: right;
+      color: #181818;
+    }
+    .battle-ui .volatile-pill.vol-sub { background: #e9d5ff; }
+    .battle-ui .volatile-pill.vol-trap { background: #fde68a; }
+    .battle-ui .volatile-pill.vol-dis { background: #fecaca; }
+    .battle-ui .volatile-pill.vol-mist { background: #cffafe; }
+    .battle-ui .volatile-pill.vol-invuln { background: #ddd6fe; }
     .battle-ui .type-row {
       display: inline-flex;
       align-items: center;
@@ -859,8 +933,78 @@ export class BattleUI {
     if (vol.focusEnergy) {
       pills.push('<span class="volatile-pill vol-crit" title="Focus Energy (4x Crit Rate)">CRIT+</span>');
     }
+    if (vol.substituteHp > 0) {
+      pills.push(`<span class="volatile-pill vol-sub" title="Substitute (${vol.substituteHp} HP)">SUB</span>`);
+    }
+    if (vol.trappedTurns > 0) {
+      pills.push('<span class="volatile-pill vol-trap" title="Trapped">TRAP</span>');
+    }
+    if (vol.disabledTurns > 0) {
+      pills.push('<span class="volatile-pill vol-dis" title="Move Disabled">DIS</span>');
+    }
+    if (vol.mist > 0) {
+      pills.push('<span class="volatile-pill vol-mist" title="Mist">MIST</span>');
+    }
+    if (vol.semiInvuln === 'fly') {
+      pills.push('<span class="volatile-pill vol-invuln" title="Flying High">FLY</span>');
+    } else if (vol.semiInvuln === 'dig') {
+      pills.push('<span class="volatile-pill vol-invuln" title="Underground">DIG</span>');
+    }
     if (pills.length === 0) return '';
     return `<div class="volatile-row">${pills.join('')}</div>`;
+  }
+
+  _renderPartyBallsHtml(team, label = '') {
+    const list = Array.isArray(team) ? team.slice(0, 6) : [];
+    const slots = Array.from({ length: 6 }, (_, i) => {
+      const m = list[i];
+      if (!m) {
+        return '<span class="pkred-ball-slot is-empty" title="Empty"></span>';
+      }
+      if (m.hp <= 0) {
+        return '<span class="pkred-ball-slot is-fainted" title="Fainted"></span>';
+      }
+      if (m.status) {
+        return `<span class="pkred-ball-slot is-status" title="Status: ${String(m.status).toUpperCase()}"></span>`;
+      }
+      return '<span class="pkred-ball-slot is-healthy" title="Healthy"></span>';
+    }).join('');
+    return `<div class="pkred-party-balls">${label ? `<span class="pkred-balls-label">${label}</span>` : ''}<div class="pkred-balls-row">${slots}</div></div>`;
+  }
+
+  _renderLevelUpBoxHtml(box) {
+    if (!box) return '';
+    const s = box.stats || {};
+    const d = box.deltas || {};
+    const specialDelta = Math.max(d.spAtk || 0, d.spDef || 0);
+    const specialTotal = s.spAtk ?? s.spDef ?? 0;
+    const rows = [
+      ['ATTACK', d.atk || 0, s.atk ?? 0],
+      ['DEFENSE', d.def || 0, s.def ?? 0],
+      ['SPEED', d.spd || 0, s.spd ?? 0],
+      ['SPECIAL', specialDelta, specialTotal],
+      ['MAX HP', d.maxHp || 0, s.maxHp ?? 0],
+    ];
+    return `
+      <div class="pkred-levelup-box" aria-live="polite">
+        <div class="pkred-levelup-head">
+          <span>${String(box.name || '').toUpperCase()}</span>
+          <span>:L${box.level ?? ''}</span>
+        </div>
+        <div class="pkred-levelup-rows">
+          ${rows
+            .map(
+              ([label, delta, total]) => `
+            <div class="pkred-levelup-row">
+              <span>${label}</span>
+              <span class="pkred-levelup-delta">+${delta}</span>
+              <span class="pkred-levelup-total">${total}</span>
+            </div>`
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
   }
 
   _effectivenessHint(move, opponent) {
@@ -991,29 +1135,22 @@ export class BattleUI {
     const isPlayerLowHp = player.hp > 0 && player.maxHp > 0 && player.hp / player.maxHp < 0.2;
     const xpPct = player.nextXp ? Math.min(100, Math.round((player.xp / player.nextXp) * 100)) : 0;
 
-    // Trainer Pokeball indicators (filled red circles for alive, gray X for fainted)
-    let trainerDotsHtml = '';
+    // Trainer & Player Pokeball indicators (healthy / status / fainted / empty)
+    let trainerBallsHtml = '';
     if (isTrainer) {
       const team = state.trainerTeam || state.opponentTeam;
+      const tName = (state.trainerName || state.trainer?.name || 'TRAINER').toUpperCase();
       if (Array.isArray(team) && team.length > 0) {
-        const dots = team
-          .map((m) =>
-            m.hp > 0
-              ? '<span class="trainer-dot alive" title="Ready"></span>'
-              : '<span class="trainer-dot fainted" title="Fainted">X</span>'
-          )
-          .join('');
-        trainerDotsHtml = `<div class="trainer-dots-row"><span>${(state.trainerName || state.trainer?.name || 'TRAINER').toUpperCase()}</span><div class="trainer-dots">${dots}</div></div>`;
+        trainerBallsHtml = this._renderPartyBallsHtml(team, tName);
       } else if (typeof state.trainerRemaining === 'number' && typeof state.trainerTotal === 'number') {
-        const dots = Array.from({ length: state.trainerTotal }, (_, i) => {
-          const alive = i < state.trainerRemaining;
-          return alive
-            ? '<span class="trainer-dot alive" title="Ready"></span>'
-            : '<span class="trainer-dot fainted" title="Fainted">X</span>';
-        }).join('');
-        trainerDotsHtml = `<div class="trainer-dots-row"><span>${(state.trainerName || 'TRAINER').toUpperCase()}</span><div class="trainer-dots">${dots}</div></div>`;
+        const pseudoTeam = Array.from({ length: state.trainerTotal }, (_, i) => ({
+          hp: i < state.trainerRemaining ? 1 : 0,
+        }));
+        trainerBallsHtml = this._renderPartyBallsHtml(pseudoTeam, tName);
       }
     }
+    const playerBallsHtml = Array.isArray(party) && party.length > 0 ? this._renderPartyBallsHtml(party) : '';
+    const levelUpBoxHtml = this._renderLevelUpBoxHtml(state.levelUpBox);
 
     const oppNameUpper = (
       isLegendary
@@ -1031,14 +1168,27 @@ export class BattleUI {
       player.spAtkStage ? `SPA ${player.spAtkStage > 0 ? '+' : ''}${player.spAtkStage}` : '',
       player.spDefStage ? `SPD ${player.spDefStage > 0 ? '+' : ''}${player.spDefStage}` : '',
       player.spdStage ? `SPE ${player.spdStage > 0 ? '+' : ''}${player.spdStage}` : '',
+      player.accStage ? `ACC ${player.accStage > 0 ? '+' : ''}${player.accStage}` : '',
+      player.evaStage ? `EVA ${player.evaStage > 0 ? '+' : ''}${player.evaStage}` : '',
     ]
       .filter(Boolean)
       .map((s) => `<span class="stage-pill">${s}</span>`)
       .join('');
 
     const movesList = Array.isArray(player.moves) ? player.moves : [];
+    const disabledMoveIdx =
+      state.playerVolatiles?.disabledTurns > 0 ? state.playerVolatiles.disabledMoveIndex : null;
+    const isLockedMultiTurn = Boolean(
+      state.playerVolatiles?.chargingMove ||
+        state.playerVolatiles?.bideTurns > 0 ||
+        state.playerVolatiles?.rampageTurns > 0
+    );
     const allOutOfPp =
-      movesList.length > 0 && movesList.every((m) => (m.pp ?? m.maxPp ?? 15) <= 0);
+      movesList.length > 0 &&
+      movesList.every(
+        (m, idx) =>
+          (disabledMoveIdx !== null && idx === disabledMoveIdx) || (m.pp ?? m.maxPp ?? 15) <= 0
+      );
     if (this.focusedMoveIdx < 0 || this.focusedMoveIdx >= movesList.length) {
       this.focusedMoveIdx = 0;
     }
@@ -1099,13 +1249,14 @@ export class BattleUI {
             .map((m, idx) => {
               const ppCur = m.pp ?? m.maxPp ?? 15;
               const ppMax = m.maxPp ?? 15;
-              const disabled = busy || ppCur <= 0;
+              const isDisabledMove = disabledMoveIdx !== null && idx === disabledMoveIdx;
+              const disabled = busy || ppCur <= 0 || isDisabledMove;
               const focused = idx === this.focusedMoveIdx ? 'is-focused' : '';
               return `
                 <button class="move-btn ${focused}" data-move="${idx}" ${disabled ? 'disabled' : ''}>
                   <span class="pkred-cursor">&#9654;</span>
                   <span class="move-name">${m.name}</span>
-                  <span class="move-pp-mini ${ppCur === 0 ? 'empty' : ''}">${ppCur}/${ppMax}</span>
+                  <span class="move-pp-mini ${ppCur === 0 || isDisabledMove ? 'empty' : ''}">${isDisabledMove ? 'DIS' : `${ppCur}/${ppMax}`}</span>
                 </button>
               `;
             })
@@ -1246,7 +1397,7 @@ export class BattleUI {
       <div class="pkred-hud-top">
         <div class="status-card pkred-enemy-box">
           ${this._renderHitPopup('enemy')}
-          ${trainerDotsHtml}
+          ${trainerBallsHtml}
           <div class="pkred-name-row">
             <span class="pkred-mon-name">${oppNameUpper}</span>
             <span class="pkred-name-right">
@@ -1266,10 +1417,13 @@ export class BattleUI {
         </div>
       </div>
 
+      ${levelUpBoxHtml}
+
       <div class="pkred-hud-bottom">
         <div class="pkred-player-row">
           <div class="status-card pkred-player-box ${isPlayerLowHp ? 'low-hp-pulse' : ''}">
             ${this._renderHitPopup('player')}
+            ${playerBallsHtml}
             <div class="pkred-name-row">
               <span class="pkred-mon-name">${playerNameUpper}</span>
               <span class="pkred-name-right">
@@ -1302,6 +1456,11 @@ export class BattleUI {
     // Root 2x2 menu handlers
     this.el.querySelector('#btn-battle-fight')?.addEventListener('click', () => {
       audio.playSelect();
+      if (isLockedMultiTurn) {
+        this.subMenu = 'root';
+        this.handlers.onMove?.(0);
+        return;
+      }
       this.subMenu = 'fight';
       this.render(state, party, bag);
     });

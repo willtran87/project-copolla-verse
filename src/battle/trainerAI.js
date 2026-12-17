@@ -1,7 +1,7 @@
 import { getTypeEffectiveness } from '../data/types.js';
 
 function stageMult(stage) {
-  const s = Math.max(-4, Math.min(4, stage || 0));
+  const s = Math.max(-6, Math.min(6, stage || 0));
   return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
 }
 
@@ -22,22 +22,38 @@ function isTacticalTrainer(trainer) {
     id.startsWith('rival_') ||
     id.startsWith('ace_') ||
     id.startsWith('gym_') ||
+    id.startsWith('e4_') ||
     id === 'champion_draco' ||
+    id === 'champion_rival' ||
     title.includes('rival') ||
     title.includes('ace') ||
     title.includes('gym') ||
+    title.includes('elite') ||
     title.includes('champion')
   );
 }
 
 function estimateDamage(attacker, defender, move) {
-  if (!move || !move.power || move.power <= 0) return 0;
+  if (!move) return 0;
+  const mid = String(move.id || '').toLowerCase();
   const defTypes = getTypes(defender);
   const eff = getTypeEffectiveness(move.type, defTypes);
-  if (eff === 0) return 0;
+  if (eff === 0 && mid !== 'counter') return 0;
+
+  const level = Math.max(1, Number(attacker?.level) || 5);
+  if (mid === 'dragon_rage') return 40;
+  if (mid === 'sonicboom' || mid === 'sonic_boom') return 20;
+  if (mid === 'night_shade' || mid === 'seismic_toss') return level;
+  if (mid === 'super_fang') return Math.max(1, Math.floor((defender?.hp || 1) / 2));
+  if (move.psywave || mid === 'psywave' || mid === 'tm_psywave') return Math.max(1, Math.floor(level * 0.75));
+  if (move.ohko || mid === 'fissure' || mid === 'tm_fissure' || mid === 'guillotine' || mid === 'horn_drill') {
+    return (attacker?.spd || 0) >= (defender?.spd || 0) ? Math.max(1, Number(defender?.hp) || 1) : 0;
+  }
+
+  if (!move.power || move.power <= 0) return 0;
 
   const atkTypes = getTypes(attacker);
-  const stab = atkTypes.includes(move.type) ? 1.2 : 1.0;
+  const stab = atkTypes.includes(move.type) ? 1.5 : 1.0;
   const isSpecial = move.category === 'special';
 
   const atkStage = attacker?.[isSpecial ? 'spAtkStage' : 'atkStage'] || 0;
@@ -46,17 +62,17 @@ function estimateDamage(attacker, defender, move) {
   const rawAtk = isSpecial ? (attacker?.spAtk ?? attacker?.atk ?? 50) : (attacker?.atk ?? 50);
   const rawDef = isSpecial ? (defender?.spDef ?? defender?.def ?? 50) : (defender?.def ?? 50);
 
-  const burnMult = !isSpecial && attacker?.status === 'burn' ? 0.72 : 1.0;
+  const burnMult = !isSpecial && attacker?.status === 'burn' ? 0.5 : 1.0;
   const effAtk = rawAtk * stageMult(atkStage) * burnMult;
-  const effDef = Math.max(16, rawDef * stageMult(defStage));
+  const effDef = Math.max(1, rawDef * stageMult(defStage));
 
   const avgHits = Array.isArray(move.multiHit)
     ? (Number(move.multiHit[0] || 2) + Number(move.multiHit[1] || 5)) / 2
     : 1;
 
-  const level = Math.max(1, Number(attacker?.level) || 5);
-  const base = ((((2 * level) / 5 + 2) * move.power * (effAtk / effDef)) / 18) * stab * eff;
-  return Math.max(4, Math.round(base * avgHits));
+  const levelTerm = Math.floor((2 * level) / 5) + 2;
+  const base = (Math.floor((levelTerm * move.power * effAtk) / effDef) / 50 + 2) * stab * eff;
+  return Math.max(1, Math.round(base * avgHits));
 }
 
 function extractVolatiles(battleState, sideKey, creature) {
@@ -101,27 +117,53 @@ function extractVolatiles(battleState, sideKey, creature) {
       (sideKey === 'enemy' && flat.enemyFocusEnergy) ||
       (sideKey === 'player' && flat.playerFocusEnergy)
   );
+  const semiInvuln = sideObj.semiInvuln || null;
+  const chargingMove = sideObj.chargingMove || null;
+  const disabledMoveIndex =
+    typeof sideObj.disabledTurns === 'number' && sideObj.disabledTurns > 0
+      ? sideObj.disabledMoveIndex
+      : null;
+  const mist = Boolean(typeof sideObj.mist === 'number' && sideObj.mist > 0);
+  const substituteHp = Number(sideObj.substituteHp || 0);
 
-  return { confused, leechSeed, reflect, lightScreen, focusEnergy };
+  return {
+    confused,
+    leechSeed,
+    reflect,
+    lightScreen,
+    focusEnergy,
+    semiInvuln,
+    chargingMove,
+    disabledMoveIndex,
+    mist,
+    substituteHp,
+  };
 }
 
 /**
  * Gen 1 Trainer AI (mirrors pret/pokered/engine/battle/trainer_ai.asm).
- * Scores usable moves (PP > 0), discourages 0x immunities and redundant
- * status/volatile/screen moves, and applies tactical prioritization for
- * Rival, Ace Trainers, Gym Leaders, and Champion.
- * Returns null if all moves are out of PP (caller should use Struggle).
+ * Scores usable moves (PP > 0 and not disabled), discourages 0x immunities and redundant
+ * status/volatile/screen moves, respects semi-invulnerable/charging targets, and applies
+ * tactical prioritization for Rival, Ace Trainers, Gym Leaders, Elite Four, and Champion.
+ * Returns null if all moves are out of PP / disabled (caller should use Struggle).
  */
 export function chooseEnemyMove(enemy, player, trainer = null, battleState = {}) {
   const moves = Array.isArray(enemy?.moves) ? enemy.moves : [];
-  const usable = moves.filter((m) => m && (m.pp ?? m.maxPp ?? 1) > 0);
+  const enemyVol = extractVolatiles(battleState, 'enemy', enemy);
+  const playerVol = extractVolatiles(battleState, 'player', player);
+
+  const usable = moves.filter((m, idx) => {
+    if (!m) return false;
+    if ((m.pp ?? m.maxPp ?? 1) <= 0) return false;
+    if (enemyVol.disabledMoveIndex !== null && idx === enemyVol.disabledMoveIndex) return false;
+    return true;
+  });
   if (usable.length === 0) return null;
   if (usable.length === 1) return usable[0];
 
   const tactical = isTacticalTrainer(trainer);
   const playerTypes = getTypes(player);
-  const enemyVol = extractVolatiles(battleState, 'enemy', enemy);
-  const playerVol = extractVolatiles(battleState, 'player', player);
+  const playerSemiInvuln = Boolean(playerVol.semiInvuln);
 
   const enemyHpRatio = (enemy?.hp ?? 1) / Math.max(1, enemy?.maxHp ?? 1);
   const playerHpRatio = (player?.hp ?? 1) / Math.max(1, player?.maxHp ?? 1);
@@ -129,17 +171,63 @@ export function chooseEnemyMove(enemy, player, trainer = null, battleState = {})
 
   const scored = usable.map((move) => {
     let score = 100;
-    const isDamaging = (move.power || 0) > 0 && move.category !== 'status';
+    const mid = String(move.id || '').toLowerCase();
+    const isSelfMove = Boolean(
+      move.selfHeal ||
+        move.screen ||
+        move.focusEnergy ||
+        move.statBoost ||
+        mid === 'rest' ||
+        mid === 'haze' ||
+        mid === 'splash' ||
+        mid === 'substitute' ||
+        mid === 'mist' ||
+        mid === 'conversion' ||
+        move.charge ||
+        mid === 'fly' ||
+        mid === 'dig'
+    );
+    const isDamaging =
+      ((move.power || 0) > 0 || move.specialDamage || move.psywave || move.ohko) &&
+      move.category !== 'status';
     const eff = getTypeEffectiveness(move.type, playerTypes);
 
+    // Semi-invulnerable / charging target: foe attacks will miss, favor self-setup or charge
+    if (playerSemiInvuln) {
+      if (isSelfMove) {
+        score += 36;
+      } else {
+        score -= 88;
+      }
+    }
+
     // Modification 1: Avoid 0x type immunities
-    if (isDamaging && eff === 0) {
+    if (isDamaging && eff === 0 && mid !== 'counter') {
       score -= 95;
     }
 
-    // Avoid redundant pure status moves when target already has a major status
+    // Avoid Dream Eater if target isn't asleep
+    if (mid === 'dream_eater' && player?.status !== 'sleep') {
+      score -= 95;
+    }
+
+    // Avoid OHKO if slower
+    if ((move.ohko || mid === 'fissure' || mid === 'tm_fissure' || mid === 'guillotine' || mid === 'horn_drill') && (enemy?.spd || 0) < (player?.spd || 0)) {
+      score -= 95;
+    }
+
+    // Avoid Splash / Counter unless tactical reason
+    if (mid === 'splash') {
+      score -= 95;
+    }
+    if (mid === 'substitute' && (enemyVol.substituteHp > 0 || enemyHpRatio <= 0.28)) {
+      score -= 92;
+    }
+
+    // Avoid redundant pure status moves when target already has a major status (or Poison vs Poison)
     if (!isDamaging && move.statusEffect) {
-      if (player?.status) {
+      const poisonImmune = move.statusEffect === 'poison' && playerTypes.includes('Poison');
+      if (player?.status || poisonImmune || playerVol.substituteHp > 0) {
         score -= 92;
       } else if (tactical) {
         const statusBonus =
@@ -236,8 +324,8 @@ export function chooseEnemyMove(enemy, player, trainer = null, battleState = {})
     // Pure stat drop moves
     if (!isDamaging && move.targetStatDrop) {
       const entries = Object.entries(move.targetStatDrop);
-      const allMin = entries.every(([k]) => (player?.[`${k}Stage`] || 0) <= -4);
-      if (allMin) {
+      const allMin = entries.every(([k]) => (player?.[`${k}Stage`] || 0) <= -6);
+      if (allMin || playerVol.mist || playerVol.substituteHp > 0) {
         score -= 88;
       } else if (tactical) {
         score += playerHpRatio > 0.6 && enemyHpRatio > 0.4 ? 12 : -8;
@@ -326,7 +414,9 @@ const CRIPPLING_STATUSES = new Set(['sleep', 'freeze', 'paralyze', 'burn']);
 export function chooseTrainerItem(enemy, trainer = null, usedItemCount = 0) {
   if (!enemy || !trainer || enemy.hp <= 0) return null;
 
-  const isChamp = Boolean(trainer.isChampion || trainer.id === 'champion_draco');
+  const isChamp = Boolean(
+    trainer.isChampion || trainer.id === 'champion_draco' || trainer.id === 'champion_rival'
+  );
   const isGym = Boolean(trainer.isGymLeader || String(trainer.id || '').startsWith('gym_'));
   const maxUses = isChamp ? 2 : isGym ? 1 : 0;
   if (maxUses <= 0 || (usedItemCount || 0) >= maxUses) return null;
