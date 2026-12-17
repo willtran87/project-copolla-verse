@@ -450,22 +450,18 @@ export class Overworld {
 
   _stdMat(color, opts = {}) {
     const {
-      roughness = 0.82,
-      metalness = 0.0,
       flatShading = false,
       emissive = 0x000000,
       emissiveIntensity = 0.0,
       transparent = false,
       opacity = 1.0,
     } = opts;
-    const key = `std:${color}:${roughness}:${metalness}:${flatShading ? 1 : 0}:${emissive}:${emissiveIntensity}:${transparent ? 1 : 0}:${opacity}`;
+    const key = `lambert:${color}:${flatShading ? 1 : 0}:${emissive}:${emissiveIntensity}:${transparent ? 1 : 0}:${opacity}`;
     return this._cachedMat(
       key,
       () =>
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color,
-          roughness,
-          metalness,
           flatShading,
           emissive,
           emissiveIntensity,
@@ -1148,10 +1144,8 @@ export class Overworld {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshLambertMaterial({
       vertexColors: true,
-      roughness: 0.94,
-      metalness: 0.0,
       flatShading: true,
     });
     const mesh = new THREE.Mesh(geo, mat);
@@ -1162,10 +1156,10 @@ export class Overworld {
   _buildWater() {
     const geo = new THREE.PlaneGeometry(250, 250, 16, 16);
     geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshPhongMaterial({
       color: 0x0ea5e9,
-      roughness: 0.18,
-      metalness: 0.22,
+      specular: 0xbae6fd,
+      shininess: 48,
       transparent: true,
       opacity: 0.84,
     });
@@ -1232,7 +1226,6 @@ export class Overworld {
         // Structural under-deck base & side timber stringers (top surface stays at y = 0)
         const deckBase = new THREE.Mesh(this._boxGeo(w - 0.12, 0.18, len + 0.9), cleatMat);
         deckBase.position.y = -0.11;
-        deckBase.castShadow = true;
         deckBase.receiveShadow = true;
         segGrp.add(deckBase);
 
@@ -1260,23 +1253,19 @@ export class Overworld {
 
           const stringer = new THREE.Mesh(this._boxGeo(0.22, 0.26, len + 0.88), railMat);
           stringer.position.set(side * (bridge.halfWidth - 0.08), -0.15, 0);
-          stringer.castShadow = true;
           stringer.receiveShadow = true;
           segGrp.add(stringer);
 
           const curb = new THREE.Mesh(this._boxGeo(0.14, 0.14, len + 0.52), railMat);
           curb.position.set(rx, 0.07, 0);
-          curb.castShadow = true;
           segGrp.add(curb);
 
           const midRail = new THREE.Mesh(this._boxGeo(0.09, 0.07, len + 0.46), deckMat);
           midRail.position.set(rx, 0.42, 0);
-          midRail.castShadow = true;
           segGrp.add(midRail);
 
           const topRail = new THREE.Mesh(this._boxGeo(0.14, 0.1, len + 0.46), railMat);
           topRail.position.set(rx, 0.78, 0);
-          topRail.castShadow = true;
           segGrp.add(topRail);
         }
 
@@ -1291,7 +1280,6 @@ export class Overworld {
 
             const post = new THREE.Mesh(postGeo, railMat);
             post.position.set(rx, 0.41, pz);
-            post.castShadow = true;
             segGrp.add(post);
 
             const collar = new THREE.Mesh(this._boxGeo(0.24, 0.06, 0.24), capMat);
@@ -1369,19 +1357,16 @@ export class Overworld {
       // Stepped stratified cliff base
       const step1 = new THREE.Mesh(this._boxGeo(w + 0.24, 0.14, 0.94), baseMat);
       step1.position.set(0, 0.07, 0.04);
-      step1.castShadow = true;
       step1.receiveShadow = true;
       grp.add(step1);
 
       const step2 = new THREE.Mesh(this._boxGeo(w + 0.1, 0.18, 0.78), bodyMat);
       step2.position.set(0, 0.22, 0.0);
-      step2.castShadow = true;
       step2.receiveShadow = true;
       grp.add(step2);
 
       const step3 = new THREE.Mesh(this._boxGeo(w + 0.02, 0.14, 0.7), strataMat);
       step3.position.set(0, 0.36, -0.02);
-      step3.castShadow = true;
       step3.receiveShadow = true;
       grp.add(step3);
 
@@ -1394,7 +1379,6 @@ export class Overworld {
         const s = 0.86 + ((ri * 37) % 10) * 0.026;
         rib.position.set(rx, 0.2, 0.38);
         rib.scale.set(s, 0.92 + (ri % 3) * 0.08, s);
-        rib.castShadow = true;
         rib.receiveShadow = true;
         grp.add(rib);
       }
@@ -1402,12 +1386,10 @@ export class Overworld {
       // Overhanging beveled turf/stone top lip
       const bevelUnder = new THREE.Mesh(this._boxGeo(w + 0.16, 0.07, 0.86), strataMat);
       bevelUnder.position.set(0, 0.43, 0.06);
-      bevelUnder.castShadow = true;
       grp.add(bevelUnder);
 
       const capMesh = new THREE.Mesh(this._boxGeo(w + 0.24, 0.09, 0.92), lipMat);
       capMesh.position.set(0, 0.495, 0.08);
-      capMesh.castShadow = true;
       capMesh.receiveShadow = true;
       grp.add(capMesh);
 
@@ -1570,7 +1552,6 @@ export class Overworld {
     const pierDeck = new THREE.Mesh(this._boxGeo(3.5, 0.18, 5.4), pierDeckMat);
     pierDeck.position.y = -0.09;
     pierDeck.receiveShadow = true;
-    pierDeck.castShadow = true;
     pierGrp.add(pierDeck);
 
     for (const side of [-1, 1]) {
@@ -1771,7 +1752,6 @@ export class Overworld {
           const fy = getEffectiveGroundHeight(fx, fz);
           const hedge = new THREE.Mesh(this._boxGeo(1.1, 1.35, 1.1), postMat);
           hedge.position.set(fx, fy + 0.675, fz);
-          hedge.castShadow = true;
           hedge.receiveShadow = true;
           this.group.add(hedge);
           this.obstacles.push({ x: fx, z: fz, radius: 0.72 });
@@ -1815,7 +1795,6 @@ export class Overworld {
       for (const sx of [-1.45, 1.45]) {
         const post = new THREE.Mesh(this._boxGeo(0.24, 1.15, 0.24), postMat);
         post.position.set(sx, 0.575, 0);
-        post.castShadow = true;
         barrierGrp.add(post);
 
         const cap = new THREE.Mesh(this._boxGeo(0.3, 0.14, 0.3), capMat);
@@ -1824,7 +1803,6 @@ export class Overworld {
       }
       const crossBar = new THREE.Mesh(this._boxGeo(3.0, 0.16, 0.12), barMat);
       crossBar.position.set(0, 0.85, 0);
-      crossBar.castShadow = true;
       barrierGrp.add(crossBar);
       grp.add(barrierGrp);
 
@@ -2191,9 +2169,8 @@ export class Overworld {
     if (entry.isFallback || !entry.gltf) {
       const geo = new THREE.ConeGeometry(targetHeight * 0.3, targetHeight, 6);
       geo.translate(0, targetHeight * 0.5, 0);
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = new THREE.MeshLambertMaterial({
         color: fallbackColor,
-        roughness: 0.85,
         flatShading: true,
       });
       const instMesh = new THREE.InstancedMesh(geo, mat, placements.length);

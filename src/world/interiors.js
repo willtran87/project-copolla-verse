@@ -52,11 +52,11 @@ function getSphereGeo(r, wSegs = 10, hSegs = 8) {
 }
 
 const _stdMatCache = new Map();
-function getStdMat(color, roughness = 0.72, metalness = 0.0) {
-  const key = `${color}_${roughness}_${metalness}`;
+function getStdMat(color) {
+  const key = `${color}`;
   let mat = _stdMatCache.get(key);
   if (!mat) {
-    mat = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    mat = new THREE.MeshLambertMaterial({ color });
     _stdMatCache.set(key, mat);
   }
   return mat;
@@ -64,9 +64,9 @@ function getStdMat(color, roughness = 0.72, metalness = 0.0) {
 
 function buildWallAndFloorMats(floorColor, wallColor, trimColor) {
   return {
-    floorMat: new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.85 }),
-    wallMat: getStdMat(wallColor, 0.82),
-    trimMat: getStdMat(trimColor, 0.72),
+    floorMat: new THREE.MeshLambertMaterial({ color: floorColor }),
+    wallMat: getStdMat(wallColor),
+    trimMat: getStdMat(trimColor),
   };
 }
 
@@ -1790,14 +1790,12 @@ export class InteriorManager {
   _addCylProp(room, x, z, rt, rb, h, color, { segs = 12, collide = false, radius = null, yOffset = 0, emissive = null, roughness = 0.72, metalness = 0.0, rotX = 0, rotY = 0, rotZ = 0 } = {}) {
     const mat =
       emissive !== null
-        ? new THREE.MeshStandardMaterial({
+        ? new THREE.MeshLambertMaterial({
             color,
-            roughness,
-            metalness,
             emissive,
             emissiveIntensity: 0.6,
           })
-        : getStdMat(color, roughness, metalness);
+        : getStdMat(color);
     const mesh = this._addDecor(room, getCylGeo(rt, rb, h, segs), mat, x, yOffset + h * 0.5, z, {
       rotX,
       rotY,
@@ -1969,11 +1967,10 @@ export class InteriorManager {
     // Subtle framed wall windows high on North wall (y ~ 1.65-2.35, flush with wall)
     const wCol = new THREE.Color(wallColor || 0xf1f5f9);
     const isDarkRoom = wCol.r * 0.299 + wCol.g * 0.587 + wCol.b * 0.114 < 0.42;
-    const glassMat = new THREE.MeshStandardMaterial({
+    const glassMat = new THREE.MeshLambertMaterial({
       color: isDarkRoom ? 0x6366f1 : 0xbae6fd,
       emissive: isDarkRoom ? 0x4338ca : 0x38bdf8,
       emissiveIntensity: isDarkRoom ? 0.34 : 0.24,
-      roughness: 0.22,
     });
     for (const side of [-1, 1]) {
       const wx = side * (halfW * 0.5);
@@ -2042,13 +2039,12 @@ export class InteriorManager {
   _addBoxProp(room, x, z, w, h, d, color, { collide = true, emissive = null, yOffset = 0 } = {}) {
     const mat =
       emissive !== null
-        ? new THREE.MeshStandardMaterial({
+        ? new THREE.MeshLambertMaterial({
             color,
-            roughness: 0.72,
             emissive,
             emissiveIntensity: 0.6,
           })
-        : getStdMat(color, 0.72);
+        : getStdMat(color);
     const mesh = new THREE.Mesh(getBoxGeo(w, h, d), mat);
     mesh.position.set(x, yOffset + h * 0.5, z);
     mesh.castShadow = true;
@@ -2165,11 +2161,10 @@ export class InteriorManager {
 
     const fill = new THREE.Mesh(
       getBoxGeo(1.14, 0.036, 0.68),
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshLambertMaterial({
         color: matColor,
         emissive: innerBorderColor,
         emissiveIntensity: 0.28,
-        roughness: 0.8,
       })
     );
     fill.position.set(x, 0.018, z);
@@ -2268,11 +2263,10 @@ export class InteriorManager {
     });
     const pad = new THREE.Mesh(
       getCylGeo(0.54, 0.54, 0.05, 16),
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshLambertMaterial({
         color,
         emissive: color,
         emissiveIntensity: 0.65,
-        roughness: 0.28,
       })
     );
     pad.position.set(x, 0.035, z);
@@ -2292,11 +2286,10 @@ export class InteriorManager {
     const base = new THREE.Mesh(getBoxGeo(1.05, 0.03, 1.05), getStdMat(0x334155, 0.65));
     tileGroup.add(base);
 
-    const arrowMat = new THREE.MeshStandardMaterial({
+    const arrowMat = new THREE.MeshLambertMaterial({
       color,
       emissive: color,
       emissiveIntensity: 0.55,
-      roughness: 0.3,
     });
     // Chevron pointing along +Z in local tile space (rotated by yaw)
     const shaft = new THREE.Mesh(getBoxGeo(0.18, 0.04, 0.5), arrowMat);
@@ -2431,13 +2424,12 @@ export class InteriorManager {
   _addLaserBarrier(room, x, z, w, d, color, checkOpenFn) {
     const beam = new THREE.Mesh(
       getBoxGeo(w, 1.55, d),
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshLambertMaterial({
         color,
         emissive: color,
         emissiveIntensity: 0.72,
         transparent: true,
         opacity: 0.72,
-        roughness: 0.25,
       })
     );
     beam.position.set(x, 0.8, z);
@@ -2893,11 +2885,10 @@ export class InteriorManager {
     this._addDecor(room, getCylGeo(0.14, 0.16, 0.08, 12), metalMat, x, 1.68, z - 0.02);
     const dome = new THREE.Mesh(
       getSphereGeo(0.13, 12, 8),
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshLambertMaterial({
         color: 0xfacc15,
         emissive: 0xeab308,
         emissiveIntensity: 0.65,
-        roughness: 0.25,
       })
     );
     dome.position.set(x, 1.76, z - 0.02);
@@ -3414,11 +3405,10 @@ export class InteriorManager {
       this._addDecor(room, getCylGeo(0.11, 0.125, 0.05, 12), socketMat, bx, 1.2, bz);
       const orb = new THREE.Mesh(
         getSphereGeo(0.085, 10, 8),
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color: 0xfef08a,
           emissive: 0xfacc15,
           emissiveIntensity: 0.65,
-          roughness: 0.25,
         })
       );
       orb.position.set(bx, 1.24, bz);
@@ -4343,11 +4333,10 @@ export class InteriorManager {
         this._addDecor(room, getCylGeo(0.62, 0.48, 0.26, 8), getStdMat(0xeab308, 0.38, 0.6), px, 2.24, pz);
         const flame = new THREE.Mesh(
           getSphereGeo(0.28, 10, 8),
-          new THREE.MeshStandardMaterial({
+          new THREE.MeshLambertMaterial({
             color: 0xfef08a,
             emissive: 0xf59e0b,
             emissiveIntensity: 0.65,
-            roughness: 0.35,
           })
         );
         flame.position.set(px, 2.54, pz);
@@ -4780,13 +4769,12 @@ export class InteriorManager {
     }
 
     // Twin Mewtwo Containment Capsules
-    const glassMat = new THREE.MeshStandardMaterial({
+    const glassMat = new THREE.MeshLambertMaterial({
       color: 0x67e8f9,
       emissive: 0x06b6d4,
       emissiveIntensity: 0.42,
       transparent: true,
       opacity: 0.65,
-      roughness: 0.18,
     });
     const metalMat = getStdMat(0x334155, 0.65);
     for (const cx of [-2.4, 2.4]) {

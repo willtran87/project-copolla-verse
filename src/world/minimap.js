@@ -302,7 +302,7 @@ export class MinimapRenderer {
     if (!this.ctx || !state) return;
 
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    if (!force && this._lastDrawTime > 0 && now - this._lastDrawTime < 55) {
+    if (!force && this._lastDrawTime > 0 && now - this._lastDrawTime < 80) {
       return;
     }
     this._lastDrawTime = now;

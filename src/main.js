@@ -37,7 +37,7 @@ import {
   rollFishingEncounter,
   getDungeonEncounterZone,
 } from './data/kantoEncounters.js';
-import { preloadAllModels } from './engine/assetLoader.js';
+import { preloadAllModels, preloadModel } from './engine/assetLoader.js';
 import { audio } from './engine/audio.js';
 import { VfxManager } from './engine/vfx.js';
 import {
@@ -1103,7 +1103,13 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
   audio.playEncounter();
   audio.playMusic(mode === 'legendary' ? 'gymBattle' : 'battle');
 
-  await playBattleTransition();
+  const lead = state.party?.find((c) => c && c.hp > 0) || state.party?.[0];
+  const preloads = [
+    SPECIES[speciesId]?.modelUrl && preloadModel(SPECIES[speciesId].modelUrl),
+    lead && SPECIES[lead.speciesId]?.modelUrl && preloadModel(SPECIES[lead.speciesId].modelUrl),
+  ].filter(Boolean);
+
+  await Promise.all([playBattleTransition(), ...preloads]);
 
   overworld.setActive(false);
   interiors?.setActive(false);
@@ -1211,7 +1217,21 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
       : 'trainerBattle'
   );
 
-  await playBattleTransition();
+  const lead = state.party?.find((c) => c && c.hp > 0) || state.party?.[0];
+  const trainerFirstSpeciesId = trainer.party?.[0]?.speciesId || trainer.team?.[0]?.speciesId;
+  const rivalBaseId = state.rivalStarterId || getCounterStarter(state.starterId || 'pyrojoe');
+  const rivalFirstId = trainer.partyByRivalStarter?.[rivalBaseId]?.[0]?.speciesId;
+  const preloadUrls = [
+    trainer.modelUrl || '/models/npcs/trainer_scout.glb',
+    lead && SPECIES[lead.speciesId]?.modelUrl,
+    trainerFirstSpeciesId && SPECIES[trainerFirstSpeciesId]?.modelUrl,
+    rivalFirstId && SPECIES[rivalFirstId]?.modelUrl,
+    (trainer.usesRivalStarter || trainer.usesRivalEvolvedStarter) && SPECIES[rivalBaseId]?.modelUrl,
+    trainer.usesRivalEvolvedStarter && SPECIES[SPECIES[rivalBaseId]?.evolvesTo?.speciesId]?.modelUrl,
+  ];
+  const preloads = [...new Set(preloadUrls.filter(Boolean))].map((u) => preloadModel(u));
+
+  await Promise.all([playBattleTransition(), ...preloads]);
 
   overworld.setActive(false);
   interiors?.setActive(false);
@@ -1592,7 +1612,11 @@ function handleBattleEnd(res = {}) {
 
   const moveLearnQueue = outcome === 'blackout' ? [] : flattenMoveLearnQueue(pendingMoveLearns);
   const evoQueue = outcome === 'blackout' ? [] : collectPendingEvolutions(evolutionsPending);
-  saveGame(false);
+  const hasPostModals =
+    moveLearnQueue.length > 0 || evoQueue.length > 0 || Boolean(outcome === 'caught' && caughtCreature);
+  if (hasPostModals) {
+    saveGame(false);
+  }
 
   const restoreLocation = () => {
     if (finalReturnLoc && finalReturnLoc !== 'overworld') {
@@ -3994,6 +4018,23 @@ async function boot() {
   interiors.setActive(false);
   battle.setActive(false);
   try {
+    overworld.group.visible = true;
+    renderer.compile(scene, camera);
+    overworld.group.visible = false;
+
+    interiors.group.visible = true;
+    const prevRoomVis = [];
+    for (const rId of ['bedroom_2f', 'prof_lab']) {
+      const rm = interiors.rooms?.get?.(rId);
+      if (rm?.group) {
+        prevRoomVis.push([rm.group, rm.group.visible]);
+        rm.group.visible = true;
+      }
+    }
+    renderer.compile(scene, camera);
+    for (const [grp, wasVis] of prevRoomVis) grp.visible = wasVis;
+    interiors.group.visible = false;
+
     vfx?.prewarm?.(renderer, camera);
     battle?.prewarm?.(renderer, camera);
   } catch (err) {

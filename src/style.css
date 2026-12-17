@@ -791,8 +791,7 @@ textarea {
   inset: 0;
   pointer-events: auto;
   z-index: 25;
-  background: rgba(12, 14, 22, 0.38);
-  backdrop-filter: blur(2px);
+  background: rgba(12, 14, 22, 0.52);
   display: flex;
   justify-content: flex-end;
   align-items: flex-start;
@@ -963,8 +962,7 @@ textarea {
   position: fixed;
   inset: 0;
   pointer-events: auto;
-  background: rgba(12, 14, 22, 0.56);
-  backdrop-filter: blur(4px);
+  background: rgba(12, 14, 22, 0.68);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1933,8 +1931,7 @@ textarea {
   position: fixed;
   inset: 0;
   pointer-events: auto;
-  background: rgba(12, 14, 22, 0.56);
-  backdrop-filter: blur(4px);
+  background: rgba(12, 14, 22, 0.68);
   display: flex;
   align-items: center;
   justify-content: center;

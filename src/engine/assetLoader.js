@@ -154,16 +154,32 @@ export async function instantiateModel(
         obj.castShadow = castShadow;
         obj.receiveShadow = receiveShadow;
         if (obj.material) {
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (const m of mats) {
-            if (!m) continue;
-            if (m.map) {
-              m.map.anisotropy = 16;
+          const prepareMat = (m) => {
+            if (!m) return m;
+            let mat = m;
+            if (combatMode && !mat._clonedInstance) {
+              mat = mat.clone();
+              mat._clonedInstance = true;
+              mat._clonedForFlash = true;
+              ownedMats.push(mat);
+              if (mat.emissive && mat._baseEmissiveHex === undefined) {
+                mat._baseEmissiveHex = mat.emissive.getHex();
+                mat._baseEmissiveIntensity = mat.emissiveIntensity;
+              }
             }
-            if (typeof m.roughness === 'number' && Number.isFinite(m.roughness)) {
-              m.roughness = Math.min(0.86, m.roughness);
+            if (mat.map) {
+              mat.map.anisotropy = 4;
             }
-            materials.push(m);
+            if (typeof mat.roughness === 'number' && Number.isFinite(mat.roughness)) {
+              mat.roughness = Math.min(0.86, mat.roughness);
+            }
+            materials.push(mat);
+            return mat;
+          };
+          if (Array.isArray(obj.material)) {
+            obj.material = obj.material.map(prepareMat);
+          } else {
+            obj.material = prepareMat(obj.material);
           }
         }
       }

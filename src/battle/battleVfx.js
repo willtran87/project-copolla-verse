@@ -315,6 +315,8 @@ export class BattleVfxController {
     this._arenaGroundYCache = undefined;
 
     this._shared = null;
+    this._shaderAnchorGroup = null;
+    this._anchorMaterials = [];
   }
 
   _createSideState(side) {
@@ -384,6 +386,50 @@ export class BattleVfxController {
       ringEdgeGeo,
     };
     return this._shared;
+  }
+
+  prewarm() {
+    const shared = this._ensureShared();
+    if (this._shaderAnchorGroup) return;
+    const anchor = new THREE.Group();
+    anchor.name = 'BattleVfxShaderAnchors';
+    anchor.position.set(0, -9999, 0);
+    anchor.scale.setScalar(0.0001);
+    anchor.visible = false;
+
+    const hexMat = makeHexBarrierMaterial(0x38bdf8, 0xe0f2fe);
+    const lambertMat = new THREE.MeshLambertMaterial({
+      color: 0x22d3ee,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.42,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+    });
+    const lineMat = new THREE.LineBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.9,
+    });
+
+    const hexMesh = new THREE.Mesh(shared.barrierGeo, hexMat);
+    const lambertMesh = new THREE.Mesh(shared.icePrismGeo, lambertMat);
+    const edgeLines = new THREE.LineSegments(shared.barrierEdgeGeo, lineMat);
+    hexMesh.frustumCulled = false;
+    lambertMesh.frustumCulled = false;
+    edgeLines.frustumCulled = false;
+
+    anchor.add(hexMesh, lambertMesh, edgeLines);
+    this._shaderAnchorGroup = anchor;
+    this._anchorMaterials = [hexMat, lambertMat, lineMat];
+    this.rootGroup.add(anchor);
+  }
+
+  setPrewarmVisible(visible) {
+    if (this._shaderAnchorGroup) {
+      this._shaderAnchorGroup.visible = Boolean(visible);
+    }
   }
 
   _resolveGroundY() {
@@ -2607,10 +2653,10 @@ export class BattleVfxController {
     this.vfx.spawnDome(center, {
       style: 'Catch',
       color: pal[0],
-      startRadius: 1.25,
+      startRadius: 1.38,
       endRadius: 0.14,
-      duration: 0.38 * durScale,
-      opacity: 0.85,
+      duration: 0.46 * durScale,
+      opacity: 0.9,
       hdrBoost: 1.3,
     });
     this.vfx.spawnShockwave(center, {
@@ -3335,6 +3381,14 @@ export class BattleVfxController {
   /** Full cleanup & resource disposal. */
   dispose() {
     this.clear();
+    if (this._shaderAnchorGroup) {
+      this.rootGroup.remove(this._shaderAnchorGroup);
+      this._shaderAnchorGroup = null;
+    }
+    for (const mat of this._anchorMaterials) {
+      mat?.dispose?.();
+    }
+    this._anchorMaterials = [];
     if (this._shared) {
       for (const geo of Object.values(this._shared)) {
         geo?.dispose?.();

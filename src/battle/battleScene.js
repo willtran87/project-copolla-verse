@@ -516,13 +516,17 @@ export class BattleScene {
 
   prewarm(renderer, camera) {
     if (!renderer || !camera || !this.scene) return;
-    this.arenaEnv?.getGroundTexture?.('lab');
-    this.arenaEnv?.getGroundTexture?.('meadow');
+    for (const biome of ['lab', 'meadow', 'forest', 'cave', 'gym', 'water', 'ember', 'frost', 'summit']) {
+      this.arenaEnv?.getGroundTexture?.(biome);
+    }
+    this.battleVfx?.prewarm?.();
     const prevVis = this.group.visible;
     const prevTheme = this.arenaEnv?.activeBiome || 'meadow';
     this._applyBiomeTheme('meadow');
     this.group.visible = true;
+    this.battleVfx?.setPrewarmVisible?.(true);
     renderer.compile(this.scene, camera);
+    this.battleVfx?.setPrewarmVisible?.(false);
     this.group.visible = prevVis;
     this._applyBiomeTheme(prevTheme);
     if (!this.active) {
@@ -556,9 +560,12 @@ export class BattleScene {
       u.uHorizon.value.setHex(pal.horizon ?? 0xaad6f5);
     }
     if (this.groundMesh?.material) {
+      const hadMap = Boolean(this.groundMesh.material.map);
       this.groundMesh.material.map = groundTex;
       this.groundMesh.material.color.setHex(groundTex ? 0xffffff : pal.ground);
-      this.groundMesh.material.needsUpdate = true;
+      if (hadMap !== Boolean(groundTex)) {
+        this.groundMesh.material.needsUpdate = true;
+      }
     }
     if (this.playerPadMesh?.material) {
       this.playerPadMesh.material.color.setHex(pal.playerPad);
