@@ -7,12 +7,13 @@ Creatures:
   4.  thundajoe  (Electric)        ~1.20 m evolved Voltajoe: sleek orange-gold thunder-fox with huge forked lightning tail
   5.  titanojoe  (Rock/Ground)     ~1.58 m evolved Bouldajoe: obsidian & amethyst crystal colossus with orbiting stones
   6.  galejoe    (Flying)          ~1.48 m evolved Aerojoe: royal-blue & gold sky-griffin/eagle with wide swept wings
-  7.  spectrajoe (Ghost/Poison)    ~1.12 m levitating purple smoky phantom cloak with hood framing Joe's face
+  7.  spectrajoe (Ghost/Poison)    ~1.10 m Gengarjoe (#094): plump round deep-violet Gengar with pointed ears, dorsal spikes & clawed limbs
   8.  frostajoe  (Ice)             ~1.05 m chubby crystalline glacier-penguin/yeti with icicle crown & frosty scarf
   9.  psyjoe     (Psychic)         ~1.15 m levitating lavender-gold mystic sage with psychic rings & forehead gem
   10. magmajoe   (Fire/Rock)       ~1.08 m molten basalt & glowing magma salamander/crab with volcanic crest
   11. dracojoe   (Dragon/Flying)  ~1.48 m Dragonjoe (#149): golden-orange plump dragon with cream belly, teal wings & antennae
   12. omnijoe    (Psychic)        ~1.69 m Mewtwojoe (#150): pale lavender-white & deep violet psychic legendary with energy orb
+  13. nidojoe    (Poison)          ~1.06 m Nidojoe (#033): stout purple Nidorino quadruped with ivory forehead horn, flared teal-inner ears & dorsal spikes
 
 Every creature wears Joe's exact face via `joe_face.py`, faces -Y, is grounded at Z=0,
 and exports 4 NLA clips in exact order: Idle, Walk, Attack, Hit.
@@ -1227,123 +1228,174 @@ def build_galejoe():
 
 
 # ======================================================================================
-# 7. SPECTRAJOE (Ghost/Poison) — ~1.12 m levitating purple smoky phantom cloak
+# 7. SPECTRAJOE (Ghost/Poison) — #094 Gengarjoe: plump deep-violet Gengar + Joe's face
 # ======================================================================================
 def build_spectrajoe():
     pal = {
         "skin": joe_face.JOE_SKIN_HEX,
-        "cloak_dk": "#281442",
-        "cloak": "#4a2273",
-        "cloak_hi": "#7c3db8",
-        "poison": "#d946ef",
-        "wisp": "#5ef2d6",
+        "gengar_dk": "#2e144a",
+        "gengar": "#4e2a78",
+        "gengar_hi": "#6e3fa3",
+        "claw": "#dcd6ee",
+        "aura": "#a855f7",
     }
-    tags = ["root", "body", "head", "tail", "arm_l", "arm_r"]
-    head_c = (0.0, -0.06, 0.78)
-    head_s = (0.98, 0.94, 0.94)
-    col, mat_pal, body = setup_creature("spectrajoe", "Spectrajoe", pal, tags, head_c, head_s, seed=701, cowl_main="cloak", cowl_accent="cloak_dk", cowl_extra=0.028)
+    tags = ["root", "body", "head", "tail", "arm_l", "arm_r", "leg_l", "leg_r"]
+    head_c = (0.0, -0.14, 0.64)
+    head_s = (1.02, 0.94, 0.94)
+    col, mat_pal, body = setup_creature("spectrajoe", "Spectrajoe", pal, tags, head_c, head_s, seed=701, cowl_main="gengar", cowl_accent="gengar_dk", cowl_extra=0.024)
 
-    # Pointed phantom hood peak & spectral collar framing Joe's face
+    # Tall pointed triangular Gengar ears & upper head ridge spikes
     body.tag = "head"
-    body.cone((0.0, 0.04, 0.96), (0.0, 0.22, 1.14), 0.13, "cloak_dk", segs=7)
+    for side in (1, -1):
+        body.cone((0.14 * side, -0.05, 0.77), (0.35 * side, 0.09, 1.09), 0.092, "gengar", segs=6)
+    body.cone((0.0, -0.02, 0.84), (0.0, 0.07, 1.04), 0.054, "gengar_hi", segs=5)
+    body.cone((0.0, 0.06, 0.77), (0.0, 0.21, 0.94), 0.055, "gengar_dk", segs=5)
 
-    # Flowing tattered smoky cloak body
+    # Plump round deep-violet Gengar body + jagged dorsal back-spikes
     body.tag = "body"
-    cloak_sec = core.Sec(
-        [
-            (0.18, 0.02, 0.27, 0.24, 0.28),
-            (0.32, 0.01, 0.23, 0.20, 0.24),
-            (0.50, 0.00, 0.18, 0.16, 0.19),
-            (0.68, -0.03, 0.13, 0.11, 0.14),
-        ]
-    )
-    body.loft([cloak_sec.ring(z, 12) for z in cloak_sec.z], lambda k, i: "cloak_hi" if k == 0 and i % 2 == 0 else "cloak", cap_start="cloak_dk", cap_end="cloak")
-    # Jagged phantom cloak hem spikes
-    for i in range(8):
-        a = math.radians(i * 45)
-        bx, by = math.cos(a) * 0.24, math.sin(a) * 0.22 + 0.02
-        body.cone((bx, by, 0.20), (bx * 1.18, by * 1.18, 0.08), 0.055, "poison" if i % 2 == 0 else "cloak_dk", segs=5)
-    body.octa((0.0, -0.17, 0.50), 0.055, 0.035, 0.070, "wisp")
+    body.sphere((0.0, 0.05, 0.44), 0.32, 0.24, 0.31, "gengar", segs=14, rings=8)
+    body.cone((0.0, 0.17, 0.66), (0.0, 0.34, 0.78), 0.056, "gengar_hi", segs=5)
+    body.cone((0.0, 0.24, 0.52), (0.0, 0.42, 0.59), 0.052, "gengar_dk", segs=5)
+    body.cone((0.0, 0.25, 0.38), (0.0, 0.41, 0.41), 0.044, "aura", segs=5)
 
-    # Spectral claw arms emerging from tattered sleeves
+    # Two stubby clawed arms with 3 claws each
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = tag
-        body.cone((0.16 * side, -0.02, 0.56), (0.34 * side, -0.14, 0.44), 0.075, "cloak", segs=6, r_tip=0.045)
-        body.octa((0.37 * side, -0.18, 0.43), 0.042, 0.052, 0.042, "wisp")
+        body.limb(
+            [
+                ((0.26 * side, -0.02, 0.46), 0.088, 0.088),
+                ((0.37 * side, -0.10, 0.41), 0.078, 0.078),
+                ((0.44 * side, -0.16, 0.36), 0.064, 0.064),
+            ],
+            "gengar_hi",
+            segs=8,
+            cap_start="gengar",
+            cap_end="gengar_hi",
+        )
+        for dz, dy in ((-0.026, 0.01), (0.0, -0.012), (0.026, 0.01)):
+            body.cone((0.44 * side, -0.17 + dy, 0.36 + dz), (0.52 * side, -0.24 + dy, 0.34 + dz * 1.4), 0.020, "claw", segs=5)
 
-    # Trailing smoky wisp tail
+    # Two sturdy stubby legs grounded cleanly at Z=0
+    for side, tag in ((1, "leg_l"), (-1, "leg_r")):
+        add_biped_leg(body, side, tag, 0.16, 0.28, 0.14, 0.115, 0.102, 0.092, "gengar", "gengar_dk", "claw", (0.14, 0.18, 0.064), 3)
+
+    # Short stubby pointed tail at rear
     body.tag = "tail"
-    body.tail([((0.0, 0.18, 0.28), 0.08, 0.08), ((0.0, 0.40, 0.36), 0.05, 0.05), ((0.0, 0.54, 0.50), 0.02, 0.02)], "cloak_hi", segs=7, cap_start="cloak", cap_end="poison")
-    body.octa((0.0, 0.56, 0.54), 0.055, 0.055, 0.075, "poison")
-
-    # Hover shadow wisps near Z=0
-    add_hover_stones(body, [(0.14, -0.05, 0.05, 0.045, 0.045, 0.045), (-0.15, 0.04, 0.05, 0.045, 0.045, 0.045), (0.0, 0.14, 0.05, 0.04, 0.04, 0.04)], "cloak_dk")
+    body.tail(
+        [
+            ((0.0, 0.23, 0.22), 0.096, 0.096),
+            ((0.0, 0.36, 0.23), 0.062, 0.062),
+            ((0.0, 0.47, 0.27), 0.010, 0.010),
+        ],
+        "gengar_dk",
+        segs=7,
+        cap_start="gengar",
+        cap_end="aura",
+    )
 
     core.finalize(body, mat_pal, col, seed=702, jitter=0.035, shade_min=0.72)
 
     bones = [
-        ("Root", None, (0.0, 0.0, 0.12), (0.0, 0.0, 0.36)),
-        ("Body", "Root", (0.0, 0.0, 0.36), (0.0, -0.02, 0.64)),
-        ("Head", "Body", (0.0, -0.04, 0.64), (0.0, -0.06, 0.98)),
-        ("Tail", "Root", (0.0, 0.18, 0.28), (0.0, 0.54, 0.50)),
-        ("Arm.L", "Body", (0.16, -0.02, 0.56), (0.37, -0.18, 0.43)),
-        ("Arm.R", "Body", (-0.16, -0.02, 0.56), (-0.37, -0.18, 0.43)),
+        ("Root", None, (0.0, 0.0, 0.18), (0.0, 0.0, 0.32)),
+        ("Body", "Root", (0.0, 0.0, 0.32), (0.0, -0.04, 0.54)),
+        ("Head", "Body", (0.0, -0.10, 0.54), (0.0, -0.14, 0.90)),
+        ("Tail", "Root", (0.0, 0.23, 0.22), (0.0, 0.47, 0.27)),
+        ("Arm.L", "Body", (0.26, -0.02, 0.46), (0.45, -0.16, 0.36)),
+        ("Arm.R", "Body", (-0.26, -0.02, 0.46), (-0.45, -0.16, 0.36)),
+        ("Leg.L", "Root", (0.165, 0.0, 0.20), (0.175, -0.05, 0.02)),
+        ("Leg.R", "Root", (-0.165, 0.0, 0.20), (-0.175, -0.05, 0.02)),
     ]
     arm = core.build_armature_from_spec("Spectrajoe", bones, col)
-    core.skin_by_tags(arm, make_w_dict({"root": "Root", "body": "Body", "head": "Head", "tail": "Tail", "arm_l": "Arm.L", "arm_r": "Arm.R"}))
+    core.skin_by_tags(
+        arm,
+        make_w_dict(
+            {
+                "root": "Root",
+                "body": "Body",
+                "head": "Head",
+                "tail": "Tail",
+                "arm_l": "Arm.L",
+                "arm_r": "Arm.R",
+                "leg_l": "Leg.L",
+                "leg_r": "Leg.R",
+            }
+        ),
+    )
 
     def idle(t):
         s = math.sin(2 * math.pi * t)
         c = math.cos(2 * math.pi * t)
         return (
             {
-                "Body": [((0, 0, 1), 6 * c)],
+                "Body": [((0, 0, 1), 6 * c), ((1, 0, 0), 3 * s)],
                 "Head": [((1, 0, 0), 4 * s)],
-                "Arm.L": [((0, 1, 0), 12 * s)],
-                "Arm.R": [((0, 1, 0), -12 * s)],
+                "Arm.L": [((0, 1, 0), 10 * s)],
+                "Arm.R": [((0, 1, 0), -10 * s)],
                 "Tail": [((0, 0, 1), 16 * s)],
             },
-            (0, 0, 0.05 * s + 0.05),
+            (0, 0, 0.016 * abs(s)),
         )
 
     def walk(t):
         s = math.sin(2 * math.pi * t)
         return (
             {
-                "Body": [((1, 0, 0), 14), ((0, 1, 0), 7 * s)],
-                "Arm.L": [((1, 0, 0), -20 * s)],
-                "Arm.R": [((1, 0, 0), 20 * s)],
+                "Body": [((0, 1, 0), 8 * s), ((1, 0, 0), 6)],
+                "Leg.L": [((1, 0, 0), 24 * s)],
+                "Leg.R": [((1, 0, 0), -24 * s)],
+                "Arm.L": [((0, 0, 1), 18 * s)],
+                "Arm.R": [((0, 0, 1), 18 * s)],
                 "Tail": [((0, 0, 1), 20 * s)],
             },
-            (0, 0, 0.06 + 0.04 * abs(s)),
+            (0, 0, 0.024 * abs(s)),
         )
 
     def attack(t):
-        p = math.sin(math.pi * t)
+        # Dramatic menacing arm-raise wind-up then forward claw swipe
+        if t < 0.35:
+            w = math.sin(math.pi * 0.5 * (t / 0.35))
+            return (
+                {
+                    "Body": [((1, 0, 0), -14 * w)],
+                    "Head": [((1, 0, 0), -8 * w)],
+                    "Arm.L": [((0, 1, 0), -52 * w), ((0, 0, 1), 18 * w)],
+                    "Arm.R": [((0, 1, 0), 52 * w), ((0, 0, 1), -18 * w)],
+                },
+                (0, 0.04 * w, 0.03 * w),
+            )
+        u = (t - 0.35) / 0.65
+        s = math.sin(math.pi * u)
+        blend = 1.0 - u
         return (
             {
-                "Body": [((1, 0, 0), 22 * p)],
-                "Arm.L": [((1, 0, 0), -55 * p), ((0, 0, 1), 20 * p)],
-                "Arm.R": [((1, 0, 0), -55 * p), ((0, 0, 1), -20 * p)],
+                "Body": [((1, 0, 0), -14 * blend + 26 * s)],
+                "Head": [((1, 0, 0), -8 * blend - 10 * s)],
+                "Arm.L": [((0, 1, 0), -52 * blend), ((0, 0, 1), 18 * blend - 48 * s), ((1, 0, 0), 38 * s)],
+                "Arm.R": [((0, 1, 0), 52 * blend), ((0, 0, 1), -18 * blend + 48 * s), ((1, 0, 0), 38 * s)],
             },
-            (0, -0.22 * p, 0.12 * p),
+            (0, -0.22 * s + 0.04 * blend, 0.06 * s + 0.03 * blend),
         )
 
     def hit(t):
         p = math.sin(math.pi * t)
         return (
-            {"Body": [((1, 0, 0), -22 * p)], "Arm.L": [((0, 1, 0), -28 * p)], "Arm.R": [((0, 1, 0), 28 * p)]},
-            (0, 0.14 * p, 0.04 * p),
+            {
+                "Body": [((1, 0, 0), -22 * p)],
+                "Head": [((1, 0, 0), -12 * p)],
+                "Arm.L": [((0, 1, 0), -28 * p)],
+                "Arm.R": [((0, 1, 0), 28 * p)],
+            },
+            (0, 0.14 * p, 0.03 * p),
         )
 
     bake_and_finish(
         "spectrajoe",
         col,
         arm,
-        [("Idle", 2.4, idle), ("Walk", 0.9, walk), ("Attack", 0.9, attack), ("Hit", 0.65, hit)],
+        [("Idle", 2.4, idle), ("Walk", 0.85, walk), ("Attack", 0.9, attack), ("Hit", 0.65, hit)],
         "Root",
-        target_z=0.58,
-        ortho_scale=1.38,
+        target_z=0.56,
+        ortho_scale=1.42,
         face_target=head_c,
     )
 
@@ -2261,6 +2313,182 @@ def build_omnijoe():
     )
 
 
+# ======================================================================================
+# 13. NIDOJOE (Poison) — #033 Nidorino + Joe's face quadruped
+# ======================================================================================
+def build_nidojoe():
+    pal = {
+        "skin": joe_face.JOE_SKIN_HEX,
+        "nido": "#9364b8",
+        "nido_dk": "#683e8c",
+        "nido_hi": "#b890db",
+        "ear_in": "#2ba89c",
+        "horn": "#f5f0dc",
+        "horn_dk": "#d4c8a6",
+    }
+    tags = ["root", "body", "head", "tail", "leg_fl", "leg_fr", "leg_bl", "leg_br"]
+    head_c = (0.0, -0.24, 0.56)
+    head_s = (0.94, 0.90, 0.90)
+    col, mat_pal, body = setup_creature("nidojoe", "Nidojoe", pal, tags, head_c=head_c, head_s=head_s, seed=1301, cowl_main="nido", cowl_accent="nido_dk", cowl_extra=0.022)
+
+    # Long sharp ivory forehead horn rooted cleanly above Joe's hairline + flared Nidorino ears + nape spike
+    body.tag = "head"
+    body.cone((0.0, -0.265, 0.748), (0.0, -0.325, 0.805), 0.048, "horn_dk", segs=6, r_tip=0.038)
+    body.cone((0.0, -0.310, 0.790), (0.0, -0.545, 1.015), 0.039, "horn", segs=6)
+    for side in (1, -1):
+        ear_pts = [
+            Vector((0.12 * side, -0.14, 0.73)),
+            Vector((0.29 * side, -0.11, 0.88)),
+            Vector((0.35 * side, 0.03, 1.08)),
+            Vector((0.18 * side, -0.02, 0.95)),
+        ]
+        body.plate(ear_pts, Vector((0.010 * side, 0.038, -0.010)), "nido", "nido_dk")
+        ear_mid = sum(ear_pts, Vector()) * 0.25
+        in_pts = [p.lerp(ear_mid, 0.24) + Vector((0.0, -0.012, 0.0)) for p in ear_pts]
+        body.plate(in_pts, Vector((0.0, 0.024, 0.0)), "ear_in", "nido_dk")
+    body.cone((0.0, -0.11, 0.72), (0.0, -0.01, 0.90), 0.052, "nido_dk", segs=5)
+
+    # Stout muscular purple-lavender quadruped torso, dorsal spine spikes, and dark flank spots
+    body.tag = "body"
+    body.sphere((0.0, 0.14, 0.38), 0.25, 0.33, 0.21, "nido", segs=14, rings=7)
+    body.sphere((0.0, -0.08, 0.42), 0.16, 0.14, 0.14, "nido_hi", segs=10, rings=5)
+    for base, tip, r, pkey in (
+        ((0.0, -0.02, 0.56), (0.0, 0.08, 0.77), 0.064, "nido_dk"),
+        ((0.0, 0.09, 0.57), (0.0, 0.22, 0.79), 0.068, "nido_hi"),
+        ((0.0, 0.22, 0.55), (0.0, 0.35, 0.74), 0.062, "nido_dk"),
+        ((0.0, 0.33, 0.49), (0.0, 0.46, 0.65), 0.054, "nido_hi"),
+        ((0.0, 0.41, 0.41), (0.0, 0.53, 0.52), 0.044, "nido_dk"),
+    ):
+        body.cone(base, tip, r, pkey, segs=5)
+    for ox, oy, oz in ((0.22, 0.06, 0.41), (-0.22, 0.14, 0.40), (0.20, 0.28, 0.37), (-0.19, 0.31, 0.36), (0.17, -0.05, 0.39), (-0.18, -0.02, 0.39)):
+        body.octa((ox, oy, oz), 0.056, 0.062, 0.044, "nido_dk")
+
+    # Short stubby tail
+    body.tag = "tail"
+    body.tail(
+        [
+            ((0.0, 0.42, 0.34), 0.072, 0.072),
+            ((0.0, 0.54, 0.36), 0.045, 0.045),
+            ((0.0, 0.63, 0.40), 0.012, 0.012),
+        ],
+        "nido_dk",
+        segs=7,
+        cap_start="nido",
+        cap_end="nido_dk",
+    )
+
+    # Four sturdy quadruped legs grounded cleanly at Z=0 with pale ivory front claws
+    for tag, lx, ly in (("leg_fl", 0.17, -0.06), ("leg_fr", -0.17, -0.06), ("leg_bl", 0.18, 0.30), ("leg_br", -0.18, 0.30)):
+        add_quad_leg(body, tag, lx, ly, 0.36, 0.088, 0.076, "nido_dk", "horn")
+        body.box((lx, ly - 0.005, 0.010), 0.11, 0.10, 0.020, "nido_dk")
+
+    core.finalize(body, mat_pal, col, seed=1302, jitter=0.035, shade_min=0.72)
+
+    bones = [
+        ("Root", None, (0.0, 0.10, 0.28), (0.0, 0.10, 0.46)),
+        ("Body", "Root", (0.0, 0.10, 0.40), (0.0, -0.12, 0.46)),
+        ("Head", "Body", (0.0, -0.16, 0.46), (0.0, -0.24, 0.68)),
+        ("Tail", "Body", (0.0, 0.42, 0.34), (0.0, 0.63, 0.40)),
+        ("LegFL", "Root", (0.17, -0.06, 0.32), (0.17, -0.06, 0.02)),
+        ("LegFR", "Root", (-0.17, -0.06, 0.32), (-0.17, -0.06, 0.02)),
+        ("LegBL", "Root", (0.18, 0.30, 0.32), (0.18, 0.30, 0.02)),
+        ("LegBR", "Root", (-0.18, 0.30, 0.32), (-0.18, 0.30, 0.02)),
+    ]
+    arm = core.build_armature_from_spec("Nidojoe", bones, col)
+    core.skin_by_tags(
+        arm,
+        make_w_dict(
+            {
+                "root": "Root",
+                "body": "Body",
+                "head": "Head",
+                "tail": "Tail",
+                "leg_fl": "LegFL",
+                "leg_fr": "LegFR",
+                "leg_bl": "LegBL",
+                "leg_br": "LegBR",
+            }
+        ),
+    )
+
+    def idle(t):
+        s = math.sin(2 * math.pi * t)
+        c = math.cos(2 * math.pi * t)
+        return (
+            {
+                "Body": [((1, 0, 0), 3 * s)],
+                "Head": [((1, 0, 0), -4 * s), ((0, 0, 1), 5 * c)],
+                "Tail": [((0, 0, 1), 14 * s)],
+            },
+            (0, 0, 0.012 * abs(s)),
+        )
+
+    def walk(t):
+        s = math.sin(2 * math.pi * t)
+        return (
+            {
+                "Body": [((0, 1, 0), 5 * s)],
+                "Head": [((1, 0, 0), 4 * abs(s))],
+                "LegFL": [((1, 0, 0), 24 * s)],
+                "LegBR": [((1, 0, 0), 24 * s)],
+                "LegFR": [((1, 0, 0), -24 * s)],
+                "LegBL": [((1, 0, 0), -24 * s)],
+                "Tail": [((0, 0, 1), 16 * s)],
+            },
+            (0, 0, 0.022 * abs(s)),
+        )
+
+    def attack(t):
+        # Aggressive low horn-charge lunge
+        if t < 0.30:
+            w = math.sin(math.pi * 0.5 * (t / 0.30))
+            return (
+                {
+                    "Body": [((1, 0, 0), -10 * w)],
+                    "Head": [((1, 0, 0), 16 * w)],
+                    "LegFL": [((1, 0, 0), -18 * w)],
+                    "LegFR": [((1, 0, 0), -18 * w)],
+                },
+                (0, 0.07 * w, 0.01 * w),
+            )
+        u = (t - 0.30) / 0.70
+        s = math.sin(math.pi * u)
+        blend = 1.0 - u
+        return (
+            {
+                "Body": [((1, 0, 0), -10 * blend + 16 * s)],
+                "Head": [((1, 0, 0), 16 * blend + 24 * s)],
+                "LegFL": [((1, 0, 0), -18 * blend + 22 * s)],
+                "LegFR": [((1, 0, 0), -18 * blend + 22 * s)],
+                "LegBL": [((1, 0, 0), -26 * s)],
+                "LegBR": [((1, 0, 0), -26 * s)],
+            },
+            (0, -0.24 * s + 0.07 * blend, 0.04 * s + 0.01 * blend),
+        )
+
+    def hit(t):
+        p = math.sin(math.pi * t)
+        return (
+            {
+                "Body": [((1, 0, 0), -18 * p)],
+                "Head": [((1, 0, 0), -14 * p)],
+                "Tail": [((1, 0, 0), -14 * p)],
+            },
+            (0, 0.12 * p, 0.02 * p),
+        )
+
+    bake_and_finish(
+        "nidojoe",
+        col,
+        arm,
+        [("Idle", 2.4, idle), ("Walk", 0.85, walk), ("Attack", 0.9, attack), ("Hit", 0.65, hit)],
+        "Root",
+        target_z=0.52,
+        ortho_scale=1.46,
+        face_target=head_c,
+    )
+
+
 BUILDERS = {
     "blazojoe": build_blazojoe,
     "florajoe": build_florajoe,
@@ -2274,6 +2502,7 @@ BUILDERS = {
     "magmajoe": build_magmajoe,
     "dracojoe": build_dracojoe,
     "omnijoe": build_omnijoe,
+    "nidojoe": build_nidojoe,
 }
 
 

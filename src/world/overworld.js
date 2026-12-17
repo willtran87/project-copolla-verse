@@ -53,7 +53,7 @@ export const ZONES = [
     center: { x: -26, z: 10 },
     radius: 6.8,
     levelRange: [3, 5],
-    pool: ['bulbajoe', 'voltajoe', 'aerojoe'],
+    pool: ['bulbajoe', 'voltajoe', 'aerojoe', 'nidojoe'],
   },
   {
     id: 'pondside_reeds',
@@ -80,7 +80,7 @@ export const ZONES = [
     center: { x: 28, z: 8 },
     radius: 7.0,
     levelRange: [5, 8],
-    pool: ['pyrojoe', 'bouldajoe', 'magmajoe'],
+    pool: ['pyrojoe', 'bouldajoe', 'magmajoe', 'nidojoe'],
   },
   {
     id: 'volcanic_basin',

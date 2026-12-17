@@ -7,7 +7,7 @@ import { audio } from '../engine/audio.js';
 const STAGE_Y = 120;
 const SHOWCASE_IDS = ['blazojoe', 'pyrojoe', 'bulbajoe', 'aquajoe', 'voltajoe', 'omnijoe'];
 const STINGER_DURATION = 2.6;
-const CLASH_DURATION = 5.6;
+const CLASH_DURATION = 7.6;
 const SHOWCASE_HOLD_DURATION = 3.4;
 const SLIDE_OUT_DURATION = 0.28;
 const SLIDE_IN_DURATION = 0.32;
@@ -609,7 +609,7 @@ export class OpeningIntro {
 
     this.trainer = null;
     this.spectrajoe = null;
-    this.golemjoe = null;
+    this.nidojoe = null;
     this.showcaseModels = [];
     this.showcaseIdx = 0;
     this.showcaseTimer = 0;
@@ -620,8 +620,13 @@ export class OpeningIntro {
     this._clashBeat = 0;
     this._hop1Fired = false;
     this._hop2Fired = false;
+    this._nidoCryFired = false;
+    this._lungeActionFired = false;
     this._lungeBurstFired = false;
+    this._evadeHopFired = false;
     this._chargeBurstFired = false;
+    this._glideBackFired = false;
+    this._closeUpGengar2Fired = false;
     this._finalClashFired = false;
     this._finalImpactFired = false;
     this._titleFadeInTimer = 0;
@@ -765,7 +770,7 @@ export class OpeningIntro {
     this.group.add(rimLight, rimLight.target);
 
     const spectraUrl = SPECIES.spectrajoe?.modelUrl || '/models/creatures/spectrajoe.glb';
-    const golemUrl = SPECIES.titanojoe?.modelUrl || '/models/creatures/titanojoe.glb';
+    const nidoUrl = SPECIES.nidojoe?.modelUrl || '/models/creatures/nidojoe.glb';
 
     const grassCoords = [
       // Foreground framing tufts (kept out of central camera lane)
@@ -793,10 +798,10 @@ export class OpeningIntro {
       [9.5, -10.5],
     ];
 
-    const [trainerInst, spectra, golem, showcase, grassList, treeList] = await Promise.all([
+    const [trainerInst, spectra, nido, showcase, grassList, treeList] = await Promise.all([
       instantiateModel('/models/trainer.glb', { targetHeight: 1.58 }),
-      instantiateModel(spectraUrl, { targetHeight: (SPECIES.spectrajoe?.targetHeight || 1.12) * 1.26 }),
-      instantiateModel(golemUrl, { targetHeight: (SPECIES.titanojoe?.targetHeight || 1.58) * 1.05 }),
+      instantiateModel(spectraUrl, { targetHeight: (SPECIES.spectrajoe?.targetHeight || 1.12) * 1.28 }),
+      instantiateModel(nidoUrl, { targetHeight: (SPECIES.nidojoe?.targetHeight || 1.05) * 1.24 }),
       Promise.all(
         SHOWCASE_IDS.map((id) =>
           instantiateModel(SPECIES[id]?.modelUrl || `/models/creatures/${id}.glb`, {
@@ -839,10 +844,10 @@ export class OpeningIntro {
     this.trainer = trainerInst;
 
     spectra.root.visible = false;
-    golem.root.visible = false;
-    this.group.add(spectra.root, golem.root);
+    nido.root.visible = false;
+    this.group.add(spectra.root, nido.root);
     this.spectrajoe = spectra;
-    this.golemjoe = golem;
+    this.nidojoe = nido;
 
     this.showcaseModels = SHOWCASE_IDS.map((id, i) => {
       const inst = showcase[i];
@@ -874,7 +879,6 @@ export class OpeningIntro {
     this.showcaseSlidePhase = 'hold';
     this.showcaseSlideTime = 0;
     this.menuIdx = 0;
-    audio.playMusic?.('title');
     this._setPhase('stinger');
   }
 
@@ -885,15 +889,28 @@ export class OpeningIntro {
     this.vfx?.clear?.();
   }
 
+  _applyCamera() {
+    const aspect = Math.max(0.45, this.camera.aspect || 1.6);
+    const pullBack = Math.max(1, 1.38 / aspect);
+    if (pullBack > 1) {
+      this.camera.position.copy(this.camPos).sub(this.camLook).multiplyScalar(pullBack).add(this.camLook);
+    } else {
+      this.camera.position.copy(this.camPos);
+    }
+    this.camera.lookAt(this.camLook);
+  }
+
   _hideAllModels() {
     if (this.trainer) this.trainer.root.visible = false;
     if (this.spectrajoe) {
       this.spectrajoe.root.visible = false;
       this.spectrajoe.root.scale.set(1, 1, 1);
+      this.spectrajoe.root.rotation.x = 0;
     }
-    if (this.golemjoe) {
-      this.golemjoe.root.visible = false;
-      this.golemjoe.root.scale.set(1, 1, 1);
+    if (this.nidojoe) {
+      this.nidojoe.root.visible = false;
+      this.nidojoe.root.scale.set(1, 1, 1);
+      this.nidojoe.root.rotation.x = 0;
     }
     this.showcaseModels.forEach((m) => {
       m.inst.root.visible = false;
@@ -909,8 +926,13 @@ export class OpeningIntro {
     this._clashBeat = 0;
     this._hop1Fired = false;
     this._hop2Fired = false;
+    this._nidoCryFired = false;
+    this._lungeActionFired = false;
     this._lungeBurstFired = false;
+    this._evadeHopFired = false;
     this._chargeBurstFired = false;
+    this._glideBackFired = false;
+    this._closeUpGengar2Fired = false;
     this._finalClashFired = false;
     this._finalImpactFired = false;
     this._titleFadeInTimer = prevPhase === 'clash' && nextPhase === 'title' ? 0.2 : 0;
@@ -924,32 +946,32 @@ export class OpeningIntro {
     this.el.className = `opening-overlay phase-${nextPhase}`;
 
     if (nextPhase === 'stinger') {
+      audio.playMusic?.('none');
       audio.playIntroChime?.();
       this.camPos.set(0, STAGE_Y + 0.85, 5.4);
       this.camLook.set(0, STAGE_Y + 0.85, 0);
-      this.camera.position.copy(this.camPos);
-      this.camera.lookAt(this.camLook);
+      this._applyCamera();
     } else if (nextPhase === 'clash') {
-      audio.playEncounter?.();
+      audio.playMusic?.('intro');
       if (this.spectrajoe) {
         this.spectrajoe.root.visible = true;
-        this.spectrajoe.root.position.set(-1.6, STAGE_Y, -0.45);
-        this.spectrajoe.root.rotation.y = 0.58;
+        this.spectrajoe.root.position.set(-1.65, STAGE_Y, -0.35);
+        this.spectrajoe.root.rotation.set(0, 0.56, 0);
         this.spectrajoe.root.scale.set(1, 1, 1);
         this.spectrajoe.play('Idle');
       }
-      if (this.golemjoe) {
-        this.golemjoe.root.visible = true;
-        this.golemjoe.root.position.set(1.6, STAGE_Y, 0.45);
-        this.golemjoe.root.rotation.y = -0.78;
-        this.golemjoe.root.scale.set(1, 1, 1);
-        this.golemjoe.play('Idle');
+      if (this.nidojoe) {
+        this.nidojoe.root.visible = true;
+        this.nidojoe.root.position.set(1.65, STAGE_Y, 0.35);
+        this.nidojoe.root.rotation.set(0, -0.76, 0);
+        this.nidojoe.root.scale.set(1, 1, 1);
+        this.nidojoe.play('Idle');
       }
-      this.camPos.set(-0.6, STAGE_Y + 1.35, 5.2);
+      this.camPos.set(-0.25, STAGE_Y + 1.26, 5.3);
       this.camLook.set(0, STAGE_Y + 0.85, 0);
-      this.camera.position.copy(this.camPos);
-      this.camera.lookAt(this.camLook);
+      this._applyCamera();
     } else if (nextPhase === 'title') {
+      audio.playMusic?.('title');
       audio.playSelect?.();
       this.showcaseIdx = 0;
       this.showcaseTimer = 0;
@@ -974,15 +996,13 @@ export class OpeningIntro {
 
       this.camPos.set(0, STAGE_Y + 1.05, 5.4);
       this.camLook.set(0, STAGE_Y + 0.95, 0);
-      this.camera.position.copy(this.camPos);
-      this.camera.lookAt(this.camLook);
+      this._applyCamera();
     } else if (nextPhase === 'menu') {
       this.menuIdx = 0;
       audio.playMenuOpen?.() ?? audio.playSelect?.();
       this.camPos.set(0, STAGE_Y + 1.05, 5.4);
       this.camLook.set(0, STAGE_Y + 0.95, 0);
-      this.camera.position.copy(this.camPos);
-      this.camera.lookAt(this.camLook);
+      this._applyCamera();
     }
 
     this._render();
@@ -1207,10 +1227,10 @@ export class OpeningIntro {
     const speedLinesEl = this.el.querySelector('#pkred-clash-speedlines');
 
     if (flashEl) {
-      if (t < 0.16) {
-        flashEl.style.opacity = String(Math.max(0, 1 - t / 0.16));
-      } else if (t >= 5.35) {
-        flashEl.style.opacity = String(Math.min(1, (t - 5.35) / 0.25));
+      if (t < 0.18) {
+        flashEl.style.opacity = String(Math.max(0, 1 - t / 0.18));
+      } else if (t >= 7.25) {
+        flashEl.style.opacity = String(Math.min(1, (t - 7.25) / 0.35));
       } else {
         flashEl.style.opacity = '0';
       }
@@ -1221,230 +1241,326 @@ export class OpeningIntro {
     }
 
     if (this.spectrajoe) this.spectrajoe.update(dt);
-    if (this.golemjoe) this.golemjoe.update(dt);
+    if (this.nidojoe) this.nidojoe.update(dt);
 
-    if (t < 1.35) {
-      // Shot 1 (0.0 - 1.35s): Wide meadow establishing glide + Golemjoe double hop
+    if (t < 1.5) {
+      // Beat 1 (0.0 - 1.5s): Wide meadow face-off standoff with slow dolly-in
       speedLinesEl?.classList.remove('active');
-      const u = Math.min(1, t / 1.35);
+      const u = Math.min(1, t / 1.5);
       const ease = 1 - Math.pow(1 - u, 2);
 
       if (this.spectrajoe) {
-        this.spectrajoe.root.position.set(-1.6, STAGE_Y, -0.45);
-        this.spectrajoe.root.rotation.y = 0.58;
+        this.spectrajoe.root.position.set(-1.65, STAGE_Y, -0.35);
+        this.spectrajoe.root.rotation.set(0, 0.56, 0);
+        this.spectrajoe.root.scale.set(1, 1, 1);
+      }
+      if (this.nidojoe) {
+        this.nidojoe.root.position.set(1.65, STAGE_Y, 0.35);
+        this.nidojoe.root.rotation.set(0, -0.76, 0);
+        this.nidojoe.root.scale.set(1, 1, 1);
+      }
+
+      this.camPos.set(
+        THREE.MathUtils.lerp(-0.25, 0.0, ease),
+        STAGE_Y + THREE.MathUtils.lerp(1.26, 1.18, ease),
+        THREE.MathUtils.lerp(5.3, 4.75, ease)
+      );
+      this.camLook.set(0, STAGE_Y + 0.85, 0);
+    } else if (t < 2.6) {
+      // Beat 2 (1.5 - 2.6s): Nidojoe iconic double-hop, crouch & battle cry
+      speedLinesEl?.classList.remove('active');
+      if (this.spectrajoe) {
+        this.spectrajoe.root.position.set(-1.65, STAGE_Y, -0.35);
+        this.spectrajoe.root.rotation.set(0, 0.56, 0);
         this.spectrajoe.root.scale.set(1, 1, 1);
       }
 
       let hopY = 0;
       let sY = 1;
       let sXZ = 1;
-      if (t >= 0.22 && t <= 0.54) {
+      if (t >= 1.56 && t <= 1.84) {
         if (!this._hop1Fired) {
           this._hop1Fired = true;
           audio.playLedgeHop?.();
         }
-        const hu = (t - 0.22) / 0.32;
-        hopY = Math.sin(hu * Math.PI) * 0.42;
-      } else if (t >= 0.66 && t <= 0.98) {
+        const hu = (t - 1.56) / 0.28;
+        hopY = Math.sin(hu * Math.PI) * 0.40;
+      } else if (t >= 1.92 && t <= 2.20) {
         if (!this._hop2Fired) {
           this._hop2Fired = true;
           audio.playLedgeHop?.();
         }
-        const hu = (t - 0.66) / 0.32;
-        hopY = Math.sin(hu * Math.PI) * 0.42;
-      } else if (t > 0.98) {
-        const cu = Math.min(1, (t - 0.98) / 0.25);
-        sY = 1 - 0.08 * cu;
-        sXZ = 1 + 0.05 * cu;
+        const hu = (t - 1.92) / 0.28;
+        hopY = Math.sin(hu * Math.PI) * 0.40;
+      } else if (t > 2.20) {
+        const cu = Math.min(1, (t - 2.20) / 0.24);
+        sY = THREE.MathUtils.lerp(1, 0.88, cu);
+        sXZ = THREE.MathUtils.lerp(1, 1.07, cu);
+        if (!this._nidoCryFired && t >= 2.24) {
+          this._nidoCryFired = true;
+          audio.playCreatureCry?.('nidojoe');
+        }
       }
 
-      if (this.golemjoe) {
-        this.golemjoe.root.position.set(1.6, STAGE_Y + hopY, 0.45);
-        this.golemjoe.root.rotation.y = -0.78;
-        this.golemjoe.root.scale.set(sXZ, sY, sXZ);
+      if (this.nidojoe) {
+        this.nidojoe.root.position.set(1.65, STAGE_Y + hopY, 0.35);
+        this.nidojoe.root.rotation.set(0, -0.76, 0);
+        this.nidojoe.root.scale.set(sXZ, sY, sXZ);
       }
 
-      this.camPos.set(THREE.MathUtils.lerp(-0.6, 0.0, ease), STAGE_Y + 1.35, THREE.MathUtils.lerp(5.2, 4.75, ease));
-      this.camLook.set(0, STAGE_Y + 0.85, 0);
-    } else if (t < 2.35) {
-      // Shot 2 (1.35 - 2.35s): Dramatic close-up cut on Gengarjoe
+      const bu = Math.min(1, (t - 1.5) / 1.1);
+      const bEase = 1 - Math.pow(1 - bu, 2);
+      this.camPos.set(
+        THREE.MathUtils.lerp(0.0, 0.55, bEase),
+        STAGE_Y + THREE.MathUtils.lerp(1.18, 1.08, bEase),
+        THREE.MathUtils.lerp(4.75, 4.15, bEase)
+      );
+      this.camLook.set(
+        THREE.MathUtils.lerp(0.0, 0.85, bEase),
+        STAGE_Y + 0.82,
+        THREE.MathUtils.lerp(0.0, 0.2, bEase)
+      );
+    } else if (t < 3.9) {
+      // Beat 3 (2.6 - 3.9s): Gengarjoe tight menacing close-up (2.6-3.3s) -> wide shadow swipe lunge (3.3-3.9s)
       speedLinesEl?.classList.add('active');
-      if (this._clashBeat < 2) {
-        this._clashBeat = 2;
-        this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-        this.vfx?.spawnBurst?.(new THREE.Vector3(-1.45, STAGE_Y + 0.95, -0.35), 'Ghost', 26, 4.0, 0.75);
-        audio.playCreatureCry?.('spectrajoe');
-      }
+      if (t < 3.3) {
+        if (this._clashBeat < 3) {
+          this._clashBeat = 3;
+          this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+          this.vfx?.spawnBurst?.(new THREE.Vector3(-1.5, STAGE_Y + 0.95, -0.3), 'Ghost', 28, 4.2, 0.75);
+          audio.playCreatureCry?.('spectrajoe');
+        }
 
-      if (this.spectrajoe) {
-        this.spectrajoe.root.position.set(-1.6, STAGE_Y, -0.45);
-        this.spectrajoe.root.rotation.y = 0.52;
-        this.spectrajoe.root.scale.set(1, 1, 1);
-      }
-      if (this.golemjoe) {
-        this.golemjoe.root.position.set(1.6, STAGE_Y, 0.45);
-        this.golemjoe.root.rotation.y = -0.78;
-        this.golemjoe.root.scale.set(1, 1, 1);
-      }
+        if (this.spectrajoe) {
+          this.spectrajoe.root.position.set(-1.65, STAGE_Y, -0.35);
+          this.spectrajoe.root.rotation.set(0, 0.52, 0);
+          this.spectrajoe.root.scale.set(1, 1, 1);
+        }
+        if (this.nidojoe) {
+          this.nidojoe.root.position.set(1.65, STAGE_Y, 0.35);
+          this.nidojoe.root.rotation.set(0, -0.76, 0);
+          this.nidojoe.root.scale.set(1.07, 0.88, 1.07);
+        }
 
-      const cu = Math.min(1, (t - 1.35) / 1.0);
-      this.camPos.set(-0.4 + cu * 0.08, STAGE_Y + 1.0, 1.55 - cu * 0.14);
-      this.camLook.set(-1.6, STAGE_Y + 0.92, -0.45);
-    } else if (t < 3.35) {
-      // Shot 3 (2.35 - 3.35s): Dramatic close-up cut on Golemjoe
-      speedLinesEl?.classList.add('active');
-      if (this._clashBeat < 3) {
-        this._clashBeat = 3;
-        this.golemjoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-        this.vfx?.spawnBurst?.(new THREE.Vector3(1.45, STAGE_Y + 1.0, 0.35), 'Rock', 26, 4.2, 0.75);
-        audio.playCreatureCry?.('titanojoe');
-      }
+        const cu = Math.min(1, (t - 2.6) / 0.7);
+        this.camPos.set(-0.42 + cu * 0.08, STAGE_Y + 1.02, 1.55 - cu * 0.14);
+        this.camLook.set(-1.62, STAGE_Y + 0.92, -0.35);
+      } else {
+        const lt = t - 3.3;
+        const u = Math.min(1, lt / 0.6);
+        const ease = 1 - Math.pow(1 - u, 2);
 
-      if (this.spectrajoe) {
-        this.spectrajoe.root.position.set(-1.6, STAGE_Y, -0.45);
-        this.spectrajoe.root.rotation.y = 0.58;
-        this.spectrajoe.root.scale.set(1, 1, 1);
-      }
-      if (this.golemjoe) {
-        this.golemjoe.root.position.set(1.6, STAGE_Y, 0.45);
-        this.golemjoe.root.rotation.y = -0.72;
-        this.golemjoe.root.scale.set(1, 1, 1);
-      }
+        if (!this._lungeActionFired) {
+          this._lungeActionFired = true;
+          this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+        }
+        if (!this._lungeBurstFired && lt >= 0.25) {
+          this._lungeBurstFired = true;
+          this.vfx?.spawnBurst?.(new THREE.Vector3(-0.22, STAGE_Y + 0.92, 0.0), 'Ghost', 26, 4.6, 0.65);
+          audio.playCrit?.();
+        }
 
-      const cu = Math.min(1, (t - 2.35) / 1.0);
-      this.camPos.set(0.4 - cu * 0.08, STAGE_Y + 1.05, 2.55 - cu * 0.14);
-      this.camLook.set(1.6, STAGE_Y + 0.95, 0.45);
-    } else if (t < 4.65) {
-      // Shot 4 (3.35 - 4.65s): Wide action lunge, dodge & counter-charge
-      const lt = t - 3.35;
-      if (lt < 0.72) {
+        if (this.spectrajoe) {
+          this.spectrajoe.root.position.set(
+            THREE.MathUtils.lerp(-1.65, -0.42, ease),
+            STAGE_Y + Math.sin(u * Math.PI) * 0.16,
+            THREE.MathUtils.lerp(-0.35, -0.10, ease)
+          );
+          this.spectrajoe.root.rotation.set(0, 0.64, 0);
+          this.spectrajoe.root.scale.set(1, 1, 1);
+        }
+        if (this.nidojoe) {
+          this.nidojoe.root.position.set(1.65, STAGE_Y, 0.35);
+          this.nidojoe.root.rotation.set(0, -0.78, 0);
+          this.nidojoe.root.scale.set(1.07, 0.88, 1.07);
+        }
+
+        this.camPos.set(0.0, STAGE_Y + 1.28, 4.75);
+        this.camLook.set(0, STAGE_Y + 0.85, 0);
+      }
+    } else if (t < 5.2) {
+      // Beat 4 (3.9 - 5.2s): Nidojoe swift back-hop evade + dust (3.9-4.45s) -> horn-lowered Poison charge (4.45-5.2s)
+      if (t < 4.45) {
         speedLinesEl?.classList.remove('active');
+        const et = t - 3.9;
+        if (!this._evadeHopFired) {
+          this._evadeHopFired = true;
+          audio.playLedgeHop?.();
+          this.vfx?.spawnBurst?.(new THREE.Vector3(1.65, STAGE_Y + 0.18, 0.35), 'Normal', 16, 3.2, 0.5);
+        }
+
+        let nX = 2.25;
+        let nZ = 0.55;
+        let nY = STAGE_Y;
+        let sY = 1;
+        let sXZ = 1;
+        if (et < 0.38) {
+          const hu = et / 0.38;
+          const hEase = 1 - Math.pow(1 - hu, 2);
+          nX = THREE.MathUtils.lerp(1.65, 2.25, hEase);
+          nZ = THREE.MathUtils.lerp(0.35, 0.55, hEase);
+          nY = STAGE_Y + Math.sin(hu * Math.PI) * 0.38;
+        } else {
+          const cu = Math.min(1, (et - 0.38) / 0.17);
+          sY = THREE.MathUtils.lerp(1, 0.86, cu);
+          sXZ = THREE.MathUtils.lerp(1, 1.08, cu);
+        }
+
+        if (this.spectrajoe) {
+          this.spectrajoe.root.position.set(-0.42, STAGE_Y, -0.10);
+          this.spectrajoe.root.rotation.set(0, 0.64, 0);
+          this.spectrajoe.root.scale.set(1, 1, 1);
+        }
+        if (this.nidojoe) {
+          this.nidojoe.root.position.set(nX, nY, nZ);
+          this.nidojoe.root.rotation.set(0, -0.80, 0);
+          this.nidojoe.root.scale.set(sXZ, sY, sXZ);
+        }
+
+        this.camPos.set(0.12, STAGE_Y + 1.24, 4.75);
+        this.camLook.set(0.1, STAGE_Y + 0.85, 0);
       } else {
         speedLinesEl?.classList.add('active');
-      }
-      if (this._clashBeat < 4) {
-        this._clashBeat = 4;
-        this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      }
+        const ct = t - 4.45;
+        const cu = Math.min(1, ct / 0.75);
+        const cEase = cu * cu * (3 - 2 * cu);
 
-      // Gengarjoe lunges forward (-1.6 -> -0.55) then holds (-1.05)
-      let specX = -1.05;
-      let specZ = -0.28;
-      let specY = STAGE_Y;
-      if (lt < 0.36) {
-        const u = lt / 0.36;
-        const ease = 1 - Math.pow(1 - u, 2);
-        specX = THREE.MathUtils.lerp(-1.6, -0.55, ease);
-        specZ = THREE.MathUtils.lerp(-0.45, -0.15, ease);
-        specY = STAGE_Y + Math.sin(u * Math.PI) * 0.14;
-      } else if (lt < 0.85) {
-        const u = (lt - 0.36) / 0.49;
-        specX = THREE.MathUtils.lerp(-0.55, -1.05, u);
-        specZ = THREE.MathUtils.lerp(-0.15, -0.28, u);
-      }
-      if (this.spectrajoe) {
-        this.spectrajoe.root.position.set(specX, specY, specZ);
-        this.spectrajoe.root.rotation.y = 0.62;
-        this.spectrajoe.root.scale.set(1, 1, 1);
-      }
-
-      if (!this._lungeBurstFired && lt >= 0.22) {
-        this._lungeBurstFired = true;
-        this.vfx?.spawnBurst?.(new THREE.Vector3(-0.3, STAGE_Y + 0.9, -0.05), 'Ghost', 24, 4.4, 0.65);
-        audio.playCrit?.();
-      }
-
-      // Golemjoe leaps back (+1.6 -> +2.15) to evade, crouches, then charges (+2.15 -> +0.85)
-      let gX = 1.6;
-      let gZ = 0.45;
-      let gY = STAGE_Y;
-      let gScaleY = 1;
-      let gScaleXZ = 1;
-
-      if (lt < 0.45) {
-        const u = Math.max(0, (lt - 0.08) / 0.37);
-        const ease = 1 - Math.pow(1 - u, 2);
-        gX = THREE.MathUtils.lerp(1.6, 2.15, ease);
-        gZ = THREE.MathUtils.lerp(0.45, 0.62, ease);
-        gY = STAGE_Y + Math.sin(u * Math.PI) * 0.34;
-      } else if (lt < 0.72) {
-        const u = (lt - 0.45) / 0.27;
-        gX = 2.15;
-        gZ = 0.62;
-        gScaleY = 1 - 0.12 * Math.sin(u * Math.PI * 0.5);
-        gScaleXZ = 1 + 0.07 * Math.sin(u * Math.PI * 0.5);
-      } else {
         if (!this._chargeBurstFired) {
           this._chargeBurstFired = true;
-          this.golemjoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-          this.vfx?.spawnBurst?.(new THREE.Vector3(1.25, STAGE_Y + 0.85, 0.35), 'Rock', 20, 4.0, 0.55);
+          this.nidojoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+          this.vfx?.spawnBurst?.(new THREE.Vector3(1.85, STAGE_Y + 0.82, 0.42), 'Poison', 24, 4.3, 0.65);
         }
-        const u = Math.min(1, (lt - 0.72) / 0.58);
-        const ease = u * u * (3 - 2 * u);
-        gX = THREE.MathUtils.lerp(2.15, 0.85, ease);
-        gZ = THREE.MathUtils.lerp(0.62, 0.22, ease);
-      }
 
-      if (this.golemjoe) {
-        this.golemjoe.root.position.set(gX, gY, gZ);
-        this.golemjoe.root.rotation.y = -0.82;
-        this.golemjoe.root.scale.set(gScaleXZ, gScaleY, gScaleXZ);
-      }
+        if (this.spectrajoe) {
+          this.spectrajoe.root.position.set(-0.42, STAGE_Y, -0.10);
+          this.spectrajoe.root.rotation.set(0, 0.64, 0);
+          this.spectrajoe.root.scale.set(1, 1, 1);
+        }
+        if (this.nidojoe) {
+          this.nidojoe.root.position.set(
+            THREE.MathUtils.lerp(2.25, 0.85, cEase),
+            STAGE_Y,
+            THREE.MathUtils.lerp(0.55, 0.20, cEase)
+          );
+          this.nidojoe.root.rotation.set(0.16 * Math.sin(cu * Math.PI), -0.80, 0);
+          this.nidojoe.root.scale.set(1, 1, 1);
+        }
 
-      this.camPos.set(0.0, STAGE_Y + 1.28, 4.7);
-      this.camLook.set(0, STAGE_Y + 0.85, 0);
+        this.camPos.set(0.05, STAGE_Y + 1.22, 4.65);
+        this.camLook.set(0, STAGE_Y + 0.85, 0);
+      }
+    } else if (t < 6.3) {
+      // Beat 5 (5.2 - 6.3s): Gengarjoe agile glide-back (5.2-5.75s) -> tight smirk close-up coil (5.75-6.3s)
+      if (t < 5.75) {
+        speedLinesEl?.classList.remove('active');
+        const gt = t - 5.2;
+        const gu = Math.min(1, gt / 0.55);
+        const gEase = 1 - Math.pow(1 - gu, 2);
+
+        if (!this._glideBackFired) {
+          this._glideBackFired = true;
+          this.vfx?.spawnBurst?.(new THREE.Vector3(-0.65, STAGE_Y + 0.85, -0.15), 'Ghost', 22, 3.6, 0.7);
+        }
+
+        if (this.spectrajoe) {
+          this.spectrajoe.root.position.set(
+            THREE.MathUtils.lerp(-0.42, -1.35, gEase),
+            STAGE_Y + Math.sin(gu * Math.PI) * 0.22,
+            THREE.MathUtils.lerp(-0.10, -0.30, gEase)
+          );
+          this.spectrajoe.root.rotation.set(0, 0.58, 0);
+          this.spectrajoe.root.scale.set(1, 1, 1);
+        }
+        if (this.nidojoe) {
+          this.nidojoe.root.position.set(0.85, STAGE_Y, 0.20);
+          this.nidojoe.root.rotation.set(0, -0.80, 0);
+          this.nidojoe.root.scale.set(1, 1, 1);
+        }
+
+        this.camPos.set(THREE.MathUtils.lerp(0.05, -0.25, gEase), STAGE_Y + 1.20, 4.65);
+        this.camLook.set(0, STAGE_Y + 0.86, 0);
+      } else {
+        speedLinesEl?.classList.add('active');
+        const cu = Math.min(1, (t - 5.75) / 0.55);
+
+        if (!this._closeUpGengar2Fired) {
+          this._closeUpGengar2Fired = true;
+          this.vfx?.spawnBurst?.(new THREE.Vector3(-1.35, STAGE_Y + 0.92, -0.30), 'Ghost', 18, 3.0, 0.65);
+        }
+
+        if (this.spectrajoe) {
+          this.spectrajoe.root.position.set(-1.35, STAGE_Y, -0.30);
+          this.spectrajoe.root.rotation.set(0, 0.46, 0);
+          const sY = THREE.MathUtils.lerp(1, 0.90, cu);
+          const sXZ = THREE.MathUtils.lerp(1, 1.06, cu);
+          this.spectrajoe.root.scale.set(sXZ, sY, sXZ);
+        }
+        if (this.nidojoe) {
+          this.nidojoe.root.position.set(0.85, STAGE_Y, 0.20);
+          this.nidojoe.root.rotation.set(0, -0.80, 0);
+          this.nidojoe.root.scale.set(1, 1, 1);
+        }
+
+        this.camPos.set(-0.22 + cu * 0.06, STAGE_Y + 1.00, 1.48 - cu * 0.14);
+        this.camLook.set(-1.35, STAGE_Y + 0.94, -0.30);
+      }
     } else {
-      // Shot 5 (4.65 - 5.6s): Final mid-air clash -> white flash cut to Title Screen
+      // Beat 6 (6.3 - 7.6s): Final leap toward center (zero overlap) -> Ghost x Poison clash -> white flash cut
       speedLinesEl?.classList.add('active');
-      const ft = t - 4.65;
-      const fu = Math.min(1, ft / 0.95);
+      const ft = t - 6.3;
+      const fu = Math.min(1, ft / 1.3);
+
       if (!this._finalClashFired) {
         this._finalClashFired = true;
         this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: true });
-        this.golemjoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: true });
+        this.nidojoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: true });
       }
-      if (!this._finalImpactFired && ft >= 0.22) {
+      if (!this._finalImpactFired && ft >= 0.34) {
         this._finalImpactFired = true;
         const center = new THREE.Vector3(0, STAGE_Y + 1.05, 0);
         if (typeof this.vfx?.spawnClash === 'function') {
-          this.vfx.spawnClash(center, 'Ghost', 'Rock');
+          this.vfx.spawnClash(center, 'Ghost', 'Poison');
         } else {
-          this.vfx?.spawnBurst?.(center, 'Ghost', 22, 4.8, 0.8);
-          this.vfx?.spawnBurst?.(center, 'Rock', 22, 4.8, 0.8);
+          this.vfx?.spawnBurst?.(center, 'Ghost', 24, 4.8, 0.85);
+          this.vfx?.spawnBurst?.(center, 'Poison', 24, 4.8, 0.85);
         }
         audio.playSuperEffective?.();
       }
 
-      const leapU = Math.min(1, ft / 0.42);
+      const leapU = Math.min(1, ft / 0.48);
       const leapEase = 1 - Math.pow(1 - leapU, 2);
-      const airY = Math.sin(Math.min(1, ft / 0.55) * Math.PI) * 0.42;
+      const airY = Math.sin(Math.min(1, ft / 0.72) * Math.PI) * 0.44;
 
       if (this.spectrajoe) {
         this.spectrajoe.root.position.set(
-          THREE.MathUtils.lerp(-1.05, -0.72, leapEase),
+          THREE.MathUtils.lerp(-1.35, -0.68, leapEase),
           STAGE_Y + airY,
-          THREE.MathUtils.lerp(-0.28, -0.18, leapEase)
+          THREE.MathUtils.lerp(-0.30, -0.16, leapEase)
         );
-        this.spectrajoe.root.rotation.y = 0.62;
+        this.spectrajoe.root.rotation.set(0, 0.62, 0);
+        this.spectrajoe.root.scale.set(1, 1, 1);
       }
-      if (this.golemjoe) {
-        this.golemjoe.root.position.set(
-          THREE.MathUtils.lerp(0.85, 0.72, leapEase),
+      if (this.nidojoe) {
+        this.nidojoe.root.position.set(
+          THREE.MathUtils.lerp(0.85, 0.68, leapEase),
           STAGE_Y + airY,
-          THREE.MathUtils.lerp(0.22, 0.18, leapEase)
+          THREE.MathUtils.lerp(0.20, 0.16, leapEase)
         );
-        this.golemjoe.root.rotation.y = -0.82;
-        this.golemjoe.root.scale.set(1, 1, 1);
+        this.nidojoe.root.rotation.set(0, -0.82, 0);
+        this.nidojoe.root.scale.set(1, 1, 1);
       }
 
-      const shake = ft >= 0.2 && ft <= 0.65 ? Math.sin(ft * 64) * 0.04 : 0;
+      const shake = ft >= 0.34 && ft <= 0.92 ? Math.sin(ft * 64) * 0.045 : 0;
       const zoomEase = 1 - Math.pow(1 - fu, 2);
-      this.camPos.set(shake, STAGE_Y + THREE.MathUtils.lerp(1.22, 1.0, zoomEase), THREE.MathUtils.lerp(4.65, 3.65, zoomEase));
+      this.camPos.set(
+        shake,
+        STAGE_Y + THREE.MathUtils.lerp(1.22, 1.0, zoomEase),
+        THREE.MathUtils.lerp(4.65, 3.65, zoomEase)
+      );
       this.camLook.set(shake * 0.4, STAGE_Y + 0.92, 0);
     }
 
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camLook);
+    this._applyCamera();
 
     if (t >= CLASH_DURATION) {
       this._setPhase('title');
@@ -1521,8 +1637,7 @@ export class OpeningIntro {
       }
     }
 
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camLook);
+    this._applyCamera();
   }
 
   update(dt, _elapsed) {
@@ -1557,7 +1672,6 @@ export class OpeningIntro {
     }
 
     // 'menu': all 3D models hidden on crisp #f8f8f0 screen
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camLook);
+    this._applyCamera();
   }
 }

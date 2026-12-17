@@ -1,3 +1,5 @@
+import { SPECIES_LIST } from './creatures.js';
+
 const COUNTER_STARTERS = {
   pyrojoe: 'aquajoe',
   bulbajoe: 'pyrojoe',
@@ -842,32 +844,33 @@ export function formatDialogueLines(lines, { playerName = 'JOE', rivalName = 'EV
 export function getJoedexRating(seenCount = 0, caughtCount = 0) {
   const seen = Math.max(0, Math.floor(Number(seenCount) || 0));
   const caught = Math.max(0, Math.floor(Number(caughtCount) || 0));
+  const total = SPECIES_LIST.length;
 
-  if (caught >= 18) {
-    return `Seen ${seen}/18 · Caught ${caught}/18 — UNBELIEVABLE! Your Joedex is completely filled! Every Joe-creature in Copolla-verse is registered—accept this official Diploma!`;
+  if (caught >= total) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — UNBELIEVABLE! Your Joedex is completely filled! Every Joe-creature in Copolla-verse is registered—accept this official Diploma!`;
   }
-  if (caught >= 17) {
-    return `Seen ${seen}/18 · Caught ${caught}/18 — So close! Just ONE Joe-creature remains! Seek Legendary Mewtwojoe atop Apex Summit or finish your last evolution!`;
+  if (caught >= total - 1) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — So close! Just ONE Joe-creature remains! Seek Legendary Mewtwojoe atop Apex Summit or finish your last evolution!`;
   }
   if (caught >= 15) {
-    return `Seen ${seen}/18 · Caught ${caught}/18 — Remarkable! Only a handful of rare species remain. Check your evolutions, Mystic Pass, and Trader Joe!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Remarkable! Only a handful of rare species remain. Check your evolutions, Mystic Pass, and Trader Joe!`;
   }
   if (caught >= 12) {
-    return `Seen ${seen}/18 · Caught ${caught}/18 — Impressive! Over two-thirds of Copolla Region is cataloged. Climb Route 3 for Laprajoe, Gengarjoe, and Dragonjoe!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Impressive! Over two-thirds of Copolla Region is cataloged. Climb Route 3 for Laprajoe, Gengarjoe, and Dragonjoe!`;
   }
   if (caught >= 9) {
-    return `Seen ${seen}/18 · Caught ${caught}/18 — Halfway to a complete Joedex! Raise your partners to Lv.9–10 so they evolve into stronger forms!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Halfway to a complete Joedex! Raise your partners to Lv.9–10 so they evolve into stronger forms!`;
   }
   if (caught >= 6) {
-    return `Seen ${seen}/18 · Caught ${caught}/18 — Looking good! You've passed a third of the Joedex. Visit Route 2's Ember Badlands for Fire and Rock species!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Looking good! You've passed a third of the Joedex. Visit Route 2's Ember Badlands for Fire and Rock species!`;
   }
   if (caught >= 3) {
-    return `Seen ${seen}/18 · Caught ${caught}/18 — You're on the right track! Try inflicting Sleep or Paralysis to boost your capture odds.`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You're on the right track! Try inflicting Sleep or Paralysis to boost your capture odds.`;
   }
   if (caught >= 1) {
-    return `Seen ${seen}/18 · Caught ${caught}/18 — Still a long way to go! Keep exploring Route 1's tall grass and throwing Joeballs.`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Still a long way to go! Keep exploring Route 1's tall grass and throwing Joeballs.`;
   }
   return seen > 0
-    ? `Seen ${seen}/18 · Caught 0/18 — You've spotted wild Joe-creatures, now catch one! Weaken them in battle and throw a Joeball!`
-    : `Seen 0/18 · Caught 0/18 — Your Joedex is still empty! Step into Route 1's tall grass west of the village to encounter wild Joe-creatures!`;
+    ? `Seen ${seen}/${total} · Caught 0/${total} — You've spotted wild Joe-creatures, now catch one! Weaken them in battle and throw a Joeball!`
+    : `Seen 0/${total} · Caught 0/${total} — Your Joedex is still empty! Step into Route 1's tall grass west of the village to encounter wild Joe-creatures!`;
 }

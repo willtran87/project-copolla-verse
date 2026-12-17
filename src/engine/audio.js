@@ -19,9 +19,85 @@ export function buildPulseWaveData(duty, harmonics = PULSE_HARMONICS) {
 // Multi-channel GBA MP2K / Sappy style sequences.
 // Note encoding: MIDI integer (>0) = note on, 0 or null = rest, '-' or <0 = sustain previous note.
 const TRACKS = {
-  // 1. Title Theme (96 steps, loopStart: 32) — Majestic opening brass fanfare -> heroic GBA march
+  // 0. Intro Duel Theme (64 steps, loopStart: 0) — Pokémon Red / FireRed Gengar vs. Nidorino Opening Fight
+  intro: {
+    stepSec: 0.118,
+    loopStart: 0,
+    drumGain: 0.98,
+    channels: [
+      {
+        inst: 'brass',
+        gain: 0.105,
+        notes: [
+          // 0-15: Standoff & Nidorino double-hop (creeping suspense)
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          // 16-31: Gengar menacing glare & shadow lunge (dramatic minor brass stabs)
+          72, '-', 0, 0, 75, '-', 0, 0, 74, '-', 72, 0, 71, '-', 67, 0,
+          // 32-47: Nidorino dodge hop & fierce horn charge (full driving battle duel motif)
+          72, '-', 75, 74, 72, '-', 67, '-', 72, 74, 75, 79, 77, '-', 74, '-',
+          // 48-63: Gengar glide-back & final leap clash crescendo
+          75, '-', 74, 72, 74, '-', 75, '-', 77, '-', 79, '-', 80, 82, 83, 84,
+        ],
+      },
+      {
+        inst: 'pulse25',
+        gain: 0.072,
+        notes: [
+          // 0-15: Eerie sparse staccato suspense notes
+          72, 0, 0, 0, 75, 0, 74, 0, 0, 0, 78, 0, 79, 0, 0, 0,
+          // 16-31: Urgent climbing counter-line
+          60, 63, 67, 63, 66, 69, 72, 69, 67, 71, 74, 71, 72, 75, 79, 75,
+          // 32-47: Driving battle duel harmony
+          67, '-', 72, 71, 67, '-', 63, '-', 67, 71, 72, 75, 74, '-', 71, '-',
+          // 48-63: Climbing dramatic climax
+          72, '-', 70, 67, 71, '-', 72, '-', 74, '-', 75, '-', 77, 79, 79, 79,
+        ],
+      },
+      {
+        inst: 'pulse12',
+        gain: 0.044,
+        gate: 0.68,
+        notes: [
+          // 0-15: Eerie sparse staccato ticks
+          0, 0, 84, 0, 0, 0, 0, 86, 0, 0, 87, 0, 0, 0, 83, 0,
+          // 16-31: Tense staccato shadow ostinato
+          72, 0, 75, 0, 78, 0, 79, 0, 74, 0, 77, 0, 79, 83, 84, 0,
+          // 32-47: Crisp 16th-style battle arpeggios
+          60, 63, 67, 72, 60, 63, 67, 72, 56, 60, 63, 68, 55, 59, 62, 67,
+          // 48-63: Accelerating climax arpeggios
+          60, 63, 67, 72, 62, 65, 67, 71, 65, 68, 72, 77, 68, 72, 74, 79,
+        ],
+      },
+      {
+        inst: 'gbaBass',
+        gain: 0.112,
+        notes: [
+          // 0-15: Creeping low-pitched minor tension motif
+          36, 0, 36, 0, 39, 0, 38, 0, 36, 0, 43, 0, 42, 0, 39, 38,
+          // 16-31: Urgent driving minor octaves
+          36, 48, 36, 48, 39, 51, 39, 51, 42, 54, 43, 55, 44, 56, 43, 55,
+          // 32-47: Relentless battle gallop
+          36, 48, 36, 48, 39, 51, 39, 51, 44, 56, 44, 56, 43, 55, 43, 55,
+          // 48-63: Final clash ascending bass drive
+          36, 48, 36, 48, 38, 50, 39, 51, 41, 53, 43, 55, 44, 56, 43, 55,
+        ],
+      },
+    ],
+    drums: [
+      // 0-15: Heavy low 'K' timpani pulses
+      'K', 0, 0, 0, 'K', 0, 0, 0, 'K', 0, 'K', 0, 'K', 0, 'S', 0,
+      // 16-31: Tight accelerating 'S' snare accents
+      'K', 0, 'S', 0, 'K', 0, 'S', 'S', 'K', 'S', 'K', 'S', 'S', 'S', 'S', 'O',
+      // 32-47: Pounding 'K'/'S'/'H' battle groove
+      'K', 'H', 'S', 'H', 'K', 'K', 'S', 'H', 'K', 'H', 'S', 'H', 'K', 'S', 'S', 'O',
+      // 48-63: Accelerating snare rolls peaking right at step 62-63
+      'K', 'H', 'S', 'H', 'K', 'H', 'S', 'S', 'K', 'S', 'K', 'S', 'S', 'S', 'S', 'O',
+    ],
+  },
+
+  // 1. Title Theme (96 steps, loopStart: 32) — Pokémon Red / FireRed Main Title Fanfare -> C-major March
   title: {
-    stepSec: 0.14,
+    stepSec: 0.134,
     loopStart: 32,
     drumGain: 0.95,
     channels: [
@@ -29,14 +105,14 @@ const TRACKS = {
         inst: 'brass',
         gain: 0.105,
         notes: [
-          // Intro Fanfare (32)
-          72, '-', '-', '-', 67, '-', 72, '-', 76, '-', '-', '-', 79, '-', '-', '-',
-          77, '-', 76, '-', 74, '-', 72, '-', 79, '-', '-', '-', 0, 0, 67, 71,
+          // Intro Fanfare (32): G4-G4-G4-C5 -> G4-G4-G4-C5-D5-E5-G5 soaring cadence
+          67, '-', 67, 67, 72, '-', '-', '-', '-', '-', 0, 0, 67, '-', 67, 67,
+          72, '-', 74, '-', 76, '-', 79, '-', '-', '-', '-', '-', 0, 0, 67, 71,
           // Main Heroic March (64)
           72, '-', 67, 72, 76, '-', 79, '-', 77, '-', 76, 74, 72, '-', '-', 0,
           70, '-', 65, 70, 74, '-', 77, '-', 76, '-', 74, 72, 74, '-', '-', 0,
           72, '-', 67, 72, 76, '-', 79, '-', 81, '-', 79, 77, 76, '-', '-', 0,
-          74, '-', 76, 77, 79, '-', 77, 76, 74, '-', 72, 71, 67, '-', '-', 0,
+          74, '-', 76, 77, 79, '-', 77, 76, 74, '-', 72, 71, 67, '-', 67, 71,
         ],
       },
       {
@@ -44,13 +120,13 @@ const TRACKS = {
         gain: 0.068,
         notes: [
           // Intro Harmony
-          64, '-', '-', '-', 60, '-', 64, '-', 67, '-', '-', '-', 72, '-', '-', '-',
-          69, '-', 67, '-', 65, '-', 64, '-', 71, '-', '-', '-', 0, 0, 62, 67,
+          59, '-', 59, 59, 64, '-', '-', '-', '-', '-', 0, 0, 62, '-', 62, 62,
+          64, '-', 65, '-', 67, '-', 71, '-', '-', '-', '-', '-', 0, 0, 62, 67,
           // Main Counter-Harmony
           67, '-', 64, 67, 72, '-', 76, '-', 74, '-', 72, 71, 67, '-', '-', 0,
           65, '-', 62, 65, 70, '-', 74, '-', 72, '-', 70, 69, 71, '-', '-', 0,
           67, '-', 64, 67, 72, '-', 76, '-', 77, '-', 76, 74, 72, '-', '-', 0,
-          71, '-', 72, 74, 76, '-', 74, 72, 71, '-', 67, 67, 62, '-', '-', 0,
+          71, '-', 72, 74, 76, '-', 74, 72, 71, '-', 67, 67, 62, '-', 62, 67,
         ],
       },
       {
@@ -59,8 +135,8 @@ const TRACKS = {
         gate: 0.72,
         notes: [
           // Intro Arpeggio
-          0, 0, 0, 0, 0, 0, 0, 0, 72, 76, 79, 84, 79, 76, 79, 84,
-          77, 81, 84, 81, 74, 77, 81, 77, 79, 74, 71, 67, 71, 74, 79, 0,
+          0, 0, 0, 0, 60, 64, 67, 72, 76, 72, 67, 64, 0, 0, 0, 0,
+          60, 64, 67, 72, 64, 67, 72, 76, 67, 71, 74, 79, 83, 79, 74, 0,
           // Main Driving Arps
           60, 64, 67, 72, 60, 64, 67, 72, 65, 69, 72, 77, 60, 64, 67, 72,
           58, 62, 65, 70, 58, 62, 65, 70, 60, 64, 67, 72, 55, 59, 62, 67,
@@ -72,8 +148,8 @@ const TRACKS = {
         inst: 'gbaBass',
         gain: 0.11,
         notes: [
-          36, 0, 48, 0, 36, 0, 48, 0, 36, 48, 36, 48, 36, 0, 48, 0,
-          41, 0, 53, 0, 38, 0, 50, 0, 43, 0, 55, 43, 43, 43, 43, 0,
+          43, 0, 43, 43, 36, 0, 48, 0, 36, 48, 36, 0, 43, 0, 43, 43,
+          36, 0, 38, 0, 40, 0, 43, 0, 55, 43, 55, 43, 43, 43, 43, 0,
           36, 0, 48, 0, 36, 48, 36, 48, 41, 0, 53, 0, 36, 0, 48, 0,
           34, 0, 46, 0, 34, 46, 34, 46, 36, 0, 48, 0, 43, 0, 55, 0,
           36, 0, 48, 0, 36, 48, 36, 48, 41, 0, 53, 0, 45, 0, 57, 0,
@@ -82,8 +158,8 @@ const TRACKS = {
       },
     ],
     drums: [
-      'K', 0, 0, 0, 'K', 0, 'S', 0, 'K', 0, 'S', 'S', 'O', 0, 'S', 'S',
-      'K', 0, 'S', 0, 'K', 0, 'S', 0, 'O', 0, 'S', 0, 'S', 'S', 'S', 'S',
+      'K', 0, 'S', 'S', 'O', 0, 'S', 0, 'K', 0, 'S', 'S', 'K', 0, 'S', 'S',
+      'K', 0, 'S', 0, 'K', 0, 'O', 0, 'S', 'S', 'S', 'S', 'S', 'S', 'O', 0,
       'K', 0, 'H', 0, 'S', 0, 'H', 'S', 'K', 'K', 'H', 0, 'S', 0, 'H', 0,
       'K', 0, 'H', 0, 'S', 0, 'H', 'S', 'K', 0, 'H', 'S', 'S', 'S', 'O', 0,
       'K', 0, 'H', 0, 'S', 0, 'H', 'S', 'K', 'K', 'H', 0, 'S', 0, 'H', 0,
@@ -652,7 +728,8 @@ const CRY_PROFILES = {
   titanojoe: { wave: 'sawtooth', accent: 'square', steps: [[112, 0.14, 78], [96, 0.22, 68]] },
   aerojoe: { wave: 'triangle', accent: 'sine', steps: [[580, 0.08, 920], [860, 0.13, 620]] },
   galejoe: { wave: 'square', accent: 'triangle', steps: [[490, 0.09, 980], [840, 0.16, 680]] },
-  spectrajoe: { wave: 'sine', accent: 'triangle', steps: [[460, 0.1, 300], [540, 0.14, 260]] },
+  spectrajoe: { wave: 'triangle', accent: 'pulse25', steps: [[640, 0.08, 390], [560, 0.09, 310], [680, 0.13, 270]] },
+  nidojoe: { wave: 'sawtooth', accent: 'square', steps: [[310, 0.08, 490], [420, 0.11, 240], [360, 0.14, 190]] },
   frostajoe: { wave: 'sine', accent: 'triangle', steps: [[760, 0.07, 1020], [960, 0.12, 860]] },
   psyjoe: { wave: 'sine', accent: 'triangle', steps: [[520, 0.09, 860], [660, 0.14, 990]] },
   magmajoe: { wave: 'sawtooth', accent: 'square', steps: [[180, 0.11, 270], [240, 0.18, 135]] },
