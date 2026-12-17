@@ -1436,7 +1436,7 @@ class SoundEngine {
 
   playIntroChime() {
     this.unlock();
-    // Sparkling GBA Game Freak / Joe Freak chime
+    // Sparkling GBA Game Joe shooting-star stinger chime
     const sparkle = [1567.98, 1318.51, 1046.5, 783.99];
     sparkle.forEach((f, i) => {
       this._tone(f, 0.08, 'pulse12', 0.075, i * 0.045);
