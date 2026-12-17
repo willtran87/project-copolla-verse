@@ -1133,6 +1133,8 @@ function handleBattleEnd(res = {}) {
     evolutionsPending = [],
     pendingMoveLearns = [],
     trainerId = null,
+    dialogueShownInBattle = false,
+    badgeAnnouncedInBattle = false,
   } = res;
 
   const meta = state.activeBattleMeta;
@@ -1140,6 +1142,7 @@ function handleBattleEnd(res = {}) {
   let finalReturnPos = state.returnInteriorPos || 'keep';
   let postDialog = null;
   let triggerHallOfFame = false;
+  let playHealOnReturn = false;
   let caughtPlacement = null;
   let wasNewSpecies = false;
 
@@ -1219,7 +1222,9 @@ function handleBattleEnd(res = {}) {
       }
 
       if (newlyEarnedBadge) {
-        audio.playBadge?.() ?? audio.playLevelUp();
+        if (!badgeAnnouncedInBattle) {
+          audio.playBadge?.() ?? audio.playLevelUp();
+        }
         const badgeObj = BADGES[earnedBadgeId];
         hud.setToast(
           `Earned the ${badgeObj?.name || earnedBadgeId}${
@@ -1249,27 +1254,30 @@ function handleBattleEnd(res = {}) {
           team: teamSnapshot,
         });
         triggerHallOfFame = true;
-        audio.playMusic('victory');
       }
 
-      if (tr?.dialogueAfter?.length) {
+      const afterLines = dialogueShownInBattle
+        ? (tr?.dialogueAfter || []).slice(1)
+        : (tr?.dialogueAfter || []);
+      const followUpLines = [
+        ...afterLines,
+        ...(!badgeAnnouncedInBattle && newlyEarnedBadge && BADGES[earnedBadgeId]
+          ? [`You received the ${BADGES[earnedBadgeId].name}!`]
+          : []),
+        ...(newlyEarnedTm && earnedTmItem
+          ? [`You also received ${earnedTmItem.name}! Teach it from your Bag's TMs pocket.`]
+          : []),
+        ...(tr?.isChampion
+          ? ['Congratulations, {PLAYER}! Your team is immortalized in the Hall of Fame!']
+          : []),
+      ];
+      if (followUpLines.length > 0) {
         postDialog = {
           speaker: trainerDisplayName,
-          lines: formatDialogueLines(
-            [
-              ...tr.dialogueAfter,
-              ...(newlyEarnedBadge && BADGES[earnedBadgeId]
-                ? [`You received the ${BADGES[earnedBadgeId].name}!`]
-                : []),
-              ...(newlyEarnedTm && earnedTmItem
-                ? [`You also received ${earnedTmItem.name}! Teach it from your Bag's TMs pocket.`]
-                : []),
-              ...(tr.isChampion
-                ? ['Congratulations, {PLAYER}! Your team is immortalized in the Hall of Fame!']
-                : []),
-            ],
-            { playerName: state.playerName, rivalName: state.rivalName }
-          ),
+          lines: formatDialogueLines(followUpLines, {
+            playerName: state.playerName,
+            rivalName: state.rivalName,
+          }),
         };
       }
     } else if (rewardMoney > 0) {
@@ -1300,11 +1308,26 @@ function handleBattleEnd(res = {}) {
     } else {
       const lost = Math.floor((state.money ?? 0) / 2);
       state.money = Math.max(0, (state.money ?? 0) - lost);
-      audio.playBlackout?.();
       healParty({ silent: true });
       finalReturnLoc = 'joe_center';
       finalReturnPos = 'default';
-      hud.setToast(`Blacked out! Dropped ₽${lost.toLocaleString()} and scurried to Joe-Center!`);
+      playHealOnReturn = true;
+      hud.setToast(
+        lost > 0
+          ? `Blacked out! Dropped ₽${lost.toLocaleString()} and scurried to Joe-Center!`
+          : 'Blacked out! Scurried back to Joe-Center!'
+      );
+      postDialog = {
+        speaker: 'Nurse Joe',
+        lines: [
+          ...(lost > 0
+            ? [
+                `${state.playerName} scurried back to the Copolla Joe-Center, dropping ₽${lost.toLocaleString()} in a panic...`,
+              ]
+            : []),
+          "We've restored your Copollamons to full health! We hope to see you again!",
+        ],
+      };
     }
   } else if (payDayBonus > 0) {
     hud.setToast(`Picked up ₽${payDayBonus.toLocaleString()} scattered by Pay Day!`);
@@ -1328,11 +1351,13 @@ function handleBattleEnd(res = {}) {
   const finishPostModals = () => {
     runEvolutionQueue(evoQueue, () => {
       restoreLocation();
+      if (playHealOnReturn) {
+        audio.playHeal?.();
+      }
       state.returnLocationId = 'overworld';
       state.returnInteriorPos = null;
       saveGame(false);
       if (triggerHallOfFame) {
-        audio.playMusic('hallOfFame');
         const openHof = () => {
           state.mode = 'HALL_OF_FAME';
           overworld.keys.clear();

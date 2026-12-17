@@ -1181,6 +1181,24 @@ textarea {
   padding: 18px 24px;
 }
 
+.battle-ui.is-blackout-fade::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 6, 10, 0.88);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.battle-ui.is-blackout-full::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: #040406;
+  pointer-events: none;
+  z-index: 30;
+}
+
 .battle-hud-top {
   display: flex;
   justify-content: flex-start;

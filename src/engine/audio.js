@@ -395,6 +395,10 @@ class SoundEngine {
     }
   }
 
+  stopMusic() {
+    this.playMusic('none');
+  }
+
   _stopScheduler() {
     if (this._schedulerId !== null) {
       clearInterval(this._schedulerId);
@@ -825,15 +829,26 @@ class SoundEngine {
 
   playHit() {
     this.unlock();
-    this._noiseSfx(0.14, 'lowpass', 1400, 0.7, 0.16, 0);
+    // Gen 1 SFX_DAMAGE: crisp mid-low noise crunch + pulse50 impact thump
+    this._noiseSfx(0.055, 'bandpass', 1950, 0.85, 0.14, 0);
+    this._noiseSfx(0.13, 'lowpass', 1250, 0.75, 0.16, 0.03);
     this._tone(210, 0.14, 'pulse50', 0.12, 0, 68);
+  }
+
+  playNotVeryEffective() {
+    this.unlock();
+    // Gen 1 SFX_NOT_VERY_EFFECTIVE: dull low-pitched pulse50 drop + muted lowpass noise
+    this._noiseSfx(0.16, 'lowpass', 640, 0.9, 0.12, 0);
+    this._tone(170, 0.16, 'pulse50', 0.11, 0, 85);
   }
 
   playSuperEffective() {
     this.unlock();
-    this._noiseSfx(0.18, 'bandpass', 2200, 0.8, 0.16, 0);
-    this._tone(523.25, 0.09, 'pulse25', 0.12, 0, 880);
-    this._tone(880, 0.18, 'pulse25', 0.13, 0.075, 1174.66);
+    // Gen 1 SFX_SUPER_EFFECTIVE: crunchy double-burst pulse25 + noise
+    this._noiseSfx(0.09, 'bandpass', 2350, 0.75, 0.16, 0);
+    this._tone(480, 0.075, 'pulse25', 0.115, 0, 820);
+    this._noiseSfx(0.15, 'bandpass', 2700, 0.85, 0.18, 0.08);
+    this._tone(720, 0.16, 'pulse25', 0.125, 0.08, 1180);
   }
 
   playStatus() {
@@ -844,8 +859,51 @@ class SoundEngine {
 
   playFaint() {
     this.unlock();
-    this._tone(493.88, 0.14, 'pulse25', 0.105, 0, 277.18);
-    this._tone(277.18, 0.28, 'sawtooth', 0.1, 0.12, 98);
+    // Part 1: SFX_FAINT_FALL (stepped descending pulse25 glide 640Hz -> 125Hz over 0.30s)
+    if (!this.muted && this.ctx) {
+      const t0 = this.ctx.currentTime;
+      const fallDur = 0.30;
+      const steps = 10;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      this._applyWave(osc, 'pulse25');
+      for (let i = 0; i < steps; i++) {
+        const ratio = i / (steps - 1);
+        const f = 640 * Math.pow(125 / 640, ratio);
+        osc.frequency.setValueAtTime(f, t0 + (i * fallDur) / steps);
+      }
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.11, t0 + 0.008);
+      gain.gain.setValueAtTime(0.1, t0 + fallDur - 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + fallDur);
+      osc.connect(gain);
+      gain.connect(this.sfxGain || this.ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + fallDur + 0.02);
+    }
+    // Part 2: SFX_FAINT_THUD at +0.30s (low triangle punch 145Hz -> 44Hz + filtered lowpass noise thump)
+    this._tone(145, 0.16, 'triangle', 0.15, 0.30, 44);
+    this._noiseSfx(0.18, 'lowpass', 760, 0.85, 0.17, 0.30);
+  }
+
+  playBallPoof() {
+    this.unlock();
+    // Gen 1 SFX_BALL_POOF: crisp upward pulse25 chirp + airy noise poof
+    this._tone(260, 0.095, 'pulse25', 0.095, 0, 580);
+    this._noiseSfx(0.13, 'bandpass', 1850, 0.85, 0.12, 0.01);
+  }
+
+  playBallClick() {
+    this.unlock();
+    // Crisp Pokeball snap/lock click before caught fanfare
+    this._noiseSfx(0.035, 'highpass', 3400, 0.9, 0.11, 0);
+    this._tone(1320, 0.045, 'pulse12', 0.095, 0, 880);
+    this._bellTone(1760, 0.07, 0.075, 0.02);
+  }
+
+  playExpTick() {
+    this.unlock();
+    this._tone(1046.5, 0.024, 'pulse12', 0.045, 0, 1244.51);
   }
 
   playRun() {
@@ -869,11 +927,52 @@ class SoundEngine {
 
   playCatchSuccess() {
     this.unlock();
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-      const delay = i * 0.095;
-      const dur = i === 3 ? 0.32 : 0.13;
-      this._tone(f, dur, 'pulse25', 0.095, delay);
-      this._bellTone(f, dur + 0.04, 0.1, delay);
+    // Authentic Gen 1 SFX_CAUGHT_MON 10-note caught fanfare cadence (pulse25 lead + pulse50 harmony + bell shimmer)
+    const u = 0.082;
+    const lead = [
+      [415.30, 2, 0],
+      [415.30, 1, 2],
+      [415.30, 1, 3],
+      [329.63, 2, 4],
+      [329.63, 1, 6],
+      [329.63, 1, 7],
+      [493.88, 2, 8],
+      [493.88, 1, 10],
+      [493.88, 1, 11],
+      [440.0, 2, 12],
+      [440.0, 1, 14],
+      [440.0, 1, 15],
+      [415.30, 7, 16],
+    ];
+    const harmony = [
+      [329.63, 2, 0],
+      [369.99, 2, 2],
+      [415.30, 2, 4],
+      [415.30, 1, 6],
+      [415.30, 1, 7],
+      [493.88, 2, 8],
+      [554.37, 2, 10],
+      [622.25, 2, 12],
+      [622.25, 1, 14],
+      [622.25, 1, 15],
+      [659.25, 7, 16],
+    ];
+    const shimmer = [
+      [493.88, 2, 0],
+      [554.37, 2, 4],
+      [622.25, 2, 8],
+      [739.99, 2, 12],
+      [783.99, 2, 14],
+      [830.61, 6, 16],
+    ];
+    lead.forEach(([f, len, step]) => {
+      this._tone(f, len * u * 0.92, 'pulse25', 0.095, step * u);
+    });
+    harmony.forEach(([f, len, step]) => {
+      this._tone(f, len * u * 0.92, 'pulse50', 0.065, step * u);
+    });
+    shimmer.forEach(([f, len, step]) => {
+      this._bellTone(f * 2, len * u * 1.05, 0.065, step * u);
     });
   }
 
@@ -920,11 +1019,32 @@ class SoundEngine {
 
   playLevelUp() {
     this.unlock();
-    [392.0, 493.88, 587.33, 783.99, 987.77].forEach((f, i) => {
-      const dur = i === 4 ? 0.3 : 0.12;
-      this._tone(f, dur, 'pulse25', 0.095, i * 0.075);
-      this._bellTone(f, dur, 0.08, i * 0.075);
+    // Authentic Gen 1 SFX_LEVEL_UP: lead-in + crisp 3-pickup ascending pulse25 + high octave sustained chord
+    const pickups = [
+      [261.63, 440.0, 698.46, 0.0],
+      [349.23, 440.0, 698.46, 0.07],
+      [261.63, 440.0, 698.46, 0.14],
+    ];
+    pickups.forEach(([p5, p6, hi, t]) => {
+      this._tone(p5, 0.058, 'pulse25', 0.085, t);
+      this._tone(p6, 0.058, 'pulse50', 0.06, t);
+      this._bellTone(hi, 0.065, 0.055, t);
     });
+    const asc = [
+      [311.13, 466.16, 783.99, 0.22],
+      [311.13, 466.16, 622.25, 0.31],
+      [329.63, 466.16, 783.99, 0.40],
+    ];
+    asc.forEach(([p5, p6, hi, t]) => {
+      this._tone(p5, 0.078, 'pulse25', 0.095, t);
+      this._tone(p6, 0.078, 'pulse50', 0.065, t);
+      this._bellTone(hi, 0.085, 0.06, t);
+    });
+    // High octave sustained F major chord (F4 + A4 + F5 + A5)
+    this._tone(349.23, 0.48, 'pulse25', 0.095, 0.49);
+    this._tone(440.0, 0.48, 'pulse50', 0.075, 0.49);
+    this._tone(698.46, 0.50, 'pulse25', 0.065, 0.49);
+    this._bellTone(880.0, 0.52, 0.09, 0.49);
   }
 
   playEvolve() {
@@ -938,10 +1058,51 @@ class SoundEngine {
 
   playBadge() {
     this.unlock();
-    [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5, 1318.51].forEach((f, i) => {
-      const dur = i === 6 ? 0.46 : 0.13;
-      this._tone(f, dur, 'pulse25', 0.1, i * 0.105);
-      this._tone(f * 0.5, dur, 'sawtooth', 0.055, i * 0.105);
+    // Authentic Gen 1 SFX_GET_KEY_ITEM fanfare (ascending triad + brassy bass accompaniment)
+    const u = 0.074;
+    const lead = [
+      [392.0, 2, 0],
+      [392.0, 1, 2],
+      [392.0, 1, 3],
+      [311.13, 4, 4],
+      [415.30, 2, 8],
+      [415.30, 1, 10],
+      [415.30, 1, 11],
+      [466.16, 2, 12],
+      [466.16, 1, 14],
+      [466.16, 1, 15],
+      [622.25, 8, 16],
+    ];
+    const harmony = [
+      [233.08, 4, 0],
+      [261.63, 2, 4],
+      [261.63, 1, 6],
+      [261.63, 1, 7],
+      [311.13, 4, 8],
+      [349.23, 2, 12],
+      [349.23, 1, 14],
+      [349.23, 1, 15],
+      [466.16, 8, 16],
+    ];
+    const bass = [
+      [155.56, 4, 0],
+      [207.65, 4, 4],
+      [196.0, 4, 8],
+      [174.61, 4, 12],
+      [155.56, 8, 16],
+    ];
+    lead.forEach(([f, len, step]) => {
+      const dur = len * u * 0.94;
+      this._tone(f, dur, 'pulse25', 0.1, step * u);
+      if (len >= 4) this._bellTone(f * 2, dur, 0.06, step * u);
+    });
+    harmony.forEach(([f, len, step]) => {
+      this._tone(f, len * u * 0.94, 'pulse50', 0.065, step * u);
+    });
+    bass.forEach(([f, len, step]) => {
+      const dur = len * u * 0.95;
+      this._tone(f, dur, 'sawtooth', 0.055, step * u);
+      this._tone(f, dur, 'triangle', 0.08, step * u);
     });
   }
 
@@ -1052,11 +1213,13 @@ class SoundEngine {
 
   playBlackout() {
     this.unlock();
-    const notes = [392.0, 349.23, 311.13, 261.63, 196.0];
+    // Somber descending Gen 1 fade cue when all Copollamons faint
+    const notes = [392.0, 349.23, 311.13, 261.63, 196.0, 146.83];
     notes.forEach((f, i) => {
-      const dur = i === notes.length - 1 ? 0.44 : 0.15;
-      this._tone(f, dur, 'pulse50', 0.08, i * 0.13, f * 0.92);
-      this._tone(f, dur, 'triangle', 0.09, i * 0.13, f * 0.92);
+      const dur = i === notes.length - 1 ? 0.52 : 0.16;
+      const delay = i * 0.14;
+      this._tone(f, dur, 'pulse50', 0.075, delay, f * 0.91);
+      this._tone(f * 0.5, dur, 'triangle', 0.09, delay, f * 0.45);
     });
   }
 

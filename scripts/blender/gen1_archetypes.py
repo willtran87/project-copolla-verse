@@ -52,7 +52,96 @@ def _neck_target(head_c: tuple[float, float, float], head_s: tuple[float, float,
     """Point cleanly inside Joe's lower jaw/cowl base so the neck collar bridges with zero gap."""
     hx, hy, hz = head_c
     sx, sy, sz = head_s
-    return (hx, hy + 0.015 * sy, hz - 0.165 * sz)
+    return (hx, hy + 0.015 * sy, hz - 0.155 * sz)
+
+
+def _add_sculpted_head_cowl(
+    body: core.Part,
+    head_c: tuple[float, float, float],
+    head_s: tuple[float, float, float],
+    cowl_main: str,
+    cowl_accent: str,
+    cowl_extra: float = 0.022,
+):
+    """Wrap Joe's head in the species cowl plus sculpted lower-jaw/temple rim framing (100% unobstructed face)."""
+    add_head_cowl(body, head_c, head_s, cowl_main, cowl_accent, cowl_extra=cowl_extra, tag="head")
+
+    body.tag = "head"
+    hc = Vector(head_c)
+    sx, sy, sz = head_s
+
+    def xform(p: Vector) -> Vector:
+        d = p - joe_face.CANON_CENTER
+        return hc + Vector((d.x * sx, d.y * sy, d.z * sz))
+
+    # Lower cheek-jaw cowl bevel wrapping behind/below the jawline without touching the front chin/stubble
+    n_jaw = 13
+    a0, a1 = math.radians(-16), math.radians(196)
+    jaw_levels = (
+        (1.248, cowl_extra * 0.45),
+        (1.275, cowl_extra * 0.95),
+        (1.312, cowl_extra * 0.72),
+    )
+    jaw_rings = [
+        [xform(joe_face.SKULL.pt(a0 + (a1 - a0) * i / (n_jaw - 1), z, grow=ex)) for i in range(n_jaw)]
+        for z, ex in jaw_levels
+    ]
+    jaw_vr = body.loft(jaw_rings, cowl_accent, closed=False)
+    # Tuck front-side edges cleanly into skull behind cheeks
+    for k in range(len(jaw_vr) - 1):
+        in_l0 = body.vert(xform(joe_face.SKULL.pt(a0, jaw_levels[k][0], grow=-0.002)))
+        in_l1 = body.vert(xform(joe_face.SKULL.pt(a0, jaw_levels[k + 1][0], grow=-0.002)))
+        in_r0 = body.vert(xform(joe_face.SKULL.pt(a1, jaw_levels[k][0], grow=-0.002)))
+        in_r1 = body.vert(xform(joe_face.SKULL.pt(a1, jaw_levels[k + 1][0], grow=-0.002)))
+        body.face((jaw_vr[k][0], in_l0, in_l1, jaw_vr[k + 1][0]), cowl_accent)
+        body.face((jaw_vr[k][-1], jaw_vr[k + 1][-1], in_r1, in_r0), cowl_accent)
+
+    # Subtle side-temple cowl framing tabs beside the hairline (strictly behind y = -0.01)
+    for side in (1, -1):
+        ang_base = math.radians(8) if side > 0 else math.radians(172)
+        ang_back = math.radians(28) if side > 0 else math.radians(152)
+        p_lo = xform(joe_face.SKULL.pt(ang_base, 1.505, grow=cowl_extra * 0.85))
+        p_hi = xform(joe_face.SKULL.pt(ang_base, 1.608, grow=cowl_extra * 1.15))
+        p_bk = xform(joe_face.SKULL.pt(ang_back, 1.560, grow=cowl_extra * 0.90))
+        _plate(body, [p_lo, p_hi, p_bk], (0.008 * side, 0.012, 0.0), cowl_accent, cowl_main)
+
+
+def _add_neck_collar(
+    body: core.Part,
+    head_c: tuple[float, float, float],
+    head_s: tuple[float, float, float],
+    body_r: float,
+    pal_main: str,
+    pal_accent: str,
+    pal_hi: str,
+    feats: set[str],
+):
+    """Sculpted beveled neck-collar ring sealing the head cowl to the upper torso with zero seam gap."""
+    hx, hy, hz = head_c
+    sx, sy, sz = head_s
+    cy = hy + 0.014 * sy
+    rx_base = max(min(body_r * 0.56, 0.110 * sx), 0.072 * sx)
+    ry_base = max(min(body_r * 0.50, 0.092 * sy), 0.062 * sy)
+    segs = 12
+    b_idx = _belly_idx(segs)
+
+    z_bot = hz - 0.198 * sz
+    z_lip = hz - 0.174 * sz
+    z_top = hz - 0.145 * sz
+
+    body.tag = "body"
+    rings = [
+        core.ellipse_ring(hx, cy, z_bot, rx_base * 1.04, ry_base * 1.04, segs),
+        core.ellipse_ring(hx, cy - 0.003 * sy, z_lip, rx_base * 1.14, ry_base * 1.12, segs),
+        core.ellipse_ring(hx, cy + 0.004 * sy, z_top, rx_base * 0.88, ry_base * 0.86, segs),
+    ]
+
+    def collar_pal(k: int, i: int) -> str:
+        if "belly_plates" in feats and i in b_idx and k == 0:
+            return pal_hi
+        return pal_accent if k == 1 else pal_main
+
+    body.loft(rings, collar_pal, closed=True, cap_start=pal_main, cap_end=pal_main)
 
 
 def _add_neck_bridge(
@@ -64,24 +153,35 @@ def _add_neck_bridge(
     head_s: tuple[float, float, float],
     pal_main: str,
     pal_front: str | None = None,
+    pal_accent: str | None = None,
     segs: int = 12,
 ):
-    """Loft a smooth collar bridging horizontal/forward bodies cleanly into Joe's head."""
+    """Loft a smooth 4-station collar bridging horizontal/forward bodies cleanly into Joe's head."""
     nx, ny, nz = _neck_target(head_c, head_s)
     bx, by, bz = base_center
-    sx, sy, _ = head_s
-    top_rx = min(base_rx * 0.92, 0.098 * sx)
-    top_ry = min(base_ry * 0.92, 0.082 * sy)
+    sx, sy, sz = head_s
+    top_rx = max(min(base_rx * 0.90, 0.098 * sx), 0.068 * sx)
+    top_ry = max(min(base_ry * 0.90, 0.082 * sy), 0.058 * sy)
+    lip_z = nz - 0.022 * sz
     mid_x = 0.5 * (bx + nx)
     mid_y = 0.5 * (by + ny)
-    mid_z = 0.5 * (bz + nz) + 0.015
+    mid_z = 0.5 * (bz + lip_z) + 0.014
     rings = [
         core.ellipse_ring(bx, by, bz, base_rx, base_ry, segs),
-        core.ellipse_ring(mid_x, mid_y, mid_z, 0.5 * (base_rx + top_rx), 0.5 * (base_ry + top_ry), segs),
-        core.ellipse_ring(nx, ny, nz, top_rx, top_ry, segs),
+        core.ellipse_ring(mid_x, mid_y, mid_z, 0.52 * (base_rx + top_rx), 0.52 * (base_ry + top_ry), segs),
+        core.ellipse_ring(nx, ny - 0.004 * sy, lip_z, top_rx * 1.12, top_ry * 1.10, segs),
+        core.ellipse_ring(nx, ny, nz + 0.012 * sz, top_rx * 0.88, top_ry * 0.86, segs),
     ]
     b_idx = _belly_idx(segs)
-    pal_fn = (lambda _k, i: pal_front if i in b_idx else pal_main) if pal_front else pal_main
+    acc = pal_accent or pal_main
+
+    def pal_fn(k: int, i: int) -> str:
+        if pal_front and i in b_idx and k < 2:
+            return pal_front
+        if k == 2:
+            return acc
+        return pal_main
+
     body.loft(rings, pal_fn, closed=True, cap_start=pal_main, cap_end=pal_main)
 
 
@@ -165,6 +265,51 @@ def _catmull_tube(
 # --------------------------------------------------------------------------------------
 # Articulated limbs & feet
 # --------------------------------------------------------------------------------------
+def _add_arched_paw(
+    body: core.Part,
+    cx: float,
+    cy: float,
+    pw: float,
+    pl: float,
+    ph: float,
+    pal_foot: str,
+    pal_claw: str | None = None,
+    claw_count: int = 3,
+):
+    """Sculpted low-poly arched paw/foot grounded at Z=0 with rounded toe ridge and curved claws."""
+    foot_sec = core.Sec(
+        [
+            (0.000, cy + pl * 0.06, pw * 0.44, pl * 0.48, pl * 0.36),
+            (ph * 0.48, cy - pl * 0.02, pw * 0.52, pl * 0.54, pl * 0.38),
+            (ph * 0.96, cy + pl * 0.08, pw * 0.36, pl * 0.34, pl * 0.28),
+        ],
+        pf=0.88,
+        pb=0.95,
+    )
+    rings = [
+        [Vector((p.x + cx, p.y, p.z)) for p in foot_sec.ring(z, 8)]
+        for z in foot_sec.z
+    ]
+    body.loft(rings, pal_foot, closed=True, cap_start=pal_foot, cap_end=pal_foot)
+    # Rounded toe-pad knuckle front
+    body.sphere((cx, cy - pl * 0.36, ph * 0.38), pw * 0.44, pl * 0.24, ph * 0.38, pal_foot, segs=6, rings=3)
+    if pal_claw and claw_count > 0:
+        offsets = [0.0] if claw_count == 1 else [(-pw * 0.32 + pw * 0.64 * i / (claw_count - 1)) for i in range(claw_count)]
+        for dx in offsets:
+            mid_pt = (cx + dx * 1.08, cy - pl * 0.58, ph * 0.30)
+            tip_pt = (cx + dx * 1.15, cy - pl * 0.78, 0.005)
+            body.limb(
+                [
+                    ((cx + dx * 0.92, cy - pl * 0.42, ph * 0.36), 0.015, 0.015),
+                    (mid_pt, 0.011, 0.011),
+                    (tip_pt, 0.004, 0.004),
+                ],
+                pal_claw,
+                segs=5,
+                cap_end=pal_claw,
+            )
+
+
 def _add_biped_leg_sculpted(
     body: core.Part,
     side: int,
@@ -178,7 +323,7 @@ def _add_biped_leg_sculpted(
     pal_claw: str | None = None,
     claw_count: int = 3,
 ):
-    """Sculpted 4-station thigh -> knee -> calf -> ankle + 3-clawed grounded foot."""
+    """Sculpted 4-station thigh -> knee -> calf -> ankle cuff + arched grounded foot."""
     body.tag = tag
     kx = hip_x * 1.04 * side
     fx = hip_x * 1.06 * side
@@ -189,23 +334,25 @@ def _add_biped_leg_sculpted(
             ((hip_x * 0.92 * side, 0.01, hip_z + 0.02), r_thigh * 1.05, r_thigh * 1.12),
             ((kx, -0.035, knee_z), r_thigh * 0.80, r_thigh * 0.86),
             ((fx, 0.01, calf_z), r_calf * 1.08, r_calf * 1.12),
-            ((fx, -0.01, 0.048), r_calf * 0.78, r_calf * 0.92),
+            ((fx, -0.01, 0.048), r_calf * 0.82, r_calf * 0.94),
         ],
         pal_leg,
         segs=8,
         cap_start=pal_leg,
         cap_end=pal_foot,
     )
-    # Sculpted grounded foot pad (Z=0.0 .. 0.056)
-    fw = max(0.088, r_calf * 1.65)
-    fl = max(0.145, r_calf * 2.35)
-    fh = 0.054
-    body.box((fx, -0.055, fh * 0.5), fw, fl, fh, pal_foot)
-    body.sphere((fx, -0.055 - fl * 0.25, fh * 0.45), fw * 0.48, fl * 0.36, fh * 0.48, pal_foot, segs=6, rings=3)
-    if pal_claw and claw_count > 0:
-        offsets = [0.0] if claw_count == 1 else [(-fw * 0.34 + fw * 0.68 * i / (claw_count - 1)) for i in range(claw_count)]
-        for dx in offsets:
-            body.cone((fx + dx, -0.055 - fl * 0.46, 0.022), (fx + dx, -0.055 - fl * 0.74, 0.006), 0.016, pal_claw, segs=5)
+    # Ankle cuff ring
+    body.limb(
+        [
+            ((fx, -0.01, 0.056), r_calf * 0.96, r_calf * 1.04),
+            ((fx, -0.015, 0.040), r_calf * 0.90, r_calf * 1.00),
+        ],
+        pal_foot,
+        segs=8,
+    )
+    fw = max(0.092, r_calf * 1.72)
+    fl = max(0.148, r_calf * 2.40)
+    _add_arched_paw(body, fx, -0.048, fw, fl, 0.054, pal_foot, pal_claw=pal_claw, claw_count=claw_count)
 
 
 def _add_quad_leg_sculpted(
@@ -221,7 +368,7 @@ def _add_quad_leg_sculpted(
     pal_paw: str,
     pal_claw: str | None = None,
 ):
-    """Bent articulated 2-segment quadruped leg (shoulder/thigh -> elbow/stifle -> ankle -> 3-toed paw)."""
+    """Bent articulated 2-segment quadruped leg (shoulder/thigh -> elbow/stifle -> ankle cuff -> arched paw)."""
     body.tag = tag
     x0 = lx * 0.88 * side
     x1 = lx * 1.04 * side
@@ -229,48 +376,59 @@ def _add_quad_leg_sculpted(
         pts = [
             ((x0, ly, hip_z), r_top * 1.05, r_top * 1.12),
             ((x1, ly + 0.048, hip_z * 0.56), r_top * 0.78, r_top * 0.82),
-            ((x1, ly - 0.015, 0.052), r_top * 0.68, r_top * 0.75),
+            ((x1, ly - 0.015, 0.050), r_top * 0.70, r_top * 0.76),
         ]
-        paw_y = ly - 0.045
+        paw_y = ly - 0.042
     else:
         pts = [
             ((x0, ly, hip_z + 0.01), r_top * 1.18, r_top * 1.28),
             ((x1, ly - 0.060, hip_z * 0.62), r_top * 0.86, r_top * 0.92),
             ((x1, ly + 0.050, hip_z * 0.30), r_top * 0.68, r_top * 0.74),
-            ((x1, ly - 0.012, 0.050), r_top * 0.66, r_top * 0.72),
+            ((x1, ly - 0.012, 0.048), r_top * 0.68, r_top * 0.74),
         ]
-        paw_y = ly - 0.042
+        paw_y = ly - 0.040
 
     body.limb(pts, pal_leg, segs=7, cap_start=pal_leg, cap_end=pal_paw)
-    pw = max(0.080, r_top * 1.35)
-    pl = max(0.110, r_top * 1.75)
-    body.box((x1, paw_y, 0.025), pw, pl, 0.050, pal_paw)
-    if pal_claw:
-        for dx in (-pw * 0.32, 0.0, pw * 0.32):
-            body.cone((x1 + dx, paw_y - pl * 0.45, 0.020), (x1 + dx, paw_y - pl * 0.76, 0.006), 0.014, pal_claw, segs=5)
+    pw = max(0.084, r_top * 1.42)
+    pl = max(0.114, r_top * 1.82)
+    _add_arched_paw(body, x1, paw_y, pw, pl, 0.048, pal_paw, pal_claw=pal_claw, claw_count=3)
 
 
 def _add_avian_leg_sculpted(body: core.Part, side: int, tag: str, hip_x: float, hip_z: float, pal_leg: str, pal_claw: str):
-    """Feathered bird thigh -> slender backward-angled tarsus -> 3 forward talons + rear hallux."""
+    """Feathered bird thigh -> slender backward-angled tarsus -> ankle cuff -> curved 3-forward + rear hallux talons."""
     body.tag = tag
     kx = hip_x * 1.05 * side
     body.limb(
         [
-            ((hip_x * 0.85 * side, 0.02, hip_z), 0.055, 0.060),
+            ((hip_x * 0.85 * side, 0.02, hip_z), 0.056, 0.062),
             ((kx, -0.02, hip_z * 0.56), 0.036, 0.038),
             ((kx, 0.02, hip_z * 0.25), 0.024, 0.024),
-            ((kx, -0.01, 0.026), 0.024, 0.028),
+            ((kx, -0.01, 0.028), 0.028, 0.030),
         ],
         pal_leg,
         segs=8,
         cap_start=pal_leg,
         cap_end=pal_leg,
     )
-    for ang in (-0.38, 0.0, 0.38):
-        tx = kx + math.sin(ang) * 0.095
-        ty = -0.01 - math.cos(ang) * 0.095
-        body.cone((kx, -0.01, 0.022), (tx, ty, 0.006), 0.014, pal_claw, segs=5)
-    body.cone((kx, 0.01, 0.022), (kx, 0.075, 0.008), 0.013, pal_claw, segs=5)
+    # Talon hub knuckle
+    body.sphere((kx, -0.015, 0.024), 0.032, 0.036, 0.022, pal_leg, segs=6, rings=3)
+    for ang in (-0.42, 0.0, 0.42):
+        mx = kx + math.sin(ang) * 0.052
+        my = -0.015 - math.cos(ang) * 0.052
+        tx = kx + math.sin(ang) * 0.102
+        ty = -0.015 - math.cos(ang) * 0.102
+        body.limb(
+            [((kx, -0.015, 0.024), 0.014, 0.014), ((mx, my, 0.022), 0.011, 0.011), ((tx, ty, 0.005), 0.004, 0.004)],
+            pal_claw,
+            segs=5,
+            cap_end=pal_claw,
+        )
+    body.limb(
+        [((kx, 0.005, 0.022), 0.013, 0.013), ((kx, 0.045, 0.018), 0.010, 0.010), ((kx, 0.082, 0.006), 0.004, 0.004)],
+        pal_claw,
+        segs=5,
+        cap_end=pal_claw,
+    )
 
 
 # --------------------------------------------------------------------------------------
@@ -381,6 +539,40 @@ def _add_head_features(body: core.Part, pal: dict[str, str], head_c: tuple[float
             body.octa((hx + ox * 0.72, hy + 0.02, crown_z + oz * 0.45), 0.032, 0.026, oz * 0.55, p_hi)
 
 
+def _add_fin_blade(
+    body: core.Part,
+    root_pt: tuple[float, float, float],
+    tip_pt: tuple[float, float, float],
+    rear_pt: tuple[float, float, float],
+    base_pt: tuple[float, float, float],
+    thickness: tuple[float, float, float],
+    pal_main: str,
+    pal_ridge: str,
+    pal_back: str,
+    ray_count: int = 3,
+):
+    """Sculpted hydrodynamic fin blade with radiating fin-ray ridges."""
+    _plate(body, [root_pt, tip_pt, rear_pt, base_pt], thickness, pal_main, pal_back)
+    rx, ry, rz = root_pt
+    tx, ty, tz = tip_pt
+    bx, by, bz = rear_pt
+    for i in range(ray_count):
+        f = (i + 1) / (ray_count + 1)
+        end_x = tx * (1.0 - f) + bx * f
+        end_y = ty * (1.0 - f) + by * f
+        end_z = tz * (1.0 - f) + bz * f
+        body.limb(
+            [
+                ((rx, ry, rz), 0.011, 0.010),
+                (((rx + end_x) * 0.5, (ry + end_y) * 0.5, (rz + end_z) * 0.5), 0.008, 0.008),
+                ((end_x, end_y, end_z), 0.003, 0.003),
+            ],
+            pal_ridge,
+            segs=5,
+            cap_end=pal_ridge,
+        )
+
+
 def _add_wings(body: core.Part, pal: dict[str, str], body_top: float, body_r: float, feats: set[str]):
     p_main = _pal_get(pal, "main", "primary")
     p_dark = _pal_get(pal, "dark", "accent", "main")
@@ -394,13 +586,13 @@ def _add_wings(body: core.Part, pal: dict[str, str], body_top: float, body_r: fl
             wx, wy, wz = (body_r + 0.24) * side, 0.01, body_top * 1.04
             tx, ty, tz = (body_r + 0.58) * side, 0.10, body_top * 1.12
             body.limb(
-                [((sx, sy, sz), 0.034, 0.030), ((wx, wy, wz), 0.028, 0.024), ((tx, ty, tz), 0.014, 0.012)],
+                [((sx, sy, sz), 0.036, 0.032), ((wx, wy, wz), 0.030, 0.026), ((tx, ty, tz), 0.014, 0.012)],
                 p_dark,
                 segs=7,
                 cap_start=p_dark,
                 cap_end=p_hi,
             )
-            # Primary & layered secondary feather blades
+            # Primary wing vane & upper covert ridge
             _plate(
                 body,
                 [(sx, sy, sz), (wx, wy, wz), (tx, ty, tz), ((body_r + 0.44) * side, 0.18, body_top * 0.74), (body_r * 0.82 * side, 0.14, body_top * 0.62)],
@@ -408,7 +600,21 @@ def _add_wings(body: core.Part, pal: dict[str, str], body_top: float, body_r: fl
                 p_main,
                 p_hi,
             )
-            for idx, frac in enumerate((0.45, 0.68, 0.88)):
+            # Layered primary flight-feather tips fanning outward at the wingtip
+            for idx, (dx, dy, dz) in enumerate(((0.16, 0.04, 0.05), (0.14, 0.08, -0.05), (0.10, 0.10, -0.14))):
+                _plate(
+                    body,
+                    [
+                        (tx - 0.05 * side, ty + 0.02, tz - idx * 0.04),
+                        (tx + dx * side, ty + dy, tz + dz),
+                        (tx - 0.02 * side, ty + dy + 0.03, tz + dz - 0.07),
+                    ],
+                    (0.0, 0.014, -0.005),
+                    p_hi if idx % 2 == 0 else p_main,
+                    p_dark,
+                )
+            # Secondary covert feather tip layer along trailing edge
+            for idx, frac in enumerate((0.36, 0.58, 0.80)):
                 fx0 = sx + (tx - sx) * frac
                 fz0 = sz + (tz - sz) * frac
                 _plate(
@@ -416,10 +622,10 @@ def _add_wings(body: core.Part, pal: dict[str, str], body_top: float, body_r: fl
                     [
                         (fx0, 0.08, fz0),
                         (fx0 + 0.15 * side, 0.16, fz0 - 0.10),
-                        (fx0 + 0.04 * side, 0.20, fz0 - 0.22),
+                        (fx0 + 0.04 * side, 0.21, fz0 - 0.23),
                     ],
                     (0.0, 0.016, -0.006),
-                    p_hi if idx % 2 == 0 else p_main,
+                    p_hi if idx % 2 == 0 else p_dark,
                     p_dark,
                 )
 
@@ -430,6 +636,8 @@ def _add_wings(body: core.Part, pal: dict[str, str], body_top: float, body_r: fl
             e_v = ((body_r + 0.26) * side, 0.00, body_top * 1.12)
             t_v = ((body_r + 0.60) * side, 0.10, body_top * 1.24)
             body.limb([(s_v, 0.028, 0.028), (e_v, 0.022, 0.022), (t_v, 0.012, 0.012)], p_dark, segs=6, cap_end=p_dark)
+            # Thumb claw spike at wing wrist
+            body.cone(e_v, ((body_r + 0.29) * side, -0.08, body_top * 1.20), 0.014, p_hi, segs=5)
             _plate(
                 body,
                 [
@@ -444,6 +652,12 @@ def _add_wings(body: core.Part, pal: dict[str, str], body_top: float, body_r: fl
                 p_dark,
                 p_hi,
             )
+            # Finger strut ribs supporting bat membrane
+            for rx, ry, rz in (
+                ((body_r + 0.44) * side, 0.15, body_top * 0.66),
+                ((body_r + 0.26) * side, 0.13, body_top * 0.76),
+            ):
+                body.limb([(e_v, 0.010, 0.010), ((rx, ry, rz), 0.005, 0.005)], p_main, segs=4)
 
     if "wings_bug" in feats:
         for side, tag in ((1, "arm_l"), (-1, "arm_r")):
@@ -463,7 +677,8 @@ def _add_wings(body: core.Part, pal: dict[str, str], body_top: float, body_r: fl
                 p_dark,
             )
             body.limb([(root_pt, 0.016, 0.016), (((body_r + 0.46) * side, 0.20, body_top + 0.38), 0.010, 0.010)], p_dark, segs=5)
-            # Lower hindwing
+            body.limb([(root_pt, 0.011, 0.011), (((body_r + 0.48) * side, 0.23, body_top + 0.15), 0.006, 0.006)], p_dark, segs=4)
+            # Lower hindwing + vein rib
             _plate(
                 body,
                 [
@@ -475,6 +690,7 @@ def _add_wings(body: core.Part, pal: dict[str, str], body_top: float, body_r: fl
                 p_main,
                 p_dark,
             )
+            body.limb([((body_r * 0.58 * side, 0.10, body_top * 0.80), 0.010, 0.010), (((body_r + 0.28) * side, 0.23, body_top - 0.18), 0.005, 0.005)], p_dark, segs=4)
 
     if "wings_dragon" in feats:
         for side, tag in ((1, "arm_l"), (-1, "arm_r")):
@@ -483,6 +699,7 @@ def _add_wings(body: core.Part, pal: dict[str, str], body_top: float, body_r: fl
             e_v = ((body_r + 0.24) * side, 0.02, body_top * 1.15)
             t_v = ((body_r + 0.58) * side, 0.14, body_top * 1.28)
             body.limb([(s_v, 0.032, 0.032), (e_v, 0.026, 0.026), (t_v, 0.014, 0.014)], p_main, segs=6, cap_end=p_dark)
+            body.cone(e_v, ((body_r + 0.27) * side, -0.06, body_top * 1.24), 0.015, p_hi, segs=5)
             _plate(
                 body,
                 [s_v, e_v, t_v, ((body_r + 0.44) * side, 0.18, body_top * 0.64), ((body_r + 0.20) * side, 0.14, body_top * 0.76)],
@@ -490,6 +707,7 @@ def _add_wings(body: core.Part, pal: dict[str, str], body_top: float, body_r: fl
                 p_dark,
                 p_hi,
             )
+            body.limb([(e_v, 0.011, 0.011), (((body_r + 0.42) * side, 0.17, body_top * 0.68), 0.006, 0.006)], p_main, segs=4)
 
     if "wings_flame" in feats:
         for side, tag in ((1, "arm_l"), (-1, "arm_r")):
@@ -518,13 +736,14 @@ def _add_tail_features(body: core.Part, pal: dict[str, str], base_z: float, body
     body.tag = "tail"
 
     if "tail_long" in feats:
+        tip_pt = (0.0, body_d + 0.44, base_z + 0.32)
         _catmull_tube(
             body,
             [
                 (0.0, body_d * 0.74, base_z),
                 (0.03, body_d + 0.18, base_z + 0.04),
                 (-0.03, body_d + 0.34, base_z + 0.18),
-                (0.0, body_d + 0.44, base_z + 0.32),
+                tip_pt,
             ],
             [(0.075, 0.075), (0.052, 0.052), (0.034, 0.034), (0.020, 0.020)],
             segs=8,
@@ -533,22 +752,47 @@ def _add_tail_features(body: core.Part, pal: dict[str, str], base_z: float, body
             cap_start=p_dark,
             cap_end=p_hi,
         )
+        # Sculpted tail-tip band collar + spade accent
+        body.limb(
+            [
+                ((0.0, body_d + 0.40, base_z + 0.28), 0.032, 0.032),
+                ((0.0, body_d + 0.43, base_z + 0.31), 0.028, 0.028),
+            ],
+            p_dark,
+            segs=7,
+        )
+        _plate(
+            body,
+            [
+                (0.0, body_d + 0.42, base_z + 0.30),
+                (-0.055, body_d + 0.48, base_z + 0.36),
+                (0.0, body_d + 0.54, base_z + 0.42),
+                (0.055, body_d + 0.48, base_z + 0.36),
+            ],
+            (0.0, 0.014, 0.010),
+            p_hi,
+            p_dark,
+        )
     elif "tail_curly" in feats:
+        curl_tip = (0.0, body_d + 0.06, base_z + 0.34)
         _catmull_tube(
             body,
             [
                 (0.0, body_d * 0.74, base_z + 0.02),
                 (0.0, body_d + 0.18, base_z + 0.12),
                 (0.0, body_d + 0.22, base_z + 0.28),
-                (0.0, body_d + 0.06, base_z + 0.34),
+                curl_tip,
             ],
-            [(0.072, 0.072), (0.068, 0.068), (0.060, 0.060), (0.042, 0.042)],
+            [(0.072, 0.072), (0.068, 0.068), (0.060, 0.060), (0.044, 0.044)],
             segs=8,
             samples=3,
             pal_fn=p_hi if "neck_frill" in feats else p_main,
             cap_start=p_main,
             cap_end=p_hi,
         )
+        # Curled spiral tip swirl crest
+        body.sphere((0.0, body_d + 0.04, base_z + 0.34), 0.052, 0.054, 0.048, p_hi, segs=8, rings=4)
+        body.cone((0.0, body_d + 0.04, base_z + 0.36), (0.0, body_d - 0.02, base_z + 0.30), 0.026, p_dark, segs=6)
     elif "tail_flame" in feats:
         _catmull_tube(
             body,
@@ -563,33 +807,56 @@ def _add_tail_features(body: core.Part, pal: dict[str, str], base_z: float, body
             pal_fn=p_main,
             cap_end=p_flame,
         )
-        for ox, oz in ((0.0, 0.22), (0.07, 0.16), (-0.07, 0.16)):
-            body.cone((0.0, body_d + 0.31, base_z + 0.24), (ox, body_d + 0.40, base_z + 0.25 + oz), 0.058, p_flame if ox == 0 else p_hi, segs=6)
+        # Multi-layered outer flame tongues + bright inner glowing core
+        for ox, oz in ((0.0, 0.24), (0.075, 0.17), (-0.075, 0.17)):
+            body.cone((0.0, body_d + 0.31, base_z + 0.24), (ox, body_d + 0.40, base_z + 0.25 + oz), 0.060, p_flame if ox == 0 else p_hi, segs=6)
+        body.sphere((0.0, body_d + 0.33, base_z + 0.31), 0.036, 0.036, 0.056, p_hi, segs=7, rings=4)
     elif "tail_fin" in feats:
-        for dz_hi, dz_lo, pk in ((0.24, 0.02, p_hi), (-0.02, -0.18, p_dark)):
-            _plate(
-                body,
-                [
-                    (0.0, body_d * 0.78, base_z + 0.02),
-                    (0.0, body_d + 0.28, base_z + dz_hi),
-                    (0.0, body_d + 0.24, base_z + dz_lo),
-                ],
-                (0.020, 0.0, 0.0),
-                pk,
-                p_dark,
-            )
+        _add_fin_blade(
+            body,
+            (0.0, body_d * 0.78, base_z + 0.02),
+            (0.0, body_d + 0.30, base_z + 0.25),
+            (0.0, body_d + 0.30, base_z + 0.01),
+            (0.0, body_d + 0.14, base_z - 0.02),
+            (0.020, 0.0, 0.0),
+            p_hi,
+            p_dark,
+            p_dark,
+            ray_count=3,
+        )
+        _add_fin_blade(
+            body,
+            (0.0, body_d * 0.78, base_z - 0.01),
+            (0.0, body_d + 0.26, base_z - 0.01),
+            (0.0, body_d + 0.24, base_z - 0.18),
+            (0.0, body_d + 0.10, base_z - 0.06),
+            (0.018, 0.0, 0.0),
+            p_dark,
+            p_hi,
+            p_dark,
+            ray_count=2,
+        )
     elif "tail_spike" in feats:
-        body.cone((0.0, body_d * 0.76, base_z + 0.02), (0.0, body_d + 0.36, base_z + 0.16), 0.070, p_dark, segs=7)
+        body.limb(
+            [
+                ((0.0, body_d * 0.74, base_z + 0.02), 0.072, 0.072),
+                ((0.0, body_d * 0.84, base_z + 0.04), 0.066, 0.066),
+            ],
+            p_hi,
+            segs=7,
+        )
+        body.cone((0.0, body_d * 0.80, base_z + 0.03), (0.0, body_d + 0.36, base_z + 0.16), 0.068, p_dark, segs=7)
     elif "tail_multi" in feats:
         for i, ang in enumerate((-0.52, -0.26, 0.0, 0.26, 0.52)):
             dx = math.sin(ang) * 0.34
             dy = math.cos(ang) * 0.38
+            tip = (dx, body_d * 0.74 + dy, base_z + 0.32 + (i % 2) * 0.07)
             _catmull_tube(
                 body,
                 [
                     (0.0, body_d * 0.72, base_z + 0.04),
                     (dx * 0.55, body_d * 0.74 + dy * 0.50, base_z + 0.18),
-                    (dx, body_d * 0.74 + dy, base_z + 0.32 + (i % 2) * 0.07),
+                    tip,
                 ],
                 [(0.048, 0.048), (0.052, 0.052), (0.024, 0.024)],
                 segs=6,
@@ -597,6 +864,7 @@ def _add_tail_features(body: core.Part, pal: dict[str, str], base_z: float, body
                 pal_fn=p_main if i % 2 == 0 else p_hi,
                 cap_end=p_flame,
             )
+            body.sphere(tip, 0.028, 0.028, 0.028, p_flame if i % 2 == 0 else p_hi, segs=6, rings=3)
     elif "tail_leaf" in feats:
         _plate(
             body,
@@ -609,6 +877,11 @@ def _add_tail_features(body: core.Part, pal: dict[str, str], base_z: float, body
             (0.0, 0.020, 0.014),
             p_hi,
             p_dark,
+        )
+        body.limb(
+            [((0.0, body_d * 0.76, base_z + 0.02), 0.014, 0.014), ((0.0, body_d + 0.32, base_z + 0.24), 0.006, 0.006)],
+            p_dark,
+            segs=5,
         )
     else:
         body.cone((0.0, body_d * 0.74, base_z), (0.0, body_d + 0.18, base_z + 0.06), 0.055, p_dark, segs=6)
@@ -644,10 +917,26 @@ def _add_back_and_special(
             pb=1.0,
         )
         body.loft([shell_sec.ring(z, 12) for z in shell_sec.z], p_dark, cap_start=p_hi, cap_end=p_hi)
+        # Beveled shell rim & dorsal carapace scute ridges
+        rim_sec = core.Sec(
+            [
+                (torso_mid_z - body_r * 0.88, by * 0.64, body_r * 0.92, body_r * 0.50, body_r * 0.82),
+                (torso_mid_z - body_r * 0.76, by * 0.66, body_r * 0.96, body_r * 0.52, body_r * 0.86),
+            ],
+            pf=0.95,
+            pb=1.0,
+        )
+        body.loft([rim_sec.ring(z, 12) for z in rim_sec.z], p_hi)
+        for sz in (torso_mid_z - body_r * 0.32, torso_mid_z + body_r * 0.24):
+            body.box((0.0, by * 0.68 + body_r * 0.84, sz), body_r * 0.92, 0.028, 0.022, p_hi)
 
     if "shell_spiral" in feats:
         body.sphere((0.0, by * 0.85, torso_mid_z + 0.06), body_r * 0.92, body_r * 0.92, body_r * 0.92, p_hi, segs=12, rings=6)
         body.cone((0.12, by * 0.90, torso_mid_z + 0.06), (0.28, by * 0.90, torso_mid_z + 0.10), 0.10, p_dark, segs=6)
+        # Spiral ridge ribs across fossil shell
+        for a_deg in (-35, 0, 35):
+            a = math.radians(a_deg)
+            body.box((0.0, by * 0.85 + math.cos(a) * body_r * 0.86, torso_mid_z + 0.06 + math.sin(a) * body_r * 0.86), body_r * 1.12, 0.024, 0.020, p_dark)
 
     if "bulb_back" in feats:
         bulb_sec = core.Sec(
@@ -706,6 +995,8 @@ def _add_back_and_special(
             for ox, dz in ((0.0, 0.06), (0.08, 0.03), (-0.08, 0.03)):
                 body.cone((nx + ox, ny + 0.08, nz + dz), (nx + ox * 1.2, ny + 0.24, nz + dz + 0.08), 0.054, p_hi, segs=5)
         else:
+            # Chest-ruff collar ring seating the mane cleanly against neck
+            body.sphere((nx, ny + 0.02, nz - 0.03), body_r * 0.54, body_r * 0.44, 0.065, p_hi, segs=10, rings=4)
             for i in range(10):
                 a = math.radians(i * 36)
                 ca, sa = math.cos(a), math.sin(a)
@@ -772,8 +1063,131 @@ def _add_back_and_special(
             )
 
 
+def _add_surface_accents(
+    body: core.Part,
+    pal: dict[str, str],
+    btype: str,
+    torso_mid_z: float,
+    torso_top_z: float,
+    body_r: float,
+    feats: set[str],
+    y_chest: float | None = None,
+    y_rump: float | None = None,
+):
+    """Tasteful anatomical surface details (dorsal spine ridges, belly stripe plates, insect carapace ridges)."""
+    p_dark = _pal_get(pal, "dark", "accent", "main")
+    p_hi = _pal_get(pal, "hi", "cream", "belly", "main")
+    body.tag = "body"
+
+    if btype == "quadruped" and y_chest is not None and y_rump is not None:
+        # Dorsal spine ridge plates along quadruped back (unless covered by bulb/flower/shell)
+        if not (feats & {"shell_back", "bulb_back", "flower_back"}):
+            for frac in (0.18, 0.45, 0.72):
+                sy = y_chest + (y_rump - y_chest) * frac
+                body.box((0.0, sy, torso_top_z + body_r * 0.08), 0.036, 0.085, 0.028, p_dark)
+        if "belly_plates" in feats:
+            for frac in (0.24, 0.50, 0.76):
+                sy = y_chest + (y_rump - y_chest) * frac
+                body.box((0.0, sy, torso_mid_z - body_r * 0.80), body_r * 0.74, 0.068, 0.022, p_hi)
+
+    elif btype in ("biped", "humanoid"):
+        if "belly_plates" in feats:
+            for frac in (0.22, 0.48, 0.74):
+                bz = torso_mid_z + (torso_top_z - torso_mid_z) * (frac - 0.35)
+                body.box((0.0, -body_r * 0.80, bz), body_r * 0.76, 0.028, 0.032, p_hi)
+        if not (feats & {"shell_back", "bulb_back", "flower_back", "flames", "dorsal_spikes"}):
+            for frac in (0.20, 0.50, 0.80):
+                sz = torso_mid_z + (torso_top_z - torso_mid_z) * (frac - 0.30)
+                body.box((0.0, body_r * 0.78, sz), 0.034, 0.030, 0.044, p_dark)
+
+    elif btype == "insect" and "mound_base" not in feats:
+        # Chitinous dorsal carapace ridge bands wrapping thorax & abdomen
+        for frac in (0.25, 0.52, 0.78):
+            cz = torso_mid_z + (torso_top_z - torso_mid_z) * (frac - 0.40)
+            body.box((0.0, body_r * 0.74, cz), body_r * 1.18, 0.050, 0.024, p_dark)
+
+    elif btype == "shell" and "mound_base" not in feats:
+        # Chitinous ribbed shell rim & dorsal ridge bands
+        for frac in (0.25, 0.65):
+            cz = torso_mid_z + (torso_top_z - torso_mid_z) * (frac - 0.35)
+            body.box((0.0, body_r * 0.72, cz), body_r * 1.16, 0.048, 0.024, p_hi)
+
+
+def _add_sculpted_hand(
+    body: core.Part,
+    wr: tuple[float, float, float],
+    side: int,
+    radius: float,
+    pal_cuff: str,
+    pal_hand: str,
+    pal_tip: str,
+    is_heavy: bool = False,
+    has_claws: bool = False,
+):
+    """Sculpted wrist-cuffed hand with palm, opposable thumb, and 3 articulated finger/claw tips."""
+    wx, wy, wz = wr
+    # 1) Beveled wrist cuff ring
+    body.limb(
+        [
+            ((wx - 0.008 * side, wy + 0.014, wz + 0.006), radius * 1.14, radius * 1.14),
+            ((wx, wy, wz), radius * 1.24, radius * 1.20),
+            ((wx + 0.008 * side, wy - 0.012, wz - 0.006), radius * 1.05, radius * 1.05),
+        ],
+        pal_cuff,
+        segs=7,
+    )
+    # 2) Sculpted beveled palm extending forward (-Y)
+    p1 = (wx + 0.014 * side, wy - radius * 0.85, wz - radius * 0.15)
+    p2 = (wx + 0.022 * side, wy - radius * 1.65, wz - radius * 0.28)
+    body.limb(
+        [
+            (wr, radius * 0.96, radius * 0.84),
+            (p1, radius * (1.28 if is_heavy else 1.18), radius * (1.02 if is_heavy else 0.86)),
+            (p2, radius * (1.08 if is_heavy else 0.96), radius * (0.86 if is_heavy else 0.72)),
+        ],
+        pal_hand,
+        segs=7,
+        cap_start=pal_hand,
+        cap_end=pal_hand,
+    )
+    # 3) Opposable thumb on inner (-side) palm edge
+    th_base = (p1[0] - radius * 0.92 * side, p1[1] + radius * 0.10, p1[2] + radius * 0.24)
+    th_tip = (p1[0] - radius * 1.48 * side, p1[1] - radius * 0.58, p1[2] + radius * 0.12)
+    body.limb(
+        [(th_base, radius * 0.42, radius * 0.42), (th_tip, radius * 0.26, radius * 0.26)],
+        pal_hand,
+        segs=5,
+        cap_end=pal_tip if has_claws else pal_hand,
+    )
+    # 4) Three articulated fingers (with tapered claw tips when clawed or knuckle pads on heavy fists)
+    for idx, off in enumerate((-0.68, 0.0, 0.68)):
+        fx = p2[0] + off * radius * 0.68
+        fy = p2[1] - radius * 0.15
+        fz = p2[2] + (0.14 if idx == 1 else -0.06) * radius
+        mid_f = (fx + 0.008 * side, fy - radius * 0.62, fz - radius * 0.26)
+        tip_f = (fx + 0.012 * side, fy - radius * (1.18 if has_claws else 0.96), fz - radius * (0.58 if has_claws else 0.44))
+        body.limb(
+            [
+                ((fx, fy, fz), radius * 0.36, radius * 0.36),
+                (mid_f, radius * 0.30, radius * 0.30),
+            ],
+            pal_hand,
+            segs=5,
+            cap_end=pal_hand,
+        )
+        body.limb(
+            [
+                (mid_f, radius * 0.28, radius * 0.28),
+                (tip_f, radius * (0.09 if has_claws else 0.22), radius * (0.09 if has_claws else 0.22)),
+            ],
+            pal_tip if (has_claws or is_heavy) else pal_hand,
+            segs=5,
+            cap_end=pal_tip if (has_claws or is_heavy) else pal_hand,
+        )
+
+
 def _add_arms(body: core.Part, pal: dict[str, str], shoulder_x: float, shoulder_z: float, feats: set[str]):
-    """2-segment articulated arms anchored cleanly inside shoulder sockets."""
+    """2-segment articulated arms anchored cleanly inside shoulder sockets with sculpted hands."""
     p_main = _pal_get(pal, "main", "primary", "body")
     p_dark = _pal_get(pal, "dark", "accent", "main")
     p_hi = _pal_get(pal, "hi", "cream", "belly", "main")
@@ -787,20 +1201,37 @@ def _add_arms(body: core.Part, pal: dict[str, str], shoulder_x: float, shoulder_
             el = ((shoulder_x + 0.11) * side, 0.02, shoulder_z - 0.08)
             wr = ((shoulder_x + 0.16) * side, -0.14, shoulder_z - 0.02)
             body.limb([(sh, 0.055, 0.055), (el, 0.048, 0.048), (wr, 0.045, 0.045)], p_main, segs=8, cap_start=p_main)
-            body.sphere(((shoulder_x + 0.18) * side, -0.19, shoulder_z - 0.02), 0.088, 0.092, 0.086, p_dark, segs=9, rings=5)
+            # Sculpted wrist-cuffed boxing glove + thumb pad
+            body.limb([(wr, 0.056, 0.056), (((shoulder_x + 0.17) * side, -0.16, shoulder_z - 0.02), 0.052, 0.052)], p_hi, segs=8)
+            glove_c = ((shoulder_x + 0.18) * side, -0.21, shoulder_z - 0.02)
+            body.limb(
+                [
+                    (((shoulder_x + 0.17) * side, -0.16, shoulder_z - 0.02), 0.068, 0.064),
+                    (glove_c, 0.088, 0.080),
+                    (((shoulder_x + 0.19) * side, -0.27, shoulder_z - 0.03), 0.062, 0.056),
+                ],
+                p_dark,
+                segs=8,
+                cap_start=p_dark,
+                cap_end=p_dark,
+            )
+            body.sphere(((shoulder_x + 0.12) * side, -0.21, shoulder_z + 0.03), 0.034, 0.046, 0.034, p_dark, segs=6, rings=3)
 
         elif "arms_pincer" in feats:
             el = ((shoulder_x + 0.12) * side, -0.02, shoulder_z + 0.02)
             wr = ((shoulder_x + 0.18) * side, -0.14, shoulder_z + 0.08)
             body.limb([(sh, 0.052, 0.052), (el, 0.045, 0.045), (wr, 0.048, 0.048)], p_main, segs=8, cap_start=p_main)
-            # Dual-jaw articulated pincer
-            body.cone(wr, ((shoulder_x + 0.28) * side, -0.28, shoulder_z + 0.16), 0.052, p_hi, segs=6)
-            body.cone(wr, ((shoulder_x + 0.25) * side, -0.28, shoulder_z + 0.04), 0.040, p_dark, segs=6)
+            body.limb([(el, 0.052, 0.052), (wr, 0.056, 0.056)], p_dark, segs=7)
+            # Dual-jaw articulated pincer + serrated inner ridge
+            body.cone(wr, ((shoulder_x + 0.28) * side, -0.28, shoulder_z + 0.16), 0.054, p_hi, segs=6)
+            body.cone(wr, ((shoulder_x + 0.25) * side, -0.28, shoulder_z + 0.04), 0.042, p_dark, segs=6)
+            body.cone(((shoulder_x + 0.22) * side, -0.20, shoulder_z + 0.12), ((shoulder_x + 0.21) * side, -0.21, shoulder_z + 0.08), 0.014, p_horn, segs=4)
 
         elif "arms_scythe" in feats:
             el = ((shoulder_x + 0.12) * side, -0.02, shoulder_z + 0.02)
             wr = ((shoulder_x + 0.18) * side, -0.12, shoulder_z - 0.04)
             body.limb([(sh, 0.048, 0.048), (el, 0.042, 0.042), (wr, 0.040, 0.040)], p_main, segs=7, cap_start=p_main)
+            body.sphere(wr, 0.046, 0.046, 0.046, p_dark, segs=6, rings=3)
             _plate(
                 body,
                 [
@@ -818,6 +1249,7 @@ def _add_arms(body: core.Part, pal: dict[str, str], shoulder_x: float, shoulder_
             el = ((shoulder_x + 0.10) * side, 0.00, shoulder_z - 0.07)
             wr = ((shoulder_x + 0.14) * side, -0.14, shoulder_z - 0.03)
             body.limb([(sh, 0.050, 0.050), (el, 0.042, 0.042), (wr, 0.040, 0.040)], p_main, segs=7, cap_start=p_main, cap_end=p_dark)
+            _add_sculpted_hand(body, wr, side, 0.034, p_hi, p_dark, p_horn, is_heavy=False, has_claws=False)
             if side == 1:
                 body.cone(wr, ((shoulder_x + 0.20) * side, -0.26, shoulder_z + 0.12), 0.013, p_hi, segs=6, r_tip=0.013)
                 body.sphere(((shoulder_x + 0.20) * side, -0.27, shoulder_z + 0.14), 0.034, 0.020, 0.042, p_hi, segs=7, rings=4)
@@ -826,35 +1258,33 @@ def _add_arms(body: core.Part, pal: dict[str, str], shoulder_x: float, shoulder_
             el = ((shoulder_x + 0.10) * side, 0.00, shoulder_z - 0.07)
             wr = ((shoulder_x + 0.15) * side, -0.14, shoulder_z - 0.03)
             body.limb([(sh, 0.050, 0.050), (el, 0.042, 0.042), (wr, 0.040, 0.040)], p_main, segs=7, cap_start=p_main, cap_end=p_dark)
+            _add_sculpted_hand(body, wr, side, 0.035, p_hi, p_dark, p_horn, is_heavy=False, has_claws=True)
             if side == 1:
                 body.cone(wr, ((shoulder_x + 0.22) * side, -0.28, shoulder_z + 0.16), 0.022, p_horn, segs=6, r_tip=0.022)
                 body.sphere(((shoulder_x + 0.22) * side, -0.28, shoulder_z + 0.17), 0.044, 0.044, 0.044, p_horn, segs=7, rings=4)
 
         elif "boulder_arms" in feats or "arms_four" in feats:
-            # Lower muscular arm anchored deeply into chest shoulder socket
+            # Lower muscular arm anchored deeply into chest shoulder socket + sculpted heavy hand
             body.sphere((shoulder_x * 0.80 * side, 0.00, shoulder_z), 0.080, 0.080, 0.080, p_main, segs=7, rings=4)
             el1 = ((shoulder_x + 0.16) * side, 0.03, shoulder_z - 0.09)
             wr1 = ((shoulder_x + 0.24) * side, -0.14, shoulder_z - 0.05)
             body.limb([(sh, 0.070, 0.070), (el1, 0.060, 0.060), (wr1, 0.055, 0.055)], p_main, segs=7, cap_start=p_main, cap_end=p_dark)
-            body.box(wr1, 0.105, 0.115, 0.095, p_dark)
+            _add_sculpted_hand(body, wr1, side, 0.054, p_hi, p_dark, p_horn, is_heavy=True, has_claws=("arms_claw" in feats))
 
-            # Upper arm anchored solidly into broad upper-back deltoid socket (zero floating cylinders!)
+            # Upper arm anchored solidly into broad upper-back deltoid socket + sculpted heavy hand
             up_root = (shoulder_x * 0.56 * side, 0.04, shoulder_z + 0.03)
             up_sh = (shoulder_x * 0.86 * side, 0.06, shoulder_z + 0.09)
             body.sphere(up_sh, 0.076, 0.076, 0.076, p_main, segs=7, rings=4)
             up_el = ((shoulder_x + 0.21) * side, 0.05, shoulder_z + 0.18)
             up_wr = ((shoulder_x + 0.26) * side, -0.09, shoulder_z + 0.30)
             body.limb([(up_root, 0.068, 0.068), (up_sh, 0.066, 0.066), (up_el, 0.056, 0.056), (up_wr, 0.052, 0.052)], p_main, segs=7, cap_start=p_main, cap_end=p_dark)
-            body.box(up_wr, 0.102, 0.112, 0.092, p_dark)
+            _add_sculpted_hand(body, up_wr, side, 0.050, p_hi, p_dark, p_horn, is_heavy=True, has_claws=("arms_claw" in feats))
 
         else:
             el = ((shoulder_x + 0.10) * side, 0.01, shoulder_z - 0.07)
             wr = ((shoulder_x + 0.15) * side, -0.10, shoulder_z - 0.11)
             body.limb([(sh, 0.054, 0.052), (el, 0.044, 0.044), (wr, 0.038, 0.038)], p_main, segs=8, cap_start=p_main, cap_end=p_dark)
-            body.sphere(wr, 0.042, 0.046, 0.038, p_dark, segs=7, rings=4)
-            if "arms_claw" in feats:
-                for dx in (-0.018, 0.018):
-                    body.cone((wr[0] + dx, wr[1] - 0.03, wr[2]), (wr[0] + dx * 1.4, wr[1] - 0.09, wr[2] - 0.03), 0.015, p_horn, segs=5)
+            _add_sculpted_hand(body, wr, side, 0.036, p_hi, p_dark, p_horn, is_heavy=False, has_claws=("arms_claw" in feats))
 
 
 # --------------------------------------------------------------------------------------
@@ -904,13 +1334,13 @@ def build_gen1_creature(spec: dict):
 
     body = core.Part(f"{title}_Body")
     if cowl_main is not None:
-        add_head_cowl(body, head_c, head_s, cowl_main, cowl_accent or cowl_main, cowl_extra=float(spec.get("cowl_extra", 0.022)), tag="head")
+        _add_sculpted_head_cowl(body, head_c, head_s, cowl_main, cowl_accent or cowl_main, cowl_extra=float(spec.get("cowl_extra", 0.022)))
 
     _add_head_features(body, pal, head_c, head_s, feats)
 
     neck_x, neck_y, neck_z = _neck_target(head_c, head_s)
-    neck_rx = min(body_r * 0.50, 0.098 * head_s[0])
-    neck_ry = min(body_r * 0.46, 0.082 * head_s[1])
+    neck_rx = max(min(body_r * 0.56, 0.104 * head_s[0]), 0.070 * head_s[0])
+    neck_ry = max(min(body_r * 0.50, 0.088 * head_s[1]), 0.060 * head_s[1])
 
     # ----------------------------------------------------------------------------------
     # Body architecture by body_type
@@ -946,7 +1376,7 @@ def build_gen1_creature(spec: dict):
             cap_start=p_hi if "belly_plates" in feats else p_main,
             cap_end=p_main,
         )
-        # Smooth neck collar bridging chest to Joe's head
+        # Smooth 4-station neck collar bridging chest to Joe's head
         _add_neck_bridge(
             body,
             (0.0, y_chest + 0.02, torso_z + body_r * 0.38),
@@ -956,11 +1386,13 @@ def build_gen1_creature(spec: dict):
             head_s,
             p_main,
             pal_front=p_hi if "belly_plates" in feats else None,
+            pal_accent=p_dark,
         )
         _add_back_and_special(
             body, pal, torso_z, torso_z + body_r * 0.82, body_r, feats,
             back_y=y_mid + 0.10, head_c=head_c, head_s=head_s, btype=btype,
         )
+        _add_surface_accents(body, pal, btype, torso_z, torso_z + body_r * 0.82, body_r, feats, y_chest=y_chest, y_rump=y_rump)
         for tag, is_front, side, lx, ly in (
             ("arm_l", True, 1, body_r * 0.72, y_chest + 0.08),
             ("arm_r", True, -1, body_r * 0.72, y_chest + 0.08),
@@ -1047,33 +1479,44 @@ def build_gen1_creature(spec: dict):
                     p_dark,
                 )
 
-        # Grand fanned caudal tailfin attached flush to tail tip pts[0]
-        if "tail_fin" in feats or True:
-            body.tag = "tail"
-            p0 = pts[0]
-            _plate(
+        # Sculpted caudal fin (with fin-ray ridges) or segmented serpent tail-tip accent flush on pts[0]
+        body.tag = "tail"
+        p0 = pts[0]
+        if "tail_fin" in feats:
+            _add_fin_blade(
                 body,
-                [
-                    p0 + Vector((0.0, -0.02, 0.0)),
-                    p0 + Vector((0.06, 0.22, 0.26)),
-                    p0 + Vector((0.04, 0.28, 0.08)),
-                    p0 + Vector((0.05, 0.20, -0.14)),
-                ],
+                (p0.x, p0.y - 0.02, p0.z),
+                (p0.x + 0.04, p0.y + 0.24, p0.z + 0.28),
+                (p0.x + 0.04, p0.y + 0.30, p0.z + 0.06),
+                (p0.x + 0.02, p0.y + 0.14, p0.z + 0.02),
                 (0.020, 0.0, 0.0),
                 p_hi,
                 p_dark,
+                p_dark,
+                ray_count=3,
             )
-            _plate(
+            _add_fin_blade(
                 body,
-                [
-                    p0 + Vector((0.0, 0.02, 0.02)),
-                    p0 + Vector((-0.02, 0.24, 0.30)),
-                    p0 + Vector((0.02, 0.32, 0.14)),
-                ],
+                (p0.x, p0.y, p0.z),
+                (p0.x + 0.03, p0.y + 0.26, p0.z + 0.04),
+                (p0.x + 0.04, p0.y + 0.22, p0.z - 0.14),
+                (p0.x + 0.02, p0.y + 0.10, p0.z - 0.04),
                 (0.018, 0.0, 0.0),
                 p_main,
+                p_hi,
                 p_dark,
+                ray_count=2,
             )
+        else:
+            # Segmented rattle / pearl-tip serpent tail accent
+            t_dir = (pts[0] - pts[1]).normalized() if len(pts) > 1 else Vector((0.0, 1.0, 0.0))
+            for idx, (dist, rad, pk) in enumerate(((0.02, body_r * 0.32, p_hi), (0.06, body_r * 0.26, p_dark), (0.10, body_r * 0.20, p_hi))):
+                cp = p0 + t_dir * dist
+                body.sphere((cp.x, cp.y, cp.z), rad, rad, rad, pk, segs=7, rings=3)
+            tip_end = p0 + t_dir * 0.17
+            body.cone((p0 + t_dir * 0.10), tip_end, body_r * 0.16, p_hi, segs=6)
+
+        _add_neck_collar(body, head_c, head_s, body_r, p_main, p_dark, p_hi, feats)
         if "neck_frill" in feats:
             body.tag = "body"
             for side in (1, -1):
@@ -1113,26 +1556,30 @@ def build_gen1_creature(spec: dict):
             cap_start=p_dark,
             cap_end=p_main,
         )
+        _add_neck_collar(body, head_c, head_s, body_r * 0.86, p_main, p_dark, p_hi, feats)
         _add_back_and_special(body, pal, hip_z + 0.16, torso_top_z, body_r * 0.88, feats, head_c=head_c, head_s=head_s, btype=btype)
         wing_feats = feats | ({"wings_bird"} if not (feats & {"wings_bat", "wings_flame", "wings_dragon"}) else set())
         _add_wings(body, pal, torso_top_z - 0.02, body_r * 0.86, wing_feats)
         for side, tag in ((1, "leg_l"), (-1, "leg_r")):
             _add_avian_leg_sculpted(body, side, tag, body_r * 0.52, hip_z, p_dark, p_horn)
-        # Fanned multi-feather tail plume
+        # Layered 5-feather fanned tail plume with quill ribs
         body.tag = "tail"
-        for ang in (-0.32, 0.0, 0.32):
-            dx = math.sin(ang) * 0.16
+        for idx, ang in enumerate((-0.44, -0.22, 0.0, 0.22, 0.44)):
+            dx = math.sin(ang) * 0.20
+            dy_ext = 0.42 if idx % 2 == 0 else 0.36
+            dz_ext = 0.20 if idx % 2 == 0 else 0.15
             _plate(
                 body,
                 [
                     (0.0, 0.14, hip_z + 0.02),
-                    (dx - 0.04, 0.38, hip_z + 0.18),
-                    (dx + 0.04, 0.38, hip_z + 0.18),
+                    (dx - 0.036, dy_ext, hip_z + dz_ext),
+                    (dx + 0.036, dy_ext, hip_z + dz_ext),
                 ],
-                (0.0, 0.018, 0.0),
-                p_hi if ang == 0.0 else p_main,
+                (0.0, 0.016, 0.0),
+                p_hi if idx % 2 == 0 else p_main,
                 p_dark,
             )
+            body.limb([((0.0, 0.14, hip_z + 0.02), 0.008, 0.008), ((dx, dy_ext - 0.02, hip_z + dz_ext), 0.004, 0.004)], p_dark, segs=4)
 
     elif btype == "aquatic":
         if "tentacles" in feats:
@@ -1205,19 +1652,22 @@ def build_gen1_creature(spec: dict):
             body.loft([wave_sec.ring(z, 12) for z in wave_sec.z], lambda k, _i: p_hi if k == 1 else p_dark, cap_start=p_dark, cap_end=p_hi)
 
             _add_back_and_special(body, pal, torso_z, torso_z + body_r * 0.8, body_r * 0.92, feats, head_c=head_c, head_s=head_s, btype=btype)
+            if neck_z >= 0.40:
+                _add_neck_collar(body, head_c, head_s, body_r * 0.86, p_main, p_dark, p_hi, feats)
             for side, tag in ((1, "arm_l"), (-1, "arm_r")):
                 body.tag = tag
-                _plate(
+                body.sphere((body_r * 0.78 * side, 0.01, torso_z - 0.02), 0.044, 0.046, 0.040, p_dark, segs=7, rings=4)
+                _add_fin_blade(
                     body,
-                    [
-                        (body_r * 0.78 * side, -0.02, torso_z + 0.02),
-                        ((body_r + 0.25) * side, 0.04, torso_z - 0.04),
-                        ((body_r + 0.18) * side, 0.14, torso_z - 0.12),
-                        (body_r * 0.72 * side, 0.10, torso_z - 0.10),
-                    ],
+                    (body_r * 0.78 * side, -0.02, torso_z + 0.02),
+                    ((body_r + 0.27) * side, 0.04, torso_z - 0.04),
+                    ((body_r + 0.19) * side, 0.15, torso_z - 0.13),
+                    (body_r * 0.72 * side, 0.10, torso_z - 0.10),
                     (0.0, 0.018, -0.008),
                     p_hi,
                     p_dark,
+                    p_dark,
+                    ray_count=3,
                 )
             _add_tail_features(body, pal, 0.18, body_r * 0.95, feats | {"tail_fin"})
             _add_wings(body, pal, torso_z + body_r * 0.55, body_r * 0.9, feats)
@@ -1301,6 +1751,8 @@ def build_gen1_creature(spec: dict):
                 cap_start=p_dark,
                 cap_end=p_main,
             )
+            if neck_z >= 0.38:
+                _add_neck_collar(body, head_c, head_s, body_r * 0.88, p_main, p_dark, p_hi, feats)
             _add_back_and_special(body, pal, mid_z, top_z - 0.04, body_r, feats, head_c=head_c, head_s=head_s, btype=btype)
 
             if feats & {"wings_bat", "wings_bug"}:
@@ -1308,7 +1760,7 @@ def build_gen1_creature(spec: dict):
             else:
                 _add_arms(body, pal, body_r * 0.78, base_z + (top_z - base_z) * 0.66, feats)
 
-            # Curved tucked hind legs & slender feline paws (iconic Mew hover pose)
+            # Curved tucked hind legs & slender 3-toed feline paws (iconic Mew hover pose)
             for side, tag in ((1, "leg_l"), (-1, "leg_r")):
                 body.tag = tag
                 body.limb(
@@ -1323,7 +1775,10 @@ def build_gen1_creature(spec: dict):
                     cap_start=p_main,
                     cap_end=p_main,
                 )
-                body.sphere((body_r * 0.62 * side, -0.10, base_z - 0.13), 0.028, 0.046, 0.022, p_hi, segs=6, rings=3)
+                paw_c = (body_r * 0.62 * side, -0.10, base_z - 0.13)
+                body.sphere(paw_c, 0.028, 0.046, 0.022, p_hi, segs=6, rings=3)
+                for dx in (-0.014, 0.0, 0.014):
+                    body.sphere((paw_c[0] + dx, paw_c[1] - 0.042, paw_c[2] - 0.004), 0.009, 0.014, 0.009, p_main, segs=5, rings=2)
 
             if "tail_long" in feats:
                 # Iconic long sweeping S-curved whip tail rising gracefully behind Mewjoe
@@ -1346,7 +1801,8 @@ def build_gen1_creature(spec: dict):
                     cap_start=p_dark,
                     cap_end=p_hi,
                 )
-                body.sphere(tail_tip, 0.042, 0.042, 0.042, p_hi, segs=7, rings=4)
+                body.sphere((-0.06, body_r + 0.15, base_z + 0.56), 0.032, 0.032, 0.020, p_dark, segs=7, rings=3)
+                body.sphere(tail_tip, 0.044, 0.044, 0.044, p_hi, segs=7, rings=4)
             elif feats & {"tail_spike", "tail_curly", "tail_fin"}:
                 _add_tail_features(body, pal, base_z + 0.04, body_r * 0.85, feats)
 
@@ -1433,7 +1889,10 @@ def build_gen1_creature(spec: dict):
                 cap_start=p_dark,
                 cap_end=p_main,
             )
+            if btype == "insect" or neck_z >= 0.42:
+                _add_neck_collar(body, head_c, head_s, body_r * 0.88, p_main, p_dark, p_hi, feats)
             _add_back_and_special(body, pal, 0.5 * (hip_z + top_z), top_z - 0.04, body_r, feats, head_c=head_c, head_s=head_s, btype=btype)
+            _add_surface_accents(body, pal, btype, 0.5 * (hip_z + top_z), top_z - 0.04, body_r, feats)
             _add_wings(body, pal, top_z - 0.04, body_r * 0.86, feats)
             for side, tag in ((1, "leg_l"), (-1, "leg_r")):
                 _add_biped_leg_sculpted(body, side, tag, body_r * 0.68, hip_z, 0.056, 0.044, p_dark, p_dark, p_horn, claw_count=2)
@@ -1501,6 +1960,8 @@ def build_gen1_creature(spec: dict):
             body.loft([belt_sec.ring(z, segs) for z in belt_sec.z], lambda _k, i: p_hi if i in b_idx else p_dark, cap_start=p_dark, cap_end=p_dark)
 
         _add_back_and_special(body, pal, waist_z + 0.06, chest_z + 0.06, body_r, feats, head_c=head_c, head_s=head_s, btype=btype)
+        _add_surface_accents(body, pal, btype, waist_z + 0.06, chest_z + 0.06, body_r, feats)
+        _add_neck_collar(body, head_c, head_s, body_r, p_main, p_dark, p_hi, feats)
         _add_arms(body, pal, body_r * (0.98 if btype == "humanoid" else 0.90), chest_z + 0.02, feats)
         for side, tag in ((1, "leg_l"), (-1, "leg_r")):
             _add_biped_leg_sculpted(body, side, tag, body_r * 0.66, hip_z, 0.072, 0.056, p_main, p_dark, p_horn, claw_count=3)
@@ -1539,16 +2000,19 @@ def build_gen1_creature(spec: dict):
         s = math.sin(2.0 * math.pi * t)
         c = math.cos(2.0 * math.pi * t)
         s2 = math.sin(4.0 * math.pi * t)
+        c2 = math.cos(4.0 * math.pi * t)
+        s_lag = math.sin(2.0 * math.pi * t - 0.65)
+        c_lag = math.cos(2.0 * math.pi * t - 0.65)
         if is_winged:
             return (
                 {
-                    "Body": [((1, 0, 0), 4.0 * s)],
-                    "Head": [((1, 0, 0), -3.0 * s)],
-                    "Arm.L": [((0, 1, 0), 38.0 * s), ((0, 0, 1), 6.0 * c)],
-                    "Arm.R": [((0, 1, 0), -38.0 * s), ((0, 0, 1), -6.0 * c)],
-                    "Tail": [((1, 0, 0), 10.0 * c)],
+                    "Body": [((1, 0, 0), 4.5 * s + 1.5 * s2), ((0, 1, 0), 2.5 * c)],
+                    "Head": [((1, 0, 0), -4.0 * s_lag), ((0, 0, 1), 4.5 * s)],
+                    "Arm.L": [((0, 1, 0), 42.0 * s + 8.0 * s2), ((0, 0, 1), 8.0 * c_lag), ((1, 0, 0), -6.0 * s)],
+                    "Arm.R": [((0, 1, 0), -42.0 * s - 8.0 * s2), ((0, 0, 1), -8.0 * c_lag), ((1, 0, 0), -6.0 * s)],
+                    "Tail": [((1, 0, 0), 14.0 * c_lag), ((0, 0, 1), 8.0 * s_lag)],
                 },
-                (0.0, 0.0, 0.045 * (0.5 - 0.5 * c) if btype == "avian" or is_float else 0.02 * (0.5 - 0.5 * c)),
+                (0.0, 0.0, 0.052 * (0.5 - 0.5 * c) if btype == "avian" or is_float else 0.024 * (0.5 - 0.5 * c)),
             )
         if is_serpent:
             w1 = math.sin(2.0 * math.pi * t)
@@ -1557,60 +2021,67 @@ def build_gen1_creature(spec: dict):
             wt = math.sin(2.0 * math.pi * t + 1.1)
             return (
                 {
-                    "Root": [((0, 0, 1), 7.0 * w1), ((0, 1, 0), 4.0 * w1)],
-                    "Body": [((0, 0, 1), 11.0 * w2), ((1, 0, 0), 4.5 * c)],
-                    "Head": [((0, 0, 1), -10.0 * w3), ((1, 0, 0), 5.0 * w2)],
-                    "Tail": [((0, 0, 1), 18.0 * wt), ((0, 1, 0), -6.0 * wt)],
+                    "Root": [((0, 0, 1), 8.5 * w1), ((0, 1, 0), 4.5 * w1)],
+                    "Body": [((0, 0, 1), 13.0 * w2), ((1, 0, 0), 5.5 * c)],
+                    "Head": [((0, 0, 1), -12.0 * w3), ((1, 0, 0), 6.0 * w2), ((0, 1, 0), -4.0 * w1)],
+                    "Tail": [((0, 0, 1), 22.0 * wt), ((0, 1, 0), -8.0 * wt), ((1, 0, 0), 6.0 * s2)],
                 },
-                (0.02 * w1, 0.0, 0.015 * (0.5 - 0.5 * c)),
+                (0.024 * w1, 0.0, 0.018 * (0.5 - 0.5 * c)),
             )
         if is_quad:
             return (
                 {
-                    "Body": [((1, 0, 0), 3.5 * s)],
-                    "Head": [((1, 0, 0), 4.0 * c), ((0, 1, 0), 5.0 * s)],
-                    "Tail": [((0, 0, 1), 18.0 * s2), ((1, 0, 0), 6.0 * s)],
+                    "Body": [((1, 0, 0), 4.0 * s), ((0, 1, 0), 2.5 * c)],
+                    "Head": [((1, 0, 0), 5.0 * c_lag), ((0, 1, 0), 6.0 * s), ((0, 0, 1), 5.0 * s_lag)],
+                    "Arm.L": [((1, 0, 0), 3.0 * s)],
+                    "Arm.R": [((1, 0, 0), -3.0 * s)],
+                    "Tail": [((0, 0, 1), 22.0 * s2), ((1, 0, 0), 8.0 * s_lag)],
                 },
-                (0.0, 0.0, 0.014 * (0.5 - 0.5 * math.cos(4.0 * math.pi * t))),
+                (0.0, 0.0, 0.016 * (0.5 - 0.5 * c2)),
             )
         if is_float:
             return (
                 {
-                    "Body": [((1, 0, 0), 5.0 * s), ((0, 1, 0), 4.0 * c)],
-                    "Head": [((1, 0, 0), -4.0 * s), ((0, 0, 1), 6.0 * s)],
-                    "Arm.L": [((1, 0, 0), 14.0 * s), ((0, 1, 0), 8.0 * c)],
-                    "Arm.R": [((1, 0, 0), -14.0 * s), ((0, 1, 0), -8.0 * c)],
-                    "Tail": [((0, 0, 1), 16.0 * s), ((1, 0, 0), 10.0 * c)],
+                    "Body": [((1, 0, 0), 6.5 * s), ((0, 1, 0), 5.0 * c), ((0, 0, 1), 4.0 * s2)],
+                    "Head": [((1, 0, 0), -5.0 * s_lag), ((0, 0, 1), 7.5 * s), ((0, 1, 0), -4.0 * c)],
+                    "Arm.L": [((1, 0, 0), 16.0 * s_lag), ((0, 1, 0), 10.0 * c)],
+                    "Arm.R": [((1, 0, 0), -16.0 * s_lag), ((0, 1, 0), -10.0 * c)],
+                    "Leg.L": [((1, 0, 0), 10.0 * s)],
+                    "Leg.R": [((1, 0, 0), -10.0 * s)],
+                    "Tail": [((0, 0, 1), 20.0 * s_lag), ((1, 0, 0), 12.0 * c_lag)],
                 },
-                (0.042 * s, 0.022 * s2, 0.050 * (0.5 - 0.5 * c)),
+                (0.046 * s, 0.024 * s2, 0.056 * (0.5 - 0.5 * c)),
             )
-        # Biped / humanoid / others
+        # Biped / humanoid / others: athletic breathing + weight shift + head look + tail sway
         return (
             {
-                "Body": [((1, 0, 0), 3.8 * s), ((0, 0, 1), 3.0 * c)],
-                "Head": [((1, 0, 0), 4.0 * s)],
-                "Arm.L": [((1, 0, 0), 7.0 * s), ((0, 0, 1), 7.0 * s)],
-                "Arm.R": [((1, 0, 0), -7.0 * s), ((0, 0, 1), -7.0 * s)],
-                "Tail": [((0, 0, 1), 12.0 * s)],
+                "Body": [((1, 0, 0), 4.2 * s), ((0, 0, 1), 4.5 * c), ((0, 1, 0), 2.5 * s)],
+                "Head": [((1, 0, 0), 4.5 * s_lag), ((0, 0, 1), -4.5 * c), ((0, 1, 0), 3.0 * s)],
+                "Arm.L": [((1, 0, 0), 9.0 * s_lag), ((0, 0, 1), 8.0 * s), ((0, 1, 0), 4.0 * c)],
+                "Arm.R": [((1, 0, 0), -9.0 * s_lag), ((0, 0, 1), -8.0 * s), ((0, 1, 0), -4.0 * c)],
+                "Tail": [((0, 0, 1), 16.0 * s_lag), ((1, 0, 0), 5.0 * c2)],
             },
-            (0.0, 0.0, 0.016 * (0.5 - 0.5 * math.cos(4.0 * math.pi * t))),
+            (0.012 * s, 0.0, 0.018 * (0.5 - 0.5 * c2)),
         )
 
     def walk(t: float):
         s = math.sin(2.0 * math.pi * t)
         c = math.cos(2.0 * math.pi * t)
+        s2 = math.sin(4.0 * math.pi * t)
+        c2 = math.cos(4.0 * math.pi * t)
+        s_lag = math.sin(2.0 * math.pi * t - 0.55)
         if is_winged:
             return (
                 {
-                    "Body": [((1, 0, 0), 8.0 + 4.0 * c)],
-                    "Head": [((1, 0, 0), -6.0)],
-                    "Arm.L": [((0, 1, 0), 58.0 * s), ((0, 0, 1), 12.0 * c)],
-                    "Arm.R": [((0, 1, 0), -58.0 * s), ((0, 0, 1), -12.0 * c)],
-                    "Leg.L": [((1, 0, 0), 14.0 * s)],
-                    "Leg.R": [((1, 0, 0), -14.0 * s)],
-                    "Tail": [((1, 0, 0), -10.0 * s)],
+                    "Body": [((1, 0, 0), 10.0 + 5.0 * c), ((0, 1, 0), 4.0 * s)],
+                    "Head": [((1, 0, 0), -7.0 - 3.0 * c), ((0, 0, 1), -4.0 * s)],
+                    "Arm.L": [((0, 1, 0), 64.0 * s), ((0, 0, 1), 14.0 * c), ((1, 0, 0), -10.0 * s_lag)],
+                    "Arm.R": [((0, 1, 0), -64.0 * s), ((0, 0, 1), -14.0 * c), ((1, 0, 0), -10.0 * s_lag)],
+                    "Leg.L": [((1, 0, 0), 18.0 * s)],
+                    "Leg.R": [((1, 0, 0), -18.0 * s)],
+                    "Tail": [((1, 0, 0), -14.0 * s_lag), ((0, 0, 1), 10.0 * c)],
                 },
-                (0.0, -0.02, 0.052 * (0.5 - 0.5 * c)),
+                (0.0, -0.024, 0.058 * (0.5 - 0.5 * c)),
             )
         if is_serpent:
             w1 = math.sin(2.0 * math.pi * t)
@@ -1619,130 +2090,144 @@ def build_gen1_creature(spec: dict):
             wt = math.sin(2.0 * math.pi * t + 1.2)
             return (
                 {
-                    "Root": [((0, 0, 1), 15.0 * w1), ((0, 1, 0), 8.0 * w1)],
-                    "Body": [((0, 0, 1), 22.0 * w2), ((1, 0, 0), 6.0 * c)],
-                    "Head": [((0, 0, 1), -16.0 * w3), ((1, 0, 0), 6.0)],
-                    "Tail": [((0, 0, 1), 28.0 * wt), ((0, 1, 0), -10.0 * wt)],
+                    "Root": [((0, 0, 1), 17.0 * w1), ((0, 1, 0), 9.0 * w1)],
+                    "Body": [((0, 0, 1), 24.0 * w2), ((1, 0, 0), 7.5 * c)],
+                    "Head": [((0, 0, 1), -18.0 * w3), ((1, 0, 0), 7.0 + 3.0 * c)],
+                    "Tail": [((0, 0, 1), 32.0 * wt), ((0, 1, 0), -12.0 * wt)],
                 },
-                (0.055 * w1, 0.0, 0.024 * abs(s)),
+                (0.062 * w1, 0.0, 0.026 * abs(s)),
             )
         if is_quad:
-            # Diagonal quadruped trot: Arm.L + Leg.R vs Arm.R + Leg.L
+            # Diagonal quadruped trot with spine flex, head bob, and tail whip
             return (
                 {
-                    "Body": [((0, 1, 0), 4.0 * s), ((1, 0, 0), 4.0 * c)],
-                    "Head": [((1, 0, 0), -4.0 * c)],
-                    "Arm.L": [((1, 0, 0), 26.0 * s)],
-                    "Leg.R": [((1, 0, 0), 26.0 * s)],
-                    "Arm.R": [((1, 0, 0), -26.0 * s)],
-                    "Leg.L": [((1, 0, 0), -26.0 * s)],
-                    "Tail": [((0, 0, 1), 16.0 * s), ((1, 0, 0), 8.0 * c)],
+                    "Body": [((0, 1, 0), 5.0 * s), ((1, 0, 0), 5.0 * c2), ((0, 0, 1), 6.0 * s)],
+                    "Head": [((1, 0, 0), -5.0 * c2), ((0, 0, 1), -4.0 * s)],
+                    "Arm.L": [((1, 0, 0), 30.0 * s)],
+                    "Leg.R": [((1, 0, 0), 30.0 * s)],
+                    "Arm.R": [((1, 0, 0), -30.0 * s)],
+                    "Leg.L": [((1, 0, 0), -30.0 * s)],
+                    "Tail": [((0, 0, 1), 22.0 * s_lag), ((1, 0, 0), 10.0 * c)],
                 },
-                (0.0, 0.0, 0.026 * abs(s)),
+                (0.0, 0.0, 0.030 * abs(s)),
             )
         if is_float:
             return (
                 {
-                    "Body": [((1, 0, 0), 12.0), ((0, 1, 0), 6.0 * s)],
-                    "Head": [((1, 0, 0), -8.0)],
-                    "Arm.L": [((1, 0, 0), -20.0 * s), ((0, 1, 0), 12.0 * c)],
-                    "Arm.R": [((1, 0, 0), 20.0 * s), ((0, 1, 0), -12.0 * c)],
-                    "Tail": [((0, 0, 1), 20.0 * s)],
+                    "Body": [((1, 0, 0), 14.0 + 3.0 * c2), ((0, 1, 0), 8.0 * s)],
+                    "Head": [((1, 0, 0), -10.0), ((0, 0, 1), -6.0 * s)],
+                    "Arm.L": [((1, 0, 0), -24.0 * s_lag), ((0, 1, 0), 14.0 * c)],
+                    "Arm.R": [((1, 0, 0), 24.0 * s_lag), ((0, 1, 0), -14.0 * c)],
+                    "Leg.L": [((1, 0, 0), 14.0 * s)],
+                    "Leg.R": [((1, 0, 0), -14.0 * s)],
+                    "Tail": [((0, 0, 1), 24.0 * s_lag), ((1, 0, 0), 10.0 * c)],
                 },
-                (0.04 * s, -0.02, 0.045 * (0.5 - 0.5 * c)),
+                (0.045 * s, -0.025, 0.050 * (0.5 - 0.5 * c)),
             )
-        # Biped / humanoid athletic stomp walk
+        # Biped / humanoid athletic stride with hip/shoulder counter-twist & tail follow-through
         return (
             {
-                "Body": [((0, 1, 0), 5.0 * s), ((0, 0, 1), 8.0 * s)],
-                "Head": [((0, 0, 1), -5.0 * s)],
-                "Leg.L": [((1, 0, 0), 26.0 * s)],
-                "Leg.R": [((1, 0, 0), -26.0 * s)],
-                "Arm.L": [((1, 0, 0), -22.0 * s)],
-                "Arm.R": [((1, 0, 0), 22.0 * s)],
-                "Tail": [((0, 0, 1), 16.0 * s)],
+                "Body": [((0, 1, 0), 6.0 * s), ((0, 0, 1), 10.0 * s), ((1, 0, 0), 4.0 + 2.5 * c2)],
+                "Head": [((0, 0, 1), -7.0 * s), ((1, 0, 0), -3.0 * c2)],
+                "Leg.L": [((1, 0, 0), 30.0 * s)],
+                "Leg.R": [((1, 0, 0), -30.0 * s)],
+                "Arm.L": [((1, 0, 0), -28.0 * s_lag), ((0, 1, 0), 6.0 * c)],
+                "Arm.R": [((1, 0, 0), 28.0 * s_lag), ((0, 1, 0), -6.0 * c)],
+                "Tail": [((0, 0, 1), 22.0 * s_lag), ((1, 0, 0), 6.0 * s2)],
             },
-            (0.0, 0.0, 0.032 * abs(s)),
+            (0.015 * s, 0.0, 0.036 * abs(s)),
         )
 
     def attack(t: float):
-        # 3-phase kinetic strike: anticipation (0..0.28) -> strike (0.28..0.55) -> follow-through & return (0.55..1.0)
-        if t < 0.28:
-            wind = core.smooth(0.0, 0.28, t)
+        # Crisp 3-phase kinetic strike: coiled anticipation (0..0.24) -> explosive strike snap (0.24..0.44) -> follow-through & settle (0.44..1.0)
+        if t < 0.24:
+            wind = core.smooth(0.0, 0.24, t)
             strike = 0.0
-        elif t < 0.55:
-            u = core.smooth(0.28, 0.55, t)
+            snap = 0.0
+        elif t < 0.44:
+            u = core.smooth(0.24, 0.44, t)
             wind = 1.0 - u
             strike = u
+            snap = math.sin(u * math.pi)
+        elif t < 0.58:
+            u = core.smooth(0.44, 0.58, t)
+            wind = 0.0
+            strike = 1.0 - 0.12 * u
+            snap = 0.0
         else:
             wind = 0.0
-            strike = 1.0 - core.smooth(0.55, 1.0, t)
+            strike = 0.88 * (1.0 - core.smooth(0.58, 1.0, t))
+            snap = 0.0
 
         if is_winged:
             return (
                 {
-                    "Body": [((1, 0, 0), -14.0 * wind + 26.0 * strike)],
-                    "Head": [((1, 0, 0), 8.0 * wind - 16.0 * strike)],
-                    "Arm.L": [((0, 1, 0), -46.0 * wind + 64.0 * strike), ((1, 0, 0), -30.0 * strike)],
-                    "Arm.R": [((0, 1, 0), 46.0 * wind - 64.0 * strike), ((1, 0, 0), -30.0 * strike)],
-                    "Leg.L": [((1, 0, 0), 24.0 * strike)],
-                    "Leg.R": [((1, 0, 0), 24.0 * strike)],
+                    "Body": [((1, 0, 0), -18.0 * wind + 32.0 * strike)],
+                    "Head": [((1, 0, 0), 10.0 * wind - 20.0 * strike)],
+                    "Arm.L": [((0, 1, 0), -54.0 * wind + 74.0 * strike + 12.0 * snap), ((1, 0, 0), -36.0 * strike)],
+                    "Arm.R": [((0, 1, 0), 54.0 * wind - 74.0 * strike - 12.0 * snap), ((1, 0, 0), -36.0 * strike)],
+                    "Leg.L": [((1, 0, 0), 28.0 * strike)],
+                    "Leg.R": [((1, 0, 0), 28.0 * strike)],
+                    "Tail": [((1, 0, 0), -18.0 * wind + 24.0 * strike)],
                 },
-                (0.0, 0.08 * wind - 0.24 * strike, 0.08 * wind + 0.10 * strike),
+                (0.0, 0.10 * wind - 0.28 * strike, 0.09 * wind + 0.12 * strike),
             )
         if is_serpent:
             return (
                 {
-                    "Root": [((1, 0, 0), -12.0 * wind + 16.0 * strike)],
-                    "Body": [((1, 0, 0), -18.0 * wind + 32.0 * strike), ((0, 0, 1), -12.0 * wind + 10.0 * strike)],
-                    "Head": [((1, 0, 0), 14.0 * wind - 24.0 * strike)],
-                    "Tail": [((0, 0, 1), 22.0 * wind - 18.0 * strike)],
+                    "Root": [((1, 0, 0), -16.0 * wind + 20.0 * strike)],
+                    "Body": [((1, 0, 0), -22.0 * wind + 38.0 * strike), ((0, 0, 1), -16.0 * wind + 14.0 * strike)],
+                    "Head": [((1, 0, 0), 18.0 * wind - 28.0 * strike)],
+                    "Tail": [((0, 0, 1), 28.0 * wind - 24.0 * strike)],
                 },
-                (0.0, 0.10 * wind - 0.26 * strike, 0.03 * wind + 0.06 * strike),
+                (0.0, 0.12 * wind - 0.30 * strike, 0.04 * wind + 0.08 * strike),
             )
         if is_quad:
             return (
                 {
-                    "Body": [((1, 0, 0), -10.0 * wind + 22.0 * strike)],
-                    "Head": [((1, 0, 0), 12.0 * wind - 16.0 * strike)],
-                    "Arm.L": [((1, 0, 0), 20.0 * wind - 48.0 * strike)],
-                    "Arm.R": [((1, 0, 0), 20.0 * wind - 48.0 * strike)],
-                    "Leg.L": [((1, 0, 0), -18.0 * wind + 28.0 * strike)],
-                    "Leg.R": [((1, 0, 0), -18.0 * wind + 28.0 * strike)],
+                    "Body": [((1, 0, 0), -14.0 * wind + 28.0 * strike)],
+                    "Head": [((1, 0, 0), 14.0 * wind - 20.0 * strike)],
+                    "Arm.L": [((1, 0, 0), 26.0 * wind - 56.0 * strike - 10.0 * snap)],
+                    "Arm.R": [((1, 0, 0), 26.0 * wind - 56.0 * strike - 10.0 * snap)],
+                    "Leg.L": [((1, 0, 0), -22.0 * wind + 34.0 * strike)],
+                    "Leg.R": [((1, 0, 0), -22.0 * wind + 34.0 * strike)],
+                    "Tail": [((1, 0, 0), -16.0 * wind + 22.0 * strike)],
                 },
-                (0.0, 0.09 * wind - 0.24 * strike, -0.045 * wind + 0.11 * strike),
+                (0.0, 0.11 * wind - 0.28 * strike, -0.055 * wind + 0.13 * strike),
             )
-        # Biped / humanoid / floating twisting wind-up punch/lunge
+        # Biped / humanoid / floating twisting wind-up punch/lunge with asymmetric strike snap
         return (
             {
-                "Body": [((1, 0, 0), -12.0 * wind + 24.0 * strike), ((0, 0, 1), -18.0 * wind + 16.0 * strike)],
-                "Head": [((1, 0, 0), 8.0 * wind - 14.0 * strike), ((0, 0, 1), 10.0 * wind - 10.0 * strike)],
-                "Arm.L": [((1, 0, 0), 26.0 * wind - 62.0 * strike), ((0, 1, 0), -16.0 * wind + 10.0 * strike)],
-                "Arm.R": [((1, 0, 0), 18.0 * wind - 46.0 * strike), ((0, 1, 0), 14.0 * wind - 10.0 * strike)],
-                "Leg.L": [((1, 0, 0), -10.0 * wind + 16.0 * strike)],
-                "Leg.R": [((1, 0, 0), 10.0 * wind - 14.0 * strike)],
+                "Body": [((1, 0, 0), -16.0 * wind + 28.0 * strike), ((0, 0, 1), -24.0 * wind + 22.0 * strike)],
+                "Head": [((1, 0, 0), 10.0 * wind - 16.0 * strike), ((0, 0, 1), 14.0 * wind - 14.0 * strike)],
+                "Arm.L": [((1, 0, 0), 34.0 * wind - 74.0 * strike - 14.0 * snap), ((0, 1, 0), -20.0 * wind + 14.0 * strike)],
+                "Arm.R": [((1, 0, 0), 22.0 * wind - 38.0 * strike), ((0, 1, 0), 18.0 * wind - 12.0 * strike)],
+                "Leg.L": [((1, 0, 0), -14.0 * wind + 22.0 * strike)],
+                "Leg.R": [((1, 0, 0), 14.0 * wind - 18.0 * strike)],
+                "Tail": [((0, 0, 1), 20.0 * wind - 22.0 * strike)],
             },
-            (0.0, 0.08 * wind - 0.23 * strike, 0.02 * wind + 0.075 * strike),
+            (0.0, 0.10 * wind - 0.27 * strike, 0.025 * wind + 0.090 * strike),
         )
 
     def hit(t: float):
-        # Sharp knockback recoil (0..0.22) -> stagger wobble -> grounded recovery
-        if t < 0.22:
-            recoil = core.smooth(0.0, 0.22, t)
+        # Crisp impact snap (0..0.16) -> asymmetric stagger wobble (0.16..0.72) -> grounded recovery (0.72..1.0)
+        if t < 0.16:
+            recoil = core.smooth(0.0, 0.16, t)
             wobble = 0.0
         else:
-            fade = 1.0 - core.smooth(0.22, 1.0, t)
+            fade = 1.0 - core.smooth(0.16, 1.0, t)
             recoil = fade
-            wobble = math.sin((t - 0.22) / 0.78 * math.pi * 2.5) * fade
+            wobble = math.sin((t - 0.16) / 0.84 * math.pi * 3.0) * fade
 
         return (
             {
-                "Body": [((1, 0, 0), -24.0 * recoil), ((0, 0, 1), 14.0 * wobble)],
-                "Head": [((1, 0, 0), -16.0 * recoil), ((0, 1, 0), 10.0 * wobble)],
-                "Arm.L": [((0, 1, 0), -34.0 * recoil), ((1, 0, 0), 20.0 * wobble)],
-                "Arm.R": [((0, 1, 0), 34.0 * recoil), ((1, 0, 0), -20.0 * wobble)],
+                "Body": [((1, 0, 0), -28.0 * recoil), ((0, 0, 1), 18.0 * wobble), ((0, 1, 0), 8.0 * wobble)],
+                "Head": [((1, 0, 0), -20.0 * recoil), ((0, 1, 0), 14.0 * wobble), ((0, 0, 1), -10.0 * wobble)],
+                "Arm.L": [((0, 1, 0), -40.0 * recoil), ((1, 0, 0), 24.0 * wobble)],
+                "Arm.R": [((0, 1, 0), 40.0 * recoil), ((1, 0, 0), -24.0 * wobble)],
+                "Tail": [((0, 0, 1), -24.0 * wobble), ((1, 0, 0), 14.0 * recoil)],
             },
-            (0.03 * wobble, 0.16 * recoil, 0.025 * recoil),
+            (0.036 * wobble, 0.18 * recoil, 0.030 * recoil),
         )
 
     bpy.context.view_layer.update()

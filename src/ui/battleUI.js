@@ -30,13 +30,51 @@ function ensureBattleUiStyles() {
       color: #181818;
       z-index: 15;
     }
+    .battle-ui::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 6, 10, 0.88);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 0;
+      transition: opacity 0.45s ease;
+    }
+    .battle-ui.is-blackout-fade::before {
+      opacity: 1;
+    }
+    .battle-ui.is-blackout-fade .pkred-hud-top,
+    .battle-ui.is-blackout-fade .pkred-player-row {
+      opacity: 0.25;
+      transition: opacity 0.45s ease;
+    }
+    .battle-ui::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: #040406;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 30;
+    }
+    .battle-ui.is-blackout-full::after {
+      animation: battleBlackoutFullFade 1.05s ease-in forwards;
+    }
+    @keyframes battleBlackoutFullFade {
+      0%, 24% { opacity: 0; }
+      100% { opacity: 1; }
+    }
     .battle-ui .pkred-hud-top {
+      position: relative;
+      z-index: 2;
       display: flex;
       justify-content: flex-start;
       align-items: flex-start;
       width: 100%;
     }
     .battle-ui .pkred-hud-bottom {
+      position: relative;
+      z-index: 2;
       display: flex;
       flex-direction: column;
       align-items: stretch;
@@ -285,6 +323,8 @@ function ensureBattleUiStyles() {
 
     /* Bottom Split Double-Bordered Frame */
     .battle-ui .pkred-bottom-frame {
+      position: relative;
+      z-index: 4;
       pointer-events: auto;
       width: 100%;
       background: #f8f8f0;
@@ -294,6 +334,7 @@ function ensureBattleUiStyles() {
       border-radius: 4px;
       padding: 14px 16px;
       min-height: 152px;
+      overflow: visible;
     }
     .battle-ui .pkred-split {
       display: grid;
@@ -307,6 +348,7 @@ function ensureBattleUiStyles() {
       flex-direction: column;
       justify-content: center;
       padding: 4px 6px;
+      min-width: 0;
     }
     .battle-ui .pkred-right-pane {
       border-left: 3px solid #181818;
@@ -318,11 +360,14 @@ function ensureBattleUiStyles() {
     }
     .battle-ui .pkred-battle-log {
       font-family: var(--font-rpg, 'VT323', 'Consolas', 'Courier New', monospace);
-      font-size: 22px;
-      line-height: 1.3;
+      font-size: 21px;
+      line-height: 1.25;
       font-weight: 700;
       color: #181818;
       margin: 0;
+      white-space: pre-line;
+      overflow-wrap: break-word;
+      word-break: normal;
     }
     .battle-ui .battle-root-grid {
       display: grid;
@@ -743,7 +788,7 @@ export class BattleUI {
   }
 
   show(state, party, bagOrBalls) {
-    this.el.classList.remove('hidden');
+    this.el.classList.remove('hidden', 'is-blackout-fade', 'is-blackout-full');
     if (state?.busy) {
       this.pendingMedicineId = null;
     }
@@ -752,6 +797,7 @@ export class BattleUI {
 
   hide() {
     this.el.classList.add('hidden');
+    this.el.classList.remove('is-blackout-fade', 'is-blackout-full');
     this.subMenu = 'root';
     this.pendingMedicineId = null;
     this.shiftPicking = false;
@@ -912,6 +958,9 @@ export class BattleUI {
     this.lastParty = party;
     const bag = this._normalizeBag(bagOrBalls);
     this.lastBag = bag;
+
+    this.el.classList.toggle('is-blackout-fade', Boolean(state.blackoutFade));
+    this.el.classList.toggle('is-blackout-full', Boolean(state.blackoutFull));
 
     if (state.hitEvent && state.hitEvent.ts && state.hitEvent.ts !== this._lastHitTs) {
       this._lastHitTs = state.hitEvent.ts;

@@ -285,6 +285,15 @@ export class BattleScene {
     return new Promise((r) => setTimeout(r, scaled));
   }
 
+  _formatDialogueText(text) {
+    const safePlayer = this.playerName || 'Joe';
+    const safeRival = this.rivalName || 'EVIL JOE';
+    return String(text ?? '')
+      .replace(/\{PLAYER\}/gi, safePlayer)
+      .replace(/\{RIVAL\}/gi, safeRival)
+      .replace(/\bVance\b/g, safeRival);
+  }
+
   _formatTrainerDisplay(trainer) {
     if (!trainer) return null;
     if (typeof trainersMod.formatTrainerName === 'function') {
@@ -477,6 +486,10 @@ export class BattleScene {
       );
       this.trainerNpcModel.root.position.copy(TRAINER_NPC_POS);
       this.trainerNpcModel.root.lookAt(PLAYER_POS.x, TRAINER_NPC_POS.y, PLAYER_POS.z);
+      this.trainerNpcModel.root.rotation.x = 0;
+      this.trainerNpcModel.root.rotation.z = 0;
+      this.trainerNpcModel.root.scale.setScalar(1);
+      this.trainerNpcModel.root.visible = true;
       this.trainerNpcModel.play('Challenge', { loop: THREE.LoopOnce });
       this.group.add(this.trainerNpcModel.root);
     } else {
@@ -545,6 +558,10 @@ export class BattleScene {
     });
     this.playerModel.root.position.copy(PLAYER_POS);
     this.playerModel.root.lookAt(WILD_POS.x, PLAYER_POS.y, WILD_POS.z);
+    this.playerModel.root.rotation.x = 0;
+    this.playerModel.root.rotation.z = 0;
+    this.playerModel.root.scale.setScalar(1);
+    this.playerModel.root.visible = true;
     this.playerModel.play('Idle');
     this.group.add(this.playerModel.root);
   }
@@ -560,6 +577,10 @@ export class BattleScene {
     });
     this.wildModel.root.position.copy(WILD_POS);
     this.wildModel.root.lookAt(PLAYER_POS.x, WILD_POS.y, PLAYER_POS.z);
+    this.wildModel.root.rotation.x = 0;
+    this.wildModel.root.rotation.z = 0;
+    this.wildModel.root.scale.setScalar(1);
+    this.wildModel.root.visible = true;
     this.wildModel.play('Idle');
     this.group.add(this.wildModel.root);
   }
@@ -1315,9 +1336,16 @@ export class BattleScene {
       );
 
       if (isCrit) {
-        audio.playCrit?.() ?? (eff > 1.05 ? audio.playSuperEffective() : audio.playHit());
+        audio.playCrit?.() ??
+          (eff > 1.05
+            ? audio.playSuperEffective()
+            : eff < 0.95
+            ? audio.playNotVeryEffective?.() ?? audio.playHit()
+            : audio.playHit());
       } else if (eff > 1.05) {
         audio.playSuperEffective();
+      } else if (eff < 0.95) {
+        audio.playNotVeryEffective?.() ?? audio.playHit();
       } else {
         audio.playHit();
       }
@@ -1477,6 +1505,7 @@ export class BattleScene {
     }
 
     this.joeballModel.play('Open', { loop: THREE.LoopOnce });
+    audio.playBallPoof?.();
     this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.65, 0)), 'Catch', 28, 4.0);
     for (let i = 0; i < 10; i++) {
       const s = Math.max(0.01, 1 - i / 9);
@@ -1524,6 +1553,8 @@ export class BattleScene {
     const wildName = getDisplayName(this.wildCreature);
 
     if (caught) {
+      audio.playBallClick?.();
+      await this._wait(320, true);
       audio.playCatchSuccess();
       this.vfx.spawnBurst(
         groundOrbPos.clone().add(new THREE.Vector3(0, 0.35, 0)),
@@ -1565,6 +1596,7 @@ export class BattleScene {
       });
     } else {
       audio.playCatchFail();
+      audio.playBallPoof?.();
       this._emitUI(`Oh no! ${wildName} broke free!`);
       this.joeballModel.play('Open', { loop: THREE.LoopOnce });
       this.wildModel.root.visible = true;
@@ -1834,34 +1866,76 @@ export class BattleScene {
       recipients = [this.playerCreature];
     }
     if (recipients.length === 0) {
-      return { xpSummary: '', leveledUpAny: false };
+      return { xpSummary: '', leveledUpAny: false, results: [] };
     }
 
     const baseShare = Math.max(1, Math.round(baseTotalXp / recipients.length));
     let leveledUpAny = false;
     const notes = [];
+    const results = [];
 
     for (const c of recipients) {
       const tradedMult = c.isTraded ? 1.5 : 1.0;
       const gain = Math.max(1, Math.round(baseShare * tradedMult));
-      const { leveledUp } = this._awardXpAndTrack(c, gain);
+      const { leveledUp, statDeltas } = this._awardXpAndTrack(c, gain);
       if (leveledUp) leveledUpAny = true;
       const name = getDisplayName(c);
       const tradedTag = c.isTraded ? ' (Traded 1.5×)' : '';
       notes.push(
         `${name} +${gain} XP${tradedTag}${leveledUp ? ` (Lv.${c.level}!)` : ''}`
       );
+      results.push({
+        creature: c,
+        name,
+        gain,
+        tradedTag,
+        leveledUp,
+        level: c.level,
+        statDeltas: statDeltas || { maxHp: 0, atk: 0, def: 0, spAtk: 0, spDef: 0, spd: 0 },
+      });
     }
 
     return {
       xpSummary: notes.join(' • '),
       leveledUpAny,
+      results,
     };
+  }
+
+  async _presentBattleXp(baseTotalXp) {
+    const { results } = this._distributeBattleXp(baseTotalXp);
+    for (const entry of results) {
+      audio.playExpTick?.();
+      this._emitUI(
+        `${entry.name} gained ${entry.gain} EXP. Points!${entry.tradedTag}`
+      );
+      await this._wait(760);
+
+      if (entry.leveledUp) {
+        audio.playLevelUp?.();
+        const d = entry.statDeltas || {};
+        const statParts = [
+          d.maxHp ? `HP +${d.maxHp}` : '',
+          d.atk ? `ATK +${d.atk}` : '',
+          d.def ? `DEF +${d.def}` : '',
+          d.spAtk ? `Sp.ATK +${d.spAtk}` : '',
+          d.spDef ? `Sp.DEF +${d.spDef}` : '',
+          d.spd ? `SPD +${d.spd}` : '',
+        ].filter(Boolean);
+        const statSummary = statParts.length > 0 ? `\n${statParts.join('  ')}` : '';
+        this._emitUI(`${entry.name} grew to level ${entry.level}!${statSummary}`);
+        await this._wait(1080);
+      }
+    }
   }
 
   _awardXpAndTrack(creature, xpGain) {
     const res = awardCreatureXp(creature, xpGain);
     const leveledUp = typeof res === 'object' ? Boolean(res.leveledUp) : Boolean(res);
+    const statDeltas =
+      typeof res === 'object' && res.statDeltas
+        ? res.statDeltas
+        : { maxHp: 0, atk: 0, def: 0, spAtk: 0, spDef: 0, spd: 0 };
     const canEvolveTo = typeof res === 'object' ? res.canEvolveTo : null;
     const pendingMoves =
       typeof res === 'object' && Array.isArray(res.pendingMoves) ? res.pendingMoves : [];
@@ -1886,34 +1960,110 @@ export class BattleScene {
         this.pendingMoveLearns.push({ creature, moves: [...pendingMoves] });
       }
     }
-    return { leveledUp, canEvolveTo, pendingMoves };
+    return { leveledUp, statDeltas, canEvolveTo, pendingMoves };
+  }
+
+  async _animateFaintDrop(model, speciesId, durationMs = 520) {
+    audio.playFaint?.();
+    if (!model?.root) {
+      await this._wait(durationMs, true);
+      return;
+    }
+
+    const animOff = this.options?.battleAnims === false;
+    const totalMs = animOff ? Math.min(140, durationMs) : durationMs;
+    const steps = animOff ? 5 : 18;
+    const stepMs = Math.max(10, Math.round(totalMs / steps));
+    const startY = model.root.position.y;
+    const startRotX = model.root.rotation.x;
+
+    model.play?.('Hit', { loop: THREE.LoopOnce, clampWhenFinished: true });
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const eased = t * t;
+      model.root.position.y = startY - 1.45 * eased;
+      model.root.rotation.x = startRotX + 0.55 * eased;
+      await new Promise((r) => setTimeout(r, stepMs));
+    }
+
+    model.root.visible = false;
+    model.root.position.y = startY;
+    model.root.rotation.x = startRotX;
+  }
+
+  async _slideTrainerNpcForward() {
+    this.camTargetPos.set(-0.25, ARENA_ORIGIN.y + 1.8, 2.75);
+    this.camTargetLook.set(2.1, ARENA_ORIGIN.y + 1.0, -2.1);
+
+    if (!this.trainerNpcModel?.root) return;
+    const clips = Array.isArray(this.trainerNpcModel.clips) ? this.trainerNpcModel.clips : [];
+    const clipName = clips.includes('Talk') ? 'Talk' : 'Challenge';
+    this.trainerNpcModel.play?.(clipName, { loop: THREE.LoopRepeat });
+
+    const startPos = this.trainerNpcModel.root.position.clone();
+    const endPos = new THREE.Vector3(2.1, ARENA_ORIGIN.y + 0.02, -2.1);
+    const animOff = this.options?.battleAnims === false;
+    const steps = animOff ? 5 : 18;
+    const stepMs = animOff ? 20 : 24;
+
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const smooth = 1 - Math.pow(1 - t, 2);
+      this.trainerNpcModel.root.position.lerpVectors(startPos, endPos, smooth);
+      this.trainerNpcModel.root.lookAt(PLAYER_POS.x, endPos.y, PLAYER_POS.z);
+      this.trainerNpcModel.root.rotation.x = 0;
+      this.trainerNpcModel.root.rotation.z = 0;
+      await new Promise((r) => setTimeout(r, stepMs));
+    }
   }
 
   async _handleEnemyFainted() {
-    audio.playFaint?.();
+    await this._animateFaintDrop(this.wildModel, this.wildCreature?.speciesId);
     this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.6, 0)), 'Normal', 22, 3.5);
-    this.wildModel.root.visible = false;
     clearCreatureVolatiles(this.enemyVolatiles);
 
-    const mult = this.mode === 'trainer' ? 1.5 : this.mode === 'legendary' ? 1.6 : 1.0;
+    const isTrainer = this.mode === 'trainer';
+    const hasMoreFoes = isTrainer && this.enemyIndex + 1 < this.enemyTeam.length;
+    const mult = isTrainer ? 1.5 : this.mode === 'legendary' ? 1.6 : 1.0;
     const totalXp = Math.round((22 + this.wildCreature.level * 6) * mult);
-    const { xpSummary, leveledUpAny } = this._distributeBattleXp(totalXp);
-    if (leveledUpAny) audio.playLevelUp();
-
-    const prefix = this._enemyLabelPrefix();
     const wildName = getDisplayName(this.wildCreature);
-    const isFinalFoe = this.mode !== 'trainer' || this.enemyIndex + 1 >= this.enemyTeam.length;
-    if (isFinalFoe) {
+
+    // Wild / Legendary battle victory (pokered .wild_win: start victory fanfare immediately after drop)
+    if (!isTrainer) {
+      audio.playMusic?.('victory');
       this.playerModel?.triggerJuice?.('victory');
+      const wildLabel = this.mode === 'legendary' ? `Legendary ${wildName}` : `Wild ${wildName}`;
+      this._emitUI(`${wildLabel} fainted!`);
+      await this._wait(750);
+      await this._presentBattleXp(totalXp);
+      await this._wait(950);
+
+      const rewardMoney = Math.round(25 + this.wildCreature.level * 5);
+      this.busy = false;
+      this.callbacks.onBattleEnd?.({
+        outcome: 'win',
+        caughtCreature: null,
+        isNewSpecies: false,
+        rewardMoney,
+        payDayCoins: this.payDayCoins,
+        badge: null,
+        tmReward: null,
+        evolutionsPending: this.evolutionsPending,
+        pendingMoveLearns: this.pendingMoveLearns,
+        trainerId: null,
+      });
+      return;
     }
-    this._emitUI(
-      `${prefix}${wildName} fainted! ${xpSummary}`
-    );
-    await this._wait(1250);
+
+    // Trainer battle fainted foe message + EXP distribution
+    this._emitUI(`Enemy ${wildName} fainted!`);
+    await this._wait(750);
+    await this._presentBattleXp(totalXp);
 
     // Trainer battle multi-creature progression
-    if (this.mode === 'trainer' && this.enemyIndex + 1 < this.enemyTeam.length) {
+    if (hasMoreFoes) {
       const nextEnemy = this.enemyTeam[this.enemyIndex + 1];
+      const nextName = getDisplayName(nextEnemy);
       const trainerDisplay = this.trainerDisplayName || this.trainer?.name || 'Trainer';
 
       // Battle Style: 'shift' prompts player to switch before trainer sends next creature
@@ -1922,7 +2072,7 @@ export class BattleScene {
       );
       if (this.options?.battleStyle === 'shift' && hasOtherHealthy) {
         const chosenIdx = await this._promptShiftSwitch({
-          nextSpeciesName: getDisplayName(nextEnemy),
+          nextSpeciesName: nextName,
           trainerName: trainerDisplay,
           nextLevel: nextEnemy.level,
         });
@@ -1935,6 +2085,9 @@ export class BattleScene {
         ) {
           await this._swapPlayerCreature(chosenIdx);
         }
+      } else {
+        this._emitUI(`${trainerDisplay} is about to use ${nextName}!`);
+        await this._wait(700);
       }
 
       this.enemyIndex += 1;
@@ -1948,7 +2101,7 @@ export class BattleScene {
       );
       this.trainerNpcModel?.play('Challenge', { loop: THREE.LoopOnce });
       this._emitUI(
-        `${trainerDisplay} sent out ${getDisplayName(this.wildCreature)} (Lv.${this.wildCreature.level})!`
+        `${trainerDisplay} sent out ${nextName} (Lv.${this.wildCreature.level})!`
       );
       await this._spawnWildModel(this.wildCreature.speciesId);
       audio.playCreatureCry?.(this.wildCreature.speciesId);
@@ -1966,30 +2119,40 @@ export class BattleScene {
       return;
     }
 
-    const rewardMoney =
-      this.mode === 'trainer'
-        ? this.trainer?.rewardMoney ?? 250
-        : Math.round(25 + this.wildCreature.level * 5);
-    const badge =
-      this.mode === 'trainer' ? this.trainer?.badgeId || this.trainer?.badge || null : null;
-    const tmReward = this.mode === 'trainer' ? this.trainer?.tmReward || null : null;
+    // Final trainer foe defeated (TrainerBattleVictory in core.asm L915-958)
+    const rewardMoney = this.trainer?.rewardMoney ?? 250;
+    const badge = this.trainer?.badgeId || this.trainer?.badge || null;
+    const tmReward = this.trainer?.tmReward || null;
+    const trainerDisplay = this.trainerDisplayName || this.trainer?.name || 'Trainer';
 
-    if (this.mode === 'trainer') {
-      const winTrack =
-        this.trainer?.isChampion ||
-        this.trainer?.isGymLeader ||
-        String(this.trainer?.id || '').startsWith('e4_')
-          ? 'gymVictory'
-          : 'trainerVictory';
-      audio.playMusic?.(winTrack);
-      this.playerModel?.triggerJuice?.('victory');
-      const trainerDisplay = this.trainerDisplayName || this.trainer?.name || 'Trainer';
-      this._emitUI(
-        `Victory! Defeated ${trainerDisplay} and earned ₽${rewardMoney}!`
-      );
-      await this._wait(1150);
-    } else {
-      audio.playMusic?.('victory');
+    const winTrack =
+      this.trainer?.isChampion ||
+      this.trainer?.isGymLeader ||
+      String(this.trainer?.id || '').startsWith('e4_')
+        ? 'gymVictory'
+        : 'trainerVictory';
+    audio.playMusic?.(winTrack);
+    this.playerModel?.triggerJuice?.('victory');
+
+    this._emitUI(`${this.playerName} defeated ${trainerDisplay}!`);
+    await this._slideTrainerNpcForward();
+    await this._wait(680);
+
+    const rawQuote = Array.isArray(this.trainer?.dialogueAfter) ? this.trainer.dialogueAfter[0] : null;
+    const quote = rawQuote ? this._formatDialogueText(rawQuote) : '';
+    if (quote) {
+      this._emitUI(quote);
+      await this._wait(1350);
+    }
+
+    this._emitUI(`${this.playerName} got ₽${rewardMoney} for winning!`);
+    await this._wait(950);
+
+    if (badge) {
+      const badgeName = trainersMod.BADGES?.[badge]?.name || badge;
+      audio.playBadge?.();
+      this._emitUI(`${this.playerName} received the ${badgeName}!`);
+      await this._wait(1500);
     }
 
     this.busy = false;
@@ -2004,26 +2167,33 @@ export class BattleScene {
       evolutionsPending: this.evolutionsPending,
       pendingMoveLearns: this.pendingMoveLearns,
       trainerId: this.trainer?.id || null,
+      dialogueShownInBattle: Boolean(quote),
+      badgeAnnouncedInBattle: Boolean(badge),
     });
   }
 
   async _handlePlayerFainted() {
-    audio.playFaint?.();
-    this.playerModel.root.visible = false;
+    await this._animateFaintDrop(this.playerModel, this.playerCreature?.speciesId);
     clearCreatureVolatiles(this.playerVolatiles);
+
+    this._emitUI(`${getDisplayName(this.playerCreature)} fainted!`);
+    await this._wait(850);
+
     const nextIdx = this.party.findIndex((c) => c.hp > 0);
     if (nextIdx >= 0) {
-      this._emitUI(
-        `${getDisplayName(this.playerCreature)} fainted! Sending out ${getDisplayName(this.party[nextIdx])}...`,
-        {
-          mustSwitch: false,
-        }
-      );
-      await this._wait(950);
+      this._emitUI(`Go! ${getDisplayName(this.party[nextIdx])}!`, {
+        mustSwitch: false,
+      });
       await this.switchCreature(nextIdx, true);
-    } else {
-      this._emitUI('All your Copollamons fainted! Rushing back to Joe-Center...');
-      await this._wait(1400);
+      return;
+    }
+
+    // No healthy party members remain
+    if (this.trainer?.id === 'rival_lab') {
+      // Special Oak's Lab Rival 1 case (core.asm L1136-1149): do NOT black out!
+      await this._slideTrainerNpcForward();
+      this._emitUI('Yeah! Am I great or what?');
+      await this._wait(1100);
       this.busy = false;
       this.callbacks.onBattleEnd?.({
         outcome: 'blackout',
@@ -2037,7 +2207,35 @@ export class BattleScene {
         pendingMoveLearns: this.pendingMoveLearns,
         trainerId: this.trainer?.id || null,
       });
+      return;
     }
+
+    audio.stopMusic?.();
+    this._emitUI(`${this.playerName} is out of usable Copollamons!`, {
+      blackoutFade: true,
+    });
+    await this._wait(1050);
+
+    audio.playBlackout?.();
+    this._emitUI(`${this.playerName} blacked out!`, {
+      blackoutFade: true,
+      blackoutFull: true,
+    });
+    await this._wait(1150);
+
+    this.busy = false;
+    this.callbacks.onBattleEnd?.({
+      outcome: 'blackout',
+      caughtCreature: null,
+      isNewSpecies: false,
+      rewardMoney: 0,
+      payDayCoins: 0,
+      badge: null,
+      tmReward: null,
+      evolutionsPending: this.evolutionsPending,
+      pendingMoveLearns: this.pendingMoveLearns,
+      trainerId: this.trainer?.id || null,
+    });
   }
 
   update(dt) {
