@@ -25,6 +25,12 @@ const DEFAULT_BAG = {
   rare_candy: 0,
   escape_rope: 0,
   joe_nugget: 0,
+  fire_stone: 0,
+  water_stone: 0,
+  thunder_stone: 0,
+  leaf_stone: 0,
+  moon_stone: 0,
+  joe_link_cable: 0,
   tm01_lotus_whip: 0,
   tm02_volt_surge: 0,
   tm03_draco_pulse: 0,
@@ -64,8 +70,20 @@ const LEGACY_LOCATION_MAP = {
 };
 
 function normalizeKeyItems(val) {
-  const arr = toArray(val).filter((v) => typeof v === 'string' && v.trim());
+  const arr = toArray(val)
+    .filter((v) => typeof v === 'string' && v.trim())
+    .map((v) => v.trim());
   return Array.from(new Set([...DEFAULT_KEY_ITEMS, ...arr]));
+}
+
+function normalizeStringFlagArray(val) {
+  return Array.from(
+    new Set(
+      toArray(val)
+        .filter((v) => typeof v === 'string' && v.trim())
+        .map((v) => v.trim())
+    )
+  );
 }
 
 function normalizePcItems(val) {
@@ -168,6 +186,7 @@ export function createDefaultSave() {
     defeatedStatics: new Set(),
     collectedOrbs: new Set(),
     hiddenItemsFound: new Set(),
+    storyFlags: new Set(),
     tradeCompleted: false,
     legendaryCaught: false,
     playerPos: { x: 0, z: -2 },
@@ -235,6 +254,7 @@ export function writeSave(state) {
       defeatedStatics: Array.from(defeatedStaticsSet),
       collectedOrbs: toArray(state.collectedOrbs),
       hiddenItemsFound: toArray(state.hiddenItemsFound),
+      storyFlags: normalizeStringFlagArray(state.storyFlags),
       tradeCompleted: Boolean(state.tradeCompleted),
       legendaryCaught: Boolean(state.legendaryCaught || defeatedStaticsSet.has('static_mewtwo')),
       playerPos: state.playerPos
@@ -379,6 +399,7 @@ export function loadSave() {
       defeatedStatics,
       collectedOrbs: toSet(parsed.collectedOrbs),
       hiddenItemsFound: toSet(parsed.hiddenItemsFound),
+      storyFlags: new Set(normalizeStringFlagArray(parsed.storyFlags)),
       tradeCompleted: Boolean(parsed.tradeCompleted),
       legendaryCaught,
       playerPos,

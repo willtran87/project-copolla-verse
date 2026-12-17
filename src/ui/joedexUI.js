@@ -129,7 +129,14 @@ export class JoedexUI {
   }
 
   _renderTypePills(entity) {
-    const types = Array.isArray(entity.types) && entity.types.length ? entity.types : [entity.type];
+    const sp = entity?.speciesId ? SPECIES[entity.speciesId] : entity;
+    const primary = sp?.type || entity?.type || entity?.types?.[0] || 'Normal';
+    const secondary =
+      sp?.type2 ??
+      entity?.type2 ??
+      (Array.isArray(sp?.types) ? sp.types[1] : null) ??
+      (Array.isArray(entity?.types) ? entity.types[1] : null);
+    const types = [primary, secondary].filter((t, i, arr) => Boolean(t) && arr.indexOf(t) === i);
     return types
       .map((t) => {
         const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;
@@ -261,8 +268,32 @@ export class JoedexUI {
       })
       .join('');
 
-    const evoNote = sp.evolvesTo
-      ? `Evolves into <strong>${SPECIES[sp.evolvesTo.speciesId]?.name || sp.evolvesTo.speciesId}</strong> at Lv.${sp.evolvesTo.level}`
+    const evoEntries = Array.isArray(sp.evolutions) && sp.evolutions.length
+      ? sp.evolutions
+      : sp.evolvesTo
+        ? [{ method: 'level', level: sp.evolvesTo.level, speciesId: sp.evolvesTo.speciesId }]
+        : [];
+    const STONE_LABELS = {
+      fire_stone: 'Fire Stone',
+      water_stone: 'Water Stone',
+      thunder_stone: 'Thunder Stone',
+      leaf_stone: 'Leaf Stone',
+      moon_stone: 'Moon Stone',
+      joe_link_cable: 'Joe-Link Cable',
+    };
+    const evoNote = evoEntries.length
+      ? evoEntries
+          .map((e) => {
+            const targetName = SPECIES[e.speciesId]?.name || e.speciesId;
+            if (e.method === 'stone') {
+              return `Evolves into <strong>${targetName}</strong> via ${STONE_LABELS[e.stone] || e.stone}`;
+            }
+            if (e.method === 'trade') {
+              return `Evolves into <strong>${targetName}</strong> via Joe-Link Cable`;
+            }
+            return `Evolves into <strong>${targetName}</strong> at Lv.${e.level}`;
+          })
+          .join(' • ')
       : 'Final evolutionary form';
 
     const mins = Math.floor(playTimeSec / 60);

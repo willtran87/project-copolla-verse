@@ -46,9 +46,9 @@ export const BADGES = {
     name: 'Thunder Badge',
     gym: 'Vermilion Gym',
     gymId: 'vermilion_gym',
-    leader: 'Gym Leader Lt. Joe',
+    leader: 'Gym Leader Lt. Surge Joe',
     color: '#eab308',
-    desc: 'Awarded for defeating Gym Leader Lt. Joe at Vermilion Gym. Boosts Speed and unlocks Fly.',
+    desc: 'Awarded for defeating Gym Leader Lt. Surge Joe at Vermilion Gym. Boosts Speed and unlocks Fly.',
     tmReward: 'tm24_thunderbolt',
   },
   rainbow_badge: {
@@ -120,12 +120,12 @@ export const NPCS = {
     modelUrl: '/models/npcs/gym_leader_flora.glb',
     dialogue: [
       'Mama Joe: Right! All kids leave home someday. It said so on TV, {PLAYER}!',
-      'Prof. Joe next door in Pallet Town is looking for you. Rest up right here anytime your Copollamons get tired!',
+      'Prof. Joe Oak next door in Pallet Town is looking for you. Rest up right here anytime your Copollamons get tired!',
     ],
   },
   prof_copolla: {
     id: 'prof_copolla',
-    name: 'Prof. Joe',
+    name: 'Prof. Joe Oak',
     title: 'Copollamon Prof.',
     role: 'professor',
     interiorId: 'prof_lab',
@@ -135,9 +135,9 @@ export const NPCS = {
     yaw: 0,
     modelUrl: '/models/npcs/prof_copolla.glb',
     dialogue: [
-      'Welcome to Pallet Town in the Kanto Region, {PLAYER}! Every wild Copollamon here carries Joe’s serene, unmistakable smile.',
-      'Head north along Route 1 through Viridian City and Viridian Forest to reach Pewter Gym, then travel across Kanto from Cerulean to Cinnabar!',
-      'Earn all 8 Kanto Gym Badges to unlock the Indigo League at Indigo Plateau, where the Elite Four and Champion await!',
+      'Hello there! Welcome to Pallet Town in the world of Copollamons—I’m Prof. Joe Oak!',
+      'Every wild Copollamon in Kanto wears Joe’s calm, serene smile. Collect data on all 151 species in your Joedex!',
+      'Challenge all 8 Kanto Gyms from Brock Joe to Giovanni Joe, then prove your heart at Indigo Plateau!',
     ],
   },
   mart_clerk: {
@@ -152,7 +152,7 @@ export const NPCS = {
     yaw: -0.55,
     modelUrl: '/models/npcs/mart_clerk.glb',
     dialogue: [
-      'Welcome to Joe-Mart! Stock up on Great Joeballs, Ultra Joeballs, Hyper & Max Potions, Full Restores, and Super/Max Repels before hitting Kanto’s routes!',
+      'Welcome to Joe-Mart! How may I serve you? Stock up on Joeballs, Potions, Antidotes, and Repels before hitting Kanto’s routes!',
     ],
   },
   nurse_joe: {
@@ -167,7 +167,7 @@ export const NPCS = {
     yaw: 0.55,
     modelUrl: '/models/trainer.glb',
     dialogue: [
-      'Welcome to the Kanto Joe-Center, {PLAYER}! We’ll restore your party to full HP, cure all status effects, and open PC Box storage.',
+      'Welcome to our Kanto Joe-Center, {PLAYER}! We heal your Copollamons back to perfect health—and open PC Box storage!',
     ],
   },
   trader_joe: {
@@ -245,7 +245,7 @@ export const TRAINERS = {
       'Come on, I’ll take you on right now!',
     ],
     dialogueAfter: [
-      'WHOA! Your Copollamon is tough! All right, I’m training across Kanto—smell ya later!',
+      'WHAT?! Unbelievable! I picked the wrong Copollamon! ...Okay, I’ll make mine fight to toughen it up! {PLAYER}! Gramps! Smell ya later!',
     ],
   },
 
@@ -292,10 +292,10 @@ export const TRAINERS = {
     ],
     dialogueBefore: [
       'I’m Brock Joe! I’m Pewter’s Gym Leader! I believe in rock-hard defense and determination!',
-      'That’s why my Copollamons are all the Rock type! Come on, show me your best!',
+      'That’s why my Copollamons are all the Rock type! Do you still want to challenge me? Fine then! Show me your best!',
     ],
     dialogueAfter: [
-      'I took you for granted! As proof of your victory, here’s the Boulder Badge and TM34 Bide!',
+      'I took you for granted! As proof of your victory, here’s the Boulder Badge and TM34 Bide! Even in defeat, I keep Joe’s calm smile!',
     ],
   },
 
@@ -337,11 +337,11 @@ export const TRAINERS = {
       { speciesId: 'starmiejoe', level: 21 },
     ],
     dialogueBefore: [
-      'Hi, you’re a new face! My policy is an all-out offensive with Water-type Copollamons!',
-      'Let’s see if you can weather my Starmiejoe’s Bubble Beam!',
+      'Hi, you’re a new face! Trainers who want to turn pro have to have a policy about Copollamons!',
+      'My policy is an all-out offensive with Water-type Copollamons—and Joe’s calmest focus!',
     ],
     dialogueAfter: [
-      'Wow, you’re too much! All right, you can have the Cascade Badge and TM11 Bubble Beam!',
+      'Wow, you’re too much! All right, you can have the Cascade Badge to show you beat me—plus TM11 Bubble Beam!',
     ],
   },
 
@@ -360,15 +360,15 @@ export const TRAINERS = {
       { speciesId: 'voltorbjoe', level: 20 },
     ],
     dialogueBefore: [
-      'When I’m in the Gym, I get totally charged up! Watch out for my Electric squad!',
+      'When I’m in the Gym, I get totally charged up! Watch out for Lt. Surge Joe’s Electric squad!',
     ],
     dialogueAfter: [
-      'Fried my circuits! Lt. Joe is waiting up on the podium!',
+      'Fried my circuits! Lt. Surge Joe is waiting up on the podium!',
     ],
   },
   gym_vermilion: {
     id: 'gym_vermilion',
-    name: 'Gym Leader Lt. Joe',
+    name: 'Gym Leader Lt. Surge Joe',
     title: 'Vermilion Gym Leader',
     zone: 'Vermilion City · Vermilion Gym',
     interiorId: 'vermilion_gym',
@@ -388,11 +388,11 @@ export const TRAINERS = {
       { speciesId: 'thundajoe', level: 24 },
     ],
     dialogueBefore: [
-      'Hey, kid! What do you think you’re doing here? Electric Copollamons saved me during the war!',
-      'They’ll zap you into paralysis just like they did my enemies!',
+      'Hey, kid! What do you think you’re doing here? You won’t live long in combat! Electric Copollamons saved me during the war!',
+      'They’ll zap you into paralysis just like they did my enemies—with Joe’s steady grin!',
     ],
     dialogueAfter: [
-      'Whoa! You’re the real deal, kid! Take the Thunder Badge and TM24 Thunderbolt!',
+      'Whoa! You’re the real deal, kid! Fine, then—take the Thunder Badge and TM24 Thunderbolt!',
     ],
   },
 
@@ -511,7 +511,7 @@ export const TRAINERS = {
       { speciesId: 'kadabrajoe', level: 34 },
     ],
     dialogueBefore: [
-      'Sabrina Joe’s psychic power far surpasses mine—can you bend spoons like us?',
+      'I’m floating in air—every psychic in Saffron wears Joe’s calm stare! Can you bend spoons like Sabrina Joe?',
     ],
     dialogueAfter: [
       'I foresaw this defeat... Step forward to Sabrina Joe!',
@@ -540,11 +540,11 @@ export const TRAINERS = {
       { speciesId: 'psyjoe', level: 43 },
     ],
     dialogueBefore: [
-      'I had a vision of your arrival! I have had psychic powers since I was a child.',
-      'I dislike battling, but if you wish, I will show you my Psychic Copollamons!',
+      'I had a vision of your arrival! I have had psychic powers since I was a child—I started by bending a spoon!',
+      'I dislike battling, but if you wish, I will show you my Psychic powers and Joe’s unblinking calm!',
     ],
     dialogueAfter: [
-      'I’m shocked! But a loss is a loss. You’ve earned the Marsh Badge and TM46 Psywave!',
+      'I’m shocked! But a loss is a loss. I admit I didn’t work hard enough to win! You’ve earned the Marsh Badge and TM46 Psywave!',
     ],
   },
 
@@ -735,8 +735,8 @@ export const TRAINERS = {
       'Run along, child! Come back when you hold all 8 Kanto Gym Badges!',
     ],
     dialogueBefore: [
-      'I am Agatha Joe of the Elite Four! Prof. Joe has taken a lot of interest in you, child.',
-      'Copollamons are for fighting! I’ll show you how a real trainer battles!',
+      'I am Agatha Joe of the Elite Four! Prof. Joe Oak’s taken a lot of interest in you, child.',
+      'That old duff was once tough and handsome—now he just fiddles with his Joedex! Copollamons are for fighting—I’ll show you how a real trainer battles!',
     ],
     dialogueAfter: [
       'Oh ho! You’re something special, child! Run along now—Lance Joe is waiting!',
@@ -822,10 +822,10 @@ export const TRAINERS = {
     ],
     dialogueBefore: [
       '{RIVAL}: Hey {PLAYER}! I was looking forward to seeing you! My rival should be strong to keep me sharp!',
-      'While working on the Joedex, I looked all over for powerful Copollamons and beat the Elite Four! Now I’m the Kanto League Champion!',
+      'While working on the Joedex, I looked all over for powerful Copollamons and beat the Elite Four! Do you know what that means? I am the most powerful trainer in the world!',
     ],
     dialogueAfter: [
-      'NO! That can’t be! You beat my best?! After all that work to become League Champ... Okay, {PLAYER}, you’re the new Kanto Champion!',
+      'NO! That can’t be! You beat my best?! After all that work to become League Champ... My reign is over already?! Okay, {PLAYER}, you’re the new Kanto Champion!',
     ],
   },
 
@@ -1085,10 +1085,10 @@ export const TRAINERS = {
       { speciesId: 'caterpiejoe', level: 6 },
     ],
     dialogueBefore: [
-      'Hey! You have Copollamons! Come on, let’s battle right here in Viridian Forest!',
+      'Hey! You have Copollamons! Hi! I like shorts! They’re comfy and easy to wear! Let’s battle right here in Viridian Forest!',
     ],
     dialogueAfter: [
-      'No! My Caterpie and Weedle couldn’t cut it! Watch out for wild Pikajoe in the woods!',
+      'No! My Caterpiejoe and Weedlejoe couldn’t cut it! Watch out for wild Pikajoe in the woods!',
     ],
   },
   lass_r3: {
@@ -1135,7 +1135,7 @@ export const TRAINERS = {
       'Hey, stop! I found these fossils in Mt. Moon—they’re both mine!',
     ],
     dialogueAfter: [
-      'All right, you can pass! Route 4 leads straight down to Cerulean City!',
+      'All right, I’ll share! We’ll each take one fossil—no being greedy! Route 4 leads straight down to Cerulean City!',
     ],
   },
   hiker_r9: {
@@ -1456,6 +1456,177 @@ export const HIDDEN_ITEMS = [
   },
 ];
 
+export const STORY_NPCS = [
+  {
+    id: 'route1_aide',
+    name: 'Mart Sample Joe',
+    modelUrl: '/models/npcs/mart_clerk.glb',
+    x: -74,
+    z: 34,
+    yaw: -Math.PI * 0.5,
+    storyFlag: 'r1_potion_sample',
+    giftItemId: 'potion',
+    giftQty: 1,
+    label: 'Talk to Mart Sample Joe',
+    dialogue: [
+      "Hi! I work at a Joe-Mart! It's a convenient shop, so please visit us in Viridian City. I know, I'll give you a sample! Here you go!",
+    ],
+  },
+  {
+    id: 'mtmoon_fossils',
+    name: 'Mt. Moon Fossils',
+    kindType: 'fossil_choice',
+    x: -21,
+    z: -74,
+    storyFlag: 'mtmoon_fossil_taken',
+    options: [
+      { choice: 'helix', label: 'Helix Fossil (Omanytejoe Lv.15)', speciesId: 'omanytejoe', level: 15 },
+      { choice: 'dome', label: 'Dome Fossil (Kabutojoe Lv.15)', speciesId: 'kabutojoe', level: 15 },
+    ],
+    label: 'Inspect Ancient Fossils (Helix / Dome)',
+    dialogue: [
+      'Two ancient fossils rest in Mt. Moon: the spiraling Helix Fossil and the armored Dome Fossil!',
+    ],
+  },
+  {
+    id: 'bill_joe',
+    name: 'Bill Joe (Pokemaniac)',
+    modelUrl: '/models/npcs/prof_copolla.glb',
+    x: 56,
+    z: -104,
+    yaw: 0,
+    storyFlag: 'bill_helped',
+    giftKeyItemId: 'ss_ticket',
+    label: 'Help Bill Joe at Sea Cottage',
+    dialogue: [
+      "Yeehaw! That Clefairyjoe teleport experiment nearly swapped my Joe-face! Thanks, pal! Take this S.S. TICKET to the S.S. Anne!",
+    ],
+  },
+  {
+    id: 'celadon_eevee',
+    name: 'Celadon Rooftop Gift',
+    x: -7,
+    z: -30,
+    storyFlag: 'celadon_eevee_taken',
+    giftSpeciesId: 'eeveejoe',
+    giftLevel: 25,
+    label: 'Inspect Mysterious Joeball (Eeveejoe Lv.25)',
+    dialogue: [
+      'A mysterious Joeball rests on the Celadon rooftop! Inside is a Lv.25 Eeveejoe waiting for a caring trainer!',
+    ],
+  },
+  {
+    id: 'mr_fuji_joe',
+    name: 'Mr. Fuji Joe',
+    modelUrl: '/models/npcs/prof_copolla.glb',
+    x: 91,
+    z: -30,
+    yaw: 0,
+    storyFlag: 'fuji_saved',
+    giftKeyItemId: 'poke_flute',
+    label: 'Rescue Mr. Fuji Joe (Pokemon Tower)',
+    dialogue: [
+      "Thank you for calming Pokemon Tower's restless spirits! Take this JOE-FLUTE—its melody wakes sleeping Snorlajoe!",
+    ],
+  },
+  {
+    id: 'silph_president',
+    name: 'Silph President Joe',
+    modelUrl: '/models/npcs/prof_copolla.glb',
+    x: 35,
+    z: -30,
+    yaw: 0,
+    storyFlag: 'silph_saved',
+    giftItemId: 'master_joeball',
+    giftQty: 1,
+    giftSpeciesId: 'frostajoe',
+    giftLevel: 15,
+    label: 'Talk to Silph Co. President Joe',
+    dialogue: [
+      'Thank you for driving Team Rocket away from Saffron! Please accept our secret Master Joeball and this loyal Lv.15 Laprajoe!',
+    ],
+  },
+  {
+    id: 'cinnabar_key',
+    name: 'Pokemon Mansion Secret Key',
+    x: -82,
+    z: 108,
+    storyFlag: 'cinnabar_key_found',
+    giftKeyItemId: 'secret_key',
+    label: 'Pick up Cinnabar Gym Secret Key',
+    dialogue: [
+      'You found the SECRET KEY hidden beneath the ashes of Cinnabar’s Pokemon Mansion!',
+    ],
+  },
+];
+
+export const GYM_GUIDES = {
+  pewter_gym: {
+    gymId: 'pewter_gym',
+    name: 'Gym Guide Joe',
+    lines: [
+      'Yo! Champ in the making!',
+      'Brock Joe uses Rock-type Copollamons with sky-high Defense. Water and Grass moves hit them super-effectively!',
+    ],
+  },
+  cerulean_gym: {
+    gymId: 'cerulean_gym',
+    name: 'Gym Guide Joe',
+    lines: [
+      'Yo! Champ in the making!',
+      'Misty Joe relies on fast Water-type Copollamons! Electric and Grass moves make quick work of her Starmiejoe.',
+    ],
+  },
+  vermilion_gym: {
+    gymId: 'vermilion_gym',
+    name: 'Gym Guide Joe',
+    lines: [
+      'Yo! Champ in the making!',
+      'Lt. Surge Joe’s Electric Copollamons pack serious voltage! Ground-type Copollamons are completely immune to Electric moves, and Grass resists them.',
+    ],
+  },
+  celadon_gym: {
+    gymId: 'celadon_gym',
+    name: 'Gym Guide Joe',
+    lines: [
+      'Yo! Champ in the making!',
+      'Erika Joe’s Grass Copollamons love status spores! Fire, Ice, Flying, and Poison moves scorch or slice right through them.',
+    ],
+  },
+  fuchsia_gym: {
+    gymId: 'fuchsia_gym',
+    name: 'Gym Guide Joe',
+    lines: [
+      'Yo! Champ in the making!',
+      'Koga Joe’s ninja Poison Copollamons will try to Toxic-stall you! Bring Antidotes and strike hard with Ground or Psychic attacks.',
+    ],
+  },
+  saffron_gym: {
+    gymId: 'saffron_gym',
+    name: 'Gym Guide Joe',
+    lines: [
+      'Yo! Champ in the making!',
+      'Sabrina Joe’s Psychic Copollamons have huge Special power! Overwhelm them with heavy Physical attackers or high-Special walls.',
+    ],
+  },
+  cinnabar_gym: {
+    gymId: 'cinnabar_gym',
+    name: 'Gym Guide Joe',
+    lines: [
+      'Yo! Champ in the making!',
+      'Blaine Joe’s Fire Copollamons burn hot! Douse them with Water, Ground, or Rock moves—and keep Burn Heals handy!',
+    ],
+  },
+  viridian_gym: {
+    gymId: 'viridian_gym',
+    name: 'Gym Guide Joe',
+    lines: [
+      'Yo! Champ in the making!',
+      'Giovanni Joe commands ferocious Ground-type Copollamons! Sweep his squad with Water, Grass, or Ice attacks!',
+    ],
+  },
+};
+
 export const ROUTE_SIGNS = [
   {
     id: 'sign_pallet_town',
@@ -1465,7 +1636,7 @@ export const ROUTE_SIGNS = [
     rotY: 0.15,
     lines: [
       'PALLET TOWN: Shades of your journey await! North leads to Route 1 and Viridian City.',
-      'TRAINER TIPS! Visit Prof. Joe’s Lab to choose your first partner, and press M to open the Kanto Town Map.',
+      'TRAINER TIPS! Visit Prof. Joe Oak’s Lab to choose your first partner, and press M to open the Kanto Town Map.',
     ],
   },
   {
@@ -1582,6 +1753,11 @@ const KNOWN_SPEAKER_PREFIXES = [
   'Clerk',
   'Trader',
   'Joe-Mart',
+  'Mart Sample',
+  'Bill',
+  'Mr.',
+  'Silph',
+  'Gym Guide',
 ];
 
 function dedupeLeadingPrefix(text) {
@@ -1661,7 +1837,7 @@ export function formatDialogueLines(lines, { playerName = 'JOE', rivalName = 'EV
 }
 
 /**
- * Prof. Joe's tiered Joedex evaluation (mirrors engine/events/pokedex_rating.asm).
+ * Prof. Joe Oak's tiered Joedex evaluation (mirrors engine/events/pokedex_rating.asm).
  */
 export function getJoedexRating(seenCount = 0, caughtCount = 0) {
   const seen = Math.max(0, Math.floor(Number(seenCount) || 0));
@@ -1669,33 +1845,57 @@ export function getJoedexRating(seenCount = 0, caughtCount = 0) {
   const total = SPECIES_LIST.length;
 
   if (caught >= total) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — UNBELIEVABLE! Your Joedex is completely filled! Every Copollamon in Kanto is registered—accept this official Diploma!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Your Joedex is entirely complete! Congratulations—accept this official Diploma!`;
   }
   if (caught >= total - 1) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — So close! Just ONE Copollamon remains! Check Cerulean Cave for Mewtwojoe, Victory Road, or finish your last evolution!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Your Joedex is almost complete! Only ONE Copollamon remains—check Cerulean Cave or finish your final evolution!`;
   }
-  if (caught >= Math.ceil(total * 0.85)) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Remarkable! Only a handful of rare species remain. Check Safari Zone, Cerulean Cave, and Trader Joe!`;
+  if (caught >= 140) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — I have nothing left to say! Seek out the Legendary Birds and Cerulean Cave!`;
   }
-  if (caught >= Math.ceil(total * 0.67)) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Impressive! Over two-thirds of the Joedex is cataloged. Seek Articunojoe at Seafoam Islands, Zapdosjoe at Power Plant, and Moltresjoe on Victory Road!`;
+  if (caught >= 130) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Outstanding! You've become a real pro at cataloging Kanto's Copollamons!`;
   }
-  if (caught >= Math.ceil(total * 0.5)) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Halfway to a complete Joedex! Explore Fuchsia’s Safari Zone, Cinnabar Island, and Lavender’s Pokemon Tower!`;
+  if (caught >= 120) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Excellent! Trade with Trader Joe or use a Joe Link Cable to unlock rare evolutions!`;
   }
-  if (caught >= Math.ceil(total * 0.33)) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Looking good! You've passed a third of the Joedex. Explore Route 9, Rock Tunnel, and Celadon City!`;
+  if (caught >= 110) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You even found the evolved forms! Good for you!`;
   }
-  if (caught >= Math.ceil(total * 0.15)) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Great momentum! Head through Mt. Moon, Cerulean City, and Route 24 to fill the 151-species Joedex!`;
+  if (caught >= 100) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — I'm impressed! Over 100 species—it must have been tough to do!`;
   }
-  if (caught >= 5) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You're on the right track! Try inflicting Sleep or Paralysis to boost your capture odds in Viridian Forest!`;
+  if (caught >= 90) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Wonderful! Are you a collector? Try Evolution Stones across Kanto!`;
+  }
+  if (caught >= 80) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Very good! Explore Seafoam Islands and Cinnabar's waters for marine Copollamons!`;
+  }
+  if (caught >= 70) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Ho! This is getting even better! Check Silence Bridge and Fuchsia's Safari Zone!`;
+  }
+  if (caught >= 60) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You finally got at least 60 species! Saffron's Silph Co. adventure awaits!`;
+  }
+  if (caught >= 50) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You've already got 50 species! Explore Celadon City and Lavender's Pokemon Tower!`;
+  }
+  if (caught >= 40) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Looking good! Head east from Cerulean through Rock Tunnel!`;
+  }
+  if (caught >= 30) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Good, you're trying hard! Check Cerulean's routes and Vermilion Harbor!`;
+  }
+  if (caught >= 20) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You need more Copollamons! Try to catch other species across Mt. Moon and Route 24!`;
+  }
+  if (caught >= 10) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You're on the right track! Keep exploring Route 3, Mt. Moon, and Kanto's tall grass!`;
   }
   if (caught >= 1) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Still a long way to go! Keep exploring Route 1 and Viridian Forest’s tall grass and throwing Joeballs.`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You still have lots to do. Look for Copollamons in Route 1 and Viridian Forest's grassy areas!`;
   }
   return seen > 0
     ? `Seen ${seen}/${total} · Caught 0/${total} — You've spotted wild Copollamons, now catch one! Weaken them in battle and throw a Joeball!`
-    : `Seen 0/${total} · Caught 0/${total} — Your Joedex is still empty! Step into Route 1’s tall grass north of Pallet Town to encounter wild Copollamons!`;
+    : `Seen 0/${total} · Caught 0/${total} — Your Joedex is still empty! Step into Route 1's tall grass north of Pallet Town to encounter wild Copollamons!`;
 }

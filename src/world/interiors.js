@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { instantiateModel } from '../engine/assetLoader.js';
-import { NPCS, TRAINERS, formatTrainerName } from '../data/trainers.js';
+import * as trainersMod from '../data/trainers.js';
+
+const {
+  NPCS = {},
+  TRAINERS = {},
+  GYM_GUIDES = {},
+  formatTrainerName = (tr) => (typeof tr === 'string' ? tr : tr?.name || 'Trainer'),
+} = trainersMod;
 
 const STAGE_Y = 210;
 const ROOM_SPACING_X = 40;
@@ -320,8 +327,8 @@ export class InteriorManager {
     const px = this.trainerPos.x;
     const py = this.trainerPos.y;
     const pz = this.trainerPos.z;
-    this.camera.position.set(px, py + 11.2, pz + 7.2);
-    this.camera.lookAt(px, py + 0.6, pz - 0.3);
+    this.camera.position.set(px, py + 15.0, pz + 9.2);
+    this.camera.lookAt(px, py + 0.5, pz - 0.2);
   }
 
   _bindInput() {
@@ -340,9 +347,32 @@ export class InteriorManager {
     });
   }
 
+  _faceEntityTowardPlayer(ent) {
+    if (!ent || !ent.inst?.root) return;
+    const room = this.rooms.get(this.activeRoomId);
+    if (!room) return;
+    const lx = this.trainerPos.x - room.offsetX;
+    const lz = this.trainerPos.z;
+    const dx = lx - ent.x;
+    const dz = lz - ent.z;
+    if (dx * dx + dz * dz < 1e-6) return;
+    ent.inst.root.rotation.y = Math.atan2(dx, dz);
+  }
+
   interact() {
     if (!this.active || !this.currentPrompt) return;
     this.keys.clear();
+
+    const room = this.rooms.get(this.activeRoomId);
+    if (room) {
+      const promptId = this.currentPrompt.id;
+      const ent = room.entities.find(
+        (e) => e.id === promptId || e.trainer?.id === promptId
+      );
+      if (ent && ent.inst?.root && ent.kind !== 'starter_ball') {
+        this._faceEntityTowardPlayer(ent);
+      }
+    }
 
     if (this.currentPrompt.kind === 'lab_rival_trigger') {
       if (this.callbacks.onLabRivalChallenge) {
@@ -469,14 +499,14 @@ export class InteriorManager {
     // Smooth fixed overhead Pokémon camera
     this._camDesiredPos.set(
       this.trainerPos.x,
-      this.trainerPos.y + 11.2,
-      this.trainerPos.z + 7.2
+      this.trainerPos.y + 15.0,
+      this.trainerPos.z + 9.2
     );
     this.camera.position.lerp(this._camDesiredPos, Math.min(1, dt * 10));
     this.camera.lookAt(
       this.trainerPos.x,
-      this.trainerPos.y + 0.6,
-      this.trainerPos.z - 0.3
+      this.trainerPos.y + 0.5,
+      this.trainerPos.z - 0.2
     );
   }
 
@@ -560,6 +590,14 @@ export class InteriorManager {
             gymTitle: ent.gymTitle,
             lines: ent.lines,
             label: ent.label || 'Read Gym Statue',
+          };
+        } else if (ent.kind === 'gym_guide') {
+          best = {
+            kind: 'gym_guide',
+            id: ent.id,
+            gymId: ent.gymId,
+            guide: ent.guide || null,
+            label: ent.label || 'Talk to Gym Guide Joe',
           };
         } else {
           const rawLabel = ent.label || `Talk to ${ent.npc?.name || 'NPC'}`;
@@ -810,7 +848,7 @@ export class InteriorManager {
     room.warps.push({ x, z, radius: 0.8, ...warpConfig });
   }
 
-  async _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true }) {
+  async _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true, gymId = null, guide = null }) {
     const inst = await instantiateModel(npc.modelUrl || '/models/npcs/prof_copolla.glb', {
       targetHeight: 1.6,
       fallbackColor: 0x38bdf8,
@@ -822,7 +860,7 @@ export class InteriorManager {
     if (collide) {
       room.circles.push({ x, z, radius: 0.52 });
     }
-    const ent = { id, kind, npc, inst, x, z, interactRadius, label };
+    const ent = { id, kind, npc, inst, x, z, interactRadius, label, gymId, guide };
     room.entities.push(ent);
     return ent;
   }
@@ -1603,6 +1641,33 @@ export class InteriorManager {
         `${cfg.title} · Leader: ${leaderName}`,
         `Certified Trainers: ${leaderName}`,
       ],
+    });
+
+    const guideSource = GYM_GUIDES?.[cfg.id] || trainersMod.GYM_GUIDES?.[cfg.id] || null;
+    const guideData = guideSource || {
+      gymId: cfg.id,
+      name: 'Gym Guide Joe',
+      lines: [
+        'Yo! Champ in the making!',
+        `${leaderName} awaits ahead—check your type advantages before challenging ${cfg.title}!`,
+      ],
+    };
+    await this._addNpcEntity(room, {
+      id: `guide_${cfg.id}`,
+      kind: 'gym_guide',
+      gymId: cfg.id,
+      guide: guideData,
+      npc: {
+        id: `guide_${cfg.id}`,
+        name: guideData.name || 'Gym Guide Joe',
+        modelUrl: '/models/npcs/trainer_scout.glb',
+        dialogue: guideData.lines || [],
+      },
+      x: 2.2,
+      z: 4.4,
+      yaw: -0.35,
+      label: 'Talk to Gym Guide Joe',
+      interactRadius: 2.5,
     });
 
     await this._addTrainerById(room, cfg.jrId, cfg.jrPos, {

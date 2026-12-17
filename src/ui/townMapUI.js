@@ -599,6 +599,10 @@ export class TownMapUI {
       `;
     }).join('');
 
+    const EXTRA_TYPE_COLORS = {
+      Bug: { bg: '#84cc16', text: '#1a2e05' },
+      Fighting: { bg: '#dc2626', text: '#ffffff' },
+    };
     const wildHtml =
       loc.wildIds && loc.wildIds.length > 0
         ? loc.wildIds
@@ -606,7 +610,18 @@ export class TownMapUI {
               const sp = SPECIES[spId];
               if (!sp) return '';
               const primaryType = sp.type || sp.types?.[0] || 'Normal';
-              const tc = TYPE_COLORS[primaryType] || TYPE_COLORS.Normal;
+              const secondaryType =
+                sp.type2 ?? (Array.isArray(sp.types) ? sp.types[1] : null);
+              const typeList = [primaryType, secondaryType].filter(
+                (t, i, arr) => Boolean(t) && arr.indexOf(t) === i
+              );
+              const typeLabel = typeList.join(' / ');
+              const pillsHtml = typeList
+                .map((t) => {
+                  const tc = TYPE_COLORS[t] || EXTRA_TYPE_COLORS[t] || TYPE_COLORS.Normal;
+                  return `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${t}</span>`;
+                })
+                .join('');
               const caught = caughtSet.has(spId);
               const seen = seenSet.has(spId);
               const badge = caught ? '✓' : seen ? '👁️' : '•';
@@ -614,9 +629,9 @@ export class TownMapUI {
                 <div class="townmap-wild-chip">
                   <div>
                     <strong>${badge} ${caught || seen ? sp.name : '???'}</strong>
-                    <div class="muted" style="font-size:11px">${primaryType}</div>
+                    <div class="muted" style="font-size:11px">${typeLabel}</div>
                   </div>
-                  <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${primaryType}</span>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${pillsHtml}</div>
                 </div>
               `;
             })

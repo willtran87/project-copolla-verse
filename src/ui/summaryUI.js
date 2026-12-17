@@ -250,12 +250,13 @@ export class SummaryUI {
   }
 
   _renderTypePills(c, sp) {
-    const types =
-      Array.isArray(c?.types) && c.types.length
-        ? c.types
-        : Array.isArray(sp?.types) && sp.types.length
-        ? sp.types
-        : [c?.type || sp?.type || 'Normal'];
+    const primary = sp?.type || c?.type || sp?.types?.[0] || c?.types?.[0] || 'Normal';
+    const secondary =
+      sp?.type2 ??
+      c?.type2 ??
+      (Array.isArray(sp?.types) ? sp.types[1] : null) ??
+      (Array.isArray(c?.types) ? c.types[1] : null);
+    const types = [primary, secondary].filter((t, i, arr) => Boolean(t) && arr.indexOf(t) === i);
     return types
       .map((t) => {
         const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;

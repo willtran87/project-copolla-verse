@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
-import {
+import * as creaturesMod from './data/creatures.js';
+const {
   SPECIES,
   SPECIES_LIST,
   createCreatureInstance,
@@ -10,7 +11,7 @@ import {
   awardCreatureXp,
   TM_MOVES,
   canLearnTm,
-} from './data/creatures.js';
+} = creaturesMod;
 import { ITEMS, getSellPrice } from './data/items.js';
 import {
   BADGES,
@@ -18,6 +19,8 @@ import {
   NPCS,
   TRAINERS,
   STATIC_ENCOUNTERS,
+  STORY_NPCS,
+  GYM_GUIDES,
   formatTrainerName,
   formatDialogueLines,
   getCounterStarter,
@@ -78,7 +81,14 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8fd3fe);
 scene.fog = new THREE.FogExp2(0xa3dcff, 0.0085);
 
-const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 240);
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 240);
+
+function setCameraFov(fov) {
+  if (camera.fov !== fov) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+}
 
 // Sunlit stylized lighting
 const hemi = new THREE.HemisphereLight(0xf0f9ff, 0x3b6e38, 1.08);
@@ -161,6 +171,7 @@ let slotsUI;
 let daycareUI;
 let diplomaUI;
 let tradeOfferModal;
+let fossilChoiceModal;
 let battleTransitionEl;
 let roomFadeEl;
 
@@ -286,6 +297,7 @@ function isOverlayOpen() {
       daycareUI?.isOpen ||
       diplomaUI?.isOpen ||
       tradeOfferModal?.isOpen ||
+      fossilChoiceModal?.isOpen ||
       starterUI?.isPreviewOpen
   );
 }
@@ -304,6 +316,7 @@ function closeAllModals({ keepFlowModals = false } = {}) {
   daycareUI?.close();
   diplomaUI?.close();
   tradeOfferModal?.close();
+  fossilChoiceModal?.close();
   starterUI?.closeLabBallPreview?.();
   if (!keepFlowModals) {
     catchModalUI?.close();
@@ -366,6 +379,76 @@ function createTradeOfferModal(rootEl) {
         const confirmFn = currentOpts?.onConfirm;
         api.close();
         confirmFn?.();
+      });
+    },
+    close() {
+      if (!api.isOpen) return;
+      api.isOpen = false;
+      currentOpts = null;
+      el.classList.add('hidden');
+    },
+  };
+  el.addEventListener('click', (e) => {
+    if (e.target === el) {
+      audio.playSelect();
+      api.close();
+    }
+  });
+  return api;
+}
+
+function createFossilChoiceModal(rootEl) {
+  const el = document.createElement('div');
+  el.className = 'modal-backdrop hidden';
+  rootEl.appendChild(el);
+
+  let currentOpts = null;
+  const api = {
+    isOpen: false,
+    open(opts) {
+      currentOpts = opts;
+      api.isOpen = true;
+      const { npc, options = [] } = opts;
+      const desc =
+        npc?.dialogue?.[0] ||
+        'Two ancient fossils rest in Mt. Moon. Choose one to revive into a Copollamon!';
+      const btnsHtml = options
+        .map((opt, idx) => {
+          const icon = opt.choice === 'helix' ? '🐚' : '🦀';
+          return `<button type="button" class="action-btn primary-cta" data-fossil-idx="${idx}">${icon} ${opt.label}</button>`;
+        })
+        .join('');
+      el.innerHTML = `
+        <div class="modal-card trade-card" role="dialog" aria-label="Mt. Moon Fossils">
+          <div class="modal-header">
+            <div>
+              <h2>${npc?.name || 'Mt. Moon Fossils'}</h2>
+              <div class="muted">${desc}</div>
+            </div>
+            <button type="button" class="hud-btn close" id="btn-close-fossil">Cancel (Esc)</button>
+          </div>
+          <div class="trade-actions" style="flex-direction:column;align-items:stretch;gap:10px">
+            ${btnsHtml}
+            <button type="button" class="action-btn secondary" id="btn-fossil-later">Leave Fossils for Now</button>
+          </div>
+        </div>
+      `;
+      el.classList.remove('hidden');
+      el.querySelector('#btn-close-fossil')?.addEventListener('click', () => {
+        audio.playSelect();
+        api.close();
+      });
+      el.querySelector('#btn-fossil-later')?.addEventListener('click', () => {
+        audio.playSelect();
+        api.close();
+      });
+      el.querySelectorAll('[data-fossil-idx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const picked = options[Number(btn.dataset.fossilIdx)];
+          const onChoose = currentOpts?.onChoose;
+          api.close();
+          if (picked) onChoose?.(picked);
+        });
       });
     },
     close() {
@@ -469,6 +552,9 @@ function applySaveData(saved) {
   }
   if (!(state.defeatedStatics instanceof Set)) {
     state.defeatedStatics = new Set(state.defeatedStatics || []);
+  }
+  if (!(state.storyFlags instanceof Set)) {
+    state.storyFlags = new Set(state.storyFlags || []);
   }
   if (state.legendaryCaught) {
     state.defeatedStatics.add('static_mewtwo');
@@ -602,6 +688,7 @@ function syncOverworldState() {
   overworld?.syncWorldState({
     defeatedTrainers: state.defeatedTrainers,
     defeatedStatics: state.defeatedStatics,
+    storyFlags: state.storyFlags,
     collectedOrbs: state.collectedOrbs,
     hiddenItemsFound: state.hiddenItemsFound,
     omnijoeDefeated: Boolean(state.legendaryCaught || state.defeatedStatics?.has?.('static_mewtwo')),
@@ -616,41 +703,52 @@ function syncOverworldState() {
 
 function getOverworldTrack(zoneName = '') {
   const z = String(zoneName || '').toLowerCase();
-  if (z.includes('lavender') || z.includes('pokemon tower')) return 'lavender';
+  if (z.includes('viridian forest') || z.includes('safari zone')) return 'forest';
   if (
     z.includes('mt. moon') ||
     z.includes('mt moon') ||
     z.includes('rock tunnel') ||
+    z.includes('power plant') ||
     z.includes('cerulean cave') ||
     z.includes('victory road') ||
     z.includes('diglett')
   ) {
     return 'cave';
   }
-  if (z.includes('indigo plateau') || z.includes('pokemon league')) return 'league';
+  if (z.includes('indigo plateau') || z.includes('pokemon league')) return 'indigo';
+  if (z.includes('lavender') || z.includes('pokemon tower')) return 'lavender';
   if (
-    z.includes('pallet town') ||
-    z.includes('viridian city') ||
-    z.includes('pewter city') ||
-    z.includes('cerulean city') ||
-    z.includes('vermilion city') ||
-    z.includes('saffron city') ||
-    z.includes('celadon city') ||
-    z.includes('fuchsia city') ||
-    z.includes('cinnabar island') ||
-    z.includes('joe-center') ||
-    z.includes('joe-mart') ||
-    z === 'copolla town'
+    z.includes('cinnabar') ||
+    z.includes('seafoam') ||
+    z.includes('route 19') ||
+    z.includes('route 20') ||
+    z.includes('route 21')
   ) {
-    return 'town';
+    return 'cinnabar';
   }
-  return 'overworld';
+  if (z.includes('pallet')) return 'pallet';
+  if (z.includes('viridian') || z.includes('pewter') || z.includes('saffron')) return 'city';
+  if (z.includes('cerulean') || z.includes('fuchsia')) return 'cerulean';
+  if (z.includes('vermilion')) return 'vermilion';
+  if (z.includes('celadon')) return 'celadon';
+  if (/\broute\s*[12]\b/.test(z)) return 'route1';
+  if (
+    z.includes('route') ||
+    z.includes('cycling road') ||
+    z.includes('silence') ||
+    z.includes('nugget bridge') ||
+    z.includes('sea cottage')
+  ) {
+    return 'route3';
+  }
+  return 'route1';
 }
 
 function enterOpening() {
   closeAllModals();
   dialogueUI?.close();
   state.mode = 'OPENING';
+  setCameraFov(38);
   overworld.setActive(false);
   interiors?.setActive(false);
   battle.setActive(false);
@@ -665,6 +763,7 @@ function enterOpening() {
 function enterProfIntro() {
   closeAllModals();
   state.mode = 'PROF_INTRO';
+  setCameraFov(38);
   openingIntro.hide();
   starterUI.hide();
   overworld.setActive(false);
@@ -678,6 +777,7 @@ function enterProfIntro() {
 function enterStarterSelect() {
   closeAllModals();
   state.mode = 'STARTER';
+  setCameraFov(38);
   openingIntro.hide();
   profIntro.hide();
   overworld.setActive(false);
@@ -701,6 +801,7 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
 
   state.mode = 'INTERIOR';
   state.locationId = targetRoom;
+  setCameraFov(34);
   interiors.setActive(true);
   syncInteriorsState();
   const roomInfo = interiors.enterRoom(targetRoom, spawnKeyOrPos, returnDoorId);
@@ -712,13 +813,17 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
   hud.show(state);
 
   const bgm =
-    targetRoom.endsWith('_gym') || targetRoom === 'indigo_league'
+    targetRoom === 'indigo_league'
+      ? 'indigo'
+      : targetRoom.endsWith('_gym')
       ? 'gym'
       : targetRoom === 'prof_lab'
       ? 'lab'
-      : targetRoom === 'joe_center' || targetRoom === 'joe_mart' || targetRoom === 'joe_corner'
+      : targetRoom === 'joe_center' || targetRoom === 'joe_mart'
       ? 'center'
-      : 'town';
+      : targetRoom === 'joe_corner'
+      ? 'gamecorner'
+      : 'pallet';
   audio.playMusic(bgm);
 }
 
@@ -728,6 +833,7 @@ function enterOverworld() {
   state.mode = 'OVERWORLD';
   state.locationId = 'overworld';
   state.interiorPos = null;
+  setCameraFov(34);
   openingIntro?.hide();
   profIntro?.hide();
   starterUI?.hide();
@@ -782,8 +888,9 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
   state.joedexSeen?.add(speciesId);
   overworld.keys.clear();
   interiors?.keys?.clear();
+  setCameraFov(38);
   audio.playEncounter();
-  audio.playMusic(mode === 'legendary' ? 'gym' : 'battle');
+  audio.playMusic(mode === 'legendary' ? 'gymBattle' : 'battle');
 
   await playBattleTransition();
 
@@ -840,6 +947,9 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
   if (!skipIntroDialogue && Array.isArray(trainer.dialogueBefore) && trainer.dialogueBefore.length > 0) {
     overworld.keys.clear();
     interiors?.keys?.clear();
+    if (String(trainer.id || '').startsWith('rival') && trainer.id !== 'champion_rival') {
+      audio.playMusic?.('meetRival');
+    }
     dialogueUI.show({
       speaker: speakerName,
       lines: formatDialogueLines(trainer.dialogueBefore, {
@@ -869,11 +979,14 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
 
   overworld.keys.clear();
   interiors?.keys?.clear();
+  setCameraFov(38);
   audio.playEncounter();
   audio.playMusic(
-    trainer.isGymLeader || trainer.isChampion || String(trainer.id || '').startsWith('e4_')
-      ? 'gym'
-      : 'trainer'
+    trainer.id === 'champion_rival' || trainer.isChampion
+      ? 'champion'
+      : trainer.isGymLeader || String(trainer.id || '').startsWith('e4_')
+      ? 'gymBattle'
+      : 'trainerBattle'
   );
 
   await playBattleTransition();
@@ -1219,11 +1332,12 @@ function handleBattleEnd(res = {}) {
       state.returnInteriorPos = null;
       saveGame(false);
       if (triggerHallOfFame) {
-        audio.playMusic('victory');
+        audio.playMusic('hallOfFame');
         const openHof = () => {
           state.mode = 'HALL_OF_FAME';
           overworld.keys.clear();
           interiors?.keys?.clear();
+          audio.playMusic('hallOfFame');
           hallOfFameUI.open(state);
         };
         if (postDialog) {
@@ -1448,8 +1562,153 @@ function handleInteract(prompt) {
   }
 
   if (prompt.kind === 'shop') {
+    if (!(state.storyFlags instanceof Set)) {
+      state.storyFlags = new Set(state.storyFlags || []);
+    }
+    if (!state.storyFlags.has('got_oaks_parcel') && !state.storyFlags.has('delivered_oaks_parcel')) {
+      state.storyFlags.add('got_oaks_parcel');
+      if (!Array.isArray(state.keyItems)) state.keyItems = [];
+      if (!state.keyItems.includes('oaks_parcel')) {
+        state.keyItems.push('oaks_parcel');
+      }
+      audio.playCatchSuccess?.() ?? audio.playSelect();
+      saveGame(false);
+      hud.setToast("Received OAK'S PARCEL! Deliver it to Prof. Joe Oak in Pallet Town.");
+      hud.render(state);
+      dialogueUI.show({
+        speaker: prompt.npc?.name || 'Clerk Joe',
+        lines: [
+          'Hey! You came from Pallet Town? You know Prof. Joe Oak, right? His order came in. Will you take this OAK\'S PARCEL to him?',
+          `${state.playerName} put OAK'S PARCEL in the Key Items pocket!`,
+        ],
+      });
+      return;
+    }
     audio.playSelect();
     shopUI.open(state);
+    return;
+  }
+
+  if (prompt.kind === 'gym_guide') {
+    const gymId = prompt.gymId || state.locationId;
+    const guide = prompt.guide || GYM_GUIDES?.[gymId];
+    const speakerName = guide?.name || 'Gym Guide Joe';
+    const lines = guide?.lines?.length
+      ? guide.lines
+      : ['Yo! Champ in the making! Keep your team healed and watch those type matchups!'];
+    audio.playDialog?.() ?? audio.playSelect();
+    dialogueUI.show({
+      speaker: speakerName,
+      lines: formatDialogueLines(lines, {
+        playerName: state.playerName,
+        rivalName: state.rivalName,
+      }),
+    });
+    return;
+  }
+
+  if (prompt.kind === 'story_npc') {
+    const npc =
+      prompt.storyNpc ||
+      prompt.npc ||
+      STORY_NPCS.find((s) => s.id === prompt.id || s.id === prompt.storyNpcId);
+    if (!npc) return;
+    if (!(state.storyFlags instanceof Set)) {
+      state.storyFlags = new Set(state.storyFlags || []);
+    }
+    const flag = npc.storyFlag;
+    if (flag && state.storyFlags.has(flag)) {
+      const doneLines = {
+        route1_aide: [
+          'Visit our Joe-Mart in Viridian City! We carry Joeballs, Potions, and Repels!',
+        ],
+        bill_joe: [
+          'Thanks again for helping me out, {PLAYER}! Enjoy that S.S. TICKET!',
+        ],
+        mr_fuji_joe: [
+          "May the JOE-FLUTE's calm melody guide your Copollamons across Kanto, {PLAYER}!",
+        ],
+        silph_president: [
+          'Saffron City owes you a huge debt, {PLAYER}! Take good care of that Master Joeball!',
+        ],
+      };
+      audio.playDialog?.() ?? audio.playSelect();
+      dialogueUI.show({
+        speaker: npc.name || 'Kanto Citizen',
+        lines: formatDialogueLines(
+          doneLines[npc.id] || ['Good luck on your Kanto Copollamon League challenge, {PLAYER}!'],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        ),
+      });
+      return;
+    }
+
+    if (npc.kindType === 'fossil_choice' && Array.isArray(npc.options)) {
+      audio.playSelect();
+      fossilChoiceModal.open({
+        npc,
+        options: npc.options,
+        onChoose: (picked) => {
+          if (flag) state.storyFlags.add(flag);
+          const mon = createCreatureInstance(picked.speciesId, picked.level || 15);
+          const placement = addCreatureToCollection(state, mon);
+          const monName = SPECIES[picked.speciesId]?.name || picked.speciesId;
+          const whereMsg =
+            placement?.location === 'pcBox'
+              ? 'Party full — sent to Joe-Center PC Box!'
+              : `${monName} joined your party!`;
+          audio.playCatchSuccess?.() ?? audio.playSelect();
+          syncOverworldState();
+          saveGame(false);
+          hud.setToast(`Revived ${monName} (Lv.${mon.level})! ${whereMsg}`);
+          hud.render(state);
+          dialogueUI.show({
+            speaker: npc.name || 'Mt. Moon Fossils',
+            lines: [
+              `${state.playerName} picked up the ${picked.label}!`,
+              `Ancient energy revived ${monName} (Lv.${mon.level})! ${whereMsg}`,
+            ],
+          });
+        },
+      });
+      return;
+    }
+
+    if (flag) state.storyFlags.add(flag);
+    const rewardNotes = [];
+    if (npc.giftKeyItemId) {
+      if (!Array.isArray(state.keyItems)) state.keyItems = [];
+      if (!state.keyItems.includes(npc.giftKeyItemId)) {
+        state.keyItems.push(npc.giftKeyItemId);
+      }
+      rewardNotes.push(ITEMS[npc.giftKeyItemId]?.name || npc.giftKeyItemId);
+    }
+    if (npc.giftItemId) {
+      const qty = npc.giftQty ?? 1;
+      state.bag[npc.giftItemId] = (state.bag[npc.giftItemId] ?? 0) + qty;
+      rewardNotes.push(`${qty}x ${ITEMS[npc.giftItemId]?.name || npc.giftItemId}`);
+    }
+    if (npc.giftSpeciesId) {
+      const mon = createCreatureInstance(npc.giftSpeciesId, npc.giftLevel || 15);
+      const placement = addCreatureToCollection(state, mon);
+      const monName = SPECIES[npc.giftSpeciesId]?.name || npc.giftSpeciesId;
+      const whereTag = placement?.location === 'pcBox' ? ' (sent to PC Box)' : ' (joined party)';
+      rewardNotes.push(`Lv.${mon.level} ${monName}${whereTag}`);
+    }
+    audio.playCatchSuccess?.() ?? audio.playSelect();
+    syncOverworldState();
+    saveGame(false);
+    if (rewardNotes.length > 0) {
+      hud.setToast(`Received ${rewardNotes.join(' & ')}!`);
+    }
+    hud.render(state);
+    dialogueUI.show({
+      speaker: npc.name || 'Kanto Citizen',
+      lines: formatDialogueLines(
+        npc.dialogue?.length ? npc.dialogue : [`Received ${rewardNotes.join(' & ')}!`],
+        { playerName: state.playerName, rivalName: state.rivalName }
+      ),
+    });
     return;
   }
 
@@ -1538,12 +1797,37 @@ function handleInteract(prompt) {
     const npc = prompt.npc;
     audio.playDialog?.() ?? audio.playSelect();
     if (prompt.kind === 'professor' || npc?.id === 'prof_copolla') {
+      if (!(state.storyFlags instanceof Set)) {
+        state.storyFlags = new Set(state.storyFlags || []);
+      }
       if (!state.hasStarter) {
         dialogueUI.show({
           speaker: formatTrainerName(npc, state.rivalName) || npc?.name || 'Prof. Joe',
           lines: formatDialogueLines(
             [
               'Go ahead, {PLAYER}! Inspect the 3 Joeballs on the lab table and choose your very first Copollamon!',
+            ],
+            { playerName: state.playerName, rivalName: state.rivalName }
+          ),
+        });
+        return;
+      }
+      if (state.storyFlags.has('got_oaks_parcel') && !state.storyFlags.has('delivered_oaks_parcel')) {
+        state.storyFlags.add('delivered_oaks_parcel');
+        if (Array.isArray(state.keyItems)) {
+          state.keyItems = state.keyItems.filter((k) => k !== 'oaks_parcel');
+        }
+        state.bag.joeball = (state.bag.joeball ?? 0) + 5;
+        audio.playCatchSuccess?.() ?? audio.playSelect();
+        syncOverworldState();
+        saveGame(false);
+        hud.setToast("Delivered OAK'S PARCEL! Received 5x Joeball!");
+        hud.render(state);
+        dialogueUI.show({
+          speaker: formatTrainerName(npc, state.rivalName) || npc?.name || 'Prof. Joe Oak',
+          lines: formatDialogueLines(
+            [
+              "Oh, {PLAYER}! My custom Joeball prototype—OAK'S PARCEL! Thank you! That completes your official Joedex registration—take 5 bonus Joeballs!",
             ],
             { playerName: state.playerName, rivalName: state.rivalName }
           ),
@@ -1704,6 +1988,30 @@ function useItemInOverworld(itemId, partyIdx) {
 
   const creature = state.party[partyIdx];
   if (!creature) return false;
+
+  if (item.category === 'stone') {
+    const targetId = creaturesMod.getStoneEvolutionTarget?.(creature.speciesId, item.id);
+    if (!targetId || !SPECIES[targetId]) return false;
+    state.bag[itemId] = count - 1;
+    const returnRoom = state.mode === 'INTERIOR' ? state.locationId : null;
+    const returnRoomPos =
+      state.mode === 'INTERIOR' && interiors?.trainerPos
+        ? { x: interiors.trainerPos.x, z: interiors.trainerPos.z, yaw: interiors.trainerYaw ?? 0 }
+        : 'keep';
+    bagUI.close();
+    saveGame(false);
+    runEvolutionQueue([{ creature, toSpeciesId: targetId }], () => {
+      syncOverworldState();
+      if (returnRoom) {
+        enterInterior(returnRoom, returnRoomPos);
+      } else {
+        enterOverworld();
+      }
+      saveGame(false);
+      hud.render(state);
+    });
+    return true;
+  }
 
   if (item.rareCandy) {
     state.bag[itemId] = count - 1;
@@ -2397,6 +2705,7 @@ async function boot() {
   });
 
   tradeOfferModal = createTradeOfferModal(uiRoot);
+  fossilChoiceModal = createFossilChoiceModal(uiRoot);
 
   evolutionUI = new EvolutionUI(uiRoot);
 
@@ -2571,7 +2880,8 @@ async function boot() {
         startMenuUI.isOpen ||
         slotsUI?.isOpen ||
         daycareUI?.isOpen ||
-        tradeOfferModal?.isOpen
+        tradeOfferModal?.isOpen ||
+        fossilChoiceModal?.isOpen
       ) {
         e.preventDefault();
         audio.playSelect();

@@ -355,6 +355,7 @@ export class MinimapRenderer {
     // Landmarks
     if (Array.isArray(state.landmarks)) {
       for (const lm of state.landmarks) {
+        if (typeof lm?.x !== 'number' || typeof lm?.z !== 'number') continue;
         const [lx, ly] = this._toCanvas(lm.x, lm.z, bounds);
         if (lm.kind === 'center') {
           ctx.fillStyle = '#ef4444';
@@ -373,6 +374,12 @@ export class MinimapRenderer {
           ctx.strokeStyle = '#334155';
           ctx.lineWidth = 0.9;
           ctx.strokeRect(lx - 3.5, ly - 3, 7, 6);
+        } else if (lm.kind === 'house') {
+          ctx.fillStyle = '#fb923c';
+          ctx.fillRect(lx - 2.4, ly - 2.4, 4.8, 4.8);
+          ctx.strokeStyle = '#7c2d12';
+          ctx.lineWidth = 0.8;
+          ctx.strokeRect(lx - 2.4, ly - 2.4, 4.8, 4.8);
         } else if (lm.kind === 'tower') {
           ctx.fillStyle = '#7c3aed';
           ctx.fillRect(lx - 3, ly - 3.5, 6, 7);
@@ -403,6 +410,22 @@ export class MinimapRenderer {
       }
     }
 
+    // Story NPCs & Uncollected Gift Pedestals
+    if (Array.isArray(state.storyNpcs)) {
+      for (const sn of state.storyNpcs) {
+        if (sn.isPedestal && sn.collected) continue;
+        if (typeof sn?.x !== 'number' || typeof sn?.z !== 'number') continue;
+        const [sx, sy] = this._toCanvas(sn.x, sn.z, bounds);
+        ctx.fillStyle = sn.isPedestal ? '#fde047' : '#22d3ee';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
     // Trainers
     if (Array.isArray(state.trainers)) {
       for (const tr of state.trainers) {
@@ -418,12 +441,16 @@ export class MinimapRenderer {
       }
     }
 
-    // Player directional triangle
-    if (state.player) {
+    // Player directional triangle (North = -Z up)
+    if (state.player && typeof state.player.x === 'number' && typeof state.player.z === 'number') {
       const [px, py] = this._toCanvas(state.player.x, state.player.z, bounds);
-      const yaw = state.player.yaw ?? Math.PI;
+      const yaw = Number.isFinite(state.player.yaw) ? state.player.yaw : Math.PI;
       ctx.save();
       ctx.translate(px, py);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.28)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.rotate(Math.PI - yaw);
       ctx.fillStyle = '#fef08a';
       ctx.strokeStyle = '#0f172a';

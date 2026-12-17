@@ -1,3 +1,5 @@
+import { POKERED_GEN1_DATA } from './pokeredGen1Data.js';
+
 const TYPE_MOVE_POOLS = {
   Normal: {
     moves: [
@@ -175,6 +177,7 @@ function cloneMove(m) {
     ...m,
     ...(m.statBoost ? { statBoost: { ...m.statBoost } } : {}),
     ...(m.targetStatDrop ? { targetStatDrop: { ...m.targetStatDrop } } : {}),
+    ...(m.statChange ? { statChange: { ...m.statChange } } : {}),
     ...(m.multiHit ? { multiHit: [...m.multiHit] } : {}),
   };
 }
@@ -217,7 +220,21 @@ function makeExtraSpecies({
   isLegendary = false,
   customMoves = null,
 }) {
-  const typeList = Array.isArray(types) && types.length > 0 ? types : ['Normal'];
+  const gen1 = POKERED_GEN1_DATA[id];
+  const typeList = gen1
+    ? (gen1.type2 ? [gen1.type, gen1.type2] : [gen1.type])
+    : (Array.isArray(types) && types.length > 0 ? types : ['Normal']);
+  const firstLevelEvo = gen1?.evolutions?.find((e) => e.method === 'level') || null;
+  const startMoves = gen1
+    ? gen1.startMoves.map(cloneMove)
+    : buildMoves(typeList, customMoves);
+  const learnset = gen1
+    ? gen1.learnset.map((e) => ({ level: e.level, move: cloneMove(e.move) }))
+    : buildLearnset(typeList);
+  const evolutions = gen1
+    ? gen1.evolutions.map((e) => ({ ...e }))
+    : (evolvesTo ? [{ method: 'level', ...evolvesTo }] : []);
+
   const entry = {
     id,
     number,
@@ -226,19 +243,27 @@ function makeExtraSpecies({
     heightM,
     weightKg,
     type: typeList[0],
+    type2: gen1 ? gen1.type2 : (typeList[1] || null),
     types: typeList,
     isStarter: false,
     ...(isLegendary ? { isLegendary: true } : {}),
     modelUrl: `/models/creatures/${id}.glb`,
     targetHeight,
-    catchRate,
+    catchRate: gen1 ? gen1.catchRate : catchRate,
+    baseExp: gen1 ? gen1.baseExp : 64,
     habitat,
     lore: lore || `A Kanto-born ${speciesTitle} known across Copolla Region for wearing Joe’s calmest, most reassuring smile.`,
-    baseStats,
-    moves: buildMoves(typeList, customMoves),
-    learnset: buildLearnset(typeList),
+    baseStats: gen1 ? { ...gen1.baseStats } : baseStats,
+    startMoves,
+    moves: startMoves.map(cloneMove),
+    learnset,
+    evolutions,
   };
-  if (evolvesTo) {
+  if (gen1) {
+    if (firstLevelEvo) {
+      entry.evolvesTo = { speciesId: firstLevelEvo.speciesId, level: firstLevelEvo.level };
+    }
+  } else if (evolvesTo) {
     entry.evolvesTo = evolvesTo;
   }
   return entry;

@@ -5,7 +5,13 @@ import { getTypeEffectiveness } from '../data/types.js';
 import { ITEMS } from '../data/items.js';
 import * as trainersMod from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
+import { VFX_COLORS } from '../engine/vfx.js';
 import { chooseEnemyMove, chooseTrainerItem } from './trainerAI.js';
+
+if (VFX_COLORS) {
+  if (!VFX_COLORS.Bug) VFX_COLORS.Bug = [0x84cc16, 0xd9f99d];
+  if (!VFX_COLORS.Fighting) VFX_COLORS.Fighting = [0xdc2626, 0xfca5a5];
+}
 
 const { SPECIES, awardCreatureXp, createCreatureInstance } = creaturesMod;
 
@@ -84,7 +90,7 @@ function clearCreatureVolatiles(vol) {
 }
 
 function stageMult(stage) {
-  const s = Math.max(-4, Math.min(4, stage || 0));
+  const s = Math.max(-6, Math.min(6, stage || 0));
   return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
 }
 
@@ -154,9 +160,9 @@ export class BattleScene {
     this.trainerDisplayName = null;
     this._shiftResolve = null;
 
-    this.camTargetPos = new THREE.Vector3(-4.5, 82.6, 5.8);
-    this.camTargetLook = new THREE.Vector3(0.35, 80.75, -0.35);
-    this.camCurrentLook = new THREE.Vector3(0.35, 80.75, -0.35);
+    this.camTargetPos = new THREE.Vector3(-2.2, 82.25, 6.2);
+    this.camTargetLook = new THREE.Vector3(0.2, 80.85, -0.4);
+    this.camCurrentLook = new THREE.Vector3(0.2, 80.85, -0.4);
 
     this._buildArena();
   }
@@ -545,8 +551,21 @@ export class BattleScene {
   }
 
   _setHeroCamera() {
-    this.camTargetPos.set(-4.5, ARENA_ORIGIN.y + 2.6, 5.8);
-    this.camTargetLook.set(0.35, ARENA_ORIGIN.y + 0.75, -0.35);
+    this.camTargetPos.set(-2.2, ARENA_ORIGIN.y + 2.25, 6.2);
+    this.camTargetLook.set(0.2, ARENA_ORIGIN.y + 0.85, -0.4);
+  }
+
+  _getEntityTypes(creature) {
+    const sp = SPECIES[creature?.speciesId];
+    if (sp) {
+      const spTypes = [sp.type, sp.type2].filter(Boolean);
+      if (spTypes.length > 0) return spTypes;
+      if (Array.isArray(sp.types) && sp.types.length > 0) return sp.types;
+    }
+    const cTypes = [creature?.type, creature?.type2].filter(Boolean);
+    if (cTypes.length > 0) return cTypes;
+    if (Array.isArray(creature?.types) && creature.types.length > 0) return creature.types;
+    return ['Normal'];
   }
 
   _emitUI(logText, extra = {}) {
@@ -629,8 +648,11 @@ export class BattleScene {
     this.playerVolatiles.flinched = false;
     this.enemyVolatiles.flinched = false;
 
+    const movePriority = Number(move.priority || 0);
     const playerFirst =
-      this._effectiveSpd(this.playerCreature) >= this._effectiveSpd(this.wildCreature);
+      movePriority !== 0
+        ? movePriority > 0
+        : this._effectiveSpd(this.playerCreature) >= this._effectiveSpd(this.wildCreature);
 
     if (playerFirst) {
       await this._runPlayerAction(move);
@@ -983,7 +1005,7 @@ export class BattleScene {
       const field = `${statKey}Stage`;
       if (typeof defender[field] !== 'number') defender[field] = 0;
       const prev = defender[field];
-      defender[field] = Math.max(-4, Math.min(4, prev + delta));
+      defender[field] = Math.max(-6, Math.min(6, prev + delta));
       const label = formatStatLabel(statKey);
       if (defender[field] !== prev) {
         notes.push(`${label} ${delta <= -2 ? 'harshly fell' : 'fell'}!`);
@@ -1019,11 +1041,11 @@ export class BattleScene {
     this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
 
     if (isPlayerAttack) {
-      this.camTargetPos.set(-3.2, ARENA_ORIGIN.y + 2.3, 4.4);
-      this.camTargetLook.set(0.2, ARENA_ORIGIN.y + 0.85, -0.3);
+      this.camTargetPos.set(-1.7, ARENA_ORIGIN.y + 2.05, 5.2);
+      this.camTargetLook.set(0.3, ARENA_ORIGIN.y + 0.9, -0.5);
     } else {
-      this.camTargetPos.set(-2.8, ARENA_ORIGIN.y + 2.5, 4.8);
-      this.camTargetLook.set(1.2, ARENA_ORIGIN.y + 0.9, -1.2);
+      this.camTargetPos.set(-1.5, ARENA_ORIGIN.y + 2.35, 5.4);
+      this.camTargetLook.set(1.0, ARENA_ORIGIN.y + 0.9, -1.1);
     }
 
     const animOff = this.options?.battleAnims === false;
@@ -1090,7 +1112,7 @@ export class BattleScene {
       if (move.leechSeed) {
         this.vfx.spawnStream(fromPos, toPos, 'Grass', animOff ? 0.12 : 0.34);
         await this._wait(260, true);
-        const defTypes = defender.types || [defender.type];
+        const defTypes = this._getEntityTypes(defender);
         if (defTypes.includes('Grass')) {
           this._emitUI(`It doesn't affect ${defPrefix}${defName}!`);
         } else if (defVol.leechSeed) {
@@ -1135,7 +1157,7 @@ export class BattleScene {
           const field = `${statKey}Stage`;
           if (typeof attacker[field] !== 'number') attacker[field] = 0;
           const prev = attacker[field];
-          attacker[field] = Math.max(-4, Math.min(4, prev + delta));
+          attacker[field] = Math.max(-6, Math.min(6, prev + delta));
           const label = formatStatLabel(statKey);
           if (attacker[field] !== prev) {
             notes.push(`${label} ${delta >= 2 ? 'sharply rose' : 'rose'}!`);
@@ -1192,7 +1214,7 @@ export class BattleScene {
     this.vfx.spawnStream(fromPos, toPos, move.vfx || move.type, animOff ? 0.12 : 0.34);
     await this._wait(280, true);
 
-    const defTypes = defender.types || defender.type;
+    const defTypes = this._getEntityTypes(defender);
     const eff = getTypeEffectiveness(move.type, defTypes);
 
     // 0× Type Immunity check
@@ -1211,10 +1233,15 @@ export class BattleScene {
       return;
     }
 
-    const atkTypes = attacker.types || [attacker.type];
-    const stab = atkTypes.includes(move.type) ? 1.2 : 1.0;
+    const attackerSpecies = SPECIES[attacker?.speciesId];
+    const atkTypes = this._getEntityTypes(attacker);
+    const stab = atkTypes.includes(move.type) ? 1.5 : 1.0;
     const isSpecial = move.category === 'special';
-    const critChance = atkVol.focusEnergy ? 4 / 16 : 1 / 16;
+    const baseCrit = Math.min(0.996, (attackerSpecies?.baseStats?.spd || attacker?.spd || 50) / 512);
+    const critChance = Math.min(
+      0.996,
+      baseCrit * (move.highCrit ? 4 : 1) * (atkVol.focusEnergy ? 4 : 1)
+    );
     const plannedHits = this._rollMultiHitCount(move.multiHit);
 
     let totalDmg = 0;
@@ -1240,7 +1267,7 @@ export class BattleScene {
           ? this._effectiveSpDef(defender, defStageCalc)
           : this._effectiveDef(defender, defStageCalc)
       );
-      const critMult = isCrit ? 1.5 : 1.0;
+      const critMult = isCrit ? 2.0 : 1.0;
       const hasScreen = isSpecial ? defVol.lightScreen > 0 : defVol.reflect > 0;
       const screenMult = !isCrit && hasScreen ? 0.5 : 1.0;
 
@@ -1457,12 +1484,14 @@ export class BattleScene {
         : st === 'burn' || st === 'paralyze' || st === 'poison'
         ? 1.5
         : 1.0;
+    const rawCatchRate = sp?.catchRate ?? 0.6;
+    const normCatchRate = rawCatchRate > 1 ? rawCatchRate / 255 : rawCatchRate;
     const catchProb =
       mult >= 50
         ? 1.0
         : Math.min(
             0.96,
-            Math.max(0.14, (1 - hpRatio * 0.64) * (sp.catchRate ?? 0.6) * mult * statusBonus + 0.08)
+            Math.max(0.14, (1 - hpRatio * 0.64) * normCatchRate * mult * statusBonus + 0.08)
           );
     const caught = Math.random() < catchProb;
     const wobbles = caught ? 3 : 1 + Math.floor(Math.random() * 2);
@@ -1923,11 +1952,20 @@ export class BattleScene {
     const tmReward = this.mode === 'trainer' ? this.trainer?.tmReward || null : null;
 
     if (this.mode === 'trainer') {
+      const winTrack =
+        this.trainer?.isChampion ||
+        this.trainer?.isGymLeader ||
+        String(this.trainer?.id || '').startsWith('e4_')
+          ? 'gymVictory'
+          : 'trainerVictory';
+      audio.playMusic?.(winTrack);
       const trainerDisplay = this.trainerDisplayName || this.trainer?.name || 'Trainer';
       this._emitUI(
         `Victory! Defeated ${trainerDisplay} and earned ₽${rewardMoney}!`
       );
       await this._wait(1150);
+    } else {
+      audio.playMusic?.('victory');
     }
 
     this.busy = false;

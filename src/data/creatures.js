@@ -1,4 +1,5 @@
 import { GEN1_EXTRA_SPECIES } from './gen1DexExtra.js';
+import { POKERED_GEN1_DATA } from './pokeredGen1Data.js';
 
 export const NATURES = {
   adamant: { id: 'adamant', name: 'Adamant', up: 'atk', down: 'spAtk' },
@@ -577,10 +578,59 @@ export const CORE_SPECIES = {
   },
 };
 
-export const SPECIES = {
+function cloneMoveObj(m) {
+  return {
+    ...m,
+    ...(m.statBoost ? { statBoost: { ...m.statBoost } } : {}),
+    ...(m.targetStatDrop ? { targetStatDrop: { ...m.targetStatDrop } } : {}),
+    ...(m.statChange ? { statChange: { ...m.statChange } } : {}),
+    ...(m.multiHit ? { multiHit: [...m.multiHit] } : {}),
+  };
+}
+
+function applyPokeredData(rawSpeciesMap) {
+  const merged = {};
+  for (const [id, sp] of Object.entries(rawSpeciesMap)) {
+    const gen1 = POKERED_GEN1_DATA[id];
+    if (!gen1) {
+      merged[id] = sp;
+      continue;
+    }
+    const types = gen1.type2 ? [gen1.type, gen1.type2] : [gen1.type];
+    const startMoves = gen1.startMoves.map(cloneMoveObj);
+    const learnset = gen1.learnset.map((e) => ({
+      level: e.level,
+      move: cloneMoveObj(e.move),
+    }));
+    const evolutions = gen1.evolutions.map((e) => ({ ...e }));
+    const firstLevelEvo = evolutions.find((e) => e.method === 'level') || null;
+    const next = {
+      ...sp,
+      type: gen1.type,
+      type2: gen1.type2,
+      types,
+      baseStats: { ...gen1.baseStats },
+      catchRate: gen1.catchRate,
+      baseExp: gen1.baseExp,
+      startMoves,
+      moves: startMoves.map(cloneMoveObj),
+      learnset,
+      evolutions,
+    };
+    if (firstLevelEvo) {
+      next.evolvesTo = { speciesId: firstLevelEvo.speciesId, level: firstLevelEvo.level };
+    } else {
+      delete next.evolvesTo;
+    }
+    merged[id] = next;
+  }
+  return merged;
+}
+
+export const SPECIES = applyPokeredData({
   ...CORE_SPECIES,
   ...GEN1_EXTRA_SPECIES,
-};
+});
 
 export const SPECIES_LIST = Object.values(SPECIES).sort(
   (a, b) => Number(a.number) - Number(b.number)
@@ -1055,7 +1105,7 @@ export function computeStats(speciesId, level, nature = null) {
   if (!sp) {
     throw new Error(`Unknown speciesId: ${speciesId}`);
   }
-  const scale = 1 + (level - 1) * 0.16;
+  const lvl = Math.max(1, Number(level) || 1);
   const nat = resolveNature(nature);
   const mult = (statKey) => {
     if (!nat || !nat.up || !nat.down || nat.up === nat.down) return 1.0;
@@ -1063,14 +1113,44 @@ export function computeStats(speciesId, level, nature = null) {
     if (nat.down === statKey) return 0.9;
     return 1.0;
   };
+  const calcStat = (base, statKey) =>
+    Math.max(1, Math.round((Math.floor((base * 2 * lvl) / 100) + 5) * mult(statKey)));
   return {
-    maxHp: Math.round(sp.baseStats.hp * scale + level * 3),
-    atk: Math.round(sp.baseStats.atk * scale * mult('atk')),
-    def: Math.round(sp.baseStats.def * scale * mult('def')),
-    spAtk: Math.round((sp.baseStats.spAtk ?? sp.baseStats.atk) * scale * mult('spAtk')),
-    spDef: Math.round((sp.baseStats.spDef ?? sp.baseStats.def) * scale * mult('spDef')),
-    spd: Math.round(sp.baseStats.spd * scale * mult('spd')),
+    maxHp: Math.floor((sp.baseStats.hp * 2 * lvl) / 100) + lvl + 10,
+    atk: calcStat(sp.baseStats.atk, 'atk'),
+    def: calcStat(sp.baseStats.def, 'def'),
+    spAtk: calcStat(sp.baseStats.spAtk ?? sp.baseStats.atk, 'spAtk'),
+    spDef: calcStat(sp.baseStats.spDef ?? sp.baseStats.def, 'spDef'),
+    spd: calcStat(sp.baseStats.spd, 'spd'),
   };
+}
+
+export function buildMovesForLevel(speciesId, level = 5) {
+  const sp = SPECIES[speciesId];
+  if (!sp) return [];
+  const lvl = Math.max(1, Number(level) || 1);
+  const list = [];
+  const pushUnique = (rawMove) => {
+    if (!rawMove) return;
+    if (list.some((m) => m.id === rawMove.id)) return;
+    const maxPp = Number(rawMove.maxPp) || 15;
+    list.push({ ...cloneMoveObj(rawMove), maxPp, pp: maxPp });
+    if (list.length > 4) {
+      list.shift();
+    }
+  };
+  const baseList = Array.isArray(sp.startMoves) && sp.startMoves.length > 0 ? sp.startMoves : sp.moves || [];
+  for (const m of baseList) {
+    pushUnique(m);
+  }
+  if (Array.isArray(sp.learnset)) {
+    for (const entry of sp.learnset) {
+      if (entry && entry.level <= lvl && entry.move) {
+        pushUnique(entry.move);
+      }
+    }
+  }
+  return list;
 }
 
 export function xpForNextLevel(level) {
@@ -1094,7 +1174,7 @@ function normalizeMoveCategory(move, sp) {
   if (!move.power || move.power <= 0) {
     return { ...move, category: 'status' };
   }
-  const physicalTypes = new Set(['Normal', 'Rock', 'Ground', 'Flying']);
+  const physicalTypes = new Set(['Normal', 'Fighting', 'Poison', 'Ground', 'Flying', 'Bug', 'Rock', 'Ghost']);
   return { ...move, category: physicalTypes.has(move.type) ? 'physical' : 'special' };
 }
 
@@ -1140,6 +1220,7 @@ export function ensureCreatureFields(c) {
         const tmMatch = Object.values(TM_MOVES).find((tm) => tm.move.id === m.id)?.move;
         const learnMatch = sp.learnset?.find((e) => e.move?.id === m.id)?.move;
         const template =
+          sp.startMoves?.find((sm) => sm.id === m.id) ||
           sp.moves.find((sm) => sm.id === m.id) ||
           learnMatch ||
           tmMatch ||
@@ -1157,7 +1238,7 @@ export function ensureCreatureFields(c) {
         );
       });
     } else {
-      c.moves = sp.moves.map((m) => ({ ...m, pp: m.maxPp }));
+      c.moves = buildMovesForLevel(sp.id, level);
     }
   } else {
     c.isTraded = Boolean(c.isTraded);
@@ -1198,7 +1279,7 @@ export function createCreatureInstance(speciesId, level = 5) {
     spDefStage: 0,
     spdStage: 0,
     isTraded: false,
-    moves: sp.moves.map((m) => ({ ...m, pp: m.maxPp })),
+    moves: buildMovesForLevel(speciesId, level),
   };
 }
 
@@ -1294,19 +1375,27 @@ export function applyRareCandy(creature) {
   };
 }
 
-export function evolveCreature(creature) {
+export function getStoneEvolutionTarget(speciesId, itemId) {
+  const sp = SPECIES[speciesId];
+  if (!sp || !itemId || !Array.isArray(sp.evolutions)) return null;
+  const match = sp.evolutions.find((evo) => {
+    if (evo.method === 'stone') return evo.stone === itemId;
+    if (evo.method === 'trade') return itemId === 'joe_link_cable';
+    return false;
+  });
+  return match ? match.speciesId : null;
+}
+
+export function evolveCreature(creature, targetSpeciesId = null) {
   ensureCreatureFields(creature);
   const sp = SPECIES[creature.speciesId];
-  const targetId = sp?.evolvesTo?.speciesId;
+  const targetId = targetSpeciesId || sp?.evolvesTo?.speciesId;
   if (!targetId || !SPECIES[targetId]) {
     return null;
   }
   const nextSp = SPECIES[targetId];
   const oldMax = creature.maxHp;
   const nextStats = computeStats(nextSp.id, creature.level, creature.nature);
-
-  const tmMoveIds = new Set(Object.values(TM_MOVES).map((tm) => tm.move.id));
-  const preservedTmMoves = (creature.moves || []).filter((m) => tmMoveIds.has(m.id));
 
   creature.speciesId = nextSp.id;
   creature.name = nextSp.name;
@@ -1319,15 +1408,11 @@ export function evolveCreature(creature) {
   creature.spDef = nextStats.spDef;
   creature.spd = nextStats.spd;
   if (creature.hp > 0) {
-    creature.hp = Math.min(creature.maxHp, creature.hp + Math.max(4, creature.maxHp - oldMax));
+    creature.hp = Math.min(creature.maxHp, creature.hp + Math.max(1, creature.maxHp - oldMax));
   }
-  const nextMoves = nextSp.moves.map((m) => ({ ...m, pp: m.maxPp }));
-  for (const tmMove of preservedTmMoves) {
-    if (!nextMoves.some((m) => m.id === tmMove.id)) {
-      nextMoves[nextMoves.length - 1] = { ...tmMove };
-    }
+  if (!Array.isArray(creature.moves) || creature.moves.length === 0) {
+    creature.moves = buildMovesForLevel(nextSp.id, creature.level);
   }
-  creature.moves = nextMoves;
   return creature;
 }
 

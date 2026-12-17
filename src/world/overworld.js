@@ -13,6 +13,7 @@ const {
   HIDDEN_ITEMS = [],
   ROUTE_SIGNS = [],
   STATIC_ENCOUNTERS = [],
+  STORY_NPCS = [],
 } = trainersMod;
 
 export const ZONES = KANTO_ENCOUNTER_ZONES;
@@ -509,6 +510,8 @@ export class Overworld {
     this.props = [];
     this.wildCreatures = [];
     this.npcEntities = [];
+    this.storyEntities = [];
+    this.storyFlags = new Set();
     this.trainerEntities = [];
     this.orbEntities = [];
     this.signEntities = [];
@@ -522,8 +525,8 @@ export class Overworld {
     this.trainerPos = new THREE.Vector3(-77, 0, 50);
     this.trainerYaw = Math.PI; // facing North toward Pallet Town & Route 1
     this.cameraYaw = 0;
-    this.cameraDist = 14.2;
-    this.cameraPitch = 1.05;
+    this.cameraDist = 21.5;
+    this.cameraPitch = 1.04;
 
     this.keys = new Set();
     this.draggingOrbit = false;
@@ -568,9 +571,11 @@ export class Overworld {
     this._buildSeaBridges();
     this._buildLedges();
     await this._populateBuildingsAndLandmarks();
+    this._buildPalletTownDetails();
     await this._populateInstancedProps();
     await this._spawnPlayer();
     await this._spawnNpcsAndTrainers();
+    await this._spawnStoryNpcs();
     await this._spawnItemOrbs();
     await this._spawnWildCreatures();
     await this._spawnStaticEncounters();
@@ -590,6 +595,7 @@ export class Overworld {
   }
 
   _snapCamera() {
+    this.cameraYaw = 0;
     const camOffX =
       Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
     const camOffZ =
@@ -753,6 +759,7 @@ export class Overworld {
     collectedOrbs,
     hiddenItemsFound,
     defeatedStatics,
+    storyFlags,
     omnijoeDefeated,
     playerName,
     rivalName,
@@ -808,6 +815,20 @@ export class Overworld {
       if (this.legendaryRing) {
         this.legendaryRing.visible = !set.has('static_mewtwo');
       }
+    }
+    if (storyFlags) {
+      const set = storyFlags instanceof Set ? storyFlags : new Set(storyFlags);
+      this.storyFlags = new Set(set);
+      for (const st of this.storyEntities) {
+        const done = Boolean(st.storyFlag && set.has(st.storyFlag));
+        st.collected = done;
+        if (st.isPedestal && st.inst?.root) {
+          st.inst.root.visible = !done;
+        }
+      }
+      this._promptKey = '';
+      this.currentPrompt = null;
+      this._updateInteractionPrompt();
     }
     if (typeof omnijoeDefeated === 'boolean') {
       if (omnijoeDefeated) {
@@ -1660,7 +1681,149 @@ export class Overworld {
     for (const st of statics) {
       if (Math.hypot(x - st.x, z - st.z) < 3.5) return false;
     }
+    const storyList =
+      Array.isArray(STORY_NPCS) && STORY_NPCS.length > 0
+        ? STORY_NPCS
+        : Array.isArray(trainersMod.STORY_NPCS)
+        ? trainersMod.STORY_NPCS
+        : [];
+    for (const sn of storyList) {
+      const sx = sn?.x ?? sn?.pos?.x;
+      const sz = sn?.z ?? sn?.pos?.z;
+      if (typeof sx === 'number' && typeof sz === 'number' && Math.hypot(x - sx, z - sz) < 3.0) {
+        return false;
+      }
+    }
     return true;
+  }
+
+  _buildPalletTownDetails() {
+    // Authentic pokered Pallet Town: crisp white wooden perimeter/lawn fences & bright flower patches
+    // Kept clear of Player's House door (-83, 47.8), Prof. Joe's Lab door (-71, 57.6), and all roads.
+    const fenceSegments = [];
+    const addFenceRunX = (xs, z) => {
+      for (const x of xs) fenceSegments.push({ x, z, rotY: 0 });
+    };
+    const addFenceRunZ = (x, zs) => {
+      for (const z of zs) fenceSegments.push({ x, z, rotY: Math.PI * 0.5 });
+    };
+
+    // North border flanking Route 1 exit (gap at x = -77)
+    addFenceRunX([-87.2, -84.8, -82.4, -80.2, -73.8, -71.6, -69.2, -66.8], 40.2);
+    // South border flanking Route 21 bridge & Lab road (gap at x = -77)
+    addFenceRunX([-87.2, -84.8, -82.4, -80.2, -73.8, -71.4, -69.0, -66.6], 60.4);
+    // West & East Pallet Town perimeter borders
+    addFenceRunZ(-88.8, [42.0, 44.5, 47.0, 49.5, 52.0, 54.5, 57.0, 59.0]);
+    addFenceRunZ(-65.2, [42.0, 44.5, 47.0, 49.5, 52.0, 54.5, 57.0, 59.0]);
+    // Iconic Pallet Town interior white wooden fence south of Player's House
+    addFenceRunX([-84.4, -82.4], 52.8);
+
+    const whiteWoodMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.72,
+      flatShading: true,
+    });
+    const postGeo = new THREE.BoxGeometry(0.18, 0.92, 0.18);
+    postGeo.translate(0, 0.46, 0);
+    const railGeo = new THREE.BoxGeometry(2.18, 0.14, 0.1);
+
+    const postInst = new THREE.InstancedMesh(postGeo, whiteWoodMat, fenceSegments.length * 2);
+    const railInst = new THREE.InstancedMesh(railGeo, whiteWoodMat, fenceSegments.length * 2);
+    postInst.castShadow = this.graphicsQuality === 'high';
+    postInst.receiveShadow = true;
+    railInst.castShadow = this.graphicsQuality === 'high';
+    railInst.receiveShadow = true;
+    postInst.userData.defaultCastShadow = true;
+    railInst.userData.defaultCastShadow = true;
+
+    const dummy = new THREE.Object3D();
+    let postIdx = 0;
+    let railIdx = 0;
+    for (const seg of fenceSegments) {
+      const baseY = getTerrainHeight(seg.x, seg.z) - 0.03;
+      const cosR = Math.cos(seg.rotY);
+      const sinR = Math.sin(seg.rotY);
+
+      for (const endOff of [-0.96, 0.96]) {
+        dummy.position.set(seg.x + cosR * endOff, baseY, seg.z - sinR * endOff);
+        dummy.rotation.set(0, seg.rotY, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        postInst.setMatrixAt(postIdx++, dummy.matrix);
+      }
+      for (const railY of [0.34, 0.68]) {
+        dummy.position.set(seg.x, baseY + railY, seg.z);
+        dummy.rotation.set(0, seg.rotY, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        railInst.setMatrixAt(railIdx++, dummy.matrix);
+      }
+
+      this.obstacles.push({ x: seg.x, z: seg.z, radius: 0.56 });
+    }
+    postInst.instanceMatrix.needsUpdate = true;
+    railInst.instanceMatrix.needsUpdate = true;
+    this.group.add(postInst, railInst);
+    this.instancedBatches.push(postInst, railInst);
+
+    // Small bright Pallet Town flower patches (walkable, non-blocking)
+    const flowerSpots = [
+      // West Pallet lawn (south of interior white fence)
+      { x: -84.8, z: 55.2, c: 0xef4444 },
+      { x: -83.7, z: 55.2, c: 0xfacc15 },
+      { x: -82.6, z: 55.2, c: 0x38bdf8 },
+      { x: -84.8, z: 56.3, c: 0xf472b6 },
+      { x: -83.7, z: 56.3, c: 0xef4444 },
+      { x: -82.6, z: 56.3, c: 0xfacc15 },
+      // East Pallet lawn (east of Lab, south of road)
+      { x: -67.6, z: 51.0, c: 0xfacc15 },
+      { x: -66.6, z: 51.0, c: 0xef4444 },
+      { x: -67.6, z: 52.1, c: 0x38bdf8 },
+      { x: -66.6, z: 52.1, c: 0xf472b6 },
+      { x: -67.6, z: 53.2, c: 0xef4444 },
+      { x: -66.6, z: 53.2, c: 0xfacc15 },
+      // Cozy doorstep lawn accents clear of doors (-83, 47.8) & (-71, 57.6)
+      { x: -86.2, z: 47.3, c: 0xf472b6 },
+      { x: -86.2, z: 48.1, c: 0xfacc15 },
+      { x: -67.6, z: 47.3, c: 0x38bdf8 },
+      { x: -67.6, z: 48.1, c: 0xef4444 },
+    ];
+
+    const leafGeo = new THREE.BoxGeometry(0.42, 0.08, 0.42);
+    leafGeo.translate(0, 0.04, 0);
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      roughness: 0.88,
+      flatShading: true,
+    });
+    const petalGeo = new THREE.BoxGeometry(0.28, 0.14, 0.28);
+    petalGeo.translate(0, 0.14, 0);
+    const petalMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.65,
+      flatShading: true,
+    });
+
+    const leafInst = new THREE.InstancedMesh(leafGeo, leafMat, flowerSpots.length);
+    const petalInst = new THREE.InstancedMesh(petalGeo, petalMat, flowerSpots.length);
+    leafInst.receiveShadow = true;
+    const tmpCol = new THREE.Color();
+
+    flowerSpots.forEach((fl, i) => {
+      const fy = getTerrainHeight(fl.x, fl.z) - 0.01;
+      dummy.position.set(fl.x, fy, fl.z);
+      dummy.rotation.set(0, (i * 0.7) % Math.PI, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      leafInst.setMatrixAt(i, dummy.matrix);
+      petalInst.setMatrixAt(i, dummy.matrix);
+      petalInst.setColorAt(i, tmpCol.setHex(fl.c));
+    });
+    leafInst.instanceMatrix.needsUpdate = true;
+    petalInst.instanceMatrix.needsUpdate = true;
+    if (petalInst.instanceColor) petalInst.instanceColor.needsUpdate = true;
+    this.group.add(leafInst, petalInst);
+    this.instancedBatches.push(leafInst, petalInst);
   }
 
   async _populateInstancedProps() {
@@ -1831,31 +1994,6 @@ export class Overworld {
       fallbackColor: 0xea580c,
       obstacleRadius: 0.65,
     });
-
-    // 7. Pallet Town & Safari Perimeter Wooden Fences (~22 instances)
-    const fencePlacements = [
-      // Pallet Town North Border (gap at x=-77 for Route 1)
-      ...[-87, -84, -81, -73, -70, -67].map((x) => ({
-        x,
-        y: getTerrainHeight(x, 40) - 0.02,
-        z: 40,
-        rotY: 0,
-        scale: 1,
-      })),
-      // Pallet Town South Border (gap at x=-77 for Route 21 bridge)
-      ...[-87, -84, -81, -73, -70, -67].map((x) => ({
-        x,
-        y: getTerrainHeight(x, 60) - 0.02,
-        z: 60,
-        rotY: 0,
-        scale: 1,
-      })),
-    ];
-    await this._addInstancedProp('/models/props/fence.glb', fencePlacements, {
-      targetHeight: 1.05,
-      fallbackColor: 0x92400e,
-      obstacleRadius: 0.72,
-    });
   }
 
   async _spawnPlayer() {
@@ -1939,6 +2077,80 @@ export class Overworld {
         defeated: false,
       });
     }
+  }
+
+  async _spawnStoryNpcs() {
+    const storyList =
+      Array.isArray(STORY_NPCS) && STORY_NPCS.length > 0
+        ? STORY_NPCS
+        : Array.isArray(trainersMod.STORY_NPCS)
+        ? trainersMod.STORY_NPCS
+        : [];
+
+    for (let i = 0; i < storyList.length; i++) {
+      const s = storyList[i];
+      if (!s) continue;
+      const x = s.x ?? s.pos?.x ?? 0;
+      const z = s.z ?? s.pos?.z ?? 0;
+      const groundY = getEffectiveGroundHeight(x, z);
+      const yaw = parseFacingYaw(s.yaw ?? s.facing ?? 0);
+      const isPedestal = !s.modelUrl;
+      const modelUrl = s.modelUrl
+        ? s.modelUrl
+        : s.id === 'celadon_eevee'
+        ? '/models/joeball.glb'
+        : '/models/props/item_orb.glb';
+
+      const inst = await instantiateModel(modelUrl, {
+        targetHeight: isPedestal ? 0.58 : 1.6,
+        fallbackColor: isPedestal ? 0xfacc15 : 0x38bdf8,
+      });
+
+      const baseY = isPedestal ? groundY + 0.1 : groundY;
+      inst.root.position.set(x, baseY, z);
+      inst.root.rotation.y = yaw;
+      if (!isPedestal) {
+        inst.play('Idle');
+      }
+
+      const collected = Boolean(s.storyFlag && this.storyFlags.has(s.storyFlag));
+      if (isPedestal) {
+        inst.root.visible = !collected;
+      }
+
+      this.group.add(inst.root);
+
+      const entity = {
+        data: s,
+        kind: 'story_npc',
+        storyFlag: s.storyFlag || null,
+        isPedestal,
+        collected,
+        inst,
+        x,
+        baseY,
+        z,
+        yaw,
+        phase: i * 0.85,
+      };
+      this.storyEntities.push(entity);
+      this.obstacles.push({
+        x,
+        z,
+        radius: 0.58,
+        isActive: () => !(entity.isPedestal && entity.collected),
+      });
+    }
+  }
+
+  _faceEntityTowardPlayer(ent) {
+    if (!ent || !ent.inst?.root || ent.isPedestal) return;
+    const dx = this.trainerPos.x - ent.x;
+    const dz = this.trainerPos.z - ent.z;
+    if (dx * dx + dz * dz < 1e-6) return;
+    const yaw = Math.atan2(dx, dz);
+    ent.yaw = yaw;
+    ent.inst.root.rotation.y = yaw;
   }
 
   async _spawnItemOrbs() {
@@ -2097,6 +2309,27 @@ export class Overworld {
       this.callbacks.onEnterInterior?.(this.currentPrompt.door);
       return;
     }
+
+    const promptKind = this.currentPrompt.kind;
+    const promptId = this.currentPrompt.id;
+    if (promptKind === 'story_npc') {
+      const ent = this.storyEntities.find((s) => s.data?.id === promptId);
+      if (ent) this._faceEntityTowardPlayer(ent);
+    } else if (promptKind === 'trainer') {
+      const ent = this.trainerEntities.find((t) => t.data?.id === promptId);
+      if (ent) this._faceEntityTowardPlayer(ent);
+    } else if (
+      promptKind === 'npc' ||
+      promptKind === 'heal' ||
+      promptKind === 'shop' ||
+      promptKind === 'trade' ||
+      promptKind === 'daycare' ||
+      promptKind === 'slots'
+    ) {
+      const ent = this.npcEntities.find((n) => n.data?.id === promptId);
+      if (ent) this._faceEntityTowardPlayer(ent);
+    }
+
     if (this.callbacks.onInteract) {
       this.callbacks.onInteract(this.currentPrompt);
     } else if (this.currentPrompt.kind === 'heal') {
@@ -2366,7 +2599,7 @@ export class Overworld {
       }
     }
 
-    // Update NPCs & Trainers
+    // Update NPCs, Story NPCs & Trainers
     for (let i = 0; i < this.npcEntities.length; i++) {
       const n = this.npcEntities[i];
       const dx = n.x - px;
@@ -2375,6 +2608,23 @@ export class Overworld {
         n.inst.update(dt);
       } else if (((this._frameCount + i) & 3) === 0) {
         n.inst.update(dt * 4);
+      }
+    }
+    for (let i = 0; i < this.storyEntities.length; i++) {
+      const st = this.storyEntities[i];
+      if (st.isPedestal && st.collected) continue;
+      const dx = st.x - px;
+      const dz = st.z - pz;
+      const distSq = dx * dx + dz * dz;
+      if (st.isPedestal) {
+        if (distSq <= cullSq) {
+          st.inst.root.position.y = st.baseY + Math.sin(elapsed * 2.8 + st.phase) * 0.08;
+          st.inst.root.rotation.y = elapsed * 1.2 + st.phase;
+        }
+      } else if (distSq <= cullSq) {
+        st.inst.update(dt);
+      } else if (((this._frameCount + i) & 3) === 0) {
+        st.inst.update(dt * 4);
       }
     }
     for (let i = 0; i < this.trainerEntities.length; i++) {
@@ -2529,6 +2779,7 @@ export class Overworld {
 
     this.callbacks.onNearbyCreature?.(nearestWildLabel);
 
+    this.cameraYaw = 0;
     const camOffX =
       Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
     const camOffZ =
@@ -2540,7 +2791,7 @@ export class Overworld {
       this.trainerPos.y + camOffY,
       pz + camOffZ
     );
-    this.camera.position.lerp(this._camDesiredPos, Math.min(1, dt * 8.5));
+    this.camera.position.lerp(this._camDesiredPos, Math.min(1, dt * 10));
     this.camera.lookAt(
       px,
       this.trainerPos.y + 1.15,
@@ -2600,6 +2851,22 @@ export class Overworld {
           id: n.data.id,
           label,
           npc: n.data,
+        };
+      }
+    }
+
+    // 1b. Story NPCs & Gift Pedestals
+    for (const st of this.storyEntities) {
+      if (st.isPedestal && st.collected) continue;
+      if (st.inst?.root && !st.inst.root.visible) continue;
+      const d = Math.hypot(this.trainerPos.x - st.x, this.trainerPos.z - st.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = {
+          kind: 'story_npc',
+          id: st.data.id,
+          label: st.data.label || `Talk to ${st.data.name || 'NPC'}`,
+          storyNpc: st.data,
         };
       }
     }
@@ -2803,6 +3070,7 @@ export class Overworld {
     }
 
     for (const obs of this.obstacles) {
+      if (obs.isActive && !obs.isActive()) continue;
       const dx = rx - obs.x;
       const dz = rz - obs.z;
       const d = Math.hypot(dx, dz);
@@ -2873,6 +3141,15 @@ export class Overworld {
       statics: this.staticEntities
         .filter((s) => !s.defeated)
         .map((s) => ({ id: s.id, x: s.x, z: s.z, isMewtwo: s.isMewtwo })),
+      storyNpcs: this.storyEntities
+        .filter((st) => !(st.isPedestal && st.collected))
+        .map((st) => ({
+          id: st.data?.id,
+          x: st.x,
+          z: st.z,
+          isPedestal: st.isPedestal,
+          collected: st.collected,
+        })),
     };
   }
 }

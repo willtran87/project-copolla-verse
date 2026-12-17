@@ -12,24 +12,29 @@ export const TYPE_COLORS = {
   Psychic: { bg: '#ec4899', text: '#ffffff', glow: 0xf472b6 },
   Poison: { bg: '#a21caf', text: '#ffffff', glow: 0xd946ef },
   Dragon: { bg: '#4f46e5', text: '#ffffff', glow: 0x818cf8 },
+  Bug: { bg: '#84cc16', text: '#1a2e05', glow: 0xa3e635 },
+  Fighting: { bg: '#dc2626', text: '#ffffff', glow: 0xf87171 },
 };
 
 export const TYPES = Object.keys(TYPE_COLORS);
 
+// Verbatim pret/pokered data/types/type_matchups.asm
 const EFFECTIVENESS = {
-  Normal: { Rock: 0.67, Ghost: 0 },
-  Fire: { Grass: 1.5, Ice: 1.5, Water: 0.67, Rock: 0.67, Fire: 0.67, Dragon: 0.67 },
-  Water: { Fire: 1.5, Rock: 1.5, Ground: 1.5, Water: 0.67, Grass: 0.67, Dragon: 0.67 },
-  Grass: { Water: 1.5, Rock: 1.5, Ground: 1.5, Fire: 0.67, Grass: 0.67, Flying: 0.67, Poison: 0.67, Dragon: 0.67 },
-  Electric: { Water: 1.5, Flying: 1.5, Grass: 0.67, Electric: 0.67, Dragon: 0.67, Ground: 0 },
-  Rock: { Fire: 1.5, Flying: 1.5, Ice: 1.5, Ground: 0.67 },
-  Ground: { Fire: 1.5, Electric: 1.5, Rock: 1.5, Poison: 1.5, Grass: 0.67, Flying: 0 },
-  Flying: { Grass: 1.5, Electric: 0.67, Rock: 0.67 },
-  Ice: { Grass: 1.5, Ground: 1.5, Flying: 1.5, Dragon: 1.5, Fire: 0.67, Water: 0.67, Ice: 0.67 },
-  Ghost: { Ghost: 1.5, Psychic: 1.5, Normal: 0 },
-  Psychic: { Poison: 1.5, Psychic: 0.67 },
-  Poison: { Grass: 1.5, Poison: 0.67, Ground: 0.67, Rock: 0.67, Ghost: 0.67 },
-  Dragon: { Dragon: 1.5 },
+  Normal: { Rock: 0.5, Ghost: 0 },
+  Fire: { Fire: 0.5, Water: 0.5, Grass: 2.0, Ice: 2.0, Bug: 2.0, Rock: 0.5, Dragon: 0.5 },
+  Water: { Fire: 2.0, Water: 0.5, Grass: 0.5, Ground: 2.0, Rock: 2.0, Dragon: 0.5 },
+  Electric: { Water: 2.0, Electric: 0.5, Grass: 0.5, Ground: 0, Flying: 2.0, Dragon: 0.5 },
+  Grass: { Fire: 0.5, Water: 2.0, Grass: 0.5, Poison: 0.5, Ground: 2.0, Flying: 0.5, Bug: 0.5, Rock: 2.0, Dragon: 0.5 },
+  Ice: { Water: 0.5, Grass: 2.0, Ice: 0.5, Ground: 2.0, Flying: 2.0, Dragon: 2.0 },
+  Fighting: { Normal: 2.0, Ice: 2.0, Poison: 0.5, Flying: 0.5, Psychic: 0.5, Bug: 0.5, Rock: 2.0, Ghost: 0 },
+  Poison: { Grass: 2.0, Poison: 0.5, Ground: 0.5, Bug: 2.0, Rock: 0.5, Ghost: 0.5 },
+  Ground: { Fire: 2.0, Electric: 2.0, Grass: 0.5, Poison: 2.0, Flying: 0, Bug: 0.5, Rock: 2.0 },
+  Flying: { Electric: 0.5, Grass: 2.0, Fighting: 2.0, Bug: 2.0, Rock: 0.5 },
+  Psychic: { Fighting: 2.0, Poison: 2.0, Psychic: 0.5 },
+  Bug: { Fire: 0.5, Grass: 2.0, Fighting: 0.5, Poison: 2.0, Flying: 0.5, Psychic: 2.0, Ghost: 0.5 },
+  Rock: { Fire: 2.0, Ice: 2.0, Fighting: 0.5, Ground: 0.5, Flying: 2.0, Bug: 2.0 },
+  Ghost: { Normal: 0, Psychic: 0, Ghost: 2.0 },
+  Dragon: { Dragon: 2.0 },
 };
 
 export function getTypeEffectiveness(moveType, defenderTypes) {

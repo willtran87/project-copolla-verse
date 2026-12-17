@@ -1,16 +1,18 @@
 import * as itemsData from '../data/items.js';
-import {
-  TM_MOVES,
-  canLearnTm,
-  teachMove,
-  applyRareCandy,
-  getDisplayName,
-} from '../data/creatures.js';
+import * as creaturesMod from '../data/creatures.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { BADGES, BADGE_LIST } from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
 
 const { ITEMS, ITEM_LIST } = itemsData;
+const {
+  SPECIES = {},
+  TM_MOVES,
+  canLearnTm,
+  teachMove,
+  applyRareCandy,
+  getDisplayName,
+} = creaturesMod;
 
 function getItemSellPrice(itemId) {
   if (typeof itemsData.getSellPrice === 'function') {
@@ -71,6 +73,7 @@ export class BagUI {
   _defaultFeedbackForTab(tab) {
     if (tab === 'key') return 'Key Items, Joe-Finder radar, Coins & Gym Badges earned on your journey.';
     if (tab === 'balls') return 'Joeballs can be thrown during wild or legendary encounters!';
+    if (tab === 'stones') return 'Select an Evolution Stone or Joe-Link Cable, then choose an ABLE! party Copollamon.';
     if (tab === 'tms') return 'Select an owned Gym TM, then choose a compatible party creature to teach.';
     if (tab === 'treasure') return 'Arcade Coins and rare Treasures like Joe-Nuggets (sell at Joe-Mart!).';
     return 'Select a medicine item to heal, cure, restore PP, or use Repel / Escape Rope / Rare Candy.';
@@ -90,6 +93,9 @@ export class BagUI {
 
   _canUseOn(item, c) {
     if (!item || !c) return false;
+    if (item.category === 'stone') {
+      return Boolean(creaturesMod.getStoneEvolutionTarget?.(c.speciesId, item.id));
+    }
     if (item.repelSteps || item.escapeRope || item.category === 'treasure') return false;
     if (item.rareCandy) return true;
     if (item.revive) return c.hp <= 0;
@@ -134,7 +140,29 @@ export class BagUI {
     }
 
     if (item.repelSteps) {
+      if (item.category === 'stone') {
+      const targetId = creaturesMod.getStoneEvolutionTarget?.(c.speciesId, itemId);
+      if (!targetId) return;
       if (this.handlers.onUseItem) {
+        const ok = this.handlers.onUseItem(itemId, partyIdx);
+        if (ok === false) return;
+        if (this.isOpen) {
+          this.feedback = `Used ${item.name} on ${getDisplayName(c)}!`;
+          if ((this.state.bag?.[itemId] ?? 0) <= 0) this.selectedItemId = null;
+          this.render(this.state);
+        }
+        return;
+      }
+      this.state.bag[itemId] = Math.max(0, count - 1);
+      creaturesMod.evolveCreature?.(c, targetId);
+      audio.playEvolve?.() ?? audio.playLevelUp?.();
+      this.feedback = `${getDisplayName(c)} evolved!`;
+      if ((this.state.bag?.[itemId] ?? 0) <= 0) this.selectedItemId = null;
+      if (this.isOpen) this.render(this.state);
+      return;
+    }
+
+    if (this.handlers.onUseItem) {
         const ok = this.handlers.onUseItem(itemId, partyIdx);
         if (ok === false) return;
       } else {
@@ -152,6 +180,28 @@ export class BagUI {
 
     const c = this.state?.party?.[partyIdx];
     if (!c || !this._canUseOn(item, c)) return;
+
+    if (item.category === 'stone') {
+      const targetId = creaturesMod.getStoneEvolutionTarget?.(c.speciesId, itemId);
+      if (!targetId) return;
+      if (this.handlers.onUseItem) {
+        const ok = this.handlers.onUseItem(itemId, partyIdx);
+        if (ok === false) return;
+        if (this.isOpen) {
+          this.feedback = `Used ${item.name} on ${getDisplayName(c)}!`;
+          if ((this.state.bag?.[itemId] ?? 0) <= 0) this.selectedItemId = null;
+          this.render(this.state);
+        }
+        return;
+      }
+      this.state.bag[itemId] = Math.max(0, count - 1);
+      creaturesMod.evolveCreature?.(c, targetId);
+      audio.playEvolve?.() ?? audio.playLevelUp?.();
+      this.feedback = `${getDisplayName(c)} evolved!`;
+      if ((this.state.bag?.[itemId] ?? 0) <= 0) this.selectedItemId = null;
+      if (this.isOpen) this.render(this.state);
+      return;
+    }
 
     if (this.handlers.onUseItem) {
       const ok = this.handlers.onUseItem(itemId, partyIdx);
@@ -296,6 +346,33 @@ export class BagUI {
       </div>
     `);
 
+    const KEY_ICONS = {
+      oaks_parcel: '📦',
+      ss_ticket: '🎫',
+      silph_scope: '🔭',
+      poke_flute: '🪈',
+      secret_key: '🗝️',
+    };
+    const storyKeyItems = ITEM_LIST.filter(
+      (item) =>
+        item.category === 'key' &&
+        (keyItems.includes(item.id) || (state.bag?.[item.id] ?? 0) > 0)
+    );
+    for (const item of storyKeyItems) {
+      keyCards.push(`
+        <div class="bag-key-card">
+          <div class="bag-item-left">
+            <span class="bag-item-icon">${item.icon || KEY_ICONS[item.id] || '🗝️'}</span>
+            <div>
+              <div><strong>${escapeHtml(item.name)}</strong></div>
+              <div class="muted">${escapeHtml(item.desc || 'Important story Key Item.')}</div>
+            </div>
+          </div>
+          <span class="key-equipped-pill">Key Item</span>
+        </div>
+      `);
+    }
+
     const badgesHtml = badgeList
       .map((b) => {
         const earned = this._hasBadge(badges, b.id);
@@ -426,15 +503,18 @@ export class BagUI {
     } else if (this.activeTab === 'tms') {
       leftColHtml = this._renderTmsHtml(bag);
     } else {
-      const filteredItems = ITEM_LIST.filter((item) =>
-        this.activeTab === 'balls'
-          ? item.category === 'ball'
-          : item.category !== 'ball' &&
-            item.category !== 'tm' &&
-            !item.tmId &&
-            item.category !== 'key' &&
-            item.category !== 'treasure'
-      );
+      const filteredItems = ITEM_LIST.filter((item) => {
+        if (this.activeTab === 'balls') return item.category === 'ball';
+        if (this.activeTab === 'stones') return item.category === 'stone';
+        return (
+          item.category !== 'ball' &&
+          item.category !== 'stone' &&
+          item.category !== 'tm' &&
+          !item.tmId &&
+          item.category !== 'key' &&
+          item.category !== 'treasure'
+        );
+      });
 
       const itemsHtml = filteredItems
         .map((item) => {
@@ -444,13 +524,17 @@ export class BagUI {
             item.icon ||
             (item.category === 'ball'
               ? '🔴'
-              : item.escapeRope
-                ? '🪢'
-                : item.repelSteps
-                  ? '🛡️'
-                  : item.rareCandy
-                    ? '🍬'
-                    : '🧪');
+              : item.category === 'stone'
+                ? item.id === 'joe_link_cable'
+                  ? '🔌'
+                  : '💎'
+                : item.escapeRope
+                  ? '🪢'
+                  : item.repelSteps
+                    ? '🛡️'
+                    : item.rareCandy
+                      ? '🍬'
+                      : '🧪');
           const detailDesc =
             item.category === 'ball'
               ? `${item.catchMult}× Catch • ${item.desc || ''}`
@@ -525,21 +609,44 @@ export class BagUI {
     const partyHtml = party
       .map((c, idx) => {
         const pct = Math.max(0, Math.round((c.hp / Math.max(1, c.maxHp)) * 100));
-        const tc = TYPE_COLORS[c.type] || TYPE_COLORS.Normal;
+        const sp = SPECIES[c.speciesId];
+        const primaryType = sp?.type || c.type || c.types?.[0] || 'Normal';
+        const secondaryType = sp?.type2 ?? c.type2 ?? (Array.isArray(c.types) ? c.types[1] : null);
+        const typePills = [primaryType, secondaryType]
+          .filter((t, i, arr) => Boolean(t) && arr.indexOf(t) === i)
+          .map((t) => {
+            const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;
+            return `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(t)}</span>`;
+          })
+          .join('');
         const si = c.status ? STATUS_INFO?.[c.status] : null;
         const displayName = getDisplayName(c);
 
         let actionBtnHtml = '';
         if (
-          this.activeTab === 'medicine' &&
+          (this.activeTab === 'medicine' || this.activeTab === 'stones') &&
           selectedItem &&
           !selectedItem.repelSteps &&
           !selectedItem.escapeRope
         ) {
-          const usable = this._canUseOn(selectedItem, c);
-          actionBtnHtml = `<button type="button" class="action-btn ${usable ? 'heal-btn' : 'secondary'}" data-use-target="${idx}" ${
-            usable ? '' : 'disabled'
-          }>Use</button>`;
+          if (selectedItem.category === 'stone') {
+            const targetId = creaturesMod.getStoneEvolutionTarget?.(c.speciesId, selectedItem.id);
+            const usable = Boolean(targetId);
+            const targetName = targetId ? SPECIES[targetId]?.name || targetId : '';
+            actionBtnHtml = `
+              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+                <span class="type-pill" style="background:${usable ? '#16a34a' : '#475569'};color:#fff">${usable ? 'ABLE!' : 'NO USE'}</span>
+                <button type="button" class="action-btn ${usable ? 'heal-btn' : 'secondary'}" data-use-target="${idx}" ${
+                  usable ? '' : 'disabled'
+                } title="${usable ? `Evolve into ${escapeHtml(targetName)}` : 'No effect on this species'}">Use</button>
+              </div>
+            `;
+          } else {
+            const usable = this._canUseOn(selectedItem, c);
+            actionBtnHtml = `<button type="button" class="action-btn ${usable ? 'heal-btn' : 'secondary'}" data-use-target="${idx}" ${
+              usable ? '' : 'disabled'
+            }>Use</button>`;
+          }
         } else if (this.activeTab === 'tms' && selectedTmId) {
           const alreadyKnows = Boolean(
             selectedTmMove &&
@@ -563,7 +670,7 @@ export class BagUI {
             <div class="bag-party-info">
               <div class="bag-party-top">
                 <strong>${escapeHtml(displayName)}</strong>
-                <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(c.type)}</span>
+                ${typePills}
                 ${si ? `<span class="status-pill" style="background:${si.color}">${escapeHtml(si.shortCode)}</span>` : ''}
                 <span class="lvl">Lv.${c.level}</span>
               </div>
@@ -592,6 +699,7 @@ export class BagUI {
         <div class="dex-tab-row" style="margin-bottom:12px">
           <button type="button" class="hud-btn ${this.activeTab === 'balls' ? 'active' : ''}" id="tab-bag-balls">🔴 Joeballs</button>
           <button type="button" class="hud-btn ${this.activeTab === 'medicine' ? 'active' : ''}" id="tab-bag-med">🧪 Medicine</button>
+          <button type="button" class="hud-btn ${this.activeTab === 'stones' ? 'active' : ''}" id="tab-bag-stones">🪨 Stones</button>
           <button type="button" class="hud-btn ${this.activeTab === 'tms' ? 'active' : ''}" id="tab-bag-tms">💿 TMs</button>
           <button type="button" class="hud-btn ${this.activeTab === 'key' ? 'active' : ''}" id="tab-bag-key">🗝️ Key Items</button>
           <button type="button" class="hud-btn ${this.activeTab === 'treasure' ? 'active' : ''}" id="tab-bag-treasure">💎 Treasure</button>
@@ -622,6 +730,13 @@ export class BagUI {
       this.activeTab = 'medicine';
       this.selectedItemId = null;
       this.feedback = this._defaultFeedbackForTab('medicine');
+      this.render(this.state);
+    });
+    this.el.querySelector('#tab-bag-stones')?.addEventListener('click', () => {
+      audio.playSelect?.();
+      this.activeTab = 'stones';
+      this.selectedItemId = null;
+      this.feedback = this._defaultFeedbackForTab('stones');
       this.render(this.state);
     });
     this.el.querySelector('#tab-bag-tms')?.addEventListener('click', () => {
@@ -665,12 +780,20 @@ export class BagUI {
     });
     this.el.querySelectorAll('[data-bag-item]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (this.activeTab !== 'medicine' && this.activeTab !== 'tms') return;
+        if (
+          this.activeTab !== 'medicine' &&
+          this.activeTab !== 'stones' &&
+          this.activeTab !== 'tms'
+        ) {
+          return;
+        }
         audio.playSelect?.();
         this.selectedItemId = btn.dataset.bagItem;
         const item = ITEMS[this.selectedItemId];
         if (this.activeTab === 'tms') {
           this.feedback = `Choose a compatible party creature to teach ${item?.name}.`;
+        } else if (item?.category === 'stone') {
+          this.feedback = `Choose an ABLE! party creature to evolve with ${item?.name}.`;
         } else if (item?.escapeRope) {
           this.feedback = 'Click "Use Escape Rope" to warp back to Pallet Town.';
         } else if (item?.repelSteps) {

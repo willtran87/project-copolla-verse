@@ -111,7 +111,7 @@ export class EvolutionUI {
       def: creature.def,
       spd: creature.spd,
     };
-    this.newStats = computeStats(toSpeciesId, creature.level);
+    this.newStats = computeStats(toSpeciesId, creature.level, creature.nature);
     this.onComplete = onComplete;
     this.isOpen = true;
     this.phase = 'spin';
@@ -158,7 +158,7 @@ export class EvolutionUI {
 
   async _completeEvolution() {
     this.phase = 'done';
-    evolveCreature(this.creature);
+    evolveCreature(this.creature, this.toSpecies.id);
     audio.playEvolve?.() ?? audio.playLevelUp();
     this.pointLight.intensity = 1.6;
     await this._loadModel(this.toSpecies.id, true);
@@ -215,7 +215,9 @@ export class EvolutionUI {
   }
 
   _renderTypePills(sp) {
-    const types = Array.isArray(sp.types) && sp.types.length ? sp.types : [sp.type];
+    const primary = sp?.type || sp?.types?.[0] || 'Normal';
+    const secondary = sp?.type2 ?? (Array.isArray(sp?.types) ? sp.types[1] : null);
+    const types = [primary, secondary].filter((t, i, arr) => Boolean(t) && arr.indexOf(t) === i);
     return types
       .map((t) => {
         const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;
