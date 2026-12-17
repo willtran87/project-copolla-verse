@@ -1,8 +1,7 @@
 """Build and export the low-poly faceted Player Trainer (`trainer.glb`) in Blender 5.1.
 
 Height: ~1.58 m, grounded at Z = 0, facing -Y, centered on X = 0.
-Features red-and-white peaked cap, dark hair tuft, bright stylized friendly face
-(distinct from Joe), teal adventure jacket over white tee, brown backpack,
+Features red-and-white peaked cap, dark hair tuft, Joe's exact face, teal adventure jacket over white tee, brown backpack,
 navy adventure trousers, and red/white sneakers.
 Clips in order: Idle, Walk, Run, Throw.
 """
@@ -14,7 +13,6 @@ import os
 import sys
 
 import bpy
-import numpy as np
 from mathutils import Vector
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -25,48 +23,9 @@ if PARENT_DIR not in sys.path:
 from blender import core, joe_face  # noqa: E402
 
 
-def build_trainer_face_texture(size: int = 512) -> bpy.types.Image:
-    """Paint a bright youthful anime/chibi trainer face (distinct from Joe)."""
-    w = h = size
-    xs = ((np.arange(w) + 0.5) / w - 0.5) * joe_face.FACE_UW
-    zs = joe_face.FACE_Z0 + (np.arange(h) + 0.5) / h * joe_face.FACE_ZH
-    X, Z = np.meshgrid(xs.astype(np.float32), zs.astype(np.float32))
-    img = np.empty((h, w, 3), dtype=np.float32)
-    img[:] = core.srgb("#ffe0c4")
-
-    def disc(cx, cz, rx, rz, col, alpha=1.0):
-        d = ((X - cx) / rx) ** 2 + ((Z - cz) / rz) ** 2
-        m = np.clip(1.0 - (np.sqrt(d) - 1.0) * 18.0, 0.0, 1.0) * alpha
-        img[:] = img * (1.0 - m[..., None]) + np.asarray(col, dtype=np.float32) * m[..., None]
-
-    # Rosy cheeks
-    for side in (1, -1):
-        disc(0.088 * side, 1.405, 0.032, 0.018, core.srgb("#f79b8e"), 0.55)
-        # Bright large chibi eyes
-        disc(0.068 * side, 1.466, 0.024, 0.028, core.srgb("#ffffff"), 1.0)
-        disc(0.066 * side, 1.465, 0.018, 0.023, core.srgb("#1d3557"), 1.0)
-        disc(0.066 * side, 1.466, 0.010, 0.013, core.srgb("#0d1522"), 1.0)
-        disc(0.059 * side, 1.474, 0.006, 0.006, core.srgb("#ffffff"), 1.0)
-        # Thin expressive brows
-        disc(0.068 * side, 1.508, 0.032, 0.005, core.srgb("#2a1d17"), 0.95)
-
-    # Cheerful open grin
-    disc(0.0, 1.356, 0.036, 0.015, core.srgb("#b23b3b"), 1.0)
-    disc(0.0, 1.364, 0.030, 0.006, core.srgb("#ffffff"), 1.0)
-
-    rgba = np.ones((h, w, 4), dtype=np.float32)
-    rgba[:, :, :3] = np.clip(img, 0.0, 1.0)
-    im = bpy.data.images.new("TrainerFace", width=w, height=h, alpha=False)
-    im.colorspace_settings.name = "sRGB"
-    im.pixels.foreach_set(rgba.ravel())
-    im.update()
-    im.pack()
-    return im
-
-
 def build_trainer():
     pal = {
-        "skin": "#ffe0c4",
+        "skin": joe_face.JOE_SKIN_HEX,
         "hair": "#252028",
         "cap_red": "#e12d39",
         "cap_white": "#f5f7fa",
@@ -96,10 +55,10 @@ def build_trainer():
     ]
     col = core.reset_scene_state(pal, tags)
     mat_pal = core.make_palette_material("Mat_Trainer")
-    face_img = build_trainer_face_texture()
+    face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_Trainer_Face")
 
-    # Head with trainer face
+    # Head with Joe's exact face
     head_c = (0.0, 0.0, 1.32)
     head_s = (0.90, 0.88, 0.88)
     head_part, uv_fn = joe_face.build_joe_head_part("Trainer_Head", head_c, head_s, include_ears=True, bone_tag="head")

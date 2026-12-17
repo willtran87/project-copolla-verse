@@ -58,7 +58,7 @@ export class DaycareUI {
 
     this.isOpen = false;
     this.state = null;
-    this.notice = 'Daycare Host: Leave a Joe-creature here and it will gain 1 XP for every step you walk!';
+    this.notice = 'Daycare Joe: Leave a Joe-creature here and it will gain 1 XP for every step you walk!';
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {

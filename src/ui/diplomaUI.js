@@ -190,12 +190,12 @@ export class DiplomaUI {
 
           <div class="diploma-seal-row">
             <div>
-              <div style="font-weight:900;font-size:15px;color:#78350f">Prof. Copolla</div>
-              <div style="font-size:12px;color:#64748b">Director, Copolla Joe-Research Lab</div>
+              <div style="font-weight:900;font-size:15px;color:#78350f">Prof. Joe</div>
+              <div style="font-size:12px;color:#64748b">Director, Prof. Joe's Lab</div>
             </div>
             <div class="diploma-seal" title="Official Golden Seal">🎖️</div>
             <div style="text-align:right">
-              <div style="font-weight:800;font-size:13px;color:#92400e">COPOLLA-VERSE RED</div>
+              <div style="font-weight:800;font-size:13px;color:#92400e">JOE-VERSE POKEMON LEAGUE</div>
               <div style="font-size:11.5px;color:#64748b">Master Collector Honor</div>
             </div>
           </div>

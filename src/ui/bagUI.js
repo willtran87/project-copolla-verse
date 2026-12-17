@@ -370,7 +370,7 @@ export class BagUI {
     if (tmItems.length === 0) {
       return `
         <div class="pc-empty muted">
-          No Gym TMs owned yet! Defeat Gym Leaders, Champion Draco, or redeem Coins at Joe-Corner Arcade.
+          No Gym TMs owned yet! Defeat Gym Leaders, Champion Grand Joe, or redeem Coins at Joe-Corner Arcade.
         </div>
       `;
     }

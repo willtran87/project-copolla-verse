@@ -513,10 +513,10 @@ function recordVisitedLandmark(zoneLabel = '', x = overworld?.trainerPos?.x ?? 0
   if (zoneLabel) add(zoneLabel);
   if (zoneLabel === 'Route 1 · Sunlit Glade') add('route1_glade');
   if (zoneLabel === 'Route 1 · Pondside Reeds') add('route1_pond');
-  if (zoneLabel === 'Route 1 · Flora Grove' || (x < -48 && z < -12)) add('verdant_gym');
+  if (zoneLabel === 'Route 1 · Sprout Grove' || (x < -48 && z < -12)) add('verdant_gym');
   if (zoneLabel === 'Route 2 · Ember Foothills') add('route2_foothills');
   if (zoneLabel === 'Route 2 · Volcanic Basin') add('route2_basin');
-  if (zoneLabel === 'Route 2 · Sparks Ridge' || (x > 48 && z < -10)) add('ember_gym');
+  if (zoneLabel === 'Route 2 · Volt Ridge' || (x > 48 && z < -10)) add('ember_gym');
   if (
     zoneLabel === 'Route 3 · Frost Pass' ||
     zoneLabel === 'Route 3 · Mystic Hollow' ||
@@ -1172,7 +1172,7 @@ function handleInteract(prompt) {
       audio.playDialog?.() ?? audio.playSelect();
       dialogueUI.show({
         speaker: `${state.playerName}'s PC`,
-        lines: ['Item Storage is empty! Head downstairs and visit Prof. Copolla.'],
+        lines: ['Item Storage is empty! Head downstairs and visit Prof. Joe.'],
       });
     }
     return;
@@ -1196,10 +1196,10 @@ function handleInteract(prompt) {
     if (state.hasStarter && state.party.length > 0) {
       healParty({ silent: true });
       audio.playHeal();
-      hud.setToast('Mom healed your party to full HP & PP!');
+      hud.setToast('Mama Joe healed your party to full HP & PP!');
       hud.render(state);
       dialogueUI.show({
-        speaker: momNpc?.name || 'Mom',
+        speaker: momNpc?.name || 'Mama Joe',
         lines: [
           `${state.playerName}! You and your Joe-creatures are looking great!`,
           'Take a quick rest right here... All healed up and ready to go!',
@@ -1207,11 +1207,11 @@ function handleInteract(prompt) {
       });
     } else {
       dialogueUI.show({
-        speaker: momNpc?.name || 'Mom',
+        speaker: momNpc?.name || 'Mama Joe',
         lines: formatDialogueLines(
           momNpc?.dialogue || [
             'Right! All kids leave home someday. It said so on TV!',
-            'Prof. Copolla next door is looking for you, {PLAYER}.',
+            'Prof. Joe next door is looking for you, {PLAYER}.',
           ],
           { playerName: state.playerName, rivalName: state.rivalName }
         ),
@@ -1245,7 +1245,7 @@ function handleInteract(prompt) {
 
         const rivalStarterName = SPECIES[state.rivalStarterId]?.name || 'Aquajoe';
         dialogueUI.show({
-          speaker: 'Prof. Copolla',
+          speaker: 'Prof. Joe',
           lines: formatDialogueLines(
             [
               `So, you want the ${SPECIES[pickedId]?.type || ''} Joe-creature ${starter.name}? Take these 10 Joeballs and your Joedex!`,
@@ -1268,7 +1268,7 @@ function handleInteract(prompt) {
   if (prompt.kind === 'gym_statue') {
     const isEmber = prompt.gymId === 'ember_gym';
     const gymLabel = isEmber ? 'EMBER VOLT GYM' : 'VERDANT MEADOW GYM';
-    const leaderLabel = isEmber ? 'Gym Leader Sparks' : 'Gym Leader Flora';
+    const leaderLabel = isEmber ? 'Gym Leader Lt. Joe' : 'Gym Leader Sprout Joe';
     const badgeId = isEmber ? 'thunder_badge' : 'sprout_badge';
     const badgeName = BADGES[badgeId]?.name || (isEmber ? 'Thunder Badge' : 'Sprout Badge');
     const earned = hasBadge(badgeId);
@@ -1405,7 +1405,7 @@ function handleInteract(prompt) {
     if (prompt.kind === 'professor' || npc?.id === 'prof_copolla') {
       if (!state.hasStarter) {
         dialogueUI.show({
-          speaker: formatTrainerName(npc, state.rivalName) || npc?.name || 'Prof. Copolla',
+          speaker: formatTrainerName(npc, state.rivalName) || npc?.name || 'Prof. Joe',
           lines: formatDialogueLines(
             [
               'Go ahead, {PLAYER}! Inspect the 3 Joeballs on the lab table and choose your very first Joe-creature!',
@@ -1420,7 +1420,7 @@ function handleInteract(prompt) {
       const rating = getJoedexRating(seen, caught);
       const isComplete = caught >= SPECIES_LIST.length;
       dialogueUI.show({
-        speaker: formatTrainerName(npc, state.rivalName) || npc?.name || 'Prof. Copolla',
+        speaker: formatTrainerName(npc, state.rivalName) || npc?.name || 'Prof. Joe',
         lines: formatDialogueLines(
           [
             ...(npc?.dialogue || ['Welcome to Copolla Region!']),
@@ -1708,7 +1708,7 @@ async function boot() {
       overworld.keys.clear();
       audio.playAlert?.() ?? audio.playDialog?.() ?? audio.playSelect?.();
       dialogueUI.show({
-        speaker: 'Prof. Copolla',
+        speaker: 'Prof. Joe',
         lines: [
           "Hey! Wait! Don't go out! Wild JOE-CREATURES live in tall grass! You need your own JOE-CREATURE for protection. Come with me!",
         ],
@@ -1837,7 +1837,7 @@ async function boot() {
       interiors.keys.clear();
       audio.playDialog?.() ?? audio.playSelect?.();
       dialogueUI.show({
-        speaker: 'Prof. Copolla',
+        speaker: 'Prof. Joe',
         lines: [
           `Hold on, ${state.playerName}! Choose one of the 3 Joeballs on the lab table before heading outside!`,
         ],
@@ -1963,7 +1963,7 @@ async function boot() {
 
       const rivalStarterName = SPECIES[state.rivalStarterId]?.name || 'Aquajoe';
       dialogueUI.show({
-        speaker: 'Prof. Copolla',
+        speaker: 'Prof. Joe',
         lines: formatDialogueLines(
           [
             `You chose ${starter.name}! {RIVAL} grabbed ${rivalStarterName} and headed north! Take these 10 Joeballs and your Joedex!`,

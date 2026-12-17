@@ -154,7 +154,7 @@ export class InteriorManager {
       this.state.rivalName = rivalName.trim();
     }
 
-    // Update starter Joeballs on Prof. Copolla's lab table
+    // Update starter Joeballs on Prof. Joe's lab table
     for (const b of this._starterBalls) {
       if (!this.state.hasStarter) {
         b.inst.root.visible = true;
@@ -165,7 +165,7 @@ export class InteriorManager {
       }
     }
 
-    // Update Rival presence in Prof. Copolla's Lab
+    // Update Rival presence in Prof. Joe's Lab
     if (this._rivalLabEntity) {
       this._rivalLabEntity.inst.root.visible = !this.state.labRivalDone;
     }
@@ -502,6 +502,9 @@ export class InteriorManager {
             kind: 'gym_statue',
             id: ent.id,
             gymId: ent.gymId,
+            leaderName: ent.leaderName,
+            gymTitle: ent.gymTitle,
+            lines: ent.lines,
             label: ent.label || 'Read Gym Statue',
           };
         } else {
@@ -850,7 +853,7 @@ export class InteriorManager {
     });
   }
 
-  _addGymStatue(room, x, z, gymId, pillarColor) {
+  _addGymStatue(room, x, z, gymId, pillarColor, { leaderName, gymTitle, lines } = {}) {
     this._addBoxProp(room, x, z, 0.85, 0.5, 0.85, 0x64748b);
     this._addBoxProp(room, x, z, 0.58, 1.2, 0.58, pillarColor, { collide: false, yOffset: 0.5 });
     const crest = this._addBoxProp(room, x, z + 0.3, 0.34, 0.34, 0.06, 0xfacc15, {
@@ -863,10 +866,13 @@ export class InteriorManager {
       id: `statue_${gymId}`,
       kind: 'gym_statue',
       gymId,
+      leaderName,
+      gymTitle,
+      lines,
       x,
       z,
       interactRadius: 2.0,
-      label: 'Read Gym Statue',
+      label: leaderName ? `Read Gym Statue (${leaderName})` : 'Read Gym Statue',
     });
   }
 
@@ -958,7 +964,7 @@ export class InteriorManager {
     this._addBookshelf(room, -3.6, -3.7, 1.7);
     this._addTvProp(room, 0, -3.7);
 
-    // Mom NPC
+    // Mama Joe NPC
     await this._addNpcEntity(room, {
       id: 'mom',
       kind: 'mom',
@@ -966,7 +972,7 @@ export class InteriorManager {
       x: -2.5,
       z: -1.1,
       yaw: 0.45,
-      label: 'Talk to Mom (Heal Party)',
+      label: 'Talk to Mama Joe (Heal Party)',
       interactRadius: 2.5,
     });
 
@@ -985,7 +991,7 @@ export class InteriorManager {
   }
 
   async _buildProfLab(idx) {
-    const room = this._createRoomShell('prof_lab', idx, "PROF. COPOLLA'S LAB", 6.2, 5.8, {
+    const room = this._createRoomShell('prof_lab', idx, "PROF. JOE'S LAB", 6.2, 5.8, {
       floorTex: createCheckeredFloorTexture('#e2e8f0', '#cbd5e1', 10),
       wallColor: 0xf8fafc,
       trimColor: 0x334155,
@@ -1009,7 +1015,7 @@ export class InteriorManager {
         id: 'lab_pc',
         name: 'Lab Research PC',
         dialogue: [
-          "There's an e-mail message on Prof. Copolla's screen!",
+          "There's an e-mail message on Prof. Joe's screen!",
           '"Calling all Joe-Creature Trainers! The elite Trainers of Copolla League await at Apex Summit!"',
         ],
       },
@@ -1018,7 +1024,7 @@ export class InteriorManager {
     // Center lab runner rug
     this._addRug(room, 0, 1.4, 2.6, 5.2, 0x0ea5e9, 0xe0f2fe);
 
-    // Prof. Copolla
+    // Prof. Joe
     await this._addNpcEntity(room, {
       id: 'prof_copolla',
       kind: 'professor',
@@ -1026,7 +1032,7 @@ export class InteriorManager {
       x: 0,
       z: -3.8,
       yaw: 0,
-      label: 'Talk to Prof. Copolla',
+      label: 'Talk to Prof. Joe',
       interactRadius: 2.8,
     });
 
@@ -1146,7 +1152,7 @@ export class InteriorManager {
       label: 'Open Copolla PC Terminal',
     });
 
-    // Trader Joe & Caretaker Pippa
+    // Trader Joe & Daycare Joe
     await this._addNpcEntity(room, {
       id: 'trader_joe',
       kind: 'trade',
@@ -1164,7 +1170,7 @@ export class InteriorManager {
       x: 3.8,
       z: 0.4,
       yaw: -Math.PI * 0.5,
-      label: 'Visit Joe-Daycare (Caretaker Pippa)',
+      label: 'Visit Joe-Daycare (Daycare Joe)',
       interactRadius: 2.4,
     });
 
@@ -1188,7 +1194,7 @@ export class InteriorManager {
     this._addBoxProp(room, -2.2, -1.6, 0.85, 0.92, 2.8, 0x2563eb);
     this._addBoxProp(room, -3.5, -2.8, 2.4, 0.92, 0.85, 0x2563eb);
 
-    // Joe-Mart Clerk
+    // Clerk Joe
     await this._addNpcEntity(room, {
       id: 'mart_clerk',
       kind: 'shop',
@@ -1196,7 +1202,7 @@ export class InteriorManager {
       x: -3.4,
       z: -1.5,
       yaw: Math.PI * 0.5,
-      label: 'Shop at Joe-Mart',
+      label: 'Shop with Clerk Joe',
       interactRadius: 3.0,
     });
 
@@ -1255,7 +1261,7 @@ export class InteriorManager {
       });
     }
 
-    // Croupier Ace
+    // Dealer Joe
     await this._addNpcEntity(room, {
       id: 'arcade_host',
       kind: 'slots',
@@ -1263,7 +1269,7 @@ export class InteriorManager {
       x: -3.8,
       z: 1.2,
       yaw: Math.PI * 0.5,
-      label: 'Joe-Corner Host & Prize Counter',
+      label: 'Play Joe-Corner Slots (Dealer Joe)',
       interactRadius: 2.4,
     });
 
@@ -1299,9 +1305,16 @@ export class InteriorManager {
     }
 
     // Gym Statue
-    this._addGymStatue(room, -2.2, 4.4, 'verdant_gym', 0x22c55e);
+    this._addGymStatue(room, -2.2, 4.4, 'verdant_gym', 0x22c55e, {
+      leaderName: 'Sprout Joe',
+      gymTitle: 'VERDANT MEADOW GYM',
+      lines: [
+        'VERDANT MEADOW GYM · Leader: Gym Leader Sprout Joe',
+        'Certified Trainers: Sprout Joe',
+      ],
+    });
 
-    // Jr. Trainer Sprout & Gym Leader Flora
+    // Jr. Trainer Lil Joe & Gym Leader Sprout Joe
     await this._addTrainerEntity(room, TRAINERS.gym_flora_jr, {
       x: -1.4,
       z: 0.6,
@@ -1351,9 +1364,16 @@ export class InteriorManager {
     }
 
     // Gym Statue
-    this._addGymStatue(room, -2.2, 4.4, 'ember_gym', 0xf59e0b);
+    this._addGymStatue(room, -2.2, 4.4, 'ember_gym', 0xf59e0b, {
+      leaderName: 'Lt. Joe',
+      gymTitle: 'EMBER VOLT GYM',
+      lines: [
+        'EMBER VOLT GYM · Leader: Gym Leader Lt. Joe',
+        'Certified Trainers: Lt. Joe',
+      ],
+    });
 
-    // Jr. Trainer Volt & Gym Leader Sparks
+    // Jr. Trainer Spark Joe & Gym Leader Lt. Joe
     await this._addTrainerEntity(room, TRAINERS.gym_sparks_jr, {
       x: 1.4,
       z: 0.6,

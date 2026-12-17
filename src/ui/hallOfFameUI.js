@@ -161,7 +161,7 @@ export class HallOfFameUI {
 
   _renderCreditsPhase(s) {
     const playerName = s.playerName || 'Joe';
-    const rivalName = s.rivalName || 'Vance';
+    const rivalName = s.rivalName || 'Rival Joe';
     const caughtCount = s.joedexCaught?.size ?? s.joedexCaught?.length ?? 0;
     const playTime = formatPlaytime(s.playTimeSec ?? 0);
     const winningTeam =
@@ -195,15 +195,15 @@ export class HallOfFameUI {
             </div>
             <div class="hof-credit-block">
               <h4>RESEARCH DIRECTOR</h4>
-              <p>Prof. Copolla • Copolla Research Lab</p>
+              <p>Prof. Joe • Prof. Joe's Lab</p>
             </div>
             <div class="hof-credit-block">
               <h4>RIVAL &amp; GYM LEADERS</h4>
-              <p>Rival ${escapeHtml(rivalName)} • Flora • Sparks • Champion Draco</p>
+              <p>Rival ${escapeHtml(rivalName)} • Sprout Joe • Lt. Joe • Champion Grand Joe</p>
             </div>
             <div class="hof-credit-block">
               <h4>VILLAGE &amp; FIELD HOSTS</h4>
-              <p>Nurse Joe • Mart Clerk • Trader Joe • Daycare Host • Joe-Corner Arcade</p>
+              <p>Nurse Joe • Clerk Joe • Trader Joe • Daycare Joe • Dealer Joe</p>
             </div>
             <div class="hof-credit-block">
               <h4>3D JOE-FACE CREATURE ENGINE</h4>
@@ -306,7 +306,7 @@ export class HallOfFameUI {
           <div class="brand-badge">🏆 COPOLLA-VERSE CHAMPIONSHIP</div>
           <h2>WELCOME TO THE HALL OF FAME!</h2>
           <p class="muted" style="margin:4px 0 0">
-            Champion Draco has been defeated! Your bond with your Joe-creatures is now immortalized in Copolla Region history.
+            Champion Grand Joe has been defeated! Your bond with your Joe-creatures is now immortalized in Copolla Region history.
           </p>
           <div class="hof-trainer-meta">
             <div class="counter-pill">🧢 Trainer: <strong>${escapeHtml(playerName)}</strong></div>

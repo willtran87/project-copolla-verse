@@ -11,7 +11,7 @@ const RIVAL_PRESETS = ['EVIL JOE', 'DARK JOE', 'RIVAL JOE', 'BRO JOE', 'CHAD JOE
 
 const INTRO_LINES = [
   'Hello there! Welcome to the world of JOE-CREATURES!',
-  'My name is COPOLLA! People call me the JOE-CREATURE PROF!',
+  'My name is PROF. JOE! People call me the JOE-CREATURE PROF!',
   "This world is inhabited by creatures called JOE-CREATURES! Just like this VOLTAJOE—every single one wears JOE's serene smile!",
   'For some people, JOE-CREATURES are companions. Others use them for fights. Myself... I study JOE-CREATURES as a profession.',
   'First, what is your name?',
@@ -267,28 +267,36 @@ export class ProfIntro {
   }
 
   async init() {
-    // Bright clean lab dome & pale floor disc
+    // Pure crisp Pokémon Red paper-white dome & subtle floor / shadow-catcher
     const backdrop = new THREE.Mesh(
       new THREE.SphereGeometry(32, 24, 16),
-      new THREE.MeshBasicMaterial({ color: 0xeef4f8, side: THREE.BackSide, fog: false })
+      new THREE.MeshBasicMaterial({ color: 0xf8f8f0, side: THREE.BackSide, fog: false })
     );
     backdrop.position.set(0, STAGE_Y, 0);
     this.group.add(backdrop);
 
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(3.6, 4.0, 0.25, 36),
-      new THREE.MeshStandardMaterial({ color: 0xd8e2dc, roughness: 0.78, metalness: 0.05, flatShading: true })
+      new THREE.MeshBasicMaterial({ color: 0xf8f8f0, fog: false })
     );
     floor.position.set(0, STAGE_Y - 0.125, 0);
-    floor.receiveShadow = true;
     this.group.add(floor);
 
+    const shadowCatcher = new THREE.Mesh(
+      new THREE.CircleGeometry(3.6, 36),
+      new THREE.ShadowMaterial({ opacity: 0.14 })
+    );
+    shadowCatcher.rotation.x = -Math.PI / 2;
+    shadowCatcher.position.set(0, STAGE_Y + 0.005, 0);
+    shadowCatcher.receiveShadow = true;
+    this.group.add(shadowCatcher);
+
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(2.15, 2.34, 40),
-      new THREE.MeshBasicMaterial({ color: 0xc98a00, side: THREE.DoubleSide, transparent: true, opacity: 0.48 })
+      new THREE.RingGeometry(2.15, 2.24, 40),
+      new THREE.MeshBasicMaterial({ color: 0xd8d8c8, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(0, STAGE_Y + 0.02, 0);
+    ring.position.set(0, STAGE_Y + 0.012, 0);
     this.group.add(ring);
 
     const keyDir = new THREE.DirectionalLight(0xfff7ed, 1.3);
@@ -434,7 +442,7 @@ export class ProfIntro {
     if (!this.isOpen) return;
 
     const headerHtml = `
-      <div class="prof-red-box prof-intro-header">COPOLLA RESEARCH LAB</div>
+      <div class="prof-red-box prof-intro-header">PROF. JOE'S LAB</div>
     `;
 
     if (this.step === 'dialogue' || this.step === 'outro') {
@@ -448,7 +456,7 @@ export class ProfIntro {
         ${headerHtml}
         <div></div>
         <div class="prof-red-box prof-dialogue-box" id="prof-dialogue-box" role="button" tabindex="0">
-          <div class="prof-dialogue-speaker">PROF. COPOLLA</div>
+          <div class="prof-dialogue-speaker">PROF. JOE</div>
           <div class="prof-dialogue-text">${escapeHtml(text)}</div>
           <div class="prof-dialogue-footer">
             <span>${progress}</span>
@@ -513,7 +521,7 @@ export class ProfIntro {
         </div>
       </div>
       <div class="prof-red-box prof-dialogue-box" style="cursor:default">
-        <div class="prof-dialogue-speaker">PROF. COPOLLA</div>
+        <div class="prof-dialogue-speaker">PROF. JOE</div>
         <div class="prof-dialogue-text">${escapeHtml(promptLine)}</div>
         <div class="prof-dialogue-footer">
           <span>${isPlayer ? 'SELECT TRAINER NAME' : `TRAINER: ${escapeHtml(this.playerName)}`}</span>

@@ -237,7 +237,7 @@ export class StarterSelect {
   }
 
   async init() {
-    // Prof. Copolla's Lab floor & table stage
+    // Prof. Joe's Lab floor & table stage
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(6.2, 6.5, 0.4, 32),
       new THREE.MeshStandardMaterial({ color: 0xd8e2dc, roughness: 0.78, metalness: 0.08, flatShading: true })
@@ -348,7 +348,7 @@ export class StarterSelect {
 
     this.previewEl.innerHTML = `
       <div class="lab-ball-card" role="dialog" aria-label="Joeball Inspection">
-        <div class="lab-ball-kicker">PROF. COPOLLA'S LAB &middot; JOEBALL INSPECTION</div>
+        <div class="lab-ball-kicker">PROF. JOE'S LAB &middot; JOEBALL INSPECTION</div>
         <div class="lab-ball-head">
           <h2 class="lab-ball-title">#${num} ${nameUpper}</h2>
           <span class="type-pill" style="background:${tc.bg};color:${tc.text};border:1px solid #181818">${escapeHtml(sp.type)}</span>
@@ -481,9 +481,9 @@ export class StarterSelect {
 
     this.el.innerHTML = `
       <div class="starter-header">
-        <div class="brand-badge">PROF. COPOLLA'S LAB &middot; CHOOSE YOUR FIRST PARTNER</div>
+        <div class="brand-badge">PROF. JOE'S LAB &middot; CHOOSE YOUR FIRST PARTNER</div>
         <h1>CHOOSE A STARTER</h1>
-        <p class="subtitle">Three Joe-faced starters rest on Prof. Copolla's lab pedestals. Inspect their stats &amp; lore to begin!</p>
+        <p class="subtitle">Three Joe-faced starters rest on Prof. Joe's lab pedestals. Inspect their stats &amp; lore to begin!</p>
       </div>
 
       <div class="starter-panel">

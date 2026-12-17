@@ -207,7 +207,7 @@ export class PCBoxUI {
     this.selectedPartyIdx = null;
     this.selectedBoxIdx = null;
     this.pendingRelease = null; // { source: 'party' | 'box', idx: number }
-    this.notice = 'Copolla PC Terminal ready! Manage Joe-creatures, Item Storage, Prof. Copolla ratings & Hall of Fame.';
+    this.notice = 'Copolla PC Terminal ready! Manage Joe-creatures, Item Storage, Prof. Joe ratings & Hall of Fame.';
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -680,8 +680,8 @@ export class PCBoxUI {
       <div class="pc-prof-panel">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div>
-            <h3 style="margin:0 0 4px">🧑‍🔬 Prof. Copolla's PC — Joedex Evaluation</h3>
-            <div class="muted">Live research assessment synced with Copolla Lab</div>
+            <h3 style="margin:0 0 4px">🔬 Prof. Joe's PC — Joedex Evaluation</h3>
+            <div class="muted">Live research assessment synced with Prof. Joe's Lab</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <div class="counter-pill">👁️ Seen: <strong>${seen}/${total}</strong></div>
@@ -702,7 +702,7 @@ export class PCBoxUI {
             ${escapeHtml(ratingTitle)}
           </div>
           <div>“${escapeHtml(ratingMsg)}”</div>
-          <div class="muted" style="margin-top:6px">— Prof. Copolla</div>
+          <div class="muted" style="margin-top:6px">— Prof. Joe</div>
         </div>
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
@@ -710,7 +710,7 @@ export class PCBoxUI {
             ${
               diplomaUnlocked
                 ? 'Master Joedex Diploma unlocked! Inspect your official certification anytime.'
-                : `Catch all ${total} species (${total - caught} remaining) to earn Prof. Copolla's Master Diploma!`
+                : `Catch all ${total} species (${total - caught} remaining) to earn Prof. Joe's Master Diploma!`
             }
           </div>
           ${
@@ -741,7 +741,7 @@ export class PCBoxUI {
       return `
         <div class="pc-empty muted" style="padding:32px 20px">
           🏆 No Hall of Fame entries recorded yet.<br/>
-          Defeat Champion Draco at Apex Summit to immortalize your championship team here!
+          Defeat Champion Grand Joe at Apex Summit to immortalize your championship team here!
         </div>
       `;
     }
@@ -837,7 +837,7 @@ export class PCBoxUI {
         <div class="pc-tabs">
           <button type="button" class="hud-btn ${this.activeTab === 'joes_pc' ? 'active' : ''}" data-pc-tab="joes_pc">💻 Joe's PC</button>
           <button type="button" class="hud-btn ${this.activeTab === 'items' ? 'active' : ''}" data-pc-tab="items">📦 Item Storage</button>
-          <button type="button" class="hud-btn ${this.activeTab === 'prof_pc' ? 'active' : ''}" data-pc-tab="prof_pc">🧑‍🔬 Prof. Copolla's PC</button>
+          <button type="button" class="hud-btn ${this.activeTab === 'prof_pc' ? 'active' : ''}" data-pc-tab="prof_pc">🔬 Prof. Joe's PC</button>
           <button type="button" class="hud-btn ${this.activeTab === 'hof_pc' ? 'active' : ''}" data-pc-tab="hof_pc">🏆 Hall of Fame PC</button>
         </div>
 
@@ -940,7 +940,7 @@ export class PCBoxUI {
       });
     });
 
-    // Prof Copolla PC Diploma button
+    // Prof. Joe PC Diploma button
     this.el.querySelector('#btn-pc-view-diploma')?.addEventListener('click', () => {
       audio.playSelect?.();
       this.handlers.onOpenDiploma?.();

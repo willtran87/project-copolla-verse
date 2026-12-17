@@ -23,25 +23,25 @@ export const BADGES = {
     id: 'sprout_badge',
     name: 'Sprout Badge',
     gym: 'Verdant Gym',
-    leader: 'Gym Leader Flora',
+    leader: 'Gym Leader Sprout Joe',
     color: '#22c55e',
-    desc: 'Awarded for defeating Gym Leader Flora in Route 1’s Verdant Meadow.',
+    desc: 'Awarded for defeating Gym Leader Sprout Joe in Route 1’s Verdant Meadow.',
   },
   thunder_badge: {
     id: 'thunder_badge',
     name: 'Thunder Badge',
     gym: 'Ember Volt Gym',
-    leader: 'Gym Leader Sparks',
+    leader: 'Gym Leader Lt. Joe',
     color: '#eab308',
-    desc: 'Awarded for defeating Gym Leader Sparks in Route 2’s Ember Badlands.',
+    desc: 'Awarded for defeating Gym Leader Lt. Joe in Route 2’s Ember Badlands.',
   },
   crown_badge: {
     id: 'crown_badge',
     name: 'Crown Badge',
     gym: 'Apex Summit',
-    leader: 'Champion Draco',
+    leader: 'Champion Grand Joe',
     color: '#f59e0b',
-    desc: 'Awarded for conquering Champion Draco at the Apex Summit.',
+    desc: 'Awarded for conquering Champion Grand Joe at the Apex Summit.',
   },
 };
 
@@ -50,8 +50,8 @@ export const BADGE_LIST = Object.values(BADGES);
 export const NPCS = {
   mom: {
     id: 'mom',
-    name: 'Mom',
-    title: 'Mom',
+    name: 'Mama Joe',
+    title: 'Mama Joe',
     role: 'mom',
     kind: 'mom',
     interiorId: 'house_1f',
@@ -61,14 +61,14 @@ export const NPCS = {
     yaw: 0.4,
     modelUrl: '/models/npcs/gym_leader_flora.glb',
     dialogue: [
-      'Mom: Right! All kids leave home someday. It said so on TV, {PLAYER}!',
-      'Prof. Copolla next door is looking for you. Rest up right here anytime your Joe-creatures get tired!',
+      'Mama Joe: Right! All kids leave home someday. It said so on TV, {PLAYER}!',
+      'Prof. Joe next door is looking for you. Rest up right here anytime your Joe-creatures get tired!',
     ],
   },
   prof_copolla: {
     id: 'prof_copolla',
-    name: 'Prof. Copolla',
-    title: 'Joe-Creature Researcher',
+    name: 'Prof. Joe',
+    title: 'Joe-Creature Prof.',
     role: 'professor',
     interiorId: 'prof_lab',
     pos: { x: 0, z: -16 },
@@ -79,13 +79,13 @@ export const NPCS = {
     dialogue: [
       'Welcome to Copolla Region, {PLAYER}! Every wild creature here carries Joe’s serene, unmistakable smile.',
       'Explore Route 1 to the west for Grass & Water types, Route 2 to the east for Fire & Rock, and Route 3 north toward Frost & Mystic Pass.',
-      'Defeat Gym Leaders Flora and Sparks to earn 2 Badges, then challenge Champion Draco and the Legendary Omnijoe at Apex Summit!',
+      'Defeat Gym Leaders Sprout Joe and Lt. Joe to earn 2 Badges, then challenge Champion Grand Joe and the Legendary Omnijoe at Apex Summit!',
     ],
   },
   mart_clerk: {
     id: 'mart_clerk',
-    name: 'Joe-Mart Clerk',
-    title: 'Supply Merchant',
+    name: 'Clerk Joe',
+    title: 'Mart Joe',
     role: 'shop',
     interiorId: 'joe_mart',
     pos: { x: 11, z: -11 },
@@ -100,7 +100,7 @@ export const NPCS = {
   nurse_joe: {
     id: 'nurse_joe',
     name: 'Nurse Joe',
-    title: 'Joe-Center Attendant',
+    title: 'Joe-Center Joe',
     role: 'heal',
     interiorId: 'joe_center',
     pos: { x: -11, z: -11 },
@@ -115,7 +115,7 @@ export const NPCS = {
   trader_joe: {
     id: 'trader_joe',
     name: 'Trader Joe',
-    title: 'Link-Trade Collector',
+    title: 'Link-Trade Joe',
     role: 'trade',
     interiorId: 'joe_center',
     pos: { x: -7, z: -7 },
@@ -136,7 +136,7 @@ export const NPCS = {
   },
   daycare_host: {
     id: 'daycare_host',
-    name: 'Caretaker Pippa',
+    name: 'Daycare Joe',
     title: 'Joe-Daycare Host',
     role: 'daycare',
     interiorId: 'joe_center',
@@ -151,7 +151,7 @@ export const NPCS = {
   },
   arcade_host: {
     id: 'arcade_host',
-    name: 'Croupier Ace',
+    name: 'Dealer Joe',
     title: 'Joe-Corner Host',
     role: 'slots',
     interiorId: 'joe_corner',
@@ -173,7 +173,7 @@ export const TRAINERS = {
     id: 'rival_lab',
     name: '{RIVAL}',
     title: 'Rival',
-    zone: "Prof. Copolla's Lab",
+    zone: "Prof. Joe's Lab",
     interiorId: 'prof_lab',
     isLabBattle: true,
     usesRivalStarter: true,
@@ -211,12 +211,12 @@ export const TRAINERS = {
       'I’m {RIVAL}, and I’m not letting you reach the Gyms first! Let’s test how well your new Joe-creature handles a real trainer battle!',
     ],
     dialogueAfter: [
-      'Tch, not bad, {PLAYER}! Go challenge Flora in Route 1 West and Sparks in Route 2 East before you try the Summit.',
+      'Tch, not bad, {PLAYER}! Go challenge Sprout Joe in Route 1 West and Lt. Joe in Route 2 East before you try the Summit.',
     ],
   },
   scout_1: {
     id: 'scout_1',
-    name: 'Scout Pip',
+    name: 'Scout Joey',
     title: 'Route 1 Scout',
     zone: 'Route 1: Verdant Meadow',
     pos: { x: -24, z: -18 },
@@ -234,12 +234,12 @@ export const TRAINERS = {
       'Our eyes met! That means a Route 1 Meadow battle!',
     ],
     dialogueAfter: [
-      'Whoa, your team is tough! Keep heading west across the pond to find Gym Leader Flora.',
+      'Whoa, your team is tough! Keep heading west across the pond to find Gym Leader Sprout Joe.',
     ],
   },
   scout_2: {
     id: 'scout_2',
-    name: 'Scout Fern',
+    name: 'Scout Joe-Bob',
     title: 'Route 1 Scout',
     zone: 'Route 1: Verdant Meadow',
     pos: { x: -44, z: -8 },
@@ -257,12 +257,12 @@ export const TRAINERS = {
       'I caught these Pond Joe-creatures right by the bridge. Let’s see what yours can do!',
     ],
     dialogueAfter: [
-      'Your strategy flowed like pond water. Flora’s Verdant Gym Gate is just northwest of here!',
+      'Your strategy flowed like pond water. Sprout Joe’s Verdant Gym Gate is just northwest of here!',
     ],
   },
   gym_flora_jr: {
     id: 'gym_flora_jr',
-    name: 'Jr. Trainer Sprout',
+    name: 'Jr. Trainer Lil Joe',
     title: 'Jr. Trainer',
     zone: 'Verdant Meadow Gym',
     interiorId: 'verdant_gym',
@@ -274,15 +274,15 @@ export const TRAINERS = {
       { speciesId: 'aerojoe', level: 8 },
     ],
     dialogueBefore: [
-      'Stop right there! Only trainers who respect Grass & Flying Joe-creatures may face Leader Flora!',
+      'Stop right there! Only trainers who respect Grass & Flying Joe-creatures may face Leader Sprout Joe!',
     ],
     dialogueAfter: [
-      'Whoa, you sliced right through our defense! Leader Flora awaits up on the podium.',
+      'Whoa, you sliced right through our defense! Leader Sprout Joe awaits up on the podium.',
     ],
   },
   gym_flora: {
     id: 'gym_flora',
-    name: 'Gym Leader Flora',
+    name: 'Gym Leader Sprout Joe',
     title: 'Verdant Gym Leader',
     zone: 'Route 1: Verdant Gym',
     interiorId: 'verdant_gym',
@@ -302,7 +302,7 @@ export const TRAINERS = {
       { speciesId: 'florajoe', level: 10 },
     ],
     dialogueBefore: [
-      'Welcome to the Verdant Meadow Gym! I am Flora, guardian of the Sprout Badge.',
+      'Welcome to the Verdant Meadow Gym! I am Sprout Joe, guardian of the Sprout Badge.',
       'Wait until you see my evolved Florajoe bloom. Show me how your bond has grown!',
     ],
     dialogueAfter: [
@@ -311,8 +311,8 @@ export const TRAINERS = {
   },
   scout_3: {
     id: 'scout_3',
-    name: 'Scout Blaze',
-    title: 'Route 2 Scout',
+    name: 'Hiker Joe',
+    title: 'Route 2 Hiker',
     zone: 'Route 2: Ember Badlands',
     pos: { x: 28, z: -16 },
     x: 28,
@@ -329,13 +329,13 @@ export const TRAINERS = {
       'Welcome to the Ember Badlands! Can you stand the heat?',
     ],
     dialogueAfter: [
-      'Whew, you cooled me right down! Stock up on Potions if you’re heading to Sparks’ Gym.',
+      'Whew, you cooled me right down! Stock up on Potions if you’re heading to Lt. Joe’s Gym.',
     ],
   },
   scout_4: {
     id: 'scout_4',
-    name: 'Scout Grit',
-    title: 'Route 2 Scout',
+    name: 'Biker Joe',
+    title: 'Route 2 Biker',
     zone: 'Route 2: Ember Badlands',
     pos: { x: 48, z: -6 },
     x: 48,
@@ -352,12 +352,12 @@ export const TRAINERS = {
       'Magmajoe and Voltajoe are an explosive combo! Ready to clash?',
     ],
     dialogueAfter: [
-      'Solid win! Gym Leader Sparks is waiting just northeast at the Ember Volt Gym.',
+      'Solid win! Gym Leader Lt. Joe is waiting just northeast at the Ember Volt Gym.',
     ],
   },
   gym_sparks_jr: {
     id: 'gym_sparks_jr',
-    name: 'Jr. Trainer Volt',
+    name: 'Jr. Trainer Spark Joe',
     title: 'Jr. Trainer',
     zone: 'Ember Volt Gym',
     interiorId: 'ember_gym',
@@ -369,15 +369,15 @@ export const TRAINERS = {
       { speciesId: 'voltajoe', level: 10 },
     ],
     dialogueBefore: [
-      'You think you can handle Gym Leader Sparks? First, test your speed against my Fire and Electric team!',
+      'You think you can handle Gym Leader Lt. Joe? First, test your speed against my Fire and Electric team!',
     ],
     dialogueAfter: [
-      'Short-circuited! Go ahead and challenge Gym Leader Sparks on the podium!',
+      'Short-circuited! Go ahead and challenge Gym Leader Lt. Joe on the podium!',
     ],
   },
   gym_sparks: {
     id: 'gym_sparks',
-    name: 'Gym Leader Sparks',
+    name: 'Gym Leader Lt. Joe',
     title: 'Ember Volt Gym Leader',
     zone: 'Route 2: Ember Volt Gym',
     interiorId: 'ember_gym',
@@ -397,7 +397,7 @@ export const TRAINERS = {
       { speciesId: 'thundajoe', level: 12 },
     ],
     dialogueBefore: [
-      'Haha! Made it across the Badlands, did you? I’m Sparks, and I charge every match to the max!',
+      'Haha! Made it across the Badlands, did you? I’m Lt. Joe, and I charge every match to the max!',
       'Show me if you’ve got the speed to earn my Thunder Badge!',
     ],
     dialogueAfter: [
@@ -406,7 +406,7 @@ export const TRAINERS = {
   },
   ace_1: {
     id: 'ace_1',
-    name: 'Ace Trainer Mira',
+    name: 'Ace Trainer Joette',
     title: 'Ace Trainer',
     zone: 'Route 3: Frost & Mystic Pass',
     pos: { x: -12, z: -52 },
@@ -429,7 +429,7 @@ export const TRAINERS = {
   },
   ace_2: {
     id: 'ace_2',
-    name: 'Ace Trainer Kael',
+    name: 'Ace Trainer Joseph',
     title: 'Ace Trainer',
     zone: 'Route 3: Frost & Mystic Pass',
     pos: { x: 14, z: -56 },
@@ -447,7 +447,7 @@ export const TRAINERS = {
       'My Spectrajoe and Titanojoe have guarded this pass all season. Step up!',
     ],
     dialogueAfter: [
-      'You broke right through our defense! Champion Draco awaits at Apex Summit.',
+      'You broke right through our defense! Champion Grand Joe awaits at Apex Summit.',
     ],
   },
   rival_2: {
@@ -469,7 +469,7 @@ export const TRAINERS = {
     ],
     dialogueBefore: [
       'Hold up, {PLAYER}! Look how far we’ve both come since Copolla Village!',
-      'Before you climb up to challenge Champion Draco, {RIVAL} demands one more full-strength rival clash!',
+      'Before you climb up to challenge Champion Grand Joe, {RIVAL} demands one more full-strength rival clash!',
     ],
     dialogueAfter: [
       'Whoa... you and your team really are Champion material, {PLAYER}! Go claim the Crown Badge at Apex Summit!',
@@ -477,8 +477,8 @@ export const TRAINERS = {
   },
   champion_draco: {
     id: 'champion_draco',
-    name: 'Champion Draco',
-    title: 'Copolla Region Champion',
+    name: 'Champion Grand Joe',
+    title: 'Copolla Champion',
     zone: 'Champion Apex Summit',
     pos: { x: 0, z: -78 },
     x: 0,
@@ -499,7 +499,7 @@ export const TRAINERS = {
     ],
     dialogueLocked: [
       'Halt, challenger! Only trainers bearing both the Sprout Badge and Thunder Badge may challenge the Apex Summit.',
-      'Seek Gym Leader Flora in Route 1 (West) and Gym Leader Sparks in Route 2 (East), then return to face me!',
+      'Seek Gym Leader Sprout Joe in Route 1 (West) and Gym Leader Lt. Joe in Route 2 (East), then return to face me!',
     ],
     dialogueBefore: [
       'So you bear both Gym Badges, {PLAYER}! Welcome to Champion Apex Summit.',
@@ -543,7 +543,7 @@ export const ITEM_ORBS = [
   },
   {
     id: 'orb_r1_rarecandy',
-    zone: 'Route 1: Flora Grove',
+    zone: 'Route 1: Sprout Grove',
     pos: { x: -62, z: -6 },
     x: -62,
     z: -6,
@@ -636,7 +636,7 @@ export const HIDDEN_ITEMS = [
   },
   {
     id: 'hidden_r1_ether',
-    zone: 'Route 1: Flora Grove',
+    zone: 'Route 1: Sprout Grove',
     x: -54,
     z: 8,
     itemId: 'ether',
@@ -659,7 +659,7 @@ export const HIDDEN_ITEMS = [
     z: 14,
     itemId: 'rare_candy',
     qty: 1,
-    hint: 'Sparkling inside a volcanic crevice southeast of Sparks Ridge.',
+    hint: 'Sparkling inside a volcanic crevice southeast of Volt Ridge.',
   },
   {
     id: 'hidden_r3_ultra_joeball',
@@ -702,7 +702,7 @@ export const ROUTE_SIGNS = [
     z: -3.2,
     rotY: Math.PI * 0.2,
     lines: [
-      'VERDANT GYM (Northwest): Gym Leader Flora specializes in Grass-type Joe-creatures!',
+      'VERDANT GYM (Northwest): Gym Leader Sprout Joe specializes in Grass-type Joe-creatures!',
       'TRAINER TIPS! Press M to open your Town Map and Fly back to visited landmarks anytime.',
     ],
   },
@@ -714,7 +714,7 @@ export const ROUTE_SIGNS = [
     rotY: -Math.PI * 0.25,
     lines: [
       'ROUTE 2 EAST: Ember Badlands — Watch out for wild Pyrojoe, Magmajoe, and Bouldajoe!',
-      'Gym Leader Sparks awaits at the Ember Volt Gym to award the Thunder Badge.',
+      'Gym Leader Lt. Joe awaits at the Ember Volt Gym to award the Thunder Badge.',
     ],
   },
   {
@@ -736,7 +736,7 @@ export const ROUTE_SIGNS = [
     rotY: 0.15,
     lines: [
       'ROUTE 3 NORTH: Frostajoe, Spectrajoe, Psyjoe, and Dracojoe roam the high pass (Lv. 10–15).',
-      'APEX SUMMIT NOTICE: Both the Sprout Badge and Thunder Badge are required to challenge Champion Draco!',
+      'APEX SUMMIT NOTICE: Both the Sprout Badge and Thunder Badge are required to challenge Champion Grand Joe!',
     ],
   },
 ];
@@ -744,6 +744,8 @@ export const ROUTE_SIGNS = [
 const KNOWN_SPEAKER_PREFIXES = [
   'Rival',
   'Scout',
+  'Hiker',
+  'Biker',
   'Jr. Trainer',
   'Gym Leader',
   'Ace Trainer',
@@ -751,13 +753,21 @@ const KNOWN_SPEAKER_PREFIXES = [
   'Prof.',
   'Professor',
   'Nurse',
+  'Mama',
+  'Daycare',
+  'Dealer',
+  'Clerk',
+  'Trader',
   'Joe-Mart',
 ];
 
 function dedupeLeadingPrefix(text) {
   return text
-    .replace(/^(Route \d+ Scout)\s+Scout\b/i, '$1')
-    .replace(/^(Rival|Scout|Jr\. Trainer|Gym Leader|Ace Trainer|Champion)\s+\1\b/i, '$1')
+    .replace(/^(Route \d+ (?:Scout|Hiker|Biker))\s+(?:Scout|Hiker|Biker)\b/i, '$1')
+    .replace(
+      /^(Rival|Scout|Hiker|Biker|Jr\. Trainer|Gym Leader|Ace Trainer|Champion|Mama|Daycare|Dealer|Clerk|Trader|Nurse|Prof\.|Professor)\s+\1\b/i,
+      '$1'
+    )
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -827,7 +837,7 @@ export function formatDialogueLines(lines, { playerName = 'JOE', rivalName = 'EV
 }
 
 /**
- * Prof. Copolla's tiered Joedex evaluation (mirrors engine/events/pokedex_rating.asm).
+ * Prof. Joe's tiered Joedex evaluation (mirrors engine/events/pokedex_rating.asm).
  */
 export function getJoedexRating(seenCount = 0, caughtCount = 0) {
   const seen = Math.max(0, Math.floor(Number(seenCount) || 0));

@@ -66,7 +66,7 @@ export const ZONES = [
   },
   {
     id: 'flora_grove',
-    name: 'Route 1 · Flora Grove',
+    name: 'Route 1 · Sprout Grove',
     biome: 'meadow',
     center: { x: -58, z: -4 },
     radius: 7.4,
@@ -93,7 +93,7 @@ export const ZONES = [
   },
   {
     id: 'sparks_ridge',
-    name: 'Route 2 · Sparks Ridge',
+    name: 'Route 2 · Volt Ridge',
     biome: 'ember',
     center: { x: 62, z: 2 },
     radius: 7.2,
@@ -124,25 +124,25 @@ const POND = { x: -38, z: 4.5, radius: 6.4 };
 const BRIDGE = { x: -38, z: 0, halfW: 3.6, halfD: 1.35, deckY: 0.28 };
 
 const LANDMARKS = [
-  { id: 'lab', kind: 'lab', label: "Prof. Copolla's Lab", x: 0, z: -21 },
+  { id: 'lab', kind: 'lab', label: "Prof. Joe's Lab", x: 0, z: -21 },
   { id: 'center', kind: 'center', label: 'Joe-Center', x: -11, z: -14.8 },
   { id: 'mart', kind: 'mart', label: 'Joe-Mart', x: 11, z: -14.8 },
   { id: 'house', kind: 'lab', label: "Player's House", x: -6.5, z: -2.5 },
   { id: 'rival_house', kind: 'lab', label: "Rival's House", x: 6.5, z: -2.5 },
   { id: 'corner', kind: 'mart', label: 'Joe-Corner', x: 13.5, z: -5.0 },
-  { id: 'gym1', kind: 'gym', label: 'Verdant Gym (Flora)', x: -58, z: -24 },
-  { id: 'gym2', kind: 'gym', label: 'Ember Gym (Sparks)', x: 60, z: -22 },
+  { id: 'gym1', kind: 'gym', label: 'Verdant Gym (Sprout Joe)', x: -58, z: -24 },
+  { id: 'gym2', kind: 'gym', label: 'Ember Gym (Lt. Joe)', x: 60, z: -22 },
   { id: 'summit', kind: 'summit', label: 'Apex Summit (Omnijoe)', x: 0, z: -86 },
 ];
 
 export const DOORS = [
   { doorId: 'house_1f', label: "Joe's House", x: -6.5, z: 0.35, exitX: -6.5, exitZ: 1.55 },
-  { doorId: 'prof_lab', label: "Prof. Copolla's Lab", x: 0, z: -17.5, exitX: 0, exitZ: -16.1 },
+  { doorId: 'prof_lab', label: "Prof. Joe's Lab", x: 0, z: -17.5, exitX: 0, exitZ: -16.1 },
   { doorId: 'joe_center', label: 'Joe-Center', x: -11, z: -11.6, exitX: -11, exitZ: -10.3 },
   { doorId: 'joe_mart', label: 'Joe-Mart', x: 11, z: -11.6, exitX: 11, exitZ: -10.3 },
   { doorId: 'joe_corner', label: 'Joe-Corner Arcade', x: 13.5, z: -2.4, exitX: 13.5, exitZ: -1.0 },
   { doorId: 'verdant_gym', label: 'Verdant Gym', x: -58, z: -23.4, exitX: -58, exitZ: -21.2 },
-  { doorId: 'ember_gym', label: 'Ember Volt Gym', x: 60, z: -21.4, exitX: 60, exitZ: -19.2 },
+  { doorId: 'ember_gym', label: 'Ember Gym', x: 60, z: -21.4, exitX: 60, exitZ: -19.2 },
 ];
 
 export function getDoorExitPosition(roomId) {
@@ -162,9 +162,9 @@ const ROADS = [
   { points: [[-6.5, 1.8], [-6.5, 0.2]], width: 1.2 },
   { points: [[6.5, 1.8], [6.5, 0.2]], width: 1.2 },
   { points: [[13.5, 1.8], [13.5, -2.4]], width: 1.2 },
-  // West Route 1 to Flora's Gym
+  // West Route 1 to Sprout Joe's Gym
   { points: [[-14, 0], [-38, 0], [-44, -8], [-58, -18], [-58, -22]], width: 2.2 },
-  // East Route 2 to Sparks's Gym
+  // East Route 2 to Lt. Joe's Gym
   { points: [[14, 0], [32, 0], [48, -6], [60, -18], [60, -20]], width: 2.2 },
   // Spurs to Route 3 trainers
   { points: [[0, -48], [-12, -52]], width: 1.6 },
@@ -2275,9 +2275,9 @@ export class Overworld {
             : n.kind === 'trade'
             ? `Trade with ${n.data.name || 'Trader Joe'}`
             : n.kind === 'daycare'
-            ? `Visit Joe-Daycare (${n.data.name || 'Caretaker'})`
+            ? `Visit Joe-Daycare (${n.data.name || 'Daycare Joe'})`
             : n.kind === 'slots'
-            ? `Play Joe-Corner Slots (${n.data.name || 'Host'})`
+            ? `Play Joe-Corner Slots (${n.data.name || 'Dealer Joe'})`
             : `Talk to ${n.data.name || 'NPC'}`;
         best = {
           kind: n.kind,

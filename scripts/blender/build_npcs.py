@@ -50,94 +50,6 @@ HUMANOID_TAGS = [
 ]
 
 
-def build_npc_face_texture(
-    name: str,
-    skin_hex: str = "#ffe0c4",
-    eye_hex: str = "#1d3557",
-    brow_hex: str = "#2a1d17",
-    cheek_hex: str = "#f79b8e",
-    cheek_alpha: float = 0.45,
-    mouth_style: str = "smile",
-    mustache_hex: str | None = None,
-    freckles: bool = False,
-    size: int = 512,
-) -> bpy.types.Image:
-    """Paint a stylized friendly chibi face distinct from Joe."""
-    w = h = size
-    xs = ((np.arange(w) + 0.5) / w - 0.5) * joe_face.FACE_UW
-    zs = joe_face.FACE_Z0 + (np.arange(h) + 0.5) / h * joe_face.FACE_ZH
-    X, Z = np.meshgrid(xs.astype(np.float32), zs.astype(np.float32))
-    img = np.empty((h, w, 3), dtype=np.float32)
-    img[:] = core.srgb(skin_hex)
-
-    def disc(cx: float, cz: float, rx: float, rz: float, col, alpha: float = 1.0):
-        d = ((X - cx) / rx) ** 2 + ((Z - cz) / rz) ** 2
-        m = np.clip(1.0 - (np.sqrt(d) - 1.0) * 18.0, 0.0, 1.0) * alpha
-        img[:] = img * (1.0 - m[..., None]) + np.asarray(col, dtype=np.float32) * m[..., None]
-
-    def seg_band(x0: float, z0: float, x1: float, z1: float, radius: float, col, alpha: float = 1.0):
-        ex, ez = x1 - x0, z1 - z0
-        wx, wz = X - x0, Z - z0
-        t = np.clip((wx * ex + wz * ez) / (ex * ex + ez * ez + 1e-12), 0.0, 1.0)
-        dist = np.sqrt((wx - ex * t) ** 2 + (wz - ez * t) ** 2)
-        m = np.clip(1.0 - (dist - radius) * 320.0, 0.0, 1.0) * alpha
-        img[:] = img * (1.0 - m[..., None]) + np.asarray(col, dtype=np.float32) * m[..., None]
-
-    for side in (1, -1):
-        if cheek_alpha > 0.0:
-            disc(0.088 * side, 1.402, 0.030, 0.017, core.srgb(cheek_hex), cheek_alpha)
-        if freckles:
-            for fx, fz in ((0.078, 1.410), (0.095, 1.404), (0.084, 1.394)):
-                disc(fx * side, fz, 0.004, 0.004, core.srgb("#b8754d"), 0.65)
-
-        # Bright expressive anime/chibi eyes
-        disc(0.068 * side, 1.466, 0.024, 0.027, core.srgb("#ffffff"), 1.0)
-        disc(0.066 * side, 1.465, 0.018, 0.022, core.srgb(eye_hex), 1.0)
-        disc(0.066 * side, 1.466, 0.0095, 0.012, core.srgb("#0d1522"), 1.0)
-        disc(0.059 * side, 1.474, 0.0058, 0.0058, core.srgb("#ffffff"), 1.0)
-        disc(0.072 * side, 1.456, 0.0030, 0.0030, core.srgb("#ffffff"), 0.8)
-
-        # Expressive eyebrows
-        if mouth_style == "smirk":
-            seg_band(0.036 * side, 1.503 if side > 0 else 1.508, 0.098 * side, 1.514 if side > 0 else 1.506, 0.0055, core.srgb(brow_hex), 0.95)
-        elif mouth_style == "determined":
-            seg_band(0.035 * side, 1.500, 0.098 * side, 1.514, 0.006, core.srgb(brow_hex), 0.95)
-        else:
-            disc(0.068 * side, 1.508, 0.031, 0.0052, core.srgb(brow_hex), 0.95)
-
-    if mustache_hex:
-        mc = core.srgb(mustache_hex)
-        for side in (1, -1):
-            seg_band(0.005 * side, 1.372, 0.054 * side, 1.360, 0.011, mc, 1.0)
-            seg_band(0.048 * side, 1.360, 0.068 * side, 1.364, 0.006, mc, 0.95)
-
-    # Stylized mouth
-    if mouth_style == "smirk":
-        seg_band(-0.026, 1.348, 0.012, 1.346, 0.0042, core.srgb("#7a2e2e"), 0.95)
-        seg_band(0.012, 1.346, 0.040, 1.358, 0.0042, core.srgb("#7a2e2e"), 0.95)
-    elif mouth_style == "gentle":
-        seg_band(-0.025, 1.354, 0.0, 1.347, 0.0038, core.srgb("#9e4747"), 0.95)
-        seg_band(0.0, 1.347, 0.025, 1.354, 0.0038, core.srgb("#9e4747"), 0.95)
-    elif mouth_style == "determined":
-        disc(0.0, 1.352, 0.028, 0.011, core.srgb("#9c3535"), 1.0)
-        disc(0.0, 1.358, 0.024, 0.0045, core.srgb("#ffffff"), 1.0)
-    elif mouth_style == "mentor":
-        seg_band(-0.024, 1.346, 0.0, 1.340, 0.0038, core.srgb("#8c4a42"), 0.95)
-        seg_band(0.0, 1.340, 0.024, 1.346, 0.0038, core.srgb("#8c4a42"), 0.95)
-    else:  # "smile" / cheerful
-        disc(0.0, 1.355, 0.032, 0.013, core.srgb("#b23b3b"), 1.0)
-        disc(0.0, 1.362, 0.026, 0.0055, core.srgb("#ffffff"), 1.0)
-
-    rgba = np.ones((h, w, 4), dtype=np.float32)
-    rgba[:, :, :3] = np.clip(img, 0.0, 1.0)
-    im = bpy.data.images.new(name, width=w, height=h, alpha=False)
-    im.colorspace_settings.name = "sRGB"
-    im.pixels.foreach_set(rgba.ravel())
-    im.update()
-    im.pack()
-    return im
-
-
 def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
     hs = height_scale
     bones = [
@@ -445,7 +357,7 @@ def export_npc(npc_id: str, arm, target_z: float, face_target: tuple[float, floa
 def build_prof_copolla() -> np.ndarray:
     hs = 1.04
     pal = {
-        "skin": "#f5cfb2",
+        "skin": joe_face.JOE_SKIN_HEX,
         "hair_dk": "#3a3f47",
         "hair_grey": "#b8c0cc",
         "coat": "#f3f5f8",
@@ -461,15 +373,7 @@ def build_prof_copolla() -> np.ndarray:
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
     mat_pal = core.make_palette_material("Mat_ProfCopolla")
-    face_img = build_npc_face_texture(
-        "ProfFace",
-        skin_hex="#f5cfb2",
-        eye_hex="#2b4c5e",
-        brow_hex="#6c757d",
-        cheek_alpha=0.25,
-        mouth_style="mentor",
-        mustache_hex="#b0b8c4",
-    )
+    face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_ProfFace")
 
     head_c = (0.0, 0.0, 1.32 * hs)
@@ -535,7 +439,7 @@ def build_prof_copolla() -> np.ndarray:
 def build_rival() -> np.ndarray:
     hs = 1.02
     pal = {
-        "skin": "#f7d8be",
+        "skin": joe_face.JOE_SKIN_HEX,
         "hair": "#1b1824",
         "hair_hi": "#2d283c",
         "purple": "#6d28d9",
@@ -549,14 +453,7 @@ def build_rival() -> np.ndarray:
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
     mat_pal = core.make_palette_material("Mat_Rival")
-    face_img = build_npc_face_texture(
-        "RivalFace",
-        skin_hex="#f7d8be",
-        eye_hex="#6d28d9",
-        brow_hex="#1b1824",
-        cheek_alpha=0.18,
-        mouth_style="smirk",
-    )
+    face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_RivalFace")
 
     head_c = (0.0, 0.0, 1.32 * hs)
@@ -612,7 +509,7 @@ def build_rival() -> np.ndarray:
 def build_gym_leader_flora() -> np.ndarray:
     hs = 1.00
     pal = {
-        "skin": "#ffe2cc",
+        "skin": joe_face.JOE_SKIN_HEX,
         "hair": "#7c3f26",
         "hat": "#e6be6a",
         "hat_band": "#15803d",
@@ -629,14 +526,7 @@ def build_gym_leader_flora() -> np.ndarray:
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
     mat_pal = core.make_palette_material("Mat_Flora")
-    face_img = build_npc_face_texture(
-        "FloraFace",
-        skin_hex="#ffe2cc",
-        eye_hex="#15803d",
-        brow_hex="#5c2d1b",
-        cheek_alpha=0.55,
-        mouth_style="gentle",
-    )
+    face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_FloraFace")
 
     head_c = (0.0, 0.0, 1.32 * hs)
@@ -697,7 +587,7 @@ def build_gym_leader_flora() -> np.ndarray:
 def build_gym_leader_volt() -> np.ndarray:
     hs = 1.02
     pal = {
-        "skin": "#f4caa6",
+        "skin": joe_face.JOE_SKIN_HEX,
         "hair": "#facc15",
         "hair_dk": "#1f2937",
         "visor_amber": "#fbbf24",
@@ -712,14 +602,7 @@ def build_gym_leader_volt() -> np.ndarray:
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
     mat_pal = core.make_palette_material("Mat_Volt")
-    face_img = build_npc_face_texture(
-        "VoltFace",
-        skin_hex="#f4caa6",
-        eye_hex="#d97706",
-        brow_hex="#3b2810",
-        cheek_alpha=0.25,
-        mouth_style="determined",
-    )
+    face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_VoltFace")
 
     head_c = (0.0, 0.0, 1.32 * hs)
@@ -781,7 +664,7 @@ def build_gym_leader_volt() -> np.ndarray:
 def build_gym_leader_draco() -> np.ndarray:
     hs = 1.05
     pal = {
-        "skin": "#f6d2b5",
+        "skin": joe_face.JOE_SKIN_HEX,
         "hair": "#2d1a24",
         "crimson": "#991b1b",
         "crimson_hi": "#dc2626",
@@ -796,14 +679,7 @@ def build_gym_leader_draco() -> np.ndarray:
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
     mat_pal = core.make_palette_material("Mat_Draco")
-    face_img = build_npc_face_texture(
-        "DracoFace",
-        skin_hex="#f6d2b5",
-        eye_hex="#b91c1c",
-        brow_hex="#2d1a24",
-        cheek_alpha=0.15,
-        mouth_style="determined",
-    )
+    face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_DracoFace")
 
     head_c = (0.0, 0.0, 1.32 * hs)
@@ -859,7 +735,7 @@ def build_gym_leader_draco() -> np.ndarray:
 def build_trainer_scout() -> np.ndarray:
     hs = 1.00
     pal = {
-        "skin": "#f0c49e",
+        "skin": joe_face.JOE_SKIN_HEX,
         "hair": "#4a3222",
         "hat": "#c8ad7a",
         "hat_band": "#6b4c2e",
@@ -874,15 +750,7 @@ def build_trainer_scout() -> np.ndarray:
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
     mat_pal = core.make_palette_material("Mat_Scout")
-    face_img = build_npc_face_texture(
-        "ScoutFace",
-        skin_hex="#f0c49e",
-        eye_hex="#4d7c0f",
-        brow_hex="#4a3222",
-        cheek_alpha=0.40,
-        mouth_style="smile",
-        freckles=True,
-    )
+    face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_ScoutFace")
 
     head_c = (0.0, 0.0, 1.32 * hs)
@@ -932,7 +800,7 @@ def build_trainer_scout() -> np.ndarray:
 def build_mart_clerk() -> np.ndarray:
     hs = 1.00
     pal = {
-        "skin": "#ffe0c4",
+        "skin": joe_face.JOE_SKIN_HEX,
         "hair": "#3b2a22",
         "cap_blue": "#1d4ed8",
         "cap_white": "#f8fafc",
@@ -947,14 +815,7 @@ def build_mart_clerk() -> np.ndarray:
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
     mat_pal = core.make_palette_material("Mat_MartClerk")
-    face_img = build_npc_face_texture(
-        "MartFace",
-        skin_hex="#ffe0c4",
-        eye_hex="#0284c7",
-        brow_hex="#3b2a22",
-        cheek_alpha=0.45,
-        mouth_style="smile",
-    )
+    face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_MartFace")
 
     head_c = (0.0, 0.0, 1.32 * hs)

@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { SPECIES, SPECIES_LIST } from '../data/creatures.js';
-import { TYPE_COLORS } from '../data/types.js';
 import { hasSave, loadSave } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
 
 const STAGE_Y = 120;
-const SHOWCASE_IDS = ['pyrojoe', 'bulbajoe', 'aquajoe', 'voltajoe', 'omnijoe'];
-const STINGER_DURATION = 1.4;
-const CLASH_DURATION = 2.8;
+const SHOWCASE_IDS = ['blazojoe', 'pyrojoe', 'bulbajoe', 'aquajoe', 'voltajoe', 'omnijoe'];
+const STINGER_DURATION = 2.6;
+const CLASH_DURATION = 5.2;
+const SHOWCASE_HOLD_DURATION = 3.4;
+const SLIDE_OUT_DURATION = 0.28;
+const SLIDE_IN_DURATION = 0.32;
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -23,246 +25,548 @@ function ensureOpeningStyles() {
   const style = document.createElement('style');
   style.id = 'copolla-opening-styles';
   style.textContent = `
-    :where(.opening-overlay) {
+    .opening-overlay {
       position: fixed;
       inset: 0;
       pointer-events: auto;
-      z-index: 14;
+      z-index: 30;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       align-items: center;
-      padding: 24px 24px 32px;
+      padding: 0;
       color: #181818;
+      background: transparent;
       font-family: var(--font-rpg, 'VT323', 'Consolas', 'Courier New', monospace);
+      overflow: hidden;
     }
-    :where(.opening-red-box) {
+
+    .opening-overlay.phase-stinger,
+    .opening-overlay.phase-menu {
+      background: #f8f8f0;
+    }
+
+    .opening-overlay.phase-title {
+      padding: 20px 24px 22px;
+    }
+
+    .opening-overlay.phase-menu {
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 28px 32px;
+      gap: 18px;
+    }
+
+    /* Classic Game Boy double-bordered paper-white box */
+    .pkred-box {
       background: #f8f8f0;
       color: #181818;
       border: 3px solid #181818;
-      box-shadow: inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818, 4px 4px 0 rgba(24, 24, 24, 0.35);
-      border-radius: 4px;
+      box-shadow: inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818;
+      border-radius: 2px;
     }
-    :where(.opening-stinger) {
-      flex: 1;
+
+    /* Phase 1: Shooting Star Stinger */
+    .pkred-stinger-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      text-align: center;
-      gap: 14px;
+      overflow: hidden;
+      background: #f8f8f0;
     }
-    :where(.opening-stinger-card) {
-      padding: 20px 32px;
+
+    .pkred-shooting-star {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 92px;
+      height: 92px;
+      margin-top: -120px;
+      margin-left: -16px;
+      pointer-events: none;
+      opacity: 0;
+      animation: pkredStarSweep 0.88s cubic-bezier(0.2, 0.72, 0.35, 1) 0.12s forwards;
+    }
+
+    @keyframes pkredStarSweep {
+      0% {
+        opacity: 0;
+        transform: translate(260px, -210px) scale(0.9);
+      }
+      12% {
+        opacity: 1;
+      }
+      84% {
+        opacity: 1;
+        transform: translate(-18px, -12px) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-42px, 6px) scale(0.5);
+      }
+    }
+
+    .pkred-star-burst {
+      position: relative;
+      width: 220px;
+      height: 76px;
+      margin-bottom: 6px;
+      pointer-events: none;
+    }
+
+    .pkred-twinkle {
+      position: absolute;
+      top: 0;
+      width: 16px;
+      height: 16px;
+      opacity: 0;
+      animation: pkredTwinkleFall 1.35s steps(12, end) var(--delay, 0.82s) forwards;
+    }
+
+    .pkred-twinkle svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      animation: pkredTwinkleFlash 0.24s steps(2, end) infinite;
+    }
+
+    @keyframes pkredTwinkleFall {
+      0% {
+        opacity: 0;
+        transform: translate(0, -18px) scale(0.6);
+      }
+      16% {
+        opacity: 1;
+        transform: translate(var(--dx, 0px), 8px) scale(1);
+      }
+      82% {
+        opacity: 1;
+        transform: translate(calc(var(--dx, 0px) * 1.4), 54px) scale(0.92);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(calc(var(--dx, 0px) * 1.5), 68px) scale(0.5);
+      }
+    }
+
+    @keyframes pkredTwinkleFlash {
+      0% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .pkred-stinger-brand {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      opacity: 0;
+      animation: pkredBrandAppear 0.28s steps(3, end) 0.82s forwards;
+    }
+
+    @keyframes pkredBrandAppear {
+      0% { opacity: 0; transform: translateY(4px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    .pkred-gb-badge {
+      width: 56px;
+      height: 56px;
+      image-rendering: pixelated;
+    }
+
+    .pkred-joefreak-title {
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: clamp(20px, 3.6vw, 34px);
+      line-height: 1.2;
+      letter-spacing: 0.14em;
+      color: #181818;
+      text-align: center;
+    }
+
+    .pkred-joefreak-sub {
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: clamp(9px, 1.2vw, 11px);
+      letter-spacing: 0.22em;
+      color: #52525b;
+      text-align: center;
+    }
+
+    .pkred-stinger-skip {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      color: #71717a;
+      white-space: nowrap;
+    }
+
+    .pkred-flash-veil {
+      position: fixed;
+      inset: 0;
+      background: #ffffff;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 40;
+    }
+
+    /* Phase 2: Cinema Letterboxed Clash */
+    .pkred-clash-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: auto;
+    }
+
+    .pkred-letterbox-bar {
+      width: 100%;
+      height: 18vh;
+      background: #101010;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      z-index: 2;
+    }
+
+    .pkred-clash-band {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .pkred-clash-skip {
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      color: #a1a1aa;
+    }
+
+    .pkred-slash-fx {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: min(320px, 52vw);
+      height: min(240px, 40vh);
+      transform: translate(-50%, -50%) scale(0.85);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .pkred-slash-fx.active {
+      animation: pkredSlashBurst 0.42s steps(6, end) forwards;
+    }
+
+    @keyframes pkredSlashBurst {
+      0% {
+        opacity: 0;
+        transform: translate(-42%, -58%) scale(0.65);
+      }
+      18% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1.06);
+      }
+      55% {
+        opacity: 1;
+        transform: translate(-53%, -47%) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-56%, -44%) scale(0.95);
+      }
+    }
+
+    /* Phase 3: Exact Pokémon Red Title Screen */
+    .pkred-title-header {
+      text-align: center;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 10px;
+      margin-top: 2px;
+      pointer-events: none;
     }
-    :where(.opening-stinger-kicker) {
-      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: 11px;
-      letter-spacing: 0.14em;
-      color: #cc2929;
+
+    .pkred-logo-row {
+      display: inline-flex;
+      align-items: flex-start;
+      gap: 4px;
     }
-    :where(.opening-stinger-title) {
-      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: clamp(18px, 3vw, 28px);
-      line-height: 1.35;
-      letter-spacing: 0.08em;
-      color: #181818;
-    }
-    :where(.opening-clash-banner) {
-      padding: 10px 22px;
-      text-align: center;
-      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: clamp(12px, 1.8vw, 16px);
-      letter-spacing: 0.1em;
-      color: #181818;
-    }
-    :where(.opening-title-banner) {
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-    }
-    :where(.opening-logo-stack) {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-    }
-    :where(.opening-logo-title) {
+
+    .pkred-logo-word {
       margin: 0;
       font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: clamp(32px, 5.4vw, 58px);
-      line-height: 1.08;
+      font-size: clamp(34px, 6.2vw, 66px);
+      line-height: 1.04;
       letter-spacing: 0.06em;
-      background: linear-gradient(180deg, #fef08a 0%, #eab308 38%, #dc2626 74%, #991b1b 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      -webkit-text-stroke: 2px #181818;
-      filter: drop-shadow(4px 4px 0 #181818);
+      color: #facc15;
+      -webkit-text-stroke: 3px #1d4ed8;
+      paint-order: stroke fill;
+      text-shadow:
+        -3px -3px 0 #1d4ed8,
+         3px -3px 0 #1d4ed8,
+        -3px  3px 0 #1d4ed8,
+         3px  3px 0 #1d4ed8,
+         0px -3px 0 #1d4ed8,
+         0px  3px 0 #1d4ed8,
+        -3px  0px 0 #1d4ed8,
+         3px  0px 0 #1d4ed8,
+         6px  6px 0 #1e3a8a;
     }
-    :where(.opening-version-ribbon) {
+
+    .pkred-logo-tm {
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: clamp(9px, 1.1vw, 12px);
+      color: #1d4ed8;
+      margin-top: 4px;
+      letter-spacing: 0.02em;
+    }
+
+    .pkred-version-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .pkred-version-banner {
       display: inline-block;
-      padding: 6px 16px;
-      background: #cc2929;
+      padding: 6px 20px;
+      background: #181818;
       color: #f8f8f0;
       border: 3px solid #181818;
-      box-shadow: 3px 3px 0 #181818;
+      box-shadow: 4px 4px 0 #cc2929;
       font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: clamp(10px, 1.3vw, 12px);
-      letter-spacing: 0.12em;
+      font-size: clamp(12px, 1.75vw, 18px);
+      letter-spacing: 0.14em;
     }
-    :where(.opening-title-footer) {
+
+    .pkred-version-banner span {
+      color: #ff4b4b;
+    }
+
+    .pkred-version-sub {
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: clamp(8px, 1.05vw, 10px);
+      letter-spacing: 0.18em;
+      color: #181818;
+    }
+
+    .pkred-title-footer {
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 10px;
+      margin-bottom: 2px;
     }
-    :where(.opening-species-tag) {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
+
+    .opening-overlay .pkred-press-start {
+      appearance: none;
+      background: transparent;
+      border: 2px solid transparent;
+      border-radius: 2px;
       padding: 6px 14px;
-      background: #f8f8f0;
       color: #181818;
-      border: 2px solid #181818;
-      box-shadow: 3px 3px 0 rgba(24, 24, 24, 0.35);
       font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: 11px;
-      letter-spacing: 0.06em;
-    }
-    :where(.opening-press-start) {
-      padding: 13px 26px;
-      background: #f8f8f0;
-      color: #181818;
-      border: 3px solid #181818;
-      box-shadow: inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818, 4px 4px 0 rgba(24, 24, 24, 0.4);
-      border-radius: 4px;
-      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: 13px;
-      letter-spacing: 0.1em;
+      font-size: clamp(12px, 1.6vw, 15px);
+      letter-spacing: 0.14em;
       cursor: pointer;
-      animation: copollaStartPulse 1.2s steps(2, end) infinite;
+      animation: pkredStartBlink 1.05s steps(2, end) infinite;
     }
-    :where(.opening-press-start:hover) {
+
+    .opening-overlay .pkred-press-start:hover {
       background: #ececd8;
+      border-color: #181818;
+      animation: none;
+      opacity: 1;
     }
-    @keyframes copollaStartPulse {
-      0%, 100% { transform: translateY(0); }
-      50% { transform: translateY(-2px); }
+
+    @keyframes pkredStartBlink {
+      0%, 55% { opacity: 1; }
+      56%, 100% { opacity: 0.12; }
     }
-    :where(.opening-copyright) {
+
+    .pkred-copyright {
       font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: 10px;
-      letter-spacing: 0.08em;
+      font-size: clamp(9px, 1.15vw, 11px);
+      letter-spacing: 0.12em;
       color: #181818;
-      background: rgba(248, 248, 240, 0.88);
-      padding: 4px 10px;
-      border: 2px solid #181818;
+      text-align: center;
     }
-    :where(.opening-skip-hint) {
-      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: 10px;
-      letter-spacing: 0.06em;
-      color: #181818;
-      background: #f8f8f0;
-      border: 2px solid #181818;
-      padding: 6px 12px;
-      box-shadow: 2px 2px 0 rgba(24, 24, 24, 0.35);
-    }
-    :where(.opening-menu-card) {
-      width: min(490px, 94vw);
-      padding: 16px 18px;
+
+    /* Phase 4: Classic Pokémon Red Top-Left Main Menu */
+    .pkred-menu-layout {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      align-items: flex-start;
+      gap: 16px;
+      width: min(420px, 92vw);
     }
-    :where(.opening-menu-heading) {
-      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: 10px;
-      letter-spacing: 0.1em;
-      color: #52525b;
-      padding: 0 6px 6px;
-      border-bottom: 2px solid #181818;
-      margin-bottom: 4px;
+
+    .pkred-menu-box {
+      width: min(330px, 90vw);
+      padding: 14px 14px;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
+      flex-direction: column;
+      gap: 4px;
     }
-    :where(.opening-menu-btn) {
+
+    .opening-overlay .opening-menu-btn {
       width: 100%;
       border: 2px solid transparent;
       background: transparent;
       color: #181818;
-      border-radius: 3px;
-      padding: 9px 12px;
+      border-radius: 2px;
+      padding: 9px 10px;
       font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: 12px;
+      font-size: 13px;
       line-height: 1.4;
+      letter-spacing: 0.06em;
       cursor: pointer;
       text-align: left;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+      justify-content: flex-start;
+      gap: 8px;
     }
-    :where(.opening-menu-btn.is-focused),
-    :where(.opening-menu-btn:hover) {
+
+    .opening-overlay .opening-menu-btn.is-focused,
+    .opening-overlay .opening-menu-btn:hover {
       background: #ececd8;
       border-color: #181818;
     }
-    :where(.opening-menu-btn.continue-card) {
+
+    .opening-overlay .opening-cursor {
+      display: inline-block;
+      width: 16px;
+      color: #181818;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .pkred-save-box {
+      width: min(360px, 90vw);
+      padding: 14px 18px;
+      display: flex;
       flex-direction: column;
-      align-items: stretch;
-      gap: 6px;
-      padding: 11px 12px;
-      border-bottom: 2px dashed #c4c4b0;
-      margin-bottom: 2px;
-    }
-    :where(.opening-menu-btn.continue-card.is-focused),
-    :where(.opening-menu-btn.continue-card:hover) {
-      border-bottom-style: solid;
-    }
-    :where(.opening-menu-label) {
-      display: inline-flex;
-      align-items: center;
       gap: 8px;
     }
-    :where(.opening-cursor) {
-      display: inline-block;
-      width: 14px;
-      color: #cc2929;
-      font-weight: 900;
+
+    .pkred-save-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 11px;
+      line-height: 1.4;
+      color: #181818;
     }
-    :where(.opening-menu-sub) {
-      font-family: var(--font-rpg, 'VT323', 'Consolas', 'Courier New', monospace);
-      font-size: 18px;
-      line-height: 1.1;
+
+    .pkred-save-key {
       color: #52525b;
     }
-    :where(.opening-continue-stats) {
-      padding-left: 22px;
-      font-family: var(--font-rpg, 'VT323', 'Consolas', 'Courier New', monospace);
-      font-size: 19px;
-      line-height: 1.25;
-      color: #3f3f46;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 14px;
+
+    .pkred-save-val {
+      color: #181818;
+      text-align: right;
     }
-    :where(.opening-player-pill) {
-      font-size: 10px;
-      padding: 3px 8px;
-      background: #181818;
-      color: #f8f8f0;
-      border-radius: 2px;
+
+    .pkred-menu-hint {
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      color: #71717a;
+      padding-left: 4px;
     }
   `;
   document.head.appendChild(style);
+}
+
+function buildPixelStarSvg(fill = '#181818', accent = '#facc15') {
+  return `
+    <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+      <rect x="7" y="1" width="2" height="14" fill="${fill}"/>
+      <rect x="1" y="7" width="14" height="2" fill="${fill}"/>
+      <rect x="5" y="5" width="6" height="6" fill="${accent}"/>
+      <rect x="7" y="3" width="2" height="10" fill="${accent}"/>
+      <rect x="3" y="7" width="10" height="2" fill="${accent}"/>
+    </svg>
+  `;
+}
+
+function buildShootingStarSvg() {
+  return `
+    <svg viewBox="0 0 48 48" shape-rendering="crispEdges" aria-hidden="true">
+      <!-- Diagonal trail upper-right to lower-left -->
+      <rect x="38" y="4" width="4" height="4" fill="#d4d4c8"/>
+      <rect x="34" y="8" width="4" height="4" fill="#a1a1aa"/>
+      <rect x="30" y="12" width="4" height="4" fill="#71717a"/>
+      <rect x="26" y="16" width="4" height="4" fill="#52525b"/>
+      <rect x="22" y="20" width="4" height="4" fill="#181818"/>
+      <rect x="32" y="6" width="3" height="3" fill="#eab308"/>
+      <rect x="25" y="13" width="3" height="3" fill="#facc15"/>
+      <!-- Star head -->
+      <rect x="14" y="20" width="4" height="16" fill="#181818"/>
+      <rect x="8" y="26" width="16" height="4" fill="#181818"/>
+      <rect x="12" y="24" width="8" height="8" fill="#facc15"/>
+      <rect x="14" y="22" width="4" height="12" fill="#facc15"/>
+      <rect x="10" y="26" width="12" height="4" fill="#facc15"/>
+    </svg>
+  `;
+}
+
+function buildGameBoyBadgeSvg() {
+  return `
+    <svg class="pkred-gb-badge" viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true">
+      <!-- Outer dark ink pixel Game Boy shell -->
+      <rect x="5" y="2" width="14" height="20" fill="#181818"/>
+      <rect x="6" y="3" width="12" height="18" fill="#e4e4d4"/>
+      <!-- Screen bezel -->
+      <rect x="7" y="4" width="10" height="8" fill="#181818"/>
+      <rect x="8" y="5" width="8" height="6" fill="#9bbc0f"/>
+      <!-- Tiny pixel star inside Game Boy screen -->
+      <rect x="11" y="6" width="2" height="4" fill="#0f380f"/>
+      <rect x="10" y="7" width="4" height="2" fill="#0f380f"/>
+      <!-- D-pad -->
+      <rect x="8" y="14" width="2" height="4" fill="#181818"/>
+      <rect x="7" y="15" width="4" height="2" fill="#181818"/>
+      <!-- A/B buttons -->
+      <rect x="14" y="15" width="2" height="2" fill="#cc2929"/>
+      <rect x="16" y="13" width="2" height="2" fill="#cc2929"/>
+      <!-- Start/Select -->
+      <rect x="10" y="19" width="2" height="1" fill="#52525b"/>
+      <rect x="13" y="19" width="2" height="1" fill="#52525b"/>
+    </svg>
+  `;
+}
+
+function buildPixelSlashSvg() {
+  return `
+    <svg viewBox="0 0 160 120" shape-rendering="crispEdges" aria-hidden="true">
+      <!-- Three sharp diagonal pixel slash streaks (black outline + pure white core) -->
+      <polygon points="122,8 134,14 42,96 28,88" fill="#181818"/>
+      <polygon points="124,11 130,14 40,93 33,89" fill="#ffffff"/>
+
+      <polygon points="138,24 150,31 58,112 44,104" fill="#181818"/>
+      <polygon points="140,27 146,31 56,109 49,105" fill="#ffffff"/>
+
+      <polygon points="98,4 108,10 22,84 12,77" fill="#181818"/>
+      <polygon points="100,7 105,10 20,81 15,78" fill="#ffffff"/>
+    </svg>
+  `;
 }
 
 export class OpeningIntro {
@@ -292,19 +596,25 @@ export class OpeningIntro {
     this._menuItems = [];
 
     this.trainer = null;
-    this.blazojoe = null;
-    this.hydrojoe = null;
+    this.spectrajoe = null;
+    this.bouldajoe = null;
     this.showcaseModels = [];
     this.showcaseIdx = 0;
     this.showcaseTimer = 0;
+    this.showcaseSlidePhase = 'hold'; // 'hold' | 'slideOut' | 'slideIn'
+    this.showcaseSlideTime = 0;
 
-    this.arenaRing = null;
+    // Clash choreography one-shot cue flags
+    this._clashBeat = 0;
+    this._hop1Fired = false;
+    this._hop2Fired = false;
+    this._slashFired = false;
+    this._bouldaChargeFired = false;
+    this._finalClashFired = false;
+    this._finalImpactFired = false;
+    this._titleFadeInTimer = 0;
 
-    this._stingerVfxFired = false;
-    this._clashVfxFired = false;
-    this._clashPulseTimer = 0;
-
-    this.camPos = new THREE.Vector3(0, STAGE_Y + 2.0, 6.2);
+    this.camPos = new THREE.Vector3(0, STAGE_Y + 0.85, 5.4);
     this.camLook = new THREE.Vector3(0, STAGE_Y + 0.85, 0);
 
     this._onKeyDown = (e) => {
@@ -362,84 +672,75 @@ export class OpeningIntro {
   }
 
   async init() {
-    // Bright Pokémon Red retro showcase sky dome (unaffected by scene fog)
+    // Pure crisp Game Boy / Pokémon Red paper-white sky dome (unaffected by fog or tone mapping)
     const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(36, 24, 16),
-      new THREE.MeshBasicMaterial({ color: 0xe8f2fa, side: THREE.BackSide, fog: false })
+      new THREE.SphereGeometry(42, 24, 16),
+      new THREE.MeshBasicMaterial({
+        color: 0xf8f8f0,
+        side: THREE.BackSide,
+        fog: false,
+        toneMapped: false,
+      })
     );
     dome.position.set(0, STAGE_Y, 0);
     this.group.add(dome);
 
-    // Clean pale arena plinth & floor disc
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(6.1, 6.5, 0.28, 40),
-      new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.78, metalness: 0.06, flatShading: true })
+    // Shadow-catcher floor plane directly over the paper-white backdrop
+    const shadowFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(36, 36),
+      new THREE.ShadowMaterial({ color: 0x181818, opacity: 0.14, transparent: true })
     );
-    plinth.position.set(0, STAGE_Y - 0.16, 0);
-    plinth.receiveShadow = true;
-    this.group.add(plinth);
+    shadowFloor.rotation.x = -Math.PI / 2;
+    shadowFloor.position.set(0, STAGE_Y, 0);
+    shadowFloor.receiveShadow = true;
+    this.group.add(shadowFloor);
 
-    const floorDisc = new THREE.Mesh(
-      new THREE.CylinderGeometry(5.35, 5.45, 0.08, 40),
-      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.72, metalness: 0.05, flatShading: true })
-    );
-    floorDisc.position.set(0, STAGE_Y - 0.03, 0);
-    floorDisc.receiveShadow = true;
-    this.group.add(floorDisc);
+    // Clean neutral-warm directional + hemisphere lighting
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xf2f0e4, 0.72);
+    hemiLight.position.set(0, STAGE_Y + 10, 0);
+    this.group.add(hemiLight);
 
-    // Subtle gold accent ring
-    this.arenaRing = new THREE.Mesh(
-      new THREE.TorusGeometry(4.65, 0.05, 8, 48),
-      new THREE.MeshBasicMaterial({ color: 0xc98a00, transparent: true, opacity: 0.62 })
-    );
-    this.arenaRing.rotation.x = Math.PI / 2;
-    this.arenaRing.position.set(0, STAGE_Y + 0.025, 0);
-    this.group.add(this.arenaRing);
-
-    // Warm bright showcase lighting
-    const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.35);
-    dirLight.position.set(3.2, STAGE_Y + 6.5, 5.0);
-    dirLight.target.position.set(0, STAGE_Y, 0);
+    const dirLight = new THREE.DirectionalLight(0xfffaf0, 1.08);
+    dirLight.position.set(2.8, STAGE_Y + 6.5, 5.4);
+    dirLight.target.position.set(0, STAGE_Y + 0.6, 0);
     this.group.add(dirLight, dirLight.target);
 
-    const keyLight = new THREE.PointLight(0xfff4d6, 2.8, 22);
-    keyLight.position.set(0, STAGE_Y + 4.4, 3.8);
-    const warmFill = new THREE.PointLight(0xfde68a, 1.9, 18);
-    warmFill.position.set(-3.2, STAGE_Y + 2.4, 2.4);
-    const skyFill = new THREE.PointLight(0xbae6fd, 1.8, 18);
-    skyFill.position.set(3.2, STAGE_Y + 2.4, 2.4);
-    this.group.add(keyLight, warmFill, skyFill);
+    const rimLight = new THREE.DirectionalLight(0xfef9ec, 0.42);
+    rimLight.position.set(-3.0, STAGE_Y + 3.0, -3.5);
+    rimLight.target.position.set(0, STAGE_Y + 0.6, 0);
+    this.group.add(rimLight, rimLight.target);
 
-    const blazoUrl = SPECIES.blazojoe?.modelUrl || '/models/creatures/blazojoe.glb';
-    const hydroUrl = SPECIES.hydrojoe?.modelUrl || '/models/creatures/hydrojoe.glb';
+    const spectraUrl = SPECIES.spectrajoe?.modelUrl || '/models/creatures/spectrajoe.glb';
+    const bouldaUrl = SPECIES.bouldajoe?.modelUrl || '/models/creatures/bouldajoe.glb';
 
-    const [trainerInst, blazo, hydro, ...showcase] = await Promise.all([
+    const [trainerInst, spectra, boulda, ...showcase] = await Promise.all([
       instantiateModel('/models/trainer.glb', { targetHeight: 1.58 }),
-      instantiateModel(blazoUrl, { targetHeight: (SPECIES.blazojoe?.targetHeight || 1.42) * 1.32 }),
-      instantiateModel(hydroUrl, { targetHeight: (SPECIES.hydrojoe?.targetHeight || 1.35) * 1.32 }),
+      instantiateModel(spectraUrl, { targetHeight: (SPECIES.spectrajoe?.targetHeight || 1.12) * 1.28 }),
+      instantiateModel(bouldaUrl, { targetHeight: (SPECIES.bouldajoe?.targetHeight || 1.24) * 1.22 }),
       ...SHOWCASE_IDS.map((id) =>
         instantiateModel(SPECIES[id]?.modelUrl || `/models/creatures/${id}.glb`, {
-          targetHeight: (SPECIES[id]?.targetHeight || 1.15) * 1.25,
+          targetHeight: (SPECIES[id]?.targetHeight || 1.15) * 1.18,
         })
       ),
     ]);
 
-    trainerInst.root.position.set(-1.05, STAGE_Y, 0.2);
-    trainerInst.root.rotation.y = 0.25;
+    trainerInst.root.position.set(1.05, STAGE_Y, 0.2);
+    trainerInst.root.rotation.y = -0.28;
     trainerInst.root.visible = false;
     trainerInst.play('Idle');
     this.group.add(trainerInst.root);
     this.trainer = trainerInst;
 
-    blazo.root.visible = false;
-    hydro.root.visible = false;
-    this.group.add(blazo.root, hydro.root);
-    this.blazojoe = blazo;
-    this.hydrojoe = hydro;
+    spectra.root.visible = false;
+    boulda.root.visible = false;
+    this.group.add(spectra.root, boulda.root);
+    this.spectrajoe = spectra;
+    this.bouldajoe = boulda;
 
     this.showcaseModels = SHOWCASE_IDS.map((id, i) => {
       const inst = showcase[i];
-      inst.root.position.set(1.05, STAGE_Y + 0.02, 0.15);
+      inst.root.position.set(-1.05, STAGE_Y, 0.2);
+      inst.root.rotation.y = 0.35;
       inst.root.visible = false;
       inst.play('Idle');
       this.group.add(inst.root);
@@ -463,6 +764,8 @@ export class OpeningIntro {
     this.el.classList.remove('hidden');
     this.showcaseIdx = 0;
     this.showcaseTimer = 0;
+    this.showcaseSlidePhase = 'hold';
+    this.showcaseSlideTime = 0;
     this.menuIdx = 0;
     audio.playMusic?.('title');
     this._setPhase('stinger');
@@ -475,62 +778,101 @@ export class OpeningIntro {
     this.vfx?.clear?.();
   }
 
+  _hideAllModels() {
+    if (this.trainer) this.trainer.root.visible = false;
+    if (this.spectrajoe) {
+      this.spectrajoe.root.visible = false;
+      this.spectrajoe.root.scale.set(1, 1, 1);
+    }
+    if (this.bouldajoe) {
+      this.bouldajoe.root.visible = false;
+      this.bouldajoe.root.scale.set(1, 1, 1);
+    }
+    this.showcaseModels.forEach((m) => {
+      m.inst.root.visible = false;
+      m.inst.root.scale.set(1, 1, 1);
+    });
+  }
+
   _setPhase(nextPhase) {
+    const prevPhase = this.phase;
     this.phase = nextPhase;
     this.phaseTime = 0;
-    this._stingerVfxFired = false;
-    this._clashVfxFired = false;
-    this._clashPulseTimer = 0;
 
-    if (this.blazojoe) this.blazojoe.root.visible = nextPhase === 'clash';
-    if (this.hydrojoe) this.hydrojoe.root.visible = nextPhase === 'clash';
+    this._clashBeat = 0;
+    this._hop1Fired = false;
+    this._hop2Fired = false;
+    this._slashFired = false;
+    this._bouldaChargeFired = false;
+    this._finalClashFired = false;
+    this._finalImpactFired = false;
+    this._titleFadeInTimer = prevPhase === 'clash' && nextPhase === 'title' ? 0.25 : 0;
 
-    const showShowcase = nextPhase === 'title' || nextPhase === 'menu';
-    if (this.trainer) {
-      this.trainer.root.visible = showShowcase;
-      if (showShowcase) {
-        this.trainer.root.position.set(-1.05, STAGE_Y, 0.2);
-        this.trainer.root.rotation.y = 0.25;
-        this.trainer.play('Idle');
-      }
-    }
+    this._hideAllModels();
+    this.vfx?.clear?.();
 
-    this.showcaseModels.forEach((m, i) => {
-      m.inst.root.visible = showShowcase && i === this.showcaseIdx;
-      if (m.inst.root.visible) {
-        m.inst.root.position.set(1.05, STAGE_Y + 0.02, 0.15);
-        m.inst.play('Idle');
-      }
-    });
+    this.el.className = `opening-overlay phase-${nextPhase}`;
 
     if (nextPhase === 'stinger') {
       audio.playIntroChime?.();
-      this.camPos.set(0, STAGE_Y + 2.2, 7.2);
-      this.camLook.set(0, STAGE_Y + 0.95, 0);
+      this.camPos.set(0, STAGE_Y + 0.85, 5.4);
+      this.camLook.set(0, STAGE_Y + 0.85, 0);
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(this.camLook);
     } else if (nextPhase === 'clash') {
       audio.playEncounter?.();
-      if (this.blazojoe) {
-        this.blazojoe.root.position.set(-2.35, STAGE_Y, 0.35);
-        this.blazojoe.root.rotation.y = 0.72;
-        this.blazojoe.play('Attack');
+      if (this.spectrajoe) {
+        this.spectrajoe.root.visible = true;
+        this.spectrajoe.root.position.set(-4.4, STAGE_Y, 0);
+        this.spectrajoe.root.rotation.y = Math.PI * 0.5;
+        this.spectrajoe.root.scale.set(1, 1, 1);
+        this.spectrajoe.play('Idle');
       }
-      if (this.hydrojoe) {
-        this.hydrojoe.root.position.set(2.35, STAGE_Y, 0.35);
-        this.hydrojoe.root.rotation.y = -0.72;
-        this.hydrojoe.play('Attack');
+      if (this.bouldajoe) {
+        this.bouldajoe.root.visible = true;
+        this.bouldajoe.root.position.set(4.4, STAGE_Y, 0);
+        this.bouldajoe.root.rotation.y = -Math.PI * 0.5;
+        this.bouldajoe.root.scale.set(1, 1, 1);
+        this.bouldajoe.play('Idle');
       }
+      this.camPos.set(0, STAGE_Y + 0.85, 5.4);
+      this.camLook.set(0, STAGE_Y + 0.85, 0);
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
     } else if (nextPhase === 'title') {
-      this.vfx?.clear?.();
       audio.playSelect?.();
-      this.camPos.set(0, STAGE_Y + 1.48, 5.25);
-      this.camLook.set(0, STAGE_Y + 0.85, 0.1);
+      this.showcaseIdx = 0;
+      this.showcaseTimer = 0;
+      this.showcaseSlidePhase = 'hold';
+      this.showcaseSlideTime = 0;
+
+      if (this.trainer) {
+        this.trainer.root.visible = true;
+        this.trainer.root.position.set(1.05, STAGE_Y, 0.2);
+        this.trainer.root.rotation.y = -0.28;
+        this.trainer.play('Idle');
+      }
+      this.showcaseModels.forEach((m, i) => {
+        const active = i === this.showcaseIdx;
+        m.inst.root.visible = active;
+        if (active) {
+          m.inst.root.position.set(-1.05, STAGE_Y, 0.2);
+          m.inst.root.rotation.y = 0.35;
+          m.inst.play('Idle');
+        }
+      });
+
+      this.camPos.set(0, STAGE_Y + 1.05, 5.4);
+      this.camLook.set(0, STAGE_Y + 0.95, 0);
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
     } else if (nextPhase === 'menu') {
       this.menuIdx = 0;
       audio.playMenuOpen?.() ?? audio.playSelect?.();
-      this.camPos.set(-0.35, STAGE_Y + 1.55, 5.6);
-      this.camLook.set(0, STAGE_Y + 0.72, 0.1);
+      this.camPos.set(0, STAGE_Y + 1.05, 5.4);
+      this.camLook.set(0, STAGE_Y + 0.95, 0);
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
     }
 
     this._render();
@@ -591,50 +933,70 @@ export class OpeningIntro {
     if (!this.isOpen) return;
 
     if (this.phase === 'stinger') {
+      const twinkles = [
+        { left: '14%', delay: '0.78s', dx: '-22px', fill: '#181818', accent: '#facc15' },
+        { left: '30%', delay: '0.84s', dx: '-12px', fill: '#cc2929', accent: '#facc15' },
+        { left: '46%', delay: '0.80s', dx: '0px', fill: '#181818', accent: '#ffffff' },
+        { left: '62%', delay: '0.86s', dx: '12px', fill: '#181818', accent: '#facc15' },
+        { left: '78%', delay: '0.82s', dx: '22px', fill: '#cc2929', accent: '#facc15' },
+        { left: '90%', delay: '0.90s', dx: '28px', fill: '#181818', accent: '#eab308' },
+      ];
+      const twinkleHtml = twinkles
+        .map(
+          (tw) =>
+            `<div class="pkred-twinkle" style="left:${tw.left};--delay:${tw.delay};--dx:${tw.dx};">${buildPixelStarSvg(tw.fill, tw.accent)}</div>`
+        )
+        .join('');
+
       this.el.innerHTML = `
-        <div></div>
-        <div class="opening-stinger">
-          <div class="opening-red-box opening-stinger-card">
-            <div class="opening-stinger-kicker">COPOLLA FREAK PRESENTS</div>
-            <div class="opening-stinger-title">COPOLLA-VERSE</div>
+        <div class="pkred-stinger-stage">
+          <div class="pkred-shooting-star">${buildShootingStarSvg()}</div>
+          <div class="pkred-star-burst">${twinkleHtml}</div>
+          <div class="pkred-stinger-brand">
+            ${buildGameBoyBadgeSvg()}
+            <div class="pkred-joefreak-title">JOE FREAK</div>
+            <div class="pkred-joefreak-sub">COPOLLA-VERSE</div>
           </div>
+          <div class="pkred-stinger-skip">CLICK OR PRESS SPACE / ENTER / F</div>
+          <div class="pkred-flash-veil" id="pkred-stinger-flash"></div>
         </div>
-        <div class="opening-skip-hint">CLICK OR PRESS SPACE / ENTER / F</div>
       `;
       return;
     }
 
     if (this.phase === 'clash') {
       this.el.innerHTML = `
-        <div class="opening-red-box opening-clash-banner">BLAZOJOE VS HYDROJOE</div>
-        <div></div>
-        <div class="opening-skip-hint">CLICK OR PRESS SPACE / ENTER / F</div>
+        <div class="pkred-clash-shell">
+          <div class="pkred-letterbox-bar"></div>
+          <div class="pkred-clash-band">
+            <div class="pkred-slash-fx" id="pkred-clash-slash">${buildPixelSlashSvg()}</div>
+          </div>
+          <div class="pkred-letterbox-bar">
+            <span class="pkred-clash-skip">SPACE / CLICK TO SKIP</span>
+          </div>
+          <div class="pkred-flash-veil" id="pkred-clash-flash" style="opacity:1;"></div>
+        </div>
       `;
       return;
     }
 
     if (this.phase === 'title') {
-      const sp = SPECIES[SHOWCASE_IDS[this.showcaseIdx]] || SPECIES.pyrojoe;
-      const tc = TYPE_COLORS[sp.type] || TYPE_COLORS.Normal;
-      const num = escapeHtml(sp.number || '001');
-      const spName = escapeHtml((sp.name || 'PYROJOE').toUpperCase());
       this.el.innerHTML = `
-        <div class="opening-title-banner">
-          <div class="opening-logo-stack">
-            <h1 class="opening-logo-title">COPOLLA</h1>
-            <div class="opening-version-ribbon">RED VERSION &middot; JOE EDITION</div>
+        <div class="pkred-title-header">
+          <div class="pkred-logo-row">
+            <h1 class="pkred-logo-word">COPOLLA</h1>
+            <sup class="pkred-logo-tm">TM</sup>
+          </div>
+          <div class="pkred-version-stack">
+            <div class="pkred-version-banner"><span>Red</span> Version</div>
+            <div class="pkred-version-sub">ALL-JOE EDITION</div>
           </div>
         </div>
-        <div class="opening-title-footer">
-          <div class="opening-species-tag">
-            <span>#${num} ${spName}</span>
-            <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(sp.type)}</span>
-          </div>
-          <button type="button" class="opening-press-start" id="btn-press-start">
-            ▶ PRESS START
-          </button>
-          <div class="opening-copyright">&copy; COPOLLA-VERSE</div>
+        <div class="pkred-title-footer">
+          <button type="button" class="pkred-press-start" id="btn-press-start">PRESS START</button>
+          <div class="pkred-copyright">'96.'98  JOE FREAK inc.</div>
         </div>
+        <div class="pkred-flash-veil" id="pkred-title-flash" style="opacity:${this._titleFadeInTimer > 0 ? 1 : 0};"></div>
       `;
       this.el.querySelector('#btn-press-start')?.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -644,80 +1006,71 @@ export class OpeningIntro {
       return;
     }
 
-    // 'menu'
+    // 'menu' (Pokémon Red main_menu.asm)
     const saved = this._resolveSaveSummary();
     this._menuItems = [];
     if (saved) this._menuItems.push({ id: 'continue' });
     this._menuItems.push({ id: 'newgame' }, { id: 'options' }, { id: 'replay' });
     if (this.menuIdx >= this._menuItems.length) this.menuIdx = 0;
 
-    const continueHtml = saved
-      ? (() => {
-          const lead = saved.lead || saved.party?.[0];
-          const badges = saved.badgeCount ?? saved.badges?.size ?? saved.badges?.length ?? 0;
-          const caught = saved.caughtCount ?? saved.joedexCaught?.size ?? saved.joedexCaught?.length ?? 0;
-          const money = saved.money ?? 0;
-          const playerName = escapeHtml((saved.playerName || 'JOE').toUpperCase());
-          const leadPart = lead
-            ? `<span>${escapeHtml((lead.name || '').toUpperCase())} Lv.${lead.level}</span>`
-            : `<span>NEW JOURNEY</span>`;
-          const isFocused = this._menuItems[this.menuIdx]?.id === 'continue';
-          return `
-            <button type="button" class="opening-menu-btn continue-card ${isFocused ? 'is-focused' : ''}" id="btn-menu-continue" data-menu-id="continue" data-menu-idx="0">
-              <div style="display:flex;justify-content:space-between;align-items:center;width:100%">
-                <span class="opening-menu-label">
-                  <span class="opening-cursor">${isFocused ? '▶' : ' '}</span>
-                  <span>CONTINUE</span>
-                </span>
-                <span class="opening-player-pill">${playerName}</span>
-              </div>
-              <div class="opening-continue-stats">
-                ${leadPart}
-                <span>BADGES ${badges}/3</span>
-                <span>JOEDEX ${caught}/${SPECIES_LIST.length}</span>
-                <span>P${money.toLocaleString()}</span>
-              </div>
-            </button>
-          `;
-        })()
-      : '';
+    const menuEntries = [];
+    if (saved) {
+      menuEntries.push({ id: 'continue', elId: 'btn-menu-continue', label: 'CONTINUE' });
+    }
+    menuEntries.push(
+      { id: 'newgame', elId: 'btn-menu-newgame', label: 'NEW GAME' },
+      { id: 'options', elId: 'btn-menu-options', label: 'OPTION' },
+      { id: 'replay', elId: 'btn-menu-replay', label: 'REPLAY INTRO' }
+    );
 
-    const standardEntries = [
-      { id: 'newgame', elId: 'btn-menu-newgame', label: 'NEW GAME', hint: 'FRESH ADVENTURE' },
-      { id: 'options', elId: 'btn-menu-options', label: 'OPTION', hint: 'SPEED & AUDIO' },
-      { id: 'replay', elId: 'btn-menu-replay', label: 'REPLAY INTRO', hint: 'BLAZOJOE VS HYDROJOE' },
-    ];
-
-    const standardHtml = standardEntries
-      .map((entry) => {
-        const idx = this._menuItems.findIndex((m) => m.id === entry.id);
+    const menuHtml = menuEntries
+      .map((entry, idx) => {
         const isFocused = idx === this.menuIdx;
         return `
           <button type="button" class="opening-menu-btn ${isFocused ? 'is-focused' : ''}" id="${entry.elId}" data-menu-id="${entry.id}" data-menu-idx="${idx}">
-            <span class="opening-menu-label">
-              <span class="opening-cursor">${isFocused ? '▶' : ' '}</span>
-              <span>${entry.label}</span>
-            </span>
-            <span class="opening-menu-sub">${entry.hint}</span>
+            <span class="opening-cursor">${isFocused ? '▶' : ' '}</span>
+            <span>${entry.label}</span>
           </button>
         `;
       })
       .join('');
 
+    const saveCardHtml = saved
+      ? (() => {
+          const badges = saved.badgeCount ?? saved.badges?.size ?? saved.badges?.length ?? 0;
+          const caught = saved.caughtCount ?? saved.joedexCaught?.size ?? saved.joedexCaught?.length ?? 0;
+          const money = saved.money ?? 0;
+          const playerName = escapeHtml((saved.playerName || 'JOE').toUpperCase());
+          return `
+            <div class="pkred-box pkred-save-box" aria-label="Save Summary">
+              <div class="pkred-save-row">
+                <span class="pkred-save-key">PLAYER</span>
+                <span class="pkred-save-val">${playerName}</span>
+              </div>
+              <div class="pkred-save-row">
+                <span class="pkred-save-key">BADGES</span>
+                <span class="pkred-save-val">${badges}/3</span>
+              </div>
+              <div class="pkred-save-row">
+                <span class="pkred-save-key">JOEDEX</span>
+                <span class="pkred-save-val">${caught}/${SPECIES_LIST.length}</span>
+              </div>
+              <div class="pkred-save-row">
+                <span class="pkred-save-key">MONEY</span>
+                <span class="pkred-save-val">P${money.toLocaleString()}</span>
+              </div>
+            </div>
+          `;
+        })()
+      : '';
+
     this.el.innerHTML = `
-      <div class="opening-title-banner">
-        <div class="opening-logo-stack">
-          <h1 class="opening-logo-title">COPOLLA</h1>
-          <div class="opening-version-ribbon">RED VERSION &middot; JOE EDITION</div>
+      <div class="pkred-menu-layout">
+        <div class="pkred-box pkred-menu-box" role="menu" aria-label="Main Menu">
+          ${menuHtml}
         </div>
-      </div>
-      <div class="opening-red-box opening-menu-card" role="menu" aria-label="Main Menu">
-        <div class="opening-menu-heading">
-          <span>MAIN MENU</span>
-          <span>UP/DOWN &middot; ENTER/F</span>
-        </div>
-        ${continueHtml}
-        ${standardHtml}
+        ${saveCardHtml}
+        <div class="pkred-menu-hint">UP/DOWN &middot; ENTER/SPACE</div>
       </div>
     `;
 
@@ -730,27 +1083,273 @@ export class OpeningIntro {
           this._syncMenuCursor();
         }
       });
-      btn.addEventListener('click', () => this._activateMenuItem(id));
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._activateMenuItem(id);
+      });
     });
   }
 
-  update(dt, elapsed) {
+  _updateClash(dt) {
+    const t = this.phaseTime;
+    const flashEl = this.el.querySelector('#pkred-clash-flash');
+    const slashEl = this.el.querySelector('#pkred-clash-slash');
+
+    if (flashEl) {
+      if (t < 0.18) {
+        flashEl.style.opacity = String(Math.max(0, 1 - t / 0.18));
+      } else if (t >= 5.0) {
+        flashEl.style.opacity = String(Math.min(1, (t - 5.0) / 0.2));
+      } else {
+        flashEl.style.opacity = '0';
+      }
+    }
+
+    if (this.spectrajoe) this.spectrajoe.update(dt);
+    if (this.bouldajoe) this.bouldajoe.update(dt);
+
+    // Beat 1: 0.0 - 1.25s (Entrance from left & right in crisp side profile)
+    if (t < 1.25) {
+      const u = Math.min(1, t / 1.25);
+      const ease = 1 - Math.pow(1 - u, 3);
+      if (this.spectrajoe) {
+        this.spectrajoe.root.position.set(THREE.MathUtils.lerp(-4.4, -1.25, ease), STAGE_Y, 0);
+        this.spectrajoe.root.rotation.y = Math.PI * 0.5;
+      }
+      if (this.bouldajoe) {
+        this.bouldajoe.root.position.set(THREE.MathUtils.lerp(4.4, 1.25, ease), STAGE_Y, 0);
+        this.bouldajoe.root.rotation.y = -Math.PI * 0.5;
+      }
+      this.camPos.set(0, STAGE_Y + 0.85, 5.4);
+      this.camLook.set(0, STAGE_Y + 0.85, 0);
+    } else if (t < 2.5) {
+      // Beat 2: 1.25 - 2.5s (Bouldajoe double hop, Spectrajoe menacing Attack pose)
+      const bt = t - 1.25;
+      if (this._clashBeat < 2) {
+        this._clashBeat = 2;
+        this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: true });
+        this.bouldajoe?.play('Idle');
+      }
+      if (this.spectrajoe) {
+        this.spectrajoe.root.position.set(-1.25, STAGE_Y, 0);
+        this.spectrajoe.root.rotation.y = Math.PI * 0.5;
+      }
+
+      let hopY = 0;
+      let scaleY = 1;
+      let scaleXZ = 1;
+
+      if (bt >= 0.1 && bt <= 0.42) {
+        if (!this._hop1Fired) {
+          this._hop1Fired = true;
+          audio.playLedgeHop?.();
+        }
+        const hu = (bt - 0.1) / 0.32;
+        hopY = Math.sin(hu * Math.PI) * 0.46;
+      } else if (bt >= 0.55 && bt <= 0.87) {
+        if (!this._hop2Fired) {
+          this._hop2Fired = true;
+          audio.playLedgeHop?.();
+        }
+        const hu = (bt - 0.55) / 0.32;
+        hopY = Math.sin(hu * Math.PI) * 0.46;
+      } else if (bt > 0.87) {
+        const cu = Math.min(1, (bt - 0.87) / 0.25);
+        scaleY = 1 - 0.1 * cu;
+        scaleXZ = 1 + 0.06 * cu;
+      }
+
+      if (this.bouldajoe) {
+        this.bouldajoe.root.position.set(1.25, STAGE_Y + hopY, 0);
+        this.bouldajoe.root.rotation.y = -Math.PI * 0.5;
+        this.bouldajoe.root.scale.set(scaleXZ, scaleY, scaleXZ);
+      }
+    } else if (t < 3.9) {
+      // Beat 3: 2.5 - 3.9s (Spectrajoe lunge + 3-streak pixel slash, Bouldajoe dodge & charge)
+      const lt = t - 2.5;
+      if (this._clashBeat < 3) {
+        this._clashBeat = 3;
+        this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+      }
+
+      // Spectrajoe lunge: -1.25 -> -0.25 -> -1.1
+      let specX = -1.1;
+      let specY = STAGE_Y;
+      if (lt < 0.32) {
+        const u = lt / 0.32;
+        const ease = 1 - Math.pow(1 - u, 2);
+        specX = THREE.MathUtils.lerp(-1.25, -0.25, ease);
+        specY = STAGE_Y + Math.sin(u * Math.PI) * 0.12;
+      } else if (lt < 0.78) {
+        const u = (lt - 0.32) / 0.46;
+        specX = THREE.MathUtils.lerp(-0.25, -1.1, u);
+      }
+      if (this.spectrajoe) {
+        this.spectrajoe.root.position.set(specX, specY, 0);
+        this.spectrajoe.root.rotation.y = Math.PI * 0.5;
+        this.spectrajoe.root.scale.set(1, 1, 1);
+      }
+
+      if (!this._slashFired && lt >= 0.16) {
+        this._slashFired = true;
+        slashEl?.classList.add('active');
+        audio.playCrit?.();
+      }
+
+      // Bouldajoe dodge hop back (+1.25 -> +1.75), crouch, then charge (+1.75 -> +0.35)
+      let bouldaX = 1.25;
+      let bouldaY = STAGE_Y;
+      let bScaleY = 1;
+      let bScaleXZ = 1;
+
+      if (lt < 0.44) {
+        const u = Math.max(0, (lt - 0.08) / 0.36);
+        const ease = 1 - Math.pow(1 - u, 2);
+        bouldaX = THREE.MathUtils.lerp(1.25, 1.75, ease);
+        bouldaY = STAGE_Y + Math.sin(u * Math.PI) * 0.32;
+      } else if (lt < 0.74) {
+        const u = (lt - 0.44) / 0.3;
+        bouldaX = 1.75;
+        bScaleY = 1 - 0.14 * Math.sin(u * Math.PI * 0.5);
+        bScaleXZ = 1 + 0.08 * Math.sin(u * Math.PI * 0.5);
+      } else {
+        if (!this._bouldaChargeFired) {
+          this._bouldaChargeFired = true;
+          this.bouldajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+        }
+        const u = Math.min(1, (lt - 0.74) / 0.6);
+        const ease = u * u * (3 - 2 * u);
+        bouldaX = THREE.MathUtils.lerp(1.75, 0.35, ease);
+      }
+
+      if (this.bouldajoe) {
+        this.bouldajoe.root.position.set(bouldaX, bouldaY, 0);
+        this.bouldajoe.root.rotation.y = -Math.PI * 0.5;
+        this.bouldajoe.root.scale.set(bScaleXZ, bScaleY, bScaleXZ);
+      }
+    } else {
+      // Beat 4: 3.9 - 5.2s (Final Zoom Clash -> White Flash)
+      const ft = t - 3.9;
+      const fu = Math.min(1, ft / 1.3);
+      if (!this._finalClashFired) {
+        this._finalClashFired = true;
+        this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: true });
+        this.bouldajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: true });
+      }
+      if (!this._finalImpactFired && ft >= 0.14) {
+        this._finalImpactFired = true;
+        audio.playSuperEffective?.();
+      }
+
+      const clashEase = 1 - Math.pow(1 - Math.min(1, ft / 0.45), 3);
+      if (this.spectrajoe) {
+        this.spectrajoe.root.position.set(THREE.MathUtils.lerp(-1.1, -0.52, clashEase), STAGE_Y, 0);
+        this.spectrajoe.root.rotation.y = Math.PI * 0.5;
+      }
+      if (this.bouldajoe) {
+        this.bouldajoe.root.position.set(THREE.MathUtils.lerp(0.35, 0.52, clashEase), STAGE_Y, 0);
+        this.bouldajoe.root.rotation.y = -Math.PI * 0.5;
+        this.bouldajoe.root.scale.set(1, 1, 1);
+      }
+
+      const shake = ft >= 0.12 && ft <= 0.52 ? Math.sin(ft * 62) * 0.035 : 0;
+      const zoomEase = 1 - Math.pow(1 - fu, 2);
+      this.camPos.set(shake, STAGE_Y + THREE.MathUtils.lerp(0.85, 0.82, zoomEase), THREE.MathUtils.lerp(5.4, 4.25, zoomEase));
+      this.camLook.set(shake * 0.5, STAGE_Y + 0.84, 0);
+    }
+
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+
+    if (t >= CLASH_DURATION) {
+      this._setPhase('title');
+    }
+  }
+
+  _updateTitle(dt) {
+    if (this._titleFadeInTimer > 0) {
+      this._titleFadeInTimer = Math.max(0, this._titleFadeInTimer - dt);
+      const titleFlash = this.el.querySelector('#pkred-title-flash');
+      if (titleFlash) {
+        titleFlash.style.opacity = String(this._titleFadeInTimer / 0.25);
+      }
+    }
+
+    if (this.trainer) {
+      this.trainer.update(dt);
+      this.trainer.root.position.set(1.05, STAGE_Y, 0.2);
+      this.trainer.root.rotation.y = -0.28;
+    }
+
+    const activeModel = this.showcaseModels[this.showcaseIdx];
+    if (activeModel) {
+      activeModel.inst.update(dt);
+      activeModel.inst.root.rotation.y = 0.35;
+    }
+
+    if (this.showcaseModels.length > 0) {
+      if (this.showcaseSlidePhase === 'hold') {
+        this.showcaseTimer += dt;
+        if (activeModel) {
+          activeModel.inst.root.position.set(-1.05, STAGE_Y, 0.2);
+        }
+        if (this.showcaseTimer >= SHOWCASE_HOLD_DURATION) {
+          this.showcaseSlidePhase = 'slideOut';
+          this.showcaseSlideTime = 0;
+        }
+      } else if (this.showcaseSlidePhase === 'slideOut') {
+        this.showcaseSlideTime += dt;
+        const u = Math.min(1, this.showcaseSlideTime / SLIDE_OUT_DURATION);
+        const ease = u * u;
+        if (activeModel) {
+          activeModel.inst.root.position.set(THREE.MathUtils.lerp(-1.05, -5.5, ease), STAGE_Y, 0.2);
+        }
+        if (u >= 1) {
+          if (activeModel) activeModel.inst.root.visible = false;
+          this.showcaseIdx = (this.showcaseIdx + 1) % this.showcaseModels.length;
+          const next = this.showcaseModels[this.showcaseIdx];
+          if (next) {
+            next.inst.root.visible = true;
+            next.inst.root.position.set(4.5, STAGE_Y, 0.2);
+            next.inst.root.rotation.y = 0.35;
+            next.inst.play('Idle');
+          }
+          this.showcaseSlidePhase = 'slideIn';
+          this.showcaseSlideTime = 0;
+        }
+      } else if (this.showcaseSlidePhase === 'slideIn') {
+        this.showcaseSlideTime += dt;
+        const u = Math.min(1, this.showcaseSlideTime / SLIDE_IN_DURATION);
+        const ease = 1 - Math.pow(1 - u, 3);
+        const current = this.showcaseModels[this.showcaseIdx];
+        if (current) {
+          current.inst.root.position.set(THREE.MathUtils.lerp(4.5, -1.05, ease), STAGE_Y, 0.2);
+        }
+        if (u >= 1) {
+          this.showcaseSlidePhase = 'hold';
+          this.showcaseTimer = 0;
+        }
+      }
+    }
+
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  update(dt, _elapsed) {
     if (!this.isOpen) return;
     this.phaseTime += dt;
 
-    if (this.arenaRing) {
-      this.arenaRing.rotation.z = elapsed * 0.25;
-    }
-
     if (this.phase === 'stinger') {
-      if (!this._stingerVfxFired && this.phaseTime >= 0.12) {
-        this._stingerVfxFired = true;
-        this.vfx?.spawnBurst?.(new THREE.Vector3(0, STAGE_Y + 1.25, 0), 'Evolve', 28, 4.2, 0.95);
+      const flashEl = this.el.querySelector('#pkred-stinger-flash');
+      if (flashEl) {
+        if (this.phaseTime >= STINGER_DURATION - 0.22) {
+          const fu = Math.min(1, (this.phaseTime - (STINGER_DURATION - 0.22)) / 0.22);
+          flashEl.style.opacity = String(fu);
+        } else {
+          flashEl.style.opacity = '0';
+        }
       }
-      this.camPos.set(Math.sin(this.phaseTime * 0.6) * 0.7, STAGE_Y + 1.9, 7.0 - this.phaseTime * 0.6);
-      this.camLook.set(0, STAGE_Y + 1.0, 0);
-      this.camera.position.lerp(this.camPos, Math.min(1, dt * 4));
-      this.camera.lookAt(this.camLook);
 
       if (this.phaseTime >= STINGER_DURATION) {
         this._setPhase('clash');
@@ -759,91 +1358,17 @@ export class OpeningIntro {
     }
 
     if (this.phase === 'clash') {
-      const t = this.phaseTime;
-      const lungeProgress = Math.min(1, t / 0.8);
-      const ease = 1 - Math.pow(1 - lungeProgress, 3);
-      const offsetX = THREE.MathUtils.lerp(2.4, 0.96, ease);
-      const bob = Math.sin(t * 7.5) * 0.08;
-
-      if (this.blazojoe) {
-        this.blazojoe.update(dt);
-        this.blazojoe.root.position.set(-offsetX, STAGE_Y + Math.abs(bob) * 0.5, 0.3);
-        this.blazojoe.root.rotation.y = 0.72 + Math.sin(t * 3.0) * 0.12;
-      }
-      if (this.hydrojoe) {
-        this.hydrojoe.update(dt);
-        this.hydrojoe.root.position.set(offsetX, STAGE_Y + Math.abs(bob) * 0.5, 0.3);
-        this.hydrojoe.root.rotation.y = -0.72 - Math.sin(t * 3.0) * 0.12;
-      }
-
-      if (!this._clashVfxFired && t >= 0.55) {
-        this._clashVfxFired = true;
-        const center = new THREE.Vector3(0, STAGE_Y + 0.95, 0.35);
-        if (typeof this.vfx?.spawnClash === 'function') {
-          this.vfx.spawnClash(center, 'Fire', 'Water');
-        } else {
-          this.vfx?.spawnBurst?.(center, 'Fire', 22, 4.5, 0.7);
-          this.vfx?.spawnBurst?.(center, 'Water', 22, 4.5, 0.7);
-        }
-        audio.playSuperEffective?.();
-      }
-
-      this._clashPulseTimer += dt;
-      if (t > 0.85 && this._clashPulseTimer >= 0.75) {
-        this._clashPulseTimer = 0;
-        const center = new THREE.Vector3(0, STAGE_Y + 0.95, 0.35);
-        if (typeof this.vfx?.spawnClash === 'function') {
-          this.vfx.spawnClash(center, 'Fire', 'Water');
-        } else {
-          this.vfx?.spawnBurst?.(center, 'Fire', 12, 3.8, 0.55);
-          this.vfx?.spawnBurst?.(center, 'Water', 12, 3.8, 0.55);
-        }
-        this.blazojoe?.play('Attack');
-        this.hydrojoe?.play('Attack');
-      }
-
-      const sweepAngle = -0.45 + (t / CLASH_DURATION) * 0.9;
-      const dist = t < 0.7 ? 5.8 - t * 1.4 : 4.7 + Math.sin(t * 2.2) * 0.35;
-      this.camPos.set(Math.sin(sweepAngle) * dist, STAGE_Y + 1.55 + Math.cos(t * 1.6) * 0.25, Math.cos(sweepAngle) * dist);
-      this.camLook.set(0, STAGE_Y + 0.85, 0.2);
-      this.camera.position.lerp(this.camPos, Math.min(1, dt * 6));
-      this.camera.lookAt(this.camLook);
-
-      if (t >= CLASH_DURATION) {
-        this._setPhase('title');
-      }
+      this._updateClash(dt);
       return;
     }
 
-    // 'title' or 'menu' showcase rotation
-    if (this.trainer) {
-      this.trainer.update(dt);
-      this.trainer.root.rotation.y = 0.25 + Math.sin(elapsed * 0.8) * 0.06;
+    if (this.phase === 'title') {
+      this._updateTitle(dt);
+      return;
     }
 
-    this.showcaseTimer += dt;
-    if (this.showcaseTimer >= 3.2 && this.showcaseModels.length > 0) {
-      this.showcaseTimer = 0;
-      const prev = this.showcaseModels[this.showcaseIdx];
-      if (prev) prev.inst.root.visible = false;
-      this.showcaseIdx = (this.showcaseIdx + 1) % this.showcaseModels.length;
-      const next = this.showcaseModels[this.showcaseIdx];
-      if (next) {
-        next.inst.root.visible = true;
-        next.inst.play('Idle');
-      }
-      if (this.phase === 'title') {
-        this._render();
-      }
-    }
-
-    const activeModel = this.showcaseModels[this.showcaseIdx];
-    if (activeModel) {
-      activeModel.inst.update(dt);
-      activeModel.inst.root.rotation.y += dt * 0.72;
-    }
-
-    this.camera.position.lerp(this.camPos, Math.min(1, dt * 5));
+    // 'menu': all 3D models hidden on crisp #f8f8f0 screen
+    this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
   }
 }
