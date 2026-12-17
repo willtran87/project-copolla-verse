@@ -25,9 +25,9 @@ export const VFX_COLORS = {
   Evolve: [0x38bdf8, 0xfef08a, 0xffffff],
 };
 
-const GLOW_CAPACITY = 720;
+const GLOW_CAPACITY = 640;
 const SPARK_CAPACITY = 520;
-const SMOKE_CAPACITY = 240;
+const SMOKE_CAPACITY = 220;
 const SHARD_CAPACITY = 220;
 const LIGHT_POOL_SIZE = 3;
 
@@ -112,7 +112,7 @@ function createCrossedSparkGeometry() {
   return geo;
 }
 
-function createCrescentSlashGeometry(radius = 1.0, arcSpan = Math.PI * 1.18, segments = 28) {
+function createCrescentSlashGeometry(radius = 1.0, arcSpan = Math.PI * 1.18, segments = 7) {
   const verts = [];
   const uvs = [];
   const indices = [];
@@ -189,135 +189,11 @@ function createLeafProjectileGeometry(size = 0.22) {
     bevelThickness: size * 0.03,
     bevelSize: size * 0.03,
     bevelSegments: 1,
+    curveSegments: 3,
   });
   geo.center();
   geo.rotateX(Math.PI * 0.5);
   return geo;
-}
-
-function makeGlowMaterial() {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-    vertexShader: `
-      attribute float aSize;
-      attribute vec3 aColor;
-      attribute float aAlpha;
-      attribute float aBoost;
-      attribute float aSeed;
-      varying vec3 vColor;
-      varying float vAlpha;
-      varying float vBoost;
-      varying float vSeed;
-      void main() {
-        vColor = aColor;
-        vAlpha = aAlpha;
-        vBoost = aBoost;
-        vSeed = aSeed;
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = aAlpha > 0.001
-          ? clamp(aSize * (340.0 / max(0.5, -mvPosition.z)), 2.0, 140.0)
-          : 0.0;
-        gl_Position = projectionMatrix * mvPosition;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vColor;
-      varying float vAlpha;
-      varying float vBoost;
-      varying float vSeed;
-      void main() {
-        if (vAlpha <= 0.001) discard;
-        vec2 uv = gl_PointCoord - vec2(0.5);
-        float d = length(uv) * 2.0;
-        if (d > 1.0) discard;
-        float core = exp(-d * d * 10.5);
-        float halo = pow(max(0.0, 1.0 - d), 2.35);
-        float starAxis = exp(-abs(uv.x) * 19.0) * exp(-abs(uv.y) * 5.2)
-                       + exp(-abs(uv.y) * 19.0) * exp(-abs(uv.x) * 5.2);
-        float starWeight = 0.2 + 0.45 * fract(vSeed * 17.31);
-        float star = starAxis * starWeight * max(0.0, 1.0 - d);
-        float intensity = halo * 0.55 + core * 0.95 + star * 0.5;
-        vec3 col = mix(vColor, vec3(1.0), core * 0.35) * min(vBoost, 1.55);
-        float alpha = clamp(intensity * vAlpha, 0.0, 1.0);
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-  });
-}
-
-function makeSmokeMaterial() {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    blending: THREE.NormalBlending,
-    depthWrite: false,
-    toneMapped: true,
-    vertexShader: `
-      attribute float aSize;
-      attribute vec3 aColor;
-      attribute float aAlpha;
-      attribute float aSeed;
-      varying vec3 vColor;
-      varying float vAlpha;
-      varying float vSeed;
-      void main() {
-        vColor = aColor;
-        vAlpha = aAlpha;
-        vSeed = aSeed;
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = aAlpha > 0.001
-          ? clamp(aSize * (340.0 / max(0.5, -mvPosition.z)), 2.0, 140.0)
-          : 0.0;
-        gl_Position = projectionMatrix * mvPosition;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vColor;
-      varying float vAlpha;
-      varying float vSeed;
-
-      float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-      }
-
-      float vnoise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        float a = hash21(i);
-        float b = hash21(i + vec2(1.0, 0.0));
-        float c = hash21(i + vec2(0.0, 1.0));
-        float d = hash21(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-      }
-
-      void main() {
-        if (vAlpha <= 0.001) discard;
-        vec2 uv = gl_PointCoord - vec2(0.5);
-        float d = length(uv) * 2.0;
-        if (d > 1.0) discard;
-
-        float angle = vSeed * 6.2831;
-        float ca = cos(angle);
-        float sa = sin(angle);
-        vec2 ruv = vec2(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca);
-        float n = vnoise(ruv * 3.8 + vec2(vSeed * 11.7, vSeed * 5.3)) * 0.65
-                + vnoise(ruv * 7.6 + vec2(vSeed * 3.1, 2.4)) * 0.35;
-
-        float edge = smoothstep(1.0, 0.18, d + (n - 0.5) * 0.36);
-        float body = edge * (0.68 + 0.32 * n);
-        float alpha = clamp(body * vAlpha, 0.0, 1.0);
-        if (alpha <= 0.002) discard;
-
-        vec3 shade = vColor * (0.82 + 0.24 * n - 0.12 * d);
-        gl_FragColor = vec4(shade, alpha);
-      }
-    `,
-  });
 }
 
 function makeSparkMaterial() {
@@ -350,12 +226,16 @@ function makeSparkMaterial() {
       void main() {
         float dx = abs(vUv.x - 0.5) * 2.0;
         float dy = abs(vUv.y - 0.5) * 2.0;
-        float mask = smoothstep(1.0, 0.1, dx) * smoothstep(1.0, 0.04, dy);
-        float core = exp(-(dx * dx * 7.5 + dy * dy * 2.2));
-        float a = clamp(mask * (0.62 + core * 0.55), 0.0, 1.0);
-        if (a <= 0.002) discard;
-        vec3 col = mix(vColor, vColor * 1.45 + vec3(0.35), core * 0.58);
-        gl_FragColor = vec4(col, a);
+        float outerMask = (1.0 - smoothstep(0.88, 0.96, dx))
+                        * (1.0 - smoothstep(0.90, 0.98, dy));
+        if (outerMask <= 0.02) discard;
+        float coreBand = (1.0 - smoothstep(0.32, 0.38, dx))
+                       * (1.0 - smoothstep(0.60, 0.68, dy));
+        float lum = clamp(max(vColor.r, max(vColor.g, vColor.b)), 0.0, 1.0);
+        vec3 outerCol = vColor * 1.08;
+        vec3 coreCol = vColor * 1.45 + vec3(0.42) * lum;
+        vec3 col = mix(outerCol, coreCol, coreBand);
+        gl_FragColor = vec4(col, outerMask);
       }
     `,
   });
@@ -374,178 +254,104 @@ export class VfxManager {
     this._initLightPool();
   }
 
+  _createInstancedPool(geo, mat, capacity, renderOrder) {
+    const slots = new Array(capacity);
+    const mesh = new THREE.InstancedMesh(geo, mat, capacity);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = renderOrder;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+    _tmpDummy.position.set(0, 0, 0);
+    _tmpDummy.rotation.set(0, 0, 0);
+    _tmpDummy.scale.setScalar(0);
+    _tmpDummy.updateMatrix();
+    _tmpColor.setHex(0xffffff);
+
+    for (let i = 0; i < capacity; i++) {
+      slots[i] = this._createPointSlot();
+      mesh.setMatrixAt(i, _tmpDummy.matrix);
+      mesh.setColorAt(i, _tmpColor);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) {
+      mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      mesh.instanceColor.needsUpdate = true;
+    }
+    this.scene?.add(mesh);
+    return { slots, mesh };
+  }
+
   _initGlowPool() {
     this.glowCapacity = GLOW_CAPACITY;
     this.glowCursor = 0;
-    this.glowSlots = new Array(this.glowCapacity);
-    this.glowPositions = new Float32Array(this.glowCapacity * 3);
-    this.glowSizes = new Float32Array(this.glowCapacity);
-    this.glowColors = new Float32Array(this.glowCapacity * 3);
-    this.glowAlphas = new Float32Array(this.glowCapacity);
-    this.glowBoosts = new Float32Array(this.glowCapacity);
-    this.glowSeeds = new Float32Array(this.glowCapacity);
-
-    for (let i = 0; i < this.glowCapacity; i++) {
-      this.glowSlots[i] = this._createPointSlot();
-    }
-
-    this.glowGeo = new THREE.BufferGeometry();
-    const posAttr = new THREE.BufferAttribute(this.glowPositions, 3);
-    posAttr.setUsage(THREE.DynamicDrawUsage);
-    const sizeAttr = new THREE.BufferAttribute(this.glowSizes, 1);
-    sizeAttr.setUsage(THREE.DynamicDrawUsage);
-    const colAttr = new THREE.BufferAttribute(this.glowColors, 3);
-    colAttr.setUsage(THREE.DynamicDrawUsage);
-    const alphaAttr = new THREE.BufferAttribute(this.glowAlphas, 1);
-    alphaAttr.setUsage(THREE.DynamicDrawUsage);
-    const boostAttr = new THREE.BufferAttribute(this.glowBoosts, 1);
-    boostAttr.setUsage(THREE.DynamicDrawUsage);
-    const seedAttr = new THREE.BufferAttribute(this.glowSeeds, 1);
-    seedAttr.setUsage(THREE.DynamicDrawUsage);
-
-    this.glowGeo.setAttribute('position', posAttr);
-    this.glowGeo.setAttribute('aSize', sizeAttr);
-    this.glowGeo.setAttribute('aColor', colAttr);
-    this.glowGeo.setAttribute('aAlpha', alphaAttr);
-    this.glowGeo.setAttribute('aBoost', boostAttr);
-    this.glowGeo.setAttribute('aSeed', seedAttr);
-
-    this.glowMat = makeGlowMaterial();
-    this.glowPoints = new THREE.Points(this.glowGeo, this.glowMat);
-    this.glowPoints.frustumCulled = false;
-    this.glowPoints.renderOrder = 12;
-    this.scene?.add(this.glowPoints);
+    this.glowGeo = new THREE.OctahedronGeometry(0.15, 0);
+    this.glowMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+      metalness: 0.05,
+      flatShading: true,
+    });
+    this.glowMat.customProgramCacheKey = () => 'vfx-lowpoly-glow-gem';
+    this.glowMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        #ifdef USE_INSTANCING_COLOR
+          totalEmissiveRadiance *= vColor.rgb;
+        #endif`
+      );
+    };
+    const pool = this._createInstancedPool(this.glowGeo, this.glowMat, this.glowCapacity, 12);
+    this.glowSlots = pool.slots;
+    this.glowMesh = pool.mesh;
   }
 
   _initSmokePool() {
     this.smokeCapacity = SMOKE_CAPACITY;
     this.smokeCursor = 0;
-    this.smokeSlots = new Array(this.smokeCapacity);
-    this.smokePositions = new Float32Array(this.smokeCapacity * 3);
-    this.smokeSizes = new Float32Array(this.smokeCapacity);
-    this.smokeColors = new Float32Array(this.smokeCapacity * 3);
-    this.smokeAlphas = new Float32Array(this.smokeCapacity);
-    this.smokeSeeds = new Float32Array(this.smokeCapacity);
-
-    for (let i = 0; i < this.smokeCapacity; i++) {
-      this.smokeSlots[i] = this._createPointSlot();
-    }
-
-    this.smokeGeo = new THREE.BufferGeometry();
-    const posAttr = new THREE.BufferAttribute(this.smokePositions, 3);
-    posAttr.setUsage(THREE.DynamicDrawUsage);
-    const sizeAttr = new THREE.BufferAttribute(this.smokeSizes, 1);
-    sizeAttr.setUsage(THREE.DynamicDrawUsage);
-    const colAttr = new THREE.BufferAttribute(this.smokeColors, 3);
-    colAttr.setUsage(THREE.DynamicDrawUsage);
-    const alphaAttr = new THREE.BufferAttribute(this.smokeAlphas, 1);
-    alphaAttr.setUsage(THREE.DynamicDrawUsage);
-    const seedAttr = new THREE.BufferAttribute(this.smokeSeeds, 1);
-    seedAttr.setUsage(THREE.DynamicDrawUsage);
-
-    this.smokeGeo.setAttribute('position', posAttr);
-    this.smokeGeo.setAttribute('aSize', sizeAttr);
-    this.smokeGeo.setAttribute('aColor', colAttr);
-    this.smokeGeo.setAttribute('aAlpha', alphaAttr);
-    this.smokeGeo.setAttribute('aSeed', seedAttr);
-
-    this.smokeMat = makeSmokeMaterial();
-    this.smokePoints = new THREE.Points(this.smokeGeo, this.smokeMat);
-    this.smokePoints.frustumCulled = false;
-    this.smokePoints.renderOrder = 10;
-    this.scene?.add(this.smokePoints);
+    this.smokeGeo = new THREE.DodecahedronGeometry(0.22, 0);
+    this.smokeMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.92,
+      metalness: 0.0,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const pool = this._createInstancedPool(this.smokeGeo, this.smokeMat, this.smokeCapacity, 10);
+    this.smokeSlots = pool.slots;
+    this.smokeMesh = pool.mesh;
   }
 
   _initSparkPool() {
     this.sparkCapacity = SPARK_CAPACITY;
     this.sparkCursor = 0;
-    this.sparkSlots = new Array(this.sparkCapacity);
-
     this.sparkGeo = createCrossedSparkGeometry();
     this.sparkMat = makeSparkMaterial();
-    this.sparkMesh = new THREE.InstancedMesh(this.sparkGeo, this.sparkMat, this.sparkCapacity);
-    this.sparkMesh.frustumCulled = false;
-    this.sparkMesh.renderOrder = 13;
-    this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-
-    _tmpDummy.position.set(0, 0, 0);
-    _tmpDummy.rotation.set(0, 0, 0);
-    _tmpDummy.scale.setScalar(0);
-    _tmpDummy.updateMatrix();
-    _tmpColor.setHex(0xffffff);
-
-    for (let i = 0; i < this.sparkCapacity; i++) {
-      this.sparkSlots[i] = this._createPointSlot();
-      this.sparkMesh.setMatrixAt(i, _tmpDummy.matrix);
-      this.sparkMesh.setColorAt(i, _tmpColor);
-    }
-    this.sparkMesh.instanceMatrix.needsUpdate = true;
-    if (this.sparkMesh.instanceColor) {
-      this.sparkMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      this.sparkMesh.instanceColor.needsUpdate = true;
-    }
-    this.scene?.add(this.sparkMesh);
+    const pool = this._createInstancedPool(this.sparkGeo, this.sparkMat, this.sparkCapacity, 13);
+    this.sparkSlots = pool.slots;
+    this.sparkMesh = pool.mesh;
   }
 
   _initShardPool() {
     this.shardCapacity = SHARD_CAPACITY;
     this.shardCursor = 0;
-    this.shardSlots = new Array(this.shardCapacity);
-
     this.shardGeo = new THREE.OctahedronGeometry(0.14, 0);
     this.shardMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.3,
-      metalness: 0.18,
+      roughness: 0.25,
+      metalness: 0.15,
+      flatShading: true,
     });
-    this.shardMesh = new THREE.InstancedMesh(this.shardGeo, this.shardMat, this.shardCapacity);
-    this.shardMesh.frustumCulled = false;
-    this.shardMesh.renderOrder = 11;
-    this.shardMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-
-    _tmpDummy.position.set(0, 0, 0);
-    _tmpDummy.rotation.set(0, 0, 0);
-    _tmpDummy.scale.setScalar(0);
-    _tmpDummy.updateMatrix();
-    _tmpColor.setHex(0xffffff);
-
-    for (let i = 0; i < this.shardCapacity; i++) {
-      const slot = this._createPointSlot();
-      slot.rx = 0;
-      slot.ry = 0;
-      slot.rz = 0;
-      slot.vrx = 6;
-      slot.vry = 8;
-      slot.vrz = 5;
-      slot.sx = 1;
-      slot.sy = 1.6;
-      slot.sz = 0.9;
-      this.shardSlots[i] = slot;
-      this.shardMesh.setMatrixAt(i, _tmpDummy.matrix);
-      this.shardMesh.setColorAt(i, _tmpColor);
-    }
-    this.shardMesh.instanceMatrix.needsUpdate = true;
-    if (this.shardMesh.instanceColor) {
-      this.shardMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      this.shardMesh.instanceColor.needsUpdate = true;
-    }
-    this.scene?.add(this.shardMesh);
+    const pool = this._createInstancedPool(this.shardGeo, this.shardMat, this.shardCapacity, 11);
+    this.shardSlots = pool.slots;
+    this.shardMesh = pool.mesh;
   }
 
   _initLightPool() {
     this.lightPool = [];
-    for (let i = 0; i < LIGHT_POOL_SIZE; i++) {
-      const light = new THREE.PointLight(0xffffff, 0, 9.0, 1.6);
-      light.castShadow = false;
-      this.scene?.add(light);
-      this.lightPool.push({
-        light,
-        active: false,
-        life: 0,
-        maxLife: 1,
-        baseIntensity: 0,
-      });
-    }
   }
 
   _createPointSlot() {
@@ -575,6 +381,15 @@ export class VfxManager {
       boost: 1.5,
       seed: 0,
       alphaPeak: 1.0,
+      rx: 0,
+      ry: 0,
+      rz: 0,
+      vrx: 0,
+      vry: 0,
+      vrz: 0,
+      sx: 1,
+      sy: 1,
+      sz: 1,
     };
   }
 
@@ -972,8 +787,10 @@ export class VfxManager {
       slot.seed = Math.random();
       slot.alphaPeak = layer === 'smoke' ? 0.52 : 0.96;
 
-      const cStartHex = pal[i % pal.length];
-      const cEndHex = pal[(i + 1) % pal.length];
+      const cStartHex = layer === 'glow'
+        ? (i % 3 === 0 ? pal[2] : pal[0])
+        : pal[i % pal.length];
+      const cEndHex = layer === 'glow' ? pal[1] : pal[(i + 1) % pal.length];
       toColor(cStartHex, 0xffffff, _tmpColor);
       toColor(cEndHex, 0xffffff, _tmpColorB);
       slot.r0 = _tmpColor.r;
@@ -990,9 +807,29 @@ export class VfxManager {
         slot.vrx = (Math.random() - 0.5) * 14;
         slot.vry = (Math.random() - 0.5) * 14;
         slot.vrz = (Math.random() - 0.5) * 14;
-        slot.sx = 0.65 + Math.random() * 0.7;
-        slot.sy = 1.15 + Math.random() * 1.1;
-        slot.sz = 0.65 + Math.random() * 0.7;
+        slot.sx = 0.45 + Math.random() * 0.55;
+        slot.sy = 1.4 + Math.random() * 1.3;
+        slot.sz = 0.4 + Math.random() * 0.5;
+      } else if (layer === 'smoke') {
+        slot.rx = Math.random() * Math.PI * 2;
+        slot.ry = Math.random() * Math.PI * 2;
+        slot.rz = Math.random() * Math.PI * 2;
+        slot.vrx = (Math.random() - 0.5) * 3.0;
+        slot.vry = (Math.random() - 0.5) * 3.4;
+        slot.vrz = (Math.random() - 0.5) * 2.8;
+        slot.sx = 0.9 + Math.random() * 0.25;
+        slot.sy = 0.85 + Math.random() * 0.25;
+        slot.sz = 0.9 + Math.random() * 0.25;
+      } else if (layer !== 'spark') {
+        slot.rx = Math.random() * Math.PI * 2;
+        slot.ry = Math.random() * Math.PI * 2;
+        slot.rz = Math.random() * Math.PI * 2;
+        slot.vrx = (Math.random() - 0.5) * 10;
+        slot.vry = (Math.random() - 0.5) * 11;
+        slot.vrz = (Math.random() - 0.5) * 9;
+        slot.sx = 0.95;
+        slot.sy = 1.18;
+        slot.sz = 0.95;
       }
 
       // Write initial frame immediately so zero-dt renders show it
@@ -1000,6 +837,13 @@ export class VfxManager {
     }
 
     this._markLayerDirty(layer);
+  }
+
+  _meshForLayer(layer) {
+    if (layer === 'spark') return this.sparkMesh;
+    if (layer === 'smoke') return this.smokeMesh;
+    if (layer === 'shard') return this.shardMesh;
+    return this.glowMesh;
   }
 
   _writeParticleVisual(layer, idx, slot) {
@@ -1013,30 +857,7 @@ export class VfxManager {
     const g = slot.g0 + (slot.g1 - slot.g0) * t;
     const b = slot.b0 + (slot.b1 - slot.b0) * t;
 
-    if (layer === 'glow') {
-      const i3 = idx * 3;
-      this.glowPositions[i3] = slot.x;
-      this.glowPositions[i3 + 1] = slot.y;
-      this.glowPositions[i3 + 2] = slot.z;
-      this.glowSizes[idx] = currSize;
-      this.glowColors[i3] = r;
-      this.glowColors[i3 + 1] = g;
-      this.glowColors[i3 + 2] = b;
-      this.glowAlphas[idx] = alpha;
-      this.glowBoosts[idx] = slot.boost;
-      this.glowSeeds[idx] = slot.seed;
-    } else if (layer === 'smoke') {
-      const i3 = idx * 3;
-      this.smokePositions[i3] = slot.x;
-      this.smokePositions[i3 + 1] = slot.y;
-      this.smokePositions[i3 + 2] = slot.z;
-      this.smokeSizes[idx] = currSize;
-      this.smokeColors[i3] = r;
-      this.smokeColors[i3 + 1] = g;
-      this.smokeColors[i3 + 2] = b;
-      this.smokeAlphas[idx] = alpha;
-      this.smokeSeeds[idx] = slot.seed;
-    } else if (layer === 'spark') {
+    if (layer === 'spark') {
       _tmpVecD.set(slot.vx, slot.vy, slot.vz);
       const speedLen = _tmpVecD.length();
       if (speedLen > 0.001) {
@@ -1056,6 +877,19 @@ export class VfxManager {
       const mul = slot.boost * alpha;
       _tmpColor.setRGB(r * mul, g * mul, b * mul);
       this.sparkMesh.setColorAt(idx, _tmpColor);
+    } else if (layer === 'smoke') {
+      const popIn = t < 0.15 ? t / 0.15 : 1.0;
+      const popOut = t > 0.7 ? Math.max(0, 1 - (t - 0.7) / 0.3) : 1.0;
+      const s = Math.max(0.0001, currSize * popIn * popOut * 1.15);
+      _tmpDummy.position.set(slot.x, slot.y, slot.z);
+      _tmpDummy.rotation.set(slot.rx, slot.ry, slot.rz);
+      _tmpDummy.scale.set(slot.sx * s, slot.sy * s, slot.sz * s);
+      _tmpDummy.updateMatrix();
+      this.smokeMesh.setMatrixAt(idx, _tmpDummy.matrix);
+
+      const mul = Math.min(1.05, Math.max(0.7, slot.boost * 0.85));
+      _tmpColor.setRGB(r * mul, g * mul, b * mul);
+      this.smokeMesh.setColorAt(idx, _tmpColor);
     } else if (layer === 'shard') {
       const s = Math.max(0.01, currSize * (0.35 + 0.65 * fadeOut));
       _tmpDummy.position.set(slot.x, slot.y, slot.z);
@@ -1064,36 +898,34 @@ export class VfxManager {
       _tmpDummy.updateMatrix();
       this.shardMesh.setMatrixAt(idx, _tmpDummy.matrix);
 
-      const mul = Math.min(1.5, Math.max(0.75, slot.boost * 0.85));
+      const mul = Math.min(1.45, Math.max(0.85, slot.boost * 0.85));
       _tmpColor.setRGB(r * mul, g * mul, b * mul);
       this.shardMesh.setColorAt(idx, _tmpColor);
+    } else {
+      // 'glow' layer: tumbling faceted 3D low-poly energy gems
+      const popIn = Math.min(1, t / 0.08);
+      const s = Math.max(0.001, currSize * popIn * 1.35);
+      _tmpDummy.position.set(slot.x, slot.y, slot.z);
+      _tmpDummy.rotation.set(slot.rx, slot.ry, slot.rz);
+      _tmpDummy.scale.set(slot.sx * s, slot.sy * s, slot.sz * s);
+      _tmpDummy.updateMatrix();
+      this.glowMesh.setMatrixAt(idx, _tmpDummy.matrix);
+
+      const mul = Math.min(1.45, Math.max(0.8, slot.boost * 0.72));
+      _tmpColor.setRGB(r * mul, g * mul, b * mul);
+      this.glowMesh.setColorAt(idx, _tmpColor);
     }
   }
 
   _markLayerDirty(layer) {
-    if (layer === 'glow') {
-      this.glowGeo.attributes.position.needsUpdate = true;
-      this.glowGeo.attributes.aSize.needsUpdate = true;
-      this.glowGeo.attributes.aColor.needsUpdate = true;
-      this.glowGeo.attributes.aAlpha.needsUpdate = true;
-      this.glowGeo.attributes.aBoost.needsUpdate = true;
-      this.glowGeo.attributes.aSeed.needsUpdate = true;
-    } else if (layer === 'smoke') {
-      this.smokeGeo.attributes.position.needsUpdate = true;
-      this.smokeGeo.attributes.aSize.needsUpdate = true;
-      this.smokeGeo.attributes.aColor.needsUpdate = true;
-      this.smokeGeo.attributes.aAlpha.needsUpdate = true;
-      this.smokeGeo.attributes.aSeed.needsUpdate = true;
-    } else if (layer === 'spark') {
-      this.sparkMesh.instanceMatrix.needsUpdate = true;
-      if (this.sparkMesh.instanceColor) this.sparkMesh.instanceColor.needsUpdate = true;
-    } else if (layer === 'shard') {
-      this.shardMesh.instanceMatrix.needsUpdate = true;
-      if (this.shardMesh.instanceColor) this.shardMesh.instanceColor.needsUpdate = true;
-    }
+    const mesh = this._meshForLayer(layer);
+    if (!mesh) return;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
   _updatePointPool(dt, slots, layer) {
+    const mesh = this._meshForLayer(layer);
     let dirty = false;
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
@@ -1102,23 +934,10 @@ export class VfxManager {
       slot.life -= dt;
       if (slot.life <= 0) {
         slot.active = false;
-        if (layer === 'glow') {
-          this.glowAlphas[i] = 0;
-          this.glowSizes[i] = 0;
-        } else if (layer === 'smoke') {
-          this.smokeAlphas[i] = 0;
-          this.smokeSizes[i] = 0;
-        } else if (layer === 'spark') {
-          _tmpDummy.position.set(0, 0, 0);
-          _tmpDummy.scale.setScalar(0);
-          _tmpDummy.updateMatrix();
-          this.sparkMesh.setMatrixAt(i, _tmpDummy.matrix);
-        } else if (layer === 'shard') {
-          _tmpDummy.position.set(0, 0, 0);
-          _tmpDummy.scale.setScalar(0);
-          _tmpDummy.updateMatrix();
-          this.shardMesh.setMatrixAt(i, _tmpDummy.matrix);
-        }
+        _tmpDummy.position.set(0, 0, 0);
+        _tmpDummy.scale.setScalar(0);
+        _tmpDummy.updateMatrix();
+        mesh.setMatrixAt(i, _tmpDummy.matrix);
         dirty = true;
         continue;
       }
@@ -1149,7 +968,7 @@ export class VfxManager {
       slot.y += slot.vy * dt;
       slot.z += slot.vz * dt;
 
-      if (layer === 'shard') {
+      if (layer !== 'spark') {
         slot.rx += slot.vrx * dt;
         slot.ry += slot.vry * dt;
         slot.rz += slot.vrz * dt;
@@ -1188,7 +1007,7 @@ export class VfxManager {
     const c2 = toColor(secondaryColor ?? pal[1], pal[1], new THREE.Color());
     const dur = Math.max(0.06, duration);
 
-    const geo = new THREE.PlaneGeometry(2, 2, 1, 1);
+    const geo = new THREE.RingGeometry(0.62, 1.0, 10);
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       blending: THREE.NormalBlending,
@@ -1204,9 +1023,10 @@ export class VfxManager {
         uHdrBoost: { value: Math.min(1.45, hdrBoost * 0.78) },
       },
       vertexShader: `
-        varying vec2 vUv;
+        varying float vBand;
         void main() {
-          vUv = uv;
+          float r = length(position.xy);
+          vBand = clamp((r - 0.62) / 0.38, 0.0, 1.0);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -1217,27 +1037,20 @@ export class VfxManager {
         uniform float uOpacity;
         uniform float uThickness;
         uniform float uHdrBoost;
-        varying vec2 vUv;
+        varying float vBand;
         void main() {
-          vec2 p = vUv * 2.0 - 1.0;
-          float r = length(p);
-          if (r > 1.0) discard;
+          float rimStart = clamp(0.68 - (uThickness - 0.32) * 0.3, 0.48, 0.78);
+          float innerCut = smoothstep(0.0, 0.04, vBand);
+          float outerCut = 1.0 - smoothstep(0.96, 1.0, vBand);
+          float rimMask = smoothstep(rimStart - 0.02, rimStart + 0.02, vBand);
 
-          float ang = atan(p.y, p.x);
-          float ripple = 0.028 * sin(ang * 10.0 + uProgress * 9.0) * (1.0 - uProgress);
-          float edge = 0.88 + ripple;
-          float inner = edge - uThickness;
+          float fade = pow(max(0.0, 1.0 - uProgress), 1.05);
+          float alpha = clamp(innerCut * outerCut * mix(0.84, 0.96, rimMask) * uOpacity * fade, 0.0, 0.96);
+          if (alpha <= 0.02) discard;
 
-          float band = smoothstep(inner, edge - uThickness * 0.18, r)
-                     * smoothstep(1.0, edge + 0.02, r);
-          float hotEdge = exp(-pow((r - (edge - uThickness * 0.12)) / max(0.03, uThickness * 0.24), 2.0));
-
-          float fade = pow(max(0.0, 1.0 - uProgress), 1.15);
-          float alpha = clamp((band * 0.88 + hotEdge * 0.72) * uOpacity * fade, 0.0, 0.94);
-          if (alpha <= 0.002) discard;
-
-          vec3 baseCol = mix(uColorB, uColorA, clamp(r, 0.0, 1.0));
-          vec3 finalCol = mix(baseCol, vec3(1.0), hotEdge * 0.26) * uHdrBoost;
+          vec3 innerCol = mix(uColorB, uColorA, 0.65);
+          vec3 rimCol = mix(uColorA, vec3(1.0), 0.55);
+          vec3 finalCol = mix(innerCol, rimCol, rimMask) * uHdrBoost;
           gl_FragColor = vec4(finalCol, alpha);
         }
       `,
@@ -1311,9 +1124,10 @@ export class VfxManager {
     const geometries = [];
     const materials = [];
 
-    // 1. Inner white-hot core cylinder
-    const coreGeo = new THREE.CylinderGeometry(radius * 0.24, radius * 0.24, len, 14, 1, true);
+    // 1. Inner white-hot hexagonal prism core
+    const coreGeo = new THREE.CylinderGeometry(radius * 0.28, radius * 0.28, len, 6, 1, true).toNonIndexed();
     coreGeo.translate(0, len * 0.5, 0);
+    coreGeo.computeVertexNormals();
     const coreMat = new THREE.ShaderMaterial({
       transparent: true,
       blending: THREE.NormalBlending,
@@ -1349,12 +1163,14 @@ export class VfxManager {
         varying vec3 vNormalV;
         varying vec3 vViewDir;
         void main() {
-          float fres = abs(dot(normalize(vNormalV), normalize(vViewDir)));
-          float endCap = smoothstep(0.0, 0.06, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
-          float pulse = 0.85 + 0.15 * sin(vUv.y * 16.0 - uTime * uPulseSpeed);
-          float a = clamp(pow(fres, 0.75) * endCap * pulse * uFade, 0.0, 1.0);
-          if (a <= 0.002) discard;
-          gl_FragColor = vec4(uColor * uHdrBoost, a);
+          float faceDot = abs(dot(normalize(vNormalV), normalize(vViewDir)));
+          float facetStep = mix(0.84, 1.0, step(0.45, faceDot));
+          float endCap = smoothstep(0.0, 0.04, vUv.y) * smoothstep(1.0, 0.96, vUv.y);
+          float chev = fract(vUv.y * 5.0 - uTime * uPulseSpeed * 0.35);
+          float pulseBand = mix(0.88, 1.0, step(0.35, chev));
+          float a = clamp(endCap * pulseBand * uFade, 0.0, 1.0);
+          if (a <= 0.02) discard;
+          gl_FragColor = vec4(uColor * facetStep * uHdrBoost, a);
         }
       `,
     });
@@ -1363,9 +1179,10 @@ export class VfxManager {
     geometries.push(coreGeo);
     materials.push(coreMat);
 
-    // 2. Outer UV-scrolling plasma sheath cylinder
-    const outerGeo = new THREE.CylinderGeometry(radius, radius * 1.15, len, 20, 1, true);
+    // 2. Outer 6-sided hexagonal faceted prism sheath with quantized cel chevrons
+    const outerGeo = new THREE.CylinderGeometry(radius * 0.85, radius * 1.08, len, 6, 1, true).toNonIndexed();
     outerGeo.translate(0, len * 0.5, 0);
+    outerGeo.computeVertexNormals();
     const outerMat = new THREE.ShaderMaterial({
       transparent: true,
       blending: THREE.NormalBlending,
@@ -1403,15 +1220,16 @@ export class VfxManager {
         varying vec3 vNormalV;
         varying vec3 vViewDir;
         void main() {
-          float endCap = smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.92, vUv.y);
-          float s1 = 0.5 + 0.5 * sin(vUv.x * 18.8495 + vUv.y * 8.0 - uTime * uPulseSpeed);
-          float s2 = 0.5 + 0.5 * sin(vUv.x * 12.566 - vUv.y * 14.0 - uTime * (uPulseSpeed * 1.35));
-          float plasma = pow(s1 * 0.6 + s2 * 0.4, 1.35);
+          float endCap = smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.95, vUv.y);
+          float hexU = abs(fract(vUv.x * 6.0) - 0.5) * 2.0;
+          float chev = fract(vUv.y * 6.0 - uTime * uPulseSpeed * 0.42 - hexU * 0.52);
+          float bandA = smoothstep(0.42, 0.46, chev);
+          float bandB = smoothstep(0.76, 0.80, chev);
           float fres = 1.0 - abs(dot(normalize(vNormalV), normalize(vViewDir)));
-          float rim = pow(fres, 1.4);
-          float a = clamp((0.42 + plasma * 0.45 + rim * 0.25) * endCap * uFade, 0.0, 0.88);
-          if (a <= 0.002) discard;
-          vec3 col = mix(uColorA, uColorB, plasma * 0.55 + rim * 0.25) * uHdrBoost;
+          float rimStep = smoothstep(0.50, 0.56, fres);
+          float a = clamp((0.46 + bandA * 0.34 + rimStep * 0.16) * endCap * uFade, 0.0, 0.9);
+          if (a <= 0.02) discard;
+          vec3 col = mix(uColorA, uColorB, clamp(bandA * 0.6 + bandB * 0.35 + rimStep * 0.25, 0.0, 1.0)) * uHdrBoost;
           gl_FragColor = vec4(col, a);
         }
       `,
@@ -1421,49 +1239,24 @@ export class VfxManager {
     geometries.push(outerGeo);
     materials.push(outerMat);
 
-    // 3. Spiraling helix ribbons
+    // 3. Angular 4-sided diamond-section helix tubes
     const helixGroup = new THREE.Group();
     const hCount = Math.max(0, Math.min(4, Math.round(helixCount)));
-    const helixMat = new THREE.ShaderMaterial({
+    const helixMat = new THREE.MeshStandardMaterial({
+      color: cSec,
+      emissive: cSec,
+      emissiveIntensity: 0.55,
+      roughness: 0.3,
+      metalness: 0.1,
+      flatShading: true,
       transparent: true,
-      blending: THREE.NormalBlending,
-      depthWrite: false,
-      toneMapped: false,
-      uniforms: {
-        uTime: { value: 0 },
-        uFade: { value: 1 },
-        uColor: { value: cSec },
-        uHdrBoost: { value: Math.min(1.45, hdrBoost * 0.76) },
-        uPulseSpeed: { value: pulseSpeed },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform float uFade;
-        uniform vec3 uColor;
-        uniform float uHdrBoost;
-        uniform float uPulseSpeed;
-        varying vec2 vUv;
-        void main() {
-          float endCap = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
-          float wave = 0.55 + 0.45 * sin(vUv.x * 22.0 - uTime * uPulseSpeed * 1.2);
-          float a = clamp(wave * endCap * uFade, 0.0, 1.0);
-          if (a <= 0.002) discard;
-          gl_FragColor = vec4(uColor * uHdrBoost, a);
-        }
-      `,
+      opacity: 0.95,
     });
     materials.push(helixMat);
 
     for (let h = 0; h < hCount; h++) {
       const pts = [];
-      const steps = 22;
+      const steps = 12;
       const phaseOffset = (h / Math.max(1, hCount)) * Math.PI * 2;
       const helixR = radius * 1.38;
       const turns = 2.4;
@@ -1474,15 +1267,16 @@ export class VfxManager {
         pts.push(new THREE.Vector3(Math.cos(ang) * helixR * taper, frac * len, Math.sin(ang) * helixR * taper));
       }
       const curve = new THREE.CatmullRomCurve3(pts);
-      const tubeGeo = new THREE.TubeGeometry(curve, 24, Math.max(0.022, radius * 0.14), 6, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 12, Math.max(0.026, radius * 0.14), 4, false);
       const tubeMesh = new THREE.Mesh(tubeGeo, helixMat);
       helixGroup.add(tubeMesh);
       geometries.push(tubeGeo);
     }
     group.add(helixGroup);
 
-    // 4. Muzzle orb & Impact bloom sphere
-    const orbGeo = new THREE.SphereGeometry(radius * 1.55, 16, 12);
+    // 4. Faceted Icosahedron muzzle & impact poly-spheres + rotating wireframe accents
+    const orbGeo = new THREE.IcosahedronGeometry(radius * 1.35, 0);
+    orbGeo.computeVertexNormals();
     const orbMat = new THREE.ShaderMaterial({
       transparent: true,
       blending: THREE.NormalBlending,
@@ -1496,11 +1290,11 @@ export class VfxManager {
       },
       vertexShader: `
         varying vec3 vNormalV;
-        varying vec3 vViewDir;
+        varying vec3 vViewPos;
         void main() {
           vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
           vNormalV = normalize(normalMatrix * normal);
-          vViewDir = normalize(-mvPos.xyz);
+          vViewPos = mvPos.xyz;
           gl_Position = projectionMatrix * mvPos;
         }
       `,
@@ -1510,24 +1304,48 @@ export class VfxManager {
         uniform vec3 uColorB;
         uniform float uHdrBoost;
         varying vec3 vNormalV;
-        varying vec3 vViewDir;
+        varying vec3 vViewPos;
         void main() {
-          float center = pow(max(0.0, dot(normalize(vNormalV), normalize(vViewDir))), 1.55);
-          float a = clamp(center * uFade, 0.0, 1.0);
-          if (a <= 0.002) discard;
-          vec3 col = mix(uColorB, uColorA, center) * uHdrBoost;
+          vec3 dpdx = dFdx(vViewPos);
+          vec3 dpdy = dFdy(vViewPos);
+          vec3 flatCross = cross(dpdx, dpdy);
+          vec3 N = dot(flatCross, flatCross) > 1e-10 ? normalize(flatCross) : normalize(vNormalV);
+          vec3 V = normalize(-vViewPos);
+          float rim = smoothstep(0.42, 0.50, 1.0 - max(0.0, dot(N, V)));
+          float celLit = mix(0.76, 1.0, step(0.25, dot(N, normalize(vec3(0.4, 0.8, 0.5)))));
+          float a = clamp((0.86 + rim * 0.14) * uFade, 0.0, 0.96);
+          if (a <= 0.02) discard;
+          vec3 col = mix(uColorB, uColorA, rim * 0.7 + celLit * 0.25) * celLit * uHdrBoost;
           gl_FragColor = vec4(col, a);
         }
       `,
     });
+    const edgeGeo = new THREE.EdgesGeometry(orbGeo, 1);
+    const edgeMat = new THREE.LineBasicMaterial({
+      color: cCore.clone().multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      toneMapped: false,
+    });
+
     const muzzleOrb = new THREE.Mesh(orbGeo, orbMat);
     const impactOrb = new THREE.Mesh(orbGeo, orbMat);
     impactOrb.position.set(0, len, 0);
     impactOrb.scale.setScalar(1.3);
+
+    const muzzleEdges = new THREE.LineSegments(edgeGeo, edgeMat);
+    muzzleEdges.scale.setScalar(1.18);
+    const impactEdges = new THREE.LineSegments(edgeGeo, edgeMat);
+    impactEdges.position.set(0, len, 0);
+    impactEdges.scale.setScalar(1.52);
+
     group.add(muzzleOrb);
     group.add(impactOrb);
-    geometries.push(orbGeo);
-    materials.push(orbMat);
+    group.add(muzzleEdges);
+    group.add(impactEdges);
+    geometries.push(orbGeo, edgeGeo);
+    materials.push(orbMat, edgeMat);
 
     this.scene?.add(group);
     this.spawnLightFlash(to, pal[0], { intensity: 6.5, distance: 9.0, duration: dur });
@@ -1552,15 +1370,25 @@ export class VfxManager {
         helixGroup.rotation.y += dt * pulseSpeed * 0.75;
 
         muzzleOrb.scale.setScalar(env * pulse);
+        muzzleOrb.rotation.y += dt * 4.2;
         impactOrb.scale.setScalar(env * pulse * 1.32);
+        impactOrb.rotation.y -= dt * 4.6;
+
+        muzzleEdges.scale.setScalar(env * pulse * 1.18);
+        muzzleEdges.rotation.y -= dt * 6.5;
+        muzzleEdges.rotation.x += dt * 3.2;
+        impactEdges.scale.setScalar(env * pulse * 1.54);
+        impactEdges.rotation.y += dt * 7.2;
+        impactEdges.rotation.z -= dt * 3.6;
 
         coreMat.uniforms.uTime.value = elapsed;
         coreMat.uniforms.uFade.value = env;
         outerMat.uniforms.uTime.value = elapsed;
         outerMat.uniforms.uFade.value = env;
-        helixMat.uniforms.uTime.value = elapsed;
-        helixMat.uniforms.uFade.value = env;
+        helixMat.opacity = env * 0.95;
+        helixMat.emissiveIntensity = 0.45 + 0.3 * (0.5 + 0.5 * Math.sin(elapsed * pulseSpeed));
         orbMat.uniforms.uFade.value = env;
+        edgeMat.opacity = env * 0.95;
 
         sparkAccum += dt * 42;
         if (sparkAccum >= 1) {
@@ -1761,11 +1589,11 @@ export class VfxManager {
         varying vec2 vUv;
         void main() {
           float dist = abs(vUv.x - 0.5) * 2.0;
-          float core = exp(-dist * dist * 16.0);
-          float halo = pow(max(0.0, 1.0 - dist), 1.45);
-          float a = clamp((halo * 0.84 + core * 0.96) * uFade, 0.0, 1.0);
-          if (a <= 0.002) discard;
-          vec3 col = mix(uColorOuter, uColorCore, core * 0.58) * uHdrBoost;
+          float outerCut = 1.0 - smoothstep(0.84, 0.96, dist);
+          float innerBolt = 1.0 - smoothstep(0.32, 0.42, dist);
+          float a = clamp(outerCut * uFade, 0.0, 1.0);
+          if (a <= 0.02) discard;
+          vec3 col = mix(uColorOuter, uColorCore, innerBolt) * uHdrBoost;
           gl_FragColor = vec4(col, a);
         }
       `,
@@ -1828,7 +1656,7 @@ export class VfxManager {
     const arcs = [];
 
     for (let i = 0; i < slashCount; i++) {
-      const geo = createCrescentSlashGeometry(radius, Math.PI * 1.15, 28);
+      const geo = createCrescentSlashGeometry(radius, Math.PI * 1.15, 7);
       const mat = new THREE.ShaderMaterial({
         transparent: true,
         blending: THREE.NormalBlending,
@@ -1855,17 +1683,18 @@ export class VfxManager {
           uniform float uHdrBoost;
           varying vec2 vUv;
           void main() {
-            float head = clamp(uProgress * 2.1, 0.0, 1.25);
-            float tail = clamp((uProgress - 0.32) * 1.75, 0.0, 1.15);
-            float wipeIn = 1.0 - smoothstep(head - 0.16, head, vUv.x);
-            float wipeOut = smoothstep(tail - 0.22, tail, vUv.x);
+            float head = clamp(uProgress * 1.85, 0.0, 1.15);
+            float tail = clamp((uProgress - 0.28) * 1.65, 0.0, 1.1);
+            float wipeIn = 1.0 - smoothstep(head - 0.04, head, vUv.x);
+            float wipeOut = smoothstep(tail - 0.05, tail, vUv.x);
             float arcMask = wipeIn * wipeOut;
-            if (arcMask <= 0.002) discard;
+            if (arcMask <= 0.05) discard;
 
-            float edgeGlow = pow(vUv.y, 1.7);
-            float bladeCore = smoothstep(0.66, 0.97, vUv.y);
-            float alpha = clamp(arcMask * (0.45 + edgeGlow * 0.65), 0.0, 0.95);
-            vec3 col = mix(uColorMain, uColorCore, bladeCore * 0.55) * uHdrBoost;
+            float innerCut = smoothstep(0.06, 0.12, vUv.y);
+            float razorBand = smoothstep(0.66, 0.72, vUv.y);
+            float alpha = clamp(step(0.45, arcMask) * innerCut * mix(0.86, 0.98, razorBand), 0.0, 0.98);
+            if (alpha <= 0.02) discard;
+            vec3 col = mix(uColorMain, uColorCore, razorBand * 0.85) * uHdrBoost;
             gl_FragColor = vec4(col, alpha);
           }
         `,
@@ -1948,82 +1777,24 @@ export class VfxManager {
     const geometries = [];
     const materials = [];
 
-    const cylGeo = new THREE.CylinderGeometry(radius * 0.92, radius, height, 28, 1, true);
-    cylGeo.translate(0, height * 0.5, 0);
-    const cylMat = new THREE.ShaderMaterial({
-      transparent: true,
-      blending: THREE.NormalBlending,
-      depthWrite: false,
-      toneMapped: false,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uFade: { value: 1 },
-        uDir: { value: dirSign },
-        uColorA: { value: cMain },
-        uColorB: { value: cSec },
-        uHdrBoost: { value: Math.min(1.32, hdrBoost * 0.76) },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        varying vec3 vNormalV;
-        varying vec3 vViewDir;
-        void main() {
-          vUv = uv;
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          vNormalV = normalize(normalMatrix * normal);
-          vViewDir = normalize(-mvPos.xyz);
-          gl_Position = projectionMatrix * mvPos;
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform float uFade;
-        uniform float uDir;
-        uniform vec3 uColorA;
-        uniform vec3 uColorB;
-        uniform float uHdrBoost;
-        varying vec2 vUv;
-        varying vec3 vNormalV;
-        varying vec3 vViewDir;
-        void main() {
-          float vertMask = smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
-          float streakA = 0.5 + 0.5 * sin(vUv.x * 31.415 + vUv.y * 4.0 - uTime * 7.5 * uDir);
-          float streakB = 0.5 + 0.5 * sin(vUv.x * 18.849 - vUv.y * 8.0 - uTime * 11.0 * uDir);
-          float ribbons = pow(streakA * 0.55 + streakB * 0.45, 1.55);
-          float fres = pow(1.0 - abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.45);
-          float a = clamp((ribbons * 0.52 + fres * 0.36) * vertMask * uFade, 0.0, 0.82);
-          if (a <= 0.002) discard;
-          vec3 col = mix(uColorA, uColorB, ribbons * 0.65) * uHdrBoost;
-          gl_FragColor = vec4(col, a);
-        }
-      `,
-    });
-    const cylMesh = new THREE.Mesh(cylGeo, cylMat);
-    group.add(cylMesh);
-    geometries.push(cylGeo);
-    materials.push(cylMat);
-
     const ringCount = Math.max(0, Math.min(6, Math.round(rings)));
-    const ringGeo = new THREE.TorusGeometry(radius * 0.98, 0.032, 8, 36);
+    const ringGeo = new THREE.TorusGeometry(radius * 0.98, 0.04, 4, 6);
     ringGeo.rotateX(Math.PI * 0.5);
     geometries.push(ringGeo);
 
     const ringItems = [];
-    const ringBoost = Math.min(1.38, hdrBoost * 0.76);
     for (let i = 0; i < ringCount; i++) {
+      const baseCol = i % 2 === 0 ? cSec : cMain;
       const rMat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? cSec.clone().multiplyScalar(ringBoost) : cMain.clone().multiplyScalar(ringBoost),
+        color: baseCol,
         transparent: true,
-        opacity: 0.9,
-        blending: THREE.NormalBlending,
+        opacity: 0.85,
         depthWrite: false,
-        toneMapped: false,
       });
       const rMesh = new THREE.Mesh(ringGeo, rMat);
       group.add(rMesh);
       materials.push(rMat);
-      ringItems.push({ mesh: rMesh, mat: rMat, offset: i / Math.max(1, ringCount) });
+      ringItems.push({ mesh: rMesh, mat: rMat, offset: i / Math.max(1, ringCount), dir: i % 2 === 0 ? 1 : -1 });
     }
 
     this.scene?.add(group);
@@ -2035,20 +1806,16 @@ export class VfxManager {
       root: group,
       geometries,
       materials,
-      update: (t, _dt, elapsed) => {
+      update: (t, dt) => {
         const fade = Math.sin(t * Math.PI);
-        const expand = 0.85 + 0.25 * Math.sin(t * Math.PI * 0.5);
-        cylMesh.scale.set(expand, 1, expand);
-        cylMat.uniforms.uTime.value = elapsed;
-        cylMat.uniforms.uFade.value = fade;
-
         for (const ring of ringItems) {
           const rt = (t * 1.15 + ring.offset) % 1;
           const yFrac = direction === 'down' ? 1 - rt : rt;
-          ring.mesh.position.y = yFrac * height;
+          ring.mesh.position.y = yFrac * height * 0.55;
+          ring.mesh.rotation.y += dt * 1.8 * ring.dir;
           const s = 0.88 + 0.3 * rt;
           ring.mesh.scale.setScalar(s);
-          ring.mat.opacity = Math.sin(rt * Math.PI) * fade * 0.92;
+          ring.mat.opacity = Math.sin(rt * Math.PI) * fade * 0.85;
         }
       },
     });
@@ -2100,12 +1867,14 @@ export class VfxManager {
       group.visible = delay === 0;
       group.renderOrder = 14;
 
+      let counterShell = null;
       if (shape === 'boulder') {
         const geo = new THREE.DodecahedronGeometry(size * 1.15, 0);
         const mat = new THREE.MeshStandardMaterial({
           color: cMain,
           roughness: 0.72,
           metalness: 0.12,
+          flatShading: true,
         });
         group.add(new THREE.Mesh(geo, mat));
         geometries.push(geo);
@@ -2113,53 +1882,66 @@ export class VfxManager {
       } else if (shape === 'shard') {
         const geo = new THREE.OctahedronGeometry(size, 0);
         geo.scale(0.55, 0.55, 1.75);
-        const mat = new THREE.MeshBasicMaterial({
-          color: cMain.clone().multiplyScalar(hdrBoost),
+        const mat = new THREE.MeshStandardMaterial({
+          color: cMain,
+          emissive: cMain,
+          emissiveIntensity: 0.45,
+          roughness: 0.25,
+          metalness: 0.15,
+          flatShading: true,
           transparent: true,
-          opacity: 0.94,
-          toneMapped: false,
+          opacity: 0.95,
         });
         group.add(new THREE.Mesh(geo, mat));
         geometries.push(geo);
         materials.push(mat);
       } else if (shape === 'star') {
         const geo = createStarProjectileGeometry(size);
-        const mat = new THREE.MeshBasicMaterial({
-          color: cMain.clone().multiplyScalar(hdrBoost),
-          toneMapped: false,
+        const mat = new THREE.MeshStandardMaterial({
+          color: cMain,
+          emissive: cMain,
+          emissiveIntensity: 0.5,
+          roughness: 0.28,
+          metalness: 0.15,
+          flatShading: true,
         });
         group.add(new THREE.Mesh(geo, mat));
         geometries.push(geo);
         materials.push(mat);
       } else if (shape === 'leaf') {
         const geo = createLeafProjectileGeometry(size);
-        const mat = new THREE.MeshBasicMaterial({
-          color: cMain.clone().multiplyScalar(hdrBoost * 0.95),
+        const mat = new THREE.MeshStandardMaterial({
+          color: cMain,
+          emissive: cMain,
+          emissiveIntensity: 0.35,
+          roughness: 0.45,
+          metalness: 0.05,
+          flatShading: true,
           side: THREE.DoubleSide,
-          toneMapped: false,
         });
         group.add(new THREE.Mesh(geo, mat));
         geometries.push(geo);
         materials.push(mat);
       } else if (shape === 'bubble') {
-        const geo = new THREE.SphereGeometry(size * 1.05, 16, 12);
+        const geo = new THREE.IcosahedronGeometry(size * 1.0, 0);
+        geo.computeVertexNormals();
         const mat = new THREE.ShaderMaterial({
           transparent: true,
-          blending: THREE.AdditiveBlending,
+          blending: THREE.NormalBlending,
           depthWrite: false,
           toneMapped: false,
           uniforms: {
             uColorA: { value: cMain },
             uColorB: { value: cCore },
-            uHdrBoost: { value: hdrBoost },
+            uHdrBoost: { value: Math.min(1.42, hdrBoost * 0.78) },
           },
           vertexShader: `
             varying vec3 vNormalV;
-            varying vec3 vViewDir;
+            varying vec3 vViewPos;
             void main() {
               vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
               vNormalV = normalize(normalMatrix * normal);
-              vViewDir = normalize(-mvPos.xyz);
+              vViewPos = mvPos.xyz;
               gl_Position = projectionMatrix * mvPos;
             }
           `,
@@ -2168,62 +1950,71 @@ export class VfxManager {
             uniform vec3 uColorB;
             uniform float uHdrBoost;
             varying vec3 vNormalV;
-            varying vec3 vViewDir;
+            varying vec3 vViewPos;
             void main() {
-              float fres = pow(1.0 - max(0.0, dot(normalize(vNormalV), normalize(vViewDir))), 1.7);
-              float spec = pow(max(0.0, dot(normalize(vNormalV), normalize(vec3(0.4, 0.7, 0.6)))), 14.0);
-              float a = clamp(0.18 + fres * 0.78 + spec * 0.85, 0.0, 1.0);
-              vec3 col = mix(uColorA, uColorB, clamp(fres * 0.5 + spec, 0.0, 1.0)) * uHdrBoost;
+              vec3 dpdx = dFdx(vViewPos);
+              vec3 dpdy = dFdy(vViewPos);
+              vec3 flatCross = cross(dpdx, dpdy);
+              vec3 N = dot(flatCross, flatCross) > 1e-10 ? normalize(flatCross) : normalize(vNormalV);
+              vec3 V = normalize(-vViewPos);
+              float fres = smoothstep(0.45, 0.55, 1.0 - max(0.0, dot(N, V)));
+              float spec = smoothstep(0.74, 0.80, dot(N, normalize(vec3(0.4, 0.75, 0.55))));
+              float a = clamp(0.30 + fres * 0.48 + spec * 0.65, 0.0, 0.94);
+              vec3 col = mix(uColorA, uColorB, clamp(fres * 0.45 + spec * 0.85, 0.0, 1.0)) * uHdrBoost;
               gl_FragColor = vec4(col, a);
             }
           `,
         });
-        group.add(new THREE.Mesh(geo, mat));
-        geometries.push(geo);
-        materials.push(mat);
-      } else {
-        // 'orb' default: radiant core + additive halo
-        const coreGeo = new THREE.IcosahedronGeometry(size * 0.72, 2);
-        const coreMat = new THREE.MeshBasicMaterial({
-          color: cCore.clone().multiplyScalar(hdrBoost * 1.1),
-          toneMapped: false,
-        });
-        const haloGeo = new THREE.SphereGeometry(size * 1.35, 16, 12);
-        const haloMat = new THREE.ShaderMaterial({
+        const edgeGeo = new THREE.EdgesGeometry(geo, 1);
+        const edgeMat = new THREE.LineBasicMaterial({
+          color: cCore.clone().multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
           transparent: true,
-          blending: THREE.AdditiveBlending,
+          opacity: 0.65,
           depthWrite: false,
           toneMapped: false,
-          uniforms: {
-            uColor: { value: cMain },
-            uHdrBoost: { value: hdrBoost },
-          },
-          vertexShader: `
-            varying vec3 vNormalV;
-            varying vec3 vViewDir;
-            void main() {
-              vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-              vNormalV = normalize(normalMatrix * normal);
-              vViewDir = normalize(-mvPos.xyz);
-              gl_Position = projectionMatrix * mvPos;
-            }
-          `,
-          fragmentShader: `
-            uniform vec3 uColor;
-            uniform float uHdrBoost;
-            varying vec3 vNormalV;
-            varying vec3 vViewDir;
-            void main() {
-              float center = pow(max(0.0, dot(normalize(vNormalV), normalize(vViewDir))), 1.85);
-              float a = clamp(center * 0.92, 0.0, 1.0);
-              gl_FragColor = vec4(uColor * uHdrBoost, a);
-            }
-          `,
         });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.add(new THREE.LineSegments(edgeGeo, edgeMat));
+        group.add(mesh);
+        geometries.push(geo, edgeGeo);
+        materials.push(mat, edgeMat);
+      } else {
+        // 'orb' default: faceted Icosahedron core + counter-rotating Octahedron shell + crisp edges
+        const coreGeo = new THREE.IcosahedronGeometry(size * 0.85, 0);
+        const coreMat = new THREE.MeshStandardMaterial({
+          color: cCore,
+          emissive: cMain,
+          emissiveIntensity: 0.65,
+          roughness: 0.25,
+          metalness: 0.05,
+          flatShading: true,
+        });
+        const shellGeo = new THREE.OctahedronGeometry(size * 1.2, 0);
+        const shellMat = new THREE.MeshStandardMaterial({
+          color: cMain,
+          emissive: cMain,
+          emissiveIntensity: 0.4,
+          roughness: 0.2,
+          metalness: 0.1,
+          flatShading: true,
+          transparent: true,
+          opacity: 0.52,
+          depthWrite: false,
+        });
+        const edgeGeo = new THREE.EdgesGeometry(shellGeo, 1);
+        const edgeMat = new THREE.LineBasicMaterial({
+          color: cCore.clone().multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+          toneMapped: false,
+        });
+        counterShell = new THREE.Mesh(shellGeo, shellMat);
+        counterShell.add(new THREE.LineSegments(edgeGeo, edgeMat));
         group.add(new THREE.Mesh(coreGeo, coreMat));
-        group.add(new THREE.Mesh(haloGeo, haloMat));
-        geometries.push(coreGeo, haloGeo);
-        materials.push(coreMat, haloMat);
+        group.add(counterShell);
+        geometries.push(coreGeo, shellGeo, edgeGeo);
+        materials.push(coreMat, shellMat, edgeMat);
       }
 
       this.scene?.add(group);
@@ -2266,6 +2057,10 @@ export class VfxManager {
           } else {
             group.rotation.x += spin * dt;
             group.rotation.y += spin * 1.25 * dt;
+            if (counterShell) {
+              counterShell.rotation.x -= spin * 1.7 * dt;
+              counterShell.rotation.y -= spin * 2.2 * dt;
+            }
           }
 
           if (trailRate > 0) {
@@ -2327,7 +2122,8 @@ export class VfxManager {
     const cSec = toColor(pal[1], pal[1], new THREE.Color());
     const dur = Math.max(0.08, duration);
 
-    const geo = new THREE.SphereGeometry(1, 28, 20);
+    const geo = new THREE.IcosahedronGeometry(1, 1);
+    geo.computeVertexNormals();
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       blending: THREE.NormalBlending,
@@ -2343,16 +2139,14 @@ export class VfxManager {
         uHdrBoost: { value: Math.min(1.35, hdrBoost * 0.72) },
       },
       vertexShader: `
-        varying vec2 vUv;
         varying vec3 vNormalV;
-        varying vec3 vViewDir;
+        varying vec3 vViewPos;
         varying vec3 vLocalPos;
         void main() {
-          vUv = uv;
           vLocalPos = position;
           vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
           vNormalV = normalize(normalMatrix * normal);
-          vViewDir = normalize(-mvPos.xyz);
+          vViewPos = mvPos.xyz;
           gl_Position = projectionMatrix * mvPos;
         }
       `,
@@ -2363,65 +2157,68 @@ export class VfxManager {
         uniform float uOpacity;
         uniform float uHex;
         uniform float uHdrBoost;
-        varying vec2 vUv;
         varying vec3 vNormalV;
-        varying vec3 vViewDir;
+        varying vec3 vViewPos;
         varying vec3 vLocalPos;
 
-        float hexDist(vec2 p) {
-          p = abs(p);
-          float c = dot(p, normalize(vec2(1.0, 1.7320508)));
-          return max(c, p.x);
-        }
-
-        float hexGrid(vec2 uv) {
-          vec2 r = vec2(1.0, 1.7320508);
-          vec2 h = r * 0.5;
-          vec2 a = mod(uv, r) - h;
-          vec2 b = mod(uv - h, r) - h;
-          vec2 gv = dot(a, a) < dot(b, b) ? a : b;
-          float d = 0.5 - hexDist(gv);
-          return smoothstep(0.08, 0.02, d);
-        }
-
         void main() {
-          float fres = pow(1.0 - abs(dot(normalize(vNormalV), normalize(vViewDir))), 2.1);
-          float scan = 0.5 + 0.5 * sin(vLocalPos.y * 12.0 - uProgress * 14.0);
-          float pattern = 0.0;
-          if (uHex > 0.5) {
-            vec2 hexUv = vec2(vUv.x * 16.0, vUv.y * 8.0);
-            pattern = hexGrid(hexUv) * (0.55 + 0.45 * scan);
-          } else {
-            pattern = scan * 0.22;
-          }
+          vec3 dpdx = dFdx(vViewPos);
+          vec3 dpdy = dFdy(vViewPos);
+          vec3 flatCross = cross(dpdx, dpdy);
+          vec3 N = dot(flatCross, flatCross) > 1e-10 ? normalize(flatCross) : normalize(vNormalV);
+          if (!gl_FrontFacing) N = -N;
+          vec3 V = normalize(-vViewPos);
+
+          float fres = 1.0 - abs(dot(N, V));
+          float rimBand = smoothstep(0.46, 0.54, fres);
+          float facetLight = mix(0.74, 1.0, step(0.22, dot(N, normalize(vec3(0.4, 0.85, 0.5)))));
+          float scanStep = step(0.55, fract(vLocalPos.y * 3.5 - uProgress * 5.0));
+          float pattern = uHex > 0.5 ? scanStep * 0.34 : scanStep * 0.16;
+
           float env = pow(sin(clamp(uProgress, 0.0, 1.0) * 3.14159265), 0.72);
-          float a = clamp((fres * 0.78 + pattern * 0.55) * uOpacity * env, 0.0, 0.85);
-          if (a <= 0.002) discard;
-          vec3 col = mix(uColorA, uColorB, clamp(fres * 0.7 + pattern * 0.4, 0.0, 1.0)) * uHdrBoost;
+          float a = clamp((0.18 + rimBand * 0.44 + pattern) * uOpacity * env, 0.0, 0.78);
+          if (a <= 0.02) discard;
+          vec3 col = mix(uColorA, uColorB, clamp(rimBand * 0.65 + pattern, 0.0, 1.0)) * facetLight * uHdrBoost;
           gl_FragColor = vec4(col, a);
         }
       `,
     });
 
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(origin.x || 0, origin.y || 0, origin.z || 0);
-    mesh.scale.setScalar(startRadius);
-    mesh.renderOrder = 14;
-    this.scene?.add(mesh);
+    const edgeGeo = new THREE.EdgesGeometry(geo, 1);
+    const edgeMat = new THREE.LineBasicMaterial({
+      color: cSec.clone().multiplyScalar(Math.min(1.42, hdrBoost * 0.82)),
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      toneMapped: false,
+    });
+
+    const group = new THREE.Group();
+    group.position.set(origin.x || 0, origin.y || 0, origin.z || 0);
+    group.scale.setScalar(startRadius);
+    group.renderOrder = 14;
+
+    const facetMesh = new THREE.Mesh(geo, mat);
+    const wireMesh = new THREE.LineSegments(edgeGeo, edgeMat);
+    wireMesh.scale.setScalar(1.004);
+    group.add(facetMesh);
+    group.add(wireMesh);
+    this.scene?.add(group);
 
     this.activeEffects.push({
       type: 'dome',
       life: dur,
       maxLife: dur,
-      root: mesh,
-      geometries: [geo],
-      materials: [mat],
+      root: group,
+      geometries: [geo, edgeGeo],
+      materials: [mat, edgeMat],
       update: (t) => {
         const ease = 1 - Math.pow(1 - t, 2.5);
         const rad = startRadius + (endRadius - startRadius) * ease;
-        mesh.scale.setScalar(rad);
-        mesh.rotation.y += 0.015;
+        group.scale.setScalar(rad);
+        group.rotation.y += 0.015;
         mat.uniforms.uProgress.value = t;
+        edgeMat.opacity = Math.min(1, opacity * Math.pow(Math.sin(Math.min(1, Math.max(0, t)) * Math.PI), 0.65));
       },
     });
   }
@@ -2483,13 +2280,19 @@ export class VfxManager {
           float r = length(p);
           if (r > 1.0) discard;
           float ang = atan(p.y, p.x);
-          float jagged = abs(sin(ang * uSpikes * 0.5 + sin(r * 11.0) * 0.55));
-          float fissure = smoothstep(0.32, 0.02, jagged * (0.35 + r * 0.85)) * smoothstep(1.0, 0.25, r);
-          float corePool = exp(-r * r * 9.0) * 0.85;
-          float env = smoothstep(0.0, 0.14, uProgress) * pow(max(0.0, 1.0 - uProgress), 0.9);
-          float a = clamp((fissure + corePool) * env, 0.0, 1.0);
-          if (a <= 0.002) discard;
-          vec3 col = mix(uColor, vec3(1.0, 0.95, 0.8), corePool * 0.6) * uHdrBoost;
+          float sector = 6.2831853 / max(3.0, uSpikes);
+          float localAng = mod(ang + 3.14159265, sector) - sector * 0.5;
+          float zig = abs(fract(r * 3.0) - 0.5) * 0.24;
+          float crackDist = abs(localAng) * (0.35 + r * 0.9) - zig * 0.3;
+          float polyR = r * cos(localAng);
+          float fissure = (1.0 - smoothstep(0.10, 0.14, crackDist))
+                        * (1.0 - smoothstep(0.78, 0.86, polyR));
+          float corePool = 1.0 - smoothstep(0.24, 0.29, polyR);
+          float env = smoothstep(0.0, 0.12, uProgress) * (1.0 - smoothstep(0.68, 1.0, uProgress));
+          float mask = clamp(max(fissure, corePool), 0.0, 1.0);
+          float a = clamp(mask * env, 0.0, 0.96);
+          if (a <= 0.02) discard;
+          vec3 col = mix(uColor, vec3(1.0, 0.95, 0.82), corePool * 0.72) * uHdrBoost;
           gl_FragColor = vec4(col, a);
         }
       `,
@@ -2509,6 +2312,7 @@ export class VfxManager {
       metalness: 0.08,
       emissive: cGlow,
       emissiveIntensity: 0.25,
+      flatShading: true,
     });
     geometries.push(spikeGeo);
     materials.push(spikeMat);
@@ -2593,23 +2397,7 @@ export class VfxManager {
   }
 
   spawnLightFlash(origin, colorHex = 0xffffff, opts = {}) {
-    if (!origin) return;
-    const { intensity = 6.0, distance = 9.0, duration = 0.36 } = opts;
-    const dur = Math.max(0.05, duration);
-
-    let chosen = this.lightPool.find((slot) => !slot.active);
-    if (!chosen) {
-      chosen = this.lightPool.reduce((best, curr) => (curr.life < best.life ? curr : best), this.lightPool[0]);
-    }
-
-    chosen.active = true;
-    chosen.life = dur;
-    chosen.maxLife = dur;
-    chosen.baseIntensity = intensity;
-    toColor(colorHex, 0xffffff, chosen.light.color);
-    chosen.light.distance = distance;
-    chosen.light.intensity = intensity;
-    chosen.light.position.set(origin.x || 0, (origin.y || 0) + 0.45, origin.z || 0);
+    return;
   }
 
   // ---------------------------------------------------------------------------
@@ -2666,37 +2454,24 @@ export class VfxManager {
     }
   }
 
+  _clearInstancedPool(slots, mesh, layer) {
+    for (let i = 0; i < slots.length; i++) {
+      slots[i].active = false;
+      mesh.setMatrixAt(i, _tmpDummy.matrix);
+    }
+    this._markLayerDirty(layer);
+  }
+
   clear() {
-    for (let i = 0; i < this.glowCapacity; i++) {
-      this.glowSlots[i].active = false;
-      this.glowAlphas[i] = 0;
-      this.glowSizes[i] = 0;
-    }
-    this._markLayerDirty('glow');
-
-    for (let i = 0; i < this.smokeCapacity; i++) {
-      this.smokeSlots[i].active = false;
-      this.smokeAlphas[i] = 0;
-      this.smokeSizes[i] = 0;
-    }
-    this._markLayerDirty('smoke');
-
     _tmpDummy.position.set(0, -999, 0);
     _tmpDummy.rotation.set(0, 0, 0);
     _tmpDummy.scale.setScalar(0);
     _tmpDummy.updateMatrix();
 
-    for (let i = 0; i < this.sparkCapacity; i++) {
-      this.sparkSlots[i].active = false;
-      this.sparkMesh.setMatrixAt(i, _tmpDummy.matrix);
-    }
-    this._markLayerDirty('spark');
-
-    for (let i = 0; i < this.shardCapacity; i++) {
-      this.shardSlots[i].active = false;
-      this.shardMesh.setMatrixAt(i, _tmpDummy.matrix);
-    }
-    this._markLayerDirty('shard');
+    this._clearInstancedPool(this.glowSlots, this.glowMesh, 'glow');
+    this._clearInstancedPool(this.smokeSlots, this.smokeMesh, 'smoke');
+    this._clearInstancedPool(this.sparkSlots, this.sparkMesh, 'spark');
+    this._clearInstancedPool(this.shardSlots, this.shardMesh, 'shard');
 
     for (const fx of this.activeEffects) {
       this._destroyEffect(fx);
@@ -2713,11 +2488,11 @@ export class VfxManager {
   dispose() {
     this.clear();
 
-    this.scene?.remove(this.glowPoints);
+    this.scene?.remove(this.glowMesh);
     this.glowGeo.dispose();
     this.glowMat.dispose();
 
-    this.scene?.remove(this.smokePoints);
+    this.scene?.remove(this.smokeMesh);
     this.smokeGeo.dispose();
     this.smokeMat.dispose();
 

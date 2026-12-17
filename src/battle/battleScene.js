@@ -359,8 +359,6 @@ export class BattleScene {
         uZenith: { value: new THREE.Color(0x2d6cdf) },
         uMid: { value: new THREE.Color(0x67b3ef) },
         uHorizon: { value: new THREE.Color(0xaad6f5) },
-        uHalo: { value: new THREE.Color(0xdac898) },
-        uSunDir: { value: new THREE.Vector3(0.35, 0.48, -0.8).normalize() },
       },
       vertexShader: `
         varying vec3 vLocalPos;
@@ -373,8 +371,6 @@ export class BattleScene {
         uniform vec3 uZenith;
         uniform vec3 uMid;
         uniform vec3 uHorizon;
-        uniform vec3 uHalo;
-        uniform vec3 uSunDir;
         varying vec3 vLocalPos;
         void main() {
           vec3 dir = normalize(vLocalPos);
@@ -387,12 +383,6 @@ export class BattleScene {
           float horizonBand = exp(-abs(dir.y) * 9.0) * 0.16;
           col = mix(col, uHorizon * 1.06, horizonBand);
 
-          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-          float haloBroad = pow(sunDot, 7.0) * 0.22;
-          float haloCore = pow(sunDot, 42.0) * 0.26;
-          col += uHalo * (haloBroad + haloCore);
-
-          // Keep sky luminance below UnrealBloomPass threshold (0.96)
           col = min(col, vec3(0.82));
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
@@ -542,7 +532,6 @@ export class BattleScene {
       u.uZenith.value.setHex(pal.zenith ?? 0x2d6cdf);
       u.uMid.value.setHex(pal.mid ?? 0x67b3ef);
       u.uHorizon.value.setHex(pal.horizon ?? 0xaad6f5);
-      u.uHalo.value.setHex(pal.halo ?? 0xdac898);
     }
     if (this.groundMesh?.material) {
       this.groundMesh.material.map = groundTex;

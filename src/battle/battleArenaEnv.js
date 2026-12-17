@@ -746,30 +746,6 @@ export class BattleArenaEnvironment {
       }
     }
 
-    // Soft slanting canopy sunbeams
-    const beamGeo = this._trackGeo(new THREE.CylinderGeometry(0.45, 1.65, 11.5, 12, 1, true));
-    const beamMat = this._trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0xd9f2b4,
-        transparent: true,
-        opacity: 0.08,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      })
-    );
-    for (const [bx, bz] of [
-      [-1.8, -4.5],
-      [4.5, -5.2],
-      [-5.6, -2.5],
-    ]) {
-      const beam = new THREE.Mesh(beamGeo, beamMat);
-      beam.position.set(this.origin.x + bx, this.origin.y + 4.8, this.origin.z + bz);
-      beam.rotation.z = -0.26;
-      beam.rotation.x = 0.18;
-      g.add(beam);
-    }
-
     this._addBoulder(g, 7.6, -5.6, 1.2, 0.85, 1.0, 0x5f6358);
   }
 
