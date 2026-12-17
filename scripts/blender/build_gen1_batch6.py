@@ -56,7 +56,7 @@ SPECS: list[dict] = [
         "body_r": 0.25,
         "body_h": 0.48,
         "head_s": (0.96, 0.92, 0.92),
-        "features": ["twin_horns", "arms_pincer", "dorsal_spikes"],
+        "features": ["stag_pincers", "arms_claw", "dorsal_spikes"],
         "palette": {
             "main": "#9c7858",
             "dark": "#6c4e36",
@@ -71,7 +71,7 @@ SPECS: list[dict] = [
         "body_type": "quadruped",
         "body_r": 0.26,
         "body_h": 0.44,
-        "features": ["neck_frill", "twin_horns", "tail_multi"],
+        "features": ["neck_frill", "twin_horns", "three_whip_tails"],
         "palette": {
             "main": "#c48a48",
             "dark": "#4d311c",
@@ -107,7 +107,7 @@ SPECS: list[dict] = [
         "body_h": 0.38,
         "cowl_main": "main",
         "cowl_accent": "hi",
-        "features": ["neck_frill", "ears_tall", "tail_long"],
+        "features": ["neck_frill", "ears_tall", "fluffy_tail"],
         "palette": {
             "main": "#b67c46",
             "dark": "#7a4c26",
@@ -122,7 +122,7 @@ SPECS: list[dict] = [
         "body_type": "quadruped",
         "body_r": 0.21,
         "body_h": 0.40,
-        "features": ["neck_frill", "crest_feather", "ears_fin", "tail_fin", "dorsal_spikes"],
+        "features": ["neck_frill", "ears_fin", "dorsal_spikes", "tail_fin"],
         "palette": {
             "main": "#4ca8dc",
             "dark": "#235e94",
@@ -151,7 +151,7 @@ SPECS: list[dict] = [
         "body_type": "quadruped",
         "body_r": 0.22,
         "body_h": 0.40,
-        "features": ["neck_frill", "flames", "ears_tall", "tail_flame"],
+        "features": ["neck_frill", "ears_tall", "crest_feather", "fluffy_tail"],
         "palette": {
             "main": "#e86428",
             "dark": "#b43a18",
@@ -164,18 +164,21 @@ SPECS: list[dict] = [
     {
         "id": "porygonjoe",
         "title": "Porygonjoe",
-        "body_type": "floating",
+        "body_type": "porygon",
         "body_r": 0.22,
         "body_h": 0.40,
         "cowl_main": "main",
         "cowl_accent": "dark",
-        "features": ["tail_spike", "crest_feather", "belly_plates"],
+        "features": [],
         "palette": {
             "main": "#e65282",
             "dark": "#34c8d8",
             "hi": "#56dce8",
             "horn": "#34c8d8",
         },
+        "preview": True,
+        "target_z": 0.50,
+        "ortho_scale": 1.40,
     },
     {
         "id": "omanytejoe",
@@ -227,7 +230,7 @@ SPECS: list[dict] = [
         "palette": {
             "main": "#9c5c2c",
             "dark": "#6b3818",
-            "hi": "#f2c438",
+            "hi": "#efe0be",
             "horn": "#5c3014",
         },
     },
@@ -265,12 +268,12 @@ SPECS: list[dict] = [
     {
         "id": "snorlaxjoe",
         "title": "Snorlaxjoe",
-        "body_type": "biped",
+        "body_type": "snorlax",
         "body_r": 0.34,
         "body_h": 0.56,
         "head_c": (0.0, -0.12, 0.90),
         "head_s": (1.06, 0.98, 0.98),
-        "features": ["belly_plates", "ears_tall"],
+        "features": ["short_bear_ears"],
         "palette": {
             "main": "#2a5c6c",
             "dark": "#193b48",
@@ -289,7 +292,7 @@ SPECS: list[dict] = [
         "body_type": "avian",
         "body_r": 0.23,
         "body_h": 0.48,
-        "features": ["ice_crest", "wings_bird", "neck_frill", "tail_fin"],
+        "features": ["ice_crest", "neck_frill", "wings_bird", "ribbon_tail"],
         "palette": {
             "main": "#4ea4e4",
             "dark": "#2c6ca8",
@@ -304,7 +307,7 @@ SPECS: list[dict] = [
         "body_type": "avian",
         "body_r": 0.23,
         "body_h": 0.48,
-        "features": ["electric_spikes", "wings_bird", "crest_feather", "tail_spike"],
+        "features": ["spiky_wings", "electric_spikes", "crest_feather", "tail_spike"],
         "palette": {
             "main": "#f6d428",
             "dark": "#2c2a2e",
@@ -321,11 +324,11 @@ SPECS: list[dict] = [
         "body_h": 0.48,
         "features": ["wings_flame", "flames", "crest_feather", "tail_flame"],
         "palette": {
-            "main": "#f2a830",
+            "main": "#e88c24",
             "dark": "#d84818",
             "hi": "#f8c848",
             "flame": "#ff6618",
-            "horn": "#f2a830",
+            "horn": "#e88c24",
         },
     },
     {
@@ -338,8 +341,8 @@ SPECS: list[dict] = [
         "head_s": (0.94, 0.90, 0.90),
         "features": ["belly_plates", "ears_fin"],
         "palette": {
-            "main": "#7894e0",
-            "dark": "#4c66b0",
+            "main": "#5496d8",
+            "dark": "#3568a8",
             "hi": "#f4f6fc",
             "horn": "#f4f6fc",
         },
@@ -352,12 +355,13 @@ SPECS: list[dict] = [
         "body_h": 0.48,
         "head_c": (0.0, -0.08, 0.76),
         "head_s": (0.96, 0.92, 0.92),
-        "features": ["ears_fin", "horn", "belly_plates", "tail_fin"],
+        "features": ["ears_fin", "horn", "dragonair_pearls", "belly_plates"],
         "palette": {
-            "main": "#62a8e8",
-            "dark": "#2c6cb8",
+            "main": "#3f82cf",
+            "dark": "#25589e",
             "hi": "#f4f8ff",
             "horn": "#f4f8ff",
+            "orb": "#2b6ed8",
         },
     },
     {
@@ -368,9 +372,9 @@ SPECS: list[dict] = [
         "body_h": 0.36,
         "head_c": (0.0, -0.08, 0.70),
         "head_s": (0.90, 0.88, 0.88),
-        "features": ["ears_tall", "tail_long"],
+        "features": ["mew_pose", "ears_tall", "tail_long"],
         "palette": {
-            "main": "#f6b4c8",
+            "main": "#f6a6c1",
             "dark": "#da809c",
             "hi": "#fce0ea",
             "inner": "#c86c8a",
