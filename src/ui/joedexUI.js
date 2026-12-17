@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SPECIES, SPECIES_LIST, getDisplayName } from '../data/creatures.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
-import { BADGES } from '../data/trainers.js';
+import { BADGES, BADGE_LIST } from '../data/trainers.js';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { audio } from '../engine/audio.js';
 
@@ -151,7 +151,10 @@ export class JoedexUI {
   }
 
   _renderBadges(earnedBadges) {
-    const badgeList = Object.values(BADGES || {});
+    const badgeList =
+      Array.isArray(BADGE_LIST) && BADGE_LIST.length
+        ? BADGE_LIST
+        : Object.values(BADGES || {});
     if (badgeList.length === 0) return '<div class="muted">No badges configured.</div>';
     return badgeList
       .map((b) => {
@@ -265,7 +268,7 @@ export class JoedexUI {
     const mins = Math.floor(playTimeSec / 60);
     const secs = Math.floor(playTimeSec % 60);
     const formattedId = String(trainerId ?? 0).padStart(5, '0');
-    const isChamp = Boolean(hallOfFame || this._hasBadge(badges, 'crown_badge'));
+    const isChamp = Boolean(hallOfFame);
 
     const trainerCardHtml = `
       <div class="trainer-card-panel">
@@ -276,8 +279,8 @@ export class JoedexUI {
             <div class="muted">ID No. <strong>#${formattedId}</strong> • Rival: <strong>${rivalName}</strong></div>
             ${
               isChamp
-                ? `<div class="hof-banner">🏆 COPOLLA CHAMPION — HALL OF FAME</div>`
-                : `<div class="muted">Earn all 3 Gym Badges to enter the Hall of Fame!</div>`
+                ? `<div class="hof-banner">🏆 KANTO CHAMPION — HALL OF FAME</div>`
+                : `<div class="muted">Earn all 8 Kanto Gym Badges to challenge the Indigo League!</div>`
             }
           </div>
           <div class="trainer-stats-pills">
@@ -288,8 +291,8 @@ export class JoedexUI {
             <div class="counter-pill">⚔️ Trainers <strong>${defeatedTrainers.size}</strong></div>
           </div>
         </div>
-        <h4>Gym Badges (${this._badgeCount(badges)}/${Object.keys(BADGES || {}).length || 3})</h4>
-        <div class="badges-grid">${this._renderBadges(badges)}</div>
+        <h4>Gym Badges (${this._badgeCount(badges)}/${BADGE_LIST.length || Object.keys(BADGES || {}).length || 8})</h4>
+        <div class="badges-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">${this._renderBadges(badges)}</div>
         <div class="trainer-card-footer muted">
           <span>⏱️ Play Time: <strong>${mins}m ${String(secs).padStart(2, '0')}s</strong></span>
           <span>🏆 Hall of Fame: <strong>${isChamp ? 'Inducted' : 'Not Yet'}</strong></span>

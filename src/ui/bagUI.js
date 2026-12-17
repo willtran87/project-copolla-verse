@@ -7,7 +7,7 @@ import {
   getDisplayName,
 } from '../data/creatures.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
-import { BADGES } from '../data/trainers.js';
+import { BADGES, BADGE_LIST } from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
 
 const { ITEMS, ITEM_LIST } = itemsData;
@@ -100,7 +100,9 @@ export class BagUI {
     if (item.curesStatusType) {
       return c.status === item.curesStatusType;
     }
-    if (item.curesStatus && item.heal) return c.hp < c.maxHp || Boolean(c.status);
+    if (item.fullRestore || (item.curesStatus && item.heal)) {
+      return c.hp < c.maxHp || Boolean(c.status);
+    }
     if (item.curesStatus) return Boolean(c.status);
     if (item.heal) return c.hp < c.maxHp;
     return false;
@@ -160,6 +162,10 @@ export class BagUI {
         applyRareCandy?.(c);
       } else if (item.revive) {
         c.hp = Math.max(1, Math.round(c.maxHp * item.revive));
+        c.status = null;
+        c.statusTurns = 0;
+      } else if (item.fullRestore) {
+        c.hp = c.maxHp;
         c.status = null;
         c.statusTurns = 0;
       } else {
@@ -227,7 +233,10 @@ export class BagUI {
         ? state.keyItems
         : ['town_map', 'running_shoes', 'joe_finder'];
     const badges = state.badges || [];
-    const badgeList = Object.values(BADGES || {});
+    const badgeList =
+      Array.isArray(BADGE_LIST) && BADGE_LIST.length
+        ? BADGE_LIST
+        : Object.values(BADGES || {});
     const earnedCount = badgeList.filter((b) => this._hasBadge(badges, b.id)).length;
     const coins = state.coins ?? 0;
 
@@ -239,7 +248,7 @@ export class BagUI {
             <span class="bag-item-icon">🗺️</span>
             <div>
               <div><strong>Town Map</strong></div>
-              <div class="muted">View all 4 Copolla Region biomes, routes, Gyms &amp; Fly fast-travel.</div>
+              <div class="muted">View all Kanto cities, routes, Gyms &amp; Fly fast-travel.</div>
             </div>
           </div>
           <button type="button" class="action-btn" id="btn-bag-open-map">🗺️ Open Map</button>
@@ -267,7 +276,7 @@ export class BagUI {
             <span class="bag-item-icon">👟</span>
             <div>
               <div><strong>Running Shoes</strong></div>
-              <div class="muted">Hold <b>Shift</b> while exploring to dash across Copolla Region!</div>
+              <div class="muted">Hold <b>Shift</b> while exploring to dash across Kanto!</div>
             </div>
           </div>
           <span class="key-equipped-pill">Equipped</span>
@@ -351,8 +360,8 @@ export class BagUI {
           <div class="bag-item-left">
             <span class="bag-item-icon">🪙</span>
             <div>
-              <div><strong>Joe-Corner Arcade Coins</strong></div>
-              <div class="muted">Win Coins on the Slot Machine or redeem them for TMs &amp; Dragonjoe!</div>
+              <div><strong>Celadon Game Corner Coins</strong></div>
+              <div class="muted">Win Coins on the Slot Machine or redeem them for TMs &amp; rare Copollamons!</div>
             </div>
           </div>
           <span class="key-equipped-pill">🪙 ${coins.toLocaleString()} Coins</span>
@@ -370,7 +379,7 @@ export class BagUI {
     if (tmItems.length === 0) {
       return `
         <div class="pc-empty muted">
-          No Gym TMs owned yet! Defeat Gym Leaders, Champion Grand Joe, or redeem Coins at Joe-Corner Arcade.
+          No Gym TMs owned yet! Defeat Kanto Gym Leaders, Indigo League, or redeem Coins at Celadon Game Corner.
         </div>
       `;
     }
@@ -486,7 +495,7 @@ export class BagUI {
             <div class="bag-key-card" style="margin-top:4px">
               <div>
                 <strong>${escapeHtml(selectedItem.name)}</strong>
-                <div class="muted">Instantly return to Copolla Village Joe-Center!</div>
+                <div class="muted">Instantly return to Pallet Town!</div>
               </div>
               <button type="button" class="action-btn" id="btn-bag-use-escape-rope">🪢 Use Escape Rope</button>
             </div>
@@ -663,7 +672,7 @@ export class BagUI {
         if (this.activeTab === 'tms') {
           this.feedback = `Choose a compatible party creature to teach ${item?.name}.`;
         } else if (item?.escapeRope) {
-          this.feedback = 'Click "Use Escape Rope" to warp back to Copolla Village.';
+          this.feedback = 'Click "Use Escape Rope" to warp back to Pallet Town.';
         } else if (item?.repelSteps) {
           this.feedback = `Click "Use Repel" to ward off weak wild creatures for ${item.repelSteps} steps.`;
         } else {

@@ -6,26 +6,54 @@ const STAGE_Y = 210;
 const ROOM_SPACING_X = 40;
 const PLAYER_RADIUS = 0.44;
 
+const _boxGeoCache = new Map();
+function getBoxGeo(w, h, d) {
+  const key = `${w}_${h}_${d}`;
+  let geo = _boxGeoCache.get(key);
+  if (!geo) {
+    geo = new THREE.BoxGeometry(w, h, d);
+    _boxGeoCache.set(key, geo);
+  }
+  return geo;
+}
+
+const _stdMatCache = new Map();
+function getStdMat(color, roughness = 0.72) {
+  const key = `${color}_${roughness}`;
+  let mat = _stdMatCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({ color, roughness });
+    _stdMatCache.set(key, mat);
+  }
+  return mat;
+}
+
 function buildWallAndFloorMats(floorColor, wallColor, trimColor) {
   return {
     floorMat: new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.85 }),
-    wallMat: new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.82 }),
-    trimMat: new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.72 }),
+    wallMat: getStdMat(wallColor, 0.82),
+    trimMat: getStdMat(trimColor, 0.72),
   };
 }
 
+const _checkeredCanvasCache = new Map();
 function createCheckeredFloorTexture(colorA, colorB, cells = 8) {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const step = size / cells;
-  for (let y = 0; y < cells; y++) {
-    for (let x = 0; x < cells; x++) {
-      ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
-      ctx.fillRect(x * step, y * step, step, step);
+  const key = `${colorA}_${colorB}_${cells}`;
+  let canvas = _checkeredCanvasCache.get(key);
+  if (!canvas) {
+    const size = 256;
+    canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const step = size / cells;
+    for (let y = 0; y < cells; y++) {
+      for (let x = 0; x < cells; x++) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
+        ctx.fillRect(x * step, y * step, step, step);
+      }
     }
+    _checkeredCanvasCache.set(key, canvas);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -72,6 +100,7 @@ export class InteriorManager {
     this.rooms = new Map();
     this.active = false;
     this.activeRoomId = 'bedroom_2f';
+    this.currentReturnDoorId = null;
 
     this.trainer = null;
     this.trainerPos = new THREE.Vector3(0, STAGE_Y, 0);
@@ -203,15 +232,31 @@ export class InteriorManager {
     };
   }
 
-  enterRoom(roomId, spawnKeyOrPos = 'default') {
+  getExitReturnDoorId() {
+    return this.currentReturnDoorId || this.activeRoomId;
+  }
+
+  enterRoom(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
     const room = this.rooms.get(roomId);
     if (!room) {
       console.warn(`[InteriorManager] Unknown roomId: ${roomId}`);
-      return { roomId: this.activeRoomId, label: this.getRoomLabel() };
+      return {
+        roomId: this.activeRoomId,
+        label: this.getRoomLabel(),
+        returnDoorId: this.getExitReturnDoorId(),
+      };
     }
 
     const prevRoomId = this.activeRoomId;
     this.activeRoomId = roomId;
+
+    if (returnDoorId) {
+      this.currentReturnDoorId = returnDoorId;
+    } else if (spawnKeyOrPos === 'keep' && prevRoomId === roomId && this.currentReturnDoorId) {
+      // Preserve existing returnDoorId when resuming the same interior
+    } else {
+      this.currentReturnDoorId = roomId;
+    }
 
     for (const [id, r] of this.rooms.entries()) {
       r.group.visible = id === roomId;
@@ -268,7 +313,7 @@ export class InteriorManager {
 
     const label = this.getRoomLabel(roomId);
     this.callbacks.onZoneChange?.(label);
-    return { roomId, label };
+    return { roomId, label, returnDoorId: this.currentReturnDoorId };
   }
 
   _snapCamera() {
@@ -306,7 +351,7 @@ export class InteriorManager {
         this.callbacks.onInteract({
           kind: 'trainer',
           id: 'rival_lab',
-          trainer: TRAINERS.rival_lab,
+          trainer: this.currentPrompt.trainer || TRAINERS.rival_lab || null,
           defeated: false,
         });
       }
@@ -408,7 +453,7 @@ export class InteriorManager {
                 return;
               }
             }
-            this.callbacks.onExitToOverworld?.(w.exitToOverworld);
+            this.callbacks.onExitToOverworld?.(this.currentReturnDoorId || w.exitToOverworld);
             return;
           }
           if (w.warpTo) {
@@ -465,12 +510,20 @@ export class InteriorManager {
           };
         } else if (ent.kind === 'rival_lab_npc') {
           if (this.state.hasStarter && !this.state.labRivalDone) {
-            const rivalTitle = formatTrainerName(TRAINERS.rival_lab, this.state.rivalName);
+            const rivalTrainer = TRAINERS.rival_lab || {
+              id: 'rival_lab',
+              name: '{RIVAL}',
+              title: 'Rival',
+              interiorId: 'prof_lab',
+              usesRivalStarter: true,
+              party: [{ speciesId: 'aquajoe', level: 5 }],
+            };
+            const rivalTitle = formatTrainerName(rivalTrainer, this.state.rivalName);
             best = {
               kind: 'lab_rival_trigger',
               id: 'rival_lab',
               label: `Battle ${rivalTitle}`,
-              trainer: TRAINERS.rival_lab,
+              trainer: rivalTrainer,
             };
           } else {
             const rivalName = this.state.rivalName || 'EVIL JOE';
@@ -502,6 +555,7 @@ export class InteriorManager {
             kind: 'gym_statue',
             id: ent.id,
             gymId: ent.gymId,
+            badgeId: ent.badgeId || null,
             leaderName: ent.leaderName,
             gymTitle: ent.gymTitle,
             lines: ent.lines,
@@ -606,14 +660,14 @@ export class InteriorManager {
 
     // Dark void plinth beneath room
     const basePlinth = new THREE.Mesh(
-      new THREE.BoxGeometry(halfW * 2 + 0.8, 0.4, halfD * 2 + 0.8),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.95 })
+      getBoxGeo(halfW * 2 + 0.8, 0.4, halfD * 2 + 0.8),
+      getStdMat(0x0f172a, 0.95)
     );
     basePlinth.position.y = -0.22;
     grp.add(basePlinth);
 
     // Floor
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 0.08, halfD * 2), floorMat);
+    const floor = new THREE.Mesh(getBoxGeo(halfW * 2, 0.08, halfD * 2), floorMat);
     floor.position.y = -0.04;
     floor.receiveShadow = true;
     grp.add(floor);
@@ -623,7 +677,7 @@ export class InteriorManager {
     const wallThick = 0.28;
 
     const northWall = new THREE.Mesh(
-      new THREE.BoxGeometry(halfW * 2 + wallThick * 2, wallH, wallThick),
+      getBoxGeo(halfW * 2 + wallThick * 2, wallH, wallThick),
       wallMat
     );
     northWall.position.set(0, wallH * 0.5, -halfD - wallThick * 0.5);
@@ -632,7 +686,7 @@ export class InteriorManager {
     grp.add(northWall);
 
     const northTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(halfW * 2 + wallThick * 2, 0.18, wallThick + 0.06),
+      getBoxGeo(halfW * 2 + wallThick * 2, 0.18, wallThick + 0.06),
       trimMat
     );
     northTrim.position.set(0, 0.09, -halfD - wallThick * 0.5);
@@ -640,7 +694,7 @@ export class InteriorManager {
 
     for (const side of [-1, 1]) {
       const sideWall = new THREE.Mesh(
-        new THREE.BoxGeometry(wallThick, wallH, halfD * 2),
+        getBoxGeo(wallThick, wallH, halfD * 2),
         wallMat
       );
       sideWall.position.set(side * (halfW + wallThick * 0.5), wallH * 0.5, 0);
@@ -649,7 +703,7 @@ export class InteriorManager {
       grp.add(sideWall);
 
       const sideTrim = new THREE.Mesh(
-        new THREE.BoxGeometry(wallThick + 0.06, 0.18, halfD * 2),
+        getBoxGeo(wallThick + 0.06, 0.18, halfD * 2),
         trimMat
       );
       sideTrim.position.set(side * (halfW + wallThick * 0.5), 0.09, 0);
@@ -675,12 +729,16 @@ export class InteriorManager {
   }
 
   _addBoxProp(room, x, z, w, h, d, color, { collide = true, emissive = null, yOffset = 0 } = {}) {
-    const mat = new THREE.MeshStandardMaterial({
-      color,
-      roughness: 0.72,
-      ...(emissive !== null ? { emissive, emissiveIntensity: 0.6 } : {}),
-    });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const mat =
+      emissive !== null
+        ? new THREE.MeshStandardMaterial({
+            color,
+            roughness: 0.72,
+            emissive,
+            emissiveIntensity: 0.6,
+          })
+        : getStdMat(color, 0.72);
+    const mesh = new THREE.Mesh(getBoxGeo(w, h, d), mat);
     mesh.position.set(x, yOffset + h * 0.5, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -693,16 +751,16 @@ export class InteriorManager {
 
   _addRug(room, x, z, w, d, color, borderColor = 0xfef3c7) {
     const border = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.22, 0.02, d + 0.22),
-      new THREE.MeshStandardMaterial({ color: borderColor, roughness: 0.9 })
+      getBoxGeo(w + 0.22, 0.02, d + 0.22),
+      getStdMat(borderColor, 0.9)
     );
     border.position.set(x, 0.01, z);
     border.receiveShadow = true;
     room.group.add(border);
 
     const rug = new THREE.Mesh(
-      new THREE.BoxGeometry(w, 0.03, d),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.92 })
+      getBoxGeo(w, 0.03, d),
+      getStdMat(color, 0.92)
     );
     rug.position.set(x, 0.015, z);
     rug.receiveShadow = true;
@@ -712,15 +770,15 @@ export class InteriorManager {
   _addExitOrStairMat(room, x, z, { isStairs = false, stairsUp = false, ...warpConfig }) {
     const matColor = isStairs ? 0xf59e0b : 0xdc2626;
     const border = new THREE.Mesh(
-      new THREE.BoxGeometry(1.42, 0.03, 0.95),
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 })
+      getBoxGeo(1.42, 0.03, 0.95),
+      getStdMat(0xf8fafc, 0.85)
     );
     border.position.set(x, 0.015, z);
     border.receiveShadow = true;
     room.group.add(border);
 
     const fill = new THREE.Mesh(
-      new THREE.BoxGeometry(1.18, 0.04, 0.72),
+      getBoxGeo(1.18, 0.04, 0.72),
       new THREE.MeshStandardMaterial({
         color: matColor,
         emissive: isStairs ? 0xb45309 : 0x991b1b,
@@ -732,18 +790,18 @@ export class InteriorManager {
     room.group.add(fill);
 
     if (isStairs) {
-      const stepMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+      const stepMat = getStdMat(0x92400e, 0.8);
       for (let s = 0; s < 4; s++) {
         const h = stairsUp ? 0.16 + s * 0.18 : 0.7 - s * 0.16;
-        const step = new THREE.Mesh(new THREE.BoxGeometry(1.15, h, 0.24), stepMat);
+        const step = new THREE.Mesh(getBoxGeo(1.15, h, 0.24), stepMat);
         step.position.set(x, h * 0.5, z - 0.72 + s * 0.24);
         step.castShadow = true;
         step.receiveShadow = true;
         room.group.add(step);
       }
       const rail = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 0.75, 1.0),
-        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75 })
+        getBoxGeo(0.1, 0.75, 1.0),
+        getStdMat(0x78350f, 0.75)
       );
       rail.position.set(x + 0.58, 0.45, z - 0.35);
       room.group.add(rail);
@@ -791,6 +849,20 @@ export class InteriorManager {
     };
     room.entities.push(ent);
     return ent;
+  }
+
+  async _addTrainerById(room, trainerId, opts, fallback = {}) {
+    const trainer = TRAINERS[trainerId] || {
+      id: trainerId,
+      name: fallback.name || trainerId,
+      title: fallback.title || 'Trainer',
+      interiorId: room.id,
+      modelUrl: fallback.modelUrl || '/models/npcs/trainer_scout.glb',
+      party: fallback.party || [],
+      dialogueBefore: fallback.dialogueBefore || ['Let us battle!'],
+      dialogueAfter: fallback.dialogueAfter || ['Well fought!'],
+    };
+    return this._addTrainerEntity(room, trainer, opts);
   }
 
   _addComputerProp(room, x, z, screenColor = 0x38bdf8) {
@@ -853,7 +925,7 @@ export class InteriorManager {
     });
   }
 
-  _addGymStatue(room, x, z, gymId, pillarColor, { leaderName, gymTitle, lines } = {}) {
+  _addGymStatue(room, x, z, gymId, pillarColor, { badgeId = null, leaderName, gymTitle, lines } = {}) {
     this._addBoxProp(room, x, z, 0.85, 0.5, 0.85, 0x64748b);
     this._addBoxProp(room, x, z, 0.58, 1.2, 0.58, pillarColor, { collide: false, yOffset: 0.5 });
     const crest = this._addBoxProp(room, x, z + 0.3, 0.34, 0.34, 0.06, 0xfacc15, {
@@ -866,6 +938,7 @@ export class InteriorManager {
       id: `statue_${gymId}`,
       kind: 'gym_statue',
       gymId,
+      badgeId,
       leaderName,
       gymTitle,
       lines,
@@ -876,7 +949,7 @@ export class InteriorManager {
     });
   }
 
-  // ---------- Build All 8 Rooms ----------
+  // ---------- Build All 15 Kanto Interiors ----------
 
   async _buildAllRooms() {
     await this._buildBedroom2F(0);
@@ -885,8 +958,8 @@ export class InteriorManager {
     await this._buildJoeCenter(3);
     await this._buildJoeMart(4);
     await this._buildJoeCorner(5);
-    await this._buildVerdantGym(6);
-    await this._buildEmberGym(7);
+    await this._buildKantoGyms(6);
+    await this._buildIndigoLeague(14);
   }
 
   async _buildBedroom2F(idx) {
@@ -1016,7 +1089,7 @@ export class InteriorManager {
         name: 'Lab Research PC',
         dialogue: [
           "There's an e-mail message on Prof. Joe's screen!",
-          '"Calling all Copollamon Trainers! The elite Trainers of Copolla League await at Apex Summit!"',
+          '"Calling all Copollamon Trainers! The elite Trainers of the Copollamon League await at Indigo Plateau!"',
         ],
       },
     });
@@ -1068,7 +1141,7 @@ export class InteriorManager {
     }
 
     // Rival in Lab (visible only before labRivalDone)
-    const rivalInst = await instantiateModel(TRAINERS.rival_lab.modelUrl, {
+    const rivalInst = await instantiateModel(TRAINERS.rival_lab?.modelUrl || '/models/npcs/rival.glb', {
       targetHeight: 1.62,
       fallbackColor: 0xf43f5e,
     });
@@ -1279,116 +1352,339 @@ export class InteriorManager {
     });
   }
 
-  async _buildVerdantGym(idx) {
-    const room = this._createRoomShell('verdant_gym', idx, 'VERDANT MEADOW GYM', 5.8, 7.2, {
-      floorTex: createCheckeredFloorTexture('#4ade80', '#22c55e', 10),
-      wallColor: 0xf0fdf4,
-      trimColor: 0x15803d,
+  async _buildKantoGyms(startIdx) {
+    const gymConfigs = [
+      {
+        id: 'pewter_gym',
+        title: 'PEWTER GYM',
+        badgeId: 'boulder_badge',
+        jrId: 'pewter_jr',
+        leaderId: 'gym_pewter',
+        fallbackLeader: 'Brock Joe',
+        floorA: '#a8a29e',
+        floorB: '#78716c',
+        wallColor: 0xf5f5f4,
+        trimColor: 0x57534e,
+        carpetColor: 0x78716c,
+        carpetBorder: 0xd6d3d1,
+        podiumColor: 0x44403c,
+        statueColor: 0x78716c,
+        jrPos: { x: -1.5, z: 0.6, yaw: 0.45 },
+        propStyle: 'boulders',
+      },
+      {
+        id: 'cerulean_gym',
+        title: 'CERULEAN GYM',
+        badgeId: 'cascade_badge',
+        jrId: 'cerulean_jr',
+        leaderId: 'gym_cerulean',
+        fallbackLeader: 'Misty Joe',
+        floorA: '#bae6fd',
+        floorB: '#7dd3fc',
+        wallColor: 0xf0f9ff,
+        trimColor: 0x0284c7,
+        carpetColor: 0x0284c7,
+        carpetBorder: 0xe0f2fe,
+        podiumColor: 0x0369a1,
+        statueColor: 0x0ea5e9,
+        jrPos: { x: 1.5, z: 0.6, yaw: -0.45 },
+        propStyle: 'pool',
+      },
+      {
+        id: 'vermilion_gym',
+        title: 'VERMILION GYM',
+        badgeId: 'thunder_badge',
+        jrId: 'vermilion_jr',
+        leaderId: 'gym_vermilion',
+        fallbackLeader: 'Lt. Joe',
+        floorA: '#334155',
+        floorB: '#1e293b',
+        wallColor: 0x422006,
+        trimColor: 0xf59e0b,
+        carpetColor: 0xb45309,
+        carpetBorder: 0xfacc15,
+        podiumColor: 0x78350f,
+        statueColor: 0xf59e0b,
+        jrPos: { x: 1.5, z: 0.6, yaw: -0.45 },
+        propStyle: 'electric',
+      },
+      {
+        id: 'celadon_gym',
+        title: 'CELADON GYM',
+        badgeId: 'rainbow_badge',
+        jrId: 'celadon_jr',
+        leaderId: 'gym_celadon',
+        fallbackLeader: 'Erika Joe',
+        floorA: '#86efac',
+        floorB: '#4ade80',
+        wallColor: 0xf0fdf4,
+        trimColor: 0x15803d,
+        carpetColor: 0x166534,
+        carpetBorder: 0xfef08a,
+        podiumColor: 0x14532d,
+        statueColor: 0x22c55e,
+        jrPos: { x: -1.5, z: 0.6, yaw: 0.45 },
+        propStyle: 'garden',
+      },
+      {
+        id: 'fuchsia_gym',
+        title: 'FUCHSIA GYM',
+        badgeId: 'soul_badge',
+        jrId: 'fuchsia_jr',
+        leaderId: 'gym_fuchsia',
+        fallbackLeader: 'Koga Joe',
+        floorA: '#e9d5ff',
+        floorB: '#d8b4fe',
+        wallColor: 0x3b0764,
+        trimColor: 0x9333ea,
+        carpetColor: 0x6b21a8,
+        carpetBorder: 0xf3e8ff,
+        podiumColor: 0x581c87,
+        statueColor: 0xa855f7,
+        jrPos: { x: 1.5, z: 0.6, yaw: -0.45 },
+        propStyle: 'dojo',
+      },
+      {
+        id: 'saffron_gym',
+        title: 'SAFFRON GYM',
+        badgeId: 'marsh_badge',
+        jrId: 'saffron_jr',
+        leaderId: 'gym_saffron',
+        fallbackLeader: 'Sabrina Joe',
+        floorA: '#f5d0fe',
+        floorB: '#c084fc',
+        wallColor: 0x2e1065,
+        trimColor: 0xe879f9,
+        carpetColor: 0xa21caf,
+        carpetBorder: 0xfdf4ff,
+        podiumColor: 0x701a75,
+        statueColor: 0xd946ef,
+        jrPos: { x: -1.5, z: 0.6, yaw: 0.45 },
+        propStyle: 'psychic',
+      },
+      {
+        id: 'cinnabar_gym',
+        title: 'CINNABAR GYM',
+        badgeId: 'volcano_badge',
+        jrId: 'cinnabar_jr',
+        leaderId: 'gym_cinnabar',
+        fallbackLeader: 'Blaine Joe',
+        floorA: '#7f1d1d',
+        floorB: '#450a0a',
+        wallColor: 0x450a0a,
+        trimColor: 0xf97316,
+        carpetColor: 0xc2410c,
+        carpetBorder: 0xfed7aa,
+        podiumColor: 0x9a3412,
+        statueColor: 0xef4444,
+        jrPos: { x: 1.5, z: 0.6, yaw: -0.45 },
+        propStyle: 'volcano',
+      },
+      {
+        id: 'viridian_gym',
+        title: 'VIRIDIAN GYM',
+        badgeId: 'earth_badge',
+        jrId: 'viridian_jr',
+        leaderId: 'gym_viridian',
+        fallbackLeader: 'Giovanni Joe',
+        floorA: '#d6d3d1',
+        floorB: '#a8a29e',
+        wallColor: 0x1c1917,
+        trimColor: 0xeab308,
+        carpetColor: 0x991b1b,
+        carpetBorder: 0xfacc15,
+        podiumColor: 0x44403c,
+        statueColor: 0xeab308,
+        jrPos: { x: -1.5, z: 0.6, yaw: 0.45 },
+        propStyle: 'earth',
+      },
+    ];
+
+    for (let i = 0; i < gymConfigs.length; i++) {
+      await this._buildKantoGym(startIdx + i, gymConfigs[i]);
+    }
+  }
+
+  _populateGymSideProps(room, style) {
+    const corners = [
+      [-4.2, -2.0],
+      [4.2, -2.0],
+      [-4.2, 2.0],
+      [4.2, 2.0],
+    ];
+    if (style === 'pool') {
+      for (const sx of [-4.0, 4.0]) {
+        this._addBoxProp(room, sx, 0, 2.2, 0.16, 7.0, 0x0369a1);
+        const water = this._addBoxProp(room, sx, 0, 1.9, 0.08, 6.6, 0x38bdf8, {
+          collide: false,
+          emissive: 0x0284c7,
+          yOffset: 0.16,
+        });
+        this._glowMeshes.push({ roomId: room.id, mesh: water });
+      }
+      return;
+    }
+
+    for (let i = 0; i < corners.length; i++) {
+      const [px, pz] = corners[i];
+      if (style === 'boulders') {
+        this._addBoxProp(room, px, pz, 1.45, 0.95, 1.45, 0x78716c);
+        this._addBoxProp(room, px, pz, 1.05, 0.55, 1.05, 0xa8a29e, { collide: false, yOffset: 0.95 });
+      } else if (style === 'electric') {
+        this._addBoxProp(room, px, pz, 1.1, 1.75, 1.1, 0x475569);
+        const coil = this._addBoxProp(room, px, pz, 1.24, 0.28, 1.24, 0xfacc15, {
+          collide: false,
+          emissive: 0xf59e0b,
+          yOffset: 1.32,
+        });
+        this._glowMeshes.push({ roomId: room.id, mesh: coil });
+      } else if (style === 'garden') {
+        const bloomColors = [0xf472b6, 0xfacc15, 0xc084fc, 0xfb7185];
+        this._addBoxProp(room, px, pz, 1.35, 0.55, 1.35, 0x78350f);
+        this._addBoxProp(room, px, pz, 1.15, 0.78, 1.15, 0x15803d, { collide: false, yOffset: 0.55 });
+        this._addBoxProp(room, px, pz, 0.65, 0.24, 0.65, bloomColors[i % bloomColors.length], {
+          collide: false,
+          yOffset: 1.33,
+        });
+      } else if (style === 'dojo') {
+        this._addBoxProp(room, px, pz, 1.15, 1.7, 0.35, 0x4c1d95);
+        const orb = this._addBoxProp(room, px, pz, 0.42, 0.42, 0.42, 0xc084fc, {
+          collide: false,
+          emissive: 0x9333ea,
+          yOffset: 1.7,
+        });
+        this._glowMeshes.push({ roomId: room.id, mesh: orb });
+      } else if (style === 'psychic') {
+        this._addBoxProp(room, px, pz, 1.0, 0.35, 1.0, 0x3b0764);
+        const crystal = this._addBoxProp(room, px, pz, 0.58, 1.25, 0.58, 0xe879f9, {
+          collide: false,
+          emissive: 0xd946ef,
+          yOffset: 0.48,
+        });
+        this._glowMeshes.push({ roomId: room.id, mesh: crystal });
+      } else if (style === 'volcano') {
+        this._addBoxProp(room, px, pz, 1.2, 0.9, 1.2, 0x292524);
+        const ember = this._addBoxProp(room, px, pz, 0.85, 0.32, 0.85, 0xf97316, {
+          collide: false,
+          emissive: 0xea580c,
+          yOffset: 0.9,
+        });
+        this._glowMeshes.push({ roomId: room.id, mesh: ember });
+      } else {
+        // earth / Viridian monoliths
+        this._addBoxProp(room, px, pz, 1.2, 1.65, 1.2, 0x292524);
+        this._addBoxProp(room, px, pz, 1.3, 0.22, 1.3, 0xeab308, { collide: false, yOffset: 1.55 });
+      }
+    }
+  }
+
+  async _buildKantoGym(idx, cfg) {
+    const room = this._createRoomShell(cfg.id, idx, cfg.title, 5.8, 7.2, {
+      floorTex: createCheckeredFloorTexture(cfg.floorA, cfg.floorB, 10),
+      wallColor: cfg.wallColor,
+      trimColor: cfg.trimColor,
     });
     room.spawns = {
       default: { x: 0, z: 5.0, yaw: Math.PI },
     };
 
     // Gym aisle carpet & north podium
-    this._addRug(room, 0, 0.2, 2.2, 8.6, 0x166534, 0xfef08a);
-    this._addBoxProp(room, 0, -4.7, 3.8, 0.24, 2.4, 0x14532d, { collide: false });
+    this._addRug(room, 0, 0.2, 2.2, 8.6, cfg.carpetColor, cfg.carpetBorder);
+    this._addBoxProp(room, 0, -4.7, 3.8, 0.24, 2.4, cfg.podiumColor, { collide: false });
 
-    // Planters along walls
-    for (const [px, pz] of [
-      [-4.2, -2.0],
-      [4.2, -2.0],
-      [-4.2, 2.0],
-      [4.2, 2.0],
-    ]) {
-      this._addBoxProp(room, px, pz, 1.35, 0.55, 1.35, 0x78350f);
-      this._addBoxProp(room, px, pz, 1.15, 0.85, 1.15, 0x15803d, { collide: false, yOffset: 0.55 });
-    }
+    this._populateGymSideProps(room, cfg.propStyle);
 
-    // Gym Statue
-    this._addGymStatue(room, -2.2, 4.4, 'verdant_gym', 0x22c55e, {
-      leaderName: 'Sprout Joe',
-      gymTitle: 'VERDANT MEADOW GYM',
+    const leaderName = TRAINERS[cfg.leaderId]?.name || cfg.fallbackLeader;
+    this._addGymStatue(room, -2.2, 4.4, cfg.id, cfg.statueColor, {
+      badgeId: cfg.badgeId,
+      leaderName,
+      gymTitle: cfg.title,
       lines: [
-        'VERDANT MEADOW GYM · Leader: Gym Leader Sprout Joe',
-        'Certified Trainers: Sprout Joe',
+        `${cfg.title} · Leader: ${leaderName}`,
+        `Certified Trainers: ${leaderName}`,
       ],
     });
 
-    // Jr. Trainer Lil Joe & Gym Leader Sprout Joe
-    await this._addTrainerEntity(room, TRAINERS.gym_flora_jr, {
-      x: -1.4,
-      z: 0.6,
-      yaw: 0.45,
+    await this._addTrainerById(room, cfg.jrId, cfg.jrPos, {
+      name: `${cfg.title} Jr. Trainer`,
+      title: 'Jr. Trainer',
+      modelUrl: '/models/npcs/trainer_scout.glb',
     });
-    await this._addTrainerEntity(room, TRAINERS.gym_flora, {
-      x: 0,
-      z: -4.7,
-      yaw: 0,
-      interactRadius: 2.8,
-    });
+    await this._addTrainerById(
+      room,
+      cfg.leaderId,
+      { x: 0, z: -4.7, yaw: 0, interactRadius: 2.8 },
+      {
+        name: cfg.fallbackLeader,
+        title: `${cfg.title} Leader`,
+        modelUrl: '/models/npcs/gym_leader_flora.glb',
+      }
+    );
 
     // South Exit Mat
     this._addExitOrStairMat(room, 0, 6.4, {
-      exitToOverworld: 'verdant_gym',
+      exitToOverworld: cfg.id,
     });
   }
 
-  async _buildEmberGym(idx) {
-    const room = this._createRoomShell('ember_gym', idx, 'EMBER VOLT GYM', 5.8, 7.2, {
-      floorTex: createCheckeredFloorTexture('#334155', '#1e293b', 10),
-      wallColor: 0x451a03,
-      trimColor: 0xf59e0b,
+  async _buildIndigoLeague(idx) {
+    const room = this._createRoomShell('indigo_league', idx, 'INDIGO PLATEAU · POKEMON LEAGUE', 6.2, 11.5, {
+      floorTex: createCheckeredFloorTexture('#f8fafc', '#e2e8f0', 12),
+      wallColor: 0xf1f5f9,
+      trimColor: 0xeab308,
     });
     room.spawns = {
-      default: { x: 0, z: 5.0, yaw: Math.PI },
+      default: { x: 0, z: 9.5, yaw: Math.PI },
     };
 
-    // Conductive gold aisle & north podium
-    this._addRug(room, 0, 0.2, 2.2, 8.6, 0xb45309, 0xfacc15);
-    this._addBoxProp(room, 0, -4.7, 3.8, 0.24, 2.4, 0x78350f, { collide: false });
+    // Grand marble & gold royal runner from entrance to Champion podium
+    this._addRug(room, 0, 0.2, 3.6, 19.6, 0x991b1b, 0xfacc15);
 
-    // Electric & Ember Pillars
-    for (const [px, pz] of [
-      [-4.2, -2.0],
-      [4.2, -2.0],
-      [-4.2, 2.0],
-      [4.2, 2.0],
-    ]) {
-      this._addBoxProp(room, px, pz, 1.1, 1.8, 1.1, 0x475569);
-      const coil = this._addBoxProp(room, px, pz, 1.22, 0.3, 1.22, 0xfacc15, {
-        collide: false,
-        emissive: 0xf59e0b,
-        yOffset: 1.35,
-      });
-      this._glowMeshes.push({ roomId: room.id, mesh: coil });
+    // Golden Champion podium & royal throne backdrop at north end
+    this._addBoxProp(room, 0, -9.2, 4.4, 0.24, 2.8, 0xd97706, { collide: false });
+    this._addBoxProp(room, 0, -9.2, 3.4, 0.12, 2.0, 0xfacc15, { collide: false, yOffset: 0.24 });
+    this._addBoxProp(room, 0, -10.8, 2.2, 2.4, 0.65, 0x78350f);
+    this._addBoxProp(room, 0, -10.55, 1.6, 1.7, 0.25, 0xfacc15, { collide: false, yOffset: 0.35 });
+
+    // Side marble pillars with glowing golden League braziers (clear walkable corridor)
+    for (const pz of [7.0, 3.5, 0.0, -3.5, -7.0]) {
+      for (const side of [-1, 1]) {
+        const px = side * 4.6;
+        this._addBoxProp(room, px, pz, 1.05, 2.2, 1.05, 0xcbd5e1);
+        this._addBoxProp(room, px, pz, 1.2, 0.24, 1.2, 0xeab308, { collide: false, yOffset: 2.2 });
+        const flame = this._addBoxProp(room, px, pz, 0.45, 0.36, 0.45, 0xfef08a, {
+          collide: false,
+          emissive: 0xf59e0b,
+          yOffset: 2.44,
+        });
+        this._glowMeshes.push({ roomId: room.id, mesh: flame });
+      }
     }
 
-    // Gym Statue
-    this._addGymStatue(room, -2.2, 4.4, 'ember_gym', 0xf59e0b, {
-      leaderName: 'Lt. Joe',
-      gymTitle: 'EMBER VOLT GYM',
-      lines: [
-        'EMBER VOLT GYM · Leader: Gym Leader Lt. Joe',
-        'Certified Trainers: Lt. Joe',
-      ],
-    });
-
-    // Jr. Trainer Spark Joe & Gym Leader Lt. Joe
-    await this._addTrainerEntity(room, TRAINERS.gym_sparks_jr, {
-      x: 1.4,
-      z: 0.6,
-      yaw: -0.45,
-    });
-    await this._addTrainerEntity(room, TRAINERS.gym_sparks, {
-      x: 0,
-      z: -4.7,
-      yaw: 0,
-      interactRadius: 2.8,
-    });
+    // 4 Elite Four + Champion Rival arranged south -> north
+    const leagueTrainers = [
+      { id: 'e4_lorelei', x: 0, z: 5.5, yaw: 0, name: 'Lorelei Joe', modelUrl: '/models/npcs/gym_leader_flora.glb' },
+      { id: 'e4_bruno', x: 0, z: 2.0, yaw: 0, name: 'Bruno Joe', modelUrl: '/models/npcs/gym_leader_volt.glb' },
+      { id: 'e4_agatha', x: 0, z: -1.5, yaw: 0, name: 'Agatha Joe', modelUrl: '/models/npcs/prof_copolla.glb' },
+      { id: 'e4_lance', x: 0, z: -5.0, yaw: 0, name: 'Lance Joe', modelUrl: '/models/npcs/gym_leader_draco.glb' },
+      { id: 'champion_rival', x: 0, z: -9.2, yaw: 0, name: 'Champion {RIVAL}', modelUrl: '/models/npcs/rival.glb' },
+    ];
+    for (const lt of leagueTrainers) {
+      await this._addTrainerById(
+        room,
+        lt.id,
+        { x: lt.x, z: lt.z, yaw: lt.yaw, interactRadius: 2.6 },
+        {
+          name: lt.name,
+          title: lt.id === 'champion_rival' ? 'Indigo Champion' : 'Elite Four',
+          modelUrl: lt.modelUrl,
+        }
+      );
+    }
 
     // South Exit Mat
-    this._addExitOrStairMat(room, 0, 6.4, {
-      exitToOverworld: 'ember_gym',
+    this._addExitOrStairMat(room, 0, 10.6, {
+      exitToOverworld: 'indigo_league',
     });
   }
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { SPECIES, SPECIES_LIST } from '../data/creatures.js';
+import { BADGE_LIST } from '../data/trainers.js';
 import { hasSave, loadSave } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
 
@@ -1266,7 +1267,7 @@ export class OpeningIntro {
               </div>
               <div class="pkred-save-row">
                 <span class="pkred-save-key">BADGES</span>
-                <span class="pkred-save-val">${badges}/3</span>
+                <span class="pkred-save-val">${badges}/${BADGE_LIST.length || 8}</span>
               </div>
               <div class="pkred-save-row">
                 <span class="pkred-save-key">JOEDEX</span>

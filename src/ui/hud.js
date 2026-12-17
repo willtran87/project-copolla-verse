@@ -42,7 +42,7 @@ export class OverworldHUD {
     this.bottomBarEl = this.el.querySelector('#hud-bottom-bar');
     this.minimapCanvas = this.el.querySelector('#minimap-canvas');
 
-    this.zoneName = 'Copolla Town';
+    this.zoneName = 'Pallet Town';
     this.interactionPrompt = null; // { label, kind, ... } or string
     this.nearbyLabel = null;
     this.nearShrine = false;
@@ -123,7 +123,7 @@ export class OverworldHUD {
     } = state;
 
     const activeRepelSteps = Math.max(0, Math.floor(Number(repelSteps) || 0));
-    const zoneLabel = escapeHtml(String(this.zoneName || 'Copolla Town').toUpperCase());
+    const zoneLabel = escapeHtml(String(this.zoneName || 'Pallet Town').toUpperCase());
 
     const pipsHtml = Array.from({ length: 6 }, (_, idx) => {
       const c = party[idx];

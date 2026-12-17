@@ -14,45 +14,90 @@ const REEL_WEIGHTED_STRIP = [
 
 const PRIZES = [
   {
-    id: 'rare_candy',
-    kind: 'item',
-    itemId: 'rare_candy',
-    name: 'Rare Joe-Candy',
-    cost: 60,
-    icon: '🍬',
-    badge: 'Item',
-    desc: 'Concentrated energy sweet that raises any Copollamon’s level by 1.',
+    id: 'abrajoe',
+    kind: 'creature',
+    speciesId: 'abrajoe',
+    level: 9,
+    name: 'Lv.9 Abrajoe',
+    cost: 120,
+    icon: '🔮',
+    badge: 'Psychic',
+    desc: 'Telekinetic Gen 1 Copollamon! Evolves into Kadabrajoe & Alakajoe.',
   },
   {
-    id: 'tm04_pay_day',
+    id: 'clefairyjoe',
+    kind: 'creature',
+    speciesId: 'clefairyjoe',
+    level: 8,
+    name: 'Lv.8 Clefairyjoe',
+    cost: 160,
+    icon: '🌙',
+    badge: 'Normal',
+    desc: 'Rare lunar Copollamon from Mt. Moon! Joins your Party or PC Box.',
+  },
+  {
+    id: 'nidojoe',
+    kind: 'creature',
+    speciesId: 'nidojoe',
+    level: 17,
+    name: 'Lv.17 Nidojoe',
+    cost: 240,
+    icon: '🦏',
+    badge: 'Poison',
+    desc: 'Fierce horn-horned Nidorino Copollamon! Joins your Party or PC Box.',
+  },
+  {
+    id: 'dratinijoe',
+    kind: 'creature',
+    speciesId: 'dratinijoe',
+    level: 18,
+    name: 'Lv.18 Dratinijoe',
+    cost: 320,
+    icon: '🐉',
+    badge: 'Dragon',
+    desc: 'Elusive Dragon-type Copollamon! Evolves into Dragonairjoe & Dragonjoe.',
+  },
+  {
+    id: 'scytherjoe',
+    kind: 'creature',
+    speciesId: 'scytherjoe',
+    level: 25,
+    name: 'Lv.25 Scytherjoe',
+    cost: 420,
+    icon: '⚔️',
+    badge: 'Bug/Flying',
+    desc: 'Razor-scythe mantis Copollamon exclusive to Red Version!',
+  },
+  {
+    id: 'porygonjoe',
+    kind: 'creature',
+    speciesId: 'porygonjoe',
+    level: 26,
+    name: 'Lv.26 Porygonjoe',
+    cost: 600,
+    icon: '🔷',
+    badge: 'Normal',
+    desc: 'Virtual cybernetic Copollamon crafted exclusively for the Celadon Game Corner!',
+  },
+  {
+    id: 'tm24_thunderbolt',
     kind: 'item',
-    itemId: 'tm04_pay_day',
-    name: 'TM04 Pay Day',
-    cost: 80,
+    itemId: 'tm24_thunderbolt',
+    name: 'TM24 Thunderbolt',
+    cost: 180,
     icon: '💿',
-    badge: 'TM04',
-    desc: 'Teaches Pay Day (Normal · 45 PWR) — scatters bonus ₽ Coins in battle!',
+    badge: 'TM24',
+    desc: 'Teaches Thunderbolt (Electric · 95 PWR) — high-voltage beam with paralysis chance!',
   },
   {
     id: 'tm05_hyper_beam',
     kind: 'item',
     itemId: 'tm05_hyper_beam',
     name: 'TM05 Hyper Beam',
-    cost: 140,
+    cost: 260,
     icon: '💿',
     badge: 'TM05',
     desc: 'Teaches Hyper Beam (Normal · 135 PWR) — massive beam requiring 1 turn recharge.',
-  },
-  {
-    id: 'dracojoe',
-    kind: 'creature',
-    speciesId: 'dracojoe',
-    level: 12,
-    name: 'Lv.12 Dragonjoe',
-    cost: 180,
-    icon: '🐉',
-    badge: 'Dragon',
-    desc: 'Rare Dragon/Flying Gen 1 Copollamon! Joins your Party or PC Box.',
   },
 ];
 
@@ -445,6 +490,9 @@ export class SlotsUI {
           <button type="button" class="action-btn" id="btn-buy-coins-50" ${money >= 500 && !spinning ? '' : 'disabled'}>
             ₽500 → 50 Coins
           </button>
+          <button type="button" class="action-btn" id="btn-buy-coins-200" ${money >= 2000 && !spinning ? '' : 'disabled'}>
+            ₽2,000 → 200 Coins
+          </button>
         </div>
       </div>
 
@@ -488,7 +536,9 @@ export class SlotsUI {
     const rows = PRIZES.map((p) => {
       const canAfford = coins >= p.cost;
       const ownedTxt =
-        p.kind === 'item' ? `In Bag: ×${state.bag?.[p.itemId] ?? 0}` : 'Lv.12 Dragon';
+        p.kind === 'item'
+          ? `In Bag: ×${state.bag?.[p.itemId] ?? 0}`
+          : `Lv.${p.level || 12} ${p.badge || 'Copollamon'}`;
       return `
         <div class="shop-item-row">
           <div class="shop-item-icon">${p.icon}</div>
@@ -529,7 +579,7 @@ export class SlotsUI {
       <div class="modal-card slots-card" role="dialog" aria-label="Joe-Corner Slot Machine">
         <div class="modal-header">
           <div>
-            <h2>🎰 Joe-Corner Arcade</h2>
+            <h2>🎰 Celadon Game Corner</h2>
             <div class="muted">${escapeHtml(this.feedbackMsg)}</div>
           </div>
           <div class="slots-balances">
@@ -560,6 +610,7 @@ export class SlotsUI {
 
     this.el.querySelector('#btn-buy-coins-10')?.addEventListener('click', () => this._buyCoins(10, 100));
     this.el.querySelector('#btn-buy-coins-50')?.addEventListener('click', () => this._buyCoins(50, 500));
+    this.el.querySelector('#btn-buy-coins-200')?.addEventListener('click', () => this._buyCoins(200, 2000));
 
     this.el.querySelectorAll('[data-set-bet]').forEach((btn) => {
       btn.addEventListener('click', () => {

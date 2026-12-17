@@ -10,6 +10,8 @@ const DEFAULT_BAG = {
   potion: 3,
   super_potion: 0,
   hyper_potion: 0,
+  max_potion: 0,
+  full_restore: 0,
   antidote: 0,
   paralyze_heal: 0,
   burn_heal: 0,
@@ -18,6 +20,8 @@ const DEFAULT_BAG = {
   ether: 0,
   revive: 0,
   repel: 0,
+  super_repel: 0,
+  max_repel: 0,
   rare_candy: 0,
   escape_rope: 0,
   joe_nugget: 0,
@@ -26,6 +30,14 @@ const DEFAULT_BAG = {
   tm03_draco_pulse: 0,
   tm04_pay_day: 0,
   tm05_hyper_beam: 0,
+  tm06_toxic: 0,
+  tm11_bubble_beam: 0,
+  tm21_mega_drain: 0,
+  tm24_thunderbolt: 0,
+  tm27_fissure: 0,
+  tm34_bide: 0,
+  tm38_fire_blast: 0,
+  tm46_psywave: 0,
 };
 
 const DEFAULT_OPTIONS = {
@@ -38,6 +50,18 @@ const DEFAULT_OPTIONS = {
 };
 
 const DEFAULT_KEY_ITEMS = ['town_map', 'running_shoes', 'joe_finder'];
+
+const LEGACY_LANDMARK_MAP = {
+  village: 'pallet_town',
+  verdant_gym: 'pewter_gym',
+  ember_gym: 'vermilion_gym',
+  apex_summit: 'indigo_plateau',
+};
+
+const LEGACY_LOCATION_MAP = {
+  verdant_gym: 'pewter_gym',
+  ember_gym: 'vermilion_gym',
+};
 
 function normalizeKeyItems(val) {
   const arr = toArray(val).filter((v) => typeof v === 'string' && v.trim());
@@ -92,9 +116,11 @@ function toSet(val) {
 }
 
 function normalizeVisitedLandmarks(val) {
-  const arr = toArray(val).filter((v) => typeof v === 'string' && v.trim());
-  if (!arr.includes('village')) {
-    arr.unshift('village');
+  const arr = toArray(val)
+    .filter((v) => typeof v === 'string' && v.trim())
+    .map((v) => LEGACY_LANDMARK_MAP[v] || v);
+  if (!arr.includes('pallet_town')) {
+    arr.unshift('pallet_town');
   }
   return Array.from(new Set(arr));
 }
@@ -107,7 +133,7 @@ function hydrateCreature(raw) {
 
 export function createDefaultSave() {
   return {
-    version: 2,
+    version: 3,
     playerName: 'JOE',
     rivalName: 'EVIL JOE',
     trainerId: Math.floor(10000 + Math.random() * 89999),
@@ -119,7 +145,7 @@ export function createDefaultSave() {
     labRivalDone: false,
     bedroomPotionTaken: false,
     repelSteps: 0,
-    visitedLandmarks: ['village'],
+    visitedLandmarks: ['pallet_town'],
     party: [],
     pcBox: [],
     joedexCaught: new Set(),
@@ -139,6 +165,7 @@ export function createDefaultSave() {
     daycare: null,
     options: { ...DEFAULT_OPTIONS },
     defeatedTrainers: new Set(),
+    defeatedStatics: new Set(),
     collectedOrbs: new Set(),
     hiddenItemsFound: new Set(),
     tradeCompleted: false,
@@ -153,8 +180,12 @@ export function writeSave(state) {
   if (typeof localStorage === 'undefined' || !state) return false;
   try {
     const hallOfFameTeam = Array.isArray(state.hallOfFameTeam) ? state.hallOfFameTeam : [];
+    const defeatedStaticsSet = toSet(state.defeatedStatics);
+    if (state.legendaryCaught) {
+      defeatedStaticsSet.add('static_mewtwo');
+    }
     const payload = {
-      version: 2,
+      version: 3,
       playerName: typeof state.playerName === 'string' && state.playerName.trim() ? state.playerName.trim() : 'JOE',
       rivalName: typeof state.rivalName === 'string' && state.rivalName.trim() ? state.rivalName.trim() : 'EVIL JOE',
       trainerId: Number.isFinite(Number(state.trainerId))
@@ -201,10 +232,11 @@ export function writeSave(state) {
       daycare: state.daycare && typeof state.daycare === 'object' ? { ...state.daycare } : null,
       options: { ...DEFAULT_OPTIONS, ...(state.options && typeof state.options === 'object' ? state.options : {}) },
       defeatedTrainers: toArray(state.defeatedTrainers),
+      defeatedStatics: Array.from(defeatedStaticsSet),
       collectedOrbs: toArray(state.collectedOrbs),
       hiddenItemsFound: toArray(state.hiddenItemsFound),
       tradeCompleted: Boolean(state.tradeCompleted),
-      legendaryCaught: Boolean(state.legendaryCaught),
+      legendaryCaught: Boolean(state.legendaryCaught || defeatedStaticsSet.has('static_mewtwo')),
       playerPos: state.playerPos
         ? { x: Number(state.playerPos.x) || 0, z: Number(state.playerPos.z) || -2 }
         : { x: 0, z: -2 },
@@ -228,6 +260,7 @@ export function loadSave() {
     if (!parsed || typeof parsed !== 'object') return null;
 
     const defaults = createDefaultSave();
+    const savedVersion = Number(parsed.version) || 2;
     const party = (Array.isArray(parsed.party) ? parsed.party : [])
       .map(hydrateCreature)
       .filter(Boolean);
@@ -239,11 +272,13 @@ export function loadSave() {
       : defaults.hallOfFameTeam;
 
     const isLegacyOverworldSave = party.length > 0 && !parsed.locationId;
-    const locationId = isLegacyOverworldSave
+    const rawLocationId = isLegacyOverworldSave
       ? 'overworld'
       : typeof parsed.locationId === 'string' && parsed.locationId.trim()
       ? parsed.locationId.trim()
       : defaults.locationId;
+    const locationId = LEGACY_LOCATION_MAP[rawLocationId] || rawLocationId;
+
     const interiorPos =
       parsed.interiorPos && typeof parsed.interiorPos === 'object'
         ? {
@@ -263,9 +298,41 @@ export function loadSave() {
       ? parsed.labRivalDone
       : defaults.labRivalDone;
 
+    let hadCrownBadge = false;
+    const migratedBadges = [];
+    for (const badgeId of toArray(parsed.badges)) {
+      if (typeof badgeId !== 'string' || !badgeId.trim()) continue;
+      if (badgeId === 'crown_badge') {
+        hadCrownBadge = true;
+        continue;
+      }
+      const mapped = badgeId === 'sprout_badge' ? 'boulder_badge' : badgeId;
+      if (!migratedBadges.includes(mapped)) {
+        migratedBadges.push(mapped);
+      }
+    }
+
+    const defeatedStatics = toSet(parsed.defeatedStatics);
+    const legendaryCaught = Boolean(parsed.legendaryCaught || defeatedStatics.has('static_mewtwo'));
+    if (legendaryCaught) {
+      defeatedStatics.add('static_mewtwo');
+    }
+
+    const shouldRelocateOverworld = savedVersion < 3 && locationId === 'overworld';
+    const playerPos = shouldRelocateOverworld
+      ? { x: -77, z: 50, yaw: Math.PI }
+      : parsed.playerPos
+      ? { x: Number(parsed.playerPos.x) || 0, z: Number(parsed.playerPos.z) || -2 }
+      : defaults.playerPos;
+    const playerYaw = shouldRelocateOverworld
+      ? Math.PI
+      : Number.isFinite(parsed.playerYaw)
+      ? parsed.playerYaw
+      : defaults.playerYaw;
+
     return {
       ...defaults,
-      version: parsed.version || 2,
+      version: 3,
       playerName: typeof parsed.playerName === 'string' && parsed.playerName.trim()
         ? parsed.playerName.trim()
         : defaults.playerName,
@@ -292,9 +359,9 @@ export function loadSave() {
       pcBox,
       joedexCaught: toSet(parsed.joedexCaught),
       joedexSeen: toSet(parsed.joedexSeen),
-      badges: toArray(parsed.badges),
+      badges: migratedBadges,
       keyItems: normalizeKeyItems(parsed.keyItems),
-      hallOfFame: Boolean(parsed.hallOfFame || hallOfFameTeam.length > 0),
+      hallOfFame: Boolean(parsed.hallOfFame || hadCrownBadge || hallOfFameTeam.length > 0),
       hallOfFameTeam,
       hallOfFameHistory: hydrateHallOfFameHistory(parsed.hallOfFameHistory),
       diplomaEarned: Boolean(parsed.diplomaEarned),
@@ -309,14 +376,13 @@ export function loadSave() {
       daycare: hydrateDaycare(parsed.daycare),
       options: { ...defaults.options, ...(parsed.options && typeof parsed.options === 'object' ? parsed.options : {}) },
       defeatedTrainers: toSet(parsed.defeatedTrainers),
+      defeatedStatics,
       collectedOrbs: toSet(parsed.collectedOrbs),
       hiddenItemsFound: toSet(parsed.hiddenItemsFound),
       tradeCompleted: Boolean(parsed.tradeCompleted),
-      legendaryCaught: Boolean(parsed.legendaryCaught),
-      playerPos: parsed.playerPos
-        ? { x: Number(parsed.playerPos.x) || 0, z: Number(parsed.playerPos.z) || -2 }
-        : defaults.playerPos,
-      playerYaw: Number.isFinite(parsed.playerYaw) ? parsed.playerYaw : defaults.playerYaw,
+      legendaryCaught,
+      playerPos,
+      playerYaw,
       savedAt: Number(parsed.savedAt) || Date.now(),
     };
   } catch (err) {

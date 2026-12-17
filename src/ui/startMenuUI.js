@@ -1,4 +1,5 @@
 import { audio } from '../engine/audio.js';
+import { BADGE_LIST } from '../data/trainers.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -138,7 +139,7 @@ export class StartMenuUI {
         <div class="start-menu-header">
           <div class="start-menu-player">${escapeHtml(playerName)}</div>
           <div class="start-menu-stats">
-            <span>BADGES ${badges}/3</span>
+            <span>BADGES ${badges}/${BADGE_LIST.length || 8}</span>
             <span>P${money.toLocaleString()}</span>
           </div>
         </div>

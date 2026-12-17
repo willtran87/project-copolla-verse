@@ -24,8 +24,12 @@ const TRAINER_NPC_POS = new THREE.Vector3(3.25, 80.02, -3.45);
 
 const BIOME_ARENA_COLORS = {
   meadow: { ground: 0xa7d996, playerPad: 0x76c473, wildPad: 0x76c473, padTrim: 0xfef9c3, sky: 0xdbeafe },
+  forest: { ground: 0x6ba368, playerPad: 0x4f8a4b, wildPad: 0x4f8a4b, padTrim: 0xd9f99d, sky: 0xbfe3c0 },
   lab: { ground: 0xe2e8f0, playerPad: 0xcbd5e1, wildPad: 0xcbd5e1, padTrim: 0x94a3b8, sky: 0xf1f5f9 },
   ember: { ground: 0xf3c6a5, playerPad: 0xe09f7d, wildPad: 0xe09f7d, padTrim: 0xfef3c7, sky: 0xffedd5 },
+  rock: { ground: 0xb8a389, playerPad: 0x9c866c, wildPad: 0x9c866c, padTrim: 0xfef3c7, sky: 0xe7e5e4 },
+  cave: { ground: 0x78716c, playerPad: 0x57534e, wildPad: 0x57534e, padTrim: 0xd6d3d1, sky: 0x44403c },
+  water: { ground: 0x7dd3fc, playerPad: 0x38bdf8, wildPad: 0x38bdf8, padTrim: 0xe0f2fe, sky: 0xbae6fd },
   frost: { ground: 0xdce8f5, playerPad: 0xb6d6f2, wildPad: 0xb6d6f2, padTrim: 0xffffff, sky: 0xe0f2fe },
   summit: { ground: 0xe5def7, playerPad: 0xcbc0eb, wildPad: 0xcbc0eb, padTrim: 0xfef08a, sky: 0xede9fe },
   gym: { ground: 0xcbd5e1, playerPad: 0x94a3b8, wildPad: 0x94a3b8, padTrim: 0xf8fafc, sky: 0xe2e8f0 },
@@ -267,7 +271,16 @@ export class BattleScene {
       return trainersMod.formatTrainerName(trainer, this.rivalName);
     }
     let name = trainer.name || 'Trainer';
-    if ((trainer.id === 'rival_1' || trainer.id === 'rival_2' || trainer.usesRivalStarter || trainer.usesRivalEvolvedStarter) && this.rivalName) {
+    if (
+      (trainer.id === 'rival_1' ||
+        trainer.id === 'rival_2' ||
+        String(trainer.id || '').startsWith('rival') ||
+        trainer.id === 'champion_rival' ||
+        trainer.partyByRivalStarter ||
+        trainer.usesRivalStarter ||
+        trainer.usesRivalEvolvedStarter) &&
+      this.rivalName
+    ) {
       name = name.replace(/\{RIVAL\}/g, this.rivalName).replace(/\bVance\b/g, this.rivalName);
     }
     return name;
@@ -336,13 +349,13 @@ export class BattleScene {
 
     this._clearModels();
     const arenaBiome =
-      this.mode === 'legendary'
-        ? 'summit'
-        : biome === 'lab' || trainer?.isLabBattle
+      biome === 'lab' || trainer?.isLabBattle
         ? 'lab'
         : biome === 'gym' || (trainer?.isGymLeader && !trainer?.isChampion)
         ? 'gym'
-        : biome;
+        : trainer?.isChampion
+        ? 'summit'
+        : biome || (this.mode === 'legendary' ? 'summit' : 'meadow');
     this._applyBiomeTheme(arenaBiome);
 
     for (const c of this.party) resetStages(c);
@@ -355,11 +368,18 @@ export class BattleScene {
     }
 
     if (this.mode === 'trainer' && trainer) {
-      const defs = [...(trainer.party || trainer.team || [])];
-      if (trainer.usesRivalStarter || trainer.usesRivalEvolvedStarter) {
+      let defs = [...(trainer.party || trainer.team || [])];
+      if (trainer.partyByRivalStarter || trainer.usesRivalStarter || trainer.usesRivalEvolvedStarter) {
         const counterFallback = { pyrojoe: 'aquajoe', bulbajoe: 'pyrojoe', aquajoe: 'bulbajoe' };
         const evolvedFallback = { pyrojoe: 'blazojoe', bulbajoe: 'florajoe', aquajoe: 'hydrojoe' };
-        const baseFromEvolved = { blazojoe: 'pyrojoe', florajoe: 'bulbajoe', hydrojoe: 'aquajoe' };
+        const baseFromEvolved = {
+          blazojoe: 'pyrojoe',
+          charmeleonjoe: 'pyrojoe',
+          florajoe: 'bulbajoe',
+          ivysaurjoe: 'bulbajoe',
+          hydrojoe: 'aquajoe',
+          wartortlejoe: 'aquajoe',
+        };
         const resolveCounter = (id) =>
           typeof trainersMod.getCounterStarter === 'function'
             ? trainersMod.getCounterStarter(id)
@@ -374,7 +394,17 @@ export class BattleScene {
           let pStarter = starterId;
           if (!pStarter) {
             const foundStarter = this.party.find((c) =>
-              ['pyrojoe', 'bulbajoe', 'aquajoe', 'blazojoe', 'florajoe', 'hydrojoe'].includes(c.speciesId)
+              [
+                'pyrojoe',
+                'bulbajoe',
+                'aquajoe',
+                'charmeleonjoe',
+                'ivysaurjoe',
+                'wartortlejoe',
+                'blazojoe',
+                'florajoe',
+                'hydrojoe',
+              ].includes(c.speciesId)
             );
             if (foundStarter) {
               pStarter = baseFromEvolved[foundStarter.speciesId] || foundStarter.speciesId;
@@ -385,31 +415,35 @@ export class BattleScene {
           resolvedRivalBase = baseFromEvolved[resolvedRivalBase];
         }
 
-        const rivalAceId = trainer.usesRivalEvolvedStarter
-          ? resolveEvolved(resolvedRivalBase)
-          : resolvedRivalBase;
+        if (trainer.partyByRivalStarter && Array.isArray(trainer.partyByRivalStarter[resolvedRivalBase])) {
+          defs = trainer.partyByRivalStarter[resolvedRivalBase].map((d) => ({ ...d }));
+        } else if (trainer.usesRivalStarter || trainer.usesRivalEvolvedStarter) {
+          const rivalAceId = trainer.usesRivalEvolvedStarter
+            ? resolveEvolved(resolvedRivalBase)
+            : resolvedRivalBase;
 
-        if (rivalAceId && SPECIES[rivalAceId]) {
-          const starterAll = new Set([
-            'pyrojoe',
-            'bulbajoe',
-            'aquajoe',
-            'blazojoe',
-            'florajoe',
-            'hydrojoe',
-          ]);
-          const placeholderIdx = defs.findIndex((d) => starterAll.has(d.speciesId));
-          const aceLevel =
-            trainer.rivalStarterLevel ??
-            (defs.length > 0
-              ? Math.max(...defs.map((d) => d.level || 6))
-              : trainer.usesRivalEvolvedStarter
-              ? 13
-              : 6);
-          if (placeholderIdx >= 0) {
-            defs[placeholderIdx] = { ...defs[placeholderIdx], speciesId: rivalAceId };
-          } else {
-            defs.push({ speciesId: rivalAceId, level: aceLevel });
+          if (rivalAceId && SPECIES[rivalAceId]) {
+            const starterAll = new Set([
+              'pyrojoe',
+              'bulbajoe',
+              'aquajoe',
+              'blazojoe',
+              'florajoe',
+              'hydrojoe',
+            ]);
+            const placeholderIdx = defs.findIndex((d) => starterAll.has(d.speciesId));
+            const aceLevel =
+              trainer.rivalStarterLevel ??
+              (defs.length > 0
+                ? Math.max(...defs.map((d) => d.level || 6))
+                : trainer.usesRivalEvolvedStarter
+                ? 13
+                : 6);
+            if (placeholderIdx >= 0) {
+              defs[placeholderIdx] = { ...defs[placeholderIdx], speciesId: rivalAceId };
+            } else {
+              defs.push({ speciesId: rivalAceId, level: aceLevel });
+            }
           }
         }
       }
@@ -450,7 +484,9 @@ export class BattleScene {
       this.mode === 'trainer'
         ? `${this.trainerDisplayName} challenges you! Sent out ${wildLabel} (Lv.${this.wildCreature.level})!`
         : this.mode === 'legendary'
-        ? `The Summit trembles! Legendary ${wildLabel} (Lv.${this.wildCreature.level}) appeared!`
+        ? `A legendary presence! ${wildLabel} (Lv.${this.wildCreature.level}) appeared!`
+        : this.mode === 'static'
+        ? `${wildLabel} (Lv.${this.wildCreature.level}) blocked the path and attacked!`
         : `A wild ${wildLabel} (Lv.${this.wildCreature.level}) with Joe's face appeared!`;
 
     this._emitUI(openMsg);
@@ -1521,14 +1557,22 @@ export class BattleScene {
         this._emitUI(`${targetName} has fainted! Use a Revive instead.`);
         return;
       }
-      if (item.heal && !item.curesStatus && !item.curesStatusType && !item.restorePp && target.hp >= target.maxHp) {
-        this._emitUI(`${targetName} already has full HP!`);
-        return;
-      }
       const hasConf = target === this.playerCreature && this.playerVolatiles.confused > 0;
-      if (item.curesStatus && !item.heal && !target.status && !hasConf) {
-        this._emitUI(`${targetName} doesn't have any status condition!`);
-        return;
+      const isFullRestore = Boolean(item.fullRestore || (item.heal && item.curesStatus));
+      if (isFullRestore) {
+        if (target.hp >= target.maxHp && !target.status && !hasConf) {
+          this._emitUI(`${targetName} is already at full health!`);
+          return;
+        }
+      } else {
+        if (item.heal && !item.curesStatusType && !item.restorePp && target.hp >= target.maxHp) {
+          this._emitUI(`${targetName} already has full HP!`);
+          return;
+        }
+        if (item.curesStatus && !item.heal && !target.status && !hasConf) {
+          this._emitUI(`${targetName} doesn't have any status condition!`);
+          return;
+        }
       }
       if (item.curesStatusType && target.status !== item.curesStatusType) {
         this._emitUI(`It won't have any effect on ${targetName}!`);
@@ -1561,13 +1605,26 @@ export class BattleScene {
       target.status = null;
       target.statusTurns = 0;
       notes.push(`revived with ${target.hp} HP`);
+    } else if (item.fullRestore) {
+      const before = target.hp;
+      target.hp = target.maxHp;
+      if (target.hp > before) notes.push(`restored ${target.hp - before} HP`);
+      if (target.status) {
+        target.status = null;
+        target.statusTurns = 0;
+        notes.push('cured status');
+      }
+      if (target === this.playerCreature && this.playerVolatiles.confused > 0) {
+        this.playerVolatiles.confused = 0;
+        notes.push('cured confusion');
+      }
     }
-    if (item.heal) {
+    if (!item.fullRestore && item.heal) {
       const before = target.hp;
       target.hp = Math.min(target.maxHp, target.hp + item.heal);
       notes.push(`restored ${target.hp - before} HP`);
     }
-    if (item.curesStatus) {
+    if (!item.fullRestore && item.curesStatus) {
       if (target.status) {
         target.status = null;
         target.statusTurns = 0;

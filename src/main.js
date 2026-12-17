@@ -14,8 +14,10 @@ import {
 import { ITEMS, getSellPrice } from './data/items.js';
 import {
   BADGES,
+  BADGE_LIST,
   NPCS,
   TRAINERS,
+  STATIC_ENCOUNTERS,
   formatTrainerName,
   formatDialogueLines,
   getCounterStarter,
@@ -168,9 +170,9 @@ function createLoadingScreen() {
   el.className = 'loading-screen';
   el.innerHTML = `
     <div class="loading-card">
-      <div class="brand-badge">3D COPOLLAMON RPG • JOE VERSION</div>
+      <div class="brand-badge">3D COPOLLAMON RPG • KANTO RED VERSION</div>
       <h1 class="loading-logo">COPOLLAMON</h1>
-      <div class="muted" id="loading-status">Preparing Copolla Region assets...</div>
+      <div class="muted" id="loading-status">Preparing Kanto Region assets...</div>
       <div class="loading-bar-track">
         <div class="loading-bar-fill" id="loading-bar-fill"></div>
       </div>
@@ -465,6 +467,12 @@ function applySaveData(saved) {
   if (!(state.hiddenItemsFound instanceof Set)) {
     state.hiddenItemsFound = new Set(state.hiddenItemsFound || []);
   }
+  if (!(state.defeatedStatics instanceof Set)) {
+    state.defeatedStatics = new Set(state.defeatedStatics || []);
+  }
+  if (state.legendaryCaught) {
+    state.defeatedStatics.add('static_mewtwo');
+  }
   if (!Array.isArray(state.badges)) {
     state.badges = Array.from(state.badges || []);
   }
@@ -472,9 +480,9 @@ function applySaveData(saved) {
     state.keyItems = [...fresh.keyItems];
   }
   if (!Array.isArray(state.visitedLandmarks) || state.visitedLandmarks.length === 0) {
-    state.visitedLandmarks = ['village'];
-  } else if (!state.visitedLandmarks.includes('village')) {
-    state.visitedLandmarks.unshift('village');
+    state.visitedLandmarks = ['pallet_town'];
+  } else if (!state.visitedLandmarks.includes('pallet_town')) {
+    state.visitedLandmarks.unshift('pallet_town');
   }
   state.pcItems = state.pcItems && typeof state.pcItems === 'object' ? state.pcItems : {};
   state.coins = Number.isFinite(Number(state.coins)) ? Math.max(0, Math.floor(Number(state.coins))) : fresh.coins;
@@ -500,33 +508,61 @@ function applySaveData(saved) {
   state.hallOfFame = Boolean(state.hallOfFame || hasBadge('crown_badge'));
 }
 
-function recordVisitedLandmark(zoneLabel = '', x = overworld?.trainerPos?.x ?? 0, z = overworld?.trainerPos?.z ?? 0) {
+function recordVisitedLandmark(zoneLabel = '', x = overworld?.trainerPos?.x ?? -77, z = overworld?.trainerPos?.z ?? 50) {
   if (!Array.isArray(state.visitedLandmarks)) {
-    state.visitedLandmarks = ['village'];
+    state.visitedLandmarks = ['pallet_town'];
   }
   const add = (id) => {
     if (id && !state.visitedLandmarks.includes(id)) {
       state.visitedLandmarks.push(id);
     }
   };
-  add('village');
+  add('pallet_town');
   if (zoneLabel) add(zoneLabel);
-  if (zoneLabel === 'Route 1 · Sunlit Glade') add('route1_glade');
-  if (zoneLabel === 'Route 1 · Pondside Reeds') add('route1_pond');
-  if (zoneLabel === 'Route 1 · Sprout Grove' || (x < -48 && z < -12)) add('verdant_gym');
-  if (zoneLabel === 'Route 2 · Ember Foothills') add('route2_foothills');
-  if (zoneLabel === 'Route 2 · Volcanic Basin') add('route2_basin');
-  if (zoneLabel === 'Route 2 · Volt Ridge' || (x > 48 && z < -10)) add('ember_gym');
-  if (
-    zoneLabel === 'Route 3 · Frost Pass' ||
-    zoneLabel === 'Route 3 · Mystic Hollow' ||
-    zoneLabel === 'Route 3 · Frost & Mystic Pass' ||
-    z < -32
-  ) {
-    add('route3_pass');
+  const zl = String(zoneLabel || '').toLowerCase();
+
+  if (zl.includes('pallet') || (x >= -90 && x <= -64 && z >= 40 && z <= 64)) add('pallet_town');
+  if (zl.includes('route 1') && !zl.includes('route 10') && !zl.includes('route 11') && !zl.includes('route 12')) add('route_1');
+  if (zl.includes('viridian city') || zl.includes('viridian gym') || (x >= -92 && x <= -62 && z >= -4 && z <= 20)) {
+    add('viridian_city');
   }
-  if (zoneLabel === 'Champion Apex Summit' || z < -72) {
-    add('apex_summit');
+  if (zl.includes('viridian forest')) add('viridian_forest');
+  if (zl.includes('pewter') || (x >= -92 && x <= -62 && z >= -74 && z <= -50)) {
+    add('pewter_city');
+  }
+  if (zl.includes('mt. moon') || zl.includes('mt moon')) add('mt_moon');
+  if (zl.includes('cerulean city') || zl.includes('cerulean gym') || (x >= 24 && x <= 48 && z >= -86 && z <= -66)) {
+    add('cerulean_city');
+  }
+  if (zl.includes('cerulean cave')) add('cerulean_cave');
+  if (zl.includes('route 24') || zl.includes('route 25')) add('route_24');
+  if (zl.includes('power plant')) add('power_plant');
+  if (zl.includes('lavender') || (x >= 80 && x <= 104 && z >= -44 && z <= -18)) {
+    add('lavender_town');
+  }
+  if (zl.includes('vermilion') || (x >= 22 && x <= 50 && z >= 12 && z <= 32)) {
+    add('vermilion_city');
+  }
+  if (zl.includes('saffron') || (x >= 22 && x <= 50 && z >= -44 && z <= -24)) {
+    add('saffron_city');
+  }
+  if (zl.includes('celadon') || (x >= -20 && x <= 6 && z >= -44 && z <= -22)) {
+    add('celadon_city');
+  }
+  if (zl.includes('cycling road') || zl.includes('route 16')) add('cycling_road');
+  if (zl.includes('fuchsia') || (x >= -6 && x <= 22 && z >= 68 && z <= 88)) {
+    add('fuchsia_city');
+  }
+  if (zl.includes('safari zone')) add('safari_zone');
+  if (zl.includes('seafoam') || zl.includes('route 19') || zl.includes('route 20') || zl.includes('route 21')) {
+    add('seafoam_islands');
+  }
+  if (zl.includes('cinnabar') || (x >= -92 && x <= -62 && z >= 95 && z <= 116)) {
+    add('cinnabar_island');
+  }
+  if (zl.includes('victory road') || zl.includes('route 22') || zl.includes('route 23')) add('victory_road');
+  if (zl.includes('indigo') || (x <= -94 && z <= -68)) {
+    add('indigo_plateau');
   }
 }
 
@@ -565,9 +601,10 @@ function syncOverworldState() {
   const leadCreature = state.party.find((c) => c && c.hp > 0) || state.party[0];
   overworld?.syncWorldState({
     defeatedTrainers: state.defeatedTrainers,
+    defeatedStatics: state.defeatedStatics,
     collectedOrbs: state.collectedOrbs,
     hiddenItemsFound: state.hiddenItemsFound,
-    omnijoeDefeated: Boolean(state.legendaryCaught),
+    omnijoeDefeated: Boolean(state.legendaryCaught || state.defeatedStatics?.has?.('static_mewtwo')),
     playerName: state.playerName,
     rivalName: state.rivalName,
     repelSteps: state.repelSteps ?? 0,
@@ -577,12 +614,37 @@ function syncOverworldState() {
   });
 }
 
-function getOverworldTrack(zoneName) {
-  return zoneName === 'Copolla Town' ||
-    zoneName === 'Copolla Joe-Center' ||
-    zoneName === 'Copolla Joe-Mart'
-    ? 'town'
-    : 'overworld';
+function getOverworldTrack(zoneName = '') {
+  const z = String(zoneName || '').toLowerCase();
+  if (z.includes('lavender') || z.includes('pokemon tower')) return 'lavender';
+  if (
+    z.includes('mt. moon') ||
+    z.includes('mt moon') ||
+    z.includes('rock tunnel') ||
+    z.includes('cerulean cave') ||
+    z.includes('victory road') ||
+    z.includes('diglett')
+  ) {
+    return 'cave';
+  }
+  if (z.includes('indigo plateau') || z.includes('pokemon league')) return 'league';
+  if (
+    z.includes('pallet town') ||
+    z.includes('viridian city') ||
+    z.includes('pewter city') ||
+    z.includes('cerulean city') ||
+    z.includes('vermilion city') ||
+    z.includes('saffron city') ||
+    z.includes('celadon city') ||
+    z.includes('fuchsia city') ||
+    z.includes('cinnabar island') ||
+    z.includes('joe-center') ||
+    z.includes('joe-mart') ||
+    z === 'copolla town'
+  ) {
+    return 'town';
+  }
+  return 'overworld';
 }
 
 function enterOpening() {
@@ -626,7 +688,7 @@ function enterStarterSelect() {
   starterUI.show();
 }
 
-function enterInterior(roomId, spawnKeyOrPos = 'default') {
+function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
   const targetRoom = roomId || 'bedroom_2f';
   overworld?.keys?.clear();
   overworld?.setActive(false);
@@ -641,7 +703,7 @@ function enterInterior(roomId, spawnKeyOrPos = 'default') {
   state.locationId = targetRoom;
   interiors.setActive(true);
   syncInteriorsState();
-  const roomInfo = interiors.enterRoom(targetRoom, spawnKeyOrPos);
+  const roomInfo = interiors.enterRoom(targetRoom, spawnKeyOrPos, returnDoorId);
   hud.zoneName = roomInfo?.label || interiors.getRoomLabel(targetRoom) || targetRoom;
   hud.interactionPrompt = null;
   hud.nearShrine = false;
@@ -650,7 +712,7 @@ function enterInterior(roomId, spawnKeyOrPos = 'default') {
   hud.show(state);
 
   const bgm =
-    targetRoom === 'verdant_gym' || targetRoom === 'ember_gym'
+    targetRoom.endsWith('_gym') || targetRoom === 'indigo_league'
       ? 'gym'
       : targetRoom === 'prof_lab'
       ? 'lab'
@@ -674,37 +736,48 @@ function enterOverworld() {
   battleUI.hide();
   overworld.setActive(true);
   hud.setInteriorMode(false);
-  const px = overworld?.trainerPos?.x ?? 0;
-  const pz = overworld?.trainerPos?.z ?? 0;
+  const px = overworld?.trainerPos?.x ?? -77;
+  const pz = overworld?.trainerPos?.z ?? 50;
   const ovZone =
     overworld?._computeZoneLabel?.(overworld?._getZoneAt?.(px, pz)) ||
     overworld?.currentZoneName ||
-    'Copolla Town';
+    'Pallet Town';
   if (overworld) overworld.currentZoneName = ovZone;
   hud.zoneName = ovZone;
   hud.interactionPrompt = null;
   hud.nearShrine = false;
   hud.nearbyLabel = null;
+  recordVisitedLandmark(ovZone, px, pz);
   syncOverworldState();
   hud.show(state);
   audio.playMusic(getOverworldTrack(ovZone));
 }
 
 function getBiomeAt(x, z) {
-  if (z < -72) return 'summit';
-  if (z < -30) return 'frost';
-  if (x > 16) return 'ember';
+  if (x <= -94 && z <= -66) return 'summit';
+  if (x <= -94 && z < -10) return 'cave';
+  if (z >= 90) return 'water';
+  if ((x >= 10 && x <= 32 && z <= -84) || (x >= -34 && x <= -8 && z <= -65)) return 'cave';
+  if (x >= 80 && z >= -44 && z <= -16) return 'frost';
+  if (x >= 80 && z < -44) return 'ember';
+  if (x <= -62 && z >= -50 && z <= -25) return 'forest';
+  if (x >= -56 && x <= -28 && z >= -20 && z <= 40) return 'ember';
   return 'meadow';
 }
 
-async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild' } = {}) {
+async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', staticId = null } = {}) {
   if (state.mode !== 'OVERWORLD' || isOverlayOpen() || isBattleTransitioning || isRoomTransitioning) return;
   isBattleTransitioning = true;
   state.returnLocationId = 'overworld';
   state.returnInteriorPos = null;
   state.mode = 'BATTLE';
   state.activeWildRef = wildRef || null;
-  state.activeBattleMeta = { mode, trainer: null, isLegendary: mode === 'legendary' };
+  state.activeBattleMeta = {
+    mode,
+    trainer: null,
+    isLegendary: mode === 'legendary',
+    staticId: staticId || null,
+  };
 
   state.joedexSeen?.add(speciesId);
   overworld.keys.clear();
@@ -718,8 +791,8 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild' } =
   interiors?.setActive(false);
   hud.hide();
 
-  const px = overworld?.trainerPos?.x ?? 0;
-  const pz = overworld?.trainerPos?.z ?? 0;
+  const px = overworld?.trainerPos?.x ?? -77;
+  const pz = overworld?.trainerPos?.z ?? 50;
 
   try {
     await battle.startBattle({
@@ -727,7 +800,7 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild' } =
       party: state.party,
       wildSpeciesId: speciesId,
       wildLevel: level,
-      biome: mode === 'legendary' ? 'summit' : getBiomeAt(px, pz),
+      biome: mode === 'legendary' ? (getBiomeAt(px, pz) === 'meadow' ? 'summit' : getBiomeAt(px, pz)) : getBiomeAt(px, pz),
       options: state.options,
       playerName: state.playerName,
       rivalName: state.rivalName,
@@ -749,6 +822,20 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
   if (state.defeatedTrainers.has(trainer.id)) return;
 
   const speakerName = formatTrainerName(trainer, state.rivalName);
+
+  if (!skipIntroDialogue && trainer.requiresBadges && badgeCount() < trainer.requiresBadges) {
+    overworld.keys.clear();
+    interiors?.keys?.clear();
+    audio.playDialog?.() ?? audio.playSelect();
+    dialogueUI.show({
+      speaker: speakerName,
+      lines: formatDialogueLines(
+        trainer.dialogueLocked || [`Come back with ${trainer.requiresBadges} Kanto Gym Badges!`],
+        { playerName: state.playerName, rivalName: state.rivalName }
+      ),
+    });
+    return;
+  }
 
   if (!skipIntroDialogue && Array.isArray(trainer.dialogueBefore) && trainer.dialogueBefore.length > 0) {
     overworld.keys.clear();
@@ -783,7 +870,11 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
   overworld.keys.clear();
   interiors?.keys?.clear();
   audio.playEncounter();
-  audio.playMusic(trainer.isGymLeader || trainer.isChampion ? 'gym' : 'trainer');
+  audio.playMusic(
+    trainer.isGymLeader || trainer.isChampion || String(trainer.id || '').startsWith('e4_')
+      ? 'gym'
+      : 'trainer'
+  );
 
   await playBattleTransition();
 
@@ -791,12 +882,14 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
   interiors?.setActive(false);
   hud.hide();
 
-  const tx = trainer.x ?? trainer.pos?.x ?? overworld?.trainerPos?.x ?? 0;
-  const tz = trainer.z ?? trainer.pos?.z ?? overworld?.trainerPos?.z ?? 0;
+  const tx = trainer.x ?? trainer.pos?.x ?? overworld?.trainerPos?.x ?? -77;
+  const tz = trainer.z ?? trainer.pos?.z ?? overworld?.trainerPos?.z ?? 50;
   const battleBiome =
     trainer.interiorId === 'prof_lab' || trainer.isLabBattle
       ? 'lab'
-      : trainer.isGymLeader || trainer.interiorId === 'verdant_gym' || trainer.interiorId === 'ember_gym'
+      : trainer.isChampion || trainer.interiorId === 'indigo_league'
+      ? 'summit'
+      : trainer.isGymLeader || String(trainer.interiorId || '').endsWith('_gym')
       ? 'gym'
       : getBiomeAt(tx, tz);
 
@@ -952,17 +1045,35 @@ function handleBattleEnd(res = {}) {
     if (state.activeWildRef) {
       overworld.markWildDefeated(state.activeWildRef);
     }
-    if (meta?.isLegendary || caughtCreature.speciesId === 'omnijoe') {
+    if (meta?.staticId) {
+      if (!(state.defeatedStatics instanceof Set)) {
+        state.defeatedStatics = new Set(state.defeatedStatics || []);
+      }
+      state.defeatedStatics.add(meta.staticId);
+      overworld.markStaticDefeated?.(meta.staticId);
+    }
+    if (meta?.isLegendary || meta?.staticId === 'static_mewtwo' || caughtCreature.speciesId === 'omnijoe') {
       state.legendaryCaught = true;
-      overworld.markLegendaryDefeated();
+      state.defeatedStatics?.add?.('static_mewtwo');
+      overworld.markStaticDefeated?.('static_mewtwo');
+      overworld.markLegendaryDefeated?.();
     }
   } else if (outcome === 'win') {
     if (state.activeWildRef) {
       overworld.markWildDefeated(state.activeWildRef);
     }
-    if (meta?.isLegendary) {
+    if (meta?.staticId) {
+      if (!(state.defeatedStatics instanceof Set)) {
+        state.defeatedStatics = new Set(state.defeatedStatics || []);
+      }
+      state.defeatedStatics.add(meta.staticId);
+      overworld.markStaticDefeated?.(meta.staticId);
+    }
+    if (meta?.isLegendary || meta?.staticId === 'static_mewtwo') {
       state.legendaryCaught = true;
-      overworld.markLegendaryDefeated();
+      state.defeatedStatics?.add?.('static_mewtwo');
+      overworld.markStaticDefeated?.('static_mewtwo');
+      overworld.markLegendaryDefeated?.();
     }
     const wonTrainerId = trainerId || meta?.trainer?.id;
     if (wonTrainerId) {
@@ -979,9 +1090,10 @@ function handleBattleEnd(res = {}) {
         state.money = (state.money ?? 0) + prize;
       }
 
-      if (wonTrainerId === 'gym_flora') recordVisitedLandmark('verdant_gym');
-      if (wonTrainerId === 'gym_sparks') recordVisitedLandmark('ember_gym');
-      if (wonTrainerId === 'champion_draco') recordVisitedLandmark('apex_summit');
+      if (tr?.interiorId) recordVisitedLandmark(tr.interiorId);
+      if (wonTrainerId === 'champion_rival' || tr?.isChampion) {
+        recordVisitedLandmark('indigo_plateau');
+      }
 
       const earnedBadgeId = badge || tr?.badgeId;
       const newlyEarnedBadge = earnedBadgeId ? addBadge(earnedBadgeId) : false;
@@ -1009,7 +1121,7 @@ function handleBattleEnd(res = {}) {
         hud.setToast(`Picked up ₽${payDayBonus.toLocaleString()} scattered by Pay Day!`);
       }
 
-      if (earnedBadgeId === 'crown_badge' || tr?.isChampion) {
+      if (wonTrainerId === 'champion_rival' || tr?.isChampion || earnedBadgeId === 'crown_badge') {
         state.hallOfFame = true;
         const teamSnapshot = state.party.map((c) => JSON.parse(JSON.stringify(c)));
         state.hallOfFameTeam = teamSnapshot;
@@ -1278,11 +1390,22 @@ function handleInteract(prompt) {
   }
 
   if (prompt.kind === 'gym_statue') {
-    const isEmber = prompt.gymId === 'ember_gym';
-    const gymLabel = isEmber ? 'EMBER VOLT GYM' : 'VERDANT MEADOW GYM';
-    const leaderLabel = isEmber ? 'Gym Leader Lt. Joe' : 'Gym Leader Sprout Joe';
-    const badgeId = isEmber ? 'thunder_badge' : 'sprout_badge';
-    const badgeName = BADGES[badgeId]?.name || (isEmber ? 'Thunder Badge' : 'Sprout Badge');
+    const GYM_STATUS = {
+      pewter_gym: { gymLabel: 'PEWTER GYM', leaderLabel: 'Gym Leader Brock Joe', badgeId: 'boulder_badge' },
+      cerulean_gym: { gymLabel: 'CERULEAN GYM', leaderLabel: 'Gym Leader Misty Joe', badgeId: 'cascade_badge' },
+      vermilion_gym: { gymLabel: 'VERMILION GYM', leaderLabel: 'Gym Leader Lt. Joe', badgeId: 'thunder_badge' },
+      celadon_gym: { gymLabel: 'CELADON GYM', leaderLabel: 'Gym Leader Erika Joe', badgeId: 'rainbow_badge' },
+      fuchsia_gym: { gymLabel: 'FUCHSIA GYM', leaderLabel: 'Gym Leader Koga Joe', badgeId: 'soul_badge' },
+      saffron_gym: { gymLabel: 'SAFFRON GYM', leaderLabel: 'Gym Leader Sabrina Joe', badgeId: 'marsh_badge' },
+      cinnabar_gym: { gymLabel: 'CINNABAR GYM', leaderLabel: 'Gym Leader Blaine Joe', badgeId: 'volcano_badge' },
+      viridian_gym: { gymLabel: 'VIRIDIAN GYM', leaderLabel: 'Gym Leader Giovanni Joe', badgeId: 'earth_badge' },
+    };
+    const info = GYM_STATUS[prompt.gymId] || {};
+    const badgeId = prompt.badgeId || info.badgeId || 'boulder_badge';
+    const badgeObj = BADGES[badgeId];
+    const gymLabel = prompt.gymTitle || info.gymLabel || (badgeObj?.gym ? badgeObj.gym.toUpperCase() : 'KANTO GYM');
+    const leaderLabel = prompt.leaderName || info.leaderLabel || badgeObj?.leader || 'Gym Leader';
+    const badgeName = badgeObj?.name || badgeId;
     const earned = hasBadge(badgeId);
     const certified = [state.rivalName, earned ? state.playerName : null].filter(Boolean);
     audio.playDialog?.() ?? audio.playSelect();
@@ -1520,20 +1643,44 @@ function handleInteract(prompt) {
     return;
   }
 
-  if (prompt.kind === 'legendary') {
+  if (prompt.kind === 'legendary' || prompt.kind === 'static_encounter') {
+    const staticId = prompt.staticId || (prompt.kind === 'legendary' ? 'static_mewtwo' : null);
+    if (staticId && state.defeatedStatics?.has?.(staticId)) return;
+    const staticDef =
+      staticId && Array.isArray(STATIC_ENCOUNTERS)
+        ? STATIC_ENCOUNTERS.find((s) => s.id === staticId)
+        : null;
+    const speciesId = prompt.speciesId || staticDef?.speciesId || 'omnijoe';
+    const level =
+      prompt.level ||
+      staticDef?.level ||
+      (speciesId === 'omnijoe' ? 70 : speciesId === 'snorlaxjoe' ? 30 : 50);
+    const isLeg =
+      prompt.kind === 'legendary' ||
+      Boolean(prompt.isMewtwo) ||
+      Boolean(staticDef?.isMewtwo) ||
+      ['articunojoe', 'zapdosjoe', 'moltresjoe', 'omnijoe'].includes(speciesId);
+    const monName = SPECIES[speciesId]?.name || staticDef?.name || prompt.name || speciesId;
+    const zoneLabel = prompt.zone || staticDef?.zone || (isLeg ? 'Legendary Chamber' : 'Kanto Road');
     audio.playAlert?.() ?? audio.playEncounter();
     dialogueUI.show({
-      speaker: 'Apex Summit Altar',
+      speaker: zoneLabel,
       lines: formatDialogueLines(
-        [
-          'A celestial presence descends from the golden rings above the altar...',
-          'Legendary Lv.18 Mewtwojoe challenges {PLAYER} with Joe’s calmest gaze!',
-        ],
+        isLeg
+          ? [
+              `A fierce aura radiates across ${zoneLabel}!`,
+              `Legendary Lv.${level} ${monName} appeared!`,
+            ]
+          : [
+              `A huge ${monName} is blocking the road!`,
+              `It woke up in a grumpy mood and attacked! (Lv.${level})`,
+            ],
         { playerName: state.playerName, rivalName: state.rivalName }
       ),
       onComplete: () => {
-        startWildEncounter(prompt.speciesId || 'omnijoe', prompt.level || 18, null, {
-          mode: 'legendary',
+        startWildEncounter(speciesId, level, null, {
+          mode: isLeg ? 'legendary' : 'static',
+          staticId,
         });
       },
     });
@@ -1607,14 +1754,23 @@ function useItemInOverworld(itemId, partyIdx) {
   } else {
     if (creature.hp <= 0) return false;
     let used = false;
-    if (item.heal && creature.hp < creature.maxHp) {
-      creature.hp = Math.min(creature.maxHp, creature.hp + item.heal);
-      used = true;
-    }
-    if (item.curesStatus && creature.status) {
-      creature.status = null;
-      creature.statusTurns = 0;
-      used = true;
+    if (item.fullRestore) {
+      if (creature.hp < creature.maxHp || creature.status) {
+        creature.hp = creature.maxHp;
+        creature.status = null;
+        creature.statusTurns = 0;
+        used = true;
+      }
+    } else {
+      if (item.heal && creature.hp < creature.maxHp) {
+        creature.hp = Math.min(creature.maxHp, creature.hp + item.heal);
+        used = true;
+      }
+      if (item.curesStatus && creature.status) {
+        creature.status = null;
+        creature.statusTurns = 0;
+        used = true;
+      }
     }
     if (item.curesStatusType && creature.status === item.curesStatusType) {
       creature.status = null;
@@ -1718,13 +1874,13 @@ async function boot() {
     '/models/props/cactus_ember.glb',
   ];
   const dedupedUrls = [...new Set(urls.filter(Boolean))];
-  loadingScreen.setProgress(0, dedupedUrls.length, 'Loading 3D Copollamons & Copolla Region...');
+  loadingScreen.setProgress(0, dedupedUrls.length, 'Loading 3D Copollamons & Kanto Region...');
 
   await preloadAllModels(dedupedUrls, (loaded, total) => {
-    loadingScreen.setProgress(loaded, total, 'Loading 3D Copollamons & Copolla Region...');
+    loadingScreen.setProgress(loaded, total, 'Loading 3D Copollamons & Kanto Region...');
   });
 
-  loadingScreen.setProgress(dedupedUrls.length, dedupedUrls.length, 'Building Copolla Region stages...');
+  loadingScreen.setProgress(dedupedUrls.length, dedupedUrls.length, 'Building Kanto Region stages...');
 
   overworld = new Overworld(scene, camera, vfx, {
     onTriggerEncounter: (spId, lvl, ref) => startWildEncounter(spId, lvl, ref, { mode: 'wild' }),
@@ -1732,11 +1888,13 @@ async function boot() {
     onInteract: (prompt) => handleInteract(prompt),
     onHealAtShrine: () => handleInteract({ kind: 'heal' }),
     onEnterInterior: (door) => {
-      if (!door?.doorId || state.mode !== 'OVERWORLD' || isOverlayOpen() || isRoomTransitioning || isBattleTransitioning) {
+      const targetRoom = door?.roomId || door?.doorId;
+      if (!targetRoom || state.mode !== 'OVERWORLD' || isOverlayOpen() || isRoomTransitioning || isBattleTransitioning) {
         return;
       }
       overworld.keys.clear();
-      playRoomFade(() => enterInterior(door.doorId, 'default'));
+      const returnDoorId = door?.doorId || targetRoom;
+      playRoomFade(() => enterInterior(targetRoom, 'default', returnDoorId));
     },
     onNoStarterBlocked: () => {
       if (state.mode !== 'OVERWORLD' || dialogueUI.isOpen || isOverlayOpen() || isRoomTransitioning) return;
@@ -1920,8 +2078,8 @@ async function boot() {
       applySaveData(saved);
       applyOptions(state.options, { persist: false });
       overworld.setTrainerPosition(
-        saved.playerPos?.x ?? 0,
-        saved.playerPos?.z ?? -2,
+        saved.playerPos?.x ?? -77,
+        saved.playerPos?.z ?? 50,
         saved.playerYaw ?? Math.PI
       );
       if (saved.locationId && saved.locationId !== 'overworld') {
@@ -1929,7 +2087,7 @@ async function boot() {
       } else {
         enterOverworld();
       }
-      hud.setToast(`Welcome back to Copolla Region, ${state.playerName}!`);
+      hud.setToast(`Welcome back to Kanto, ${state.playerName}!`);
       hud.render(state);
     },
     onNewGame: () => {
@@ -1964,10 +2122,10 @@ async function boot() {
       state.party = [];
       state.locationId = 'bedroom_2f';
       state.interiorPos = null;
-      state.visitedLandmarks = ['village'];
+      state.visitedLandmarks = ['pallet_town'];
       state.options = keptOptions;
       applyOptions(state.options, { persist: false });
-      overworld.setTrainerPosition(0, 2, Math.PI);
+      overworld.setTrainerPosition(-77, 50, Math.PI);
       saveGame(false);
       enterInterior('bedroom_2f', 'default');
       hud.setToast(`Welcome home, ${state.playerName}! Head downstairs or check your PC!`);
@@ -1987,13 +2145,13 @@ async function boot() {
       state.rivalStarterId = getCounterStarter(starterId);
       state.hasStarter = true;
       state.locationId = 'overworld';
-      state.visitedLandmarks = ['village'];
+      state.visitedLandmarks = ['pallet_town'];
       state.options = keptOptions;
       applyOptions(state.options, { persist: false });
 
       const starter = createCreatureInstance(starterId, 5);
       addCreatureToCollection(state, starter);
-      overworld.setTrainerPosition(0, 2, Math.PI);
+      overworld.setTrainerPosition(-77, 50, Math.PI);
       saveGame(false);
       enterOverworld();
       hud.setToast(`${starter.name} joined ${state.playerName}'s adventure!`);
@@ -2005,7 +2163,7 @@ async function boot() {
         lines: formatDialogueLines(
           [
             `You chose ${starter.name}! {RIVAL} grabbed ${rivalStarterName} and headed north! Take these 10 Joeballs and your Joedex!`,
-            'Explore Route 1 west and Route 2 east to earn 2 Gym Badges, then climb Route 3 to Apex Summit!',
+            'Explore Kanto to earn all 8 Gym Badges, then challenge the Indigo League!',
           ],
           { playerName: state.playerName, rivalName: state.rivalName }
         ),
@@ -2179,17 +2337,17 @@ async function boot() {
       audio.playRun?.() ?? audio.playSelect?.();
       if (state.mode === 'INTERIOR') {
         playRoomFade(() => {
-          overworld.setTrainerPosition(0, -2, Math.PI);
+          overworld.setTrainerPosition(-77, 50, Math.PI);
           enterOverworld();
-          recordVisitedLandmark(hud.zoneName, 0, -2);
-          hud.setToast('Used Escape Rope! Warped back to Copolla Town!');
+          recordVisitedLandmark(hud.zoneName, -77, 50);
+          hud.setToast('Used Escape Rope! Warped back to Pallet Town!');
           saveGame(false);
           hud.render(state);
         });
       } else {
-        overworld.fastTravelTo(0, -2, Math.PI);
-        recordVisitedLandmark(hud.zoneName, 0, -2);
-        hud.setToast('Used Escape Rope! Warped back to Copolla Town!');
+        overworld.fastTravelTo(-77, 50, Math.PI);
+        recordVisitedLandmark(hud.zoneName, -77, 50);
+        hud.setToast('Used Escape Rope! Warped back to Pallet Town!');
         saveGame(false);
         hud.render(state);
       }

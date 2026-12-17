@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { SPECIES, SPECIES_LIST, STARTER_IDS } from '../data/creatures.js';
+import { BADGE_LIST } from '../data/trainers.js';
 import { TYPE_COLORS } from '../data/types.js';
 import { hasSave, loadSave } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
@@ -455,7 +456,7 @@ export class StarterSelect {
             <div class="continue-title">Saved Adventure Found</div>
             <div class="muted">
               ${savedLead ? `Lead: <b>${escapeHtml(savedLead.name)}</b> Lv.${savedLead.level} &middot; ` : ''}
-              Badges: <b>${savedBadgeCount}/3</b> &middot; Joedex: <b>${savedCaughtCount}/${SPECIES_LIST.length}</b> &middot; P${savedMoney.toLocaleString()}
+              Badges: <b>${savedBadgeCount}/${BADGE_LIST.length || 8}</b> &middot; Joedex: <b>${savedCaughtCount}/${SPECIES_LIST.length}</b> &middot; P${savedMoney.toLocaleString()}
             </div>
           </div>
           <button class="action-btn heal-btn" id="btn-continue-adventure">▶ Continue Adventure</button>
@@ -505,7 +506,7 @@ export class StarterSelect {
           <div style="display:flex;gap:10px;align-items:center">
             ${backBtnHtml}
             <button class="action-btn primary-cta" id="btn-confirm-starter">
-              ▶ Choose ${sp.name} &amp; Enter Copolla Region
+              ▶ Choose ${sp.name} &amp; Enter Kanto Region
             </button>
           </div>
         </div>

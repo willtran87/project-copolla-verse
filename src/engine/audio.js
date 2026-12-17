@@ -668,9 +668,90 @@ const TRACKS = {
       'K', 'H', 'S', 'H', 'K', 'H', 'S', 'H', 'K', 'S', 'K', 'S', 'S', 'S', 'S', 'S',
     ],
   },
+  // 11. Lavender Town / Pokémon Tower Theme (32 steps, loopStart: 0) — Eerie E-minor crystal bell ostinato
+  lavender: {
+    stepSec: 0.24,
+    loopStart: 0,
+    channels: [
+      {
+        inst: 'bell',
+        gain: 0.085,
+        notes: [
+          72, 79, 83, 78, 72, 79, 83, 78,
+          72, 79, 83, 78, 72, 79, 83, 78,
+          76, '-', 79, '-', 78, '-', 74, '-',
+          71, '-', 74, '-', 76, '-', 0, 0,
+        ],
+      },
+      {
+        inst: 'flute',
+        gain: 0.068,
+        notes: [
+          0, 0, 0, 0, 0, 0, 0, 0,
+          76, '-', '-', '-', 74, '-', '-', '-',
+          72, '-', 71, '-', 69, '-', 71, '-',
+          64, '-', '-', '-', 67, '-', 0, 0,
+        ],
+      },
+      {
+        inst: 'gbaBass',
+        gain: 0.08,
+        notes: [
+          40, 0, 47, 0, 40, 0, 47, 0,
+          40, 0, 47, 0, 40, 0, 47, 0,
+          36, 0, 43, 0, 38, 0, 45, 0,
+          35, 0, 43, 0, 40, 0, 47, 0,
+        ],
+      },
+    ],
+    drums: null,
+  },
+
+  // 12. Kanto Cave / Dungeon Theme (32 steps, loopStart: 0) — Tense Mt. Moon / Rock Tunnel / Victory Road pulse
+  cave: {
+    stepSec: 0.175,
+    loopStart: 0,
+    drumGain: 0.6,
+    channels: [
+      {
+        inst: 'pulse12',
+        gain: 0.06,
+        gate: 0.72,
+        notes: [
+          62, 65, 69, 65, 63, 67, 70, 67,
+          62, 65, 69, 65, 61, 64, 69, 64,
+          62, 65, 69, 72, 70, 69, 67, 65,
+          64, 67, 70, 67, 69, '-', 0, 0,
+        ],
+      },
+      {
+        inst: 'gbaBass',
+        gain: 0.095,
+        notes: [
+          38, 0, 45, 0, 39, 0, 46, 0,
+          38, 0, 45, 0, 37, 0, 45, 0,
+          38, 0, 45, 0, 41, 0, 48, 0,
+          40, 0, 46, 0, 45, 0, 38, 0,
+        ],
+      },
+    ],
+    drums: [
+      'K', 0, 'H', 0, 'K', 0, 'H', 0,
+      'K', 0, 'H', 0, 'K', 0, 'S', 0,
+      'K', 0, 'H', 0, 'K', 0, 'H', 0,
+      'K', 0, 'H', 0, 'S', 0, 0, 0,
+    ],
+  },
 };
 
 TRACKS.route = TRACKS.overworld;
+TRACKS.pallet = TRACKS.town;
+TRACKS.city = TRACKS.town;
+TRACKS.league = TRACKS.gym;
+TRACKS.indigo = TRACKS.gym;
+TRACKS.champion = TRACKS.gym;
+TRACKS.static = TRACKS.battle;
+TRACKS.legendary = TRACKS.gym;
 
 const CRY_PROFILES = {
   pyrojoe: { wave: 'square', accent: 'triangle', steps: [[440, 0.09, 680], [660, 0.12, 520]] },
