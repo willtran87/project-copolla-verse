@@ -4601,8 +4601,11 @@ async function boot() {
         return overworld.playStoryNpcStepAside('saffron_thirsty_guard');
       },
       triggerChampionOak: () => {
-        enterInterior('indigo_league', 'default', 'indigo_league');
-        interiors.setTrainerPosition(0, -7.4, Math.PI);
+        openingIntro?.hide?.();
+        profIntro?.hide?.();
+        starterUI?.hide?.();
+        dialogueUI?.close?.();
+        enterInterior('indigo_league', { x: 0, z: -7.4, yaw: Math.PI }, 'indigo_league');
         return interiors.playChampionOakEntrance({
           showDialogue: (opts) => dialogueUI.show(opts),
           playerName: state.playerName,

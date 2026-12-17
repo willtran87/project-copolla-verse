@@ -688,6 +688,12 @@ export class CutsceneRunner {
         });
       },
 
+      setCameraTarget(posOrNull) {
+        if (!runState.cancelled) {
+          runner.setCameraTarget(posOrNull);
+        }
+      },
+
       moveGroup(
         group,
         { dx = 0, dy = 0, dz = 0, duration = 3.0, bobAmp = 0.08, onTick } = {}
