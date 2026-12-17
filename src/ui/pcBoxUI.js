@@ -141,7 +141,7 @@ function fallbackJoedexRating(seen, caught) {
   if (caught >= total) {
     return {
       title: 'Grand Master Joedex!',
-      message: `Incredible! You caught all ${total} Joe-creatures in the Copolla Region! Please accept your official Master Diploma!`,
+      message: `Incredible! You caught all ${total} Copollamons in the Copolla Region! Please accept your official Master Diploma!`,
     };
   }
   if (caught >= 14) {
@@ -207,7 +207,7 @@ export class PCBoxUI {
     this.selectedPartyIdx = null;
     this.selectedBoxIdx = null;
     this.pendingRelease = null; // { source: 'party' | 'box', idx: number }
-    this.notice = 'Copolla PC Terminal ready! Manage Joe-creatures, Item Storage, Prof. Joe ratings & Hall of Fame.';
+    this.notice = 'Copolla PC Terminal ready! Manage Copollamons, Item Storage, Prof. Joe ratings & Hall of Fame.';
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -288,7 +288,7 @@ export class PCBoxUI {
     const box = this.state.pcBox;
     if (party.length <= 1) {
       audio.playCatchFail?.();
-      this.notice = 'You must keep at least 1 Joe-creature in your active party!';
+      this.notice = 'You must keep at least 1 Copollamon in your active party!';
       this.render(this.state);
       return;
     }
@@ -327,7 +327,7 @@ export class PCBoxUI {
     const party = this.state.party || [];
     if (source === 'party' && party.length <= 1) {
       audio.playCatchFail?.();
-      this.notice = 'Cannot release your last active Joe-creature!';
+      this.notice = 'Cannot release your last active Copollamon!';
       this.pendingRelease = null;
       this.render(this.state);
       return;
@@ -346,7 +346,7 @@ export class PCBoxUI {
     if (source === 'party') {
       if (party.length <= 1) {
         audio.playCatchFail?.();
-        this.notice = 'Cannot release your last active Joe-creature!';
+        this.notice = 'Cannot release your last active Copollamon!';
         this.pendingRelease = null;
         this.render(this.state);
         return;
@@ -479,7 +479,7 @@ export class PCBoxUI {
                   type="button"
                   class="mini-btn danger"
                   data-release-party="${idx}"
-                  ${canRelease ? '' : 'disabled title="Keep at least 1 Joe-creature in your party"'}
+                  ${canRelease ? '' : 'disabled title="Keep at least 1 Copollamon in your party"'}
                 >Release</button>
               </div>
             </div>
@@ -503,7 +503,7 @@ export class PCBoxUI {
 
     const boxHtml =
       box.length === 0
-        ? `<div class="pc-empty muted">Your PC Box is empty. Catch more than 6 Joe-creatures and extras will appear here!</div>`
+        ? `<div class="pc-empty muted">Your PC Box is empty. Catch more than 6 Copollamons and extras will appear here!</div>`
         : box
             .map((c, idx) => {
               const pct = Math.max(0, Math.round((c.hp / Math.max(1, c.maxHp)) * 100));

@@ -297,10 +297,10 @@ export class CatchModalUI {
     if (!this.isOpen || !this.creature) return;
     const c = this.creature;
     const sp = SPECIES[c.speciesId] || {};
-    const speciesName = sp.name || c.name || 'Joe-Creature';
+    const speciesName = sp.name || c.name || 'Copollamon';
     const upperName = speciesName.toUpperCase();
     const num = sp.number || '???';
-    const speciesTitle = sp.speciesTitle || 'Joe-Faced Creature';
+    const speciesTitle = sp.speciesTitle || 'Copollamon';
     const heightM = sp.heightM ?? sp.targetHeight ?? null;
     const weightKg = sp.weightKg ?? null;
     const lore = sp.lore || '';

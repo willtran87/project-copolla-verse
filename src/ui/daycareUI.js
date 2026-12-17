@@ -58,7 +58,7 @@ export class DaycareUI {
 
     this.isOpen = false;
     this.state = null;
-    this.notice = 'Daycare Joe: Leave a Joe-creature here and it will gain 1 XP for every step you walk!';
+    this.notice = 'Daycare Joe: Leave a Copollamon here and it will gain 1 XP for every step you walk!';
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -72,8 +72,8 @@ export class DaycareUI {
     this.isOpen = true;
     this.state = state;
     this.notice = state?.daycare
-      ? 'Your Joe-creature is thriving! Check its progress or pay the fee to withdraw.'
-      : 'Leave 1 party Joe-creature here (requires at least 2 in your party) to earn XP while you explore!';
+      ? 'Your Copollamon is thriving! Check its progress or pay the fee to withdraw.'
+      : 'Leave 1 party Copollamon here (requires at least 2 in your party) to earn XP while you explore!';
     this.el.classList.remove('hidden');
     this.render(state);
   }
@@ -102,13 +102,13 @@ export class DaycareUI {
     const party = this.state.party || [];
     if (this.state.daycare) {
       audio.playCatchFail?.();
-      this.notice = 'Daycare can only care for 1 Joe-creature at a time!';
+      this.notice = 'Daycare can only care for 1 Copollamon at a time!';
       this.render(this.state);
       return;
     }
     if (party.length <= 1) {
       audio.playCatchFail?.();
-      this.notice = 'You need at least 2 Joe-creatures in your party to leave one at the Daycare!';
+      this.notice = 'You need at least 2 Copollamons in your party to leave one at the Daycare!';
       this.render(this.state);
       return;
     }
@@ -232,7 +232,7 @@ export class DaycareUI {
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div>
               <strong>🏡 Daycare Slot Empty</strong>
-              <div class="muted">Select a Joe-creature from your party below to raise it (+1 XP per step).</div>
+              <div class="muted">Select a Copollamon from your party below to raise it (+1 XP per step).</div>
             </div>
             <div class="counter-pill">Base Fee: <strong>₽100</strong> + ₽100/Lv</div>
           </div>

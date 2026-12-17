@@ -179,7 +179,7 @@ export class DiplomaUI {
           <p class="diploma-body">
             This document officially certifies that Trainer <strong>${escapeHtml(playerName)}</strong> has
             completed the <strong>Master Joedex</strong> by discovering and catching all
-            <strong>${caughtCount}/${totalSpecies}</strong> Joe-creatures across the Copolla Region!
+            <strong>${caughtCount}/${totalSpecies}</strong> Copollamons across the Copolla Region!
           </p>
 
           <div class="diploma-meta-row">

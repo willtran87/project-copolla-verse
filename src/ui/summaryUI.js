@@ -266,8 +266,8 @@ export class SummaryUI {
 
   _renderInfoTab(c, sp, nature) {
     const num = sp.number || '???';
-    const speciesName = sp.name || c.name || 'Joe-Creature';
-    const speciesTitle = sp.speciesTitle || 'Joe-Faced Creature';
+    const speciesName = sp.name || c.name || 'Copollamon';
+    const speciesTitle = sp.speciesTitle || 'Copollamon';
     const displayName = getDisplayName(c);
     const hasNick = Boolean(c.nickname && c.nickname.trim() && c.nickname.trim() !== speciesName);
     const ot = this.state?.playerName || 'Joe';
@@ -369,7 +369,7 @@ export class SummaryUI {
   _renderMovesTab(c) {
     const moves = Array.isArray(c.moves) ? c.moves : [];
     if (moves.length === 0) {
-      return '<div class="muted">This Joe-creature does not know any moves yet.</div>';
+      return '<div class="muted">This Copollamon does not know any moves yet.</div>';
     }
     const cardsHtml = moves
       .map((m, idx) => {
@@ -432,7 +432,7 @@ export class SummaryUI {
         <div class="modal-header" style="margin-bottom:0">
           <div>
             <h2>📋 Creature Summary</h2>
-            <div class="muted">#${escapeHtml(sp.number || '???')} ${escapeHtml(sp.name || c.name)} • ${escapeHtml(sp.speciesTitle || 'Joe-Creature')}</div>
+            <div class="muted">#${escapeHtml(sp.number || '???')} ${escapeHtml(sp.name || c.name)} • ${escapeHtml(sp.speciesTitle || 'Copollamon')}</div>
           </div>
           <div class="dex-tab-row">
             <button type="button" class="hud-btn ${this.activeTab === 'info' ? 'active' : ''}" id="tab-sum-info">Info</button>

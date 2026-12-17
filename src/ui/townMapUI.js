@@ -438,7 +438,7 @@ export class TownMapUI {
         <div class="modal-header">
           <div>
             <h2>🗺️ Copolla Region Town Map</h2>
-            <div class="muted">Click any landmark or route node to inspect wild Joe-creatures and Gym Leaders.</div>
+            <div class="muted">Click any landmark or route node to inspect wild Copollamons and Gym Leaders.</div>
           </div>
           <button class="hud-btn close" id="btn-close-townmap">✕ Close (Esc)</button>
         </div>
@@ -469,7 +469,7 @@ export class TownMapUI {
             ${leaderHtml}
             <div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                <strong>Wild Joe-Creatures</strong>
+                <strong>Wild Copollamons</strong>
                 ${loc.levelRange ? `<span class="muted">Lv. ${loc.levelRange[0]}–${loc.levelRange[1]}</span>` : ''}
               </div>
               <div class="townmap-wild-grid">${wildHtml}</div>

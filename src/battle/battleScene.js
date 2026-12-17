@@ -284,7 +284,7 @@ export class BattleScene {
     return new Promise((resolve) => {
       this._shiftResolve = resolve;
       this._emitUI(
-        `${shiftPrompt.trainerName} is about to send out ${shiftPrompt.nextSpeciesName}! Will you switch Joe-creatures?`,
+        `${shiftPrompt.trainerName} is about to send out ${shiftPrompt.nextSpeciesName}! Will you switch Copollamons?`,
         { shiftPrompt }
       );
     });
@@ -1348,7 +1348,7 @@ export class BattleScene {
 
     if (this.mode === 'trainer') {
       audio.playCatchFail();
-      this._emitUI("You can't catch another trainer's Joe-creature!");
+      this._emitUI("You can't catch another trainer's Copollamon!");
       return;
     }
 
@@ -1903,7 +1903,7 @@ export class BattleScene {
       await this._wait(950);
       await this.switchCreature(nextIdx, true);
     } else {
-      this._emitUI('All your Joe-creatures fainted! Rushing back to Joe-Center...');
+      this._emitUI('All your Copollamons fainted! Rushing back to Joe-Center...');
       await this._wait(1400);
       this.busy = false;
       this.callbacks.onBattleEnd?.({

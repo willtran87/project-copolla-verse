@@ -58,21 +58,21 @@ def build_trainer():
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_Trainer_Face")
 
-    # Head with Joe's exact face
-    head_c = (0.0, 0.0, 1.32)
-    head_s = (0.90, 0.88, 0.88)
+    # Head with Joe's exact unobstructed face
+    head_c = (0.0, 0.0, 1.35)
+    head_s = (1.06, 1.00, 1.04)
     head_part, uv_fn = joe_face.build_joe_head_part("Trainer_Head", head_c, head_s, include_ears=True, bone_tag="head")
     core.finalize(head_part, mat_face, col, seed=7, uv_fn=uv_fn, jitter=0.012, shade_min=0.86, base_override="#ffffff")
 
     body = core.Part("Trainer_Body")
-    # Cap crown & hair bangs
+    # Cap crown & temple sideburns (sits cleanly above forehead/brows)
     body.tag = "head"
     cap_sec = core.Sec(
         [
-            (1.36, 0.01, 0.155, 0.145, 0.165),
-            (1.44, 0.01, 0.160, 0.150, 0.170),
-            (1.52, 0.01, 0.145, 0.135, 0.155),
-            (1.57, 0.01, 0.090, 0.085, 0.098),
+            (1.45, 0.01, 0.184, 0.162, 0.194),
+            (1.53, 0.01, 0.190, 0.168, 0.200),
+            (1.61, 0.01, 0.172, 0.152, 0.182),
+            (1.66, 0.01, 0.105, 0.095, 0.112),
         ]
     )
     rings = [cap_sec.ring(z, 12) for z in cap_sec.z]
@@ -82,23 +82,23 @@ def build_trainer():
         cap_start="hair",
         cap_end="cap_red",
     )
-    # Visor brim
+    # Visor brim (raised cleanly above Joe's brows & angled slightly upward)
     visor = [
-        Vector((-0.13, -0.10, 1.365)),
-        Vector((-0.09, -0.24, 1.352)),
-        Vector((0.0, -0.26, 1.348)),
-        Vector((0.09, -0.24, 1.352)),
-        Vector((0.13, -0.10, 1.365)),
+        Vector((-0.152, -0.11, 1.458)),
+        Vector((-0.105, -0.265, 1.468)),
+        Vector((0.0, -0.285, 1.472)),
+        Vector((0.105, -0.265, 1.468)),
+        Vector((0.152, -0.11, 1.458)),
     ]
     body.plate(visor, Vector((0.0, 0.0, 0.020)), "cap_red")
-    # Hair tufts peeking out cleanly beneath the cap visor
-    for ox in (-0.065, 0.0, 0.065):
-        body.cone((ox, -0.12, 1.355), (ox * 1.15, -0.155, 1.295), 0.026, "hair", segs=5)
-    body.sphere((0.0, 0.06, 1.30), 0.14, 0.14, 0.11, "hair", segs=10, rings=5)
+    # Back hair & clean temple sideburn tufts (zero geometry over forehead, brows, or eyes)
+    for side in (1, -1):
+        body.cone((0.158 * side, -0.025, 1.445), (0.164 * side, -0.025, 1.375), 0.024, "hair", segs=5)
+    body.sphere((0.0, 0.075, 1.33), 0.165, 0.145, 0.130, "hair", segs=10, rings=5)
 
     # Neck
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07), 0.048, 0.045), ((0.0, 0.0, 1.15), 0.046, 0.044)], "skin", segs=8)
+    body.limb([((0.0, 0.0, 1.07), 0.048, 0.045), ((0.0, 0.0, 1.17), 0.046, 0.044)], "skin", segs=8)
 
     # Torso (jacket + white tee strip)
     torso_sec = core.Sec(
@@ -186,7 +186,7 @@ def build_trainer():
         ("Hips", None, (0.0, 0.0, 0.68), (0.0, 0.0, 0.82)),
         ("Spine", "Hips", (0.0, 0.0, 0.82), (0.0, 0.0, 0.96)),
         ("Chest", "Spine", (0.0, 0.0, 0.96), (0.0, 0.0, 1.10)),
-        ("Head", "Chest", (0.0, 0.0, 1.12), (0.0, 0.0, 1.50)),
+        ("Head", "Chest", (0.0, 0.0, 1.12), (0.0, 0.0, 1.62)),
         ("Arm.L", "Chest", (0.16, 0.0, 1.04), (0.24, 0.0, 0.89)),
         ("Forearm.L", "Arm.L", (0.24, 0.0, 0.89), (0.31, -0.03, 0.68)),
         ("Arm.R", "Chest", (-0.16, 0.0, 1.04), (-0.24, 0.0, 0.89)),
@@ -303,11 +303,78 @@ def build_trainer():
     )
     core.render_preview_sheet(
         os.path.join(core.PREVIEW_DIR, "trainer.png"),
-        target_z=0.78,
-        ortho_scale=1.75,
+        target_z=0.80,
+        ortho_scale=1.85,
         face_target=head_c,
-        face_ortho=0.52,
+        face_ortho=0.60,
     )
+    render_joe_portrait(os.path.join(core.PUBLIC_MODELS_DIR, "joe_face_portrait.png"))
+
+
+def render_joe_portrait(out_png: str) -> None:
+    """Render a crisp 256x256 front portrait of Trainer Joe for the Trainer Card UI."""
+    import numpy as np
+
+    out_abs = os.path.abspath(out_png)
+    os.makedirs(os.path.dirname(out_abs), exist_ok=True)
+    scene = bpy.context.scene
+    for engine in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT", "CYCLES"):
+        try:
+            scene.render.engine = engine
+            break
+        except TypeError:
+            continue
+    if scene.render.engine == "CYCLES":
+        scene.cycles.samples = 16
+    scene.view_settings.view_transform = "Standard"
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.film_transparent = True
+    backdrop = np.array([0.96, 0.94, 0.89], dtype=np.float32)
+
+    world = bpy.data.worlds.new("PortraitWorld")
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    if bg is not None:
+        bg.inputs[0].default_value = (1.0, 1.0, 1.0, 1.0)
+        bg.inputs[1].default_value = 0.92
+    scene.world = world
+
+    sun_data = bpy.data.lights.new("PortraitSun", "SUN")
+    sun_data.energy = 1.15
+    sun = bpy.data.objects.new("PortraitSun", sun_data)
+    scene.collection.objects.link(sun)
+    sun.rotation_euler = Vector((0.42, 0.58, -0.70)).to_track_quat("-Z", "Y").to_euler()
+
+    cam_data = bpy.data.cameras.new("PortraitCam")
+    cam_data.type = "ORTHO"
+    cam_data.ortho_scale = 0.58
+    cam = bpy.data.objects.new("PortraitCam", cam_data)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+
+    a, e = math.radians(0.0), math.radians(4.0)
+    d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))
+    cam.location = Vector((0.0, 0.0, 1.38)) + d * 8.0
+    cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+
+    scene.render.resolution_x, scene.render.resolution_y = (256, 256)
+    scene.render.resolution_percentage = 100
+    tmp_p = out_abs + ".tmp.png"
+    scene.render.filepath = tmp_p
+    bpy.ops.render.render(write_still=True)
+    rgb, alpha = core._load_image_rgba(tmp_p)
+    comp = rgb * alpha[..., None] + backdrop * (1.0 - alpha[..., None])
+    core._save_png(comp, out_abs)
+    if os.path.exists(tmp_p):
+        os.remove(tmp_p)
+
+    for ob in (sun, cam):
+        bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.data.lights.remove(sun_data)
+    bpy.data.cameras.remove(cam_data)
+    scene.world = None
+    bpy.data.worlds.remove(world)
 
 
 if __name__ == "__main__":

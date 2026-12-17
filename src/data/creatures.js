@@ -268,7 +268,7 @@ export const CORE_SPECIES = {
     targetHeight: 0.92,
     catchRate: 0.70,
     habitat: 'Route 1 Meadow & Route 2 Badlands',
-    lore: 'When several of these Joe-creatures gather, their electricity can build and cause lightning storms—all while keeping Joe’s stoic charm.',
+    lore: 'When several of these Copollamons gather, their electricity can build and cause lightning storms—all while keeping Joe’s stoic charm.',
     baseStats: { hp: 50, atk: 60, def: 44, spAtk: 66, spDef: 50, spd: 76 },
     evolvesTo: { speciesId: 'thundajoe', level: 10 },
     moves: [
@@ -328,7 +328,7 @@ export const CORE_SPECIES = {
     targetHeight: 1.05,
     catchRate: 0.56,
     habitat: 'Route 1 Meadow & Route 2 Foothills',
-    lore: 'An aggressive Joe-creature that is quick to attack. The horn on its head secretes a powerful venom—yet it still wears Joe’s calmest smile.',
+    lore: 'An aggressive Copollamon that is quick to attack. The horn on its head secretes a powerful venom—yet it still wears Joe’s calmest smile.',
     baseStats: { hp: 66, atk: 76, def: 62, spAtk: 58, spDef: 58, spd: 68 },
     evolvesTo: { speciesId: 'nidokingjoe', level: 12 },
     moves: [
@@ -504,7 +504,7 @@ export const CORE_SPECIES = {
     targetHeight: 1.05,
     catchRate: 0.52,
     habitat: 'Route 3 Frost Pass',
-    lore: 'A gentle-hearted Joe-creature that loves ferrying people across icy waters. It chills lemonade instantly just by looking at the pitcher.',
+    lore: 'A gentle-hearted Copollamon that loves ferrying people across icy waters. It chills lemonade instantly just by looking at the pitcher.',
     baseStats: { hp: 82, atk: 68, def: 78, spAtk: 82, spDef: 84, spd: 54 },
     moves: [
       { id: 'frost_shard', name: 'Ice Beam', type: 'Ice', power: 52, accuracy: 100, maxPp: 20, category: 'special', statusEffect: 'freeze', statusChance: 0.15, targetStatDrop: { spd: -1 }, vfx: 'Ice', desc: 'Fires alpine ice beams that lower Speed. May freeze.' },
@@ -561,7 +561,7 @@ export const CORE_SPECIES = {
     targetHeight: 1.72,
     catchRate: 0.22,
     habitat: 'Champion Apex Summit Altar',
-    lore: 'A Legendary Joe-creature created by recombining genetic codes. Crowned by twin psychic halos, Mewtwojoe watches over Apex Summit with Joe’s eternal smile.',
+    lore: 'A Legendary Copollamon created by recombining genetic codes. Crowned by twin psychic halos, Mewtwojoe watches over Apex Summit with Joe’s eternal smile.',
     baseStats: { hp: 102, atk: 98, def: 90, spAtk: 106, spDef: 96, spd: 92 },
     moves: [
       { id: 'celestial_beam', name: 'Psychic', type: 'Psychic', power: 78, accuracy: 98, maxPp: 12, category: 'special', vfx: 'Psychic', desc: 'The target is hit by a massive telekinetic force.' },

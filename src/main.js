@@ -328,7 +328,7 @@ function createTradeOfferModal(rootEl) {
           <div class="modal-header">
             <div>
               <h2>${speaker} - Link Trade</h2>
-              <div class="muted">Traded Joe-creatures earn <strong>1.5x XP</strong> in battle!</div>
+              <div class="muted">Traded Copollamons earn <strong>1.5x XP</strong> in battle!</div>
             </div>
             <button type="button" class="hud-btn close" id="btn-close-trade">Cancel (Esc)</button>
           </div>
@@ -1213,7 +1213,7 @@ function handleInteract(prompt) {
       dialogueUI.show({
         speaker: momNpc?.name || 'Mama Joe',
         lines: [
-          `${state.playerName}! You and your Joe-creatures are looking great!`,
+          `${state.playerName}! You and your Copollamons are looking great!`,
           'Take a quick rest right here... All healed up and ready to go!',
         ],
       });
@@ -1260,7 +1260,7 @@ function handleInteract(prompt) {
           speaker: 'Prof. Joe',
           lines: formatDialogueLines(
             [
-              `So, you want the ${SPECIES[pickedId]?.type || ''} Joe-creature ${starter.name}? Take these 10 Joeballs and your Joedex!`,
+              `So, you want the ${SPECIES[pickedId]?.type || ''} Copollamon ${starter.name}? Take these 10 Joeballs and your Joedex!`,
               `{RIVAL}: Then I'll take ${rivalStarterName}! Hey {PLAYER}, wait before you leave — let's battle right here!`,
             ],
             { playerName: state.playerName, rivalName: state.rivalName }
@@ -1302,7 +1302,7 @@ function handleInteract(prompt) {
     dialogueUI.show({
       speaker: 'Nurse Joe',
       lines: [
-        'Welcome to the Copolla Joe-Center! Restoring your Joe-creatures to full health...',
+        'Welcome to the Copolla Joe-Center! Restoring your Copollamons to full health...',
       ],
       onComplete: () => {
         healParty();
@@ -1420,7 +1420,7 @@ function handleInteract(prompt) {
           speaker: formatTrainerName(npc, state.rivalName) || npc?.name || 'Prof. Joe',
           lines: formatDialogueLines(
             [
-              'Go ahead, {PLAYER}! Inspect the 3 Joeballs on the lab table and choose your very first Joe-creature!',
+              'Go ahead, {PLAYER}! Inspect the 3 Joeballs on the lab table and choose your very first Copollamon!',
             ],
             { playerName: state.playerName, rivalName: state.rivalName }
           ),
@@ -1718,10 +1718,10 @@ async function boot() {
     '/models/props/cactus_ember.glb',
   ];
   const dedupedUrls = [...new Set(urls.filter(Boolean))];
-  loadingScreen.setProgress(0, dedupedUrls.length, 'Loading 3D Joe-creatures & Copolla Region...');
+  loadingScreen.setProgress(0, dedupedUrls.length, 'Loading 3D Copollamons & Copolla Region...');
 
   await preloadAllModels(dedupedUrls, (loaded, total) => {
-    loadingScreen.setProgress(loaded, total, 'Loading 3D Joe-creatures & Copolla Region...');
+    loadingScreen.setProgress(loaded, total, 'Loading 3D Copollamons & Copolla Region...');
   });
 
   loadingScreen.setProgress(dedupedUrls.length, dedupedUrls.length, 'Building Copolla Region stages...');
@@ -1745,7 +1745,7 @@ async function boot() {
       dialogueUI.show({
         speaker: 'Prof. Joe',
         lines: [
-          "Hey! Wait! Don't go out! Wild JOE-CREATURES live in tall grass! You need your own JOE-CREATURE for protection. Come with me!",
+          "Hey! Wait! Don't go out! Wild COPOLLAMONS live in tall grass! You need your own COPOLLAMON for protection. Come with me!",
         ],
         onComplete: () => {
           playRoomFade(() => enterInterior('prof_lab', 'default'));

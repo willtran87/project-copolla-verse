@@ -1021,7 +1021,7 @@ export class BattleUI {
         bottomFrameInnerHtml = `
           <div class="pkred-subpanel">
             <div class="pkred-subhead">
-              <div class="shift-prompt-text">Choose a Joe-creature to send out against ${shiftPrompt.nextSpeciesName}:</div>
+              <div class="shift-prompt-text">Choose a Copollamon to send out against ${shiftPrompt.nextSpeciesName}:</div>
               <div class="battle-actions-row">
                 <button class="action-btn secondary" id="btn-shift-back">BACK</button>
                 <button class="action-btn ghost" id="btn-shift-keep">KEEP FIGHTING</button>
@@ -1034,7 +1034,7 @@ export class BattleUI {
         bottomFrameInnerHtml = `
           <div class="pkred-split">
             <div class="pkred-left-pane">
-              <p class="pkred-battle-log">${shiftPrompt.trainerName} is about to send out ${shiftPrompt.nextSpeciesName}${shiftPrompt.nextLevel ? ` (:L${shiftPrompt.nextLevel})` : ''}! Will you switch Joe-creatures?</p>
+              <p class="pkred-battle-log">${shiftPrompt.trainerName} is about to send out ${shiftPrompt.nextSpeciesName}${shiftPrompt.nextLevel ? ` (:L${shiftPrompt.nextLevel})` : ''}! Will you switch Copollamons?</p>
             </div>
             <div class="pkred-right-pane">
               <button class="pkred-cmd-btn" id="btn-shift-switch"><span class="pkred-cursor">&#9654;</span> SWITCH</button>
@@ -1085,7 +1085,7 @@ export class BattleUI {
       bottomFrameInnerHtml = `
         <div class="pkred-subpanel">
           <div class="pkred-subhead">
-            <p class="pkred-battle-log">${log || 'Bring out which Joe-creature?'}</p>
+            <p class="pkred-battle-log">${log || 'Bring out which Copollamon?'}</p>
             <button class="pkred-back-btn" id="btn-battle-back" ${busy ? 'disabled' : ''}>BACK (ESC)</button>
           </div>
           <div class="switch-grid">${renderPartyButtons('data-switch')}</div>
@@ -1123,7 +1123,7 @@ export class BattleUI {
           .join('');
         bagBodyHtml = `
           <div class="pkred-subhead">
-            <p class="pkred-battle-log">Use ${med?.name} on which Joe-creature?</p>
+            <p class="pkred-battle-log">Use ${med?.name} on which Copollamon?</p>
             <button class="mini-btn" id="btn-cancel-med-target">ITEMS</button>
           </div>
           <div class="switch-grid">${targetBtns}</div>

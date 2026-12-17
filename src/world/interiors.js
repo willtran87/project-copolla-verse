@@ -1016,7 +1016,7 @@ export class InteriorManager {
         name: 'Lab Research PC',
         dialogue: [
           "There's an e-mail message on Prof. Joe's screen!",
-          '"Calling all Joe-Creature Trainers! The elite Trainers of Copolla League await at Apex Summit!"',
+          '"Calling all Copollamon Trainers! The elite Trainers of Copolla League await at Apex Summit!"',
         ],
       },
     });

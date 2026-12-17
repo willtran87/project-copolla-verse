@@ -10,10 +10,10 @@ const PLAYER_PRESETS = ['JOE', 'JOSEPH', 'JOEY', 'JOJO', 'BIG JOE', 'LIL JOE', '
 const RIVAL_PRESETS = ['EVIL JOE', 'DARK JOE', 'RIVAL JOE', 'BRO JOE', 'CHAD JOE', 'MEAN JOE', 'ANTI-JOE', 'BIZ-JOE'];
 
 const INTRO_LINES = [
-  'Hello there! Welcome to the world of JOE-CREATURES!',
-  'My name is PROF. JOE! People call me the JOE-CREATURE PROF!',
-  "This world is inhabited by creatures called JOE-CREATURES! Just like this PIKAJOE—every single one wears JOE's serene smile!",
-  'For some people, JOE-CREATURES are companions. Others use them for fights. Myself... I study JOE-CREATURES as a profession.',
+  'Hello there! Welcome to the world of COPOLLAMONS!',
+  'My name is PROF. JOE! People call me the COPOLLAMON PROF!',
+  "This world is inhabited by creatures called COPOLLAMONS! Just like this PIKAJOE—every single one wears JOE's serene smile!",
+  'For some people, COPOLLAMONS are companions. Others use them for fights. Myself... I study COPOLLAMONS as a profession.',
   'First, what is your name?',
 ];
 
@@ -448,7 +448,7 @@ export class ProfIntro {
     if (this.step === 'dialogue' || this.step === 'outro') {
       const text =
         this.step === 'outro'
-          ? `Right! So your name is ${escapeHtml(this.playerName)}! And your rival is ${escapeHtml(this.rivalName)}! ${escapeHtml(this.playerName)}! Your very own JOE-VERSE legend is about to unfold! A world of dreams and adventures with JOE-CREATURES awaits! Let's go!`
+          ? `Right! So your name is ${escapeHtml(this.playerName)}! And your rival is ${escapeHtml(this.rivalName)}! ${escapeHtml(this.playerName)}! Your very own JOE-VERSE legend is about to unfold! A world of dreams and adventures with COPOLLAMONS awaits! Let's go!`
           : INTRO_LINES[this.lineIdx];
       const progress = this.step === 'outro' ? 'READY' : `${this.lineIdx + 1}/${INTRO_LINES.length}`;
 

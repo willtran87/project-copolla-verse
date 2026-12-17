@@ -64,13 +64,13 @@ export const NPCS = {
     modelUrl: '/models/npcs/gym_leader_flora.glb',
     dialogue: [
       'Mama Joe: Right! All kids leave home someday. It said so on TV, {PLAYER}!',
-      'Prof. Joe next door is looking for you. Rest up right here anytime your Joe-creatures get tired!',
+      'Prof. Joe next door is looking for you. Rest up right here anytime your Copollamons get tired!',
     ],
   },
   prof_copolla: {
     id: 'prof_copolla',
     name: 'Prof. Joe',
-    title: 'Joe-Creature Prof.',
+    title: 'Copollamon Prof.',
     role: 'professor',
     interiorId: 'prof_lab',
     pos: { x: 0, z: -16 },
@@ -79,7 +79,7 @@ export const NPCS = {
     yaw: 0,
     modelUrl: '/models/npcs/prof_copolla.glb',
     dialogue: [
-      'Welcome to Copolla Region, {PLAYER}! Every wild creature here carries Joe’s serene, unmistakable smile.',
+      'Welcome to Copolla Region, {PLAYER}! Every wild Copollamon here carries Joe’s serene, unmistakable smile.',
       'Explore Route 1 to the west for Grass & Water types, Route 2 to the east for Fire & Rock, and Route 3 north toward Frost & Mystic Pass.',
       'Defeat Gym Leaders Sprout Joe and Lt. Joe to earn 2 Badges, then challenge Champion Grand Joe and the Legendary Mewtwojoe at Apex Summit!',
     ],
@@ -133,7 +133,7 @@ export const NPCS = {
       isTraded: true,
     },
     dialogue: [
-      'Hey {PLAYER}! I’m searching for a Pikajoe. Want to trade your Pikajoe for my Lv.8 Alakajoe nicknamed "SPOONJOE"? Traded Joe-creatures earn 1.5× XP!',
+      'Hey {PLAYER}! I’m searching for a Pikajoe. Want to trade your Pikajoe for my Lv.8 Alakajoe nicknamed "SPOONJOE"? Traded Copollamons earn 1.5× XP!',
     ],
   },
   daycare_host: {
@@ -148,7 +148,7 @@ export const NPCS = {
     yaw: -0.35,
     modelUrl: '/models/npcs/gym_leader_flora.glb',
     dialogue: [
-      'Welcome to Joe-Daycare, {PLAYER}! Leave a Joe-creature with me and it’ll gain +1 XP for every step you take across Copolla Region!',
+      'Welcome to Joe-Daycare, {PLAYER}! Leave a Copollamon with me and it’ll gain +1 XP for every step you take across Copolla Region!',
     ],
   },
   arcade_host: {
@@ -163,7 +163,7 @@ export const NPCS = {
     yaw: -0.65,
     modelUrl: '/models/npcs/rival.glb',
     dialogue: [
-      'Step right up to Joe-Corner, {PLAYER}! Spin the 3-reel Slots to win Coins and exchange them for rare TMs and Joe-creatures!',
+      'Step right up to Joe-Corner, {PLAYER}! Spin the 3-reel Slots to win Coins and exchange them for rare TMs and Copollamons!',
     ],
   },
 };
@@ -184,11 +184,11 @@ export const TRAINERS = {
     rewardMoney: 175,
     party: [{ speciesId: 'aquajoe', level: 5 }],
     dialogueBefore: [
-      "{RIVAL}: Wait {PLAYER}! Let's check out our Joe-creatures right here in Grandpa's Lab!",
+      "{RIVAL}: Wait {PLAYER}! Let's check out our Copollamons right here in Grandpa's Lab!",
       'Come on, I’ll take you on right now!',
     ],
     dialogueAfter: [
-      'WHOA! Your Joe-creature is tough! All right, I’m training across Copolla Region—catch you at the North Gate!',
+      'WHOA! Your Copollamon is tough! All right, I’m training across Copolla Region—catch you at the North Gate!',
     ],
   },
   rival_1: {
@@ -210,7 +210,7 @@ export const TRAINERS = {
     ],
     dialogueBefore: [
       'Hold it, {PLAYER}! Heading out of Copolla Village already?',
-      'I’m {RIVAL}, and I’m not letting you reach the Gyms first! Let’s test how well your new Joe-creature handles a real trainer battle!',
+      'I’m {RIVAL}, and I’m not letting you reach the Gyms first! Let’s test how well your new Copollamon handles a real trainer battle!',
     ],
     dialogueAfter: [
       'Tch, not bad, {PLAYER}! Go challenge Sprout Joe in Route 1 West and Lt. Joe in Route 2 East before you try the Summit.',
@@ -256,7 +256,7 @@ export const TRAINERS = {
       { speciesId: 'bulbajoe', level: 7 },
     ],
     dialogueBefore: [
-      'I caught these Pond Joe-creatures right by the bridge. Let’s see what yours can do!',
+      'I caught these Pond Copollamons right by the bridge. Let’s see what yours can do!',
     ],
     dialogueAfter: [
       'Your strategy flowed like pond water. Sprout Joe’s Verdant Gym Gate is just northwest of here!',
@@ -276,7 +276,7 @@ export const TRAINERS = {
       { speciesId: 'aerojoe', level: 8 },
     ],
     dialogueBefore: [
-      'Stop right there! Only trainers who respect Grass & Flying Joe-creatures may face Leader Sprout Joe!',
+      'Stop right there! Only trainers who respect Grass & Flying Copollamons may face Leader Sprout Joe!',
     ],
     dialogueAfter: [
       'Whoa, you sliced right through our defense! Leader Sprout Joe awaits up on the podium.',
@@ -682,7 +682,7 @@ export const ROUTE_SIGNS = [
     z: -14.5,
     rotY: 0.2,
     lines: [
-      'TRAINER TIPS! Check a Joe-creature’s Summary to see its Nature (+10% / -10% stats) and whether moves are Physical or Special!',
+      'TRAINER TIPS! Check a Copollamon’s Summary to see its Nature (+10% / -10% stats) and whether moves are Physical or Special!',
       'West: Route 1 & Verdant Gym | East: Route 2 & Ember Gym | North: Route 3 & Apex Summit.',
     ],
   },
@@ -694,7 +694,7 @@ export const ROUTE_SIGNS = [
     rotY: Math.PI * 0.25,
     lines: [
       'ROUTE 1 WEST: Verdant Meadow — Home to Bulbajoe, Squirtjoe, Pikajoe, and Pidgejoe.',
-      'TRAINER TIPS! Inflicting Sleep or Paralysis makes wild Joe-creatures much easier to catch!',
+      'TRAINER TIPS! Inflicting Sleep or Paralysis makes wild Copollamons much easier to catch!',
     ],
   },
   {
@@ -704,7 +704,7 @@ export const ROUTE_SIGNS = [
     z: -3.2,
     rotY: Math.PI * 0.2,
     lines: [
-      'VERDANT GYM (Northwest): Gym Leader Sprout Joe specializes in Grass-type Joe-creatures!',
+      'VERDANT GYM (Northwest): Gym Leader Sprout Joe specializes in Grass-type Copollamons!',
       'TRAINER TIPS! Press M to open your Town Map and Fly back to visited landmarks anytime.',
     ],
   },
@@ -847,10 +847,10 @@ export function getJoedexRating(seenCount = 0, caughtCount = 0) {
   const total = SPECIES_LIST.length;
 
   if (caught >= total) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — UNBELIEVABLE! Your Joedex is completely filled! Every Joe-creature in Copolla-verse is registered—accept this official Diploma!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — UNBELIEVABLE! Your Joedex is completely filled! Every Copollamon in Copolla-verse is registered—accept this official Diploma!`;
   }
   if (caught >= total - 1) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — So close! Just ONE Joe-creature remains! Seek Legendary Mewtwojoe atop Apex Summit, Mewjoe in Mystic Hollow, or finish your last evolution!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — So close! Just ONE Copollamon remains! Seek Legendary Mewtwojoe atop Apex Summit, Mewjoe in Mystic Hollow, or finish your last evolution!`;
   }
   if (caught >= Math.ceil(total * 0.85)) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — Remarkable! Only a handful of rare species remain. Check your evolutions, Mystic Pass, and Trader Joe!`;
@@ -874,6 +874,6 @@ export function getJoedexRating(seenCount = 0, caughtCount = 0) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — Still a long way to go! Keep exploring Route 1's tall grass and throwing Joeballs.`;
   }
   return seen > 0
-    ? `Seen ${seen}/${total} · Caught 0/${total} — You've spotted wild Joe-creatures, now catch one! Weaken them in battle and throw a Joeball!`
-    : `Seen 0/${total} · Caught 0/${total} — Your Joedex is still empty! Step into Route 1's tall grass west of the village to encounter wild Joe-creatures!`;
+    ? `Seen ${seen}/${total} · Caught 0/${total} — You've spotted wild Copollamons, now catch one! Weaken them in battle and throw a Joeball!`
+    : `Seen 0/${total} · Caught 0/${total} — Your Joedex is still empty! Step into Route 1's tall grass west of the village to encounter wild Copollamons!`;
 }

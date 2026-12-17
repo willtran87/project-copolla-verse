@@ -341,7 +341,7 @@ export class StarterSelect {
     const tc = TYPE_COLORS[sp.type] || TYPE_COLORS.Normal;
     const num = escapeHtml(sp.number || '001');
     const nameUpper = escapeHtml((sp.name || this._previewSpeciesId).toUpperCase());
-    const speciesTitle = escapeHtml(sp.speciesTitle || 'Joe-Faced Creature');
+    const speciesTitle = escapeHtml(sp.speciesTitle || 'Copollamon');
     const heightM = sp.heightM ?? sp.targetHeight ?? '?';
     const weightKg = sp.weightKg ?? '?';
     const stats = sp.baseStats || { hp: 50, atk: 50, def: 50, spd: 50 };
@@ -365,7 +365,7 @@ export class StarterSelect {
           <div class="lab-ball-stat">DEF<b>${stats.def}</b></div>
           <div class="lab-ball-stat">SPD<b>${stats.spd}</b></div>
         </div>
-        <div class="lab-ball-prompt">So! You want the ${escapeHtml(sp.type.toUpperCase())} JOE-CREATURE, ${nameUpper}?</div>
+        <div class="lab-ball-prompt">So! You want the ${escapeHtml(sp.type.toUpperCase())} COPOLLAMON, ${nameUpper}?</div>
         <div class="lab-ball-actions">
           <button
             type="button"
@@ -483,7 +483,7 @@ export class StarterSelect {
       <div class="starter-header">
         <div class="brand-badge">PROF. JOE'S LAB &middot; CHOOSE YOUR FIRST PARTNER</div>
         <h1>CHOOSE A STARTER</h1>
-        <p class="subtitle">Three Joe-faced starters rest on Prof. Joe's lab pedestals. Inspect their stats &amp; lore to begin!</p>
+        <p class="subtitle">Three Joe-faced Copollamon starters rest on Prof. Joe's lab pedestals. Inspect their stats &amp; lore to begin!</p>
       </div>
 
       <div class="starter-panel">

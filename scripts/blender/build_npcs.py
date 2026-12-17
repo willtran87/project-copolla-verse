@@ -56,7 +56,7 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
         ("Hips", None, (0.0, 0.0, 0.68 * hs), (0.0, 0.0, 0.82 * hs)),
         ("Spine", "Hips", (0.0, 0.0, 0.82 * hs), (0.0, 0.0, 0.96 * hs)),
         ("Chest", "Spine", (0.0, 0.0, 0.96 * hs), (0.0, 0.0, 1.10 * hs)),
-        ("Head", "Chest", (0.0, 0.0, 1.12 * hs), (0.0, 0.0, 1.50 * hs)),
+        ("Head", "Chest", (0.0, 0.0, 1.12 * hs), (0.0, 0.0, 1.62 * hs)),
         ("Arm.L", "Chest", (0.16, 0.0, 1.04 * hs), (0.24, 0.0, 0.89 * hs)),
         ("Forearm.L", "Arm.L", (0.24, 0.0, 0.89 * hs), (0.31, -0.03, 0.68 * hs)),
         ("Arm.R", "Chest", (-0.16, 0.0, 1.04 * hs), (-0.24, 0.0, 0.89 * hs)),
@@ -322,7 +322,7 @@ def render_npc_row(tmp_dir: str, npc_id: str, target_z: float, face_target: tupl
     panels = [
         shot("front", 0.0, 4.0, (0.0, 0.0, target_z), 1.85),
         shot("three_quarter", 36.0, 12.0, (0.0, 0.0, target_z), 1.85),
-        shot("face", 12.0, 4.0, face_target, 0.54),
+        shot("face", 12.0, 4.0, face_target, 0.62),
     ]
 
     for p in tmp_paths:
@@ -376,39 +376,39 @@ def build_prof_copolla() -> np.ndarray:
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_ProfFace")
 
-    head_c = (0.0, 0.0, 1.32 * hs)
-    head_s = (0.90, 0.88, 0.88)
+    head_c = (0.0, 0.0, 1.35 * hs)
+    head_s = (1.06, 1.00, 1.04)
     head_part, uv_fn = joe_face.build_joe_head_part("Prof_Head", head_c, head_s, include_ears=True, bone_tag="head")
     core.finalize(head_part, mat_face, col, seed=201, uv_fn=uv_fn, jitter=0.012, shade_min=0.86, base_override="#ffffff")
 
     body = core.Part("Prof_Body")
     body.tag = "head"
-    # Grey-streaked hair (swept back + side temples, leaving eyes/glasses clean)
-    body.sphere((0.0, 0.012, 1.415 * hs), 0.168, 0.168, 0.122, "hair_dk", segs=12, rings=5)
-    body.sphere((0.0, 0.078, 1.33 * hs), 0.155, 0.135, 0.115, "hair_dk", segs=10, rings=5)
+    # Grey-streaked hair (swept back + side temples, leaving Joe's brows/eyes cleanly unobstructed)
+    body.sphere((0.0, 0.012, 1.465 * hs), 0.196, 0.190, 0.130, "hair_dk", segs=12, rings=5)
+    body.sphere((0.0, 0.088, 1.36 * hs), 0.175, 0.150, 0.125, "hair_dk", segs=10, rings=5)
     for side in (1, -1):
         # Grey temple streaks
-        body.box((0.145 * side, -0.005, 1.37 * hs), 0.045, 0.11, 0.10, "hair_grey")
-        body.cone((0.08 * side, -0.08, 1.44 * hs), (0.135 * side, -0.10, 1.385 * hs), 0.036, "hair_grey", segs=5)
+        body.box((0.172 * side, -0.005, 1.40 * hs), 0.044, 0.11, 0.10, "hair_grey")
+        body.cone((0.095 * side, -0.09, 1.49 * hs), (0.155 * side, -0.11, 1.435 * hs), 0.036, "hair_grey", segs=5)
     # Swept top wave with silver highlight
-    body.cone((0.0, -0.095, 1.45 * hs), (0.02, 0.04, 1.56 * hs), 0.082, "hair_grey", segs=6, r_tip=0.04)
+    body.cone((0.0, -0.105, 1.50 * hs), (0.02, 0.04, 1.63 * hs), 0.086, "hair_grey", segs=6, r_tip=0.042)
 
-    # Rectangular glasses frames (open around eyes so eyes remain visible!)
-    gz = 1.324 * hs
-    gy = -0.145
+    # Slim rectangular glasses frames framing Joe's eyes cleanly (below brows z~1.403*hs, eyes at z~1.352*hs)
+    gz = 1.350 * hs
+    gy = -0.166
     for side in (1, -1):
-        cx = 0.058 * side
-        body.box((cx, gy, gz + 0.025), 0.074, 0.012, 0.010, "frame")
-        body.box((cx, gy, gz - 0.025), 0.074, 0.012, 0.010, "frame")
-        body.box((cx - 0.033, gy, gz), 0.010, 0.012, 0.052, "frame")
-        body.box((cx + 0.033, gy, gz), 0.010, 0.012, 0.052, "frame")
+        cx = 0.068 * side
+        body.box((cx, gy, gz + 0.023), 0.078, 0.007, 0.005, "frame")
+        body.box((cx, gy, gz - 0.023), 0.078, 0.007, 0.005, "frame")
+        body.box((cx - 0.037, gy, gz), 0.005, 0.007, 0.048, "frame")
+        body.box((cx + 0.037, gy, gz), 0.005, 0.007, 0.048, "frame")
         # Temple arms
-        body.box((0.125 * side, -0.065, gz + 0.01), 0.010, 0.16, 0.010, "frame")
-    body.box((0.0, gy, gz + 0.008), 0.044, 0.012, 0.010, "frame")
+        body.box((0.150 * side, -0.078, gz + 0.008), 0.006, 0.17, 0.005, "frame")
+    body.box((0.0, gy, gz + 0.006), 0.056, 0.007, 0.005, "frame")
 
     # Neck
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.048, 0.045), ((0.0, 0.0, 1.15 * hs), 0.046, 0.044)], "skin", segs=8)
+    body.limb([((0.0, 0.0, 1.07 * hs), 0.048, 0.045), ((0.0, 0.0, 1.17 * hs), 0.046, 0.044)], "skin", segs=8)
 
     # Torso: vest + tie + open white lab coat
     add_torso(body, hs, lambda k: "tie" if k == 2 else "vest", "coat", "coat_dk")
@@ -456,36 +456,36 @@ def build_rival() -> np.ndarray:
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_RivalFace")
 
-    head_c = (0.0, 0.0, 1.32 * hs)
-    head_s = (0.90, 0.88, 0.88)
+    head_c = (0.0, 0.0, 1.35 * hs)
+    head_s = (1.06, 1.00, 1.04)
     head_part, uv_fn = joe_face.build_joe_head_part("Rival_Head", head_c, head_s, include_ears=True, bone_tag="head")
     core.finalize(head_part, mat_face, col, seed=202, uv_fn=uv_fn, jitter=0.012, shade_min=0.86, base_override="#ffffff")
 
     body = core.Part("Rival_Body")
     body.tag = "head"
-    # Spiky dark hair crown + outward faceted spikes (keeping front bangs above brows)
-    body.sphere((0.0, 0.010, 1.415 * hs), 0.168, 0.165, 0.118, "hair", segs=12, rings=5)
-    body.sphere((0.0, 0.08, 1.33 * hs), 0.155, 0.13, 0.11, "hair", segs=10, rings=5)
+    # Spiky dark hair crown + outward faceted spikes (keeping front spikes cleanly above brows z~1.403*hs)
+    body.sphere((0.0, 0.012, 1.465 * hs), 0.196, 0.188, 0.128, "hair", segs=12, rings=5)
+    body.sphere((0.0, 0.09, 1.36 * hs), 0.174, 0.145, 0.120, "hair", segs=10, rings=5)
     spikes = [
-        ((0.0, -0.02, 1.48 * hs), (0.02, -0.08, 1.66 * hs), 0.065, "hair"),
-        ((0.09, -0.02, 1.46 * hs), (0.21, -0.06, 1.61 * hs), 0.055, "hair_hi"),
-        ((-0.09, -0.02, 1.46 * hs), (-0.21, -0.06, 1.61 * hs), 0.055, "hair_hi"),
-        ((0.12, 0.05, 1.41 * hs), (0.25, 0.12, 1.50 * hs), 0.055, "hair"),
-        ((-0.12, 0.05, 1.41 * hs), (-0.25, 0.12, 1.50 * hs), 0.055, "hair"),
-        ((0.0, 0.08, 1.42 * hs), (0.0, 0.24, 1.53 * hs), 0.065, "hair_hi"),
-        ((0.08, 0.09, 1.34 * hs), (0.19, 0.20, 1.37 * hs), 0.050, "hair"),
-        ((-0.08, 0.09, 1.34 * hs), (-0.19, 0.20, 1.37 * hs), 0.050, "hair"),
+        ((0.0, -0.02, 1.54 * hs), (0.02, -0.09, 1.72 * hs), 0.070, "hair"),
+        ((0.105, -0.02, 1.52 * hs), (0.24, -0.07, 1.67 * hs), 0.060, "hair_hi"),
+        ((-0.105, -0.02, 1.52 * hs), (-0.24, -0.07, 1.67 * hs), 0.060, "hair_hi"),
+        ((0.14, 0.05, 1.46 * hs), (0.29, 0.13, 1.56 * hs), 0.060, "hair"),
+        ((-0.14, 0.05, 1.46 * hs), (-0.29, 0.13, 1.56 * hs), 0.060, "hair"),
+        ((0.0, 0.09, 1.47 * hs), (0.0, 0.27, 1.59 * hs), 0.070, "hair_hi"),
+        ((0.10, 0.10, 1.38 * hs), (0.22, 0.23, 1.42 * hs), 0.055, "hair"),
+        ((-0.10, 0.10, 1.38 * hs), (-0.22, 0.23, 1.42 * hs), 0.055, "hair"),
         # Short forehead spikes above brows
-        ((-0.075, -0.115, 1.43 * hs), (-0.095, -0.155, 1.375 * hs), 0.024, "hair"),
-        ((0.075, -0.115, 1.43 * hs), (0.095, -0.155, 1.375 * hs), 0.024, "hair"),
-        ((0.0, -0.12, 1.44 * hs), (0.015, -0.16, 1.39 * hs), 0.022, "hair_hi"),
+        ((-0.090, -0.125, 1.495 * hs), (-0.112, -0.172, 1.445 * hs), 0.024, "hair"),
+        ((0.090, -0.125, 1.495 * hs), (0.112, -0.172, 1.445 * hs), 0.024, "hair"),
+        ((0.0, -0.132, 1.505 * hs), (0.015, -0.175, 1.450 * hs), 0.022, "hair_hi"),
     ]
     for bc, tp, rad, pk in spikes:
         body.cone(bc, tp, rad, pk, segs=5)
 
     # Neck + high popped jacket collar
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.048, 0.045), ((0.0, 0.0, 1.15 * hs), 0.046, 0.044)], "skin", segs=8)
+    body.limb([((0.0, 0.0, 1.07 * hs), 0.048, 0.045), ((0.0, 0.0, 1.17 * hs), 0.046, 0.044)], "skin", segs=8)
     collar = [core.ellipse_ring(0.0, 0.01, 1.08 * hs, 0.115, 0.10, 10), core.ellipse_ring(0.0, 0.02, 1.17 * hs, 0.135, 0.115, 10)]
     body.loft(collar, "purple", cap_start="black", cap_end="purple_hi")
 
@@ -529,34 +529,34 @@ def build_gym_leader_flora() -> np.ndarray:
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_FloraFace")
 
-    head_c = (0.0, 0.0, 1.32 * hs)
-    head_s = (0.89, 0.87, 0.87)
+    head_c = (0.0, 0.0, 1.35 * hs)
+    head_s = (1.06, 1.00, 1.04)
     head_part, uv_fn = joe_face.build_joe_head_part("Flora_Head", head_c, head_s, include_ears=True, bone_tag="head")
     core.finalize(head_part, mat_face, col, seed=203, uv_fn=uv_fn, jitter=0.012, shade_min=0.86, base_override="#ffffff")
 
     body = core.Part("Flora_Body")
     body.tag = "head"
-    # Side locks, neat bangs under hat, & back hair
-    body.sphere((0.0, 0.05, 1.33 * hs), 0.152, 0.142, 0.13, "hair", segs=10, rings=5)
-    body.sphere((0.0, 0.005, 1.40 * hs), 0.155, 0.145, 0.085, "hair", segs=12, rings=4)
+    # Side locks, neat bangs above brows under hat, & back hair
+    body.sphere((0.0, 0.06, 1.36 * hs), 0.175, 0.155, 0.135, "hair", segs=10, rings=5)
+    body.sphere((0.0, 0.01, 1.455 * hs), 0.184, 0.170, 0.095, "hair", segs=12, rings=4)
     for side in (1, -1):
-        body.cone((0.122 * side, -0.02, 1.38 * hs), (0.132 * side, -0.03, 1.15 * hs), 0.042, "hair", segs=6, r_tip=0.020)
-        body.cone((0.055 * side, -0.105, 1.41 * hs), (0.105 * side, -0.125, 1.365 * hs), 0.034, "hair", segs=5)
-    # Wide-brimmed botanical hat sitting cleanly on crown (z=1.40+)
+        body.cone((0.160 * side, -0.01, 1.42 * hs), (0.168 * side, -0.02, 1.16 * hs), 0.044, "hair", segs=6, r_tip=0.022)
+        body.cone((0.070 * side, -0.118, 1.48 * hs), (0.125 * side, -0.145, 1.445 * hs), 0.032, "hair", segs=5)
+    # Wide-brimmed botanical hat sitting cleanly above forehead (z=1.46+)
     brim_rings = [
-        core.ellipse_ring(0.0, 0.01, 1.40 * hs, 0.15, 0.15, 14),
-        core.ellipse_ring(0.0, 0.01, 1.41 * hs, 0.29, 0.29, 14),
+        core.ellipse_ring(0.0, 0.01, 1.46 * hs, 0.185, 0.185, 14),
+        core.ellipse_ring(0.0, 0.01, 1.47 * hs, 0.33, 0.33, 14),
     ]
     body.loft(brim_rings, "hat", cap_start="hat")
     crown_rings = [
-        core.ellipse_ring(0.0, 0.01, 1.41 * hs, 0.16, 0.16, 12),
-        core.ellipse_ring(0.0, 0.01, 1.45 * hs, 0.155, 0.155, 12),
-        core.ellipse_ring(0.0, 0.01, 1.54 * hs, 0.12, 0.12, 12),
+        core.ellipse_ring(0.0, 0.01, 1.47 * hs, 0.188, 0.188, 12),
+        core.ellipse_ring(0.0, 0.01, 1.51 * hs, 0.182, 0.182, 12),
+        core.ellipse_ring(0.0, 0.01, 1.60 * hs, 0.140, 0.140, 12),
     ]
     body.loft(crown_rings, lambda k, _i: "hat_band" if k == 0 else "hat", cap_end="hat")
 
     # Large faceted flower + leaves on left side of hat
-    fx, fy, fz = 0.18, -0.07, 1.45 * hs
+    fx, fy, fz = 0.21, -0.07, 1.51 * hs
     for k in range(5):
         a = 2 * math.pi * k / 5
         body.octa((fx + math.cos(a) * 0.055, fy - 0.01, fz + math.sin(a) * 0.055), 0.038, 0.022, 0.038, "flower")
@@ -564,7 +564,7 @@ def build_gym_leader_flora() -> np.ndarray:
     body.cone((fx - 0.05, fy, fz - 0.02), (fx - 0.14, fy - 0.02, fz + 0.03), 0.035, "emerald_hi", segs=4)
 
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.045, 0.043), ((0.0, 0.0, 1.15 * hs), 0.043, 0.041)], "skin", segs=8)
+    body.limb([((0.0, 0.0, 1.07 * hs), 0.045, 0.043), ((0.0, 0.0, 1.17 * hs), 0.043, 0.041)], "skin", segs=8)
 
     add_torso(body, hs, "tunic", "emerald", "emerald_hi")
     # Botanical cape & shoulder leaf mantle
@@ -605,43 +605,43 @@ def build_gym_leader_volt() -> np.ndarray:
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_VoltFace")
 
-    head_c = (0.0, 0.0, 1.32 * hs)
-    head_s = (0.90, 0.88, 0.88)
+    head_c = (0.0, 0.0, 1.35 * hs)
+    head_s = (1.06, 1.00, 1.04)
     head_part, uv_fn = joe_face.build_joe_head_part("Volt_Head", head_c, head_s, include_ears=True, bone_tag="head")
     core.finalize(head_part, mat_face, col, seed=204, uv_fn=uv_fn, jitter=0.012, shade_min=0.86, base_override="#ffffff")
 
     body = core.Part("Volt_Body")
     body.tag = "head"
-    # Undercut dark base + golden lightning hair spikes
-    body.sphere((0.0, 0.04, 1.34 * hs), 0.155, 0.145, 0.12, "hair_dk", segs=10, rings=5)
-    body.sphere((0.0, 0.00, 1.425 * hs), 0.162, 0.160, 0.112, "hair", segs=12, rings=5)
+    # Undercut dark base + golden lightning hair spikes (completely above brows z~1.403*hs)
+    body.sphere((0.0, 0.06, 1.37 * hs), 0.175, 0.160, 0.125, "hair_dk", segs=10, rings=5)
+    body.sphere((0.0, 0.005, 1.475 * hs), 0.192, 0.184, 0.120, "hair", segs=12, rings=5)
     for side in (1, -1):
-        body.cone((0.065 * side, -0.105, 1.42 * hs), (0.115 * side, -0.13, 1.37 * hs), 0.030, "hair", segs=5)
+        body.cone((0.085 * side, -0.120, 1.485 * hs), (0.140 * side, -0.145, 1.445 * hs), 0.028, "hair", segs=5)
     for bx, bz, tx, tz, rad in (
-        (0.0, 1.48 * hs, 0.04, 1.66 * hs, 0.065),
-        (0.09, 1.46 * hs, 0.20, 1.61 * hs, 0.055),
-        (-0.09, 1.46 * hs, -0.20, 1.61 * hs, 0.055),
-        (0.0, 1.43 * hs, 0.0, 1.56 * hs, 0.06),
+        (0.0, 1.54 * hs, 0.04, 1.72 * hs, 0.070),
+        (0.105, 1.52 * hs, 0.23, 1.67 * hs, 0.060),
+        (-0.105, 1.52 * hs, -0.23, 1.67 * hs, 0.060),
+        (0.0, 1.49 * hs, 0.0, 1.62 * hs, 0.065),
     ):
         body.cone((bx, 0.02, bz), (tx, -0.02, tz), rad, "hair", segs=5)
 
-    # Amber-black futuristic brow visor (angled cleanly above eyes at brow level z=1.355 so eyes show beneath!)
+    # Amber-black futuristic forehead headband visor (z=1.448..1.482*hs, completely ABOVE Joe's brows!)
     visor_pts = [
-        Vector((-0.145, -0.04, 1.355 * hs)),
-        Vector((-0.135, -0.145, 1.350 * hs)),
-        Vector((0.0, -0.168, 1.346 * hs)),
-        Vector((0.135, -0.145, 1.350 * hs)),
-        Vector((0.145, -0.04, 1.355 * hs)),
+        Vector((-0.172, -0.04, 1.448 * hs)),
+        Vector((-0.158, -0.165, 1.448 * hs)),
+        Vector((0.0, -0.180, 1.448 * hs)),
+        Vector((0.158, -0.165, 1.448 * hs)),
+        Vector((0.172, -0.04, 1.448 * hs)),
     ]
-    body.plate(visor_pts, Vector((0.0, 0.0, 0.032)), "visor_amber")
+    body.plate(visor_pts, Vector((0.0, 0.0, 0.034)), "visor_amber")
     # Black visor frame & side ear pods
-    body.box((0.0, -0.150, 1.384 * hs), 0.26, 0.025, 0.014, "visor_blk")
+    body.box((0.0, -0.168, 1.478 * hs), 0.30, 0.026, 0.014, "visor_blk")
     for side in (1, -1):
-        body.box((0.158 * side, -0.01, 1.34 * hs), 0.036, 0.065, 0.065, "visor_blk")
-        body.octa((0.175 * side, -0.01, 1.34 * hs), 0.014, 0.022, 0.022, "visor_amber")
+        body.box((0.185 * side, -0.01, 1.36 * hs), 0.036, 0.065, 0.065, "visor_blk")
+        body.octa((0.202 * side, -0.01, 1.36 * hs), 0.014, 0.022, 0.022, "visor_amber")
 
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.048, 0.045), ((0.0, 0.0, 1.15 * hs), 0.046, 0.044)], "skin", segs=8)
+    body.limb([((0.0, 0.0, 1.07 * hs), 0.048, 0.045), ((0.0, 0.0, 1.17 * hs), 0.046, 0.044)], "skin", segs=8)
 
     add_torso(body, hs, "amber", "jacket", "jacket")
     # Lightning bolt emblem & amber collar/shoulders
@@ -682,36 +682,36 @@ def build_gym_leader_draco() -> np.ndarray:
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_DracoFace")
 
-    head_c = (0.0, 0.0, 1.32 * hs)
-    head_s = (0.90, 0.88, 0.88)
+    head_c = (0.0, 0.0, 1.35 * hs)
+    head_s = (1.06, 1.00, 1.04)
     head_part, uv_fn = joe_face.build_joe_head_part("Draco_Head", head_c, head_s, include_ears=True, bone_tag="head")
     core.finalize(head_part, mat_face, col, seed=205, uv_fn=uv_fn, jitter=0.012, shade_min=0.86, base_override="#ffffff")
 
     body = core.Part("Draco_Body")
     body.tag = "head"
-    # Full lush hair crown + swept-back mane + dramatic bangs framing the crown
-    body.sphere((0.0, 0.008, 1.412 * hs), 0.168, 0.166, 0.122, "hair", segs=12, rings=5)
-    body.sphere((0.0, 0.068, 1.33 * hs), 0.156, 0.140, 0.122, "hair", segs=10, rings=5)
-    body.cone((0.0, 0.09, 1.34 * hs), (0.0, 0.21, 1.16 * hs), 0.125, "hair", segs=6, r_tip=0.045)
-    for ox, tx, tz in ((-0.07, -0.11, 1.375 * hs), (0.0, 0.0, 1.385 * hs), (0.07, 0.11, 1.375 * hs)):
-        body.cone((ox, -0.11, 1.435 * hs), (tx, -0.145, tz), 0.032, "hair", segs=5)
+    # Full lush hair crown + swept-back mane + dramatic bangs cleanly above brows (z>=1.445*hs)
+    body.sphere((0.0, 0.010, 1.465 * hs), 0.196, 0.188, 0.130, "hair", segs=12, rings=5)
+    body.sphere((0.0, 0.080, 1.36 * hs), 0.178, 0.155, 0.130, "hair", segs=10, rings=5)
+    body.cone((0.0, 0.105, 1.37 * hs), (0.0, 0.23, 1.18 * hs), 0.135, "hair", segs=6, r_tip=0.048)
+    for ox, tx, tz in ((-0.085, -0.13, 1.445 * hs), (0.0, 0.0, 1.455 * hs), (0.085, 0.13, 1.445 * hs)):
+        body.cone((ox, -0.125, 1.50 * hs), (tx, -0.165, tz), 0.028, "hair", segs=5)
 
     # Golden Dragon Champion Crown
     crown_rings = [
-        core.ellipse_ring(0.0, 0.0, 1.44 * hs, 0.155, 0.155, 10),
-        core.ellipse_ring(0.0, 0.0, 1.50 * hs, 0.165, 0.165, 10),
+        core.ellipse_ring(0.0, 0.0, 1.50 * hs, 0.184, 0.184, 10),
+        core.ellipse_ring(0.0, 0.0, 1.56 * hs, 0.194, 0.194, 10),
     ]
     body.loft(crown_rings, "gold", cap_start="gold_dk")
     for k in range(6):
         a = -math.pi / 2 + 2 * math.pi * k / 6
-        rad = 0.155
+        rad = 0.186
         bx, by = rad * math.cos(a), rad * math.sin(a)
-        h_pt = 1.60 * hs if k in (0, 1, 5) else 1.56 * hs
-        body.cone((bx, by, 1.49 * hs), (bx * 1.12, by * 1.12, h_pt), 0.032, "gold_dk", segs=4)
-    body.octa((0.0, -0.165, 1.47 * hs), 0.028, 0.018, 0.032, "crimson_hi")
+        h_pt = 1.67 * hs if k in (0, 1, 5) else 1.63 * hs
+        body.cone((bx, by, 1.55 * hs), (bx * 1.12, by * 1.12, h_pt), 0.036, "gold_dk", segs=4)
+    body.octa((0.0, -0.195, 1.53 * hs), 0.030, 0.020, 0.034, "crimson_hi")
 
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.050, 0.047), ((0.0, 0.0, 1.15 * hs), 0.048, 0.045)], "skin", segs=8)
+    body.limb([((0.0, 0.0, 1.07 * hs), 0.050, 0.047), ((0.0, 0.0, 1.17 * hs), 0.048, 0.045)], "skin", segs=8)
 
     add_torso(body, hs, "gold_dk", "tunic", "tunic")
     # Grand crimson/gold champion cloak + armored pauldrons
@@ -753,31 +753,31 @@ def build_trainer_scout() -> np.ndarray:
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_ScoutFace")
 
-    head_c = (0.0, 0.0, 1.32 * hs)
-    head_s = (0.90, 0.88, 0.88)
+    head_c = (0.0, 0.0, 1.35 * hs)
+    head_s = (1.06, 1.00, 1.04)
     head_part, uv_fn = joe_face.build_joe_head_part("Scout_Head", head_c, head_s, include_ears=True, bone_tag="head")
     core.finalize(head_part, mat_face, col, seed=206, uv_fn=uv_fn, jitter=0.012, shade_min=0.86, base_override="#ffffff")
 
     body = core.Part("Scout_Body")
     body.tag = "head"
-    body.sphere((0.0, 0.04, 1.33 * hs), 0.150, 0.142, 0.115, "hair", segs=10, rings=5)
+    body.sphere((0.0, 0.06, 1.36 * hs), 0.172, 0.155, 0.125, "hair", segs=10, rings=5)
     for side in (1, -1):
-        body.cone((0.115 * side, -0.05, 1.39 * hs), (0.135 * side, -0.09, 1.35 * hs), 0.030, "hair", segs=5)
-    # Khaki explorer brimmed hat
+        body.cone((0.155 * side, -0.025, 1.445 * hs), (0.165 * side, -0.025, 1.38 * hs), 0.026, "hair", segs=5)
+    # Khaki explorer brimmed hat (sits cleanly above Joe's brows z~1.403*hs)
     brim = [
-        core.ellipse_ring(0.0, 0.01, 1.39 * hs, 0.145, 0.145, 14),
-        core.ellipse_ring(0.0, 0.01, 1.40 * hs, 0.26, 0.27, 14),
+        core.ellipse_ring(0.0, 0.01, 1.458 * hs, 0.182, 0.182, 14),
+        core.ellipse_ring(0.0, 0.01, 1.468 * hs, 0.305, 0.315, 14),
     ]
     body.loft(brim, "hat", cap_start="hat")
     crown = [
-        core.ellipse_ring(0.0, 0.01, 1.40 * hs, 0.155, 0.155, 12),
-        core.ellipse_ring(0.0, 0.01, 1.44 * hs, 0.15, 0.15, 12),
-        core.ellipse_ring(0.0, 0.01, 1.54 * hs, 0.115, 0.12, 12),
+        core.ellipse_ring(0.0, 0.01, 1.468 * hs, 0.186, 0.186, 12),
+        core.ellipse_ring(0.0, 0.01, 1.508 * hs, 0.180, 0.180, 12),
+        core.ellipse_ring(0.0, 0.01, 1.600 * hs, 0.138, 0.144, 12),
     ]
     body.loft(crown, lambda k, _i: "hat_band" if k == 0 else "hat", cap_end="hat")
 
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.047, 0.044), ((0.0, 0.0, 1.15 * hs), 0.045, 0.042)], "skin", segs=8)
+    body.limb([((0.0, 0.0, 1.07 * hs), 0.047, 0.044), ((0.0, 0.0, 1.17 * hs), 0.045, 0.042)], "skin", segs=8)
 
     add_torso(body, hs, "shirt", "vest", "vest_dk")
     body.tag = "chest"
@@ -818,23 +818,23 @@ def build_mart_clerk() -> np.ndarray:
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_MartFace")
 
-    head_c = (0.0, 0.0, 1.32 * hs)
-    head_s = (0.90, 0.88, 0.88)
+    head_c = (0.0, 0.0, 1.35 * hs)
+    head_s = (1.06, 1.00, 1.04)
     head_part, uv_fn = joe_face.build_joe_head_part("Mart_Head", head_c, head_s, include_ears=True, bone_tag="head")
     core.finalize(head_part, mat_face, col, seed=207, uv_fn=uv_fn, jitter=0.012, shade_min=0.86, base_override="#ffffff")
 
     body = core.Part("Mart_Body")
     body.tag = "head"
-    body.sphere((0.0, 0.04, 1.32 * hs), 0.150, 0.142, 0.115, "hair", segs=10, rings=5)
+    body.sphere((0.0, 0.06, 1.35 * hs), 0.172, 0.155, 0.125, "hair", segs=10, rings=5)
     for side in (1, -1):
-        body.cone((0.115 * side, -0.05, 1.37 * hs), (0.135 * side, -0.09, 1.33 * hs), 0.028, "hair", segs=5)
-    # Blue Joe-Mart cap with white emblem
+        body.cone((0.155 * side, -0.025, 1.44 * hs), (0.162 * side, -0.025, 1.375 * hs), 0.024, "hair", segs=5)
+    # Blue Joe-Mart cap with white emblem (cleanly above Joe's brows z~1.403*hs)
     cap_sec = core.Sec(
         [
-            (1.37 * hs, 0.01, 0.155, 0.145, 0.165),
-            (1.44 * hs, 0.01, 0.160, 0.150, 0.170),
-            (1.52 * hs, 0.01, 0.145, 0.135, 0.155),
-            (1.57 * hs, 0.01, 0.090, 0.085, 0.098),
+            (1.45 * hs, 0.01, 0.184, 0.162, 0.194),
+            (1.52 * hs, 0.01, 0.190, 0.168, 0.200),
+            (1.60 * hs, 0.01, 0.172, 0.152, 0.182),
+            (1.65 * hs, 0.01, 0.105, 0.095, 0.112),
         ]
     )
     rings = [cap_sec.ring(z, 12) for z in cap_sec.z]
@@ -845,16 +845,16 @@ def build_mart_clerk() -> np.ndarray:
         cap_end="cap_blue",
     )
     visor = [
-        Vector((-0.125, -0.10, 1.375 * hs)),
-        Vector((-0.085, -0.235, 1.362 * hs)),
-        Vector((0.0, -0.255, 1.358 * hs)),
-        Vector((0.085, -0.235, 1.362 * hs)),
-        Vector((0.125, -0.10, 1.375 * hs)),
+        Vector((-0.150, -0.11, 1.458 * hs)),
+        Vector((-0.102, -0.260, 1.468 * hs)),
+        Vector((0.0, -0.280, 1.472 * hs)),
+        Vector((0.102, -0.260, 1.468 * hs)),
+        Vector((0.150, -0.11, 1.458 * hs)),
     ]
     body.plate(visor, Vector((0.0, 0.0, 0.018)), "cap_blue")
 
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.047, 0.044), ((0.0, 0.0, 1.15 * hs), 0.045, 0.042)], "skin", segs=8)
+    body.limb([((0.0, 0.0, 1.07 * hs), 0.047, 0.044), ((0.0, 0.0, 1.17 * hs), 0.045, 0.042)], "skin", segs=8)
 
     add_torso(body, hs, lambda k: "apron" if k <= 2 else "shirt", "shirt", "apron_dk")
     # Blue front apron bib + pocket + waist wrap

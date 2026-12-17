@@ -21,7 +21,7 @@ const PRIZES = [
     cost: 60,
     icon: '🍬',
     badge: 'Item',
-    desc: 'Concentrated energy sweet that raises any Joe-creature’s level by 1.',
+    desc: 'Concentrated energy sweet that raises any Copollamon’s level by 1.',
   },
   {
     id: 'tm04_pay_day',
@@ -52,7 +52,7 @@ const PRIZES = [
     cost: 180,
     icon: '🐉',
     badge: 'Dragon',
-    desc: 'Rare Dragon/Flying Gen 1 Joe-creature! Joins your Party or PC Box.',
+    desc: 'Rare Dragon/Flying Gen 1 Copollamon! Joins your Party or PC Box.',
   },
 ];
 

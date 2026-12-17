@@ -270,7 +270,7 @@ export class JoedexUI {
     const trainerCardHtml = `
       <div class="trainer-card-panel">
         <div class="trainer-card-hero">
-          <div class="trainer-avatar">🧢</div>
+          <div class="trainer-avatar"><img src="${(import.meta.env && import.meta.env.BASE_URL) || './'}models/joe_face_portrait.png" alt="Trainer Joe" /></div>
           <div>
             <h3>${playerName}</h3>
             <div class="muted">ID No. <strong>#${formattedId}</strong> • Rival: <strong>${rivalName}</strong></div>
@@ -314,8 +314,8 @@ export class JoedexUI {
             <div class="dex-info">
               <div class="starter-title-row">
                 <div>
-                  <h3>#${sp.number} ${isCaught || isSeen ? sp.name : 'Unknown Joe-Creature'}</h3>
-                  <div class="dex-species-title muted">${isCaught || isSeen ? (sp.speciesTitle || 'Joe-Creature') : 'Unidentified Species'}</div>
+                  <h3>#${sp.number} ${isCaught || isSeen ? sp.name : 'Unknown Copollamon'}</h3>
+                  <div class="dex-species-title muted">${isCaught || isSeen ? (sp.speciesTitle || 'Copollamon') : 'Unidentified Species'}</div>
                 </div>
                 <div class="dex-detail-actions">
                   <button class="hud-btn cry-btn" id="btn-play-cry" title="Play creature cry">🔊 Play Cry</button>
@@ -326,7 +326,7 @@ export class JoedexUI {
                 <span><strong>Height:</strong> ${isCaught || isSeen ? `${sp.heightM ?? sp.targetHeight ?? '—'} m` : '???'}</span>
                 <span><strong>Weight:</strong> ${isCaught || isSeen ? `${sp.weightKg ?? '—'} kg` : '???'}</span>
               </div>
-              <p>${isCaught ? sp.lore : `Explore ${sp.habitat} to encounter and catch this Joe-faced creature!`}</p>
+              <p>${isCaught ? sp.lore : `Explore ${sp.habitat} to encounter and catch this Copollamon!`}</p>
               <div class="dex-meta"><strong>Habitat:</strong> ${sp.habitat}</div>
               <div class="dex-meta"><strong>Evolution:</strong> ${isCaught ? evoNote : '???'}</div>
               <div class="starter-stats">
@@ -348,7 +348,7 @@ export class JoedexUI {
         <div class="joedex-header">
           <div>
             <h2>📖 Copolla Joedex, Party &amp; Trainer Card</h2>
-            <span class="muted">Seen <strong>${effectiveSeen.size}/${SPECIES_LIST.length}</strong> • Caught <strong>${joedexCaught.size}/${SPECIES_LIST.length}</strong> Joe-creatures</span>
+            <span class="muted">Seen <strong>${effectiveSeen.size}/${SPECIES_LIST.length}</strong> • Caught <strong>${joedexCaught.size}/${SPECIES_LIST.length}</strong> Copollamons</span>
           </div>
           <div class="dex-tab-row">
             <button class="hud-btn ${this.activeTab === 'joedex' ? 'active' : ''}" id="tab-dex">Joedex (${joedexCaught.size}/${SPECIES_LIST.length})</button>

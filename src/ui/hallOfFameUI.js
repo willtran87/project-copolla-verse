@@ -183,7 +183,7 @@ export class HallOfFameUI {
           <div class="hof-credits-roll">
             <div class="hof-credit-block">
               <h4>COPOLLAMON RED</h4>
-              <p>A 3D Joe-Faced Monster Taming Adventure</p>
+              <p>A 3D Copollamon Taming Adventure</p>
             </div>
             <div class="hof-credit-block">
               <h4>NEW REGIONAL CHAMPION</h4>
@@ -206,8 +206,8 @@ export class HallOfFameUI {
               <p>Nurse Joe • Clerk Joe • Trader Joe • Daycare Joe • Dealer Joe</p>
             </div>
             <div class="hof-credit-block">
-              <h4>3D JOE-FACE CREATURE ENGINE</h4>
-              <p>Gen 1 Joe-Faced Species Sculpted in Blender 5.1</p>
+              <h4>3D COPOLLAMON ENGINE</h4>
+              <p>Gen 1 Copollamon Species Sculpted in Blender 5.1</p>
             </div>
             <div class="hof-credit-block">
               <h4>CLASSIC ENGINE PARITY</h4>
@@ -306,7 +306,7 @@ export class HallOfFameUI {
           <div class="brand-badge">🏆 COPOLLA-VERSE CHAMPIONSHIP</div>
           <h2>WELCOME TO THE HALL OF FAME!</h2>
           <p class="muted" style="margin:4px 0 0">
-            Champion Grand Joe has been defeated! Your bond with your Joe-creatures is now immortalized in Copolla Region history.
+            Champion Grand Joe has been defeated! Your bond with your Copollamons is now immortalized in Copolla Region history.
           </p>
           <div class="hof-trainer-meta">
             <div class="counter-pill">🧢 Trainer: <strong>${escapeHtml(playerName)}</strong></div>

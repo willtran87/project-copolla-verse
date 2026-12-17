@@ -1818,7 +1818,7 @@ export class Overworld {
   }
 
   async _spawnWildCreatures() {
-    // Spawn 16 wandering animated wild Joe-creatures (2 per zone across all 8 zones)
+    // Spawn 16 wandering animated wild Copollamons (2 per zone across all 8 zones)
     const offsets = [
       [-1.8, 1.4],
       [2.0, -1.5],

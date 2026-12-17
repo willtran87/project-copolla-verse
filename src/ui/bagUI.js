@@ -41,7 +41,7 @@ export class BagUI {
     this.state = null;
     this.activeTab = 'medicine'; // 'balls' | 'medicine' | 'tms' | 'key' | 'treasure'
     this.selectedItemId = null;
-    this.feedback = 'Select a pocket or medicine item to heal a party Joe-creature.';
+    this.feedback = 'Select a pocket or medicine item to heal a party Copollamon.';
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -140,7 +140,7 @@ export class BagUI {
         this.state.repelSteps = Math.max(this.state.repelSteps ?? 0, item.repelSteps);
       }
       audio.playSelect?.();
-      this.feedback = `${item.name} applied! Weak wild Joe-creatures will stay away for ${this.state.repelSteps ?? item.repelSteps} steps.`;
+      this.feedback = `${item.name} applied! Weak wild Copollamons will stay away for ${this.state.repelSteps ?? item.repelSteps} steps.`;
       if ((this.state.bag?.[itemId] ?? 0) <= 0) {
         this.selectedItemId = null;
       }

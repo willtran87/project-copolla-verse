@@ -6,7 +6,7 @@ export const ITEMS = {
     price: 200,
     catchMult: 1.0,
     color: '#ef4444',
-    desc: 'A standard capture orb with Joe’s calm seal. Reliable for wild Joe-creatures.',
+    desc: 'A standard capture orb with Joe’s calm seal. Reliable for wild Copollamons.',
   },
   great_joeball: {
     id: 'great_joeball',
@@ -34,7 +34,7 @@ export const ITEMS = {
     catchMult: 99.0,
     color: '#9333ea',
     notForSale: true,
-    desc: 'The ultimate cosmic Joeball. Captures any wild Joe-creature without fail.',
+    desc: 'The ultimate cosmic Joeball. Captures any wild Copollamon without fail.',
   },
   potion: {
     id: 'potion',
@@ -43,7 +43,7 @@ export const ITEMS = {
     price: 150,
     heal: 28,
     color: '#38bdf8',
-    desc: 'A soothing meadow spray that restores 28 HP to one Joe-creature.',
+    desc: 'A soothing meadow spray that restores 28 HP to one Copollamon.',
   },
   super_potion: {
     id: 'super_potion',
@@ -52,7 +52,7 @@ export const ITEMS = {
     price: 400,
     heal: 68,
     color: '#f43f5e',
-    desc: 'An extra-strength tonic that restores 68 HP to one Joe-creature.',
+    desc: 'An extra-strength tonic that restores 68 HP to one Copollamon.',
   },
   hyper_potion: {
     id: 'hyper_potion',
@@ -61,7 +61,7 @@ export const ITEMS = {
     price: 1000,
     heal: 120,
     color: '#ec4899',
-    desc: 'A potent restorative spray that restores 120 HP to one Joe-creature.',
+    desc: 'A potent restorative spray that restores 120 HP to one Copollamon.',
   },
   antidote: {
     id: 'antidote',
@@ -70,7 +70,7 @@ export const ITEMS = {
     price: 100,
     curesStatusType: 'poison',
     color: '#a855f7',
-    desc: 'An herbal remedy that cures Poison on one Joe-creature.',
+    desc: 'An herbal remedy that cures Poison on one Copollamon.',
   },
   paralyze_heal: {
     id: 'paralyze_heal',
@@ -79,7 +79,7 @@ export const ITEMS = {
     price: 150,
     curesStatusType: 'paralyze',
     color: '#eab308',
-    desc: 'A tingling tonic that cures Paralysis on one Joe-creature.',
+    desc: 'A tingling tonic that cures Paralysis on one Copollamon.',
   },
   burn_heal: {
     id: 'burn_heal',
@@ -88,7 +88,7 @@ export const ITEMS = {
     price: 150,
     curesStatusType: 'burn',
     color: '#fb923c',
-    desc: 'A cooling mist that cures a Burn on one Joe-creature.',
+    desc: 'A cooling mist that cures a Burn on one Copollamon.',
   },
   awakening: {
     id: 'awakening',
@@ -97,7 +97,7 @@ export const ITEMS = {
     price: 150,
     curesStatusType: 'sleep',
     color: '#60a5fa',
-    desc: 'A crisp aromatic spray that wakes a sleeping Joe-creature.',
+    desc: 'A crisp aromatic spray that wakes a sleeping Copollamon.',
   },
   full_heal: {
     id: 'full_heal',
@@ -115,7 +115,7 @@ export const ITEMS = {
     price: 450,
     restorePp: 10,
     color: '#8b5cf6',
-    desc: 'Restores 10 PP to the moves of one Joe-creature.',
+    desc: 'Restores 10 PP to the moves of one Copollamon.',
   },
   revive: {
     id: 'revive',
@@ -124,7 +124,7 @@ export const ITEMS = {
     price: 800,
     revive: 0.5,
     color: '#facc15',
-    desc: 'Revives a fainted Joe-creature and restores 50% of its max HP.',
+    desc: 'Revives a fainted Copollamon and restores 50% of its max HP.',
   },
   repel: {
     id: 'repel',
@@ -133,7 +133,7 @@ export const ITEMS = {
     price: 300,
     repelSteps: 60,
     color: '#14b8a6',
-    desc: 'Keeps weaker wild Joe-creatures away for 60 tall-grass steps.',
+    desc: 'Keeps weaker wild Copollamons away for 60 tall-grass steps.',
   },
   rare_candy: {
     id: 'rare_candy',
@@ -143,7 +143,7 @@ export const ITEMS = {
     notForSale: true,
     rareCandy: true,
     color: '#38bdf8',
-    desc: 'A concentrated energy sweet that raises one Joe-creature’s level by 1.',
+    desc: 'A concentrated energy sweet that raises one Copollamon’s level by 1.',
   },
   escape_rope: {
     id: 'escape_rope',
@@ -172,7 +172,7 @@ export const ITEMS = {
     price: 0,
     notForSale: true,
     color: '#22c55e',
-    desc: 'Teaches Solar Beam (Grass · 78 PWR Special) to compatible Joe-creatures.',
+    desc: 'Teaches Solar Beam (Grass · 78 PWR Special) to compatible Copollamons.',
   },
   tm02_volt_surge: {
     id: 'tm02_volt_surge',
@@ -182,7 +182,7 @@ export const ITEMS = {
     price: 0,
     notForSale: true,
     color: '#eab308',
-    desc: 'Teaches Thunderbolt (Electric · 80 PWR Special) to compatible Joe-creatures.',
+    desc: 'Teaches Thunderbolt (Electric · 80 PWR Special) to compatible Copollamons.',
   },
   tm03_draco_pulse: {
     id: 'tm03_draco_pulse',
@@ -192,7 +192,7 @@ export const ITEMS = {
     price: 0,
     notForSale: true,
     color: '#6366f1',
-    desc: 'Teaches Dragon Rage (Dragon · 86 PWR Special) to compatible Joe-creatures.',
+    desc: 'Teaches Dragon Rage (Dragon · 86 PWR Special) to compatible Copollamons.',
   },
   tm04_pay_day: {
     id: 'tm04_pay_day',
@@ -202,7 +202,7 @@ export const ITEMS = {
     price: 0,
     notForSale: true,
     color: '#f59e0b',
-    desc: 'Teaches Pay Day (Normal · 45 PWR Physical, earns bonus coins) to Joe-creatures.',
+    desc: 'Teaches Pay Day (Normal · 45 PWR Physical, earns bonus coins) to Copollamons.',
   },
   tm05_hyper_beam: {
     id: 'tm05_hyper_beam',
@@ -212,7 +212,7 @@ export const ITEMS = {
     price: 0,
     notForSale: true,
     color: '#e11d48',
-    desc: 'Teaches Hyper Beam (Normal · 135 PWR Special, recharges next turn) to Joe-creatures.',
+    desc: 'Teaches Hyper Beam (Normal · 135 PWR Special, recharges next turn) to Copollamons.',
   },
 };
 
