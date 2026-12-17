@@ -48,34 +48,48 @@ def add_head_cowl(
         d = p - joe_face.CANON_CENTER
         return hc + Vector((d.x * sx, d.y * sy, d.z * sz))
 
-    # 1) Back & side hood wrap behind ears/cheeks (z = 1.28 .. 1.62)
-    z_levels = [1.280, 1.350, 1.440, 1.540, 1.615]
+    # 1) Smooth higher-resolution back & side hood wrap behind ears/cheeks (z = 1.275 .. 1.622)
+    z_levels = [1.275, 1.340, 1.425, 1.515, 1.585, 1.622]
     rings = []
-    n = 11
+    inner_l = []
+    inner_r = []
+    n = 15
+    a0, a1 = math.radians(-10), math.radians(190)
     for z in z_levels:
-        a0, a1 = math.radians(-12), math.radians(192)
         rings.append([xform(joe_face.SKULL.pt(a0 + (a1 - a0) * i / (n - 1), z, grow=cowl_extra)) for i in range(n)])
+        # Crisp inner rim bevel tucked cleanly flush into the skull surface outside Joe's face
+        inner_l.append(part.vert(xform(joe_face.SKULL.pt(a0, z, grow=-0.002))))
+        inner_r.append(part.vert(xform(joe_face.SKULL.pt(a1, z, grow=-0.002))))
 
     vr = part.loft(rings, pal_main, closed=False)
     for k in range(len(vr) - 1):
-        for end_i in (0, -1):
-            p0 = vr[k][end_i].co
-            p1 = vr[k + 1][end_i].co
-            in0 = Vector((p0.x * 0.85, p0.y + 0.025 * sy, p0.z))
-            in1 = Vector((p1.x * 0.85, p1.y + 0.025 * sy, p1.z))
-            v0, v1 = part.vert(in0), part.vert(in1)
-            if end_i == 0:
-                part.face((vr[k][0], v0, v1, vr[k + 1][0]), pal_main)
-            else:
-                part.face((vr[k][-1], vr[k + 1][-1], v1, v0), pal_main)
+        part.face((vr[k][0], inner_l[k], inner_l[k + 1], vr[k + 1][0]), pal_accent)
+        part.face((vr[k][-1], vr[k + 1][-1], inner_r[k + 1], inner_r[k]), pal_accent)
 
-    # 2) Clean closed crown dome above Joe's hairline (z = 1.612 .. 1.715)
-    cap_rings = []
-    for idx, z in enumerate((1.612, 1.655, 1.690)):
-        extra = cowl_extra + 0.008 + idx * 0.003
-        cap_rings.append([xform(joe_face.SKULL.pt(-math.pi / 2 + 2 * math.pi * i / 14, z, grow=extra)) for i in range(14)])
-    cap_vr = part.loft(cap_rings, pal_main, closed=True, cap_start=pal_main)
-    part.fan(cap_vr[-1], xform(Vector((0.0, 0.016, 1.725 + cowl_extra))), pal_accent)
+    # 2) Smooth 16-sided crown dome above Joe's hairline with beveled front brow visor
+    cap_n = 16
+    cap_specs = (
+        (1.610, cowl_extra + 0.006),
+        (1.642, cowl_extra + 0.008),
+        (1.672, cowl_extra + 0.005),
+        (1.694, cowl_extra + 0.001),
+    )
+    cap_rings = [
+        [xform(joe_face.SKULL.pt(-math.pi / 2 + 2 * math.pi * i / cap_n, z, grow=extra)) for i in range(cap_n)]
+        for z, extra in cap_specs
+    ]
+    cap_vr = part.loft(cap_rings, pal_main, closed=True)
+    part.fan(cap_vr[-1], xform(Vector((0.0, 0.016, 1.708 + cowl_extra * 0.55))), pal_accent)
+
+    # Crisp inner rim bevel along the forehead visor arc (facing -Y above hairline)
+    brow_outer = cap_vr[0]
+    brow_inner = [
+        part.vert(xform(joe_face.SKULL.pt(-math.pi / 2 + 2 * math.pi * i / cap_n, 1.602, grow=-0.002)))
+        for i in range(cap_n)
+    ]
+    for i in range(cap_n):
+        j = (i + 1) % cap_n
+        part.face((brow_inner[i], brow_inner[j], brow_outer[j], brow_outer[i]), pal_accent)
 
 
 def make_w_dict(tag_to_bone: dict[str, str]):

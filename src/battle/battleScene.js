@@ -219,6 +219,20 @@ export class BattleScene {
       this[padKey] = pad;
       this.group.add(pad);
     }
+
+    // 3-point studio lighting scoped to BattleArenaGroup
+    this.fillLight = new THREE.HemisphereLight(0xdbeafe, 0x3b4d70, 0.55);
+    this.group.add(this.fillLight);
+
+    this.keyLight = new THREE.DirectionalLight(0xfff1d6, 0.95);
+    this.keyLight.position.set(ARENA_ORIGIN.x - 4.5, ARENA_ORIGIN.y + 6.5, ARENA_ORIGIN.z + 6.5);
+    this.keyLight.target.position.copy(ARENA_ORIGIN);
+    this.group.add(this.keyLight, this.keyLight.target);
+
+    this.rimLight = new THREE.DirectionalLight(0xe0f2fe, 0.85);
+    this.rimLight.position.set(ARENA_ORIGIN.x + 4.5, ARENA_ORIGIN.y + 4.2, ARENA_ORIGIN.z - 6.8);
+    this.rimLight.target.position.copy(ARENA_ORIGIN);
+    this.group.add(this.rimLight, this.rimLight.target);
   }
 
   _applyBiomeTheme(biome) {
@@ -872,6 +886,7 @@ export class BattleScene {
         );
         creature.hp = Math.max(0, creature.hp - selfDmg);
         model?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
+        model?.triggerJuice?.('hit');
         model?.flash(0xfacc15, 180);
         audio.playHit?.();
         this._emitUI(`${prefix}${cName} hurt itself in its confusion! (-${selfDmg} HP)`, {
@@ -1049,7 +1064,8 @@ export class BattleScene {
     }
 
     const animOff = this.options?.battleAnims === false;
-    atkModel.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+    atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+    atkModel?.triggerJuice?.('attack');
     await this._wait(240, true);
 
     // Accuracy check
@@ -1287,8 +1303,9 @@ export class BattleScene {
       totalDmg += dmg;
       actualHits += 1;
 
-      defModel.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      defModel.flash(0xffffff, animOff ? 70 : 150);
+      defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
+      defModel?.triggerJuice?.('hit');
+      defModel?.flash(0xffffff, animOff ? 70 : 150);
       this.vfx.spawnBurst(
         toPos,
         move.vfx || move.type,
@@ -1355,7 +1372,8 @@ export class BattleScene {
     if (move.recoil && totalDmg > 0 && attacker.hp > 0) {
       const recoilDmg = Math.max(1, Math.round(totalDmg * move.recoil));
       attacker.hp = Math.max(0, attacker.hp - recoilDmg);
-      atkModel.flash(0xf97316, 150);
+      atkModel?.triggerJuice?.('hit');
+      atkModel?.flash(0xf97316, 150);
       extraMsg += ` ${atkPrefix}${atkName} was hit with recoil! (-${recoilDmg} HP)`;
     }
 
@@ -1527,6 +1545,7 @@ export class BattleScene {
         isNewSpecies = !this.joedexCaught.includes(this.wildCreature.speciesId);
       }
 
+      this.playerModel?.triggerJuice?.('victory');
       this._emitUI(
         `Gotcha! ${wildName} (with Joe's face) was caught! ${xpSummary}`
       );
@@ -1883,6 +1902,10 @@ export class BattleScene {
 
     const prefix = this._enemyLabelPrefix();
     const wildName = getDisplayName(this.wildCreature);
+    const isFinalFoe = this.mode !== 'trainer' || this.enemyIndex + 1 >= this.enemyTeam.length;
+    if (isFinalFoe) {
+      this.playerModel?.triggerJuice?.('victory');
+    }
     this._emitUI(
       `${prefix}${wildName} fainted! ${xpSummary}`
     );
@@ -1959,6 +1982,7 @@ export class BattleScene {
           ? 'gymVictory'
           : 'trainerVictory';
       audio.playMusic?.(winTrack);
+      this.playerModel?.triggerJuice?.('victory');
       const trainerDisplay = this.trainerDisplayName || this.trainer?.name || 'Trainer';
       this._emitUI(
         `Victory! Defeated ${trainerDisplay} and earned ₽${rewardMoney}!`

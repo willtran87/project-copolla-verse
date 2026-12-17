@@ -150,8 +150,12 @@ export async function instantiateModel(
         if (obj.material) {
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           for (const m of mats) {
+            if (!m) continue;
             if (m.map) {
-              m.map.anisotropy = 8;
+              m.map.anisotropy = 16;
+            }
+            if (typeof m.roughness === 'number' && Number.isFinite(m.roughness)) {
+              m.roughness = Math.min(0.82, m.roughness);
             }
             materials.push(m);
           }
@@ -165,18 +169,67 @@ export async function instantiateModel(
     }
   }
 
+  const baseScale = sceneClone.scale.clone();
+  const basePos = sceneClone.position.clone();
+  const baseRot = sceneClone.rotation.clone();
+  const animPhase = Math.random() * Math.PI * 2;
+  let animClock = 0;
+
   let activeAction = null;
   let activeName = null;
   let flashTimer = null;
+  let juiceKind = null;
+  let juiceTimer = 0;
+  let juiceDuration = 0;
   let disposed = false;
 
-  const play = (clipName, { loop = THREE.LoopRepeat, fade = 0.18, clampWhenFinished = false, timeScale = 1.0 } = {}) => {
-    if (disposed || !mixer || clips.length === 0) return null;
+  const resetTransformToBase = () => {
+    sceneClone.scale.copy(baseScale);
+    sceneClone.position.copy(basePos);
+    sceneClone.rotation.copy(baseRot);
+  };
+
+  const triggerJuice = (kind) => {
+    if (disposed) return;
+    if (kind === 'attack') {
+      juiceKind = 'attack';
+      juiceDuration = 0.34;
+      juiceTimer = juiceDuration;
+    } else if (kind === 'hit') {
+      juiceKind = 'hit';
+      juiceDuration = 0.36;
+      juiceTimer = juiceDuration;
+    } else if (kind === 'victory') {
+      juiceKind = 'victory';
+      juiceDuration = 0.62;
+      juiceTimer = juiceDuration;
+    } else {
+      juiceKind = null;
+      juiceDuration = 0;
+      juiceTimer = 0;
+    }
+  };
+
+  const play = (clipName, { loop = THREE.LoopRepeat, fade = 0.14, clampWhenFinished = false, timeScale = 1.0 } = {}) => {
+    if (disposed) return null;
+    if (activeName !== clipName) {
+      juiceKind = null;
+      juiceDuration = 0;
+      juiceTimer = 0;
+      resetTransformToBase();
+    }
+    if (!mixer || clips.length === 0) return null;
     const clip = clips.find((c) => c.name === clipName) || clips[0];
     if (!clip) return null;
     if (activeName === clip.name && loop === THREE.LoopRepeat && activeAction?.isRunning()) {
       activeAction.timeScale = timeScale;
       return activeAction;
+    }
+    if (activeName !== clip.name) {
+      juiceKind = null;
+      juiceDuration = 0;
+      juiceTimer = 0;
+      resetTransformToBase();
     }
     const nextAction = mixer.clipAction(clip);
     nextAction.reset();
@@ -204,8 +257,91 @@ export async function instantiateModel(
     materials,
     isFallback: Boolean(entry.isFallback),
     play,
+    triggerJuice,
     update(dt) {
-      if (!disposed && mixer) mixer.update(dt);
+      if (disposed) return;
+      if (mixer) mixer.update(dt);
+
+      const safeDt = Math.max(0, Math.min(Number(dt) || 0, 0.1));
+      const hasProceduralClip =
+        activeName === 'Idle' || activeName === 'Walk' || activeName === 'Run';
+      const hasJuice = juiceTimer > 0 && Boolean(juiceKind);
+
+      if (!hasProceduralClip && !hasJuice) {
+        return;
+      }
+
+      animClock += safeDt;
+
+      let sx = 1;
+      let sy = 1;
+      let sz = 1;
+      let px = 0;
+      let py = 0;
+      let pz = 0;
+      let rx = 0;
+      let rz = 0;
+
+      if (activeName === 'Idle') {
+        const breath = Math.sin(animClock * 2.6 + animPhase);
+        sy *= 1 + 0.022 * breath;
+        sx *= 1 - 0.011 * breath;
+        sz *= 1 - 0.011 * breath;
+      } else if (activeName === 'Walk' || activeName === 'Run') {
+        const isRun = activeName === 'Run';
+        const freq = isRun ? 11.0 : 7.5;
+        const stride = Math.sin(animClock * freq + animPhase);
+        const bounce = Math.abs(stride);
+        rx += isRun ? 0.055 : 0.04;
+        py += (isRun ? 0.045 : 0.028) * bounce;
+        rz += (isRun ? 0.032 : 0.02) * stride;
+        const bobSq = bounce - 0.5;
+        sy *= 1 + (isRun ? 0.024 : 0.016) * bobSq;
+        sx *= 1 - (isRun ? 0.012 : 0.008) * bobSq;
+        sz *= 1 - (isRun ? 0.012 : 0.008) * bobSq;
+      }
+
+      if (hasJuice) {
+        const u = Math.min(1, Math.max(0, 1 - juiceTimer / Math.max(1e-4, juiceDuration)));
+        const env = Math.sin(u * Math.PI);
+        if (juiceKind === 'attack') {
+          const pulse = Math.sin(u * Math.PI * 2) * Math.exp(-u * 1.6);
+          rx += 0.14 * env;
+          pz += 0.11 * env;
+          sy *= 1 + 0.09 * pulse;
+          sx *= 1 - 0.05 * pulse;
+          sz *= 1 - 0.05 * pulse;
+        } else if (juiceKind === 'hit') {
+          const squash = env - 0.45 * Math.sin(u * Math.PI * 3) * (1 - u);
+          rx -= 0.18 * env;
+          pz -= 0.10 * env;
+          py += 0.06 * env;
+          sy *= 1 - 0.13 * squash;
+          sx *= 1 + 0.10 * squash;
+          sz *= 1 + 0.10 * squash;
+        } else if (juiceKind === 'victory') {
+          const decay = 1 - u * 0.35;
+          const hop = Math.abs(Math.sin(u * Math.PI * 2));
+          const stretch = Math.sin(u * Math.PI * 4) * decay;
+          py += 0.14 * hop * decay;
+          sy *= 1 + 0.08 * stretch;
+          sx *= 1 - 0.04 * stretch;
+          sz *= 1 - 0.04 * stretch;
+          rz += 0.07 * Math.sin(u * Math.PI * 2) * decay;
+        }
+        juiceTimer = Math.max(0, juiceTimer - safeDt);
+        if (juiceTimer <= 0) {
+          juiceKind = null;
+          juiceDuration = 0;
+        }
+      }
+
+      sceneClone.scale.set(baseScale.x * sx, baseScale.y * sy, baseScale.z * sz);
+      sceneClone.position.set(basePos.x + px, basePos.y + py, basePos.z + pz);
+      sceneClone.rotation.set(baseRot.x + rx, baseRot.y, baseRot.z + rz);
+      if (hasJuice && juiceTimer <= 0 && !hasProceduralClip) {
+        resetTransformToBase();
+      }
     },
     flash(colorHex = 0xffffff, durationMs = 140) {
       if (disposed) return;

@@ -33,10 +33,14 @@ export class JoedexUI {
     this.viewerCam.position.set(0, 1.05, 2.8);
     this.viewerCam.lookAt(0, 0.62, 0);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x3b4d70, 1.4);
-    const dir = new THREE.DirectionalLight(0xfff4e0, 1.5);
-    dir.position.set(2.5, 4.0, 3.2);
-    this.viewerScene.add(hemi, dir);
+    const fillHemi = new THREE.HemisphereLight(0xdbeafe, 0x26324d, 1.15);
+    const keyLight = new THREE.DirectionalLight(0xfff3d8, 1.85);
+    keyLight.position.set(2.6, 3.8, 3.4);
+    const fillLight = new THREE.DirectionalLight(0xc7dfff, 0.55);
+    fillLight.position.set(-2.8, 1.8, 2.2);
+    const rimLight = new THREE.DirectionalLight(0xe0f2fe, 1.35);
+    rimLight.position.set(-1.6, 2.8, -3.4);
+    this.viewerScene.add(fillHemi, keyLight, fillLight, rimLight);
 
     const ped = new THREE.Mesh(
       new THREE.CylinderGeometry(0.95, 1.05, 0.12, 24),
@@ -47,6 +51,9 @@ export class JoedexUI {
 
     this.previewModel = null;
     this.previewYaw = 0.25;
+    this.activePreviewAnim = 'Idle';
+    this._previewAnimToken = 0;
+    this._animFinishCleanup = null;
     this.dragging = false;
     this.lastX = 0;
 
@@ -90,12 +97,80 @@ export class JoedexUI {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.dragging = false;
+    this._animFinishCleanup?.();
+    this._animFinishCleanup = null;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
   }
 
+  _syncAnimButtons() {
+    this.el.querySelectorAll('[data-dex-anim]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.dexAnim === this.activePreviewAnim);
+    });
+  }
+
+  _playPreviewAnim(animName) {
+    const anim = ['Idle', 'Walk', 'Attack', 'Hit'].includes(animName) ? animName : 'Idle';
+    this.activePreviewAnim = anim;
+    this._syncAnimButtons();
+    this._animFinishCleanup?.();
+    this._animFinishCleanup = null;
+
+    const model = this.previewModel;
+    if (!model) return;
+
+    const token = ++this._previewAnimToken;
+    const isOneShot = anim === 'Attack' || anim === 'Hit';
+    const action = model.play(anim, {
+      loop: isOneShot ? THREE.LoopOnce : THREE.LoopRepeat,
+      clampWhenFinished: false,
+    });
+
+    if (anim === 'Attack') {
+      model.triggerJuice?.('attack');
+    } else if (anim === 'Hit') {
+      model.triggerJuice?.('hit');
+    } else {
+      model.triggerJuice?.(null);
+    }
+
+    if (isOneShot) {
+      if (model.mixer && action) {
+        const onFinished = (e) => {
+          if (e.action !== action) return;
+          cleanup();
+          if (token !== this._previewAnimToken || !this.isOpen || this.previewModel !== model) return;
+          this.activePreviewAnim = 'Idle';
+          model.play('Idle', { loop: THREE.LoopRepeat });
+          this._syncAnimButtons();
+        };
+        const cleanup = () => {
+          model.mixer?.removeEventListener('finished', onFinished);
+          if (this._animFinishCleanup === cleanup) this._animFinishCleanup = null;
+        };
+        this._animFinishCleanup = cleanup;
+        model.mixer.addEventListener('finished', onFinished);
+      } else {
+        const tid = setTimeout(() => {
+          if (this._animFinishCleanup === cleanup) this._animFinishCleanup = null;
+          if (token !== this._previewAnimToken || !this.isOpen || this.previewModel !== model) return;
+          this.activePreviewAnim = 'Idle';
+          model.play('Idle', { loop: THREE.LoopRepeat });
+          this._syncAnimButtons();
+        }, 420);
+        const cleanup = () => {
+          clearTimeout(tid);
+          if (this._animFinishCleanup === cleanup) this._animFinishCleanup = null;
+        };
+        this._animFinishCleanup = cleanup;
+      }
+    }
+  }
+
   async _loadPreview(speciesId) {
     const loadToken = ++this._previewLoadToken;
+    this._animFinishCleanup?.();
+    this._animFinishCleanup = null;
     if (this.previewModel) {
       this.viewerScene.remove(this.previewModel.root);
       this.previewModel.dispose?.();
@@ -123,9 +198,11 @@ export class JoedexUI {
       });
     }
     inst.root.position.set(0, 0, 0);
-    inst.play('Idle');
     this.viewerScene.add(inst.root);
     this.previewModel = inst;
+    this.activePreviewAnim = 'Idle';
+    inst.play('Idle', { loop: THREE.LoopRepeat });
+    this._syncAnimButtons();
   }
 
   _renderTypePills(entity) {
@@ -344,6 +421,14 @@ export class JoedexUI {
             <div class="dex-viewer-wrap">
               <div class="dex-canvas-mount" id="dex-canvas-mount"></div>
               <div class="viewer-hint">${isCaught ? 'Drag to spin & inspect Joe’s face' : isSeen ? 'Seen in battle — catch this species to reveal its 3D colors!' : 'Catch this species to reveal its 3D model!'}</div>
+              <div class="dex-anim-bar" style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;justify-content:center;">
+                ${['Idle', 'Walk', 'Attack', 'Hit']
+                  .map(
+                    (anim) =>
+                      `<button type="button" class="hud-btn ${this.activePreviewAnim === anim ? 'active' : ''}" data-dex-anim="${anim}" style="padding:4px 9px;font-size:8.5px;line-height:1.2;">${anim}</button>`
+                  )
+                  .join('')}
+              </div>
             </div>
             <div class="dex-info">
               <div class="starter-title-row">
@@ -415,7 +500,14 @@ export class JoedexUI {
       btn.addEventListener('click', () => {
         audio.playSelect();
         this.selectedSpeciesId = btn.dataset.species;
+        this.activePreviewAnim = 'Idle';
         this.render();
+      });
+    });
+    this.el.querySelectorAll('[data-dex-anim]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audio.playSelect();
+        this._playPreviewAnim(btn.dataset.dexAnim);
       });
     });
     this.el.querySelectorAll('[data-lead]').forEach((btn) => {

@@ -481,7 +481,7 @@ def new_principled(name: str, roughness=0.88, metallic=0.0):
     return mat, nt, bsdf
 
 
-def make_palette_material(name: str = "Mat_Palette", roughness=0.88, metallic=0.0):
+def make_palette_material(name: str = "Mat_Palette", roughness=0.62, metallic=0.06):
     mat, nt, bsdf = new_principled(name, roughness, metallic)
     vc = nt.nodes.new("ShaderNodeVertexColor")
     vc.layer_name = "Col"
@@ -490,8 +490,8 @@ def make_palette_material(name: str = "Mat_Palette", roughness=0.88, metallic=0.
     return mat
 
 
-def make_face_material(image: bpy.types.Image, name: str = "Mat_Joe_Face"):
-    mat, nt, bsdf = new_principled(name, 0.88, 0.0)
+def make_face_material(image: bpy.types.Image, name: str = "Mat_Joe_Face", roughness=0.58, metallic=0.0):
+    mat, nt, bsdf = new_principled(name, roughness, metallic)
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image = image
     tex.extension = "EXTEND"
@@ -604,6 +604,19 @@ def bake_clip(arm: bpy.types.Object, name: str, seconds: float, sample_fn, root_
             pb.keyframe_insert("rotation_quaternion", frame=f)
         root_pb.location = root_inv @ Vector(root_off)
         root_pb.keyframe_insert("location", frame=f)
+
+    fcurves = list(getattr(action, "fcurves", ()))
+    for layer in getattr(action, "layers", ()):
+        for strip in getattr(layer, "strips", ()):
+            for bag in getattr(strip, "channelbags", ()):
+                fcurves.extend(getattr(bag, "fcurves", ()))
+    for fc in fcurves:
+        for kp in fc.keyframe_points:
+            kp.interpolation = "BEZIER"
+            kp.handle_left_type = "AUTO_CLAMPED"
+            kp.handle_right_type = "AUTO_CLAMPED"
+        if hasattr(fc, "update"):
+            fc.update()
     return action, frames
 
 
