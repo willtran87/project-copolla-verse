@@ -6,16 +6,27 @@ import { audio } from '../engine/audio.js';
 
 const STAGE_Y = 160;
 
-const PLAYER_PRESETS = ['Joe', 'Will', 'Red', 'Ash'];
-const RIVAL_PRESETS = ['Vance', 'Gary', 'Blue', 'Chad'];
+const PLAYER_PRESETS = ['JOE', 'JOSEPH', 'JOEY', 'JOJO', 'BIG JOE', 'LIL JOE', 'DR. JOE', 'SIR JOE'];
+const RIVAL_PRESETS = ['EVIL JOE', 'DARK JOE', 'RIVAL JOE', 'BRO JOE', 'CHAD JOE', 'MEAN JOE', 'ANTI-JOE', 'BIZ-JOE'];
 
 const INTRO_LINES = [
   'Hello there! Welcome to the world of JOE-CREATURES!',
-  'My name is Professor Copolla! People call me the Joe-Creature Researcher.',
-  'This world is inhabited far and wide by creatures called Joe-creatures — like this Voltajoe! Every single one wears Joe’s unmistakable, serene smile.',
-  'Some trainers keep Joe-creatures as companions. Others challenge Gym Leaders across the Copolla Region.',
-  'First, tell me a little about yourself! What is your name, Trainer?',
+  'My name is COPOLLA! People call me the JOE-CREATURE PROF!',
+  "This world is inhabited by creatures called JOE-CREATURES! Just like this VOLTAJOE—every single one wears JOE's serene smile!",
+  'For some people, JOE-CREATURES are companions. Others use them for fights. Myself... I study JOE-CREATURES as a profession.',
+  'First, what is your name?',
 ];
+
+const RIVAL_PROMPT_LINE =
+  "This is my grandson! He's been your rival since you were a baby! ...Erm, what is his name again?";
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 function ensureProfIntroStyles() {
   if (typeof document === 'undefined' || document.getElementById('copolla-profintro-styles')) return;
@@ -23,40 +34,156 @@ function ensureProfIntroStyles() {
   style.id = 'copolla-profintro-styles';
   style.textContent = `
     :where(.prof-intro-overlay) {
-      position: fixed; inset: 0; pointer-events: auto; z-index: 15;
-      display: flex; flex-direction: column; justify-content: space-between;
-      align-items: center; padding: 24px 20px 30px;
+      position: fixed;
+      inset: 0;
+      pointer-events: auto;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 20px 24px 24px;
+      color: #181818;
+      font-family: var(--font-rpg, 'VT323', 'Consolas', 'Courier New', monospace);
+    }
+    :where(.prof-red-box) {
+      background: #f8f8f0;
+      color: #181818;
+      border: 3px solid #181818;
+      box-shadow: inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818, 4px 4px 0 rgba(24, 24, 24, 0.35);
+      border-radius: 4px;
     }
     :where(.prof-intro-header) {
-      text-align: center; text-shadow: 0 3px 16px rgba(0,0,0,0.6);
+      align-self: flex-start;
+      padding: 7px 14px;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: #181818;
     }
-    :where(.prof-name-card) {
-      width: min(560px, 95vw);
-      background: rgba(15, 23, 42, 0.94);
-      border: 2px solid rgba(250, 204, 21, 0.6);
-      border-radius: 20px;
-      padding: 18px 22px;
-      backdrop-filter: blur(12px);
-      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6);
-      display: flex; flex-direction: column; gap: 12px;
+    :where(.prof-mid-row) {
+      width: min(960px, 96vw);
+      flex: 1;
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding-top: 14px;
     }
-    :where(.prof-name-input) {
-      width: 100%; padding: 11px 14px; border-radius: 12px;
-      border: 1px solid rgba(255,255,255,0.22);
-      background: rgba(255,255,255,0.08); color: #fff;
-      font-size: 16px; font-weight: 700; outline: none;
+    :where(.prof-name-menu) {
+      width: min(310px, 92vw);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
-    :where(.prof-name-input:focus) {
-      border-color: #facc15; box-shadow: 0 0 0 3px rgba(250,204,21,0.22);
+    :where(.prof-name-menu-title) {
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 11px;
+      line-height: 1.4;
+      color: #cc2929;
+      padding: 0 4px 8px;
+      margin-bottom: 4px;
+      border-bottom: 2px solid #181818;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
-    :where(.prof-presets-row) { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    :where(.prof-name-list) {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
     :where(.prof-preset-btn) {
-      border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08);
-      color: #f8fafc; border-radius: 999px; padding: 6px 14px;
-      font-size: 12.5px; font-weight: 700; cursor: pointer;
+      width: 100%;
+      border: 2px solid transparent;
+      background: transparent;
+      color: #181818;
+      border-radius: 3px;
+      padding: 6px 10px;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 11.5px;
+      line-height: 1.35;
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
-    :where(.prof-preset-btn.active), :where(.prof-preset-btn:hover) {
-      background: rgba(250, 204, 21, 0.22); border-color: #facc15; color: #fef08a;
+    :where(.prof-preset-btn.active),
+    :where(.prof-preset-btn:hover) {
+      background: #ececd8;
+      border-color: #181818;
+    }
+    :where(.prof-preset-btn.is-back) {
+      margin-top: 6px;
+      border-top: 2px dashed #c4c4b0;
+      color: #52525b;
+    }
+    :where(.prof-preset-btn.is-back.active),
+    :where(.prof-preset-btn.is-back:hover) {
+      border-top-style: solid;
+      color: #181818;
+    }
+    :where(.prof-cursor) {
+      display: inline-block;
+      width: 14px;
+      color: #cc2929;
+      font-weight: 900;
+    }
+    :where(.prof-name-hint) {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid #d4d4c4;
+      font-size: 17px;
+      color: #52525b;
+      text-align: center;
+    }
+    :where(.prof-dialogue-box) {
+      width: min(920px, 96vw);
+      min-height: 118px;
+      padding: 16px 22px 14px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+    }
+    :where(.prof-dialogue-speaker) {
+      position: absolute;
+      top: -16px;
+      left: 16px;
+      background: #f8f8f0;
+      color: #181818;
+      border: 3px solid #181818;
+      box-shadow: 2px 2px 0 rgba(24, 24, 24, 0.3);
+      padding: 3px 12px;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 10.5px;
+      letter-spacing: 0.06em;
+    }
+    :where(.prof-dialogue-text) {
+      margin-top: 6px;
+      font-family: var(--font-rpg, 'VT323', 'Consolas', 'Courier New', monospace);
+      font-size: clamp(22px, 2.5vw, 27px);
+      line-height: 1.28;
+      color: #181818;
+    }
+    :where(.prof-dialogue-footer) {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 10px;
+      color: #52525b;
+    }
+    :where(.prof-dialogue-advance) {
+      color: #cc2929;
+      animation: profBlink 0.9s steps(2, end) infinite;
+    }
+    @keyframes profBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.15; }
     }
   `;
   document.head.appendChild(style);
@@ -83,25 +210,56 @@ export class ProfIntro {
     this.isOpen = false;
     this.step = 'dialogue'; // 'dialogue' | 'playerName' | 'rivalName' | 'outro'
     this.lineIdx = 0;
-    this.playerName = 'Joe';
-    this.rivalName = 'Vance';
+    this.cursorIdx = 0;
+    this.playerName = PLAYER_PRESETS[0];
+    this.rivalName = RIVAL_PRESETS[0];
 
     this.profModel = null;
     this.voltajoeModel = null;
     this.voltajoePopped = false;
     this.voltajoeScale = 0.001;
 
-    this.camPos = new THREE.Vector3(0, STAGE_Y + 1.55, 4.1);
-    this.camLook = new THREE.Vector3(0, STAGE_Y + 0.95, 0);
+    this.camPos = new THREE.Vector3(0, STAGE_Y + 1.55, 4.15);
+    this.camLook = new THREE.Vector3(0.15, STAGE_Y + 0.92, 0);
     this._scaleVec = new THREE.Vector3(1, 1, 1);
 
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
+
       if (this.step === 'dialogue' || this.step === 'outro') {
-        if (e.code === 'Space' || e.code === 'Enter') {
+        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
           e.preventDefault();
           e.stopPropagation();
           this._advanceDialogue();
+        }
+        return;
+      }
+
+      if (this.step === 'playerName' || this.step === 'rivalName') {
+        const isRival = this.step === 'rivalName';
+        const presets = isRival ? RIVAL_PRESETS : PLAYER_PRESETS;
+        const total = isRival ? presets.length + 1 : presets.length; // +1 for BACK on rival step
+
+        if (e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'KeyW' || e.code === 'KeyA') {
+          e.preventDefault();
+          e.stopPropagation();
+          this._moveCursor(-1, total);
+        } else if (e.code === 'ArrowDown' || e.code === 'ArrowRight' || e.code === 'KeyS' || e.code === 'KeyD') {
+          e.preventDefault();
+          e.stopPropagation();
+          this._moveCursor(1, total);
+        } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (isRival && this.cursorIdx >= presets.length) {
+            this._goBackToPlayerName();
+          } else {
+            this._commitPreset(presets[this.cursorIdx] || presets[0]);
+          }
+        } else if ((e.code === 'Escape' || e.code === 'Backspace') && isRival) {
+          e.preventDefault();
+          e.stopPropagation();
+          this._goBackToPlayerName();
         }
       }
     };
@@ -109,34 +267,40 @@ export class ProfIntro {
   }
 
   async init() {
+    // Bright clean lab dome & pale floor disc
     const backdrop = new THREE.Mesh(
       new THREE.SphereGeometry(32, 24, 16),
-      new THREE.MeshBasicMaterial({ color: 0x0b1224, side: THREE.BackSide, fog: false })
+      new THREE.MeshBasicMaterial({ color: 0xeef4f8, side: THREE.BackSide, fog: false })
     );
     backdrop.position.set(0, STAGE_Y, 0);
     this.group.add(backdrop);
 
     const floor = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.4, 3.8, 0.25, 32),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.15, flatShading: true })
+      new THREE.CylinderGeometry(3.6, 4.0, 0.25, 36),
+      new THREE.MeshStandardMaterial({ color: 0xd8e2dc, roughness: 0.78, metalness: 0.05, flatShading: true })
     );
     floor.position.set(0, STAGE_Y - 0.125, 0);
     floor.receiveShadow = true;
     this.group.add(floor);
 
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(2.1, 2.32, 36),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+      new THREE.RingGeometry(2.15, 2.34, 40),
+      new THREE.MeshBasicMaterial({ color: 0xc98a00, side: THREE.DoubleSide, transparent: true, opacity: 0.48 })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(0, STAGE_Y + 0.02, 0);
     this.group.add(ring);
 
-    const spot = new THREE.PointLight(0xfff7ed, 3.5, 16);
-    spot.position.set(0, STAGE_Y + 4.2, 2.6);
+    const keyDir = new THREE.DirectionalLight(0xfff7ed, 1.3);
+    keyDir.position.set(2.5, STAGE_Y + 5.5, 4.5);
+    keyDir.target.position.set(0, STAGE_Y, 0);
+    this.group.add(keyDir, keyDir.target);
+
+    const spot = new THREE.PointLight(0xfff7ed, 2.8, 18);
+    spot.position.set(0, STAGE_Y + 4.2, 2.8);
     this.group.add(spot);
 
-    const rim = new THREE.PointLight(0x38bdf8, 2.0, 14);
+    const rim = new THREE.PointLight(0xbae6fd, 1.6, 16);
     rim.position.set(-2.5, STAGE_Y + 2.2, -2.0);
     this.group.add(rim);
 
@@ -148,12 +312,12 @@ export class ProfIntro {
       instantiateModel(voltaUrl, { targetHeight: SPECIES.voltajoe?.targetHeight || 0.92 }),
     ]);
 
-    prof.root.position.set(-0.2, STAGE_Y, 0);
+    prof.root.position.set(0.05, STAGE_Y, 0);
     prof.play('Talk');
     this.group.add(prof.root);
     this.profModel = prof;
 
-    volta.root.position.set(1.0, STAGE_Y, 0.45);
+    volta.root.position.set(1.15, STAGE_Y, 0.45);
     volta.root.rotation.y = -0.35;
     volta.root.visible = false;
     volta.play('Idle');
@@ -165,8 +329,9 @@ export class ProfIntro {
     this.isOpen = true;
     this.step = 'dialogue';
     this.lineIdx = 0;
-    this.playerName = 'Joe';
-    this.rivalName = 'Vance';
+    this.cursorIdx = 0;
+    this.playerName = PLAYER_PRESETS[0];
+    this.rivalName = RIVAL_PRESETS[0];
     this.voltajoePopped = false;
     this.voltajoeScale = 0.001;
     if (this.voltajoeModel) {
@@ -199,6 +364,47 @@ export class ProfIntro {
     audio.playCreatureCry?.('voltajoe');
   }
 
+  _moveCursor(delta, total) {
+    if (!total) return;
+    this.cursorIdx = (this.cursorIdx + delta + total) % total;
+    audio.playSelect?.();
+    this._syncCursor();
+  }
+
+  _syncCursor() {
+    this.el.querySelectorAll('.prof-preset-btn').forEach((btn) => {
+      const idx = Number(btn.dataset.idx);
+      const active = idx === this.cursorIdx;
+      btn.classList.toggle('active', active);
+      const c = btn.querySelector('.prof-cursor');
+      if (c) c.textContent = active ? '▶' : ' ';
+    });
+  }
+
+  _goBackToPlayerName() {
+    audio.playSelect?.();
+    this.step = 'playerName';
+    const existingIdx = PLAYER_PRESETS.indexOf(this.playerName);
+    this.cursorIdx = existingIdx >= 0 ? existingIdx : 0;
+    this._render();
+  }
+
+  _commitPreset(chosenName) {
+    if (this.step === 'playerName') {
+      this.playerName = chosenName || PLAYER_PRESETS[0];
+      this.step = 'rivalName';
+      const existingIdx = RIVAL_PRESETS.indexOf(this.rivalName);
+      this.cursorIdx = existingIdx >= 0 ? existingIdx : 0;
+      audio.playSelect?.();
+      this._render();
+    } else if (this.step === 'rivalName') {
+      this.rivalName = chosenName || RIVAL_PRESETS[0];
+      this.step = 'outro';
+      audio.playCatchSuccess?.() ?? audio.playSelect?.();
+      this._render();
+    }
+  }
+
   _advanceDialogue() {
     audio.playDialog?.() ?? audio.playSelect?.();
     if (this.step === 'dialogue') {
@@ -210,12 +416,14 @@ export class ProfIntro {
         this._render();
       } else {
         this.step = 'playerName';
+        const existingIdx = PLAYER_PRESETS.indexOf(this.playerName);
+        this.cursorIdx = existingIdx >= 0 ? existingIdx : 0;
         this._render();
       }
     } else if (this.step === 'outro') {
       const result = {
-        playerName: (this.playerName || 'Joe').trim() || 'Joe',
-        rivalName: (this.rivalName || 'Vance').trim() || 'Vance',
+        playerName: this.playerName || PLAYER_PRESETS[0],
+        rivalName: this.rivalName || RIVAL_PRESETS[0],
       };
       this.hide();
       this.handlers.onComplete?.(result);
@@ -226,26 +434,25 @@ export class ProfIntro {
     if (!this.isOpen) return;
 
     const headerHtml = `
-      <div class="prof-intro-header">
-        <div class="brand-badge">COPOLLA RESEARCH LAB • WELCOME</div>
-      </div>
+      <div class="prof-red-box prof-intro-header">COPOLLA RESEARCH LAB</div>
     `;
 
     if (this.step === 'dialogue' || this.step === 'outro') {
       const text =
         this.step === 'outro'
-          ? `Right! ${this.playerName} and ${this.rivalName}! Your very own Joe-verse legend is about to unfold! Let’s choose your partner!`
+          ? `Right! So your name is ${escapeHtml(this.playerName)}! And your rival is ${escapeHtml(this.rivalName)}! ${escapeHtml(this.playerName)}! Your very own JOE-VERSE legend is about to unfold! A world of dreams and adventures with JOE-CREATURES awaits! Let's go!`
           : INTRO_LINES[this.lineIdx];
-      const progress = this.step === 'outro' ? 'Ready!' : `${this.lineIdx + 1} / ${INTRO_LINES.length}`;
+      const progress = this.step === 'outro' ? 'READY' : `${this.lineIdx + 1}/${INTRO_LINES.length}`;
 
       this.el.innerHTML = `
         ${headerHtml}
-        <div class="dialogue-box" id="prof-dialogue-box" role="button" tabindex="0">
-          <div class="dialogue-speaker">Prof. Copolla</div>
-          <div class="dialogue-text">${text}</div>
-          <div class="dialogue-footer">
-            <span class="dialogue-progress">${progress}</span>
-            <span class="dialogue-continue">Click or Space/Enter ▼</span>
+        <div></div>
+        <div class="prof-red-box prof-dialogue-box" id="prof-dialogue-box" role="button" tabindex="0">
+          <div class="prof-dialogue-speaker">PROF. COPOLLA</div>
+          <div class="prof-dialogue-text">${escapeHtml(text)}</div>
+          <div class="prof-dialogue-footer">
+            <span>${progress}</span>
+            <span class="prof-dialogue-advance">SPACE / ENTER / F ▼</span>
           </div>
         </div>
       `;
@@ -258,103 +465,86 @@ export class ProfIntro {
 
     const isPlayer = this.step === 'playerName';
     const presets = isPlayer ? PLAYER_PRESETS : RIVAL_PRESETS;
-    const currentVal = isPlayer ? this.playerName : this.rivalName;
-    const title = isPlayer ? 'What is your Trainer Name?' : 'What is your Rival’s Name?';
-    const subtitle = isPlayer
-      ? 'Prof. Copolla wants to register your Trainer Card.'
-      : 'This is my grandson! He’s been your rival since you were kids!';
+    const menuTitle = isPlayer ? 'YOUR NAME?' : "RIVAL'S NAME?";
+    const promptLine = isPlayer ? 'First, what is your name?' : RIVAL_PROMPT_LINE;
 
     this.el.innerHTML = `
       ${headerHtml}
-      <div class="prof-name-card">
-        <div class="dialogue-speaker">Prof. Copolla</div>
-        <div>
-          <h3 style="margin:0 0 4px">${title}</h3>
-          <div class="muted">${subtitle}</div>
+      <div class="prof-mid-row">
+        <div class="prof-red-box prof-name-menu" role="menu" aria-label="${escapeHtml(menuTitle)}">
+          <div class="prof-name-menu-title">
+            <span>${menuTitle}</span>
+            <span style="color:#52525b;font-size:9px">JOE EDITION</span>
+          </div>
+          <div class="prof-name-list">
+            ${presets
+              .map((p, idx) => {
+                const active = idx === this.cursorIdx;
+                return `
+                  <button
+                    type="button"
+                    class="prof-preset-btn ${active ? 'active' : ''}"
+                    data-preset="${escapeHtml(p)}"
+                    data-idx="${idx}"
+                  >
+                    <span class="prof-cursor">${active ? '▶' : ' '}</span>
+                    <span>${escapeHtml(p)}</span>
+                  </button>
+                `;
+              })
+              .join('')}
+            ${
+              !isPlayer
+                ? `
+                  <button
+                    type="button"
+                    class="prof-preset-btn is-back ${this.cursorIdx === presets.length ? 'active' : ''}"
+                    id="btn-prof-back"
+                    data-idx="${presets.length}"
+                  >
+                    <span class="prof-cursor">${this.cursorIdx === presets.length ? '▶' : ' '}</span>
+                    <span>BACK</span>
+                  </button>
+                `
+                : ''
+            }
+          </div>
+          <div class="prof-name-hint">UP/DOWN + ENTER/F OR CLICK</div>
         </div>
-        <input
-          type="text"
-          id="prof-name-input"
-          class="prof-name-input"
-          maxlength="14"
-          value="${currentVal.replace(/"/g, '&quot;')}"
-          placeholder="${isPlayer ? 'Joe' : 'Vance'}"
-        />
-        <div class="prof-presets-row">
-          <span class="muted" style="font-size:12px">Presets:</span>
-          ${presets
-            .map(
-              (p) => `
-                <button
-                  type="button"
-                  class="prof-preset-btn ${currentVal === p ? 'active' : ''}"
-                  data-preset="${p}"
-                >${p}</button>
-              `
-            )
-            .join('')}
-        </div>
-        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:4px">
-          ${!isPlayer ? `<button type="button" class="action-btn secondary" id="btn-prof-back">← Back</button>` : ''}
-          <button type="button" class="action-btn primary-cta" id="btn-prof-confirm" style="width:auto;padding:11px 22px">
-            ${isPlayer ? 'Next: Rival Name →' : 'Begin Adventure! →'}
-          </button>
+      </div>
+      <div class="prof-red-box prof-dialogue-box" style="cursor:default">
+        <div class="prof-dialogue-speaker">PROF. COPOLLA</div>
+        <div class="prof-dialogue-text">${escapeHtml(promptLine)}</div>
+        <div class="prof-dialogue-footer">
+          <span>${isPlayer ? 'SELECT TRAINER NAME' : `TRAINER: ${escapeHtml(this.playerName)}`}</span>
+          <span>CHOOSE A JOE</span>
         </div>
       </div>
     `;
 
-    const inputEl = this.el.querySelector('#prof-name-input');
-    const commitName = () => {
-      const val = (inputEl?.value || '').trim();
-      if (isPlayer) {
-        this.playerName = val || 'Joe';
-        this.step = 'rivalName';
-        audio.playSelect?.();
-        this._render();
-      } else {
-        this.rivalName = val || 'Vance';
-        this.step = 'outro';
-        audio.playCatchSuccess?.() ?? audio.playSelect?.();
-        this._render();
-      }
-    };
-
-    if (inputEl) {
-      inputEl.focus();
-      inputEl.select();
-      inputEl.addEventListener('input', () => {
-        if (isPlayer) this.playerName = inputEl.value;
-        else this.rivalName = inputEl.value;
-      });
-      inputEl.addEventListener('keydown', (e) => {
-        if (e.code === 'Enter') {
-          e.preventDefault();
-          e.stopPropagation();
-          commitName();
+    this.el.querySelectorAll('[data-preset]').forEach((btn) => {
+      const idx = Number(btn.dataset.idx);
+      const preset = btn.dataset.preset;
+      btn.addEventListener('mouseenter', () => {
+        if (Number.isFinite(idx) && idx !== this.cursorIdx) {
+          this.cursorIdx = idx;
+          this._syncCursor();
         }
       });
-    }
-
-    this.el.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        audio.playSelect?.();
-        const preset = btn.dataset.preset;
-        if (isPlayer) this.playerName = preset;
-        else this.rivalName = preset;
-        if (inputEl) inputEl.value = preset;
-        this.el.querySelectorAll('[data-preset]').forEach((b) =>
-          b.classList.toggle('active', b.dataset.preset === preset)
-        );
+        this.cursorIdx = idx;
+        this._commitPreset(preset);
       });
     });
 
-    this.el.querySelector('#btn-prof-back')?.addEventListener('click', () => {
-      audio.playSelect?.();
-      this.step = 'playerName';
-      this._render();
-    });
-
-    this.el.querySelector('#btn-prof-confirm')?.addEventListener('click', commitName);
+    const backBtn = this.el.querySelector('#btn-prof-back');
+    if (backBtn) {
+      backBtn.addEventListener('mouseenter', () => {
+        this.cursorIdx = presets.length;
+        this._syncCursor();
+      });
+      backBtn.addEventListener('click', () => this._goBackToPlayerName());
+    }
   }
 
   update(dt, elapsed) {

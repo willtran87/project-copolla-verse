@@ -1,6 +1,12 @@
-import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
-import { SPECIES_LIST, getDisplayName } from '../data/creatures.js';
-import { BADGES } from '../data/trainers.js';
+import { getDisplayName } from '../data/creatures.js';
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 export class OverworldHUD {
   constructor(rootEl, handlers = {}) {
@@ -15,37 +21,58 @@ export class OverworldHUD {
     this.el.innerHTML = `
       <div class="poison-flash-overlay" id="hud-poison-flash"></div>
       <div class="hud-top-row">
-        <div class="hud-top-bar" id="hud-top-bar"></div>
-        <div class="minimap-wrap">
-          <canvas id="minimap-canvas" width="164" height="164"></canvas>
-          <div class="minimap-label">Copolla Radar</div>
+        <div class="hud-top-left" id="hud-top-left"></div>
+        <div class="hud-top-right">
+          <div class="hud-toolbar" id="hud-toolbar"></div>
+          <div class="minimap-wrap" id="hud-minimap-wrap">
+            <canvas id="minimap-canvas" width="164" height="164"></canvas>
+            <div class="minimap-label">COPOLLA RADAR</div>
+          </div>
         </div>
       </div>
-      <div class="hud-party-list" id="hud-party-list"></div>
       <div class="hud-toast hidden" id="hud-toast"></div>
       <div class="hud-bottom-bar" id="hud-bottom-bar"></div>
     `;
 
     this.poisonFlashEl = this.el.querySelector('#hud-poison-flash');
-    this.topBarEl = this.el.querySelector('#hud-top-bar');
-    this.partyListEl = this.el.querySelector('#hud-party-list');
+    this.topLeftEl = this.el.querySelector('#hud-top-left');
+    this.toolbarEl = this.el.querySelector('#hud-toolbar');
+    this.minimapWrapEl = this.el.querySelector('#hud-minimap-wrap');
     this.toastEl = this.el.querySelector('#hud-toast');
     this.bottomBarEl = this.el.querySelector('#hud-bottom-bar');
     this.minimapCanvas = this.el.querySelector('#minimap-canvas');
 
-    this.zoneName = 'Copolla Village';
-    this.interactionPrompt = null; // { label, action, ... } or string
+    this.zoneName = 'Copolla Town';
+    this.interactionPrompt = null; // { label, kind, ... } or string
     this.nearbyLabel = null;
     this.nearShrine = false;
     this.muted = false;
     this.musicMuted = false;
+    this.interiorMode = false;
+    this.radarOpen = true;
     this.toastTimer = null;
     this._poisonFlashTimer = null;
 
-    this._lastTopHtml = '';
-    this._lastPartyHtml = '';
+    this._lastLeftHtml = '';
+    this._lastToolbarHtml = '';
     this._lastBottomHtml = '';
     this._lastState = null;
+
+    this._syncMinimapVisibility();
+  }
+
+  _syncMinimapVisibility() {
+    if (!this.minimapWrapEl) return;
+    const shouldHide = this.interiorMode || !this.radarOpen;
+    this.minimapWrapEl.classList.toggle('hidden', shouldHide);
+  }
+
+  setInteriorMode(isInterior) {
+    this.interiorMode = Boolean(isInterior);
+    this._syncMinimapVisibility();
+    if (this._lastState) {
+      this.render(this._lastState);
+    }
   }
 
   triggerPoisonFlash() {
@@ -87,150 +114,102 @@ export class OverworldHUD {
     }, 3400);
   }
 
-  _hpClass(pct) {
-    if (pct > 50) return 'hp-high';
-    if (pct > 22) return 'hp-mid';
-    return 'hp-low';
-  }
-
   render(state) {
     if (!state) return;
     this._lastState = state;
     const {
       party = [],
-      joedexCaught = new Set(),
-      badges = new Set(),
-      money = 0,
-      bag = {},
-      joeballs,
       repelSteps = 0,
     } = state;
 
     const activeRepelSteps = Math.max(0, Math.floor(Number(repelSteps) || 0));
-    const repelPillHtml = activeRepelSteps > 0
-      ? `<div class="counter-pill repel-pill" title="Repel active: skips weaker wild grass encounters">🛡️ Repel: <strong>${activeRepelSteps}</strong></div>`
+    const zoneLabel = escapeHtml(String(this.zoneName || 'Copolla Town').toUpperCase());
+
+    const pipsHtml = Array.from({ length: 6 }, (_, idx) => {
+      const c = party[idx];
+      if (!c) {
+        return `<span class="pkball-pip empty" title="Empty Slot"></span>`;
+      }
+      const alive = (c.hp ?? 0) > 0;
+      const name = escapeHtml(getDisplayName(c));
+      const title = `${name} Lv.${c.level ?? 1} (${c.hp ?? 0}/${c.maxHp ?? 0} HP)`;
+      return `<span class="pkball-pip ${alive ? 'alive' : 'fainted'}" title="${title}"></span>`;
+    }).join('');
+
+    const repelHtml = activeRepelSteps > 0
+      ? `<div class="hud-repel-badge" title="Repel active: skips weaker wild encounters">REPEL: ${activeRepelSteps}</div>`
       : '';
 
-    const totalBalls =
-      bag && typeof bag === 'object'
-        ? (bag.joeball ?? 0) + (bag.great_joeball ?? 0) + (bag.ultra_joeball ?? 0) + (bag.master_joeball ?? 0)
-        : joeballs ?? 0;
-
-    const hasBadge = (id) =>
-      badges instanceof Set ? badges.has(id) : Array.isArray(badges) ? badges.includes(id) : false;
-
-    const badgeEntries = Object.values(BADGES || {});
-    const badgesHtml = badgeEntries
-      .map((b) => {
-        const earned = hasBadge(b.id);
-        return `
-          <span
-            class="hud-badge-slot ${earned ? 'earned' : ''}"
-            style="${earned && b.color ? `--badge-col:${b.color}` : ''}"
-            title="${b.name}${earned ? ' (Earned)' : ' (Locked)'}"
-          >${earned ? '🏅' : '○'}</span>
-        `;
-      })
-      .join('');
-
-    const topHtml = `
-      <div class="zone-pill">📍 ${this.zoneName}</div>
-      <div class="hud-counters">
-        ${repelPillHtml}
-        <div class="counter-pill badge-strip" title="Gym Badges">
-          <span class="muted">Badges</span>
-          <div class="badge-slots">${badgesHtml}</div>
+    const leftHtml = `
+      <div class="hud-zone-sign">
+        <div class="hud-zone-name">${zoneLabel}</div>
+        <div class="hud-zone-meta">
+          <div class="hud-party-pips" aria-label="Party Status">${pipsHtml}</div>
+          ${repelHtml}
         </div>
-        <div class="counter-pill">₽ <strong>${money.toLocaleString()}</strong></div>
-        <div class="counter-pill">📖 <strong>${joedexCaught.size}/${SPECIES_LIST.length}</strong></div>
-        <div class="counter-pill" title="Total Joeballs">🔴 <strong>${totalBalls}</strong></div>
-        <button class="hud-btn" id="btn-open-bag">🎒 Bag (B)</button>
-        <button class="hud-btn" id="btn-open-joedex">📖 Joedex (Tab)</button>
-        <button class="hud-btn" id="btn-save-game">💾 Save</button>
-        <button class="hud-btn" id="btn-open-menu">☰ Menu (Esc)</button>
-        <button class="hud-btn icon" id="btn-toggle-music" title="Toggle Music">${this.musicMuted ? '🎵✕' : '🎵'}</button>
-        <button class="hud-btn icon" id="btn-toggle-mute" title="Toggle SFX">${this.muted ? '🔇' : '🔊'}</button>
       </div>
     `;
 
-    if (topHtml !== this._lastTopHtml) {
-      this._lastTopHtml = topHtml;
-      this.topBarEl.innerHTML = topHtml;
-      this.topBarEl.querySelector('#btn-open-bag')?.addEventListener('click', () => this.handlers.onOpenBag?.());
-      this.topBarEl.querySelector('#btn-open-joedex')?.addEventListener('click', () => this.handlers.onOpenJoedex?.());
-      this.topBarEl.querySelector('#btn-save-game')?.addEventListener('click', () => this.handlers.onSave?.());
-      this.topBarEl.querySelector('#btn-open-menu')?.addEventListener('click', () => this.handlers.onOpenMenu?.());
-      this.topBarEl.querySelector('#btn-toggle-music')?.addEventListener('click', () => {
+    if (leftHtml !== this._lastLeftHtml) {
+      this._lastLeftHtml = leftHtml;
+      this.topLeftEl.innerHTML = leftHtml;
+    }
+
+    const radarBtnHtml = this.interiorMode
+      ? ''
+      : `<button type="button" class="hud-tool-btn ${this.radarOpen ? 'active' : ''}" id="btn-toggle-radar" title="Toggle Radar Minimap">[RADAR]</button>`;
+
+    const toolbarHtml = `
+      <button type="button" class="hud-tool-btn" id="btn-open-menu" title="Open Start Menu (Esc)">[MENU ESC]</button>
+      ${radarBtnHtml}
+      <button type="button" class="hud-tool-btn ${this.musicMuted ? 'muted-off' : 'active'}" id="btn-toggle-music" title="Toggle Music">[BGM${this.musicMuted ? ' OFF' : ''}]</button>
+      <button type="button" class="hud-tool-btn ${this.muted ? 'muted-off' : 'active'}" id="btn-toggle-mute" title="Toggle SFX">[SFX${this.muted ? ' OFF' : ''}]</button>
+    `;
+
+    if (toolbarHtml !== this._lastToolbarHtml) {
+      this._lastToolbarHtml = toolbarHtml;
+      this.toolbarEl.innerHTML = toolbarHtml;
+      this.toolbarEl.querySelector('#btn-open-menu')?.addEventListener('click', () => this.handlers.onOpenMenu?.());
+      this.toolbarEl.querySelector('#btn-toggle-radar')?.addEventListener('click', () => {
+        this.radarOpen = !this.radarOpen;
+        this._syncMinimapVisibility();
+        this.render(this._lastState);
+      });
+      this.toolbarEl.querySelector('#btn-toggle-music')?.addEventListener('click', () => {
         this.musicMuted = !this.musicMuted;
         this.handlers.onToggleMusic?.(this.musicMuted);
         this.render(this._lastState);
       });
-      this.topBarEl.querySelector('#btn-toggle-mute')?.addEventListener('click', () => {
+      this.toolbarEl.querySelector('#btn-toggle-mute')?.addEventListener('click', () => {
         this.muted = !this.muted;
         this.handlers.onToggleMute?.(this.muted);
         this.render(this._lastState);
       });
     }
 
-    const partyHtml = party
-      .map((c, idx) => {
-        const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
-        const isLowHp = c.hp > 0 && c.maxHp > 0 && c.hp / c.maxHp < 0.2;
-        const tc = TYPE_COLORS[c.type] || TYPE_COLORS.Normal;
-        const si = c.status ? STATUS_INFO?.[c.status] : null;
-        return `
-          <div class="party-chip ${idx === 0 ? 'lead' : ''} ${c.hp <= 0 ? 'fainted' : ''} ${isLowHp ? 'low-hp-pulse' : ''}">
-            <div class="party-chip-top">
-              <span class="dot" style="background:${tc.bg}"></span>
-              <strong>${idx === 0 ? '👑 ' : ''}${getDisplayName(c)}</strong>
-              ${si ? `<span class="status-pill mini" style="background:${si.color}">${si.shortCode}</span>` : ''}
-              <span class="lvl">Lv.${c.level}</span>
-            </div>
-            <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" style="width:${pct}%"></div></div>
-            <div class="party-chip-hp">${c.hp}/${c.maxHp} HP</div>
-          </div>
-        `;
-      })
-      .join('');
-
-    if (partyHtml !== this._lastPartyHtml) {
-      this._lastPartyHtml = partyHtml;
-      this.partyListEl.innerHTML = partyHtml;
-    }
+    this._syncMinimapVisibility();
 
     let promptHtml = '';
     if (this.interactionPrompt) {
-      const text =
+      const rawText =
         typeof this.interactionPrompt === 'string'
           ? this.interactionPrompt
           : this.interactionPrompt.label || this.interactionPrompt.text || 'Interact';
-      const lower = text.toLowerCase();
+      const cleaned = rawText.replace(/^press\s+f\s+to\s+/i, '').trim();
+      const lower = rawText.toLowerCase();
       const isAlert =
         this.interactionPrompt?.kind === 'alert' ||
         lower.includes('spotted you') ||
-        text.startsWith('!') ||
-        lower.startsWith('press f');
-      const display = isAlert ? text : `Press F to ${text}`;
-      promptHtml = `<button class="action-btn interact-prompt ${this.interactionPrompt?.kind === 'alert' ? 'alert-prompt' : ''}" id="btn-hud-interact">✨ ${display}</button>`;
+        rawText.startsWith('!');
+      const labelText = escapeHtml(isAlert ? rawText : `[F] ${cleaned}`);
+      promptHtml = `<button type="button" class="hud-interact-bar ${isAlert ? 'alert-prompt' : ''}" id="btn-hud-interact">${labelText}</button>`;
     } else if (this.nearShrine) {
-      promptHtml = `<button class="action-btn heal-btn" id="btn-hud-interact">✨ Press F to Open Joe-Center &amp; Heal Party</button>`;
-    } else if (this.nearbyLabel) {
-      promptHtml = `<div class="nearby-pill">👀 Nearby: <strong>${this.nearbyLabel}</strong></div>`;
-    } else {
-      promptHtml = `<div class="nearby-pill subtle">Explore Copolla Region — enter tall grass, talk to NPCs, and earn 3 Badges!</div>`;
+      promptHtml = `<button type="button" class="hud-interact-bar heal" id="btn-hud-interact">[F] OPEN JOE-CENTER &amp; HEAL PARTY</button>`;
     }
 
     const bottomHtml = `
       ${promptHtml}
-      <div class="controls-hint">
-        <span><b>WASD / Arrows</b> Move</span>
-        <span><b>Shift</b> Sprint</span>
-        <span><b>Q / E or Drag</b> Rotate</span>
-        <span><b>F</b> Interact</span>
-        <span><b>B</b> Bag</span>
-        <span><b>Tab</b> Joedex</span>
-        <span><b>Esc / M</b> Menu</span>
-      </div>
+      <div class="controls-hint">WASD/ARROWS MOVE  |  SHIFT RUN  |  F INTERACT  |  ESC MENU</div>
     `;
 
     if (bottomHtml !== this._lastBottomHtml) {

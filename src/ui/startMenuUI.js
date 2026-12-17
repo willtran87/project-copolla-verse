@@ -1,5 +1,13 @@
 import { audio } from '../engine/audio.js';
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function ensureStartMenuStyles() {
   if (typeof document === 'undefined' || document.getElementById('copolla-startmenu-styles')) return;
   const style = document.createElement('style');
@@ -7,41 +15,19 @@ function ensureStartMenuStyles() {
   style.textContent = `
     :where(.start-menu-backdrop) {
       position: fixed; inset: 0; pointer-events: auto; z-index: 25;
-      background: rgba(2, 6, 23, 0.35); backdrop-filter: blur(3px);
+      background: rgba(15, 15, 18, 0.32);
       display: flex; justify-content: flex-end; align-items: flex-start;
-      padding: 20px 24px;
+      padding: 18px 22px;
     }
     :where(.start-menu-panel) {
-      width: min(280px, 88vw);
-      background: rgba(15, 23, 42, 0.96);
-      border: 2px solid rgba(250, 204, 21, 0.5);
-      border-radius: 18px;
-      padding: 14px;
-      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.65);
+      width: min(290px, 88vw);
+      background: #f8f8f0;
+      color: #181818;
+      border: 3px solid #181818;
+      box-shadow: inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818, 4px 4px 0 rgba(24, 24, 24, 0.35);
+      border-radius: 4px;
+      padding: 16px 16px 14px;
       display: flex; flex-direction: column; gap: 10px;
-    }
-    :where(.start-menu-header) {
-      display: flex; justify-content: space-between; align-items: center;
-      padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.12);
-    }
-    :where(.start-menu-list) { display: flex; flex-direction: column; gap: 6px; }
-    :where(.start-menu-item) {
-      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 12px; border-radius: 11px;
-      border: 1px solid rgba(255,255,255,0.1);
-      background: rgba(255,255,255,0.06); color: #f8fafc;
-      font-size: 13.5px; font-weight: 800; letter-spacing: 0.04em;
-      cursor: pointer; text-align: left;
-      transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease;
-    }
-    :where(.start-menu-item:hover), :where(.start-menu-item.focused) {
-      background: rgba(250, 204, 21, 0.18);
-      border-color: #facc15;
-      transform: translateX(-2px);
-    }
-    :where(.start-menu-item.danger) {
-      background: rgba(239, 68, 68, 0.14);
-      border-color: rgba(239, 68, 68, 0.35);
     }
   `;
   document.head.appendChild(style);
@@ -71,20 +57,23 @@ export class StartMenuUI {
 
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
+      const btns = this.el.querySelectorAll('.start-menu-item');
+      const count = btns.length || 9;
       if (e.code === 'ArrowDown') {
         e.preventDefault();
-        this.focusIdx = (this.focusIdx + 1) % 9;
+        this.focusIdx = (this.focusIdx + 1) % count;
         this._syncFocusClass();
         audio.playSelect?.();
       } else if (e.code === 'ArrowUp') {
         e.preventDefault();
-        this.focusIdx = (this.focusIdx + 8) % 9;
+        this.focusIdx = (this.focusIdx + count - 1) % count;
         this._syncFocusClass();
         audio.playSelect?.();
-      } else if (e.code === 'Enter') {
-        const btns = this.el.querySelectorAll('.start-menu-item');
+      } else if (e.code === 'Enter' || e.code === 'KeyF') {
+        if (e.repeat) return;
         if (btns[this.focusIdx]) {
           e.preventDefault();
+          e.stopPropagation();
           btns[this.focusIdx].click();
         }
       }
@@ -110,7 +99,12 @@ export class StartMenuUI {
 
   _syncFocusClass() {
     this.el.querySelectorAll('.start-menu-item').forEach((btn, i) => {
-      btn.classList.toggle('focused', i === this.focusIdx);
+      const focused = i === this.focusIdx;
+      btn.classList.toggle('focused', focused);
+      const cursorEl = btn.querySelector('.start-menu-cursor');
+      if (cursorEl) {
+        cursorEl.textContent = focused ? '▶' : '';
+      }
     });
   }
 
@@ -123,30 +117,30 @@ export class StartMenuUI {
   render() {
     if (!this.isOpen) return;
     const s = this.state || {};
-    const playerName = s.playerName || 'Joe';
-    const money = s.money ?? 0;
+    const playerName = String(s.playerName || 'JOE').toUpperCase();
+    const money = Math.max(0, Math.floor(Number(s.money ?? 0)));
     const badges = this._badgeCount(s.badges);
 
     const items = [
-      { id: 'joedex', label: '📖 JOEDEX', key: 'Tab' },
-      { id: 'party', label: '⚡ JOE-TEAM', key: `${s.party?.length ?? 0}/6` },
-      { id: 'bag', label: '🎒 BAG', key: 'B' },
-      { id: 'townmap', label: '🗺️ TOWN MAP', key: '' },
-      { id: 'trainercard', label: '🪪 TRAINER CARD', key: '' },
-      { id: 'save', label: '💾 SAVE', key: '' },
-      { id: 'options', label: '⚙️ OPTIONS', key: '' },
-      { id: 'title', label: '🏠 TITLE SCREEN', key: '' },
-      { id: 'close', label: '✕ CLOSE', key: 'Esc', cls: 'danger' },
+      { id: 'joedex', label: 'JOEDEX', meta: 'TAB' },
+      { id: 'party', label: 'JOE-TEAM', meta: `${s.party?.length ?? 0}/6` },
+      { id: 'bag', label: 'ITEM', meta: 'B' },
+      { id: 'trainercard', label: escapeHtml(playerName), meta: '' },
+      { id: 'townmap', label: 'TOWN MAP', meta: '' },
+      { id: 'save', label: 'SAVE', meta: '' },
+      { id: 'options', label: 'OPTION', meta: '' },
+      { id: 'title', label: 'TITLE', meta: '' },
+      { id: 'close', label: 'EXIT', meta: 'ESC', cls: 'danger' },
     ];
 
     this.el.innerHTML = `
       <div class="start-menu-panel" role="menu" aria-label="Start Menu">
         <div class="start-menu-header">
-          <div>
-            <strong>${playerName}</strong>
-            <div class="muted">🏅 ${badges}/3 • ₽${money.toLocaleString()}</div>
+          <div class="start-menu-player">${escapeHtml(playerName)}</div>
+          <div class="start-menu-stats">
+            <span>BADGES ${badges}/3</span>
+            <span>P${money.toLocaleString()}</span>
           </div>
-          <span class="brand-badge">START MENU</span>
         </div>
         <div class="start-menu-list">
           ${items
@@ -157,8 +151,11 @@ export class StartMenuUI {
                   class="start-menu-item ${idx === this.focusIdx ? 'focused' : ''} ${item.cls || ''}"
                   data-menu-action="${item.id}"
                 >
-                  <span>${item.label}</span>
-                  ${item.key ? `<span class="muted">${item.key}</span>` : ''}
+                  <span class="start-menu-left">
+                    <span class="start-menu-cursor" aria-hidden="true">${idx === this.focusIdx ? '▶' : ''}</span>
+                    <span>${item.label}</span>
+                  </span>
+                  ${item.meta ? `<span class="start-menu-meta">${item.meta}</span>` : ''}
                 </button>
               `
             )

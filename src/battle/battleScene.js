@@ -18,16 +18,17 @@ function getDisplayName(creature) {
 }
 
 const ARENA_ORIGIN = new THREE.Vector3(0, 80, 0);
-const PLAYER_POS = new THREE.Vector3(-1.8, 80.02, 1.9);
-const WILD_POS = new THREE.Vector3(1.8, 80.02, -1.9);
-const TRAINER_NPC_POS = new THREE.Vector3(3.15, 80.02, -3.35);
+const PLAYER_POS = new THREE.Vector3(-1.9, 80.02, 2.0);
+const WILD_POS = new THREE.Vector3(2.0, 80.02, -2.0);
+const TRAINER_NPC_POS = new THREE.Vector3(3.25, 80.02, -3.45);
 
 const BIOME_ARENA_COLORS = {
-  meadow: { ground: 0x5ab850, playerPad: 0x86efac, wildPad: 0xfef08a, hill: 0x3e8e41 },
-  ember: { ground: 0xb4532a, playerPad: 0xfdba74, wildPad: 0xfef08a, hill: 0x6b2d1b },
-  frost: { ground: 0xcbd5e1, playerPad: 0xbae6fd, wildPad: 0xe9d5ff, hill: 0x64748b },
-  summit: { ground: 0xddd6fe, playerPad: 0xfde68a, wildPad: 0xc4b5fd, hill: 0x6d28d9 },
-  gym: { ground: 0x334155, playerPad: 0x38bdf8, wildPad: 0xfbbf24, hill: 0x1e293b },
+  meadow: { ground: 0xa7d996, playerPad: 0x76c473, wildPad: 0x76c473, padTrim: 0xfef9c3, sky: 0xdbeafe },
+  lab: { ground: 0xe2e8f0, playerPad: 0xcbd5e1, wildPad: 0xcbd5e1, padTrim: 0x94a3b8, sky: 0xf1f5f9 },
+  ember: { ground: 0xf3c6a5, playerPad: 0xe09f7d, wildPad: 0xe09f7d, padTrim: 0xfef3c7, sky: 0xffedd5 },
+  frost: { ground: 0xdce8f5, playerPad: 0xb6d6f2, wildPad: 0xb6d6f2, padTrim: 0xffffff, sky: 0xe0f2fe },
+  summit: { ground: 0xe5def7, playerPad: 0xcbc0eb, wildPad: 0xcbc0eb, padTrim: 0xfef08a, sky: 0xede9fe },
+  gym: { ground: 0xcbd5e1, playerPad: 0x94a3b8, wildPad: 0x94a3b8, padTrim: 0xf8fafc, sky: 0xe2e8f0 },
 };
 
 const STATUS_VERB = {
@@ -135,71 +136,86 @@ export class BattleScene {
     this.trainerNpcModel = null;
     this.joeballModel = null;
 
+    this.skyMesh = null;
     this.groundMesh = null;
     this.playerPadMesh = null;
     this.wildPadMesh = null;
-    this.hillMat = null;
+    this.playerTrimMesh = null;
+    this.wildTrimMesh = null;
 
     this.options = { ...DEFAULT_BATTLE_OPTIONS };
     this.playerName = 'Joe';
-    this.rivalName = 'Vance';
+    this.rivalName = 'EVIL JOE';
+    this.rivalStarterId = null;
     this.trainerDisplayName = null;
     this._shiftResolve = null;
 
-    this.camTargetPos = new THREE.Vector3(-4.2, 83.2, 6.2);
-    this.camTargetLook = new THREE.Vector3(0.4, 80.7, -0.4);
-    this.camCurrentLook = new THREE.Vector3(0.4, 80.7, -0.4);
+    this.camTargetPos = new THREE.Vector3(-4.5, 82.6, 5.8);
+    this.camTargetLook = new THREE.Vector3(0.35, 80.75, -0.35);
+    this.camCurrentLook = new THREE.Vector3(0.35, 80.75, -0.35);
 
     this._buildArena();
   }
 
   _buildArena() {
-    const groundGeo = new THREE.CylinderGeometry(16, 17, 1.2, 32);
+    const skyGeo = new THREE.SphereGeometry(48, 24, 16);
+    const skyMat = new THREE.MeshBasicMaterial({
+      color: 0xdbeafe,
+      side: THREE.BackSide,
+      fog: false,
+    });
+    this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    this.skyMesh.position.copy(ARENA_ORIGIN);
+    this.group.add(this.skyMesh);
+
+    const groundGeo = new THREE.CylinderGeometry(28, 28, 0.4, 40);
     const groundMat = new THREE.MeshStandardMaterial({
-      color: 0x5ab850,
-      roughness: 0.92,
-      flatShading: true,
+      color: 0xa7d996,
+      roughness: 0.95,
+      metalness: 0.0,
     });
     this.groundMesh = new THREE.Mesh(groundGeo, groundMat);
-    this.groundMesh.position.set(ARENA_ORIGIN.x, ARENA_ORIGIN.y - 0.6, ARENA_ORIGIN.z);
+    this.groundMesh.position.set(ARENA_ORIGIN.x, ARENA_ORIGIN.y - 0.2, ARENA_ORIGIN.z);
     this.groundMesh.receiveShadow = true;
     this.group.add(this.groundMesh);
 
-    for (const [pos, col, padKey] of [
-      [PLAYER_POS, 0x86efac, 'playerPadMesh'],
-      [WILD_POS, 0xfef08a, 'wildPadMesh'],
+    for (const [pos, col, padKey, trimKey] of [
+      [PLAYER_POS, 0x76c473, 'playerPadMesh', 'playerTrimMesh'],
+      [WILD_POS, 0x76c473, 'wildPadMesh', 'wildTrimMesh'],
     ]) {
-      const padGeo = new THREE.CylinderGeometry(1.15, 1.25, 0.08, 20);
+      const trimGeo = new THREE.CylinderGeometry(1.52, 1.56, 0.03, 32);
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: 0xfef9c3,
+        roughness: 0.88,
+      });
+      const trim = new THREE.Mesh(trimGeo, trimMat);
+      trim.position.set(pos.x, ARENA_ORIGIN.y + 0.005, pos.z);
+      trim.scale.set(1.22, 1, 0.86);
+      trim.rotation.y = -Math.PI / 4;
+      trim.receiveShadow = true;
+      this[trimKey] = trim;
+      this.group.add(trim);
+
+      const padGeo = new THREE.CylinderGeometry(1.34, 1.38, 0.04, 32);
       const padMat = new THREE.MeshStandardMaterial({
         color: col,
-        roughness: 0.85,
-        flatShading: true,
+        roughness: 0.86,
       });
       const pad = new THREE.Mesh(padGeo, padMat);
-      pad.position.set(pos.x, ARENA_ORIGIN.y + 0.02, pos.z);
+      pad.position.set(pos.x, ARENA_ORIGIN.y + 0.015, pos.z);
+      pad.scale.set(1.22, 1, 0.86);
+      pad.rotation.y = -Math.PI / 4;
       pad.receiveShadow = true;
       this[padKey] = pad;
       this.group.add(pad);
-    }
-
-    const hillGeo = new THREE.ConeGeometry(4.5, 4.2, 6);
-    this.hillMat = new THREE.MeshStandardMaterial({
-      color: 0x3e8e41,
-      roughness: 0.95,
-      flatShading: true,
-    });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const hill = new THREE.Mesh(hillGeo, this.hillMat);
-      hill.position.set(Math.cos(a) * 18, ARENA_ORIGIN.y + 1.2, Math.sin(a) * 18);
-      hill.rotation.y = a;
-      hill.scale.set(1.2, 0.7 + (i % 3) * 0.35, 1.0);
-      this.group.add(hill);
     }
   }
 
   _applyBiomeTheme(biome) {
     const pal = BIOME_ARENA_COLORS[biome] || BIOME_ARENA_COLORS.meadow;
+    if (this.skyMesh?.material) {
+      this.skyMesh.material.color.setHex(pal.sky ?? 0xdbeafe);
+    }
     if (this.groundMesh?.material) {
       this.groundMesh.material.color.setHex(pal.ground);
     }
@@ -209,8 +225,11 @@ export class BattleScene {
     if (this.wildPadMesh?.material) {
       this.wildPadMesh.material.color.setHex(pal.wildPad);
     }
-    if (this.hillMat) {
-      this.hillMat.color.setHex(pal.hill);
+    if (this.playerTrimMesh?.material) {
+      this.playerTrimMesh.material.color.setHex(pal.padTrim ?? 0xfef9c3);
+    }
+    if (this.wildTrimMesh?.material) {
+      this.wildTrimMesh.material.color.setHex(pal.padTrim ?? 0xfef9c3);
     }
   }
 
@@ -290,6 +309,7 @@ export class BattleScene {
     if (options) this.setOptions(options);
     if (typeof playerName === 'string' && playerName.trim()) this.playerName = playerName.trim();
     if (typeof rivalName === 'string' && rivalName.trim()) this.rivalName = rivalName.trim();
+    this.rivalStarterId = rivalStarterId || null;
     if (this._shiftResolve) this.respondShiftPrompt(null);
 
     this.onStateUpdate = onStateUpdate;
@@ -318,6 +338,8 @@ export class BattleScene {
     const arenaBiome =
       this.mode === 'legendary'
         ? 'summit'
+        : biome === 'lab' || trainer?.isLabBattle
+        ? 'lab'
         : biome === 'gym' || (trainer?.isGymLeader && !trainer?.isChampion)
         ? 'gym'
         : biome;
@@ -487,8 +509,8 @@ export class BattleScene {
   }
 
   _setHeroCamera() {
-    this.camTargetPos.set(-5.0, ARENA_ORIGIN.y + 2.65, 3.8);
-    this.camTargetLook.set(0.2, ARENA_ORIGIN.y + 0.85, -0.2);
+    this.camTargetPos.set(-4.5, ARENA_ORIGIN.y + 2.6, 5.8);
+    this.camTargetLook.set(0.35, ARENA_ORIGIN.y + 0.75, -0.35);
   }
 
   _emitUI(logText, extra = {}) {

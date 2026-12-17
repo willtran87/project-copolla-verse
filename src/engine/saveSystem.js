@@ -108,11 +108,16 @@ function hydrateCreature(raw) {
 export function createDefaultSave() {
   return {
     version: 2,
-    playerName: 'Joe',
-    rivalName: 'Vance',
+    playerName: 'JOE',
+    rivalName: 'EVIL JOE',
     trainerId: Math.floor(10000 + Math.random() * 89999),
     starterId: null,
     rivalStarterId: null,
+    locationId: 'bedroom_2f',
+    interiorPos: null,
+    hasStarter: false,
+    labRivalDone: false,
+    bedroomPotionTaken: false,
     repelSteps: 0,
     visitedLandmarks: ['village'],
     party: [],
@@ -150,8 +155,8 @@ export function writeSave(state) {
     const hallOfFameTeam = Array.isArray(state.hallOfFameTeam) ? state.hallOfFameTeam : [];
     const payload = {
       version: 2,
-      playerName: typeof state.playerName === 'string' && state.playerName.trim() ? state.playerName.trim() : 'Joe',
-      rivalName: typeof state.rivalName === 'string' && state.rivalName.trim() ? state.rivalName.trim() : 'Vance',
+      playerName: typeof state.playerName === 'string' && state.playerName.trim() ? state.playerName.trim() : 'JOE',
+      rivalName: typeof state.rivalName === 'string' && state.rivalName.trim() ? state.rivalName.trim() : 'EVIL JOE',
       trainerId: Number.isFinite(Number(state.trainerId))
         ? Number(state.trainerId)
         : Math.floor(10000 + Math.random() * 89999),
@@ -160,6 +165,21 @@ export function writeSave(state) {
         typeof state.rivalStarterId === 'string' && state.rivalStarterId.trim()
           ? state.rivalStarterId.trim()
           : null,
+      locationId:
+        typeof state.locationId === 'string' && state.locationId.trim()
+          ? state.locationId.trim()
+          : 'bedroom_2f',
+      interiorPos:
+        state.interiorPos && typeof state.interiorPos === 'object'
+          ? {
+              x: Number(state.interiorPos.x) || 0,
+              z: Number(state.interiorPos.z) || 0,
+              yaw: Number.isFinite(Number(state.interiorPos.yaw)) ? Number(state.interiorPos.yaw) : 0,
+            }
+          : null,
+      hasStarter: Boolean(state.hasStarter),
+      labRivalDone: Boolean(state.labRivalDone),
+      bedroomPotionTaken: Boolean(state.bedroomPotionTaken),
       repelSteps: Math.max(0, Math.floor(Number(state.repelSteps) || 0)),
       visitedLandmarks: normalizeVisitedLandmarks(state.visitedLandmarks),
       party: Array.isArray(state.party) ? state.party : [],
@@ -218,6 +238,31 @@ export function loadSave() {
       ? parsed.hallOfFameTeam.map(hydrateCreature).filter(Boolean)
       : defaults.hallOfFameTeam;
 
+    const isLegacyOverworldSave = party.length > 0 && !parsed.locationId;
+    const locationId = isLegacyOverworldSave
+      ? 'overworld'
+      : typeof parsed.locationId === 'string' && parsed.locationId.trim()
+      ? parsed.locationId.trim()
+      : defaults.locationId;
+    const interiorPos =
+      parsed.interiorPos && typeof parsed.interiorPos === 'object'
+        ? {
+            x: Number(parsed.interiorPos.x) || 0,
+            z: Number(parsed.interiorPos.z) || 0,
+            yaw: Number.isFinite(Number(parsed.interiorPos.yaw)) ? Number(parsed.interiorPos.yaw) : 0,
+          }
+        : defaults.interiorPos;
+    const hasStarter = isLegacyOverworldSave
+      ? true
+      : typeof parsed.hasStarter === 'boolean'
+      ? parsed.hasStarter
+      : party.length > 0;
+    const labRivalDone = isLegacyOverworldSave
+      ? true
+      : typeof parsed.labRivalDone === 'boolean'
+      ? parsed.labRivalDone
+      : defaults.labRivalDone;
+
     return {
       ...defaults,
       version: parsed.version || 2,
@@ -236,6 +281,11 @@ export function loadSave() {
       rivalStarterId: typeof parsed.rivalStarterId === 'string' && parsed.rivalStarterId.trim()
         ? parsed.rivalStarterId.trim()
         : defaults.rivalStarterId,
+      locationId,
+      interiorPos,
+      hasStarter,
+      labRivalDone,
+      bedroomPotionTaken: Boolean(parsed.bedroomPotionTaken),
       repelSteps: Math.max(0, Math.floor(Number(parsed.repelSteps ?? defaults.repelSteps) || 0)),
       visitedLandmarks: normalizeVisitedLandmarks(parsed.visitedLandmarks),
       party,
@@ -281,7 +331,11 @@ export function hasSave() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return false;
     const parsed = JSON.parse(raw);
-    return Boolean(parsed && Array.isArray(parsed.party) && parsed.party.length > 0);
+    return Boolean(
+      parsed &&
+        ((Array.isArray(parsed.party) && parsed.party.length > 0) ||
+          (typeof parsed.locationId === 'string' && parsed.locationId.trim().length > 0))
+    );
   } catch {
     return false;
   }

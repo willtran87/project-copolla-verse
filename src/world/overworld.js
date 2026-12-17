@@ -127,16 +127,41 @@ const LANDMARKS = [
   { id: 'lab', kind: 'lab', label: "Prof. Copolla's Lab", x: 0, z: -21 },
   { id: 'center', kind: 'center', label: 'Joe-Center', x: -11, z: -14.8 },
   { id: 'mart', kind: 'mart', label: 'Joe-Mart', x: 11, z: -14.8 },
+  { id: 'house', kind: 'lab', label: "Player's House", x: -6.5, z: -2.5 },
+  { id: 'rival_house', kind: 'lab', label: "Rival's House", x: 6.5, z: -2.5 },
+  { id: 'corner', kind: 'mart', label: 'Joe-Corner', x: 13.5, z: -5.0 },
   { id: 'gym1', kind: 'gym', label: 'Verdant Gym (Flora)', x: -58, z: -24 },
   { id: 'gym2', kind: 'gym', label: 'Ember Gym (Sparks)', x: 60, z: -22 },
   { id: 'summit', kind: 'summit', label: 'Apex Summit (Omnijoe)', x: 0, z: -86 },
 ];
 
+export const DOORS = [
+  { doorId: 'house_1f', label: "Joe's House", x: -6.5, z: 0.35, exitX: -6.5, exitZ: 1.55 },
+  { doorId: 'prof_lab', label: "Prof. Copolla's Lab", x: 0, z: -17.5, exitX: 0, exitZ: -16.1 },
+  { doorId: 'joe_center', label: 'Joe-Center', x: -11, z: -11.6, exitX: -11, exitZ: -10.3 },
+  { doorId: 'joe_mart', label: 'Joe-Mart', x: 11, z: -11.6, exitX: 11, exitZ: -10.3 },
+  { doorId: 'joe_corner', label: 'Joe-Corner Arcade', x: 13.5, z: -2.4, exitX: 13.5, exitZ: -1.0 },
+  { doorId: 'verdant_gym', label: 'Verdant Gym', x: -58, z: -23.4, exitX: -58, exitZ: -21.2 },
+  { doorId: 'ember_gym', label: 'Ember Volt Gym', x: 60, z: -21.4, exitX: 60, exitZ: -19.2 },
+];
+
+export function getDoorExitPosition(roomId) {
+  const door = DOORS.find((d) => d.doorId === roomId);
+  if (door) {
+    return { x: door.exitX, z: door.exitZ, yaw: 0 };
+  }
+  return { x: 0, z: 2, yaw: 0 };
+}
+
 const ROADS = [
   // Village plaza & North route to Summit
   { points: [[0, 6], [0, -28], [0, -52], [0, -86]], width: 2.3 },
-  // Village cross-street
+  // Village cross-streets
   { points: [[-14, -9], [14, -9]], width: 2.0 },
+  { points: [[-14, 1.8], [14, 1.8]], width: 1.5 },
+  { points: [[-6.5, 1.8], [-6.5, 0.2]], width: 1.2 },
+  { points: [[6.5, 1.8], [6.5, 0.2]], width: 1.2 },
+  { points: [[13.5, 1.8], [13.5, -2.4]], width: 1.2 },
   // West Route 1 to Flora's Gym
   { points: [[-14, 0], [-38, 0], [-44, -8], [-58, -18], [-58, -22]], width: 2.2 },
   // East Route 2 to Sparks's Gym
@@ -300,15 +325,16 @@ export class Overworld {
     this.trainerEntities = [];
     this.orbEntities = [];
     this.signEntities = [];
+    this.doors = DOORS.map((d) => ({ ...d }));
     this.legendaryEntity = null;
     this.legendaryRing = null;
 
     this.trainer = null;
     this.trainerPos = new THREE.Vector3(0, 0, 2);
-    this.trainerYaw = Math.PI; // facing -Z toward Copolla Village
+    this.trainerYaw = Math.PI; // facing -Z toward Copolla Town
     this.cameraYaw = 0;
-    this.cameraDist = 12.2;
-    this.cameraPitch = 0.54;
+    this.cameraDist = 14.2;
+    this.cameraPitch = 1.05;
 
     this.keys = new Set();
     this.draggingOrbit = false;
@@ -319,21 +345,23 @@ export class Overworld {
     this.repelSteps = 0;
     this.leadLevel = 1;
     this.encounterCooldown = 0;
+    this.doorCooldown = 0;
+    this._guardCooldown = 0;
+    this.hasStarter = true;
     this.nearShrine = false;
-    this.currentZoneName = 'Copolla Village';
+    this.currentZoneName = 'Copolla Town';
     this.currentPrompt = null;
     this._promptKey = '';
     this._trainerAlertPending = false;
     this._ledgeJump = null;
     this.hiddenItemsFound = new Set();
 
-    this.healRing = null;
     this.pondMesh = null;
     this.active = false;
     this._boundListeners = false;
 
-    this.playerName = 'Joe';
-    this.rivalName = 'Vance';
+    this.playerName = 'JOE';
+    this.rivalName = 'EVIL JOE';
     this.graphicsQuality = 'high';
     this.animCullRadius = 42;
     this.grassSwayEnabled = true;
@@ -366,17 +394,45 @@ export class Overworld {
       this.keys.clear();
       this.draggingOrbit = false;
       this._ledgeJump = null;
+    } else if (this.trainer) {
+      this._snapCamera();
     }
+  }
+
+  _snapCamera() {
+    const camOffX =
+      Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
+    const camOffZ =
+      Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
+    const camOffY = Math.sin(this.cameraPitch) * this.cameraDist + 1.5;
+    this.camera.position.set(
+      this.trainerPos.x + camOffX,
+      this.trainerPos.y + camOffY,
+      this.trainerPos.z + camOffZ
+    );
+    this.camera.lookAt(
+      this.trainerPos.x,
+      this.trainerPos.y + 1.15,
+      this.trainerPos.z
+    );
+  }
+
+  getDoorExitPosition(roomId) {
+    return getDoorExitPosition(roomId);
   }
 
   setTrainerPosition(x, z, yaw = Math.PI) {
     const y = getEffectiveGroundHeight(x, z);
     this.trainerPos.set(x, y, z);
     this.trainerYaw = yaw;
+    this.doorCooldown = 0.85;
     if (this.trainer) {
       this.trainer.root.position.copy(this.trainerPos);
       this.trainer.root.rotation.y = this.trainerYaw;
       this.trainer.play('Idle');
+    }
+    if (this.active) {
+      this._snapCamera();
     }
   }
 
@@ -542,7 +598,11 @@ export class Overworld {
     repelSteps,
     leadLevel,
     party,
+    hasStarter,
   } = {}) {
+    if (typeof hasStarter === 'boolean') {
+      this.hasStarter = hasStarter;
+    }
     if (playerName || rivalName) {
       this.setNames({ playerName, rivalName });
     }
@@ -919,18 +979,50 @@ export class Overworld {
       this.obstacles.push({ x: b.x, z: b.z, radius: b.radius });
     }
 
-    // Glowing heal beacon ring in front of Joe-Center (where Nurse Joe stands)
-    const ringGeo = new THREE.RingGeometry(1.75, 2.08, 32);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xff66a3,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.72,
+    // Stylized Pallet-style Town Houses & Joe-Corner Arcade
+    this._buildStylizedBuilding({
+      x: -6.5,
+      z: -2.5,
+      width: 4.1,
+      depth: 3.6,
+      wallHeight: 2.35,
+      roofHeight: 1.55,
+      wallColor: 0xf8fafc,
+      roofColor: 0xdc2626,
+      trimColor: 0x1e293b,
+      doorColor: 0x7c2d12,
+      obstacleRadius: 2.3,
     });
-    this.healRing = new THREE.Mesh(ringGeo, ringMat);
-    this.healRing.position.set(-11, getTerrainHeight(-11, -11) + 0.08, -11);
-    this.group.add(this.healRing);
+    this._buildStylizedBuilding({
+      x: 6.5,
+      z: -2.5,
+      width: 4.1,
+      depth: 3.6,
+      wallHeight: 2.35,
+      roofHeight: 1.55,
+      wallColor: 0xfef3c7,
+      roofColor: 0x2563eb,
+      trimColor: 0x1e293b,
+      doorColor: 0x7c2d12,
+      obstacleRadius: 2.3,
+    });
+    this._buildStylizedBuilding({
+      x: 13.5,
+      z: -5.0,
+      width: 3.7,
+      depth: 3.4,
+      wallHeight: 2.55,
+      roofHeight: 1.35,
+      wallColor: 0xfff1f2,
+      roofColor: 0xb91c1c,
+      trimColor: 0xfacc15,
+      doorColor: 0x312e81,
+      hasNeonBand: true,
+      obstacleRadius: 2.1,
+    });
+
+    // Red Welcome Door Mats at every walkable building entrance
+    this._buildDoorMats();
 
     // Wooden Bridge across Route 1 pond edge
     const bridgeInst = await instantiateModel('/models/props/bridge.glb', {
@@ -1146,10 +1238,166 @@ export class Overworld {
     }
   }
 
+  _buildStylizedBuilding({
+    x,
+    z,
+    width = 4.0,
+    depth = 3.5,
+    wallHeight = 2.3,
+    roofHeight = 1.5,
+    wallColor = 0xf8fafc,
+    roofColor = 0xdc2626,
+    trimColor = 0x1e293b,
+    doorColor = 0x7c2d12,
+    hasNeonBand = false,
+    obstacleRadius = 2.2,
+  }) {
+    const grp = new THREE.Group();
+    const baseY = getTerrainHeight(x, z) - 0.04;
+    grp.position.set(x, baseY, z);
+
+    // Stone plinth
+    const plinth = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.24, 0.22, depth + 0.24),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9, flatShading: true })
+    );
+    plinth.position.y = 0.11;
+    plinth.receiveShadow = true;
+    grp.add(plinth);
+
+    // Main walls
+    const walls = new THREE.Mesh(
+      new THREE.BoxGeometry(width, wallHeight, depth),
+      new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85, flatShading: true })
+    );
+    walls.position.y = 0.22 + wallHeight * 0.5;
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    grp.add(walls);
+
+    // Gabled pitched roof (extruded triangle prism along Z)
+    const roofShape = new THREE.Shape();
+    const halfW = width * 0.5 + 0.28;
+    roofShape.moveTo(-halfW, 0);
+    roofShape.lineTo(0, roofHeight);
+    roofShape.lineTo(halfW, 0);
+    roofShape.closePath();
+
+    const roofGeo = new THREE.ExtrudeGeometry(roofShape, {
+      depth: depth + 0.44,
+      bevelEnabled: false,
+    });
+    roofGeo.translate(0, 0, -(depth + 0.44) * 0.5);
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: roofColor,
+      roughness: 0.72,
+      flatShading: true,
+    });
+    const roof = new THREE.Mesh(roofGeo, roofMat);
+    roof.position.y = 0.22 + wallHeight;
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    grp.add(roof);
+
+    // Roof trim / eaves band
+    const eave = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.36, 0.14, depth + 0.36),
+      new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.75, flatShading: true })
+    );
+    eave.position.y = 0.22 + wallHeight - 0.04;
+    grp.add(eave);
+
+    // Front Door (+Z face)
+    const frontZ = depth * 0.5 + 0.02;
+    const doorFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(1.16, 1.56, 0.1),
+      new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.7 })
+    );
+    doorFrame.position.set(0, 0.22 + 0.78, frontZ);
+    grp.add(doorFrame);
+
+    const doorPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 1.4, 0.12),
+      new THREE.MeshStandardMaterial({ color: doorColor, roughness: 0.65 })
+    );
+    doorPanel.position.set(0, 0.22 + 0.72, frontZ + 0.02);
+    grp.add(doorPanel);
+
+    // Windows (front left/right + side windows)
+    const winFrameMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.7 });
+    const winGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.22,
+      roughness: 0.25,
+    });
+    for (const wx of [-width * 0.3, width * 0.3]) {
+      const wf = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.76, 0.08), winFrameMat);
+      wf.position.set(wx, 0.22 + wallHeight * 0.56, frontZ);
+      grp.add(wf);
+      const wg = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.58, 0.1), winGlassMat);
+      wg.position.set(wx, 0.22 + wallHeight * 0.56, frontZ + 0.01);
+      grp.add(wg);
+    }
+
+    if (hasNeonBand) {
+      const neonMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.85,
+        roughness: 0.3,
+      });
+      const band = new THREE.Mesh(new THREE.BoxGeometry(width + 0.18, 0.24, depth + 0.18), neonMat);
+      band.position.y = 0.22 + wallHeight - 0.32;
+      grp.add(band);
+
+      const signBox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9, 0.44, 0.14),
+        new THREE.MeshStandardMaterial({
+          color: 0xdc2626,
+          emissive: 0xef4444,
+          emissiveIntensity: 0.45,
+          roughness: 0.4,
+        })
+      );
+      signBox.position.set(0, 0.22 + wallHeight - 0.32, frontZ + 0.08);
+      grp.add(signBox);
+    }
+
+    this.group.add(grp);
+    this.obstacles.push({ x, z, radius: obstacleRadius });
+  }
+
+  _buildDoorMats() {
+    const borderMat = new THREE.MeshStandardMaterial({ color: 0xfef2f2, roughness: 0.85 });
+    const matFill = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      emissive: 0x991b1b,
+      emissiveIntensity: 0.25,
+      roughness: 0.8,
+    });
+    for (const d of this.doors) {
+      const y = getTerrainHeight(d.x, d.z) + 0.04;
+      const matGrp = new THREE.Group();
+      matGrp.position.set(d.x, y, d.z);
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.05, 0.92), borderMat);
+      base.receiveShadow = true;
+      matGrp.add(base);
+
+      const inner = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 0.68), matFill);
+      inner.position.y = 0.01;
+      inner.receiveShadow = true;
+      matGrp.add(inner);
+
+      this.group.add(matGrp);
+    }
+  }
+
   _isClearOfRoadsAndLandmarks(x, z, minClearance = 3.2) {
     if (minRoadDistance(x, z) < minClearance * 0.65) return false;
     if (Math.hypot(x - POND.x, z - POND.z) < POND.radius + 1.8) return false;
-    if (Math.abs(x) < 16 && z > -24 && z < 8) return false; // keep village plaza clean
+    if (Math.abs(x) < 17.5 && z > -25 && z < 9.5) return false; // keep Copolla Town plaza clean
     for (const lm of LANDMARKS) {
       if (Math.hypot(x - lm.x, z - lm.z) < 5.5) return false;
     }
@@ -1327,10 +1575,10 @@ export class Overworld {
         rotY: Math.PI * 0.5,
         scale: 1,
       })),
-      // East village edge (gap around z=0 for Route 2 road)
-      ...[-16, -13, -10, -7, 5].map((z) => ({
-        x: 16,
-        y: getTerrainHeight(16, z) - 0.02,
+      // East village edge (gap around z=0 for Route 2 road & clear of Joe-Corner)
+      ...[-16, -13, -10, 5].map((z) => ({
+        x: 16.5,
+        y: getTerrainHeight(16.5, z) - 0.02,
         z,
         rotY: Math.PI * 0.5,
         scale: 1,
@@ -1355,6 +1603,7 @@ export class Overworld {
   async _spawnNpcsAndTrainers() {
     const npcList = Array.isArray(NPCS) ? NPCS : Object.values(NPCS || {});
     for (const npc of npcList) {
+      if (npc?.interiorId) continue;
       const x = npc.x ?? npc.pos?.x ?? 0;
       const z = npc.z ?? npc.pos?.z ?? 0;
       const y = getTerrainHeight(x, z);
@@ -1386,6 +1635,7 @@ export class Overworld {
 
     const trainerList = Array.isArray(TRAINERS) ? TRAINERS : Object.values(TRAINERS || {});
     for (const tr of trainerList) {
+      if (tr?.interiorId) continue;
       const x = tr.x ?? tr.pos?.x ?? 0;
       const z = tr.z ?? tr.pos?.z ?? 0;
       const y = getTerrainHeight(x, z);
@@ -1539,28 +1789,17 @@ export class Overworld {
     const canvas = document.getElementById('game-canvas');
     if (canvas) {
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-      canvas.addEventListener('pointerdown', (e) => {
-        if (!this.active) return;
-        if (e.button === 2 || e.button === 0) {
-          this.draggingOrbit = true;
-          this.lastPointerX = e.clientX;
-        }
-      });
-      window.addEventListener('pointermove', (e) => {
-        if (!this.active || !this.draggingOrbit) return;
-        const dx = e.clientX - this.lastPointerX;
-        this.lastPointerX = e.clientX;
-        this.cameraYaw -= dx * 0.0065;
-      });
-      window.addEventListener('pointerup', () => {
-        this.draggingOrbit = false;
-      });
     }
   }
 
   interact() {
     if (!this.currentPrompt || this._trainerAlertPending) return;
     this.keys.clear();
+    if (this.currentPrompt.kind === 'door' && this.currentPrompt.door) {
+      this.doorCooldown = 0.85;
+      this.callbacks.onEnterInterior?.(this.currentPrompt.door);
+      return;
+    }
     if (this.callbacks.onInteract) {
       this.callbacks.onInteract(this.currentPrompt);
     } else if (this.currentPrompt.kind === 'heal') {
@@ -1572,10 +1811,8 @@ export class Overworld {
     if (!this.active || !this.trainer) return;
 
     this.encounterCooldown = Math.max(0, this.encounterCooldown - dt);
-
-    // Camera Q / E orbit
-    if (this.keys.has('KeyQ')) this.cameraYaw += dt * 1.9;
-    if (this.keys.has('KeyE')) this.cameraYaw -= dt * 1.9;
+    this.doorCooldown = Math.max(0, this.doorCooldown - dt);
+    this._guardCooldown = Math.max(0, this._guardCooldown - dt);
 
     // Player movement (locked briefly during trainer `!` alert or mid-ledge-hop)
     if (this._ledgeJump) {
@@ -1660,7 +1897,16 @@ export class Overworld {
           this.trainer.play('Run', { timeScale: 1.15 });
           audio.playLedgeHop?.();
         } else {
-          const resolved = this._resolveCollisions(nx, nz, 0.52);
+          let targetX = nx;
+          let targetZ = nz;
+          let guardTriggered = false;
+          if (!this.hasStarter && (nx < -14.0 || nx > 14.0 || nz < -22.0 || nz > 7.5)) {
+            targetX = THREE.MathUtils.clamp(nx, -13.4, 13.4);
+            targetZ = THREE.MathUtils.clamp(nz, -21.2, 6.8);
+            guardTriggered = true;
+          }
+
+          const resolved = this._resolveCollisions(targetX, targetZ, 0.52);
           const movedDist = Math.hypot(
             resolved.x - this.trainerPos.x,
             resolved.z - this.trainerPos.z
@@ -1674,11 +1920,23 @@ export class Overworld {
           let diff = targetYaw - this.trainerYaw;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          this.trainerYaw += diff * Math.min(1, dt * 14);
+          this.trainerYaw += diff * Math.min(1, dt * 20);
 
           this.trainer.play(sprinting ? 'Run' : 'Walk', {
             timeScale: sprinting ? 1.15 : 1.0,
           });
+
+          if (guardTriggered) {
+            this.keys.clear();
+            if (this._guardCooldown <= 0) {
+              this._guardCooldown = 1.6;
+              this.trainer.root.position.copy(this.trainerPos);
+              this.trainer.root.rotation.y = this.trainerYaw;
+              this.trainer.play('Idle');
+              this.callbacks.onNoStarterBlocked?.();
+              return;
+            }
+          }
 
           // Cumulative walking distance step tracker (every 1.8m -> Daycare XP + Poison tick)
           if (movedDist > 0) {
@@ -1778,14 +2036,22 @@ export class Overworld {
       }
     }
 
-    // Pulse Joe-Center heal ring & Apex Summit ring
-    if (this.healRing) {
-      const pulse = 1 + Math.sin(elapsed * 3.2) * 0.06;
-      this.healRing.scale.set(pulse, pulse, 1);
-    }
+    // Pulse Apex Summit ring
     if (this.legendaryRing && this.legendaryRing.visible) {
       const pulse = 1 + Math.sin(elapsed * 2.8) * 0.08;
       this.legendaryRing.scale.set(pulse, pulse, 1);
+    }
+
+    // Check building Door Mats (stepping onto a red welcome mat enters interior)
+    if (this.doorCooldown <= 0 && !this._trainerAlertPending) {
+      for (const d of this.doors) {
+        if (Math.hypot(px - d.x, pz - d.z) < 0.85) {
+          this.doorCooldown = 0.85;
+          this.keys.clear();
+          this.callbacks.onEnterInterior?.(d);
+          return;
+        }
+      }
     }
 
     // Update NPCs & Trainers (distance-culled AnimationMixer beyond 42m) + Trainer Line-of-Sight Detection
@@ -2087,6 +2353,20 @@ export class Overworld {
       }
     }
 
+    // 3d. Building Door Mats (press F near door to enter)
+    for (const d of this.doors) {
+      const dist = Math.hypot(this.trainerPos.x - d.x, this.trainerPos.z - d.z);
+      if (dist < Math.min(bestDist, 2.1)) {
+        bestDist = dist;
+        best = {
+          kind: 'door',
+          id: d.doorId,
+          label: `Enter ${d.label}`,
+          door: d,
+        };
+      }
+    }
+
     // 4. Legendary Omnijoe on Apex Summit Altar
     if (this.legendaryEntity && !this.legendaryEntity.defeated) {
       const d = Math.hypot(
@@ -2128,7 +2408,7 @@ export class Overworld {
     if (x > 16) return 'Route 2 · Ember Badlands';
     if (Math.hypot(x + 11, z + 11) < 5) return 'Copolla Joe-Center';
     if (Math.hypot(x - 11, z + 11) < 5) return 'Copolla Joe-Mart';
-    return 'Copolla Village';
+    return 'Copolla Town';
   }
 
   _getZoneAt(x, z) {

@@ -1,0 +1,1374 @@
+import * as THREE from 'three';
+import { instantiateModel } from '../engine/assetLoader.js';
+import { NPCS, TRAINERS, formatTrainerName } from '../data/trainers.js';
+
+const STAGE_Y = 210;
+const ROOM_SPACING_X = 40;
+const PLAYER_RADIUS = 0.44;
+
+function buildWallAndFloorMats(floorColor, wallColor, trimColor) {
+  return {
+    floorMat: new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.85 }),
+    wallMat: new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.82 }),
+    trimMat: new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.72 }),
+  };
+}
+
+function createCheckeredFloorTexture(colorA, colorB, cells = 8) {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const step = size / cells;
+  for (let y = 0; y < cells; y++) {
+    for (let x = 0; x < cells; x++) {
+      ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
+      ctx.fillRect(x * step, y * step, step, step);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createWoodFloorTexture(plankA = '#c99660', plankB = '#b8824b', seam = '#8c5d30') {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rows = 8;
+  const rowH = size / rows;
+  for (let r = 0; r < rows; r++) {
+    ctx.fillStyle = r % 2 === 0 ? plankA : plankB;
+    ctx.fillRect(0, r * rowH, size, rowH);
+    ctx.fillStyle = seam;
+    ctx.fillRect(0, r * rowH, size, 2);
+    const offset = (r % 2) * 64;
+    ctx.fillRect((offset + 128) % size, r * rowH, 2, rowH);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+export class InteriorManager {
+  constructor(scene, camera, vfx, callbacks = {}) {
+    this.scene = scene;
+    this.camera = camera;
+    this.vfx = vfx;
+    this.callbacks = callbacks || {};
+
+    this.group = new THREE.Group();
+    this.group.name = 'InteriorsGroup';
+    this.group.visible = false;
+    this.scene.add(this.group);
+
+    this.rooms = new Map();
+    this.active = false;
+    this.activeRoomId = 'bedroom_2f';
+
+    this.trainer = null;
+    this.trainerPos = new THREE.Vector3(0, STAGE_Y, 0);
+    this.trainerYaw = 0;
+
+    this.keys = new Set();
+    this.warpCooldown = 0;
+    this.currentPrompt = null;
+    this._promptKey = '';
+    this._boundListeners = false;
+    this._camDesiredPos = new THREE.Vector3();
+
+    this.state = {
+      hasStarter: false,
+      starterId: null,
+      rivalStarterId: null,
+      labRivalDone: false,
+      defeatedTrainers: new Set(),
+      playerName: 'JOE',
+      rivalName: 'EVIL JOE',
+    };
+
+    // Room-specific dynamic references
+    this._starterBalls = [];
+    this._rivalLabEntity = null;
+    this._glowMeshes = [];
+  }
+
+  async init() {
+    await this._spawnPlayer();
+    await this._buildAllRooms();
+    this._bindInput();
+  }
+
+  async _spawnPlayer() {
+    this.trainer = await instantiateModel('/models/trainer.glb', { targetHeight: 1.58 });
+    this.trainer.root.position.copy(this.trainerPos);
+    this.trainer.root.rotation.y = this.trainerYaw;
+    this.trainer.play('Idle');
+    this.group.add(this.trainer.root);
+  }
+
+  setActive(isActive) {
+    this.active = Boolean(isActive);
+    this.group.visible = this.active;
+    if (!this.active) {
+      this.keys.clear();
+      this.currentPrompt = null;
+      this._promptKey = '';
+    } else {
+      for (const [id, room] of this.rooms.entries()) {
+        room.group.visible = id === this.activeRoomId;
+      }
+      this._snapCamera();
+      this._updateInteractionPrompt();
+    }
+  }
+
+  syncState({
+    hasStarter,
+    starterId,
+    rivalStarterId,
+    labRivalDone,
+    defeatedTrainers,
+    playerName,
+    rivalName,
+  } = {}) {
+    if (typeof hasStarter === 'boolean') this.state.hasStarter = hasStarter;
+    if (starterId !== undefined) this.state.starterId = starterId;
+    if (rivalStarterId !== undefined) this.state.rivalStarterId = rivalStarterId;
+    if (typeof labRivalDone === 'boolean') this.state.labRivalDone = labRivalDone;
+    if (defeatedTrainers) {
+      this.state.defeatedTrainers =
+        defeatedTrainers instanceof Set ? new Set(defeatedTrainers) : new Set(defeatedTrainers);
+    }
+    if (typeof playerName === 'string' && playerName.trim()) {
+      this.state.playerName = playerName.trim();
+    }
+    if (typeof rivalName === 'string' && rivalName.trim()) {
+      this.state.rivalName = rivalName.trim();
+    }
+
+    // Update starter Joeballs on Prof. Copolla's lab table
+    for (const b of this._starterBalls) {
+      if (!this.state.hasStarter) {
+        b.inst.root.visible = true;
+      } else {
+        const pickedBySomeone =
+          b.speciesId === this.state.starterId || b.speciesId === this.state.rivalStarterId;
+        b.inst.root.visible = !pickedBySomeone;
+      }
+    }
+
+    // Update Rival presence in Prof. Copolla's Lab
+    if (this._rivalLabEntity) {
+      this._rivalLabEntity.inst.root.visible = !this.state.labRivalDone;
+    }
+
+    // Update defeated state for indoor trainers
+    for (const room of this.rooms.values()) {
+      for (const ent of room.entities) {
+        if (ent.kind === 'trainer' && ent.trainer) {
+          ent.defeated = this.state.defeatedTrainers.has(ent.trainer.id);
+        }
+      }
+    }
+
+    if (this.active) {
+      this._promptKey = '';
+      this._updateInteractionPrompt();
+    }
+  }
+
+  getRoomLabel(roomId = this.activeRoomId) {
+    const room = this.rooms.get(roomId);
+    if (!room) return 'INDOORS';
+    const safePlayer = (this.state.playerName || 'JOE').toUpperCase();
+    return room.labelTemplate.replace(/\{PLAYER\}/gi, safePlayer);
+  }
+
+  getDefaultSpawn(roomId = this.activeRoomId) {
+    const room = this.rooms.get(roomId);
+    if (!room) return { x: 0, z: 0, yaw: 0 };
+    const sp = room.spawns.default || { x: 0, z: 0, yaw: 0 };
+    return {
+      x: room.offsetX + sp.x,
+      z: sp.z,
+      yaw: sp.yaw ?? 0,
+    };
+  }
+
+  enterRoom(roomId, spawnKeyOrPos = 'default') {
+    const room = this.rooms.get(roomId);
+    if (!room) {
+      console.warn(`[InteriorManager] Unknown roomId: ${roomId}`);
+      return { roomId: this.activeRoomId, label: this.getRoomLabel() };
+    }
+
+    const prevRoomId = this.activeRoomId;
+    this.activeRoomId = roomId;
+
+    for (const [id, r] of this.rooms.entries()) {
+      r.group.visible = id === roomId;
+    }
+
+    this.keys.clear();
+    this.warpCooldown = 0.65;
+
+    let targetX;
+    let targetZ;
+    let targetYaw;
+
+    if (spawnKeyOrPos === 'keep' && prevRoomId === roomId) {
+      targetX = this.trainerPos.x;
+      targetZ = this.trainerPos.z;
+      targetYaw = this.trainerYaw;
+    } else if (spawnKeyOrPos && typeof spawnKeyOrPos === 'object') {
+      const rawX = Number(spawnKeyOrPos.x);
+      const rawZ = Number(spawnKeyOrPos.z);
+      const isWorldCoord =
+        Number.isFinite(rawX) &&
+        Math.abs(rawX - room.offsetX) <= room.halfW + 1.0;
+      targetX = Number.isFinite(rawX)
+        ? isWorldCoord
+          ? rawX
+          : room.offsetX + rawX
+        : room.offsetX + (room.spawns.default?.x || 0);
+      targetZ = Number.isFinite(rawZ) ? rawZ : room.spawns.default?.z || 0;
+      targetYaw = Number.isFinite(Number(spawnKeyOrPos.yaw))
+        ? Number(spawnKeyOrPos.yaw)
+        : room.spawns.default?.yaw ?? Math.PI;
+    } else {
+      const key = typeof spawnKeyOrPos === 'string' ? spawnKeyOrPos : 'default';
+      const sp = room.spawns[key] || room.spawns.default || { x: 0, z: 0, yaw: Math.PI };
+      targetX = room.offsetX + sp.x;
+      targetZ = sp.z;
+      targetYaw = sp.yaw ?? Math.PI;
+    }
+
+    const resolved = this._resolveRoomCollisions(room, targetX, targetZ);
+    this.trainerPos.set(resolved.x, STAGE_Y, resolved.z);
+    this.trainerYaw = targetYaw;
+
+    if (this.trainer) {
+      this.trainer.root.position.copy(this.trainerPos);
+      this.trainer.root.rotation.y = this.trainerYaw;
+      this.trainer.play('Idle');
+    }
+
+    this._snapCamera();
+    this._promptKey = '';
+    this.currentPrompt = null;
+    this._updateInteractionPrompt();
+
+    const label = this.getRoomLabel(roomId);
+    this.callbacks.onZoneChange?.(label);
+    return { roomId, label };
+  }
+
+  _snapCamera() {
+    const px = this.trainerPos.x;
+    const py = this.trainerPos.y;
+    const pz = this.trainerPos.z;
+    this.camera.position.set(px, py + 11.2, pz + 7.2);
+    this.camera.lookAt(px, py + 0.6, pz - 0.3);
+  }
+
+  _bindInput() {
+    if (this._boundListeners) return;
+    this._boundListeners = true;
+
+    window.addEventListener('keydown', (e) => {
+      if (!this.active) return;
+      this.keys.add(e.code);
+      if (e.code === 'KeyF' && this.currentPrompt) {
+        this.interact();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
+  }
+
+  interact() {
+    if (!this.active || !this.currentPrompt) return;
+    this.keys.clear();
+
+    if (this.currentPrompt.kind === 'lab_rival_trigger') {
+      if (this.callbacks.onLabRivalChallenge) {
+        this.callbacks.onLabRivalChallenge();
+      } else if (this.callbacks.onInteract) {
+        this.callbacks.onInteract({
+          kind: 'trainer',
+          id: 'rival_lab',
+          trainer: TRAINERS.rival_lab,
+          defeated: false,
+        });
+      }
+      return;
+    }
+
+    if (this.callbacks.onInteract) {
+      this.callbacks.onInteract(this.currentPrompt);
+    } else if (this.currentPrompt.kind === 'trainer' && !this.currentPrompt.defeated) {
+      this.callbacks.onTriggerTrainerBattle?.(this.currentPrompt.trainer);
+    }
+  }
+
+  update(dt, elapsed) {
+    if (!this.active || !this.trainer) return;
+
+    this.warpCooldown = Math.max(0, this.warpCooldown - dt);
+    const room = this.rooms.get(this.activeRoomId);
+    if (!room) return;
+
+    // Player movement (fixed North = -Z)
+    let forward = 0;
+    let strafe = 0;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forward -= 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) strafe -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) strafe += 1;
+
+    const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const moveSpeed = sprinting ? 7.4 : 4.8;
+
+    const mx = strafe;
+    const mz = -forward;
+    const len = Math.hypot(mx, mz);
+
+    if (len > 0.01) {
+      const ux = mx / len;
+      const uz = mz / len;
+      const nx = this.trainerPos.x + ux * moveSpeed * dt;
+      const nz = this.trainerPos.z + uz * moveSpeed * dt;
+
+      const resolved = this._resolveRoomCollisions(room, nx, nz);
+      this.trainerPos.set(resolved.x, STAGE_Y, resolved.z);
+
+      const targetYaw = Math.atan2(ux, uz);
+      let diff = targetYaw - this.trainerYaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.trainerYaw += diff * Math.min(1, dt * 20);
+
+      this.trainer.play(sprinting ? 'Run' : 'Walk', {
+        timeScale: sprinting ? 1.15 : 1.0,
+      });
+    } else {
+      this.trainer.play('Idle');
+    }
+
+    this.trainer.root.position.copy(this.trainerPos);
+    this.trainer.root.rotation.y = this.trainerYaw;
+    this.trainer.update(dt);
+
+    // Update animated entities inside active room
+    for (const ent of room.entities) {
+      if (ent.inst && ent.inst.root.visible) {
+        ent.inst.update(dt);
+      }
+    }
+
+    // Gentle pulse on glowing healing machine / neon / balls
+    for (let i = 0; i < this._glowMeshes.length; i++) {
+      const g = this._glowMeshes[i];
+      if (g.roomId === this.activeRoomId && g.mesh.material) {
+        g.mesh.material.emissiveIntensity = 0.55 + Math.sin(elapsed * 3.0 + i) * 0.25;
+      }
+    }
+
+    // Check stair / exit warps
+    if (this.warpCooldown <= 0) {
+      const lx = this.trainerPos.x - room.offsetX;
+      const lz = this.trainerPos.z;
+      for (const w of room.warps) {
+        if (Math.hypot(lx - w.x, lz - w.z) < (w.radius || 0.78)) {
+          this.keys.clear();
+          this.warpCooldown = 0.7;
+          if (w.exitToOverworld) {
+            if (room.id === 'prof_lab') {
+              if (!this.state.hasStarter) {
+                this.trainerPos.z = Math.min(lz, w.z - 1.25);
+                this.trainer.root.position.copy(this.trainerPos);
+                this.trainer.play('Idle');
+                this.callbacks.onLabNeedStarter?.();
+                return;
+              }
+              if (this.state.hasStarter && !this.state.labRivalDone) {
+                this.trainerPos.z = Math.min(lz, w.z - 1.25);
+                this.trainer.root.position.copy(this.trainerPos);
+                this.trainer.play('Idle');
+                this.callbacks.onLabRivalChallenge?.();
+                return;
+              }
+            }
+            this.callbacks.onExitToOverworld?.(w.exitToOverworld);
+            return;
+          }
+          if (w.warpTo) {
+            this.callbacks.onRequestWarp?.({ toRoom: w.warpTo, spawnKey: w.spawnKey || 'default' });
+            return;
+          }
+        }
+      }
+    }
+
+    this._updateInteractionPrompt();
+
+    // Smooth fixed overhead Pokémon camera
+    this._camDesiredPos.set(
+      this.trainerPos.x,
+      this.trainerPos.y + 11.2,
+      this.trainerPos.z + 7.2
+    );
+    this.camera.position.lerp(this._camDesiredPos, Math.min(1, dt * 10));
+    this.camera.lookAt(
+      this.trainerPos.x,
+      this.trainerPos.y + 0.6,
+      this.trainerPos.z - 0.3
+    );
+  }
+
+  _updateInteractionPrompt() {
+    const room = this.rooms.get(this.activeRoomId);
+    if (!room) return;
+
+    const lx = this.trainerPos.x - room.offsetX;
+    const lz = this.trainerPos.z;
+    const safePlayer = (this.state.playerName || 'JOE').toUpperCase();
+
+    let best = null;
+    let bestDist = 2.8;
+
+    for (const ent of room.entities) {
+      if (ent.inst && !ent.inst.root.visible) continue;
+      if (ent.kind === 'starter_ball' && this.state.hasStarter) continue;
+
+      const maxR = ent.interactRadius || bestDist;
+      const d = Math.hypot(lx - ent.x, lz - ent.z);
+      if (d < Math.min(bestDist, maxR)) {
+        bestDist = d;
+
+        if (ent.kind === 'starter_ball') {
+          const spLabel = ent.speciesLabel || ent.speciesId;
+          best = {
+            kind: 'starter_ball',
+            id: ent.id,
+            speciesId: ent.speciesId,
+            label: `Inspect ${spLabel} Joeball`,
+          };
+        } else if (ent.kind === 'rival_lab_npc') {
+          if (this.state.hasStarter && !this.state.labRivalDone) {
+            const rivalTitle = formatTrainerName(TRAINERS.rival_lab, this.state.rivalName);
+            best = {
+              kind: 'lab_rival_trigger',
+              id: 'rival_lab',
+              label: `Battle ${rivalTitle}`,
+              trainer: TRAINERS.rival_lab,
+            };
+          } else {
+            const rivalName = this.state.rivalName || 'EVIL JOE';
+            best = {
+              kind: 'npc',
+              id: 'rival_lab_wait',
+              label: `Talk to ${rivalName}`,
+              npc: {
+                id: 'rival_lab_wait',
+                name: rivalName,
+                dialogue: [
+                  `${rivalName}: Heh! Gramps said to let you pick first, {PLAYER}. Go grab a Joeball off the table!`,
+                ],
+              },
+            };
+          }
+        } else if (ent.kind === 'trainer' && ent.trainer) {
+          const titleName = formatTrainerName(ent.trainer, this.state.rivalName);
+          const defeated = this.state.defeatedTrainers.has(ent.trainer.id);
+          best = {
+            kind: 'trainer',
+            id: ent.trainer.id,
+            label: defeated ? `Talk to ${titleName}` : `Challenge ${titleName}`,
+            trainer: ent.trainer,
+            defeated,
+          };
+        } else if (ent.kind === 'gym_statue') {
+          best = {
+            kind: 'gym_statue',
+            id: ent.id,
+            gymId: ent.gymId,
+            label: ent.label || 'Read Gym Statue',
+          };
+        } else {
+          const rawLabel = ent.label || `Talk to ${ent.npc?.name || 'NPC'}`;
+          best = {
+            kind: ent.kind,
+            id: ent.id,
+            label: rawLabel.replace(/\{PLAYER\}/gi, safePlayer),
+            npc: ent.npc || null,
+          };
+        }
+      }
+    }
+
+    const nextKey = best ? `${best.kind}:${best.id}:${best.defeated ? 1 : 0}` : '';
+    if (nextKey !== this._promptKey) {
+      this._promptKey = nextKey;
+      this.currentPrompt = best;
+      this.callbacks.onInteractionPrompt?.(best);
+    }
+  }
+
+  _resolveRoomCollisions(room, wx, wz) {
+    let lx = THREE.MathUtils.clamp(
+      wx - room.offsetX,
+      -room.halfW + PLAYER_RADIUS + 0.12,
+      room.halfW - PLAYER_RADIUS - 0.12
+    );
+    let lz = THREE.MathUtils.clamp(
+      wz,
+      -room.halfD + PLAYER_RADIUS + 0.18,
+      room.halfD - PLAYER_RADIUS - 0.08
+    );
+
+    // AABB box obstacles (furniture, counters, tables, shelves)
+    for (const box of room.boxes) {
+      const expandW = box.hw + PLAYER_RADIUS;
+      const expandD = box.hd + PLAYER_RADIUS;
+      const dx = lx - box.x;
+      const dz = lz - box.z;
+      if (Math.abs(dx) < expandW && Math.abs(dz) < expandD) {
+        const overlapX = expandW - Math.abs(dx);
+        const overlapZ = expandD - Math.abs(dz);
+        if (overlapX < overlapZ) {
+          lx = box.x + (dx >= 0 ? expandW : -expandW);
+        } else {
+          lz = box.z + (dz >= 0 ? expandD : -expandD);
+        }
+      }
+    }
+
+    // Circular obstacles (NPCs, pillars, statues)
+    for (const c of room.circles) {
+      if (c.checkVisible && !c.checkVisible()) continue;
+      const dx = lx - c.x;
+      const dz = lz - c.z;
+      const d = Math.hypot(dx, dz);
+      const minD = c.radius + PLAYER_RADIUS;
+      if (d < minD && d > 1e-4) {
+        lx = c.x + (dx / d) * minD;
+        lz = c.z + (dz / d) * minD;
+      }
+    }
+
+    lx = THREE.MathUtils.clamp(
+      lx,
+      -room.halfW + PLAYER_RADIUS + 0.12,
+      room.halfW - PLAYER_RADIUS - 0.12
+    );
+    lz = THREE.MathUtils.clamp(
+      lz,
+      -room.halfD + PLAYER_RADIUS + 0.18,
+      room.halfD - PLAYER_RADIUS - 0.08
+    );
+
+    return { x: room.offsetX + lx, z: lz };
+  }
+
+  // ---------- Room Shell & Furniture Builders ----------
+
+  _createRoomShell(id, index, labelTemplate, halfW, halfD, { floorTex, floorColor, wallColor, trimColor }) {
+    const offsetX = index * ROOM_SPACING_X;
+    const grp = new THREE.Group();
+    grp.name = `Room_${id}`;
+    grp.position.set(offsetX, STAGE_Y, 0);
+    grp.visible = false;
+    this.group.add(grp);
+
+    const { floorMat, wallMat, trimMat } = buildWallAndFloorMats(
+      floorColor || 0xf8fafc,
+      wallColor || 0xf1f5f9,
+      trimColor || 0x475569
+    );
+    if (floorTex) {
+      floorTex.repeat.set(Math.max(2, Math.round(halfW)), Math.max(2, Math.round(halfD)));
+      floorMat.map = floorTex;
+      floorMat.color.setHex(0xffffff);
+    }
+
+    // Dark void plinth beneath room
+    const basePlinth = new THREE.Mesh(
+      new THREE.BoxGeometry(halfW * 2 + 0.8, 0.4, halfD * 2 + 0.8),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.95 })
+    );
+    basePlinth.position.y = -0.22;
+    grp.add(basePlinth);
+
+    // Floor
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2, 0.08, halfD * 2), floorMat);
+    floor.position.y = -0.04;
+    floor.receiveShadow = true;
+    grp.add(floor);
+
+    // North, West, East walls (South left open for unobstructed camera)
+    const wallH = 2.8;
+    const wallThick = 0.28;
+
+    const northWall = new THREE.Mesh(
+      new THREE.BoxGeometry(halfW * 2 + wallThick * 2, wallH, wallThick),
+      wallMat
+    );
+    northWall.position.set(0, wallH * 0.5, -halfD - wallThick * 0.5);
+    northWall.castShadow = true;
+    northWall.receiveShadow = true;
+    grp.add(northWall);
+
+    const northTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(halfW * 2 + wallThick * 2, 0.18, wallThick + 0.06),
+      trimMat
+    );
+    northTrim.position.set(0, 0.09, -halfD - wallThick * 0.5);
+    grp.add(northTrim);
+
+    for (const side of [-1, 1]) {
+      const sideWall = new THREE.Mesh(
+        new THREE.BoxGeometry(wallThick, wallH, halfD * 2),
+        wallMat
+      );
+      sideWall.position.set(side * (halfW + wallThick * 0.5), wallH * 0.5, 0);
+      sideWall.castShadow = true;
+      sideWall.receiveShadow = true;
+      grp.add(sideWall);
+
+      const sideTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(wallThick + 0.06, 0.18, halfD * 2),
+        trimMat
+      );
+      sideTrim.position.set(side * (halfW + wallThick * 0.5), 0.09, 0);
+      grp.add(sideTrim);
+    }
+
+    const room = {
+      id,
+      index,
+      offsetX,
+      labelTemplate,
+      halfW,
+      halfD,
+      group: grp,
+      boxes: [],
+      circles: [],
+      entities: [],
+      warps: [],
+      spawns: { default: { x: 0, z: halfD - 1.3, yaw: Math.PI } },
+    };
+    this.rooms.set(id, room);
+    return room;
+  }
+
+  _addBoxProp(room, x, z, w, h, d, color, { collide = true, emissive = null, yOffset = 0 } = {}) {
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.72,
+      ...(emissive !== null ? { emissive, emissiveIntensity: 0.6 } : {}),
+    });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, yOffset + h * 0.5, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    room.group.add(mesh);
+    if (collide) {
+      room.boxes.push({ x, z, hw: w * 0.5, hd: d * 0.5 });
+    }
+    return mesh;
+  }
+
+  _addRug(room, x, z, w, d, color, borderColor = 0xfef3c7) {
+    const border = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.22, 0.02, d + 0.22),
+      new THREE.MeshStandardMaterial({ color: borderColor, roughness: 0.9 })
+    );
+    border.position.set(x, 0.01, z);
+    border.receiveShadow = true;
+    room.group.add(border);
+
+    const rug = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.03, d),
+      new THREE.MeshStandardMaterial({ color, roughness: 0.92 })
+    );
+    rug.position.set(x, 0.015, z);
+    rug.receiveShadow = true;
+    room.group.add(rug);
+  }
+
+  _addExitOrStairMat(room, x, z, { isStairs = false, stairsUp = false, ...warpConfig }) {
+    const matColor = isStairs ? 0xf59e0b : 0xdc2626;
+    const border = new THREE.Mesh(
+      new THREE.BoxGeometry(1.42, 0.03, 0.95),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 })
+    );
+    border.position.set(x, 0.015, z);
+    border.receiveShadow = true;
+    room.group.add(border);
+
+    const fill = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.04, 0.72),
+      new THREE.MeshStandardMaterial({
+        color: matColor,
+        emissive: isStairs ? 0xb45309 : 0x991b1b,
+        emissiveIntensity: 0.28,
+        roughness: 0.8,
+      })
+    );
+    fill.position.set(x, 0.02, z);
+    room.group.add(fill);
+
+    if (isStairs) {
+      const stepMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 });
+      for (let s = 0; s < 4; s++) {
+        const h = stairsUp ? 0.16 + s * 0.18 : 0.7 - s * 0.16;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(1.15, h, 0.24), stepMat);
+        step.position.set(x, h * 0.5, z - 0.72 + s * 0.24);
+        step.castShadow = true;
+        step.receiveShadow = true;
+        room.group.add(step);
+      }
+      const rail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.75, 1.0),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75 })
+      );
+      rail.position.set(x + 0.58, 0.45, z - 0.35);
+      room.group.add(rail);
+    }
+
+    room.warps.push({ x, z, radius: 0.8, ...warpConfig });
+  }
+
+  async _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true }) {
+    const inst = await instantiateModel(npc.modelUrl || '/models/npcs/prof_copolla.glb', {
+      targetHeight: 1.6,
+      fallbackColor: 0x38bdf8,
+    });
+    inst.root.position.set(x, 0, z);
+    inst.root.rotation.y = yaw;
+    inst.play('Idle');
+    room.group.add(inst.root);
+    if (collide) {
+      room.circles.push({ x, z, radius: 0.52 });
+    }
+    const ent = { id, kind, npc, inst, x, z, interactRadius, label };
+    room.entities.push(ent);
+    return ent;
+  }
+
+  async _addTrainerEntity(room, trainer, { x, z, yaw = 0, interactRadius = 2.6 }) {
+    const inst = await instantiateModel(trainer.modelUrl || '/models/npcs/trainer_scout.glb', {
+      targetHeight: 1.62,
+      fallbackColor: 0xf43f5e,
+    });
+    inst.root.position.set(x, 0, z);
+    inst.root.rotation.y = yaw;
+    inst.play('Idle');
+    room.group.add(inst.root);
+    room.circles.push({ x, z, radius: 0.54 });
+    const ent = {
+      id: trainer.id,
+      kind: 'trainer',
+      trainer,
+      inst,
+      x,
+      z,
+      interactRadius,
+      defeated: this.state.defeatedTrainers.has(trainer.id),
+    };
+    room.entities.push(ent);
+    return ent;
+  }
+
+  _addComputerProp(room, x, z, screenColor = 0x38bdf8) {
+    // Desk
+    this._addBoxProp(room, x, z, 1.35, 0.72, 0.85, 0x92400e);
+    // Monitor housing
+    this._addBoxProp(room, x, z - 0.1, 0.72, 0.54, 0.45, 0xe2e8f0, { collide: false, yOffset: 0.72 });
+    // Glowing screen
+    const scr = this._addBoxProp(room, x, z + 0.13, 0.56, 0.36, 0.04, screenColor, {
+      collide: false,
+      emissive: screenColor,
+      yOffset: 0.82,
+    });
+    this._glowMeshes.push({ roomId: room.id, mesh: scr });
+  }
+
+  _addBookshelf(room, x, z, width = 1.6) {
+    this._addBoxProp(room, x, z, width, 1.9, 0.65, 0x78350f);
+    const colors = [0xef4444, 0x3b82f6, 0x22c55e, 0xfacc15];
+    for (let i = 0; i < 4; i++) {
+      this._addBoxProp(
+        room,
+        x - width * 0.3 + i * (width * 0.2),
+        z + 0.28,
+        0.18,
+        0.38,
+        0.12,
+        colors[i % colors.length],
+        { collide: false, yOffset: 1.05 }
+      );
+    }
+  }
+
+  _addTvProp(room, x, z) {
+    this._addBoxProp(room, x, z, 1.3, 0.52, 0.7, 0x475569);
+    this._addBoxProp(room, x, z - 0.06, 0.96, 0.68, 0.44, 0x1e293b, { collide: false, yOffset: 0.52 });
+    const scr = this._addBoxProp(room, x, z + 0.17, 0.78, 0.48, 0.04, 0x60a5fa, {
+      collide: false,
+      emissive: 0x3b82f6,
+      yOffset: 0.62,
+    });
+    this._glowMeshes.push({ roomId: room.id, mesh: scr });
+    // Retro SNES console in front
+    this._addBoxProp(room, x + 0.15, z + 0.55, 0.46, 0.12, 0.36, 0xd1d5db, { collide: false });
+  }
+
+  _addSlotMachineProp(room, x, z, bodyColor) {
+    this._addBoxProp(room, x, z, 0.95, 1.65, 0.85, bodyColor);
+    const screen = this._addBoxProp(room, x, z + 0.43, 0.72, 0.46, 0.05, 0xfef08a, {
+      collide: false,
+      emissive: 0xf59e0b,
+      yOffset: 0.9,
+    });
+    this._glowMeshes.push({ roomId: room.id, mesh: screen });
+    // Top jackpot light
+    this._addBoxProp(room, x, z, 0.34, 0.22, 0.34, 0xfacc15, {
+      collide: false,
+      emissive: 0xeab308,
+      yOffset: 1.65,
+    });
+  }
+
+  _addGymStatue(room, x, z, gymId, pillarColor) {
+    this._addBoxProp(room, x, z, 0.85, 0.5, 0.85, 0x64748b);
+    this._addBoxProp(room, x, z, 0.58, 1.2, 0.58, pillarColor, { collide: false, yOffset: 0.5 });
+    const crest = this._addBoxProp(room, x, z + 0.3, 0.34, 0.34, 0.06, 0xfacc15, {
+      collide: false,
+      emissive: 0xf59e0b,
+      yOffset: 0.9,
+    });
+    this._glowMeshes.push({ roomId: room.id, mesh: crest });
+    room.entities.push({
+      id: `statue_${gymId}`,
+      kind: 'gym_statue',
+      gymId,
+      x,
+      z,
+      interactRadius: 2.0,
+      label: 'Read Gym Statue',
+    });
+  }
+
+  // ---------- Build All 8 Rooms ----------
+
+  async _buildAllRooms() {
+    await this._buildBedroom2F(0);
+    await this._buildHouse1F(1);
+    await this._buildProfLab(2);
+    await this._buildJoeCenter(3);
+    await this._buildJoeMart(4);
+    await this._buildJoeCorner(5);
+    await this._buildVerdantGym(6);
+    await this._buildEmberGym(7);
+  }
+
+  async _buildBedroom2F(idx) {
+    const room = this._createRoomShell('bedroom_2f', idx, "{PLAYER}'S ROOM 2F", 4.6, 4.0, {
+      floorTex: createWoodFloorTexture('#d4a373', '#c6915f', '#8d5b32'),
+      wallColor: 0xfef9ef,
+      trimColor: 0xb45309,
+    });
+    room.spawns = {
+      default: { x: 0, z: 0.4, yaw: 0 },
+      stairs: { x: 2.2, z: -2.0, yaw: -Math.PI * 0.5 },
+    };
+
+    // Center rug
+    this._addRug(room, 0, 0.4, 3.2, 2.4, 0xdc2626, 0xfde68a);
+
+    // Bed in NW corner
+    this._addBoxProp(room, -3.3, -2.5, 1.5, 0.46, 2.2, 0x78350f);
+    this._addBoxProp(room, -3.3, -2.4, 1.32, 0.16, 1.95, 0xef4444, { collide: false, yOffset: 0.46 });
+    this._addBoxProp(room, -3.3, -3.15, 1.15, 0.18, 0.48, 0xf8fafc, { collide: false, yOffset: 0.56 });
+
+    // Desk + PC
+    this._addComputerProp(room, -1.2, -3.2, 0x38bdf8);
+    room.entities.push({
+      id: 'bedroom_pc',
+      kind: 'bedroom_pc',
+      x: -1.2,
+      z: -3.0,
+      interactRadius: 2.1,
+      label: "Check {PLAYER}'s PC",
+    });
+
+    // TV + SNES
+    this._addTvProp(room, 1.1, -3.2);
+    room.entities.push({
+      id: 'bedroom_tv',
+      kind: 'bedroom_tv',
+      x: 1.1,
+      z: -2.9,
+      interactRadius: 2.1,
+      label: 'Check SNES & TV',
+    });
+
+    // Potted plant in SW corner
+    this._addBoxProp(room, -3.6, 2.8, 0.72, 0.48, 0.72, 0xb45309);
+    this._addBoxProp(room, -3.6, 2.8, 0.85, 0.75, 0.85, 0x16a34a, { collide: false, yOffset: 0.48 });
+
+    // Stairs Down to 1F
+    this._addExitOrStairMat(room, 3.4, -2.6, {
+      isStairs: true,
+      stairsUp: false,
+      warpTo: 'house_1f',
+      spawnKey: 'stairs',
+    });
+  }
+
+  async _buildHouse1F(idx) {
+    const room = this._createRoomShell('house_1f', idx, "{PLAYER}'S HOUSE 1F", 5.0, 4.4, {
+      floorTex: createWoodFloorTexture('#ddb892', '#cfa37b', '#9c6644'),
+      wallColor: 0xfdf6e3,
+      trimColor: 0x92400e,
+    });
+    room.spawns = {
+      default: { x: 0, z: 2.4, yaw: Math.PI },
+      stairs: { x: 2.3, z: -2.3, yaw: -Math.PI * 0.5 },
+    };
+
+    // Living rug + Dining table & chairs
+    this._addRug(room, 0, -0.3, 3.6, 2.8, 0x2563eb, 0xfef3c7);
+    this._addBoxProp(room, 0, -0.3, 1.9, 0.72, 1.25, 0x78350f);
+    this._addBoxProp(room, -1.25, -0.3, 0.5, 0.48, 0.65, 0xb45309);
+    this._addBoxProp(room, 1.25, -0.3, 0.5, 0.48, 0.65, 0xb45309);
+
+    // Kitchenette / TV north wall
+    this._addBookshelf(room, -3.6, -3.7, 1.7);
+    this._addTvProp(room, 0, -3.7);
+
+    // Mom NPC
+    await this._addNpcEntity(room, {
+      id: 'mom',
+      kind: 'mom',
+      npc: NPCS.mom,
+      x: -2.5,
+      z: -1.1,
+      yaw: 0.45,
+      label: 'Talk to Mom (Heal Party)',
+      interactRadius: 2.5,
+    });
+
+    // Stairs Up to 2F
+    this._addExitOrStairMat(room, 3.6, -3.0, {
+      isStairs: true,
+      stairsUp: true,
+      warpTo: 'bedroom_2f',
+      spawnKey: 'stairs',
+    });
+
+    // South Exit Mat to Copolla Town
+    this._addExitOrStairMat(room, 0, 3.8, {
+      exitToOverworld: 'house_1f',
+    });
+  }
+
+  async _buildProfLab(idx) {
+    const room = this._createRoomShell('prof_lab', idx, "PROF. COPOLLA'S LAB", 6.2, 5.8, {
+      floorTex: createCheckeredFloorTexture('#e2e8f0', '#cbd5e1', 10),
+      wallColor: 0xf8fafc,
+      trimColor: 0x334155,
+    });
+    room.spawns = {
+      default: { x: 0, z: 3.6, yaw: Math.PI },
+    };
+
+    // Bookshelves & Lab Research PC
+    this._addBookshelf(room, -4.4, -5.0, 2.0);
+    this._addBookshelf(room, 4.4, -5.0, 2.0);
+    this._addComputerProp(room, -4.3, -2.5, 0x22d3ee);
+    room.entities.push({
+      id: 'lab_pc',
+      kind: 'npc',
+      x: -4.3,
+      z: -2.3,
+      interactRadius: 2.2,
+      label: 'Inspect Lab Research PC',
+      npc: {
+        id: 'lab_pc',
+        name: 'Lab Research PC',
+        dialogue: [
+          "There's an e-mail message on Prof. Copolla's screen!",
+          '"Calling all Joe-Creature Trainers! The elite Trainers of Copolla League await at Apex Summit!"',
+        ],
+      },
+    });
+
+    // Center lab runner rug
+    this._addRug(room, 0, 1.4, 2.6, 5.2, 0x0ea5e9, 0xe0f2fe);
+
+    // Prof. Copolla
+    await this._addNpcEntity(room, {
+      id: 'prof_copolla',
+      kind: 'professor',
+      npc: NPCS.prof_copolla,
+      x: 0,
+      z: -3.8,
+      yaw: 0,
+      label: 'Talk to Prof. Copolla',
+      interactRadius: 2.8,
+    });
+
+    // Starter Table with 3 interactive 3D Joeballs
+    this._addBoxProp(room, 2.4, -2.0, 2.8, 0.78, 1.15, 0xe2e8f0);
+    this._addBoxProp(room, 2.4, -2.0, 2.9, 0.08, 1.24, 0x475569, { collide: false, yOffset: 0.76 });
+
+    const starters = [
+      { speciesId: 'pyrojoe', speciesLabel: 'Pyrojoe', x: 1.55, z: -2.0, fallback: 0xef4444 },
+      { speciesId: 'bulbajoe', speciesLabel: 'Bulbajoe', x: 2.4, z: -2.0, fallback: 0x22c55e },
+      { speciesId: 'aquajoe', speciesLabel: 'Aquajoe', x: 3.25, z: -2.0, fallback: 0x3b82f6 },
+    ];
+    for (const s of starters) {
+      const ballInst = await instantiateModel('/models/joeball.glb', {
+        targetHeight: 0.42,
+        fallbackColor: s.fallback,
+      });
+      ballInst.root.position.set(s.x, 0.84, s.z);
+      room.group.add(ballInst.root);
+
+      const ballEnt = {
+        id: `ball_${s.speciesId}`,
+        kind: 'starter_ball',
+        speciesId: s.speciesId,
+        speciesLabel: s.speciesLabel,
+        inst: ballInst,
+        x: s.x,
+        z: s.z,
+        interactRadius: 2.0,
+      };
+      room.entities.push(ballEnt);
+      this._starterBalls.push(ballEnt);
+    }
+
+    // Rival in Lab (visible only before labRivalDone)
+    const rivalInst = await instantiateModel(TRAINERS.rival_lab.modelUrl, {
+      targetHeight: 1.62,
+      fallbackColor: 0xf43f5e,
+    });
+    rivalInst.root.position.set(-2.2, 0, 1.4);
+    rivalInst.root.rotation.y = 0.45;
+    rivalInst.play('Idle');
+    rivalInst.root.visible = !this.state.labRivalDone;
+    room.group.add(rivalInst.root);
+
+    room.circles.push({
+      x: -2.2,
+      z: 1.4,
+      radius: 0.54,
+      checkVisible: () => !this.state.labRivalDone,
+    });
+
+    this._rivalLabEntity = {
+      id: 'rival_lab',
+      kind: 'rival_lab_npc',
+      inst: rivalInst,
+      x: -2.2,
+      z: 1.4,
+      interactRadius: 2.5,
+    };
+    room.entities.push(this._rivalLabEntity);
+
+    // South Exit Mat
+    this._addExitOrStairMat(room, 0, 5.1, {
+      exitToOverworld: 'prof_lab',
+    });
+  }
+
+  async _buildJoeCenter(idx) {
+    const room = this._createRoomShell('joe_center', idx, 'COPOLLA JOE-CENTER', 6.2, 5.2, {
+      floorTex: createCheckeredFloorTexture('#fff1f2', '#ffe4e6', 10),
+      wallColor: 0xfef2f2,
+      trimColor: 0xe11d48,
+    });
+    room.spawns = {
+      default: { x: 0, z: 3.1, yaw: Math.PI },
+    };
+
+    // Pokéball floor emblem rug
+    this._addRug(room, 0, 0.3, 2.8, 2.8, 0xf43f5e, 0xffffff);
+
+    // Healing Counter & 6-ball machine
+    this._addBoxProp(room, 0, -2.7, 3.6, 0.92, 0.95, 0xf43f5e);
+    this._addBoxProp(room, 0, -2.7, 3.7, 0.1, 1.02, 0xffffff, { collide: false, yOffset: 0.9 });
+    this._addBoxProp(room, -1.6, -4.4, 1.3, 1.15, 0.75, 0xe2e8f0);
+    for (let i = 0; i < 6; i++) {
+      const bx = -1.9 + (i % 3) * 0.3;
+      const bz = -4.25 - Math.floor(i / 3) * 0.28;
+      const orb = this._addBoxProp(room, bx, bz, 0.16, 0.16, 0.16, 0xfef08a, {
+        collide: false,
+        emissive: 0xfacc15,
+        yOffset: 1.18,
+      });
+      this._glowMeshes.push({ roomId: room.id, mesh: orb });
+    }
+
+    // Nurse Joe behind counter
+    await this._addNpcEntity(room, {
+      id: 'nurse_joe',
+      kind: 'heal',
+      npc: NPCS.nurse_joe,
+      x: 0,
+      z: -3.7,
+      yaw: 0,
+      label: 'Heal Party (Nurse Joe)',
+      interactRadius: 3.0,
+    });
+
+    // PC Terminal beside counter
+    this._addComputerProp(room, 3.9, -3.7, 0x38bdf8);
+    room.entities.push({
+      id: 'pc_terminal',
+      kind: 'pc_terminal',
+      x: 3.9,
+      z: -3.4,
+      interactRadius: 2.3,
+      label: 'Open Copolla PC Terminal',
+    });
+
+    // Trader Joe & Caretaker Pippa
+    await this._addNpcEntity(room, {
+      id: 'trader_joe',
+      kind: 'trade',
+      npc: NPCS.trader_joe,
+      x: -3.8,
+      z: -0.2,
+      yaw: Math.PI * 0.5,
+      label: 'Trade with Trader Joe',
+      interactRadius: 2.4,
+    });
+    await this._addNpcEntity(room, {
+      id: 'daycare_host',
+      kind: 'daycare',
+      npc: NPCS.daycare_host,
+      x: 3.8,
+      z: 0.4,
+      yaw: -Math.PI * 0.5,
+      label: 'Visit Joe-Daycare (Caretaker Pippa)',
+      interactRadius: 2.4,
+    });
+
+    // South Exit Mat
+    this._addExitOrStairMat(room, 0, 4.5, {
+      exitToOverworld: 'joe_center',
+    });
+  }
+
+  async _buildJoeMart(idx) {
+    const room = this._createRoomShell('joe_mart', idx, 'COPOLLA JOE-MART', 5.2, 4.6, {
+      floorTex: createCheckeredFloorTexture('#eff6ff', '#dbeafe', 10),
+      wallColor: 0xf8fafc,
+      trimColor: 0x2563eb,
+    });
+    room.spawns = {
+      default: { x: 0, z: 2.6, yaw: Math.PI },
+    };
+
+    // Mart Counter (L-shaped)
+    this._addBoxProp(room, -2.2, -1.6, 0.85, 0.92, 2.8, 0x2563eb);
+    this._addBoxProp(room, -3.5, -2.8, 2.4, 0.92, 0.85, 0x2563eb);
+
+    // Joe-Mart Clerk
+    await this._addNpcEntity(room, {
+      id: 'mart_clerk',
+      kind: 'shop',
+      npc: NPCS.mart_clerk,
+      x: -3.4,
+      z: -1.5,
+      yaw: Math.PI * 0.5,
+      label: 'Shop at Joe-Mart',
+      interactRadius: 3.0,
+    });
+
+    // Product Shelves
+    for (const [sx, sz] of [
+      [1.8, -2.4],
+      [2.6, 0.4],
+    ]) {
+      this._addBoxProp(room, sx, sz, 2.4, 1.45, 0.85, 0x475569);
+      this._addBoxProp(room, sx - 0.6, sz + 0.36, 0.5, 0.36, 0.14, 0xef4444, {
+        collide: false,
+        yOffset: 0.95,
+      });
+      this._addBoxProp(room, sx + 0.5, sz + 0.36, 0.5, 0.36, 0.14, 0x22c55e, {
+        collide: false,
+        yOffset: 0.95,
+      });
+    }
+
+    // South Exit Mat
+    this._addExitOrStairMat(room, 0, 3.9, {
+      exitToOverworld: 'joe_mart',
+    });
+  }
+
+  async _buildJoeCorner(idx) {
+    const room = this._createRoomShell('joe_corner', idx, 'JOE-CORNER ARCADE', 5.8, 4.8, {
+      floorTex: createCheckeredFloorTexture('#991b1b', '#7f1d1d', 10),
+      wallColor: 0x3b0764,
+      trimColor: 0xfacc15,
+    });
+    room.spawns = {
+      default: { x: 0, z: 2.8, yaw: Math.PI },
+    };
+
+    // Gold runner carpet
+    this._addRug(room, 0, 0.3, 4.6, 1.6, 0xb91c1c, 0xfacc15);
+
+    // 4 Colorful 3D Slot Machine cabinets
+    const machines = [
+      { x: -2.7, z: -2.1, color: 0xef4444 },
+      { x: -0.9, z: -2.1, color: 0x3b82f6 },
+      { x: 0.9, z: -2.1, color: 0x22c55e },
+      { x: 2.7, z: -2.1, color: 0xa855f7 },
+    ];
+    for (let i = 0; i < machines.length; i++) {
+      const m = machines[i];
+      this._addSlotMachineProp(room, m.x, m.z, m.color);
+      room.entities.push({
+        id: `slot_machine_${i}`,
+        kind: 'slots',
+        x: m.x,
+        z: m.z + 0.45,
+        interactRadius: 1.9,
+        label: 'Play Joe-Corner Slots',
+      });
+    }
+
+    // Croupier Ace
+    await this._addNpcEntity(room, {
+      id: 'arcade_host',
+      kind: 'slots',
+      npc: NPCS.arcade_host,
+      x: -3.8,
+      z: 1.2,
+      yaw: Math.PI * 0.5,
+      label: 'Joe-Corner Host & Prize Counter',
+      interactRadius: 2.4,
+    });
+
+    // South Exit Mat
+    this._addExitOrStairMat(room, 0, 4.1, {
+      exitToOverworld: 'joe_corner',
+    });
+  }
+
+  async _buildVerdantGym(idx) {
+    const room = this._createRoomShell('verdant_gym', idx, 'VERDANT MEADOW GYM', 5.8, 7.2, {
+      floorTex: createCheckeredFloorTexture('#4ade80', '#22c55e', 10),
+      wallColor: 0xf0fdf4,
+      trimColor: 0x15803d,
+    });
+    room.spawns = {
+      default: { x: 0, z: 5.0, yaw: Math.PI },
+    };
+
+    // Gym aisle carpet & north podium
+    this._addRug(room, 0, 0.2, 2.2, 8.6, 0x166534, 0xfef08a);
+    this._addBoxProp(room, 0, -4.7, 3.8, 0.24, 2.4, 0x14532d, { collide: false });
+
+    // Planters along walls
+    for (const [px, pz] of [
+      [-4.2, -2.0],
+      [4.2, -2.0],
+      [-4.2, 2.0],
+      [4.2, 2.0],
+    ]) {
+      this._addBoxProp(room, px, pz, 1.35, 0.55, 1.35, 0x78350f);
+      this._addBoxProp(room, px, pz, 1.15, 0.85, 1.15, 0x15803d, { collide: false, yOffset: 0.55 });
+    }
+
+    // Gym Statue
+    this._addGymStatue(room, -2.2, 4.4, 'verdant_gym', 0x22c55e);
+
+    // Jr. Trainer Sprout & Gym Leader Flora
+    await this._addTrainerEntity(room, TRAINERS.gym_flora_jr, {
+      x: -1.4,
+      z: 0.6,
+      yaw: 0.45,
+    });
+    await this._addTrainerEntity(room, TRAINERS.gym_flora, {
+      x: 0,
+      z: -4.7,
+      yaw: 0,
+      interactRadius: 2.8,
+    });
+
+    // South Exit Mat
+    this._addExitOrStairMat(room, 0, 6.4, {
+      exitToOverworld: 'verdant_gym',
+    });
+  }
+
+  async _buildEmberGym(idx) {
+    const room = this._createRoomShell('ember_gym', idx, 'EMBER VOLT GYM', 5.8, 7.2, {
+      floorTex: createCheckeredFloorTexture('#334155', '#1e293b', 10),
+      wallColor: 0x451a03,
+      trimColor: 0xf59e0b,
+    });
+    room.spawns = {
+      default: { x: 0, z: 5.0, yaw: Math.PI },
+    };
+
+    // Conductive gold aisle & north podium
+    this._addRug(room, 0, 0.2, 2.2, 8.6, 0xb45309, 0xfacc15);
+    this._addBoxProp(room, 0, -4.7, 3.8, 0.24, 2.4, 0x78350f, { collide: false });
+
+    // Electric & Ember Pillars
+    for (const [px, pz] of [
+      [-4.2, -2.0],
+      [4.2, -2.0],
+      [-4.2, 2.0],
+      [4.2, 2.0],
+    ]) {
+      this._addBoxProp(room, px, pz, 1.1, 1.8, 1.1, 0x475569);
+      const coil = this._addBoxProp(room, px, pz, 1.22, 0.3, 1.22, 0xfacc15, {
+        collide: false,
+        emissive: 0xf59e0b,
+        yOffset: 1.35,
+      });
+      this._glowMeshes.push({ roomId: room.id, mesh: coil });
+    }
+
+    // Gym Statue
+    this._addGymStatue(room, -2.2, 4.4, 'ember_gym', 0xf59e0b);
+
+    // Jr. Trainer Volt & Gym Leader Sparks
+    await this._addTrainerEntity(room, TRAINERS.gym_sparks_jr, {
+      x: 1.4,
+      z: 0.6,
+      yaw: -0.45,
+    });
+    await this._addTrainerEntity(room, TRAINERS.gym_sparks, {
+      x: 0,
+      z: -4.7,
+      yaw: 0,
+      interactRadius: 2.8,
+    });
+
+    // South Exit Mat
+    this._addExitOrStairMat(room, 0, 6.4, {
+      exitToOverworld: 'ember_gym',
+    });
+  }
+}

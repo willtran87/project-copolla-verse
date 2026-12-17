@@ -48,11 +48,29 @@ export const BADGES = {
 export const BADGE_LIST = Object.values(BADGES);
 
 export const NPCS = {
+  mom: {
+    id: 'mom',
+    name: 'Mom',
+    title: 'Mom',
+    role: 'mom',
+    kind: 'mom',
+    interiorId: 'house_1f',
+    pos: { x: -2.2, z: -0.5 },
+    x: -2.2,
+    z: -0.5,
+    yaw: 0.4,
+    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    dialogue: [
+      'Mom: Right! All kids leave home someday. It said so on TV, {PLAYER}!',
+      'Prof. Copolla next door is looking for you. Rest up right here anytime your Joe-creatures get tired!',
+    ],
+  },
   prof_copolla: {
     id: 'prof_copolla',
     name: 'Prof. Copolla',
     title: 'Joe-Creature Researcher',
     role: 'professor',
+    interiorId: 'prof_lab',
     pos: { x: 0, z: -16 },
     x: 0,
     z: -16,
@@ -69,6 +87,7 @@ export const NPCS = {
     name: 'Joe-Mart Clerk',
     title: 'Supply Merchant',
     role: 'shop',
+    interiorId: 'joe_mart',
     pos: { x: 11, z: -11 },
     x: 11,
     z: -11,
@@ -83,6 +102,7 @@ export const NPCS = {
     name: 'Nurse Joe',
     title: 'Joe-Center Attendant',
     role: 'heal',
+    interiorId: 'joe_center',
     pos: { x: -11, z: -11 },
     x: -11,
     z: -11,
@@ -97,6 +117,7 @@ export const NPCS = {
     name: 'Trader Joe',
     title: 'Link-Trade Collector',
     role: 'trade',
+    interiorId: 'joe_center',
     pos: { x: -7, z: -7 },
     x: -7,
     z: -7,
@@ -118,6 +139,7 @@ export const NPCS = {
     name: 'Caretaker Pippa',
     title: 'Joe-Daycare Host',
     role: 'daycare',
+    interiorId: 'joe_center',
     pos: { x: 7, z: -7 },
     x: 7,
     z: -7,
@@ -132,6 +154,7 @@ export const NPCS = {
     name: 'Croupier Ace',
     title: 'Joe-Corner Host',
     role: 'slots',
+    interiorId: 'joe_corner',
     pos: { x: 15, z: -7 },
     x: 15,
     z: -7,
@@ -146,9 +169,29 @@ export const NPCS = {
 export const NPC_LIST = Object.values(NPCS);
 
 export const TRAINERS = {
+  rival_lab: {
+    id: 'rival_lab',
+    name: '{RIVAL}',
+    title: 'Rival',
+    zone: "Prof. Copolla's Lab",
+    interiorId: 'prof_lab',
+    isLabBattle: true,
+    usesRivalStarter: true,
+    sightRange: 0,
+    modelUrl: '/models/npcs/rival.glb',
+    rewardMoney: 175,
+    party: [{ speciesId: 'aquajoe', level: 5 }],
+    dialogueBefore: [
+      "{RIVAL}: Wait {PLAYER}! Let's check out our Joe-creatures right here in Grandpa's Lab!",
+      'Come on, I’ll take you on right now!',
+    ],
+    dialogueAfter: [
+      'WHOA! Your Joe-creature is tough! All right, I’m training across Copolla Region—catch you at the North Gate!',
+    ],
+  },
   rival_1: {
     id: 'rival_1',
-    name: 'Rival Vance',
+    name: '{RIVAL}',
     title: 'Rival',
     zone: 'North Gate',
     pos: { x: 0, z: -28 },
@@ -217,11 +260,32 @@ export const TRAINERS = {
       'Your strategy flowed like pond water. Flora’s Verdant Gym Gate is just northwest of here!',
     ],
   },
+  gym_flora_jr: {
+    id: 'gym_flora_jr',
+    name: 'Jr. Trainer Sprout',
+    title: 'Jr. Trainer',
+    zone: 'Verdant Meadow Gym',
+    interiorId: 'verdant_gym',
+    sightRange: 0,
+    modelUrl: '/models/npcs/trainer_scout.glb',
+    rewardMoney: 320,
+    party: [
+      { speciesId: 'bulbajoe', level: 7 },
+      { speciesId: 'aerojoe', level: 8 },
+    ],
+    dialogueBefore: [
+      'Stop right there! Only trainers who respect Grass & Flying Joe-creatures may face Leader Flora!',
+    ],
+    dialogueAfter: [
+      'Whoa, you sliced right through our defense! Leader Flora awaits up on the podium.',
+    ],
+  },
   gym_flora: {
     id: 'gym_flora',
     name: 'Gym Leader Flora',
     title: 'Verdant Gym Leader',
     zone: 'Route 1: Verdant Gym',
+    interiorId: 'verdant_gym',
     pos: { x: -58, z: -22 },
     x: -58,
     z: -22,
@@ -291,11 +355,32 @@ export const TRAINERS = {
       'Solid win! Gym Leader Sparks is waiting just northeast at the Ember Volt Gym.',
     ],
   },
+  gym_sparks_jr: {
+    id: 'gym_sparks_jr',
+    name: 'Jr. Trainer Volt',
+    title: 'Jr. Trainer',
+    zone: 'Ember Volt Gym',
+    interiorId: 'ember_gym',
+    sightRange: 0,
+    modelUrl: '/models/npcs/trainer_scout.glb',
+    rewardMoney: 480,
+    party: [
+      { speciesId: 'pyrojoe', level: 9 },
+      { speciesId: 'voltajoe', level: 10 },
+    ],
+    dialogueBefore: [
+      'You think you can handle Gym Leader Sparks? First, test your speed against my Fire and Electric team!',
+    ],
+    dialogueAfter: [
+      'Short-circuited! Go ahead and challenge Gym Leader Sparks on the podium!',
+    ],
+  },
   gym_sparks: {
     id: 'gym_sparks',
     name: 'Gym Leader Sparks',
     title: 'Ember Volt Gym Leader',
     zone: 'Route 2: Ember Volt Gym',
+    interiorId: 'ember_gym',
     pos: { x: 60, z: -20 },
     x: 60,
     z: -20,
@@ -367,7 +452,7 @@ export const TRAINERS = {
   },
   rival_2: {
     id: 'rival_2',
-    name: 'Rival Vance',
+    name: '{RIVAL}',
     title: 'Rival',
     zone: 'Route 3: Frost & Mystic Pass',
     pos: { x: 0, z: -64 },
@@ -659,6 +744,7 @@ export const ROUTE_SIGNS = [
 const KNOWN_SPEAKER_PREFIXES = [
   'Rival',
   'Scout',
+  'Jr. Trainer',
   'Gym Leader',
   'Ace Trainer',
   'Champion',
@@ -671,14 +757,14 @@ const KNOWN_SPEAKER_PREFIXES = [
 function dedupeLeadingPrefix(text) {
   return text
     .replace(/^(Route \d+ Scout)\s+Scout\b/i, '$1')
-    .replace(/^(Rival|Scout|Gym Leader|Ace Trainer|Champion)\s+\1\b/i, '$1')
+    .replace(/^(Rival|Scout|Jr\. Trainer|Gym Leader|Ace Trainer|Champion)\s+\1\b/i, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-export function formatTrainerName(trainer, rivalName = 'Vance') {
+export function formatTrainerName(trainer, rivalName = 'EVIL JOE') {
   if (!trainer) return '';
-  const safeRival = typeof rivalName === 'string' && rivalName.trim() ? rivalName.trim() : 'Vance';
+  const safeRival = typeof rivalName === 'string' && rivalName.trim() ? rivalName.trim() : 'EVIL JOE';
 
   if (typeof trainer === 'string') {
     const replaced = trainer
@@ -689,7 +775,12 @@ export function formatTrainerName(trainer, rivalName = 'Vance') {
 
   let name = String(trainer.name || '').trim();
   const title = String(trainer.title || '').trim();
-  const isRival = trainer.id === 'rival_1' || trainer.id === 'rival_2' || /^rival$/i.test(title) || /\brival\b/i.test(name);
+  const isRival =
+    trainer.id === 'rival_lab' ||
+    trainer.id === 'rival_1' ||
+    trainer.id === 'rival_2' ||
+    /^rival$/i.test(title) ||
+    /\brival\b/i.test(name);
 
   name = name.replace(/\{RIVAL\}/gi, safeRival);
   if (isRival) {
@@ -717,13 +808,14 @@ export function formatTrainerName(trainer, rivalName = 'Vance') {
   return dedupeLeadingPrefix(`${title} ${name}`);
 }
 
-export function formatDialogueLines(lines, { playerName = 'Joe', rivalName = 'Vance' } = {}) {
-  const safePlayer = typeof playerName === 'string' && playerName.trim() ? playerName.trim() : 'Joe';
-  const safeRival = typeof rivalName === 'string' && rivalName.trim() ? rivalName.trim() : 'Vance';
+export function formatDialogueLines(lines, { playerName = 'JOE', rivalName = 'EVIL JOE' } = {}) {
+  const safePlayer = typeof playerName === 'string' && playerName.trim() ? playerName.trim() : 'JOE';
+  const safeRival = typeof rivalName === 'string' && rivalName.trim() ? rivalName.trim() : 'EVIL JOE';
   const replaceTokens = (line) =>
     String(line ?? '')
       .replace(/\{PLAYER\}/gi, safePlayer)
-      .replace(/\{RIVAL\}/gi, safeRival);
+      .replace(/\{RIVAL\}/gi, safeRival)
+      .replace(/\bVance\b/g, safeRival);
 
   if (Array.isArray(lines)) {
     return lines.map(replaceTokens);

@@ -2,6 +2,8 @@ import { SPECIES, getDisplayName } from '../data/creatures.js';
 import { TYPE_COLORS } from '../data/types.js';
 import { audio } from '../engine/audio.js';
 
+const NICKNAME_PRESETS = ['JOE JR.', 'LIL JOE', 'SUPER JOE', 'COOL JOE', 'CHILL JOE', 'PRIME JOE'];
+
 function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -15,17 +17,39 @@ function ensureCatchModalStyles() {
   const style = document.createElement('style');
   style.id = 'copolla-catch-modal-styles';
   style.textContent = `
+    :where(.catch-modal) {
+      z-index: 35;
+    }
     :where(.catch-modal-card) {
-      width: min(520px, 94vw);
+      width: min(540px, 94vw);
+      background: #f8f8f0;
+      color: #181818;
+      border: 3px solid #181818;
+      box-shadow: inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818, 4px 4px 0 rgba(24, 24, 24, 0.35);
+      border-radius: 4px;
+      padding: 20px 22px;
       display: flex;
       flex-direction: column;
       gap: 14px;
+      font-family: var(--font-rpg, 'VT323', 'Consolas', 'Courier New', monospace);
+    }
+    :where(.catch-header-title) {
+      margin: 0 0 4px;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 14px;
+      line-height: 1.4;
+      color: #cc2929;
+    }
+    :where(.catch-header-sub) {
+      font-size: 20px;
+      line-height: 1.25;
+      color: #52525b;
     }
     :where(.catch-new-banner) {
-      background: linear-gradient(135deg, rgba(250, 204, 21, 0.2), rgba(249, 115, 22, 0.16));
-      border: 1px solid rgba(250, 204, 21, 0.55);
-      border-radius: 16px;
-      padding: 14px 16px;
+      background: #ececd8;
+      border: 2px solid #181818;
+      border-radius: 3px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -33,14 +57,15 @@ function ensureCatchModalStyles() {
     :where(.catch-new-pill) {
       display: inline-block;
       align-self: flex-start;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 900;
+      padding: 3px 9px;
+      border-radius: 2px;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 9.5px;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      background: #facc15;
-      color: #0f172a;
+      background: #c98a00;
+      color: #f8f8f0;
+      border: 2px solid #181818;
     }
     :where(.catch-dex-head) {
       display: flex;
@@ -50,53 +75,100 @@ function ensureCatchModalStyles() {
       flex-wrap: wrap;
     }
     :where(.catch-dex-title) {
-      font-size: 18px;
-      font-weight: 800;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 13px;
+      color: #181818;
+    }
+    :where(.catch-dex-species-sub) {
+      font-size: 20px;
+      font-weight: 700;
+      color: #3f3f46;
     }
     :where(.catch-dex-metrics) {
       display: flex;
-      gap: 12px;
-      font-size: 12.5px;
-      color: #cbd5e1;
+      gap: 14px;
+      font-size: 19px;
+      color: #3f3f46;
       flex-wrap: wrap;
     }
     :where(.catch-dex-lore) {
       margin: 0;
-      font-size: 13px;
-      line-height: 1.45;
-      color: #e2e8f0;
+      font-size: 20px;
+      line-height: 1.25;
+      color: #181818;
     }
     :where(.catch-nickname-box) {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 16px;
-      padding: 16px;
+      background: #f8f8f0;
+      border: 2px solid #181818;
+      border-radius: 3px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
-    :where(.catch-nickname-input) {
-      width: 100%;
-      padding: 11px 14px;
-      border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      background: rgba(2, 6, 23, 0.72);
-      color: #fff;
-      font-size: 15px;
+    :where(.catch-nickname-prompt) {
+      font-size: 21px;
+      line-height: 1.25;
+      color: #181818;
       font-weight: 700;
-      outline: none;
     }
-    :where(.catch-nickname-input:focus) {
-      border-color: #facc15;
-    }
-    :where(.catch-actions) {
+    :where(.catch-keep-btn) {
+      width: 100%;
+      padding: 10px 14px;
+      background: #f8f8f0;
+      color: #181818;
+      border: 2px solid #181818;
+      border-radius: 3px;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 11px;
+      line-height: 1.4;
+      text-align: left;
+      cursor: pointer;
       display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
     }
-    :where(.catch-actions .action-btn) {
-      flex: 1;
-      min-width: 140px;
+    :where(.catch-keep-btn.is-focused),
+    :where(.catch-keep-btn:hover) {
+      background: #ececd8;
+      box-shadow: 2px 2px 0 #181818;
+    }
+    :where(.catch-preset-label) {
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 9.5px;
+      color: #52525b;
+      letter-spacing: 0.05em;
+    }
+    :where(.catch-preset-grid) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    :where(.catch-preset-btn) {
+      padding: 8px 10px;
+      background: #f8f8f0;
+      color: #181818;
+      border: 2px solid #181818;
+      border-radius: 3px;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 10px;
+      line-height: 1.35;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    :where(.catch-preset-btn.is-focused),
+    :where(.catch-preset-btn:hover) {
+      background: #ececd8;
+      box-shadow: 2px 2px 0 #181818;
+    }
+    :where(.catch-cursor) {
+      display: inline-block;
+      width: 12px;
+      color: #cc2929;
+      font-weight: 900;
     }
   `;
   document.head.appendChild(style);
@@ -117,6 +189,46 @@ export class CatchModalUI {
     this.creature = null;
     this.isNewSpecies = false;
     this.onComplete = null;
+    this.focusIdx = 0; // 0 = KEEP default, 1..6 = NICKNAME_PRESETS
+
+    this._onKeyDown = (e) => {
+      if (!this.isOpen) return;
+      const total = 1 + NICKNAME_PRESETS.length;
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = this.focusIdx === 0 ? total - 1 : this.focusIdx <= 2 ? 0 : this.focusIdx - 2;
+        this._setFocus(next);
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = this.focusIdx === 0 ? 1 : this.focusIdx + 2 < total ? this.focusIdx + 2 : 0;
+        this._setFocus(next);
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        e.preventDefault();
+        e.stopPropagation();
+        this._setFocus((this.focusIdx - 1 + total) % total);
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        e.preventDefault();
+        e.stopPropagation();
+        this._setFocus((this.focusIdx + 1) % total);
+      } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.playSelect?.();
+        if (this.focusIdx === 0) {
+          this._finish(null);
+        } else {
+          this._finish(NICKNAME_PRESETS[this.focusIdx - 1] ?? null);
+        }
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.playSelect?.();
+        this._finish(null);
+      }
+    };
+    window.addEventListener('keydown', this._onKeyDown);
   }
 
   open({ creature, isNewSpecies = false, onComplete = null } = {}) {
@@ -127,6 +239,7 @@ export class CatchModalUI {
     this.creature = creature;
     this.isNewSpecies = Boolean(isNewSpecies);
     this.onComplete = onComplete;
+    this.focusIdx = 0;
     this.isOpen = true;
     this.el.classList.remove('hidden');
     this.render();
@@ -137,6 +250,22 @@ export class CatchModalUI {
     this.isOpen = false;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
+  }
+
+  _setFocus(idx) {
+    this.focusIdx = idx;
+    audio.playSelect?.();
+    this._syncCursor();
+  }
+
+  _syncCursor() {
+    this.el.querySelectorAll('[data-catch-idx]').forEach((btn) => {
+      const idx = Number(btn.dataset.catchIdx);
+      const active = idx === this.focusIdx;
+      btn.classList.toggle('is-focused', active);
+      const c = btn.querySelector('.catch-cursor');
+      if (c) c.textContent = active ? '▶' : ' ';
+    });
   }
 
   _finish(nicknameValue) {
@@ -159,7 +288,7 @@ export class CatchModalUI {
     return types
       .map((t) => {
         const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;
-        return `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(t)}</span>`;
+        return `<span class="type-pill" style="background:${tc.bg};color:${tc.text};border:1px solid #181818">${escapeHtml(t)}</span>`;
       })
       .join('');
   }
@@ -169,6 +298,7 @@ export class CatchModalUI {
     const c = this.creature;
     const sp = SPECIES[c.speciesId] || {};
     const speciesName = sp.name || c.name || 'Joe-Creature';
+    const upperName = speciesName.toUpperCase();
     const num = sp.number || '???';
     const speciesTitle = sp.speciesTitle || 'Joe-Faced Creature';
     const heightM = sp.heightM ?? sp.targetHeight ?? null;
@@ -180,83 +310,99 @@ export class CatchModalUI {
     const newEntryHtml = this.isNewSpecies
       ? `
         <div class="catch-new-banner">
-          <span class="catch-new-pill">📖 New Joedex Entry Registered!</span>
+          <span class="catch-new-pill">NEW JOEDEX DATA REGISTERED</span>
           <div class="catch-dex-head">
-            <div class="catch-dex-title">#${escapeHtml(num)} ${escapeHtml(speciesName)}</div>
+            <div class="catch-dex-title">#${escapeHtml(num)} ${escapeHtml(upperName)}</div>
             <div class="type-row">${typesHtml}</div>
           </div>
-          <div class="muted"><strong>${escapeHtml(speciesTitle)}</strong></div>
+          <div class="catch-dex-species-sub">${escapeHtml(speciesTitle)}</div>
           <div class="catch-dex-metrics">
-            ${heightM != null ? `<span>Height: <strong>${escapeHtml(heightM)} m</strong></span>` : ''}
-            ${weightKg != null ? `<span>Weight: <strong>${escapeHtml(weightKg)} kg</strong></span>` : ''}
-            <span>Lv. <strong>${c.level ?? 1}</strong></span>
+            ${heightM != null ? `<span>HT <strong>${escapeHtml(heightM)}m</strong></span>` : ''}
+            ${weightKg != null ? `<span>WT <strong>${escapeHtml(weightKg)}kg</strong></span>` : ''}
+            <span>Lv.<strong>${c.level ?? 1}</strong></span>
           </div>
           ${lore ? `<p class="catch-dex-lore">${escapeHtml(lore)}</p>` : ''}
         </div>
       `
       : `
-        <div class="catch-dex-head">
-          <div>
-            <strong>#${escapeHtml(num)} ${escapeHtml(displayName)}</strong>
-            <span class="muted"> • Lv.${c.level ?? 1}</span>
+        <div class="catch-new-banner">
+          <div class="catch-dex-head">
+            <div class="catch-dex-title">#${escapeHtml(num)} ${escapeHtml(displayName.toUpperCase())} &middot; Lv.${c.level ?? 1}</div>
+            <div class="type-row">${typesHtml}</div>
           </div>
-          <div class="type-row">${typesHtml}</div>
         </div>
       `;
 
+    const presetButtonsHtml = NICKNAME_PRESETS.map((nick, i) => {
+      const idx = i + 1;
+      const active = this.focusIdx === idx;
+      return `
+        <button
+          type="button"
+          class="catch-preset-btn ${active ? 'is-focused' : ''}"
+          data-nickname="${escapeHtml(nick)}"
+          data-catch-idx="${idx}"
+        >
+          <span class="catch-cursor">${active ? '▶' : ' '}</span>
+          <span>${escapeHtml(nick)}</span>
+        </button>
+      `;
+    }).join('');
+
     this.el.innerHTML = `
       <div class="modal-card catch-modal-card" role="dialog" aria-label="Capture Summary">
-        <div class="modal-header" style="margin-bottom:0">
-          <div>
-            <h2>🔴 Gotcha! ${escapeHtml(speciesName)} was caught!</h2>
-            <div class="muted">${
-              this.isNewSpecies
-                ? `${escapeHtml(speciesName)}'s data was added to the Joedex.`
-                : `${escapeHtml(speciesName)} joined your collection!`
-            }</div>
-          </div>
+        <div>
+          <h2 class="catch-header-title">GOTCHA! ${escapeHtml(upperName)} WAS CAUGHT!</h2>
+          <div class="catch-header-sub">${
+            this.isNewSpecies
+              ? `New data for ${escapeHtml(upperName)} was added to the JOEDEX.`
+              : `${escapeHtml(upperName)} was sent to your party or PC BOX.`
+          }</div>
         </div>
 
         ${newEntryHtml}
 
         <div class="catch-nickname-box">
-          <label for="catch-nickname-input">
-            <strong>Would you like to give a nickname to ${escapeHtml(speciesName)}?</strong>
-          </label>
-          <input
-            id="catch-nickname-input"
-            class="catch-nickname-input"
-            type="text"
-            maxlength="12"
-            placeholder="${escapeHtml(speciesName)} (max 12 chars)"
-            value="${escapeHtml(c.nickname || '')}"
-            autocomplete="off"
-          />
-          <div class="muted" style="font-size:11.5px">Leave blank or click Keep Default to use ${escapeHtml(speciesName)}.</div>
-          <div class="catch-actions">
-            <button type="button" class="action-btn" id="btn-catch-confirm">✓ Confirm Nickname</button>
-            <button type="button" class="action-btn secondary" id="btn-catch-default">Keep Default</button>
+          <div class="catch-nickname-prompt">Give a nickname to ${escapeHtml(upperName)}?</div>
+          <button
+            type="button"
+            class="catch-keep-btn ${this.focusIdx === 0 ? 'is-focused' : ''}"
+            id="btn-catch-default"
+            data-catch-idx="0"
+          >
+            <span class="catch-cursor">${this.focusIdx === 0 ? '▶' : ' '}</span>
+            <span>KEEP "${escapeHtml(upperName)}"</span>
+          </button>
+          <div class="catch-preset-label">OR PICK A JOE NICKNAME:</div>
+          <div class="catch-preset-grid">
+            ${presetButtonsHtml}
           </div>
         </div>
       </div>
     `;
 
-    const inputEl = this.el.querySelector('#catch-nickname-input');
-    this.el.querySelector('#btn-catch-confirm')?.addEventListener('click', () => {
-      audio.playSelect?.();
-      this._finish(inputEl?.value ?? '');
+    this.el.querySelector('#btn-catch-default')?.addEventListener('mouseenter', () => {
+      this.focusIdx = 0;
+      this._syncCursor();
     });
     this.el.querySelector('#btn-catch-default')?.addEventListener('click', () => {
       audio.playSelect?.();
-      this._finish('');
+      this._finish(null);
     });
-    inputEl?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
+
+    this.el.querySelectorAll('[data-nickname]').forEach((btn) => {
+      const idx = Number(btn.dataset.catchIdx);
+      const nick = btn.dataset.nickname;
+      btn.addEventListener('mouseenter', () => {
+        if (Number.isFinite(idx)) {
+          this.focusIdx = idx;
+          this._syncCursor();
+        }
+      });
+      btn.addEventListener('click', () => {
         audio.playSelect?.();
-        this._finish(inputEl.value);
-      }
+        this._finish(nick);
+      });
     });
-    setTimeout(() => inputEl?.focus(), 20);
   }
 }

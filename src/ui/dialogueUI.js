@@ -30,12 +30,14 @@ export class DialogueUI {
     this._textEl = null;
     this._progressEl = null;
     this._continueEl = null;
+    this._caretEl = null;
 
     this._buildShell();
 
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
-      if (e.code === 'Space' || e.code === 'Enter') {
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
+        if (e.repeat) return;
         e.preventDefault();
         e.stopPropagation();
         this.advance();
@@ -46,12 +48,17 @@ export class DialogueUI {
 
   _buildShell() {
     this.el.innerHTML = `
-      <div class="dialogue-box" role="button" tabindex="0">
+      <div class="dialogue-frame">
         <div class="dialogue-speaker hidden"></div>
-        <div class="dialogue-text"></div>
-        <div class="dialogue-footer">
-          <span class="dialogue-progress"></span>
-          <span class="dialogue-continue"></span>
+        <div class="dialogue-box" role="button" tabindex="0">
+          <div class="dialogue-text"></div>
+          <div class="dialogue-footer">
+            <span class="dialogue-progress"></span>
+            <span class="dialogue-continue-wrap">
+              <span class="dialogue-continue"></span>
+              <span class="dialogue-caret" aria-hidden="true">▼</span>
+            </span>
+          </div>
         </div>
       </div>
     `;
@@ -60,6 +67,7 @@ export class DialogueUI {
     this._textEl = this.el.querySelector('.dialogue-text');
     this._progressEl = this.el.querySelector('.dialogue-progress');
     this._continueEl = this.el.querySelector('.dialogue-continue');
+    this._caretEl = this.el.querySelector('.dialogue-caret');
 
     this._boxEl?.addEventListener('click', () => this.advance());
   }
@@ -116,7 +124,7 @@ export class DialogueUI {
 
     if (this._speakerEl) {
       if (this.speaker) {
-        this._speakerEl.textContent = this.speaker;
+        this._speakerEl.textContent = String(this.speaker).toUpperCase();
         this._speakerEl.classList.remove('hidden');
       } else {
         this._speakerEl.textContent = '';
@@ -125,7 +133,7 @@ export class DialogueUI {
     }
 
     if (this._progressEl) {
-      this._progressEl.textContent = `${this.lineIdx + 1} / ${this.lines.length}`;
+      this._progressEl.textContent = `${this.lineIdx + 1}/${this.lines.length}`;
     }
 
     if (!this.isRevealing) {
@@ -180,11 +188,17 @@ export class DialogueUI {
     if (!this._continueEl) return;
     const isLast = this.lineIdx >= this.lines.length - 1;
     if (this.isRevealing) {
-      this._continueEl.textContent = 'Click or Space/Enter to reveal ▸';
+      this._continueEl.textContent = 'A / F / CLICK';
+      if (this._caretEl) {
+        this._caretEl.textContent = '▸';
+        this._caretEl.classList.remove('blinking');
+      }
     } else {
-      this._continueEl.textContent = isLast
-        ? 'Click or Space/Enter to finish ▼'
-        : 'Click or Space/Enter ▼';
+      this._continueEl.textContent = isLast ? 'END' : 'NEXT';
+      if (this._caretEl) {
+        this._caretEl.textContent = '▼';
+        this._caretEl.classList.add('blinking');
+      }
     }
   }
 

@@ -14,27 +14,19 @@ function ensureOptionsStyles() {
   const style = document.createElement('style');
   style.id = 'copolla-options-styles';
   style.textContent = `
-    :where(.options-card) { width: min(620px, 94vw); }
-    :where(.options-grid) { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+    :where(.options-card) { width: min(640px, 94vw); }
+    :where(.options-grid) { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
     :where(.option-row) {
       display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
-      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 14px; padding: 12px 14px;
+      background: #ececd8; border: 2px solid #181818;
+      border-radius: 3px; padding: 10px 14px; color: #181818;
     }
     :where(.option-label) { display: flex; flex-direction: column; gap: 2px; }
-    :where(.option-label strong) { font-size: 14px; }
     :where(.option-seg-group) { display: flex; gap: 6px; flex-wrap: wrap; }
-    :where(.option-seg-btn) {
-      border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.07);
-      color: #e2e8f0; border-radius: 10px; padding: 7px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
-    }
-    :where(.option-seg-btn.active) {
-      background: #2563eb; border-color: #60a5fa; color: #fff; box-shadow: 0 4px 12px rgba(37,99,235,0.35);
-    }
-    :where(.option-slider-wrap) { display: flex; align-items: center; gap: 10px; min-width: 190px; }
-    :where(.option-slider-wrap input[type="range"]) { flex: 1; accent-color: #facc15; cursor: pointer; }
-    :where(.option-vol-val) { width: 42px; text-align: right; font-weight: 800; font-size: 12.5px; color: #facc15; }
-    :where(.options-footer) { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    :where(.option-slider-wrap) { display: flex; align-items: center; gap: 10px; min-width: 195px; }
+    :where(.option-slider-wrap input[type="range"]) { flex: 1; accent-color: #cc2929; cursor: pointer; }
+    :where(.option-vol-val) { width: 46px; text-align: right; font-weight: 800; color: #181818; }
+    :where(.options-footer) { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
   `;
   document.head.appendChild(style);
 }
@@ -84,16 +76,17 @@ export class OptionsUI {
 
   _segButtons(key, choices) {
     return choices
-      .map(
-        ({ value, label }) => `
+      .map(({ value, label }) => {
+        const active = this.options[key] === value;
+        return `
           <button
             type="button"
-            class="option-seg-btn ${this.options[key] === value ? 'active' : ''}"
+            class="option-seg-btn ${active ? 'active' : ''}"
             data-opt-key="${key}"
             data-opt-val="${String(value)}"
-          >${label}</button>
-        `
-      )
+          >${active ? '▶ ' : ''}${label}</button>
+        `;
+      })
       .join('');
   }
 
@@ -107,70 +100,70 @@ export class OptionsUI {
       <div class="modal-card options-card" role="dialog" aria-label="Game Options">
         <div class="modal-header">
           <div>
-            <h2>⚙️ Options</h2>
-            <div class="muted">Customize text speed, battle rules, graphics, and audio.</div>
+            <h2>OPTION</h2>
+            <div class="muted">Text speed, battle rules, graphics, and sound settings.</div>
           </div>
-          <button class="hud-btn close" id="btn-close-options">✕ Close (Esc)</button>
+          <button type="button" class="hud-btn close" id="btn-close-options">[ESC] CLOSE</button>
         </div>
 
         <div class="options-grid">
           <div class="option-row">
             <div class="option-label">
-              <strong>💬 Text Speed</strong>
+              <strong>TEXT SPEED</strong>
               <span class="muted">Dialogue reveal &amp; battle pace</span>
             </div>
             <div class="option-seg-group">
               ${this._segButtons('textSpeed', [
-                { value: 'slow', label: 'Slow' },
-                { value: 'mid', label: 'Mid' },
-                { value: 'fast', label: 'Fast' },
+                { value: 'slow', label: 'SLOW' },
+                { value: 'mid', label: 'MID' },
+                { value: 'fast', label: 'FAST' },
               ])}
             </div>
           </div>
 
           <div class="option-row">
             <div class="option-label">
-              <strong>✨ Battle Animations</strong>
-              <span class="muted">VFX bursts and cinematic attack pauses</span>
+              <strong>BATTLE ANIMS</strong>
+              <span class="muted">VFX bursts &amp; attack animations</span>
             </div>
             <div class="option-seg-group">
               ${this._segButtons('battleAnims', [
-                { value: true, label: 'On' },
-                { value: false, label: 'Off' },
+                { value: true, label: 'ON' },
+                { value: false, label: 'OFF' },
               ])}
             </div>
           </div>
 
           <div class="option-row">
             <div class="option-label">
-              <strong>⚔️ Battle Style</strong>
-              <span class="muted">Shift prompts a free switch before trainer foes</span>
+              <strong>BATTLE STYLE</strong>
+              <span class="muted">Shift allows free switch between trainer foes</span>
             </div>
             <div class="option-seg-group">
               ${this._segButtons('battleStyle', [
-                { value: 'shift', label: 'Shift' },
-                { value: 'set', label: 'Set' },
+                { value: 'shift', label: 'SHIFT' },
+                { value: 'set', label: 'SET' },
               ])}
             </div>
           </div>
 
           <div class="option-row">
             <div class="option-label">
-              <strong>🖥️ Graphics Quality</strong>
-              <span class="muted">Resolution scaling &amp; distant animation detail</span>
+              <strong>GRAPHICS</strong>
+              <span class="muted">Resolution scaling &amp; distant detail</span>
             </div>
             <div class="option-seg-group">
               ${this._segButtons('graphics', [
-                { value: 'high', label: 'High' },
-                { value: 'balanced', label: 'Balanced' },
+                { value: 'high', label: 'HIGH' },
+                { value: 'balanced', label: 'BALANCED' },
               ])}
             </div>
           </div>
 
           <div class="option-row">
             <div class="option-label">
-              <strong>🎵 Music Volume</strong>
-              <span class="muted">Overworld, battle &amp; title synth soundtrack</span>
+              <strong>MUSIC VOL</strong>
+              <span class="muted">Overworld, battle &amp; title synth BGM</span>
             </div>
             <div class="option-slider-wrap">
               <input type="range" id="opt-music-vol" min="0" max="100" value="${musicPct}" />
@@ -180,8 +173,8 @@ export class OptionsUI {
 
           <div class="option-row">
             <div class="option-label">
-              <strong>🔊 SFX Volume</strong>
-              <span class="muted">Menu blips, cries, hits &amp; Joeball chimes</span>
+              <strong>SFX VOL</strong>
+              <span class="muted">Menu blips, cries, hits &amp; chimes</span>
             </div>
             <div class="option-slider-wrap">
               <input type="range" id="opt-sfx-vol" min="0" max="100" value="${sfxPct}" />
@@ -191,8 +184,8 @@ export class OptionsUI {
         </div>
 
         <div class="options-footer">
-          <button type="button" class="action-btn secondary" id="btn-reset-options">↺ Reset Defaults</button>
-          <button type="button" class="action-btn" id="btn-done-options">✓ Save &amp; Close</button>
+          <button type="button" class="action-btn secondary" id="btn-reset-options">RESET DEFAULTS</button>
+          <button type="button" class="action-btn primary-cta-inline" id="btn-done-options">SAVE &amp; CLOSE</button>
         </div>
       </div>
     `;

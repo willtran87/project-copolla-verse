@@ -13,42 +13,629 @@ function getDisplayName(creature) {
 
 function ensureBattleUiStyles() {
   if (typeof document === 'undefined') return;
-  if (document.getElementById('battle-ui-enhanced-styles')) return;
+  const existing = document.getElementById('battle-ui-enhanced-styles');
+  if (existing) existing.remove();
   const style = document.createElement('style');
   style.id = 'battle-ui-enhanced-styles';
   style.textContent = `
-    .status-card { position: relative; }
-    .battle-root-grid {
+    .battle-ui {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px 24px 16px;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      color: #181818;
+      z-index: 15;
+    }
+    .battle-ui .pkred-hud-top {
+      display: flex;
+      justify-content: flex-start;
+      align-items: flex-start;
+      width: 100%;
+    }
+    .battle-ui .pkred-hud-bottom {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+      width: 100%;
+    }
+    .battle-ui .pkred-player-row {
+      display: flex;
+      justify-content: flex-end;
+      width: 100%;
+    }
+    .battle-ui .status-card {
+      position: relative;
+      background: #f8f8f0;
+      color: #181818;
+      border-radius: 3px;
+      padding: 11px 15px;
+      box-shadow: 4px 4px 0 rgba(24, 24, 24, 0.28);
+      backdrop-filter: none;
+    }
+    .battle-ui .pkred-enemy-box {
+      width: min(390px, 90vw);
+      border-top: 2px solid #181818;
+      border-right: 2px solid #181818;
+      border-left: 4px solid #181818;
+      border-bottom: 4px solid #181818;
+      border-bottom-left-radius: 6px;
+    }
+    .battle-ui .pkred-player-box {
+      width: min(410px, 92vw);
+      border-top: 2px solid #181818;
+      border-left: 2px solid #181818;
+      border-right: 4px solid #181818;
+      border-bottom: 4px solid #181818;
+      border-bottom-right-radius: 6px;
+    }
+    .battle-ui .status-card.low-hp-pulse {
+      border-color: #cc2929;
+      animation: battleLowHpPulse 0.95s ease-in-out infinite;
+    }
+    @keyframes battleLowHpPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(204, 41, 41, 0.45), 4px 4px 0 rgba(24, 24, 24, 0.28); }
+      50% { box-shadow: 0 0 0 4px rgba(204, 41, 41, 0.55), 4px 4px 0 rgba(24, 24, 24, 0.28); }
+    }
+    .battle-ui .pkred-name-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .battle-ui .pkred-mon-name {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: #181818;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .battle-ui .pkred-name-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .battle-ui .pkred-lvl {
+      font-size: 11px;
+      font-weight: 800;
+      color: #181818;
+      font-variant-numeric: tabular-nums;
+    }
+    .battle-ui .pkred-hp-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .battle-ui .pkred-hp-tag {
+      background: #181818;
+      color: #facc15;
+      font-size: 8.5px;
+      font-weight: 900;
+      padding: 2px 5px;
+      border-radius: 2px;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+    }
+    .battle-ui .hp-track {
+      flex: 1;
+      height: 11px;
+      background: #dcdcc8;
+      border: 2px solid #181818;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .battle-ui .hp-fill {
+      height: 100%;
+      background: #2ea44f;
+      transition: width 0.25s ease;
+    }
+    .battle-ui .hp-fill.hp-mid,
+    .battle-ui .hp-mini-fill.hp-mid {
+      background: #d9a300;
+    }
+    .battle-ui .hp-fill.hp-low,
+    .battle-ui .hp-mini-fill.hp-low {
+      background: #dc2626;
+    }
+    .battle-ui .pkred-hp-numbers {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 5px;
+      font-size: 11px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #181818;
+    }
+    .battle-ui .pkred-hp-val {
+      margin-left: auto;
+      white-space: nowrap;
+    }
+    .battle-ui .pkred-exp-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 5px;
+    }
+    .battle-ui .pkred-exp-tag {
+      font-size: 8px;
+      font-weight: 900;
+      color: #1d4ed8;
+      letter-spacing: 0.04em;
+    }
+    .battle-ui .xp-mini-track {
+      flex: 1;
+      height: 6px;
+      background: #dcdcc8;
+      border: 1.5px solid #181818;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .battle-ui .xp-mini-fill {
+      height: 100%;
+      background: #2563eb;
+      transition: width 0.25s ease;
+    }
+    .battle-ui .trainer-dots-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      padding-bottom: 4px;
+      border-bottom: 1.5px solid #d4d4be;
+      font-size: 9px;
+      color: #52525b;
+    }
+    .battle-ui .trainer-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .battle-ui .trainer-dot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      font-size: 9px;
+      font-weight: 900;
+      line-height: 1;
+      border: 1.5px solid #181818;
+    }
+    .battle-ui .trainer-dot.alive {
+      background: linear-gradient(180deg, #dc2626 52%, #f8f8f0 52%);
+      box-shadow: none;
+    }
+    .battle-ui .trainer-dot.fainted {
+      background: #d4d4be;
+      border-color: #71717a;
+      color: #52525b;
+    }
+    .battle-ui .type-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .battle-ui .type-pill {
+      font-size: 8.5px;
+      padding: 2px 6px;
+      border-radius: 2px;
+      border: 1px solid #181818;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    .battle-ui .status-pill {
+      font-size: 8.5px;
+      padding: 2px 5px;
+      border-radius: 2px;
+      border: 1px solid #181818;
+      font-weight: 800;
+      color: #fff;
+    }
+    .battle-ui .stage-pill {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 2px;
+      background: #e0f2fe;
+      border: 1px solid #181818;
+      color: #181818;
+      font-size: 8.5px;
+      font-weight: 800;
+      margin-left: 0;
+    }
+    .battle-ui .stage-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .battle-ui .volatile-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 5px;
+    }
+    .battle-ui .volatile-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 5px;
+      border-radius: 2px;
+      font-size: 8.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      border: 1px solid #181818;
+      color: #181818;
+    }
+    .battle-ui .volatile-pill.vol-conf { background: #fef08a; }
+    .battle-ui .volatile-pill.vol-seed { background: #bbf7d0; }
+    .battle-ui .volatile-pill.vol-refl { background: #fed7aa; }
+    .battle-ui .volatile-pill.vol-lscr { background: #bae6fd; }
+    .battle-ui .volatile-pill.vol-crit { background: #fecdd3; }
+
+    /* Bottom Split Double-Bordered Frame */
+    .battle-ui .pkred-bottom-frame {
+      pointer-events: auto;
+      width: 100%;
+      background: #f8f8f0;
+      color: #181818;
+      border: 3px solid #181818;
+      box-shadow: inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818, 4px 4px 0 rgba(24, 24, 24, 0.35);
+      border-radius: 4px;
+      padding: 14px 16px;
+      min-height: 152px;
+    }
+    .battle-ui .pkred-split {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 14px;
+      align-items: stretch;
+      min-height: 122px;
+    }
+    .battle-ui .pkred-left-pane {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 4px 6px;
+    }
+    .battle-ui .pkred-right-pane {
+      border-left: 3px solid #181818;
+      padding-left: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .battle-ui .pkred-battle-log {
+      font-family: var(--font-rpg, 'VT323', 'Consolas', 'Courier New', monospace);
+      font-size: 22px;
+      line-height: 1.3;
+      font-weight: 700;
+      color: #181818;
+      margin: 0;
+    }
+    .battle-ui .battle-root-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: 8px;
+      height: 100%;
     }
-    .battle-root-btn {
+    .battle-ui .pkred-cmd-btn {
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 14px 12px;
-      border-radius: 12px;
-      border: 1px solid rgba(255,255,255,0.18);
-      font-size: 15px;
+      justify-content: flex-start;
+      gap: 7px;
+      padding: 10px 10px;
+      background: #f8f8f0;
+      border: 2px solid #181818;
+      border-radius: 3px;
+      font-family: inherit;
+      font-size: 12px;
       font-weight: 800;
       letter-spacing: 0.04em;
-      color: #fff;
+      color: #181818;
       cursor: pointer;
-      transition: transform 0.12s ease, filter 0.12s ease;
+      text-align: left;
+      transition: background 0.08s ease, transform 0.08s ease;
     }
-    .battle-root-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.1); }
-    .battle-root-btn:disabled { opacity: 0.42; cursor: not-allowed; }
-    .battle-root-btn.fight { background: linear-gradient(135deg, #ef4444, #b91c1c); }
-    .battle-root-btn.bag { background: linear-gradient(135deg, #f59e0b, #d97706); }
-    .battle-root-btn.team { background: linear-gradient(135deg, #10b981, #059669); }
-    .battle-root-btn.run { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
-    .eff-immune { background: rgba(100, 116, 139, 0.28); color: #cbd5e1; }
-    .dmg-popup {
+    .battle-ui .pkred-cmd-btn:hover:not(:disabled),
+    .battle-ui .pkred-cmd-btn:focus-visible:not(:disabled) {
+      background: #ececd8;
+      outline: none;
+      transform: translateX(2px);
+    }
+    .battle-ui .pkred-cmd-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    .battle-ui .pkred-cursor {
+      color: #cc2929;
+      font-weight: 900;
+      opacity: 0.35;
+      transition: opacity 0.08s ease;
+    }
+    .battle-ui .pkred-cmd-btn:hover:not(:disabled) .pkred-cursor,
+    .battle-ui .pkred-cmd-btn:focus-visible:not(:disabled) .pkred-cursor,
+    .battle-ui .pkred-cmd-btn.is-focused .pkred-cursor {
+      opacity: 1;
+    }
+    .battle-ui .pkred-moves-list {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      align-content: stretch;
+    }
+    .battle-ui .move-btn {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 6px;
+      background: #f8f8f0;
+      border: 2px solid #181818;
+      border-radius: 3px;
+      padding: 10px 10px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      color: #181818;
+      cursor: pointer;
+      text-align: left;
+    }
+    .battle-ui .move-btn:hover:not(:disabled),
+    .battle-ui .move-btn:focus-visible:not(:disabled),
+    .battle-ui .move-btn.is-focused {
+      background: #ececd8;
+      border-color: #cc2929;
+      outline: none;
+    }
+    .battle-ui .move-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .battle-ui .move-btn .move-name {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+    .battle-ui .move-btn .move-pp-mini {
+      font-size: 9.5px;
+      color: #52525b;
+      white-space: nowrap;
+    }
+    .battle-ui .move-btn .move-pp-mini.empty {
+      color: #cc2929;
+    }
+    .battle-ui .pkred-move-detail {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .battle-ui .pkred-move-detail-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .battle-ui .pkred-move-detail-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #181818;
+    }
+    .battle-ui .move-cat-badge {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 2px;
+      border: 1px solid #181818;
+      letter-spacing: 0.03em;
+    }
+    .battle-ui .move-cat-badge.cat-phys { background: #fee2e2; color: #991b1b; }
+    .battle-ui .move-cat-badge.cat-spec { background: #dbeafe; color: #1e40af; }
+    .battle-ui .move-cat-badge.cat-stat { background: #e4e4e7; color: #3f3f46; }
+    .battle-ui .eff-tag {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 2px;
+      border: 1px solid #181818;
+    }
+    .battle-ui .eff-super { background: #bbf7d0; color: #14532d; }
+    .battle-ui .eff-resist,
+    .battle-ui .eff-weak { background: #fee2e2; color: #7f1d1d; }
+    .battle-ui .eff-immune { background: #e4e4e7; color: #3f3f46; }
+    .battle-ui .eff-neutral { background: #f4f4e6; color: #181818; }
+    .battle-ui .eff-status { background: #f3e8ff; color: #581c87; }
+
+    /* Subpanels (ITEM, PKMN, SHIFT) */
+    .battle-ui .pkred-subpanel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .battle-ui .pkred-subhead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-bottom: 2px solid #181818;
+      padding-bottom: 6px;
+    }
+    .battle-ui .pkred-subhead .pkred-battle-log {
+      font-size: 19px;
+    }
+    .battle-ui .battle-bag-tabs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .battle-ui .mini-tab,
+    .battle-ui .mini-btn,
+    .battle-ui .pkred-back-btn {
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 6px 10px;
+      border-radius: 3px;
+      border: 2px solid #181818;
+      background: #ececd8;
+      color: #181818;
+      cursor: pointer;
+    }
+    .battle-ui .mini-tab.active {
+      background: #181818;
+      color: #f8f8f0;
+    }
+    .battle-ui .pkred-back-btn:hover:not(:disabled),
+    .battle-ui .mini-btn:hover:not(:disabled),
+    .battle-ui .mini-tab:hover:not(:disabled) {
+      background: #d9d9c0;
+    }
+    .battle-ui .mini-tab.active:hover {
+      background: #181818;
+    }
+    .battle-ui .moves-grid,
+    .battle-ui .switch-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 0;
+    }
+    .battle-ui .switch-btn,
+    .battle-ui .battle-item-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      background: #f8f8f0;
+      border: 2px solid #181818;
+      border-radius: 3px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 10px;
+      color: #181818;
+      cursor: pointer;
+      text-align: left;
+    }
+    .battle-ui .switch-btn:hover:not(:disabled),
+    .battle-ui .battle-item-btn:hover:not(:disabled) {
+      background: #ececd8;
+      border-color: #cc2929;
+    }
+    .battle-ui .switch-btn:disabled,
+    .battle-ui .battle-item-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .battle-ui .switch-top,
+    .battle-ui .battle-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+    }
+    .battle-ui .hp-mini-track {
+      width: 100%;
+      height: 7px;
+      background: #dcdcc8;
+      border: 1.5px solid #181818;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .battle-ui .hp-mini-fill {
+      height: 100%;
+      background: #2ea44f;
+    }
+    .battle-ui .muted {
+      color: #52525b;
+      font-size: 9.5px;
+      font-family: var(--font-rpg, 'VT323', 'Courier New', monospace);
+      font-size: 16px;
+      line-height: 1.1;
+    }
+    .battle-ui .bag-qty {
+      font-weight: 800;
+      color: #cc2929;
+    }
+    .battle-ui .struggle-btn {
+      grid-column: 1 / -1;
+      background: #fee2e2;
+      border: 2px solid #cc2929;
+      color: #991b1b;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .battle-ui .action-btn {
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 9px 12px;
+      border-radius: 3px;
+      border: 2px solid #181818;
+      background: #f8f8f0;
+      color: #181818;
+      cursor: pointer;
+    }
+    .battle-ui .action-btn.catch {
+      background: #cc2929;
+      color: #f8f8f0;
+    }
+    .battle-ui .action-btn.secondary {
+      background: #ececd8;
+      color: #181818;
+    }
+    .battle-ui .action-btn.ghost {
+      background: #f8f8f0;
+      color: #181818;
+    }
+    .battle-ui .shift-prompt-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .battle-ui .shift-prompt-text {
+      font-family: var(--font-rpg, 'VT323', 'Courier New', monospace);
+      font-size: 20px;
+      color: #181818;
+      font-weight: 700;
+    }
+    .battle-ui .battle-actions-row {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+
+    /* Floating Hit Popup */
+    .battle-ui .dmg-popup {
       position: absolute;
-      right: 14px;
-      top: -12px;
+      right: 12px;
+      top: -16px;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
@@ -56,101 +643,50 @@ function ensureBattleUiStyles() {
       z-index: 10;
       animation: battleDmgPop 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
-    .dmg-num {
-      font-size: 22px;
+    .battle-ui .dmg-num {
+      font-size: 18px;
       font-weight: 900;
-      color: #f8fafc;
-      text-shadow: 0 2px 8px rgba(0,0,0,0.85), 0 0 2px #0f172a;
-    }
-    .dmg-popup.is-super .dmg-num { color: #fde047; }
-    .dmg-popup.is-crit .dmg-num { color: #fb7185; font-size: 26px; }
-    .dmg-popup.is-immune .dmg-num { color: #cbd5e1; font-size: 16px; }
-    .dmg-crit-tag {
-      background: linear-gradient(135deg, #f43f5e, #f59e0b);
-      color: #fff;
-      font-size: 10px;
-      font-weight: 900;
+      color: #f8f8f0;
+      background: #181818;
+      border: 2px solid #f8f8f0;
       padding: 2px 7px;
-      border-radius: 999px;
-      letter-spacing: 0.08em;
-      box-shadow: 0 3px 10px rgba(244, 63, 94, 0.5);
+      border-radius: 3px;
+      box-shadow: 2px 2px 0 rgba(24, 24, 24, 0.45);
+    }
+    .battle-ui .dmg-popup.is-super .dmg-num { color: #fde047; }
+    .battle-ui .dmg-popup.is-crit .dmg-num { color: #fb7185; font-size: 20px; }
+    .battle-ui .dmg-popup.is-immune .dmg-num { color: #d4d4d8; font-size: 13px; }
+    .battle-ui .dmg-crit-tag {
+      background: #cc2929;
+      color: #f8f8f0;
+      border: 1.5px solid #181818;
+      font-size: 9px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 2px;
+      letter-spacing: 0.06em;
+      margin-bottom: 2px;
     }
     @keyframes battleDmgPop {
       0% { opacity: 0; transform: translateY(10px) scale(0.75); }
-      18% { opacity: 1; transform: translateY(-4px) scale(1.12); }
+      18% { opacity: 1; transform: translateY(-4px) scale(1.1); }
       75% { opacity: 1; transform: translateY(-16px) scale(1.0); }
       100% { opacity: 0; transform: translateY(-28px) scale(0.95); }
     }
-    .shift-prompt-box {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .shift-prompt-text {
-      font-size: 13.5px;
-      color: #e2e8f0;
-      font-weight: 600;
-    }
-    .move-cat-badge {
-      font-size: 10.5px;
-      font-weight: 800;
-      padding: 2px 6px;
-      border-radius: 999px;
-      letter-spacing: 0.02em;
-    }
-    .move-cat-badge.cat-phys {
-      background: rgba(239, 68, 68, 0.22);
-      color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.45);
-    }
-    .move-cat-badge.cat-spec {
-      background: rgba(59, 130, 246, 0.22);
-      color: #93c5fd;
-      border: 1px solid rgba(59, 130, 246, 0.45);
-    }
-    .move-cat-badge.cat-stat {
-      background: rgba(148, 163, 184, 0.22);
-      color: #cbd5e1;
-      border: 1px solid rgba(148, 163, 184, 0.4);
-    }
-    .status-card.low-hp-pulse {
-      border-color: rgba(239, 68, 68, 0.85);
-      animation: battleLowHpPulse 1.05s ease-in-out infinite;
-    }
-    @keyframes battleLowHpPulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45), 0 12px 30px rgba(0, 0, 0, 0.4); }
-      50% { box-shadow: 0 0 18px 3px rgba(239, 68, 68, 0.72), 0 12px 30px rgba(0, 0, 0, 0.4); }
-    }
-    .volatile-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      margin-top: 5px;
-    }
-    .volatile-pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 1px 7px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 800;
-      letter-spacing: 0.05em;
-      border: 1px solid rgba(255,255,255,0.22);
-    }
-    .volatile-pill.vol-conf { background: rgba(250, 204, 21, 0.24); color: #fde047; border-color: rgba(250, 204, 21, 0.5); }
-    .volatile-pill.vol-seed { background: rgba(34, 197, 94, 0.24); color: #86efac; border-color: rgba(34, 197, 94, 0.5); }
-    .volatile-pill.vol-refl { background: rgba(249, 115, 22, 0.24); color: #fdba74; border-color: rgba(249, 115, 22, 0.5); }
-    .volatile-pill.vol-lscr { background: rgba(56, 189, 248, 0.24); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.5); }
-    .volatile-pill.vol-crit { background: rgba(244, 63, 94, 0.24); color: #fda4af; border-color: rgba(244, 63, 94, 0.5); }
-    .struggle-btn {
-      width: 100%;
-      margin-bottom: 8px;
-      background: linear-gradient(135deg, #dc2626, #991b1b);
-      border: 1px solid rgba(252, 165, 165, 0.45);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
+    @media (max-width: 860px) {
+      .battle-ui .pkred-split {
+        grid-template-columns: 1fr;
+      }
+      .battle-ui .pkred-right-pane {
+        border-left: 0;
+        border-top: 2px solid #181818;
+        padding-left: 0;
+        padding-top: 10px;
+      }
+      .battle-ui .moves-grid,
+      .battle-ui .switch-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
   `;
   document.head.appendChild(style);
@@ -170,6 +706,7 @@ export class BattleUI {
     this.bagTab = 'balls'; // 'balls' | 'medicine'
     this.pendingMedicineId = null;
     this.shiftPicking = false;
+    this.focusedMoveIdx = 0;
 
     this._lastHitTs = 0;
     this._activePopups = { enemy: null, player: null };
@@ -178,6 +715,31 @@ export class BattleUI {
     this.lastState = null;
     this.lastParty = [];
     this.lastBag = {};
+
+    this._onKeyDown = (e) => {
+      if (e.code !== 'Escape') return;
+      if (this.el.classList.contains('hidden')) return;
+      if (this.lastState?.busy) return;
+      if (this.subMenu === 'bag' && this.pendingMedicineId) {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.playSelect();
+        this.pendingMedicineId = null;
+        this.render(this.lastState, this.lastParty, this.lastBag);
+        return;
+      }
+      if (this.subMenu !== 'root') {
+        e.preventDefault();
+        e.stopPropagation();
+        audio.playSelect();
+        this.subMenu = 'root';
+        this.pendingMedicineId = null;
+        this.render(this.lastState, this.lastParty, this.lastBag);
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', this._onKeyDown);
+    }
   }
 
   show(state, party, bagOrBalls) {
@@ -193,6 +755,7 @@ export class BattleUI {
     this.subMenu = 'root';
     this.pendingMedicineId = null;
     this.shiftPicking = false;
+    this.focusedMoveIdx = 0;
     this._activePopups = { enemy: null, player: null };
     for (const k of ['enemy', 'player']) {
       if (this._popupTimers[k]) {
@@ -228,7 +791,7 @@ export class BattleUI {
   _renderStatusPill(entity) {
     if (!entity?.status) return '';
     const si = STATUS_INFO?.[entity.status];
-    if (!si) return `<span class="status-pill">${entity.status}</span>`;
+    if (!si) return `<span class="status-pill">${String(entity.status).toUpperCase()}</span>`;
     return `<span class="status-pill" style="background:${si.color}">${si.shortCode}</span>`;
   }
 
@@ -248,7 +811,7 @@ export class BattleUI {
       pills.push(`<span class="volatile-pill vol-lscr" title="Light Screen (${vol.lightScreen} turns)">LSCR</span>`);
     }
     if (vol.focusEnergy) {
-      pills.push('<span class="volatile-pill vol-crit" title="Focus Energy (4× Crit Rate)">CRIT+</span>');
+      pills.push('<span class="volatile-pill vol-crit" title="Focus Energy (4x Crit Rate)">CRIT+</span>');
     }
     if (pills.length === 0) return '';
     return `<div class="volatile-row">${pills.join('')}</div>`;
@@ -256,27 +819,49 @@ export class BattleUI {
 
   _effectivenessHint(move, opponent) {
     if (move.category === 'status' || !move.power) {
-      return { text: 'Status', cls: 'eff-status' };
+      return { text: 'STATUS', cls: 'eff-status' };
     }
     const defTypes = Array.isArray(opponent.types) && opponent.types.length ? opponent.types : [opponent.type];
     const mult = getTypeEffectiveness(move.type, defTypes);
-    if (mult === 0) return { text: '0× Immune', cls: 'eff-immune' };
-    if (mult >= 2) return { text: `${mult}× Super!`, cls: 'eff-super' };
-    if (mult > 1.05) return { text: `${mult}× Strong`, cls: 'eff-super' };
-    if (mult <= 0.45) return { text: `${mult}× Weak`, cls: 'eff-weak' };
-    if (mult < 0.95) return { text: `${mult}× Resist`, cls: 'eff-resist' };
-    return { text: '1× Normal', cls: 'eff-neutral' };
+    if (mult === 0) return { text: '0x IMMUNE', cls: 'eff-immune' };
+    if (mult >= 2) return { text: `${mult}x SUPER`, cls: 'eff-super' };
+    if (mult > 1.05) return { text: `${mult}x SUPER`, cls: 'eff-super' };
+    if (mult <= 0.45) return { text: `${mult}x WEAK`, cls: 'eff-weak' };
+    if (mult < 0.95) return { text: `${mult}x RESIST`, cls: 'eff-resist' };
+    return { text: '1x NORMAL', cls: 'eff-neutral' };
   }
 
   _categoryBadge(move) {
     const cat = move?.category;
     if (cat === 'special') {
-      return '<span class="move-cat-badge cat-spec">✨ Spec</span>';
+      return '<span class="move-cat-badge cat-spec">SPEC</span>';
     }
     if (cat === 'status' || !move?.power) {
-      return '<span class="move-cat-badge cat-stat">🌀 Stat</span>';
+      return '<span class="move-cat-badge cat-stat">STAT</span>';
     }
-    return '<span class="move-cat-badge cat-phys">💥 Phys</span>';
+    return '<span class="move-cat-badge cat-phys">PHYS</span>';
+  }
+
+  _renderMoveDetailHtml(move, opp) {
+    if (!move) {
+      return '<div class="muted">Select a move</div>';
+    }
+    const tc = TYPE_COLORS[move.type] || TYPE_COLORS.Normal;
+    const ppCur = move.isStruggle ? '--' : move.pp ?? move.maxPp ?? 15;
+    const ppMax = move.isStruggle ? '--' : move.maxPp ?? 15;
+    const eff = this._effectivenessHint(move, opp);
+    const catBadge = this._categoryBadge(move);
+    return `
+      <div class="pkred-move-detail-top">
+        <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${move.type}</span>
+        ${catBadge}
+        <span class="eff-tag ${eff.cls}">${eff.text}</span>
+      </div>
+      <div class="pkred-move-detail-meta">
+        <span>PP ${ppCur}/${ppMax}</span>
+        <span>${move.power ? `PWR ${move.power}` : 'STATUS'}</span>
+      </div>
+    `;
   }
 
   _canUseMedicineOn(item, creature) {
@@ -328,7 +913,6 @@ export class BattleUI {
     const bag = this._normalizeBag(bagOrBalls);
     this.lastBag = bag;
 
-    // Track incoming hitEvent for floating damage/crit popup
     if (state.hitEvent && state.hitEvent.ts && state.hitEvent.ts !== this._lastHitTs) {
       this._lastHitTs = state.hitEvent.ts;
       const targetKey = state.hitEvent.target === 'player' ? 'player' : 'enemy';
@@ -358,72 +942,58 @@ export class BattleUI {
     const isPlayerLowHp = player.hp > 0 && player.maxHp > 0 && player.hp / player.maxHp < 0.2;
     const xpPct = player.nextXp ? Math.min(100, Math.round((player.xp / player.nextXp) * 100)) : 0;
 
-    // Trainer remaining creature dots
+    // Trainer Pokeball indicators (filled red circles for alive, gray X for fainted)
     let trainerDotsHtml = '';
     if (isTrainer) {
       const team = state.trainerTeam || state.opponentTeam;
       if (Array.isArray(team) && team.length > 0) {
         const dots = team
-          .map((m) => `<span class="trainer-dot ${m.hp > 0 ? 'alive' : 'fainted'}"></span>`)
+          .map((m) =>
+            m.hp > 0
+              ? '<span class="trainer-dot alive" title="Ready"></span>'
+              : '<span class="trainer-dot fainted" title="Fainted">X</span>'
+          )
           .join('');
-        trainerDotsHtml = `<div class="trainer-dots-row"><span class="muted">${state.trainerName || state.trainer?.name || 'Trainer'}</span><div class="trainer-dots">${dots}</div></div>`;
+        trainerDotsHtml = `<div class="trainer-dots-row"><span>${(state.trainerName || state.trainer?.name || 'TRAINER').toUpperCase()}</span><div class="trainer-dots">${dots}</div></div>`;
       } else if (typeof state.trainerRemaining === 'number' && typeof state.trainerTotal === 'number') {
         const dots = Array.from({ length: state.trainerTotal }, (_, i) => {
           const alive = i < state.trainerRemaining;
-          return `<span class="trainer-dot ${alive ? 'alive' : 'fainted'}"></span>`;
+          return alive
+            ? '<span class="trainer-dot alive" title="Ready"></span>'
+            : '<span class="trainer-dot fainted" title="Fainted">X</span>';
         }).join('');
-        trainerDotsHtml = `<div class="trainer-dots-row"><span class="muted">${state.trainerName || 'Trainer'}</span><div class="trainer-dots">${dots}</div></div>`;
+        trainerDotsHtml = `<div class="trainer-dots-row"><span>${(state.trainerName || 'TRAINER').toUpperCase()}</span><div class="trainer-dots">${dots}</div></div>`;
       }
     }
 
-    const oppPrefix = isTrainer
-      ? `${state.trainerName || state.trainer?.name || 'Trainer'}'s `
-      : isLegendary
-      ? '✨ Legendary '
-      : 'Wild ';
+    const oppNameUpper = (
+      isLegendary
+        ? `LEGENDARY ${getDisplayName(opp)}`
+        : isTrainer
+        ? getDisplayName(opp)
+        : `WILD ${getDisplayName(opp)}`
+    ).toUpperCase();
 
-    // Stat stage pills for player
+    const playerNameUpper = getDisplayName(player).toUpperCase();
+
     const stageBadges = [
       player.atkStage ? `ATK ${player.atkStage > 0 ? '+' : ''}${player.atkStage}` : '',
       player.defStage ? `DEF ${player.defStage > 0 ? '+' : ''}${player.defStage}` : '',
-      player.spAtkStage ? `Sp.A ${player.spAtkStage > 0 ? '+' : ''}${player.spAtkStage}` : '',
-      player.spDefStage ? `Sp.D ${player.spDefStage > 0 ? '+' : ''}${player.spDefStage}` : '',
-      player.spdStage ? `SPD ${player.spdStage > 0 ? '+' : ''}${player.spdStage}` : '',
+      player.spAtkStage ? `SPA ${player.spAtkStage > 0 ? '+' : ''}${player.spAtkStage}` : '',
+      player.spDefStage ? `SPD ${player.spDefStage > 0 ? '+' : ''}${player.spDefStage}` : '',
+      player.spdStage ? `SPE ${player.spdStage > 0 ? '+' : ''}${player.spdStage}` : '',
     ]
       .filter(Boolean)
       .map((s) => `<span class="stage-pill">${s}</span>`)
       .join('');
 
-    // Moves HTML
     const movesList = Array.isArray(player.moves) ? player.moves : [];
     const allOutOfPp =
       movesList.length > 0 && movesList.every((m) => (m.pp ?? m.maxPp ?? 15) <= 0);
-    const movesHtml = movesList
-      .map((m, idx) => {
-        const tc = TYPE_COLORS[m.type] || TYPE_COLORS.Normal;
-        const ppCur = m.pp ?? m.maxPp ?? 15;
-        const ppMax = m.maxPp ?? 15;
-        const eff = this._effectivenessHint(m, opp);
-        const catBadge = this._categoryBadge(m);
-        const disabled = busy || ppCur <= 0;
-        return `
-          <button class="move-btn" data-move="${idx}" ${disabled ? 'disabled' : ''} style="--type-bg:${tc.bg};--type-fg:${tc.text}">
-            <div class="move-top-row">
-              <span class="move-name">${m.name}</span>
-              <span class="eff-tag ${eff.cls}">${eff.text}</span>
-            </div>
-            <div class="move-meta-row">
-              <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${m.type}</span>
-              ${catBadge}
-              <span>${m.power ? `PWR ${m.power}` : 'Status'}</span>
-              <span class="move-pp ${ppCur === 0 ? 'empty' : ''}">PP ${ppCur}/${ppMax}</span>
-            </div>
-          </button>
-        `;
-      })
-      .join('');
+    if (this.focusedMoveIdx < 0 || this.focusedMoveIdx >= movesList.length) {
+      this.focusedMoveIdx = 0;
+    }
 
-    // Switch HTML (normal or shift-prompt)
     const renderPartyButtons = (attrName, allowWhenBusy = false) =>
       party
         .map((c, idx) => {
@@ -433,20 +1003,95 @@ export class BattleUI {
           return `
             <button class="switch-btn" ${attrName}="${idx}" ${disabled ? 'disabled' : ''}>
               <div class="switch-top">
-                <strong>${getDisplayName(c)}</strong>
+                <strong>${getDisplayName(c).toUpperCase()}</strong>
                 ${this._renderStatusPill(c)}
-                <span class="muted">Lv.${c.level}</span>
+                <span>:L${c.level}</span>
               </div>
               <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" style="width:${pct}%"></div></div>
-              <div class="muted">${c.hp}/${c.maxHp} HP ${isCurrent ? '• Active' : c.hp <= 0 ? '• Fainted' : ''}</div>
+              <div class="muted">${c.hp}/${c.maxHp} HP ${isCurrent ? '(ACTIVE)' : c.hp <= 0 ? '(FAINTED)' : ''}</div>
             </button>
           `;
         })
         .join('');
 
-    // Bag HTML
-    let bagPanelHtml = '';
-    if (this.subMenu === 'bag') {
+    let bottomFrameInnerHtml = '';
+
+    if (shiftPrompt) {
+      if (this.shiftPicking) {
+        bottomFrameInnerHtml = `
+          <div class="pkred-subpanel">
+            <div class="pkred-subhead">
+              <div class="shift-prompt-text">Choose a Joe-creature to send out against ${shiftPrompt.nextSpeciesName}:</div>
+              <div class="battle-actions-row">
+                <button class="action-btn secondary" id="btn-shift-back">BACK</button>
+                <button class="action-btn ghost" id="btn-shift-keep">KEEP FIGHTING</button>
+              </div>
+            </div>
+            <div class="switch-grid">${renderPartyButtons('data-shift-pick', true)}</div>
+          </div>
+        `;
+      } else {
+        bottomFrameInnerHtml = `
+          <div class="pkred-split">
+            <div class="pkred-left-pane">
+              <p class="pkred-battle-log">${shiftPrompt.trainerName} is about to send out ${shiftPrompt.nextSpeciesName}${shiftPrompt.nextLevel ? ` (:L${shiftPrompt.nextLevel})` : ''}! Will you switch Joe-creatures?</p>
+            </div>
+            <div class="pkred-right-pane">
+              <button class="pkred-cmd-btn" id="btn-shift-switch"><span class="pkred-cursor">&#9654;</span> SWITCH</button>
+              <button class="pkred-cmd-btn" id="btn-shift-keep"><span class="pkred-cursor">&#9654;</span> KEEP FIGHTING</button>
+            </div>
+          </div>
+        `;
+      }
+    } else if (this.subMenu === 'fight') {
+      const movesHtml = allOutOfPp
+        ? `<button class="struggle-btn" id="btn-battle-struggle" ${busy ? 'disabled' : ''}>&#9654; STRUGGLE (0 PP FALLBACK)</button>`
+        : movesList
+            .map((m, idx) => {
+              const ppCur = m.pp ?? m.maxPp ?? 15;
+              const ppMax = m.maxPp ?? 15;
+              const disabled = busy || ppCur <= 0;
+              const focused = idx === this.focusedMoveIdx ? 'is-focused' : '';
+              return `
+                <button class="move-btn ${focused}" data-move="${idx}" ${disabled ? 'disabled' : ''}>
+                  <span class="pkred-cursor">&#9654;</span>
+                  <span class="move-name">${m.name}</span>
+                  <span class="move-pp-mini ${ppCur === 0 ? 'empty' : ''}">${ppCur}/${ppMax}</span>
+                </button>
+              `;
+            })
+            .join('');
+
+      const activeMove = allOutOfPp
+        ? { name: 'Struggle', type: 'Normal', category: 'physical', power: 50, isStruggle: true }
+        : movesList[this.focusedMoveIdx] || movesList[0];
+
+      bottomFrameInnerHtml = `
+        <div class="pkred-split">
+          <div class="pkred-left-pane">
+            <div class="pkred-moves-list">${movesHtml}</div>
+          </div>
+          <div class="pkred-right-pane">
+            <div class="pkred-move-detail" id="pkred-move-detail">
+              ${this._renderMoveDetailHtml(activeMove, opp)}
+            </div>
+            <div class="battle-actions-row">
+              <button class="pkred-back-btn" id="btn-battle-back" ${busy ? 'disabled' : ''}>BACK (ESC)</button>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (this.subMenu === 'switch') {
+      bottomFrameInnerHtml = `
+        <div class="pkred-subpanel">
+          <div class="pkred-subhead">
+            <p class="pkred-battle-log">${log || 'Bring out which Joe-creature?'}</p>
+            <button class="pkred-back-btn" id="btn-battle-back" ${busy ? 'disabled' : ''}>BACK (ESC)</button>
+          </div>
+          <div class="switch-grid">${renderPartyButtons('data-switch')}</div>
+        </div>
+      `;
+    } else if (this.subMenu === 'bag') {
       const ballItems = ITEM_LIST.filter((i) => i.category === 'ball');
       const medItems = ITEM_LIST.filter(
         (i) =>
@@ -456,6 +1101,7 @@ export class BattleUI {
           (i.heal || i.revive || i.curesStatus || i.curesStatusType || i.restorePp)
       );
 
+      let bagBodyHtml = '';
       if (this.bagTab === 'medicine' && this.pendingMedicineId) {
         const med = ITEMS[this.pendingMedicineId];
         const targetBtns = party
@@ -465,20 +1111,20 @@ export class BattleUI {
             return `
               <button class="switch-btn" data-med-target="${idx}" ${busy || !ok ? 'disabled' : ''}>
                 <div class="switch-top">
-                  <strong>${getDisplayName(c)}</strong>
+                  <strong>${getDisplayName(c).toUpperCase()}</strong>
                   ${this._renderStatusPill(c)}
-                  <span class="muted">Lv.${c.level}</span>
+                  <span>:L${c.level}</span>
                 </div>
                 <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" style="width:${pct}%"></div></div>
-                <div class="muted">${c.hp}/${c.maxHp} HP ${c.hp <= 0 ? '• Fainted' : ''}</div>
+                <div class="muted">${c.hp}/${c.maxHp} HP ${c.hp <= 0 ? '(FAINTED)' : ''}</div>
               </button>
             `;
           })
           .join('');
-        bagPanelHtml = `
-          <div class="battle-subhead">
-            <span>Use <strong>${med?.name}</strong> on which Joe-creature?</span>
-            <button class="mini-btn" id="btn-cancel-med-target">← Items</button>
+        bagBodyHtml = `
+          <div class="pkred-subhead">
+            <p class="pkred-battle-log">Use ${med?.name} on which Joe-creature?</p>
+            <button class="mini-btn" id="btn-cancel-med-target">ITEMS</button>
           </div>
           <div class="switch-grid">${targetBtns}</div>
         `;
@@ -491,140 +1137,115 @@ export class BattleUI {
             return `
               <button class="battle-item-btn" data-battle-item="${item.id}" ${disabled ? 'disabled' : ''}>
                 <div class="battle-item-top">
-                  <strong>${item.name}</strong>
-                  <span class="bag-qty">×${count}</span>
+                  <strong>${item.name.toUpperCase()}</strong>
+                  <span class="bag-qty">x${count}</span>
                 </div>
-                <div class="muted">${item.category === 'ball' ? `${item.catchMult}× Catch` : item.desc}</div>
+                <div class="muted">${item.category === 'ball' ? `${item.catchMult}x Catch` : item.desc}</div>
               </button>
             `;
           })
           .join('');
 
-        bagPanelHtml = `
-          <div class="battle-bag-tabs">
-            <button class="mini-tab ${this.bagTab === 'balls' ? 'active' : ''}" id="tab-battle-balls">🔴 Joeballs</button>
-            <button class="mini-tab ${this.bagTab === 'medicine' ? 'active' : ''}" id="tab-battle-meds">🧪 Medicine</button>
-            ${isTrainer && this.bagTab === 'balls' ? `<span class="muted">Can't catch trainer creatures!</span>` : ''}
+        bagBodyHtml = `
+          <div class="pkred-subhead">
+            <div class="battle-bag-tabs">
+              <button class="mini-tab ${this.bagTab === 'balls' ? 'active' : ''}" id="tab-battle-balls">JOEBALLS</button>
+              <button class="mini-tab ${this.bagTab === 'medicine' ? 'active' : ''}" id="tab-battle-meds">MEDICINE</button>
+              ${isTrainer && this.bagTab === 'balls' ? `<span class="muted">Can't catch trainer creatures!</span>` : ''}
+            </div>
+            <button class="pkred-back-btn" id="btn-battle-back" ${busy ? 'disabled' : ''}>BACK (ESC)</button>
           </div>
           <div class="moves-grid">${itemBtns}</div>
         `;
       }
-    }
-
-    const totalBalls =
-      (bag.joeball ?? 0) + (bag.great_joeball ?? 0) + (bag.ultra_joeball ?? 0) + (bag.master_joeball ?? 0);
-
-    let commandBodyHtml = '';
-    if (shiftPrompt) {
-      if (this.shiftPicking) {
-        commandBodyHtml = `
-          <div class="shift-prompt-box">
-            <div class="shift-prompt-text">Choose a Joe-creature to send out against <strong>${shiftPrompt.nextSpeciesName}</strong>:</div>
-            <div class="switch-grid">${renderPartyButtons('data-shift-pick', true)}</div>
-            <div class="battle-actions-row">
-              <button class="action-btn secondary" id="btn-shift-back">← Back</button>
-              <button class="action-btn ghost" id="btn-shift-keep">⚔️ Keep Fighting</button>
-            </div>
-          </div>
-        `;
-      } else {
-        commandBodyHtml = `
-          <div class="shift-prompt-box">
-            <div class="shift-prompt-text">
-              <strong>${shiftPrompt.trainerName}</strong> is about to send out <strong>${shiftPrompt.nextSpeciesName}</strong>${shiftPrompt.nextLevel ? ` (Lv.${shiftPrompt.nextLevel})` : ''}!
-            </div>
-            <div class="battle-actions-row">
-              <button class="action-btn catch" id="btn-shift-switch">⚡ Switch Joe-creature</button>
-              <button class="action-btn secondary" id="btn-shift-keep">⚔️ Keep Fighting</button>
-            </div>
-          </div>
-        `;
-      }
-    } else if (this.subMenu === 'fight') {
-      const struggleHtml = allOutOfPp
-        ? `<button class="action-btn struggle-btn" id="btn-battle-struggle" ${busy ? 'disabled' : ''}>💥 Struggle <span class="muted">(0 PP fallback • 1/4 recoil)</span></button>`
-        : '';
-      commandBodyHtml = `
-        ${struggleHtml}
-        <div class="moves-grid">${movesHtml}</div>
-        <div class="battle-actions-row">
-          <button class="action-btn secondary" id="btn-battle-back" ${busy ? 'disabled' : ''}>← Back</button>
-        </div>
-      `;
-    } else if (this.subMenu === 'switch') {
-      commandBodyHtml = `
-        <div class="switch-grid">${renderPartyButtons('data-switch')}</div>
-        <div class="battle-actions-row">
-          <button class="action-btn secondary" id="btn-battle-back" ${busy ? 'disabled' : ''}>← Back</button>
-        </div>
-      `;
-    } else if (this.subMenu === 'bag') {
-      commandBodyHtml = `
-        ${bagPanelHtml}
-        <div class="battle-actions-row">
-          <button class="action-btn secondary" id="btn-battle-back" ${busy ? 'disabled' : ''}>← Back</button>
-        </div>
-      `;
+      bottomFrameInnerHtml = `<div class="pkred-subpanel">${bagBodyHtml}</div>`;
     } else {
-      // Classic 4-Button Root Battle Menu (2×2 Pokémon layout)
-      commandBodyHtml = `
-        <div class="battle-root-grid">
-          <button class="battle-root-btn fight" id="btn-battle-fight" ${busy ? 'disabled' : ''}>
-            ⚔️ FIGHT
-          </button>
-          <button class="battle-root-btn bag" id="btn-battle-bag" ${busy ? 'disabled' : ''} title="${totalBalls} Joeballs">
-            🎒 BAG
-          </button>
-          <button class="battle-root-btn team" id="btn-battle-switch" ${busy || party.length < 2 ? 'disabled' : ''}>
-            ⚡ JOE-TEAM
-          </button>
-          <button
-            class="battle-root-btn run"
-            id="btn-battle-run"
-            ${busy || isTrainer ? 'disabled' : ''}
-            title="${isTrainer ? 'Cannot run from a Trainer battle!' : 'Escape back to overworld'}"
-          >
-            ${isTrainer ? '🚫 NO RUN' : '🏃 RUN'}
-          </button>
+      const totalBalls =
+        (bag.joeball ?? 0) + (bag.great_joeball ?? 0) + (bag.ultra_joeball ?? 0) + (bag.master_joeball ?? 0);
+      const defaultPrompt = `What will ${playerNameUpper} do?`;
+      bottomFrameInnerHtml = `
+        <div class="pkred-split">
+          <div class="pkred-left-pane">
+            <p class="pkred-battle-log">${log || defaultPrompt}</p>
+          </div>
+          <div class="pkred-right-pane">
+            <div class="battle-root-grid">
+              <button class="pkred-cmd-btn fight" id="btn-battle-fight" ${busy ? 'disabled' : ''}>
+                <span class="pkred-cursor">&#9654;</span> FIGHT
+              </button>
+              <button class="pkred-cmd-btn team" id="btn-battle-switch" ${busy || party.length < 2 ? 'disabled' : ''}>
+                <span class="pkred-cursor">&#9654;</span> PKMN
+              </button>
+              <button class="pkred-cmd-btn bag" id="btn-battle-bag" ${busy ? 'disabled' : ''} title="${totalBalls} Joeballs">
+                <span class="pkred-cursor">&#9654;</span> ITEM
+              </button>
+              <button
+                class="pkred-cmd-btn run"
+                id="btn-battle-run"
+                ${busy || isTrainer ? 'disabled' : ''}
+                title="${isTrainer ? 'Cannot run from a Trainer battle!' : 'Escape back to overworld'}"
+              >
+                <span class="pkred-cursor">&#9654;</span> ${isTrainer ? 'NO RUN' : 'RUN'}
+              </button>
+            </div>
+          </div>
         </div>
       `;
     }
 
     this.el.innerHTML = `
-      <div class="battle-hud-top">
-        <div class="status-card wild-card">
+      <div class="pkred-hud-top">
+        <div class="status-card pkred-enemy-box">
           ${this._renderHitPopup('enemy')}
           ${trainerDotsHtml}
-          <div class="status-row">
-            <strong>${oppPrefix}${getDisplayName(opp)}</strong>
-            <div class="type-row">${this._renderTypePills(opp)}</div>
-            ${this._renderStatusPill(opp)}
-            <span class="lvl">Lv.${opp.level}</span>
+          <div class="pkred-name-row">
+            <span class="pkred-mon-name">${oppNameUpper}</span>
+            <span class="pkred-name-right">
+              ${this._renderStatusPill(opp)}
+              <span class="pkred-lvl">:L${opp.level}</span>
+            </span>
           </div>
-          <div class="hp-track"><div class="hp-fill ${this._hpClass(oppPct)}" style="width:${oppPct}%"></div></div>
-          <div class="hp-text">${opp.hp} / ${opp.maxHp} HP</div>
+          <div class="pkred-hp-bar-row">
+            <span class="pkred-hp-tag">HP:</span>
+            <div class="hp-track"><div class="hp-fill ${this._hpClass(oppPct)}" style="width:${oppPct}%"></div></div>
+          </div>
+          <div class="pkred-hp-numbers">
+            <div class="type-row">${this._renderTypePills(opp)}</div>
+            <span class="pkred-hp-val">${opp.hp}/ ${opp.maxHp}</span>
+          </div>
           ${this._renderVolatileBadges(state.enemyVolatiles)}
         </div>
       </div>
 
-      <div class="battle-hud-bottom">
-        <div class="status-card player-card ${isPlayerLowHp ? 'low-hp-pulse' : ''}">
-          ${this._renderHitPopup('player')}
-          <div class="status-row">
-            <strong>${getDisplayName(player)}</strong>
-            <div class="type-row">${this._renderTypePills(player)}</div>
-            ${this._renderStatusPill(player)}
-            <span class="lvl">Lv.${player.level}</span>
+      <div class="pkred-hud-bottom">
+        <div class="pkred-player-row">
+          <div class="status-card pkred-player-box ${isPlayerLowHp ? 'low-hp-pulse' : ''}">
+            ${this._renderHitPopup('player')}
+            <div class="pkred-name-row">
+              <span class="pkred-mon-name">${playerNameUpper}</span>
+              <span class="pkred-name-right">
+                ${this._renderStatusPill(player)}
+                <span class="pkred-lvl">:L${player.level}</span>
+              </span>
+            </div>
+            <div class="pkred-hp-bar-row">
+              <span class="pkred-hp-tag">HP:</span>
+              <div class="hp-track"><div class="hp-fill ${this._hpClass(playerPct)}" style="width:${playerPct}%"></div></div>
+            </div>
+            <div class="pkred-hp-numbers">
+              <div class="stage-row">${stageBadges}</div>
+              <span class="pkred-hp-val">${player.hp}/ ${player.maxHp}</span>
+            </div>
+            <div class="pkred-exp-row">
+              <span class="pkred-exp-tag">EXP</span>
+              <div class="xp-mini-track"><div class="xp-mini-fill" style="width:${xpPct}%"></div></div>
+            </div>
+            ${this._renderVolatileBadges(state.playerVolatiles)}
           </div>
-          <div class="hp-track"><div class="hp-fill ${this._hpClass(playerPct)}" style="width:${playerPct}%"></div></div>
-          <div class="hp-text">${player.hp} / ${player.maxHp} HP • XP ${player.xp}/${player.nextXp} ${stageBadges}</div>
-          <div class="xp-mini-track" style="margin-top:5px"><div class="xp-mini-fill" style="width:${xpPct}%"></div></div>
-          ${this._renderVolatileBadges(state.playerVolatiles)}
         </div>
 
-        <div class="battle-command-panel">
-          <div class="battle-log">${log || ''}</div>
-          ${commandBodyHtml}
+        <div class="pkred-bottom-frame">
+          ${bottomFrameInnerHtml}
         </div>
       </div>
     `;
@@ -663,18 +1284,30 @@ export class BattleUI {
       this.render(state, party, bag);
     });
 
-    // Fight moves
+    // Fight moves + focus detail updates
     this.el.querySelector('#btn-battle-struggle')?.addEventListener('click', () => {
       audio.playSelect();
       this.subMenu = 'root';
       this.handlers.onMove?.(-1);
     });
 
-    this.el.querySelectorAll('.move-btn').forEach((btn) => {
+    const detailBox = this.el.querySelector('#pkred-move-detail');
+    const moveBtns = this.el.querySelectorAll('.move-btn');
+    moveBtns.forEach((btn) => {
+      const idx = Number(btn.dataset.move);
+      const updateFocus = () => {
+        this.focusedMoveIdx = idx;
+        moveBtns.forEach((b) => b.classList.toggle('is-focused', Number(b.dataset.move) === idx));
+        if (detailBox && movesList[idx]) {
+          detailBox.innerHTML = this._renderMoveDetailHtml(movesList[idx], opp);
+        }
+      };
+      btn.addEventListener('mouseenter', updateFocus);
+      btn.addEventListener('focus', updateFocus);
       btn.addEventListener('click', () => {
         audio.playSelect();
         this.subMenu = 'root';
-        this.handlers.onMove?.(Number(btn.dataset.move));
+        this.handlers.onMove?.(idx);
       });
     });
 

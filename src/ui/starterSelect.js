@@ -7,11 +7,154 @@ import { audio } from '../engine/audio.js';
 
 const STAGE_Y = 40;
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function ensureStarterModalStyles() {
+  if (typeof document === 'undefined' || document.getElementById('copolla-starter-preview-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'copolla-starter-preview-styles';
+  style.textContent = `
+    :where(.lab-ball-backdrop) {
+      position: fixed;
+      inset: 0;
+      z-index: 36;
+      background: rgba(15, 23, 42, 0.56);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      pointer-events: auto;
+    }
+    :where(.lab-ball-card) {
+      width: min(500px, 94vw);
+      background: #f8f8f0;
+      color: #181818;
+      border: 3px solid #181818;
+      box-shadow: inset 0 0 0 3px #f8f8f0, inset 0 0 0 6px #181818, 5px 5px 0 rgba(24, 24, 24, 0.4);
+      border-radius: 4px;
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-family: var(--font-rpg, 'VT323', 'Consolas', 'Courier New', monospace);
+    }
+    :where(.lab-ball-kicker) {
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 9.5px;
+      letter-spacing: 0.08em;
+      color: #cc2929;
+    }
+    :where(.lab-ball-head) {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #181818;
+    }
+    :where(.lab-ball-title) {
+      margin: 0;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 15px;
+      color: #181818;
+    }
+    :where(.lab-ball-meta) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      font-size: 20px;
+      color: #3f3f46;
+    }
+    :where(.lab-ball-lore) {
+      margin: 0;
+      padding: 10px 12px;
+      background: #ececd8;
+      border: 2px solid #181818;
+      border-radius: 3px;
+      font-size: 20px;
+      line-height: 1.28;
+      color: #181818;
+    }
+    :where(.lab-ball-stats) {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    :where(.lab-ball-stat) {
+      background: #ececd8;
+      border: 2px solid #181818;
+      border-radius: 3px;
+      padding: 6px 8px;
+      text-align: center;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 9.5px;
+      color: #52525b;
+    }
+    :where(.lab-ball-stat b) {
+      display: block;
+      margin-top: 4px;
+      font-size: 13px;
+      color: #181818;
+    }
+    :where(.lab-ball-prompt) {
+      font-size: 21px;
+      font-weight: 700;
+      color: #181818;
+    }
+    :where(.lab-ball-actions) {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    :where(.lab-ball-choice) {
+      width: 100%;
+      padding: 10px 12px;
+      background: #f8f8f0;
+      color: #181818;
+      border: 2px solid #181818;
+      border-radius: 3px;
+      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
+      font-size: 11px;
+      line-height: 1.4;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    :where(.lab-ball-choice.is-focused),
+    :where(.lab-ball-choice:hover) {
+      background: #ececd8;
+      box-shadow: 2px 2px 0 #181818;
+    }
+    :where(.lab-ball-choice.is-confirm.is-focused),
+    :where(.lab-ball-choice.is-confirm:hover) {
+      background: #fef3c7;
+    }
+    :where(.lab-ball-cursor) {
+      display: inline-block;
+      width: 12px;
+      color: #cc2929;
+      font-weight: 900;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
 export class StarterSelect {
   constructor(scene, camera, rootEl, handlers = {}) {
     this.scene = scene;
     this.camera = camera;
     this.rootEl = rootEl;
+
+    ensureStarterModalStyles();
 
     if (typeof handlers === 'function') {
       this.onConfirm = handlers;
@@ -32,15 +175,55 @@ export class StarterSelect {
     this.el.className = 'starter-overlay hidden';
     this.rootEl.appendChild(this.el);
 
+    this.previewEl = document.createElement('div');
+    this.previewEl.className = 'lab-ball-backdrop hidden';
+    this.rootEl.appendChild(this.previewEl);
+
     this.models = [];
     this.selectedIdx = 0;
     this.active = false;
     this.isOpen = false;
+    this.isPreviewOpen = false;
+    this._previewSpeciesId = null;
+    this._previewOnConfirm = null;
+    this._previewOnCancel = null;
+    this._previewCursorIdx = 0; // 0 = Confirm, 1 = Cancel
+
     this.camPos = new THREE.Vector3(0, STAGE_Y + 2.2, 5.2);
     this.camLook = new THREE.Vector3(0, STAGE_Y + 0.7, 0);
     this._targetScaleVec = new THREE.Vector3(1, 1, 1);
 
     this._onKeyDown = (e) => {
+      if (this.isPreviewOpen) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          this._cancelPreview();
+        } else if (
+          e.code === 'ArrowUp' ||
+          e.code === 'ArrowDown' ||
+          e.code === 'ArrowLeft' ||
+          e.code === 'ArrowRight' ||
+          e.code === 'KeyW' ||
+          e.code === 'KeyS'
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          this._previewCursorIdx = this._previewCursorIdx === 0 ? 1 : 0;
+          audio.playSelect?.();
+          this._syncPreviewCursor();
+        } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (this._previewCursorIdx === 0) {
+            this._confirmPreview();
+          } else {
+            this._cancelPreview();
+          }
+        }
+        return;
+      }
+
       if (!this.isOpen) return;
       if (e.code === 'ArrowLeft') {
         e.preventDefault();
@@ -57,7 +240,7 @@ export class StarterSelect {
     // Prof. Copolla's Lab floor & table stage
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(6.2, 6.5, 0.4, 32),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78, metalness: 0.12, flatShading: true })
+      new THREE.MeshStandardMaterial({ color: 0xd8e2dc, roughness: 0.78, metalness: 0.08, flatShading: true })
     );
     floor.position.set(0, STAGE_Y - 0.2, 0);
     floor.receiveShadow = true;
@@ -65,7 +248,7 @@ export class StarterSelect {
 
     const labRing = new THREE.Mesh(
       new THREE.RingGeometry(4.6, 5.1, 40),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.42 })
+      new THREE.MeshBasicMaterial({ color: 0xc98a00, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
     );
     labRing.rotation.x = -Math.PI / 2;
     labRing.position.set(0, STAGE_Y + 0.02, 0);
@@ -98,6 +281,128 @@ export class StarterSelect {
     }
 
     this._renderUI();
+  }
+
+  openLabBallPreview(speciesId, { onConfirm, onCancel } = {}) {
+    const sp = SPECIES[speciesId];
+    if (!sp) return;
+
+    this._previewSpeciesId = speciesId;
+    this._previewOnConfirm = typeof onConfirm === 'function' ? onConfirm : null;
+    this._previewOnCancel = typeof onCancel === 'function' ? onCancel : null;
+    this._previewCursorIdx = 0;
+    this.isPreviewOpen = true;
+    this.previewEl.classList.remove('hidden');
+
+    audio.playCreatureCry?.(speciesId);
+    this._renderLabBallPreview();
+  }
+
+  closeLabBallPreview() {
+    if (!this.isPreviewOpen) return;
+    this.isPreviewOpen = false;
+    this._previewSpeciesId = null;
+    this._previewOnConfirm = null;
+    this._previewOnCancel = null;
+    this.previewEl.classList.add('hidden');
+    this.previewEl.innerHTML = '';
+  }
+
+  _confirmPreview() {
+    if (!this.isPreviewOpen) return;
+    const speciesId = this._previewSpeciesId;
+    const cb = this._previewOnConfirm;
+    audio.playCatchSuccess?.() ?? audio.playSelect?.();
+    this.closeLabBallPreview();
+    cb?.(speciesId);
+  }
+
+  _cancelPreview() {
+    if (!this.isPreviewOpen) return;
+    const cb = this._previewOnCancel;
+    audio.playSelect?.();
+    this.closeLabBallPreview();
+    cb?.();
+  }
+
+  _syncPreviewCursor() {
+    this.previewEl.querySelectorAll('[data-preview-idx]').forEach((btn) => {
+      const idx = Number(btn.dataset.previewIdx);
+      const active = idx === this._previewCursorIdx;
+      btn.classList.toggle('is-focused', active);
+      const c = btn.querySelector('.lab-ball-cursor');
+      if (c) c.textContent = active ? '▶' : ' ';
+    });
+  }
+
+  _renderLabBallPreview() {
+    const sp = SPECIES[this._previewSpeciesId];
+    if (!sp) return;
+    const tc = TYPE_COLORS[sp.type] || TYPE_COLORS.Normal;
+    const num = escapeHtml(sp.number || '001');
+    const nameUpper = escapeHtml((sp.name || this._previewSpeciesId).toUpperCase());
+    const speciesTitle = escapeHtml(sp.speciesTitle || 'Joe-Faced Creature');
+    const heightM = sp.heightM ?? sp.targetHeight ?? '?';
+    const weightKg = sp.weightKg ?? '?';
+    const stats = sp.baseStats || { hp: 50, atk: 50, def: 50, spd: 50 };
+
+    this.previewEl.innerHTML = `
+      <div class="lab-ball-card" role="dialog" aria-label="Joeball Inspection">
+        <div class="lab-ball-kicker">PROF. COPOLLA'S LAB &middot; JOEBALL INSPECTION</div>
+        <div class="lab-ball-head">
+          <h2 class="lab-ball-title">#${num} ${nameUpper}</h2>
+          <span class="type-pill" style="background:${tc.bg};color:${tc.text};border:1px solid #181818">${escapeHtml(sp.type)}</span>
+        </div>
+        <div class="lab-ball-meta">
+          <span><strong>${speciesTitle}</strong></span>
+          <span>HT <strong>${escapeHtml(heightM)}m</strong></span>
+          <span>WT <strong>${escapeHtml(weightKg)}kg</strong></span>
+        </div>
+        <p class="lab-ball-lore">${escapeHtml(sp.lore || '')}</p>
+        <div class="lab-ball-stats">
+          <div class="lab-ball-stat">HP<b>${stats.hp}</b></div>
+          <div class="lab-ball-stat">ATK<b>${stats.atk}</b></div>
+          <div class="lab-ball-stat">DEF<b>${stats.def}</b></div>
+          <div class="lab-ball-stat">SPD<b>${stats.spd}</b></div>
+        </div>
+        <div class="lab-ball-prompt">So! You want the ${escapeHtml(sp.type.toUpperCase())} JOE-CREATURE, ${nameUpper}?</div>
+        <div class="lab-ball-actions">
+          <button
+            type="button"
+            class="lab-ball-choice is-confirm ${this._previewCursorIdx === 0 ? 'is-focused' : ''}"
+            id="btn-lab-ball-confirm"
+            data-preview-idx="0"
+          >
+            <span class="lab-ball-cursor">${this._previewCursorIdx === 0 ? '▶' : ' '}</span>
+            <span>YES, I CHOOSE YOU!</span>
+          </button>
+          <button
+            type="button"
+            class="lab-ball-choice ${this._previewCursorIdx === 1 ? 'is-focused' : ''}"
+            id="btn-lab-ball-cancel"
+            data-preview-idx="1"
+          >
+            <span class="lab-ball-cursor">${this._previewCursorIdx === 1 ? '▶' : ' '}</span>
+            <span>CHECK ANOTHER BALL</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    const confirmBtn = this.previewEl.querySelector('#btn-lab-ball-confirm');
+    const cancelBtn = this.previewEl.querySelector('#btn-lab-ball-cancel');
+
+    confirmBtn?.addEventListener('mouseenter', () => {
+      this._previewCursorIdx = 0;
+      this._syncPreviewCursor();
+    });
+    cancelBtn?.addEventListener('mouseenter', () => {
+      this._previewCursorIdx = 1;
+      this._syncPreviewCursor();
+    });
+
+    confirmBtn?.addEventListener('click', () => this._confirmPreview());
+    cancelBtn?.addEventListener('click', () => this._cancelPreview());
   }
 
   show() {
@@ -149,8 +454,8 @@ export class StarterSelect {
           <div class="continue-info">
             <div class="continue-title">Saved Adventure Found</div>
             <div class="muted">
-              ${savedLead ? `Lead: <b>${savedLead.name}</b> Lv.${savedLead.level} • ` : ''}
-              Badges: <b>${savedBadgeCount}/3</b> • Joedex: <b>${savedCaughtCount}/${SPECIES_LIST.length}</b> • ₽${savedMoney.toLocaleString()}
+              ${savedLead ? `Lead: <b>${escapeHtml(savedLead.name)}</b> Lv.${savedLead.level} &middot; ` : ''}
+              Badges: <b>${savedBadgeCount}/3</b> &middot; Joedex: <b>${savedCaughtCount}/${SPECIES_LIST.length}</b> &middot; P${savedMoney.toLocaleString()}
             </div>
           </div>
           <button class="action-btn heal-btn" id="btn-continue-adventure">▶ Continue Adventure</button>
@@ -171,19 +476,19 @@ export class StarterSelect {
     }).join('');
 
     const backBtnHtml = this.onBackToTitle
-      ? `<button type="button" class="action-btn secondary" id="btn-back-to-title" style="white-space:nowrap">← Back to Title</button>`
+      ? `<button type="button" class="action-btn secondary" id="btn-back-to-title" style="white-space:nowrap">&lt; Back to Title</button>`
       : '';
 
     this.el.innerHTML = `
       <div class="starter-header">
-        <div class="brand-badge">PROF. COPOLLA'S LAB • CHOOSE YOUR FIRST PARTNER</div>
+        <div class="brand-badge">PROF. COPOLLA'S LAB &middot; CHOOSE YOUR FIRST PARTNER</div>
         <h1>CHOOSE A STARTER</h1>
-        <p class="subtitle">Three Joe-faced starters rest on Prof. Copolla’s lab pedestals. Inspect their stats &amp; lore to begin!</p>
+        <p class="subtitle">Three Joe-faced starters rest on Prof. Copolla's lab pedestals. Inspect their stats &amp; lore to begin!</p>
       </div>
 
       <div class="starter-panel">
         ${continueHtml}
-        <div class="starter-section-label">SELECT A STARTER PEDESTAL (← / →)</div>
+        <div class="starter-section-label">SELECT A STARTER PEDESTAL (LEFT / RIGHT)</div>
         <div class="starter-tabs">${tabs}</div>
         <div class="starter-details">
           <div class="starter-title-row">
@@ -200,7 +505,7 @@ export class StarterSelect {
           <div style="display:flex;gap:10px;align-items:center">
             ${backBtnHtml}
             <button class="action-btn primary-cta" id="btn-confirm-starter">
-              Choose ${sp.name} &amp; Enter Copolla Region
+              ▶ Choose ${sp.name} &amp; Enter Copolla Region
             </button>
           </div>
         </div>
