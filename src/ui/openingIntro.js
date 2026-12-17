@@ -4,13 +4,16 @@ import { SPECIES, SPECIES_LIST } from '../data/creatures.js';
 import { hasSave, loadSave } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
 
+const GB_FPS = 59.7275;
+const gbFrames = (n) => n / GB_FPS;
+
 const STAGE_Y = 120;
 const SHOWCASE_IDS = ['blazojoe', 'pyrojoe', 'bulbajoe', 'aquajoe', 'voltajoe', 'omnijoe'];
-const STINGER_DURATION = 2.6;
-const CLASH_DURATION = 7.6;
-const SHOWCASE_HOLD_DURATION = 3.4;
-const SLIDE_OUT_DURATION = 0.28;
-const SLIDE_IN_DURATION = 0.32;
+const STINGER_DURATION = gbFrames(20 + 36 + 30 + 144 + 40); // ~4.52s (splash.asm + PlayShootingStar)
+const CLASH_DURATION = gbFrames(561); // ~9.39s (intro.asm PlayIntroScene + GBFadeOutToWhite)
+const SHOWCASE_HOLD_DURATION = gbFrames(200); // ~3.35s (title.asm)
+const SLIDE_OUT_DURATION = gbFrames(18); // ~0.30s (title2.asm TitleScroll_Out)
+const SLIDE_IN_DURATION = gbFrames(17); // ~0.28s (title2.asm TitleScroll_In)
 
 function createMeadowSkyTexture() {
   const canvas = document.createElement('canvas');
@@ -121,18 +124,18 @@ function ensureOpeningStyles() {
       margin-left: -16px;
       pointer-events: none;
       opacity: 0;
-      animation: pkredStarSweep 0.88s cubic-bezier(0.2, 0.72, 0.35, 1) 0.12s forwards;
+      animation: pkredStarSweep 0.603s linear 0.335s forwards;
     }
 
     @keyframes pkredStarSweep {
       0% {
         opacity: 0;
-        transform: translate(260px, -210px) scale(0.9);
+        transform: translate(240px, -200px) scale(0.9);
       }
-      12% {
+      8% {
         opacity: 1;
       }
-      84% {
+      90% {
         opacity: 1;
         transform: translate(-18px, -12px) scale(1);
       }
@@ -156,14 +159,14 @@ function ensureOpeningStyles() {
       width: 16px;
       height: 16px;
       opacity: 0;
-      animation: pkredTwinkleFall 1.35s steps(12, end) var(--delay, 0.82s) forwards;
+      animation: pkredTwinkleFall 1.68s steps(16, end) var(--delay, 1.44s) forwards;
     }
 
     .pkred-twinkle svg {
       display: block;
       width: 100%;
       height: 100%;
-      animation: pkredTwinkleFlash 0.24s steps(2, end) infinite;
+      animation: pkredTwinkleFlash 0.10s steps(2, end) infinite;
     }
 
     @keyframes pkredTwinkleFall {
@@ -171,11 +174,11 @@ function ensureOpeningStyles() {
         opacity: 0;
         transform: translate(0, -18px) scale(0.6);
       }
-      16% {
+      12% {
         opacity: 1;
         transform: translate(var(--dx, 0px), 8px) scale(1);
       }
-      82% {
+      84% {
         opacity: 1;
         transform: translate(calc(var(--dx, 0px) * 1.4), 54px) scale(0.92);
       }
@@ -196,12 +199,19 @@ function ensureOpeningStyles() {
       align-items: center;
       gap: 12px;
       opacity: 0;
-      animation: pkredBrandAppear 0.28s steps(3, end) 0.82s forwards;
+      animation:
+        pkredBrandAppear 0.14s steps(2, end) 0.94s forwards,
+        pkredLogoFlash 0.167s steps(2, end) 0.94s 3;
     }
 
     @keyframes pkredBrandAppear {
       0% { opacity: 0; transform: translateY(4px); }
       100% { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes pkredLogoFlash {
+      0%, 49% { filter: invert(0); }
+      50%, 100% { filter: invert(0.85); }
     }
 
     .pkred-gb-badge {
@@ -616,21 +626,29 @@ export class OpeningIntro {
     this.showcaseSlidePhase = 'hold'; // 'hold' | 'slideOut' | 'slideIn'
     this.showcaseSlideTime = 0;
 
-    // Clash choreography one-shot cue flags
+    // Intro choreography one-shot cue flags
+    this._stingerChimeFired = false;
     this._clashBeat = 0;
     this._hop1Fired = false;
     this._hop2Fired = false;
-    this._nidoCryFired = false;
-    this._lungeActionFired = false;
-    this._lungeBurstFired = false;
+    this._hop3Fired = false;
+    this._hop4Fired = false;
+    this._raiseCueFired = false;
+    this._slashCrashFired = false;
     this._evadeHopFired = false;
-    this._chargeBurstFired = false;
-    this._glideBackFired = false;
-    this._closeUpGengar2Fired = false;
-    this._chargeReverseFired = false;
+    this._stepBackFired = false;
+    this._smirkCloseUpFired = false;
+    this._feintHop1Fired = false;
+    this._feintHop2Fired = false;
+    this._crouchCoilFired = false;
     this._finalClashFired = false;
     this._finalImpactFired = false;
     this._titleFadeInTimer = 0;
+    this._titleCrashFired = false;
+    this._titleWhooshFired = false;
+    this._titleMusicStarted = false;
+    this._titleExitPending = false;
+    this._titleExitTimer = 0;
 
     this.camPos = new THREE.Vector3(0, STAGE_Y + 0.85, 5.4);
     this.camLook = new THREE.Vector3(0, STAGE_Y + 0.85, 0);
@@ -652,7 +670,7 @@ export class OpeningIntro {
           e.preventDefault();
           e.stopPropagation();
           audio.unlock?.();
-          this._setPhase('menu');
+          this._triggerTitleStart();
         }
         return;
       }
@@ -684,7 +702,7 @@ export class OpeningIntro {
       } else if (this.phase === 'title') {
         if (e.target.closest('button')) return;
         audio.unlock?.();
-        this._setPhase('menu');
+        this._triggerTitleStart();
       }
     });
   }
@@ -924,20 +942,28 @@ export class OpeningIntro {
     this.phase = nextPhase;
     this.phaseTime = 0;
 
+    this._stingerChimeFired = false;
     this._clashBeat = 0;
     this._hop1Fired = false;
     this._hop2Fired = false;
-    this._nidoCryFired = false;
-    this._lungeActionFired = false;
-    this._lungeBurstFired = false;
+    this._hop3Fired = false;
+    this._hop4Fired = false;
+    this._raiseCueFired = false;
+    this._slashCrashFired = false;
     this._evadeHopFired = false;
-    this._chargeBurstFired = false;
-    this._glideBackFired = false;
-    this._closeUpGengar2Fired = false;
-    this._chargeReverseFired = false;
+    this._stepBackFired = false;
+    this._smirkCloseUpFired = false;
+    this._feintHop1Fired = false;
+    this._feintHop2Fired = false;
+    this._crouchCoilFired = false;
     this._finalClashFired = false;
     this._finalImpactFired = false;
     this._titleFadeInTimer = prevPhase === 'clash' && nextPhase === 'title' ? 0.2 : 0;
+    this._titleCrashFired = false;
+    this._titleWhooshFired = false;
+    this._titleMusicStarted = false;
+    this._titleExitPending = false;
+    this._titleExitTimer = 0;
 
     this._hideAllModels();
     this.vfx?.clear?.();
@@ -949,7 +975,6 @@ export class OpeningIntro {
 
     if (nextPhase === 'stinger') {
       audio.playMusic?.('none');
-      audio.playIntroChime?.();
       this.camPos.set(0, STAGE_Y + 0.85, 5.4);
       this.camLook.set(0, STAGE_Y + 0.85, 0);
       this._applyCamera();
@@ -973,8 +998,7 @@ export class OpeningIntro {
       this.camLook.set(0, STAGE_Y + 0.72, 0);
       this._applyCamera();
     } else if (nextPhase === 'title') {
-      audio.playMusic?.('title');
-      audio.playSelect?.();
+      audio.playMusic?.('none');
       this.showcaseIdx = 0;
       this.showcaseTimer = 0;
       this.showcaseSlidePhase = 'hold';
@@ -1001,6 +1025,7 @@ export class OpeningIntro {
       this._applyCamera();
     } else if (nextPhase === 'menu') {
       this.menuIdx = 0;
+      audio.playMusic?.('title');
       audio.playMenuOpen?.() ?? audio.playSelect?.();
       this.camPos.set(0, STAGE_Y + 1.05, 5.4);
       this.camLook.set(0, STAGE_Y + 0.95, 0);
@@ -1008,6 +1033,19 @@ export class OpeningIntro {
     }
 
     this._render();
+  }
+
+  _triggerTitleStart() {
+    if (this.phase !== 'title') return;
+    if (this._titleExitPending) {
+      this._setPhase('menu');
+      return;
+    }
+    this._titleExitPending = true;
+    this._titleExitTimer = 0.36;
+    audio.playMusic?.('title');
+    const activeId = this.showcaseModels[this.showcaseIdx]?.id || 'blazojoe';
+    audio.playCreatureCry?.(activeId);
   }
 
   _resolveSaveSummary() {
@@ -1066,12 +1104,12 @@ export class OpeningIntro {
 
     if (this.phase === 'stinger') {
       const twinkles = [
-        { left: '14%', delay: '0.78s', dx: '-22px', fill: '#181818', accent: '#facc15' },
-        { left: '30%', delay: '0.84s', dx: '-12px', fill: '#cc2929', accent: '#facc15' },
-        { left: '46%', delay: '0.80s', dx: '0px', fill: '#181818', accent: '#ffffff' },
-        { left: '62%', delay: '0.86s', dx: '12px', fill: '#181818', accent: '#facc15' },
-        { left: '78%', delay: '0.82s', dx: '22px', fill: '#cc2929', accent: '#facc15' },
-        { left: '90%', delay: '0.90s', dx: '28px', fill: '#181818', accent: '#eab308' },
+        { left: '14%', delay: '1.44s', dx: '-22px', fill: '#181818', accent: '#facc15' },
+        { left: '30%', delay: '1.68s', dx: '-12px', fill: '#cc2929', accent: '#facc15' },
+        { left: '46%', delay: '1.52s', dx: '0px', fill: '#181818', accent: '#ffffff' },
+        { left: '62%', delay: '1.84s', dx: '12px', fill: '#181818', accent: '#facc15' },
+        { left: '78%', delay: '1.72s', dx: '22px', fill: '#cc2929', accent: '#facc15' },
+        { left: '90%', delay: '2.04s', dx: '28px', fill: '#181818', accent: '#eab308' },
       ];
       const twinkleHtml = twinkles
         .map(
@@ -1116,17 +1154,17 @@ export class OpeningIntro {
       const showFlash = this._titleFadeInTimer > 0;
       this.el.innerHTML = `
         <div class="pkred-title-header">
-          <div class="pkred-logo-row">
+          <div class="pkred-logo-row" id="pkred-title-logo-row" style="transform:translateY(-128px);">
             <h1 class="pkred-logo-word">COPOLLA</h1>
             <sup class="pkred-logo-tm">TM</sup>
           </div>
-          <div class="pkred-version-stack">
+          <div class="pkred-version-stack" id="pkred-title-version-stack" style="transform:translateX(120vw);">
             <div class="pkred-version-banner"><span>Red</span> Version</div>
             <div class="pkred-version-sub">ALL-JOE EDITION</div>
           </div>
         </div>
         <div class="pkred-title-footer">
-          <button type="button" class="pkred-press-start" id="btn-press-start">PRESS START</button>
+          <button type="button" class="pkred-press-start" id="btn-press-start" style="visibility:hidden;">PRESS START</button>
           <div class="pkred-copyright">'96.'98  GAME JOE inc.</div>
         </div>
         <div class="pkred-flash-veil" id="pkred-title-flash" style="display:${showFlash ? 'block' : 'none'};opacity:${showFlash ? 1 : 0};"></div>
@@ -1134,7 +1172,7 @@ export class OpeningIntro {
       this.el.querySelector('#btn-press-start')?.addEventListener('click', (e) => {
         e.stopPropagation();
         audio.unlock?.();
-        this._setPhase('menu');
+        this._triggerTitleStart();
       });
       return;
     }
@@ -1225,14 +1263,16 @@ export class OpeningIntro {
 
   _updateClash(dt, elapsed = 0) {
     const t = this.phaseTime;
+    const f = t * GB_FPS;
     const flashEl = this.el.querySelector('#pkred-clash-flash');
     const speedLinesEl = this.el.querySelector('#pkred-clash-speedlines');
 
     if (flashEl) {
-      if (t < 0.16) {
-        flashEl.style.opacity = String(Math.max(0, 1 - t / 0.16));
-      } else if (t >= 7.32) {
-        flashEl.style.opacity = String(Math.min(1, (t - 7.32) / 0.28));
+      if (f < 8) {
+        flashEl.style.opacity = String(Math.max(0, 1 - f / 8));
+      } else if (f >= 537) {
+        // GBFadeOutToWhite over last 24 frames (537f -> 561f)
+        flashEl.style.opacity = String(Math.min(1, (f - 537) / 24));
       } else {
         flashEl.style.opacity = '0';
       }
@@ -1242,27 +1282,26 @@ export class OpeningIntro {
       tuft.root.rotation.z = Math.sin(elapsed * 2.4 + tuft.phase) * 0.06;
     }
 
-    const impactFreeze = t >= 7.18 && t < 7.32;
+    // Brief apex impact freeze during 536f -> 543f (~0.12s)
+    const impactFreeze = f >= 536 && f < 543;
     if (!impactFreeze) {
       if (this.spectrajoe) this.spectrajoe.update(dt);
       if (this.nidojoe) this.nidojoe.update(dt);
     }
 
-    if (t < 1.55) {
-      // Beat 1 (0.00 - 1.55s): Low grass-level pan & horizontal slide-in face-off
+    if (f < 80) {
+      // Beat 1 (0f - 80f, 0.00s - 1.34s): IntroMoveMon horizontal slide-in face-off
       speedLinesEl?.classList.remove('active');
-      const slideU = Math.min(1, t / 0.75);
-      const slideEase = 1 - Math.pow(1 - slideU, 3);
-      const panU = Math.min(1, t / 1.55);
-      const panEase = 1 - Math.pow(1 - panU, 2);
+      const slideU = Math.min(1, f / 80);
+      const panEase = 1 - Math.pow(1 - slideU, 2);
 
       if (this.spectrajoe) {
-        this.spectrajoe.root.position.set(THREE.MathUtils.lerp(-3.2, -1.60, slideEase), STAGE_Y, -0.15);
+        this.spectrajoe.root.position.set(THREE.MathUtils.lerp(-3.2, -1.60, slideU), STAGE_Y, -0.15);
         this.spectrajoe.root.rotation.set(0, 1.18, 0);
         this.spectrajoe.root.scale.set(1, 1, 1);
       }
       if (this.nidojoe) {
-        this.nidojoe.root.position.set(THREE.MathUtils.lerp(3.2, 1.60, slideEase), STAGE_Y, 0.15);
+        this.nidojoe.root.position.set(THREE.MathUtils.lerp(3.2, 1.60, slideU), STAGE_Y, 0.15);
         this.nidojoe.root.rotation.set(0, -1.18, 0);
         this.nidojoe.root.scale.set(1, 1, 1);
       }
@@ -1273,8 +1312,8 @@ export class OpeningIntro {
         THREE.MathUtils.lerp(4.75, 4.40, panEase)
       );
       this.camLook.set(0, STAGE_Y + 0.72, 0);
-    } else if (t < 2.65) {
-      // Beat 2 (1.55 - 2.65s): Iconic wide low-angle confrontation + Nidojoe double-hop & crouch
+    } else if (f < 140) {
+      // Beat 2 (80f - 140f, 1.34s - 2.34s): Nidorino Hip+Hop #1 (25f + 25f + 10f delay)
       speedLinesEl?.classList.remove('active');
       if (this.spectrajoe) {
         this.spectrajoe.root.position.set(-1.60, STAGE_Y, -0.15);
@@ -1282,148 +1321,167 @@ export class OpeningIntro {
         this.spectrajoe.root.scale.set(1, 1, 1);
       }
 
+      let nX = 1.60;
+      let hopY = 0;
+      if (f < 105) {
+        if (!this._hop1Fired) {
+          this._hop1Fired = true;
+          audio.playIntroHip?.();
+        }
+        const hu = (f - 80) / 25;
+        nX = THREE.MathUtils.lerp(1.60, 1.42, hu);
+        hopY = Math.sin(hu * Math.PI) * 0.24;
+      } else if (f < 130) {
+        if (!this._hop2Fired) {
+          this._hop2Fired = true;
+          audio.playIntroHop?.();
+        }
+        const hu = (f - 105) / 25;
+        nX = THREE.MathUtils.lerp(1.42, 1.60, hu);
+        hopY = Math.sin(hu * Math.PI) * 0.24;
+      }
+
+      if (this.nidojoe) {
+        this.nidojoe.root.position.set(nX, STAGE_Y + hopY, 0.15);
+        this.nidojoe.root.rotation.set(0, -1.18, 0);
+        this.nidojoe.root.scale.set(1, 1, 1);
+      }
+
+      this.camPos.set(0.05, STAGE_Y + 0.66, 4.35);
+      this.camLook.set(0.08, STAGE_Y + 0.70, 0);
+    } else if (f < 220) {
+      // Beat 3 (140f - 220f, 2.34s - 3.68s): Nidorino Hip+Hop #2 (25f + 25f + 30f standoff pause)
+      speedLinesEl?.classList.remove('active');
+      if (this.spectrajoe) {
+        this.spectrajoe.root.position.set(-1.60, STAGE_Y, -0.15);
+        this.spectrajoe.root.rotation.set(0, 1.18, 0);
+        this.spectrajoe.root.scale.set(1, 1, 1);
+      }
+
+      let nX = 1.60;
       let hopY = 0;
       let sY = 1;
       let sXZ = 1;
       let rotX = 0;
-      if (t >= 1.60 && t <= 1.88) {
-        if (!this._hop1Fired) {
-          this._hop1Fired = true;
-          audio.playLedgeHop?.();
+      if (f < 165) {
+        if (!this._hop3Fired) {
+          this._hop3Fired = true;
+          audio.playIntroHip?.();
         }
-        const hu = (t - 1.60) / 0.28;
-        hopY = Math.sin(hu * Math.PI) * 0.42;
-      } else if (t >= 1.96 && t <= 2.24) {
-        if (!this._hop2Fired) {
-          this._hop2Fired = true;
-          audio.playLedgeHop?.();
+        const hu = (f - 140) / 25;
+        nX = THREE.MathUtils.lerp(1.60, 1.42, hu);
+        hopY = Math.sin(hu * Math.PI) * 0.26;
+      } else if (f < 190) {
+        if (!this._hop4Fired) {
+          this._hop4Fired = true;
+          audio.playIntroHop?.();
         }
-        const hu = (t - 1.96) / 0.28;
-        hopY = Math.sin(hu * Math.PI) * 0.42;
-      } else if (t > 2.24) {
-        const cu = Math.min(1, (t - 2.24) / 0.24);
-        sY = THREE.MathUtils.lerp(1, 0.85, cu);
-        sXZ = THREE.MathUtils.lerp(1, 1.08, cu);
-        rotX = THREE.MathUtils.lerp(0, 0.12, cu);
-        if (!this._nidoCryFired && t >= 2.26) {
-          this._nidoCryFired = true;
-          audio.playCreatureCry?.('nidojoe');
-        }
+        const hu = (f - 165) / 25;
+        nX = THREE.MathUtils.lerp(1.42, 1.60, hu);
+        hopY = Math.sin(hu * Math.PI) * 0.26;
+      } else {
+        const cu = Math.min(1, (f - 190) / 20);
+        sY = THREE.MathUtils.lerp(1, 0.88, cu);
+        sXZ = THREE.MathUtils.lerp(1, 1.06, cu);
+        rotX = THREE.MathUtils.lerp(0, 0.10, cu);
       }
 
       if (this.nidojoe) {
-        this.nidojoe.root.position.set(1.60, STAGE_Y + hopY, 0.15);
+        this.nidojoe.root.position.set(nX, STAGE_Y + hopY, 0.15);
         this.nidojoe.root.rotation.set(rotX, -1.18, 0);
         this.nidojoe.root.scale.set(sXZ, sY, sXZ);
       }
 
       this.camPos.set(0.05, STAGE_Y + 0.66, 4.35);
       this.camLook.set(0.10, STAGE_Y + 0.70, 0);
-    } else if (t < 4.05) {
-      // Beat 3 (2.65 - 4.05s): Low-angle Gengar close-up (2.65-3.35s) -> low side-profile slash lunge (3.35-4.05s)
+    } else if (f < 258) {
+      // Beat 4 (220f - 258f, 3.68s - 4.32s): Gengar arm raise close-up (8f recoil + 30f pause, SFX_INTRO_RAISE)
       speedLinesEl?.classList.add('active');
-      if (t < 3.35) {
-        if (this._clashBeat < 3) {
-          this._clashBeat = 3;
-          this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-          this.vfx?.spawnBurst?.(new THREE.Vector3(-1.50, STAGE_Y + 0.90, -0.15), 'Ghost', 28, 4.2, 0.75);
-          audio.playCreatureCry?.('spectrajoe');
-        }
-
-        if (this.spectrajoe) {
-          this.spectrajoe.root.position.set(-1.60, STAGE_Y, -0.15);
-          this.spectrajoe.root.rotation.set(0, 0.78, 0);
-          this.spectrajoe.root.scale.set(1, 1, 1);
-        }
-        if (this.nidojoe) {
-          this.nidojoe.root.position.set(1.60, STAGE_Y, 0.15);
-          this.nidojoe.root.rotation.set(0.12, -1.18, 0);
-          this.nidojoe.root.scale.set(1.08, 0.85, 1.08);
-        }
-
-        const cu = Math.min(1, (t - 2.65) / 0.70);
-        this.camPos.set(-0.58 + cu * 0.06, STAGE_Y + 0.72 + cu * 0.04, 1.38 - cu * 0.14);
-        this.camLook.set(-1.58, STAGE_Y + 0.84, -0.15);
-      } else {
-        const lt = t - 3.35;
-        const u = Math.min(1, lt / 0.70);
-        const ease = 1 - Math.pow(1 - u, 2);
-
-        if (!this._lungeActionFired) {
-          this._lungeActionFired = true;
-          this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-        }
-        if (!this._lungeBurstFired && lt >= 0.24) {
-          this._lungeBurstFired = true;
-          this.vfx?.spawnBurst?.(new THREE.Vector3(0.15, STAGE_Y + 0.84, 0.05), 'Ghost', 24, 4.6, 0.65);
-          this.vfx?.spawnBurst?.(new THREE.Vector3(0.15, STAGE_Y + 0.84, 0.05), 'Normal', 14, 3.8, 0.55);
-          audio.playCrit?.();
-        }
-
-        if (this.spectrajoe) {
-          this.spectrajoe.root.position.set(
-            THREE.MathUtils.lerp(-1.60, -0.25, ease),
-            STAGE_Y + Math.sin(u * Math.PI) * 0.18,
-            THREE.MathUtils.lerp(-0.15, -0.05, ease)
-          );
-          this.spectrajoe.root.rotation.set(0, 1.24, 0);
-          this.spectrajoe.root.scale.set(1, 1, 1);
-        }
-        if (this.nidojoe) {
-          this.nidojoe.root.position.set(1.60, STAGE_Y, 0.15);
-          this.nidojoe.root.rotation.set(0.12, -1.18, 0);
-          this.nidojoe.root.scale.set(1.08, 0.85, 1.08);
-        }
-
-        this.camPos.set(0.0, STAGE_Y + 0.68, 4.30);
-        this.camLook.set(0.0, STAGE_Y + 0.72, 0);
+      if (!this._raiseCueFired) {
+        this._raiseCueFired = true;
+        this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+        this.vfx?.spawnBurst?.(new THREE.Vector3(-1.60, STAGE_Y + 0.90, -0.15), 'Ghost', 28, 4.2, 0.75);
+        audio.playIntroRaise?.();
       }
-    } else if (t < 5.25) {
-      // Beat 4 (4.05 - 5.25s): Iconic over-the-shoulder reverse angle on Nidojoe evade hop & low horn-aim
-      const ot = t - 4.05;
-      const oU = Math.min(1, ot / 1.20);
-      const oEase = 1 - Math.pow(1 - oU, 2);
+      const pullU = Math.min(1, (f - 220) / 8);
+      const specX = THREE.MathUtils.lerp(-1.60, -1.78, pullU);
+      if (this.spectrajoe) {
+        this.spectrajoe.root.position.set(specX, STAGE_Y, -0.15);
+        this.spectrajoe.root.rotation.set(0, 0.78, 0);
+        this.spectrajoe.root.scale.set(1, 1, 1);
+      }
+      if (this.nidojoe) {
+        this.nidojoe.root.position.set(1.60, STAGE_Y, 0.15);
+        this.nidojoe.root.rotation.set(0.10, -1.18, 0);
+        this.nidojoe.root.scale.set(1.06, 0.88, 1.06);
+      }
 
-      if (t < 4.50) {
+      const cu = Math.min(1, (f - 220) / 38);
+      this.camPos.set(-0.62 + cu * 0.06, STAGE_Y + 0.72 + cu * 0.04, 1.38 - cu * 0.12);
+      this.camLook.set(specX + 0.08, STAGE_Y + 0.84, -0.15);
+    } else if (f < 274) {
+      // Beat 5A (258f - 274f, 4.32s - 4.59s): Gengar slash lunge (16f, SFX_INTRO_CRASH)
+      speedLinesEl?.classList.add('active');
+      if (!this._slashCrashFired) {
+        this._slashCrashFired = true;
+        this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+        this.vfx?.spawnBurst?.(new THREE.Vector3(-0.15, STAGE_Y + 0.84, 0.05), 'Ghost', 24, 4.6, 0.65);
+        this.vfx?.spawnBurst?.(new THREE.Vector3(0.05, STAGE_Y + 0.84, 0.05), 'Normal', 14, 3.8, 0.55);
+        audio.playIntroCrash?.();
+      }
+      const u = Math.min(1, (f - 258) / 16);
+      const ease = 1 - Math.pow(1 - u, 2);
+      if (this.spectrajoe) {
+        this.spectrajoe.root.position.set(
+          THREE.MathUtils.lerp(-1.78, -0.35, ease),
+          STAGE_Y + Math.sin(u * Math.PI) * 0.16,
+          THREE.MathUtils.lerp(-0.15, -0.05, ease)
+        );
+        this.spectrajoe.root.rotation.set(0, 1.24, 0);
+        this.spectrajoe.root.scale.set(1, 1, 1);
+      }
+      if (this.nidojoe) {
+        this.nidojoe.root.position.set(1.60, STAGE_Y, 0.15);
+        this.nidojoe.root.rotation.set(0.10, -1.18, 0);
+        this.nidojoe.root.scale.set(1.06, 0.88, 1.06);
+      }
+
+      this.camPos.set(0.0, STAGE_Y + 0.68, 4.30);
+      this.camLook.set(0.0, STAGE_Y + 0.72, 0);
+    } else if (f < 329) {
+      // Beat 5B (274f - 329f, 4.59s - 5.51s): Over-the-shoulder Nidojoe big evade hop (25f) + 30f crouch hold
+      const ot = f - 274;
+      const oEase = 1 - Math.pow(1 - Math.min(1, ot / 55), 2);
+      if (f < 299) {
         speedLinesEl?.classList.remove('active');
         if (!this._evadeHopFired) {
           this._evadeHopFired = true;
-          audio.playLedgeHop?.();
+          audio.playIntroHip?.();
           this.vfx?.spawnBurst?.(new THREE.Vector3(1.60, STAGE_Y + 0.18, 0.15), 'Normal', 16, 3.2, 0.5);
         }
-        const hu = Math.min(1, ot / 0.45);
-        const hEase = 1 - Math.pow(1 - hu, 2);
-        if (this.spectrajoe) {
-          this.spectrajoe.root.position.set(-0.25, STAGE_Y, -0.05);
-          this.spectrajoe.root.rotation.set(0, 1.24, 0);
-          this.spectrajoe.root.scale.set(1, 1, 1);
-        }
+        const hu = Math.min(1, ot / 25);
         if (this.nidojoe) {
           this.nidojoe.root.position.set(
-            THREE.MathUtils.lerp(1.60, 2.35, hEase),
-            STAGE_Y + Math.sin(hu * Math.PI) * 0.42,
-            THREE.MathUtils.lerp(0.15, 0.25, hEase)
+            THREE.MathUtils.lerp(1.60, 2.35, hu),
+            STAGE_Y + Math.sin(hu * Math.PI) * 0.48,
+            THREE.MathUtils.lerp(0.15, 0.25, hu)
           );
           this.nidojoe.root.rotation.set(0, -1.12, 0);
           this.nidojoe.root.scale.set(1, 1, 1);
         }
       } else {
         speedLinesEl?.classList.add('active');
-        const cu = Math.min(1, (t - 4.50) / 0.45);
-        if (!this._chargeBurstFired) {
-          this._chargeBurstFired = true;
-          this.vfx?.spawnBurst?.(new THREE.Vector3(2.15, STAGE_Y + 0.72, 0.22), 'Poison', 22, 4.0, 0.65);
-        }
-        if (this.spectrajoe) {
-          this.spectrajoe.root.position.set(-0.25, STAGE_Y, -0.05);
-          this.spectrajoe.root.rotation.set(0, 1.24, 0);
-          this.spectrajoe.root.scale.set(1, 1, 1);
-        }
+        const cu = Math.min(1, (f - 299) / 14);
         if (this.nidojoe) {
           this.nidojoe.root.position.set(2.35, STAGE_Y, 0.25);
-          this.nidojoe.root.rotation.set(THREE.MathUtils.lerp(0, 0.22, cu), -1.12, 0);
-          this.nidojoe.root.scale.set(THREE.MathUtils.lerp(1, 1.10, cu), THREE.MathUtils.lerp(1, 0.84, cu), THREE.MathUtils.lerp(1, 1.10, cu));
+          this.nidojoe.root.rotation.set(THREE.MathUtils.lerp(0, 0.18, cu), -1.12, 0);
+          this.nidojoe.root.scale.set(THREE.MathUtils.lerp(1, 1.08, cu), THREE.MathUtils.lerp(1, 0.85, cu), THREE.MathUtils.lerp(1, 1.08, cu));
         }
+      }
+      if (this.spectrajoe) {
+        this.spectrajoe.root.position.set(-0.35, STAGE_Y, -0.05);
+        this.spectrajoe.root.rotation.set(0, 1.24, 0);
+        this.spectrajoe.root.scale.set(1, 1, 1);
       }
 
       this.camPos.set(
@@ -1432,114 +1490,137 @@ export class OpeningIntro {
         THREE.MathUtils.lerp(1.65, 1.95, oEase)
       );
       this.camLook.set(1.75, STAGE_Y + 0.68, 0.20);
-    } else if (t < 6.25) {
-      // Beat 5 (5.25 - 6.25s): Gengar agile glide-back (5.25-5.75s) -> extreme grin close-up (5.75-6.25s)
-      if (t < 5.75) {
+    } else if (f < 397) {
+      // Beat 6 (329f - 397f, 5.51s - 6.65s): Gengar steps back (18f) -> iconic sustained smirk close-up (50f)
+      if (f < 347) {
         speedLinesEl?.classList.remove('active');
-        const gt = t - 5.25;
-        const gu = Math.min(1, gt / 0.50);
+        const gu = Math.min(1, (f - 329) / 18);
         const gEase = 1 - Math.pow(1 - gu, 2);
-
-        if (!this._glideBackFired) {
-          this._glideBackFired = true;
-          this.nidojoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+        if (!this._stepBackFired) {
+          this._stepBackFired = true;
           this.vfx?.spawnBurst?.(new THREE.Vector3(-0.65, STAGE_Y + 0.84, -0.08), 'Ghost', 22, 3.6, 0.7);
         }
-
         if (this.spectrajoe) {
           this.spectrajoe.root.position.set(
-            THREE.MathUtils.lerp(-0.25, -1.55, gEase),
-            STAGE_Y + Math.sin(gu * Math.PI) * 0.20,
+            THREE.MathUtils.lerp(-0.35, -1.60, gEase),
+            STAGE_Y + Math.sin(gu * Math.PI) * 0.18,
             THREE.MathUtils.lerp(-0.05, -0.15, gEase)
           );
           this.spectrajoe.root.rotation.set(0, 1.18, 0);
           this.spectrajoe.root.scale.set(1, 1, 1);
         }
         if (this.nidojoe) {
-          this.nidojoe.root.position.set(
-            THREE.MathUtils.lerp(2.35, 1.45, gEase),
-            STAGE_Y,
-            THREE.MathUtils.lerp(0.25, 0.14, gEase)
-          );
+          this.nidojoe.root.position.set(2.35, STAGE_Y, 0.25);
           this.nidojoe.root.rotation.set(0.14, -1.16, 0);
-          this.nidojoe.root.scale.set(1, 1, 1);
+          this.nidojoe.root.scale.set(1.06, 0.88, 1.06);
         }
-
         this.camPos.set(-0.10, STAGE_Y + 0.66, 4.35);
         this.camLook.set(-0.10, STAGE_Y + 0.72, 0);
       } else {
         speedLinesEl?.classList.add('active');
-        const cu = Math.min(1, (t - 5.75) / 0.50);
-
-        if (!this._closeUpGengar2Fired) {
-          this._closeUpGengar2Fired = true;
-          this.vfx?.spawnBurst?.(new THREE.Vector3(-1.55, STAGE_Y + 0.90, -0.15), 'Ghost', 18, 3.0, 0.65);
+        const cu = Math.min(1, (f - 347) / 50);
+        if (!this._smirkCloseUpFired) {
+          this._smirkCloseUpFired = true;
+          this.vfx?.spawnBurst?.(new THREE.Vector3(-1.60, STAGE_Y + 0.90, -0.15), 'Ghost', 18, 3.0, 0.7);
+          audio.playCreatureCry?.('spectrajoe');
         }
-
         if (this.spectrajoe) {
-          this.spectrajoe.root.position.set(-1.55, STAGE_Y, -0.15);
+          this.spectrajoe.root.position.set(-1.60, STAGE_Y, -0.15);
           this.spectrajoe.root.rotation.set(0, 0.65, 0);
           const sY = THREE.MathUtils.lerp(1, 0.90, cu);
           const sXZ = THREE.MathUtils.lerp(1, 1.06, cu);
           this.spectrajoe.root.scale.set(sXZ, sY, sXZ);
         }
         if (this.nidojoe) {
-          this.nidojoe.root.position.set(1.45, STAGE_Y, 0.14);
-          this.nidojoe.root.rotation.set(0.18, -1.16, 0);
+          this.nidojoe.root.position.set(2.35, STAGE_Y, 0.25);
+          this.nidojoe.root.rotation.set(0.14, -1.16, 0);
           this.nidojoe.root.scale.set(1, 1, 1);
         }
-
         this.camPos.set(-0.62 - cu * 0.06, STAGE_Y + 0.84 + cu * 0.02, 1.05 - cu * 0.10);
-        this.camLook.set(-1.55, STAGE_Y + 0.86, -0.15);
+        this.camLook.set(-1.58, STAGE_Y + 0.86, -0.15);
       }
-    } else if (t < 6.85) {
-      // Beat 6A (6.25 - 6.85s): Low-angle reverse shot from Gengar side looking up at charging Nidojoe
-      speedLinesEl?.classList.add('active');
-      const rt = t - 6.25;
-      const ru = Math.min(1, rt / 0.60);
-      const rEase = 1 - Math.pow(1 - ru, 2);
+    } else if (f < 467) {
+      // Beat 7 (397f - 467f, 6.65s - 7.82s): Nidorino aggressive back-and-forth feint hops (25f + 25f + 20f pause)
+      speedLinesEl?.classList.remove('active');
+      if (this.spectrajoe) {
+        this.spectrajoe.root.position.set(-1.60, STAGE_Y, -0.15);
+        this.spectrajoe.root.rotation.set(0, 1.18, 0);
+        this.spectrajoe.root.scale.set(1, 1, 1);
+      }
 
-      if (!this._chargeReverseFired) {
-        this._chargeReverseFired = true;
+      let nX = 2.25;
+      let hopY = 0;
+      if (f < 422) {
+        if (!this._feintHop1Fired) {
+          this._feintHop1Fired = true;
+          audio.playIntroHip?.();
+        }
+        const hu = (f - 397) / 25;
+        nX = THREE.MathUtils.lerp(2.35, 1.65, hu);
+        hopY = Math.sin(hu * Math.PI) * 0.42;
+      } else if (f < 447) {
+        if (!this._feintHop2Fired) {
+          this._feintHop2Fired = true;
+          audio.playIntroHop?.();
+        }
+        const hu = (f - 422) / 25;
+        nX = THREE.MathUtils.lerp(1.65, 2.25, hu);
+        hopY = Math.sin(hu * Math.PI) * 0.42;
+      }
+      if (this.nidojoe) {
+        this.nidojoe.root.position.set(nX, STAGE_Y + hopY, 0.20);
+        this.nidojoe.root.rotation.set(0, -1.18, 0);
+        this.nidojoe.root.scale.set(1, 1, 1);
+      }
+
+      this.camPos.set(0.0, STAGE_Y + 0.66, 4.35);
+      this.camLook.set(0.0, STAGE_Y + 0.72, 0);
+    } else if (f < 517) {
+      // Beat 8 (467f - 517f, 7.82s - 8.66s): Low-angle reverse shot Nidojoe crouch & coil (20f crouch + 30f tense hold)
+      speedLinesEl?.classList.add('active');
+      if (!this._crouchCoilFired) {
+        this._crouchCoilFired = true;
         this.nidojoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
-        this.vfx?.spawnBurst?.(new THREE.Vector3(1.15, STAGE_Y + 0.72, 0.12), 'Poison', 24, 4.4, 0.65);
+        this.vfx?.spawnBurst?.(new THREE.Vector3(2.05, STAGE_Y + 0.68, 0.18), 'Poison', 24, 4.4, 0.7);
         audio.playCreatureCry?.('nidojoe');
       }
-
+      const cu = Math.min(1, (f - 467) / 20);
       if (this.spectrajoe) {
-        this.spectrajoe.root.position.set(-1.55, STAGE_Y, -0.15);
+        this.spectrajoe.root.position.set(-1.60, STAGE_Y, -0.15);
         this.spectrajoe.root.rotation.set(0, 1.18, 0);
         this.spectrajoe.root.scale.set(1.04, 0.92, 1.04);
       }
       if (this.nidojoe) {
-        this.nidojoe.root.position.set(
-          THREE.MathUtils.lerp(1.45, 0.58, rEase),
-          STAGE_Y,
-          THREE.MathUtils.lerp(0.14, 0.06, rEase)
+        this.nidojoe.root.position.set(2.25, STAGE_Y, 0.20);
+        this.nidojoe.root.rotation.set(THREE.MathUtils.lerp(0, 0.24, cu), -1.16, 0);
+        this.nidojoe.root.scale.set(
+          THREE.MathUtils.lerp(1, 1.12, cu),
+          THREE.MathUtils.lerp(1, 0.80, cu),
+          THREE.MathUtils.lerp(1, 1.12, cu)
         );
-        this.nidojoe.root.rotation.set(0.18, -1.16, 0);
-        this.nidojoe.root.scale.set(1, 1, 1);
       }
 
-      this.camPos.set(-0.95 + ru * 0.40, STAGE_Y + 0.56 + ru * 0.06, 1.85 + ru * 0.40);
-      this.camLook.set(1.05, STAGE_Y + 0.78, 0.12);
+      const holdU = Math.min(1, (f - 467) / 50);
+      this.camPos.set(-0.95 + holdU * 0.25, STAGE_Y + 0.56 + holdU * 0.04, 1.85 + holdU * 0.30);
+      this.camLook.set(1.45, STAGE_Y + 0.74, 0.16);
     } else {
-      // Beat 6B (6.85 - 7.60s): Dynamic low-angle diagonal mid-air leap clash -> apex freeze -> white flash cut
+      // Beat 9 (517f - 561f, 8.66s - 9.39s): Final diagonal lunge (SFX_INTRO_LUNGE) -> apex freeze -> white fade
       speedLinesEl?.classList.add('active');
-      const ft = t - 6.85;
-      const fu = Math.min(1, ft / 0.75);
-      const motionT = Math.min(ft, 0.33); // freeze motion during 7.18 - 7.32s impact apex
-      const leapU = Math.min(1, motionT / 0.33);
+      const ftF = f - 517;
+      const fu = Math.min(1, ftF / 44);
+      const motionF = Math.min(ftF, 19); // freeze motion during 536f - 543f apex
+      const leapU = Math.min(1, motionF / 19);
       const leapEase = 1 - Math.pow(1 - leapU, 2);
       const gengarAirY = Math.sin(leapU * Math.PI * 0.6) * 0.52;
-      const nidoAirY = Math.sin(leapU * Math.PI * 0.6) * 0.58;
+      const nidoAirY = Math.sin(leapU * Math.PI * 0.6) * 0.60;
 
       if (!this._finalClashFired) {
         this._finalClashFired = true;
         this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: true });
         this.nidojoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: true });
+        audio.playIntroLunge?.();
       }
-      if (!this._finalImpactFired && t >= 7.14) {
+      if (!this._finalImpactFired && f >= 534) {
         this._finalImpactFired = true;
         const center = new THREE.Vector3(0, STAGE_Y + 1.05, 0);
         if (typeof this.vfx?.spawnClash === 'function') {
@@ -1553,7 +1634,7 @@ export class OpeningIntro {
 
       if (this.spectrajoe) {
         this.spectrajoe.root.position.set(
-          THREE.MathUtils.lerp(-1.55, -0.58, leapEase),
+          THREE.MathUtils.lerp(-1.60, -0.58, leapEase),
           STAGE_Y + gengarAirY,
           THREE.MathUtils.lerp(-0.15, -0.06, leapEase)
         );
@@ -1562,15 +1643,15 @@ export class OpeningIntro {
       }
       if (this.nidojoe) {
         this.nidojoe.root.position.set(
-          THREE.MathUtils.lerp(0.58, 0.56, leapEase),
+          THREE.MathUtils.lerp(2.25, 0.56, leapEase),
           STAGE_Y + nidoAirY,
-          THREE.MathUtils.lerp(0.06, 0.06, leapEase)
+          THREE.MathUtils.lerp(0.20, 0.06, leapEase)
         );
         this.nidojoe.root.rotation.set(0.14, -1.18, 0);
         this.nidojoe.root.scale.set(1, 1, 1);
       }
 
-      const shake = t >= 7.14 && t < 7.45 ? Math.sin(ft * 68) * 0.048 : 0;
+      const shake = f >= 534 && f < 552 ? Math.sin(ftF * 1.15) * 0.048 : 0;
       const zoomEase = 1 - Math.pow(1 - fu, 2);
       this.camPos.set(
         shake,
@@ -1588,6 +1669,8 @@ export class OpeningIntro {
   }
 
   _updateTitle(dt) {
+    const f = this.phaseTime * GB_FPS;
+
     if (this._titleFadeInTimer > 0) {
       this._titleFadeInTimer = Math.max(0, this._titleFadeInTimer - dt);
       const titleFlash = this.el.querySelector('#pkred-title-flash');
@@ -1597,6 +1680,79 @@ export class OpeningIntro {
         if (this._titleFadeInTimer <= 0) {
           titleFlash.style.display = 'none';
         }
+      }
+    }
+
+    if (this._titleExitPending) {
+      this._titleExitTimer -= dt;
+      if (this._titleExitTimer <= 0) {
+        this._setPhase('menu');
+        return;
+      }
+    }
+
+    // title.asm logo drop & bounce (32f = -4x16, +3x4, -3x4, +2x2, -2x2, +1x2, -1x2)
+    const logoRow = this.el.querySelector('#pkred-title-logo-row');
+    if (logoRow) {
+      let yPx = 0;
+      if (f < 16) {
+        yPx = THREE.MathUtils.lerp(-128, 0, f / 16);
+      } else if (f < 20) {
+        yPx = THREE.MathUtils.lerp(0, -18, (f - 16) / 4);
+      } else if (f < 24) {
+        if (!this._titleCrashFired) {
+          this._titleCrashFired = true;
+          audio.playIntroCrash?.();
+        }
+        yPx = THREE.MathUtils.lerp(-18, 0, (f - 20) / 4);
+      } else if (f < 26) {
+        yPx = THREE.MathUtils.lerp(0, -8, (f - 24) / 2);
+      } else if (f < 28) {
+        yPx = THREE.MathUtils.lerp(-8, 0, (f - 26) / 2);
+      } else if (f < 30) {
+        yPx = THREE.MathUtils.lerp(0, -3, (f - 28) / 2);
+      } else if (f < 32) {
+        yPx = THREE.MathUtils.lerp(-3, 0, (f - 30) / 2);
+      } else {
+        if (!this._titleCrashFired) {
+          this._titleCrashFired = true;
+          audio.playIntroCrash?.();
+        }
+        yPx = 0;
+      }
+      logoRow.style.transform = `translateY(${yPx.toFixed(1)}px)`;
+    }
+
+    // After 32f logo bounce + 36f hold = 68f: Red Version scrolls in from right over 28f (SFX_INTRO_WHOOSH)
+    const versionStack = this.el.querySelector('#pkred-title-version-stack');
+    if (versionStack) {
+      if (f < 68) {
+        versionStack.style.transform = 'translateX(120vw)';
+      } else if (f < 96) {
+        if (!this._titleWhooshFired) {
+          this._titleWhooshFired = true;
+          audio.playIntroWhoosh?.();
+        }
+        const wu = Math.min(1, (f - 68) / 28);
+        const ease = 1 - Math.pow(1 - wu, 3);
+        versionStack.style.transform = `translateX(${((1 - ease) * 120).toFixed(2)}vw)`;
+      } else {
+        if (!this._titleWhooshFired) {
+          this._titleWhooshFired = true;
+        }
+        versionStack.style.transform = 'translateX(0px)';
+      }
+    }
+
+    // At 96f (~1.61s): reveal PRESS START & begin MUSIC_TITLE_SCREEN
+    if (f >= 96) {
+      if (!this._titleMusicStarted) {
+        this._titleMusicStarted = true;
+        audio.playMusic?.('title');
+      }
+      const startBtn = this.el.querySelector('#btn-press-start');
+      if (startBtn && startBtn.style.visibility !== 'visible') {
+        startBtn.style.visibility = 'visible';
       }
     }
 
@@ -1665,10 +1821,14 @@ export class OpeningIntro {
     this.phaseTime += dt;
 
     if (this.phase === 'stinger') {
+      if (!this._stingerChimeFired && this.phaseTime >= gbFrames(20)) {
+        this._stingerChimeFired = true;
+        audio.playIntroChime?.();
+      }
       const flashEl = this.el.querySelector('#pkred-stinger-flash');
       if (flashEl) {
-        if (this.phaseTime >= STINGER_DURATION - 0.22) {
-          const fu = Math.min(1, (this.phaseTime - (STINGER_DURATION - 0.22)) / 0.22);
+        if (this.phaseTime >= STINGER_DURATION - 0.16) {
+          const fu = Math.min(1, (this.phaseTime - (STINGER_DURATION - 0.16)) / 0.16);
           flashEl.style.opacity = String(fu);
         } else {
           flashEl.style.opacity = '0';
