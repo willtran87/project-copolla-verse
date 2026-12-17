@@ -175,14 +175,14 @@ export class HallOfFameUI {
     this.el.innerHTML = `
       <div class="modal-card hof-card" role="dialog" aria-label="Champion Ending Credits">
         <div class="hof-hero" style="margin-bottom:12px;padding-bottom:12px">
-          <div class="brand-badge">🎬 COPOLLA-VERSE RED • ENDING CREDITS</div>
+          <div class="brand-badge">🎬 COPOLLAMON RED • ENDING CREDITS</div>
           <h2 style="font-size:24px">CONGRATULATIONS, CHAMPION ${escapeHtml(playerName.toUpperCase())}!</h2>
         </div>
 
         <div class="hof-credits-stage">
           <div class="hof-credits-roll">
             <div class="hof-credit-block">
-              <h4>COPOLLA-VERSE RED</h4>
+              <h4>COPOLLAMON RED</h4>
               <p>A 3D Joe-Faced Monster Taming Adventure</p>
             </div>
             <div class="hof-credit-block">
@@ -207,7 +207,7 @@ export class HallOfFameUI {
             </div>
             <div class="hof-credit-block">
               <h4>3D JOE-FACE CREATURE ENGINE</h4>
-              <p>18 Joe-Faced Species Sculpted in Blender 5.1</p>
+              <p>Gen 1 Joe-Faced Species Sculpted in Blender 5.1</p>
             </div>
             <div class="hof-credit-block">
               <h4>CLASSIC ENGINE PARITY</h4>

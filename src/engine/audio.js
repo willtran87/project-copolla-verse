@@ -692,6 +692,19 @@ const CRY_PROFILES = {
   magmajoe: { wave: 'sawtooth', accent: 'square', steps: [[180, 0.11, 270], [240, 0.18, 135]] },
   dracojoe: { wave: 'sawtooth', accent: 'square', steps: [[260, 0.1, 520], [480, 0.18, 360]] },
   omnijoe: { wave: 'triangle', accent: 'sine', steps: [[440, 0.1, 880], [660, 0.12, 1320], [880, 0.22, 1046]] },
+  // Canonical Pokémon Red Title Screen species cries
+  weedlejoe: { wave: 'square', accent: 'pulse25', steps: [[780, 0.06, 980], [920, 0.08, 660]] },
+  nidoranjoe: { wave: 'sawtooth', accent: 'square', steps: [[340, 0.07, 520], [450, 0.11, 270]] },
+  scytherjoe: { wave: 'square', accent: 'sawtooth', steps: [[640, 0.05, 1180], [980, 0.07, 480], [720, 0.1, 340]] },
+  clefairyjoe: { wave: 'sine', accent: 'triangle', steps: [[560, 0.08, 790], [740, 0.09, 980], [880, 0.12, 720]] },
+  rhydonjoe: { wave: 'sawtooth', accent: 'square', steps: [[125, 0.14, 88], [105, 0.2, 72]] },
+  abrajoe: { wave: 'triangle', accent: 'sine', steps: [[620, 0.08, 960], [840, 0.12, 1120]] },
+  gastlyjoe: { wave: 'triangle', accent: 'pulse25', steps: [[540, 0.08, 360], [480, 0.11, 290]] },
+  dittojoe: { wave: 'sine', accent: 'triangle', steps: [[420, 0.07, 680], [640, 0.09, 440]] },
+  pidgeottojoe: { wave: 'square', accent: 'triangle', steps: [[660, 0.07, 1060], [920, 0.11, 690]] },
+  onixjoe: { wave: 'sawtooth', accent: 'triangle', steps: [[138, 0.13, 96], [116, 0.19, 82]] },
+  ponytajoe: { wave: 'square', accent: 'triangle', steps: [[520, 0.07, 880], [780, 0.1, 620], [860, 0.12, 540]] },
+  magikarpjoe: { wave: 'triangle', accent: 'sine', steps: [[310, 0.08, 490], [440, 0.1, 320]] },
 };
 
 function hashSpeciesId(id) {

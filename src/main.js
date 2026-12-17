@@ -168,8 +168,8 @@ function createLoadingScreen() {
   el.className = 'loading-screen';
   el.innerHTML = `
     <div class="loading-card">
-      <div class="brand-badge">3D POKÉMON-STYLE RPG • JOE VERSION</div>
-      <h1 class="loading-logo">COPOLLA-VERSE</h1>
+      <div class="brand-badge">3D COPOLLAMON RPG • JOE VERSION</div>
+      <h1 class="loading-logo">COPOLLAMON</h1>
       <div class="muted" id="loading-status">Preparing Copolla Region assets...</div>
       <div class="loading-bar-track">
         <div class="loading-bar-fill" id="loading-bar-fill"></div>

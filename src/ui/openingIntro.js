@@ -8,7 +8,25 @@ const GB_FPS = 59.7275;
 const gbFrames = (n) => n / GB_FPS;
 
 const STAGE_Y = 120;
-const SHOWCASE_IDS = ['blazojoe', 'pyrojoe', 'bulbajoe', 'aquajoe', 'voltajoe', 'omnijoe'];
+const CORE_TITLE_IDS = new Set(['pyrojoe', 'aquajoe', 'bulbajoe', 'voltajoe']);
+export const TITLE_MON_SPECS = [
+  { id: 'pyrojoe', height: 1.12 },       // STARTER1: Charmander (ALWAYS shown first!)
+  { id: 'aquajoe', height: 1.02 },       // STARTER2: Squirtle
+  { id: 'bulbajoe', height: 0.96 },      // STARTER3: Bulbasaur
+  { id: 'weedlejoe', height: 0.78 },     // Weedle
+  { id: 'nidoranjoe', height: 0.86 },    // Nidoran♂
+  { id: 'scytherjoe', height: 1.38 },    // Scyther
+  { id: 'voltajoe', height: 0.94 },      // Pikachu
+  { id: 'clefairyjoe', height: 0.92 },   // Clefairy
+  { id: 'rhydonjoe', height: 1.42 },     // Rhydon
+  { id: 'abrajoe', height: 0.98 },       // Abra
+  { id: 'gastlyjoe', height: 1.08 },     // Gastly
+  { id: 'dittojoe', height: 0.76 },      // Ditto
+  { id: 'pidgeottojoe', height: 1.18 },  // Pidgeotto
+  { id: 'onixjoe', height: 1.50 },       // Onix
+  { id: 'ponytajoe', height: 1.18 },     // Ponyta
+  { id: 'magikarpjoe', height: 0.96 },   // Magikarp
+];
 const STINGER_DURATION = gbFrames(20 + 36 + 30 + 144 + 40); // ~4.52s (splash.asm + PlayShootingStar)
 const CLASH_DURATION = gbFrames(561); // ~9.39s (intro.asm PlayIntroScene + GBFadeOutToWhite)
 const SHOWCASE_HOLD_DURATION = gbFrames(200); // ~3.35s (title.asm)
@@ -342,9 +360,10 @@ function ensureOpeningStyles() {
     .pkred-logo-word {
       margin: 0;
       font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: clamp(34px, 6.2vw, 66px);
+      font-size: clamp(24px, 4.9vw, 56px);
       line-height: 1.04;
       letter-spacing: 0.06em;
+      white-space: nowrap;
       color: #facc15;
       -webkit-text-stroke: 3px #1d4ed8;
       paint-order: stroke fill;
@@ -817,14 +836,16 @@ export class OpeningIntro {
       [9.5, -10.5],
     ];
 
-    const [trainerInst, spectra, nido, showcase, grassList, treeList] = await Promise.all([
+    const coreTitleSpecs = TITLE_MON_SPECS.filter((spec) => CORE_TITLE_IDS.has(spec.id));
+
+    const [trainerInst, spectra, nido, coreShowcase, grassList, treeList] = await Promise.all([
       instantiateModel('/models/trainer.glb', { targetHeight: 1.58 }),
       instantiateModel(spectraUrl, { targetHeight: (SPECIES.spectrajoe?.targetHeight || 1.12) * 1.28 }),
       instantiateModel(nidoUrl, { targetHeight: (SPECIES.nidojoe?.targetHeight || 1.05) * 1.24 }),
       Promise.all(
-        SHOWCASE_IDS.map((id) =>
-          instantiateModel(SPECIES[id]?.modelUrl || `/models/creatures/${id}.glb`, {
-            targetHeight: (SPECIES[id]?.targetHeight || 1.15) * 1.18,
+        coreTitleSpecs.map((spec) =>
+          instantiateModel(SPECIES[spec.id]?.modelUrl || `/models/creatures/${spec.id}.glb`, {
+            targetHeight: (SPECIES[spec.id]?.targetHeight || spec.height) * 1.15,
           })
         )
       ),
@@ -868,15 +889,38 @@ export class OpeningIntro {
     this.spectrajoe = spectra;
     this.nidojoe = nido;
 
-    this.showcaseModels = SHOWCASE_IDS.map((id, i) => {
-      const inst = showcase[i];
+    const coreMap = new Map(coreTitleSpecs.map((spec, i) => [spec.id, coreShowcase[i]]));
+    this.showcaseModels = TITLE_MON_SPECS.map((spec) => {
+      const inst = coreMap.get(spec.id);
+      if (!inst) return null;
       inst.root.position.set(-1.05, STAGE_Y, 0.2);
       inst.root.rotation.y = 0.35;
       inst.root.visible = false;
       inst.play('Idle');
       this.group.add(inst.root);
-      return { id, inst };
+      return { id: spec.id, inst };
     });
+
+    // Load the remaining 12 canonical Red TitleMons asynchronously without blocking boot
+    this._loadExtraTitleMons();
+  }
+
+  _loadExtraTitleMons() {
+    const tasks = TITLE_MON_SPECS.map((spec, idx) => {
+      if (CORE_TITLE_IDS.has(spec.id)) return Promise.resolve();
+      return instantiateModel(`/models/creatures/${spec.id}.glb`, {
+        targetHeight: spec.height * 1.15,
+      }).then((inst) => {
+        if (!inst?.root) return;
+        inst.root.position.set(-1.05, STAGE_Y, 0.2);
+        inst.root.rotation.y = 0.35;
+        inst.root.visible = false;
+        inst.play('Idle');
+        this.group.add(inst.root);
+        this.showcaseModels[idx] = { id: spec.id, inst };
+      });
+    });
+    return Promise.allSettled(tasks);
   }
 
   setSaveSummary(saveSummary) {
@@ -932,6 +976,7 @@ export class OpeningIntro {
       this.nidojoe.root.rotation.x = 0;
     }
     this.showcaseModels.forEach((m) => {
+      if (!m?.inst) return;
       m.inst.root.visible = false;
       m.inst.root.scale.set(1, 1, 1);
     });
@@ -1011,6 +1056,7 @@ export class OpeningIntro {
         this.trainer.play('Idle');
       }
       this.showcaseModels.forEach((m, i) => {
+        if (!m?.inst) return;
         const active = i === this.showcaseIdx;
         m.inst.root.visible = active;
         if (active) {
@@ -1044,7 +1090,7 @@ export class OpeningIntro {
     this._titleExitPending = true;
     this._titleExitTimer = 0.36;
     audio.playMusic?.('title');
-    const activeId = this.showcaseModels[this.showcaseIdx]?.id || 'blazojoe';
+    const activeId = this.showcaseModels[this.showcaseIdx]?.id || 'pyrojoe';
     audio.playCreatureCry?.(activeId);
   }
 
@@ -1125,7 +1171,7 @@ export class OpeningIntro {
           <div class="pkred-stinger-brand">
             ${buildGameBoyBadgeSvg()}
             <div class="pkred-gamejoe-title">GAME JOE</div>
-            <div class="pkred-gamejoe-sub">COPOLLA-VERSE</div>
+            <div class="pkred-gamejoe-sub">THE COPOLLA VERSE</div>
           </div>
           <div class="pkred-stinger-skip">CLICK OR PRESS SPACE / ENTER / F</div>
           <div class="pkred-flash-veil" id="pkred-stinger-flash"></div>
@@ -1155,7 +1201,7 @@ export class OpeningIntro {
       this.el.innerHTML = `
         <div class="pkred-title-header">
           <div class="pkred-logo-row" id="pkred-title-logo-row" style="transform:translateY(-128px);">
-            <h1 class="pkred-logo-word">COPOLLA</h1>
+            <h1 class="pkred-logo-word">COPOLLAMON</h1>
             <sup class="pkred-logo-tm">TM</sup>
           </div>
           <div class="pkred-version-stack" id="pkred-title-version-stack" style="transform:translateX(120vw);">
@@ -1763,7 +1809,7 @@ export class OpeningIntro {
     }
 
     const activeModel = this.showcaseModels[this.showcaseIdx];
-    if (activeModel) {
+    if (activeModel?.inst) {
       activeModel.inst.update(dt);
       activeModel.inst.root.rotation.y = 0.35;
     }
@@ -1771,7 +1817,7 @@ export class OpeningIntro {
     if (this.showcaseModels.length > 0) {
       if (this.showcaseSlidePhase === 'hold') {
         this.showcaseTimer += dt;
-        if (activeModel) {
+        if (activeModel?.inst) {
           activeModel.inst.root.position.set(-1.05, STAGE_Y, 0.2);
         }
         if (this.showcaseTimer >= SHOWCASE_HOLD_DURATION) {
@@ -1782,14 +1828,26 @@ export class OpeningIntro {
         this.showcaseSlideTime += dt;
         const u = Math.min(1, this.showcaseSlideTime / SLIDE_OUT_DURATION);
         const ease = u * u;
-        if (activeModel) {
+        if (activeModel?.inst) {
           activeModel.inst.root.position.set(THREE.MathUtils.lerp(-1.05, -5.5, ease), STAGE_Y, 0.2);
         }
         if (u >= 1) {
-          if (activeModel) activeModel.inst.root.visible = false;
-          this.showcaseIdx = (this.showcaseIdx + 1) % this.showcaseModels.length;
+          if (activeModel?.inst) activeModel.inst.root.visible = false;
+          // Mirror TitleScreenPickNewMon (title.asm lines 275-289): randomly pick another loaded mon
+          const candidates = [];
+          for (let i = 0; i < this.showcaseModels.length; i++) {
+            if (this.showcaseModels[i]?.inst && i !== this.showcaseIdx) {
+              candidates.push(i);
+            }
+          }
+          if (candidates.length > 0) {
+            this.showcaseIdx = candidates[Math.floor(Math.random() * candidates.length)];
+          } else if (!this.showcaseModels[this.showcaseIdx]?.inst) {
+            const fallbackIdx = this.showcaseModels.findIndex((m) => Boolean(m?.inst));
+            this.showcaseIdx = fallbackIdx >= 0 ? fallbackIdx : 0;
+          }
           const next = this.showcaseModels[this.showcaseIdx];
-          if (next) {
+          if (next?.inst) {
             next.inst.root.visible = true;
             next.inst.root.position.set(4.5, STAGE_Y, 0.2);
             next.inst.root.rotation.y = 0.35;
@@ -1803,7 +1861,7 @@ export class OpeningIntro {
         const u = Math.min(1, this.showcaseSlideTime / SLIDE_IN_DURATION);
         const ease = 1 - Math.pow(1 - u, 3);
         const current = this.showcaseModels[this.showcaseIdx];
-        if (current) {
+        if (current?.inst) {
           current.inst.root.position.set(THREE.MathUtils.lerp(4.5, -1.05, ease), STAGE_Y, 0.2);
         }
         if (u >= 1) {
