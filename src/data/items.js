@@ -384,7 +384,7 @@ export const ITEMS = {
     price: 3000,
     color: '#6366f1',
     icon: '🔌',
-    desc: 'A specialized Kanto link cable that triggers trade evolutions for Kadabra, Machoke, Graveler, and Haunter.',
+    desc: 'A specialized Kanto link cable that triggers trade evolutions for Kadabrajoe, Machokejoe, Gravelerjoe, and Haunterjoe.',
   },
   town_map: {
     id: 'town_map',
@@ -398,13 +398,13 @@ export const ITEMS = {
   },
   oaks_parcel: {
     id: 'oaks_parcel',
-    name: "Oak's Parcel",
+    name: "Prof. Joe's Parcel",
     category: 'key',
     price: 0,
     notForSale: true,
     color: '#d97706',
     icon: '📦',
-    desc: 'A custom Joeball prototype parcel addressed to Prof. Joe Oak in Pallet Town.',
+    desc: 'A custom Joeball prototype parcel addressed to Prof. Joe in Pallet Town.',
   },
   ss_ticket: {
     id: 'ss_ticket',
@@ -424,11 +424,11 @@ export const ITEMS = {
     notForSale: true,
     color: '#7c3aed',
     icon: '🔭',
-    desc: 'High-tech optics from Silph Co. that identify spectral Copollamon in Pokemon Tower.',
+    desc: 'High-tech optics from Silph Co. that identify spectral Copollamon in Copollamon Tower.',
   },
   poke_flute: {
     id: 'poke_flute',
-    name: 'Poke Flute',
+    name: 'Joe Flute',
     category: 'key',
     price: 0,
     notForSale: true,

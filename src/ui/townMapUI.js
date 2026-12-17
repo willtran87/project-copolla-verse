@@ -493,7 +493,7 @@ export class TownMapUI {
         <div class="option-row" style="padding:10px 12px;background:rgba(250,204,21,0.08);border:1px solid rgba(250,204,21,0.3);border-radius:12px">
           <div>
             <strong>${trName}</strong>
-            <div class="muted">${badge ? `${badge.name}` : tr.title || 'Pokémon League'} • Reward ₽${(tr.rewardMoney || 0).toLocaleString()}</div>
+            <div class="muted">${badge ? `${badge.name}` : tr.title || 'Copollamon League'} • Reward ₽${(tr.rewardMoney || 0).toLocaleString()}</div>
           </div>
           <span class="type-pill" style="background:${cleared ? '#16a34a' : '#f59e0b'};color:#fff">
             ${cleared ? '🏅 Defeated' : '⚔️ Undefeated'}

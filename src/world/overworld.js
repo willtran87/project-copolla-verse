@@ -27,6 +27,27 @@ import {
 import * as trainersMod from '../data/trainers.js';
 import { ITEMS } from '../data/items.js';
 import { audio } from '../engine/audio.js';
+import { buildPokeredTerrainMesh, buildPokeredWaterMesh } from './terrainRenderer.js';
+import {
+  createCoherentMaterialFactory,
+  buildUnclaimedTownBuildings,
+  buildDetailedGateArches,
+} from './townArchitecture.js';
+import {
+  buildDetailedCliffs,
+  buildDetailedBridges,
+  buildDetailedLedges,
+  buildDetailedFences,
+  buildGroundAccents,
+} from './envStructures.js';
+import { CutsceneRunner } from './cutsceneRunner.js';
+import {
+  playPalletOakRescue,
+  playOverworldTrainerDeparture,
+  playSSAnneDeparture,
+  playStoryNpcStepAside,
+  playSnorlaxLeave,
+} from './overworldCutscenes.js';
 
 const {
   KANTO_ENCOUNTER_ZONES = [],
@@ -47,7 +68,7 @@ const MAP_ALIGNED = (kantoMapMod.WORLD_BOUNDS?.maxX ?? 0) > 200;
 const WARP_DEST_TO_DOOR = {
   REDS_HOUSE_1F: { doorId: 'house_1f', roomId: 'house_1f', label: "{PLAYER}'s House", kind: 'house' },
   BLUES_HOUSE: { doorId: 'rival_house', roomId: 'rival_house', label: "{RIVAL}'s House", kind: 'house' },
-  OAKS_LAB: { doorId: 'prof_lab', roomId: 'prof_lab', label: "Prof. Joe Oak's Lab", kind: 'lab' },
+  OAKS_LAB: { doorId: 'prof_lab', roomId: 'prof_lab', label: "Prof. Joe's Lab", kind: 'lab' },
   VIRIDIAN_POKECENTER: { doorId: 'joe_center', roomId: 'joe_center', label: 'Viridian Joe-Center', kind: 'center' },
   VIRIDIAN_MART: { doorId: 'joe_mart', roomId: 'joe_mart', label: 'Viridian Joe-Mart', kind: 'mart' },
   VIRIDIAN_GYM: { doorId: 'viridian_gym', roomId: 'viridian_gym', label: 'Viridian Gym', kind: 'gym' },
@@ -88,7 +109,7 @@ const WARP_DEST_TO_DOOR = {
   POWER_PLANT: { doorId: 'power_plant', roomId: 'power_plant', label: 'Kanto Power Plant', kind: 'lab' },
   LAVENDER_POKECENTER: { doorId: 'joe_center_lavender', roomId: 'joe_center', label: 'Lavender Joe-Center', kind: 'center' },
   LAVENDER_MART: { doorId: 'joe_mart_lavender', roomId: 'joe_mart', label: 'Lavender Joe-Mart', kind: 'mart' },
-  POKEMON_TOWER_1F: { doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Pokemon Tower', kind: 'tower' },
+  POKEMON_TOWER_1F: { doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Copollamon Tower', kind: 'tower' },
   MR_FUJIS_HOUSE: { doorId: 'fuji_house', roomId: 'fuji_house', label: "Mr. Fuji's Volunteer House", kind: 'house' },
   FUCHSIA_POKECENTER: { doorId: 'joe_center_fuchsia', roomId: 'joe_center', label: 'Fuchsia Joe-Center', kind: 'center' },
   FUCHSIA_MART: { doorId: 'joe_mart_fuchsia', roomId: 'joe_mart', label: 'Fuchsia Joe-Mart', kind: 'mart' },
@@ -97,10 +118,10 @@ const WARP_DEST_TO_DOOR = {
   CINNABAR_POKECENTER: { doorId: 'joe_center_cinnabar', roomId: 'joe_center', label: 'Cinnabar Joe-Center', kind: 'center' },
   CINNABAR_MART: { doorId: 'joe_mart_cinnabar', roomId: 'joe_mart', label: 'Cinnabar Joe-Mart', kind: 'mart' },
   CINNABAR_GYM: { doorId: 'cinnabar_gym', roomId: 'cinnabar_gym', label: 'Cinnabar Gym', kind: 'gym' },
-  POKEMON_MANSION_1F: { doorId: 'pokemon_mansion', roomId: 'pokemon_mansion', label: 'Pokemon Mansion', kind: 'lab' },
+  POKEMON_MANSION_1F: { doorId: 'pokemon_mansion', roomId: 'pokemon_mansion', label: 'Copollamon Mansion', kind: 'lab' },
   CINNABAR_LAB: { doorId: 'cinnabar_lab', roomId: 'cinnabar_lab', label: 'Cinnabar Research Lab', kind: 'lab' },
-  DIGLETTS_CAVE_ROUTE_2: { doorId: 'digletts_cave', roomId: 'digletts_cave', label: "Diglett's Cave (North)", kind: 'cave' },
-  DIGLETTS_CAVE_ROUTE_11: { doorId: 'digletts_cave_s', roomId: 'digletts_cave', label: "Diglett's Cave (South)", kind: 'cave' },
+  DIGLETTS_CAVE_ROUTE_2: { doorId: 'digletts_cave', roomId: 'digletts_cave', label: "Diglettjoe's Cave (North)", kind: 'cave' },
+  DIGLETTS_CAVE_ROUTE_11: { doorId: 'digletts_cave_s', roomId: 'digletts_cave', label: "Diglettjoe's Cave (South)", kind: 'cave' },
   ROUTE_2_TRADE_HOUSE: { doorId: 'route2_aide_house', roomId: 'route2_aide_house', label: 'Route 2 Aide House', kind: 'house' },
   ROUTE_16_FLY_HOUSE: { doorId: 'route16_fly_house', roomId: 'route16_fly_house', label: 'Route 16 Secret House', kind: 'house' },
   SEAFOAM_ISLANDS_1F: { doorId: 'seafoam_islands', roomId: 'seafoam_islands', label: 'Seafoam Islands', kind: 'cave' },
@@ -170,7 +191,7 @@ const ACTIVE_WORLD_GATES = MAP_ALIGNED && Array.isArray(kantoMapMod.KANTO_WORLD_
         radius: 2.2,
         orientation: 'ns',
         flagOrCondition: 'hasStarter',
-        blockedSpeaker: 'Prof. Joe Oak',
+        blockedSpeaker: 'Prof. Joe',
         blockedLines: [
           "Hey! Wait! Don't go out into the tall grass!",
           'Wild Copollamons live in tall grass! Visit my Lab in Pallet Town to pick your first partner!',
@@ -431,192 +452,6 @@ export function canWalkAt(x, z, surfActive = false, cutClearedSet = null) {
   return canWalkPokeredTile(tx, tz, { canSurf: Boolean(surfActive), canCut: false });
 }
 
-function createPokeredTerrainTexture() {
-  const scale = 4;
-  const W = POKERED_W * scale; // 1360
-  const H = POKERED_H * scale; // 1440
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  const img = ctx.createImageData(W, H);
-  const data = img.data;
-
-  const setPx = (px, py, r, g, b) => {
-    const idx = (py * W + px) * 4;
-    data[idx] = r;
-    data[idx + 1] = g;
-    data[idx + 2] = b;
-    data[idx + 3] = 255;
-  };
-
-  for (let tz = 0; tz < POKERED_H; tz++) {
-    for (let tx = 0; tx < POKERED_W; tx++) {
-      const code = getPokeredTile(tx, tz);
-      const mapInfo = getPokeredMapAt(tx, tz);
-      const key = mapInfo?.key || '';
-      const isTown = TOWN_MAP_KEYS.has(key);
-      const isHighland = HIGHLAND_MAP_KEYS.has(key);
-      const isCinnabar = key === 'CinnabarIsland';
-
-      const nWater =
-        getPokeredTile(tx - 1, tz) === TILE_CODES.WATER ||
-        getPokeredTile(tx + 1, tz) === TILE_CODES.WATER ||
-        getPokeredTile(tx, tz - 1) === TILE_CODES.WATER ||
-        getPokeredTile(tx, tz + 1) === TILE_CODES.WATER;
-      const nLand =
-        getPokeredTile(tx - 1, tz) !== TILE_CODES.WATER &&
-        getPokeredTile(tx - 1, tz) !== TILE_CODES.VOID ||
-        getPokeredTile(tx + 1, tz) !== TILE_CODES.WATER &&
-        getPokeredTile(tx + 1, tz) !== TILE_CODES.VOID ||
-        getPokeredTile(tx, tz - 1) !== TILE_CODES.WATER &&
-        getPokeredTile(tx, tz - 1) !== TILE_CODES.VOID ||
-        getPokeredTile(tx, tz + 1) !== TILE_CODES.WATER &&
-        getPokeredTile(tx, tz + 1) !== TILE_CODES.VOID;
-
-      let br = 104, bg = 190, bb = 82;
-      let ar = 96, ag = 178, ab = 76;
-
-      if (code === TILE_CODES.VOID) {
-        br = 10; bg = 50; bb = 88;
-        ar = 8; ag = 44; ab = 78;
-      } else if (code === TILE_CODES.WATER) {
-        if (nLand) {
-          br = 26; bg = 172; bb = 224;
-          ar = 18; ag = 152; ab = 212;
-        } else {
-          br = 12; bg = 132; bb = 208;
-          ar = 8; ag = 114; ab = 192;
-        }
-      } else if (code === TILE_CODES.BRIDGE) {
-        br = 166; bg = 108; bb = 44;
-        ar = 138; ag = 86; ab = 32;
-      } else if (code === TILE_CODES.TREE) {
-        br = 26; bg = 82; bb = 40;
-        ar = 20; ag = 66; ab = 32;
-      } else if (code === TILE_CODES.CLIFF) {
-        br = 88; bg = 98; bb = 112;
-        ar = 72; ag = 82; ab = 96;
-      } else if (code === TILE_CODES.BUILDING) {
-        br = 60; bg = 70; bb = 84;
-        ar = 52; ag = 62; ab = 76;
-      } else if (code === TILE_CODES.TALL_GRASS) {
-        br = 34; bg = 124; bb = 50;
-        ar = 22; ag = 92; ab = 36;
-      } else if (code === TILE_CODES.FLOWER) {
-        br = 88; bg = 184; bb = 74;
-        ar = 244; ag = 204; ab = 48;
-      } else if (code === TILE_CODES.PATH || code === TILE_CODES.DOOR || code === TILE_CODES.GATE_PASS) {
-        if (isHighland) {
-          br = 198; bg = 188; bb = 168;
-          ar = 178; ag = 168; ab = 148;
-        } else if (isTown) {
-          br = 230; bg = 216; bb = 180;
-          ar = 214; ag = 198; ab = 160;
-        } else {
-          br = 222; bg = 196; bb = 136;
-          ar = 206; ag = 178; ab = 118;
-        }
-        if (code === TILE_CODES.DOOR) {
-          br = 212; bg = 188; bb = 146;
-        } else if (code === TILE_CODES.GATE_PASS) {
-          br = 208; bg = 202; bb = 188;
-        }
-      } else if (code === TILE_CODES.LEDGE_DOWN || code === TILE_CODES.LEDGE_LEFT || code === TILE_CODES.LEDGE_RIGHT) {
-        if (isHighland) {
-          br = 96; bg = 104; bb = 114;
-          ar = 74; ag = 82; ab = 92;
-        } else {
-          br = 124; bg = 82; bb = 44;
-          ar = 96; ag = 62; ab = 32;
-        }
-      } else if (code === TILE_CODES.CUT_TREE) {
-        br = 46; bg = 108; bb = 50;
-        ar = 36; ag = 86; ab = 40;
-      } else if (code === TILE_CODES.FENCE) {
-        br = isTown ? 120 : 108;
-        bg = isTown ? 196 : 184;
-        bb = isTown ? 96 : 84;
-        ar = 92; ag = 164; ab = 72;
-      } else {
-        // GROUND
-        if (nWater) {
-          br = 234; bg = 212; bb = 152;
-          ar = 220; ag = 196; ab = 134;
-        } else if (isHighland) {
-          br = 148; bg = 154; bb = 132;
-          ar = 134; ag = 140; ab = 118;
-        } else if (isCinnabar) {
-          br = 132; bg = 168; bb = 96;
-          ar = 150; ag = 136; ab = 106;
-        } else {
-          const chk = ((tx + tz) & 1) === 0;
-          br = chk ? 106 : 98;
-          bg = chk ? 192 : 184;
-          bb = chk ? 84 : 78;
-          ar = 84; ag = 168; ab = 68;
-        }
-      }
-
-      const h = hash2D(tx, tz, 19);
-      const bx0 = tx * scale;
-      const by0 = tz * scale;
-
-      for (let sy = 0; sy < scale; sy++) {
-        for (let sx = 0; sx < scale; sx++) {
-          let r = br, g = bg, b = bb;
-          if (code === TILE_CODES.TALL_GRASS) {
-            if ((sx + sy) % 2 === 1 || sy === 0) {
-              r = ar; g = ag; b = ab;
-            }
-          } else if (code === TILE_CODES.FLOWER) {
-            if ((sx === 1 && sy === 1) || (sx === 2 && sy === 2)) {
-              const fc = (tx + tz) % 3;
-              if (fc === 0) { r = 239; g = 68; b = 68; }
-              else if (fc === 1) { r = 250; g = 204; b = 21; }
-              else { r = 96; g = 165; b = 250; }
-            }
-          } else if (code === TILE_CODES.BRIDGE) {
-            if (sy === 0 || sy === 2) {
-              r = ar; g = ag; b = ab;
-            }
-          } else if (code === TILE_CODES.PATH || code === TILE_CODES.DOOR) {
-            if ((sx === 0 && sy === 0 && h > 0.55) || (sx === 2 && sy === 3 && h < 0.35)) {
-              r = ar; g = ag; b = ab;
-            }
-          } else if (code === TILE_CODES.TREE || code === TILE_CODES.CLIFF) {
-            if (sx === 0 || sy === 0 || ((sx + sy) % 2 === 0 && h > 0.5)) {
-              r = ar; g = ag; b = ab;
-            }
-          } else if (code === TILE_CODES.WATER) {
-            if (sy === 1 && (sx === 1 || sx === 2) && h > 0.6) {
-              r = Math.min(255, br + 22);
-              g = Math.min(255, bg + 22);
-              b = Math.min(255, bb + 18);
-            } else if ((sx + sy) % 2 === 1) {
-              r = ar; g = ag; b = ab;
-            }
-          } else if (h > 0.72 && sx === 1 && sy === 2) {
-            r = ar; g = ag; b = ab;
-          }
-          setPx(bx0 + sx, by0 + sy, r, g, b);
-        }
-      }
-    }
-  }
-
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 function parseFacingYaw(raw) {
   if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
   if (typeof raw === 'string') {
@@ -684,6 +519,15 @@ export class Overworld {
     this.storyEntities = [];
     this.storyFlags = new Set();
     this.trainerEntities = [];
+    this.defeatedTrainers = new Set();
+    this.ssAnneGroup = null;
+    this.ssAnneObstacle = null;
+    this.cutscene = new CutsceneRunner({
+      scene,
+      vfx,
+      audio,
+      getGroundY: (x, z) => getEffectiveGroundHeight(x, z),
+    });
     this.orbEntities = [];
     this.signEntities = [];
     this.staticEntities = [];
@@ -782,26 +626,10 @@ export class Overworld {
   }
 
   _stdMat(color, opts = {}) {
-    const {
-      flatShading = false,
-      emissive = 0x000000,
-      emissiveIntensity = 0.0,
-      transparent = false,
-      opacity = 1.0,
-    } = opts;
-    const key = `lambert:${color}:${flatShading ? 1 : 0}:${emissive}:${emissiveIntensity}:${transparent ? 1 : 0}:${opacity}`;
-    return this._cachedMat(
-      key,
-      () =>
-        new THREE.MeshLambertMaterial({
-          color,
-          flatShading,
-          emissive,
-          emissiveIntensity,
-          transparent,
-          opacity,
-        })
-    );
+    if (!this._stdMatFn) {
+      this._stdMatFn = createCoherentMaterialFactory(this._cachedMat.bind(this));
+    }
+    return this._stdMatFn(color, opts);
   }
 
   async init() {
@@ -834,6 +662,7 @@ export class Overworld {
       this.draggingOrbit = false;
       this._ledgeJump = null;
       this._clearTrainerApproach();
+      this.cutscene?.cancel?.();
     } else if (this.trainer) {
       this._updateVisibilityCulling(true);
       this._snapCamera();
@@ -937,6 +766,10 @@ export class Overworld {
         };
       },
     };
+  }
+
+  getGroundY(x, z, surfActive = false) {
+    return getEffectiveGroundHeight(x, z, surfActive);
   }
 
   getDoorExitPosition(doorOrRoomId) {
@@ -1149,6 +982,38 @@ export class Overworld {
     this._updateInteractionPrompt();
   }
 
+  _isTrainerRemoved(t) {
+    return Boolean(
+      t &&
+        (t.departed ||
+          (t.defeated && t.data?.despawnsOnDefeat && !t.departing) ||
+          (t.data?.clearedByTrainer && this.defeatedTrainers.has(t.data.clearedByTrainer)))
+    );
+  }
+
+  _isStoryNpcUnlocked(st) {
+    const d = st?.data;
+    if (!d) return false;
+    let hasCond = false;
+    if (d.storyFlag) {
+      hasCond = true;
+      if (!this.storyFlags.has(d.storyFlag)) return false;
+    }
+    if (d.requiresBadgeId) {
+      hasCond = true;
+      if (!this.badges.has(d.requiresBadgeId)) return false;
+    }
+    if (typeof d.requiresBadges === 'number') {
+      hasCond = true;
+      if (this.badges.size < d.requiresBadges) return false;
+    }
+    if (d.requiresHallOfFame) {
+      hasCond = true;
+      if (!this.hallOfFame) return false;
+    }
+    return hasCond;
+  }
+
   _isWorldGateBlocked(gate) {
     if (!gate) return false;
     const cond = gate.flagOrCondition;
@@ -1250,8 +1115,16 @@ export class Overworld {
     }
     if (defeatedTrainers) {
       const set = defeatedTrainers instanceof Set ? defeatedTrainers : new Set(defeatedTrainers);
+      this.defeatedTrainers = new Set(set);
       for (const t of this.trainerEntities) {
         t.defeated = set.has(t.data.id);
+        if (!set.has(t.data.id)) {
+          t.departed = false;
+          t.departing = false;
+        }
+        if (t.inst?.root) {
+          t.inst.root.visible = !this._isTrainerRemoved(t);
+        }
       }
     }
     if (collectedOrbs) {
@@ -1282,13 +1155,55 @@ export class Overworld {
     if (storyFlags) {
       const set = storyFlags instanceof Set ? storyFlags : new Set(storyFlags);
       this.storyFlags = new Set(set);
-      for (const st of this.storyEntities) {
-        const done = Boolean(st.storyFlag && set.has(st.storyFlag));
-        st.collected = done;
-        if (st.isPedestal && st.inst?.root) {
-          st.inst.root.visible = !done;
+    }
+    for (const st of this.storyEntities) {
+      const done = Boolean(st.storyFlag && this.storyFlags.has(st.storyFlag));
+      st.collected = done;
+      if (st.isPedestal) {
+        if (st.inst?.root) st.inst.root.visible = !done;
+      } else {
+        if (st.inst?.root) st.inst.root.visible = !st.departed;
+        if (st.data?.unlockedOffset) {
+          if (this._isStoryNpcUnlocked(st) && !st.departed) {
+            const off = st.data.unlockedOffset;
+            const tx = (st.origX ?? st.x) + (off.dx || 0);
+            const tz = (st.origZ ?? st.z) + (off.dz || 0);
+            const tyaw = typeof off.yaw === 'number' ? off.yaw : (st.origYaw ?? st.yaw);
+            const gy = getEffectiveGroundHeight(tx, tz);
+            st.x = tx;
+            st.z = tz;
+            st.yaw = tyaw;
+            st.baseY = gy;
+            st.steppedAside = true;
+            if (st.inst?.root) {
+              st.inst.root.position.set(tx, gy, tz);
+              st.inst.root.rotation.y = tyaw;
+            }
+            if (st.obstacleRef) {
+              st.obstacleRef.x = tx;
+              st.obstacleRef.z = tz;
+            }
+          } else if (typeof st.origX === 'number' && typeof st.origZ === 'number') {
+            const gy = getEffectiveGroundHeight(st.origX, st.origZ);
+            st.x = st.origX;
+            st.z = st.origZ;
+            st.yaw = st.origYaw ?? 0;
+            st.baseY = gy;
+            st.steppedAside = false;
+            if (st.inst?.root) {
+              st.inst.root.position.set(st.origX, gy, st.origZ);
+              st.inst.root.rotation.y = st.yaw;
+            }
+            if (st.obstacleRef) {
+              st.obstacleRef.x = st.origX;
+              st.obstacleRef.z = st.origZ;
+            }
+          }
         }
       }
+    }
+    if (this.ssAnneGroup) {
+      this.ssAnneGroup.visible = !this.storyFlags.has('ss_anne_departed');
     }
     this._refreshWorldGates();
     this._promptKey = '';
@@ -1349,7 +1264,7 @@ export class Overworld {
     for (let i = 0; i < this.storyEntities.length; i++) {
       const st = this.storyEntities[i];
       if (!st.inst?.root) continue;
-      if (st.isPedestal && st.collected) {
+      if ((st.isPedestal && st.collected) || st.departed) {
         st.inst.root.visible = false;
         continue;
       }
@@ -1371,6 +1286,10 @@ export class Overworld {
     for (let i = 0; i < this.trainerEntities.length; i++) {
       const t = this.trainerEntities[i];
       if (!t.inst?.root) continue;
+      if (this._isTrainerRemoved(t)) {
+        t.inst.root.visible = false;
+        continue;
+      }
       const dx = t.x - px;
       const dz = t.z - pz;
       t.inst.root.visible = showAll || dx * dx + dz * dz <= entCullSq || t.alertTimer > 0;
@@ -1410,10 +1329,59 @@ export class Overworld {
     }
   }
 
-  markTrainerDefeated(trainerId) {
+  markTrainerDefeated(trainerId, { deferDeparture = false } = {}) {
+    if (trainerId) this.defeatedTrainers.add(trainerId);
     const found = this.trainerEntities.find((t) => t.data.id === trainerId);
-    if (found) found.defeated = true;
+    if (found) {
+      found.defeated = true;
+      if (found.data?.despawnsOnDefeat) {
+        if (deferDeparture) {
+          found.departing = true;
+        } else {
+          found.departing = false;
+          found.departed = true;
+          if (found.inst?.root) found.inst.root.visible = false;
+        }
+      }
+    }
+    for (const t of this.trainerEntities) {
+      if (t === found) continue;
+      if (this._isTrainerRemoved(t) && t.inst?.root) {
+        t.inst.root.visible = false;
+      }
+    }
     this.encounterCooldown = 2.0;
+    this._promptKey = '';
+    this.currentPrompt = null;
+    this._updateInteractionPrompt();
+  }
+
+  isTrainerTransient(trainerId) {
+    const found = this.trainerEntities.find((t) => t.data?.id === trainerId);
+    const data =
+      found?.data ||
+      (Array.isArray(TRAINERS) ? TRAINERS.find((tr) => tr?.id === trainerId) : TRAINERS?.[trainerId]);
+    return Boolean(data?.despawnsOnDefeat || data?.departMode);
+  }
+
+  playPalletOakRescueCutscene(opts) {
+    return playPalletOakRescue(this, opts);
+  }
+
+  playTrainerDeparture(trainerId) {
+    return playOverworldTrainerDeparture(this, trainerId);
+  }
+
+  playSSAnneDepartureCutscene(opts) {
+    return playSSAnneDeparture(this, opts);
+  }
+
+  playStoryNpcStepAside(storyNpcId) {
+    return playStoryNpcStepAside(this, storyNpcId);
+  }
+
+  playSnorlaxDeparture(staticId) {
+    return playSnorlaxLeave(this, staticId);
   }
 
   markOrbCollected(orbId) {
@@ -1537,106 +1505,35 @@ export class Overworld {
   }
 
   _buildTerrain() {
-    const tex = createPokeredTerrainTexture();
-    const width = POKERED_W * TILE_SIZE; // 476
-    const height = POKERED_H * TILE_SIZE; // 504
-    const geo = new THREE.PlaneGeometry(width, height, 170, 180);
-    geo.rotateX(-Math.PI / 2);
-
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vz = pos.getZ(i);
-      pos.setY(i, getTerrainHeight(vx, vz));
-    }
-    pos.needsUpdate = true;
-    geo.computeVertexNormals();
-
-    const mat = new THREE.MeshLambertMaterial({
-      map: tex,
+    const mesh = buildPokeredTerrainMesh({
+      POKERED_W,
+      POKERED_H,
+      TILE_SIZE,
+      TILE_CODES,
+      getPokeredTile,
+      getPokeredMapAt,
+      getTerrainHeight,
+      TOWN_MAP_KEYS,
+      HIGHLAND_MAP_KEYS,
+      roads: kantoMapMod.KANTO_ROADS || [],
+      worldToTile,
+      hash2D,
     });
-
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.receiveShadow = true;
     this.group.add(mesh);
   }
 
   _buildWater() {
-    const width = 520;
-    const depth = 540;
-    const segX = 104;
-    const segZ = 108;
-    const indexed = new THREE.PlaneGeometry(width, depth, segX, segZ);
-    indexed.rotateX(-Math.PI / 2);
-
-    const ipos = indexed.attributes.position;
-    const cols = segX + 1;
-    for (let gz = 0; gz <= segZ; gz++) {
-      for (let gx = 0; gx <= segX; gx++) {
-        const idx = gz * cols + gx;
-        const vy = (hash2D(gx, gz, 25) - 0.5) * 0.06;
-        ipos.setY(idx, vy);
-      }
-    }
-    const geo = indexed.toNonIndexed();
-    indexed.dispose();
-
-    const pos = geo.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-    const cShore = new THREE.Color('#38bdf8');
-    const cMidSea = new THREE.Color('#0ea5e9');
-    const cDeepSea = new THREE.Color('#0369a1');
-    const tmp = new THREE.Color();
-
-    for (let i = 0; i < pos.count; i += 3) {
-      const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
-      const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
-      const { tx, tz } = worldToTile(cx, cz);
-
-      let nearLand = false;
-      for (let dz = -2; dz <= 2 && !nearLand; dz++) {
-        for (let dx = -2; dx <= 2; dx++) {
-          const c = getPokeredTile(tx + dx, tz + dz);
-          if (c !== TILE_CODES.WATER && c !== TILE_CODES.VOID) {
-            nearLand = true;
-            break;
-          }
-        }
-      }
-
-      if (nearLand) {
-        tmp.copy(cShore).lerp(cMidSea, 0.35);
-      } else if (tx >= 0 && tx < POKERED_W && tz >= 0 && tz < POKERED_H && getPokeredTile(tx, tz) === TILE_CODES.WATER) {
-        tmp.copy(cMidSea);
-      } else {
-        tmp.copy(cMidSea).lerp(cDeepSea, 0.72);
-      }
-
-      const f1 = hash2D(Math.round(cx), Math.round(cz), 29);
-      tmp.offsetHSL(0, 0, (f1 - 0.5) * 0.05);
-
-      for (let v = 0; v < 3; v++) {
-        const vi = (i + v) * 3;
-        colors[vi] = tmp.r;
-        colors[vi + 1] = tmp.g;
-        colors[vi + 2] = tmp.b;
-      }
-    }
-
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-
-    const mat = new THREE.MeshPhongMaterial({
-      vertexColors: true,
-      specular: 0xe0f2fe,
-      shininess: 42,
-      flatShading: true,
-      transparent: true,
-      opacity: 0.86,
+    this.pondMesh = buildPokeredWaterMesh({
+      POKERED_W,
+      POKERED_H,
+      TILE_SIZE,
+      TILE_CODES,
+      SEA_Y,
+      getPokeredTile,
+      worldToTile,
+      hash2D,
+      receiveShadow: this.graphicsQuality === 'high',
     });
-    this.pondMesh = new THREE.Mesh(geo, mat);
-    this.pondMesh.position.set(0, SEA_Y, 0);
-    this.pondMesh.receiveShadow = this.graphicsQuality === 'high';
     this.group.add(this.pondMesh);
   }
 
@@ -1720,123 +1617,34 @@ export class Overworld {
   }
 
   _buildSeaBridges() {
-    const deckMat = this._stdMat(0xa16207, { flatShading: true });
-    const railMat = this._stdMat(0x713f12, { flatShading: true });
-    const pilingMat = this._stdMat(0x5c3721, { flatShading: true });
-
-    const deckGeo = this._boxGeo(TILE_SIZE + 0.02, 0.18, TILE_SIZE + 0.02);
-    const curbGeo = this._boxGeo(0.14, 0.16, TILE_SIZE + 0.02);
-    const pilingGeo = this._cachedGeo('bridge:tilePiling', () => new THREE.CylinderGeometry(0.14, 0.2, 1.35, 6));
-
-    const deckBuckets = Array.from({ length: 16 }, () => []);
-    const curbBuckets = Array.from({ length: 16 }, () => []);
-    const pilingBuckets = Array.from({ length: 16 }, () => []);
-
-    for (let tz = 0; tz < POKERED_H; tz++) {
-      for (let tx = 0; tx < POKERED_W; tx++) {
-        if (getPokeredTile(tx, tz) !== TILE_CODES.BRIDGE) continue;
-        const { x, z } = tileToWorld(tx, tz);
-        const ci = this._getChunkIndex(tx, tz);
-        const deckY = 0.42;
-
-        deckBuckets[ci].push({
-          x,
-          y: deckY - 0.09,
-          z,
-          rotY: 0,
-          scale: 1,
-        });
-
-        const nW = getPokeredTile(tx - 1, tz) === TILE_CODES.WATER;
-        const nE = getPokeredTile(tx + 1, tz) === TILE_CODES.WATER;
-        const nN = getPokeredTile(tx, tz - 1) === TILE_CODES.WATER;
-        const nS = getPokeredTile(tx, tz + 1) === TILE_CODES.WATER;
-
-        if (nW) curbBuckets[ci].push({ x: x - TILE_SIZE * 0.45, y: deckY + 0.06, z, rotY: 0, scale: 1 });
-        if (nE) curbBuckets[ci].push({ x: x + TILE_SIZE * 0.45, y: deckY + 0.06, z, rotY: 0, scale: 1 });
-        if (nN) curbBuckets[ci].push({ x, y: deckY + 0.06, z: z - TILE_SIZE * 0.45, rotY: Math.PI * 0.5, scale: 1 });
-        if (nS) curbBuckets[ci].push({ x, y: deckY + 0.06, z: z + TILE_SIZE * 0.45, rotY: Math.PI * 0.5, scale: 1 });
-
-        if ((nW || nE || nN || nS) && ((tx + tz) % 2 === 0)) {
-          const px = nW ? x - TILE_SIZE * 0.36 : nE ? x + TILE_SIZE * 0.36 : x;
-          const pz = nN ? z - TILE_SIZE * 0.36 : nS ? z + TILE_SIZE * 0.36 : z;
-          pilingBuckets[ci].push({ x: px, y: deckY - 0.65, z: pz, rotY: 0, scale: 1 });
-        }
-      }
-    }
-
-    this._emitChunkedBatches(deckBuckets, deckGeo, deckMat, { castShadow: false, receiveShadow: true });
-    this._emitChunkedBatches(curbBuckets, curbGeo, railMat, { castShadow: false, receiveShadow: true });
-    this._emitChunkedBatches(pilingBuckets, pilingGeo, pilingMat, { castShadow: false, receiveShadow: false });
+    buildDetailedBridges({
+      POKERED_W,
+      POKERED_H,
+      TILE_SIZE,
+      TILE_CODES,
+      getPokeredTile,
+      tileToWorld,
+      getChunkIndex: this._getChunkIndex.bind(this),
+      emitChunkedBatches: this._emitChunkedBatches.bind(this),
+      cachedGeo: this._cachedGeo.bind(this),
+      boxGeo: this._boxGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
+      mergeGeoParts,
+    });
   }
 
   _buildLedges() {
-    const buttressGeo = this._cachedGeo('ledge:buttress', () => {
-      const g = new THREE.CylinderGeometry(0.15, 0.25, 0.36, 5);
-      g.scale(1.0, 1.0, 0.65);
-      return g;
+    buildDetailedLedges({
+      POKERED_LEDGES,
+      HIGHLAND_MAP_KEYS,
+      getPokeredMapAt,
+      getEffectiveGroundHeight,
+      cachedGeo: this._cachedGeo.bind(this),
+      boxGeo: this._boxGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
+      group: this.group,
+      graphicsQuality: this.graphicsQuality,
     });
-
-    for (const ledge of POKERED_LEDGES) {
-      const grp = new THREE.Group();
-      const baseY = getEffectiveGroundHeight(ledge.x, ledge.z);
-      const mapInfo = typeof ledge.tx === 'number' ? getPokeredMapAt(ledge.tx, ledge.tz) : null;
-      const isRock = HIGHLAND_MAP_KEYS.has(mapInfo?.key || '');
-
-      const baseColor = isRock ? 0x334155 : 0x3d2314;
-      const bodyColor = isRock ? 0x475569 : 0x6b3e24;
-      const strataColor = isRock ? 0x64748b : 0x7c4a2d;
-      const lipColor = isRock ? 0x94a3b8 : 0x5c8a3a;
-      const trimColor = isRock ? 0xcbd5e1 : 0x84cc16;
-
-      const baseMat = this._stdMat(baseColor, { flatShading: true });
-      const bodyMat = this._stdMat(bodyColor, { flatShading: true });
-      const strataMat = this._stdMat(strataColor, { flatShading: true });
-      const lipMat = this._stdMat(lipColor, { flatShading: true });
-      const trimMat = this._stdMat(trimColor, { flatShading: true });
-
-      const w = ledge.halfWidth * 2;
-
-      const step1 = new THREE.Mesh(this._boxGeo(w + 0.16, 0.14, 0.94), baseMat);
-      step1.position.set(0, 0.07, 0.04);
-      step1.receiveShadow = true;
-      grp.add(step1);
-
-      const step2 = new THREE.Mesh(this._boxGeo(w + 0.06, 0.18, 0.78), bodyMat);
-      step2.position.set(0, 0.22, 0.0);
-      step2.receiveShadow = true;
-      grp.add(step2);
-
-      const step3 = new THREE.Mesh(this._boxGeo(w, 0.14, 0.7), strataMat);
-      step3.position.set(0, 0.36, -0.02);
-      step3.receiveShadow = true;
-      grp.add(step3);
-
-      const ribCount = Math.max(2, Math.round(w / 1.4));
-      for (let ri = 0; ri < ribCount; ri++) {
-        const t = ribCount === 1 ? 0.5 : ri / (ribCount - 1);
-        const rx = -w * 0.42 + t * (w * 0.84);
-        const rib = new THREE.Mesh(buttressGeo, ri % 2 === 0 ? bodyMat : baseMat);
-        const s = 0.86 + ((ri * 37) % 10) * 0.026;
-        rib.position.set(rx, 0.2, 0.38);
-        rib.scale.set(s, 0.92 + (ri % 3) * 0.08, s);
-        rib.receiveShadow = true;
-        grp.add(rib);
-      }
-
-      const capMesh = new THREE.Mesh(this._boxGeo(w + 0.16, 0.09, 0.9), lipMat);
-      capMesh.position.set(0, 0.495, 0.08);
-      capMesh.receiveShadow = true;
-      grp.add(capMesh);
-
-      const jumpTrim = new THREE.Mesh(this._boxGeo(w + 0.12, 0.04, 0.08), trimMat);
-      jumpTrim.position.set(0, 0.46, 0.51);
-      grp.add(jumpTrim);
-
-      grp.position.set(ledge.x, baseY - 0.06, ledge.z);
-      grp.rotation.y = Math.atan2(ledge.dirX || 0, ledge.dirZ ?? 1);
-      this.group.add(grp);
-    }
   }
 
   _buildBoundaryWalls() {
@@ -1844,66 +1652,16 @@ export class Overworld {
   }
 
   _buildGateArches() {
-    const stoneMat = this._stdMat(0x64748b, { flatShading: true });
-    const wallMat = this._stdMat(0xdc2626, { flatShading: true });
-    const roofMat = this._stdMat(0x1e293b, { flatShading: true });
-    const trimMat = this._stdMat(0xfacc15, { emissive: 0xd97706, emissiveIntensity: 0.35 });
-
-    for (const arch of POKERED_GATE_ARCHES) {
-      if (!Array.isArray(arch.tiles) || arch.tiles.length === 0) continue;
-      let minTx = Infinity, maxTx = -Infinity, minTz = Infinity, maxTz = -Infinity;
-      for (let i = 0; i < arch.tiles.length; i++) {
-        const [tx, tz] = arch.tiles[i];
-        if (tx < minTx) minTx = tx;
-        if (tx > maxTx) maxTx = tx;
-        if (tz < minTz) minTz = tz;
-        if (tz > maxTz) maxTz = tz;
-      }
-      const spanX = maxTx - minTx + 1;
-      const spanZ = maxTz - minTz + 1;
-      const c0 = tileToWorld(minTx, minTz);
-      const c1 = tileToWorld(maxTx, maxTz);
-      const cx = (c0.x + c1.x) * 0.5;
-      const cz = (c0.z + c1.z) * 0.5;
-      const baseY = getEffectiveGroundHeight(cx, cz);
-
-      const isNS = spanX <= spanZ;
-      const passW = (isNS ? spanX : spanZ) * TILE_SIZE;
-      const passLen = Math.min(3.2, (isNS ? spanZ : spanX) * TILE_SIZE * 0.45);
-      const pillarOffset = passW * 0.5 + 0.42;
-
-      const grp = new THREE.Group();
-      grp.position.set(cx, baseY, cz);
-      if (!isNS) grp.rotation.y = Math.PI * 0.5;
-
-      for (const side of [-1, 1]) {
-        const plinth = new THREE.Mesh(this._boxGeo(0.75, 0.3, passLen + 0.3), stoneMat);
-        plinth.position.set(side * pillarOffset, 0.15, 0);
-        grp.add(plinth);
-
-        const pillar = new THREE.Mesh(this._boxGeo(0.62, 2.5, passLen), wallMat);
-        pillar.position.set(side * pillarOffset, 1.55, 0);
-        pillar.castShadow = true;
-        pillar.receiveShadow = true;
-        grp.add(pillar);
-      }
-
-      const lintel = new THREE.Mesh(this._boxGeo(passW + 1.5, 0.48, passLen + 0.25), stoneMat);
-      lintel.position.set(0, 2.95, 0);
-      lintel.castShadow = true;
-      grp.add(lintel);
-
-      const roof = new THREE.Mesh(this._boxGeo(passW + 1.85, 0.38, passLen + 0.55), roofMat);
-      roof.position.set(0, 3.36, 0);
-      roof.castShadow = true;
-      grp.add(roof);
-
-      const crest = new THREE.Mesh(this._boxGeo(1.1, 0.22, passLen + 0.32), trimMat);
-      crest.position.set(0, 2.96, 0);
-      grp.add(crest);
-
-      this.group.add(grp);
-    }
+    buildDetailedGateArches({
+      POKERED_GATE_ARCHES,
+      TILE_SIZE,
+      tileToWorld,
+      getEffectiveGroundHeight,
+      boxGeo: this._boxGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
+      group: this.group,
+      cachedGeo: this._cachedGeo.bind(this),
+    });
   }
 
   _buildCaveEntrance(lm) {
@@ -2110,8 +1868,17 @@ export class Overworld {
     gangplank.rotation.x = 0.38;
     shipGrp.add(gangplank);
 
+    this.ssAnneGroup = shipGrp;
+    this.ssAnneObstacle = {
+      x,
+      z: z + 3.2,
+      hw: 6.2,
+      hd: 2.0,
+      isActive: () => !this.storyFlags.has('ss_anne_departed'),
+    };
+    shipGrp.visible = !this.storyFlags.has('ss_anne_departed');
     this.group.add(shipGrp);
-    this.obstacles.push({ x, z: z + 3.2, hw: 6.2, hd: 2.0 });
+    this.obstacles.push(this.ssAnneObstacle);
   }
 
   _buildCutBushes() {
@@ -2314,7 +2081,7 @@ export class Overworld {
     };
 
     const coveredBuilding = new Uint8Array(POKERED_W * POKERED_H);
-    const claimBuildingFootprint = (lm, maxTilesW = 4, maxTilesD = 3) => {
+    const claimBuildingFootprint = (lm, maxTilesW = 4, maxTilesD = 4) => {
       const door = lm.doorId ? this.doors.find((d) => d.doorId === lm.doorId) : null;
       const refX = door ? door.x : lm.x;
       const refZ = door ? door.z : lm.z;
@@ -2362,14 +2129,18 @@ export class Overworld {
         if (!expanded) break;
       }
 
-      const rowAllFree = (tz) => {
+      const rowAllBuildingOrDoor = (tz) => {
         if (tz < 0 || tz >= POKERED_H) return false;
+        let hasUnclaimedBuilding = false;
         for (let tx = minTx; tx <= maxTx; tx++) {
-          if (getPokeredTile(tx, tz) !== TILE_CODES.BUILDING || coveredBuilding[tz * POKERED_W + tx]) {
+          const code = getPokeredTile(tx, tz);
+          if (code === TILE_CODES.BUILDING && !coveredBuilding[tz * POKERED_W + tx]) {
+            hasUnclaimedBuilding = true;
+          } else if (code !== TILE_CODES.DOOR) {
             return false;
           }
         }
-        return true;
+        return hasUnclaimedBuilding;
       };
 
       let minTz = atz;
@@ -2377,24 +2148,28 @@ export class Overworld {
       const expandNorthFirst = !door || atz <= rtz;
       while (maxTz - minTz + 1 < maxTilesD) {
         let expanded = false;
-        if (expandNorthFirst && rowAllFree(minTz - 1)) {
+        if (expandNorthFirst && rowAllBuildingOrDoor(minTz - 1)) {
           minTz--;
           expanded = true;
-        } else if (!expandNorthFirst && rowAllFree(maxTz + 1)) {
+        } else if (!expandNorthFirst && rowAllBuildingOrDoor(maxTz + 1)) {
           maxTz++;
           expanded = true;
-        } else if (rowAllFree(minTz - 1)) {
+        } else if (rowAllBuildingOrDoor(minTz - 1)) {
           minTz--;
           expanded = true;
-        } else if (rowAllFree(maxTz + 1)) {
+        } else if (rowAllBuildingOrDoor(maxTz + 1)) {
           maxTz++;
           expanded = true;
         }
         if (!expanded) break;
       }
 
+      let southHasDoor = false;
       for (let tz = minTz; tz <= maxTz; tz++) {
         for (let tx = minTx; tx <= maxTx; tx++) {
+          if (tz === maxTz && getPokeredTile(tx, tz) === TILE_CODES.DOOR) {
+            southHasDoor = true;
+          }
           coveredBuilding[tz * POKERED_W + tx] = 1;
         }
       }
@@ -2403,9 +2178,9 @@ export class Overworld {
       const c1 = tileToWorld(maxTx, maxTz);
       return {
         cx: (c0.x + c1.x) * 0.5,
-        cz: (c0.z + c1.z) * 0.5,
+        cz: (c0.z + c1.z) * 0.5 - (southHasDoor ? 0.12 : 0),
         w: (maxTx - minTx + 1) * TILE_SIZE - 0.14,
-        d: (maxTz - minTz + 1) * TILE_SIZE - 0.14,
+        d: (maxTz - minTz + 1) * TILE_SIZE - (southHasDoor ? 0.36 : 0.14),
       };
     };
 
@@ -2429,11 +2204,12 @@ export class Overworld {
 
     for (const lm of this.landmarks) {
       if (lm.kind === 'center') {
-        const foot = claimBuildingFootprint(lm, 4, 3);
+        const foot = claimBuildingFootprint(lm, 4, 4);
         await placeFittedGlb('/models/props/joecenter.glb', lm, foot, 4.2, 0xf43f5e);
       } else if (lm.kind === 'mart') {
-        const maxW = lm.id === 'celadon_dept' ? 6 : 4;
-        const foot = claimBuildingFootprint(lm, maxW, 3);
+        const maxW = lm.id === 'celadon_dept' ? 8 : 4;
+        const maxD = lm.id === 'celadon_dept' ? 6 : 4;
+        const foot = claimBuildingFootprint(lm, maxW, maxD);
         await placeFittedGlb(
           '/models/props/joemart.glb',
           lm,
@@ -2442,7 +2218,7 @@ export class Overworld {
           0x3b82f6
         );
       } else if (lm.kind === 'gym') {
-        const foot = claimBuildingFootprint(lm, 6, 3);
+        const foot = claimBuildingFootprint(lm, 6, 4);
         const g = gymColors[lm.id] || { roof: 0x0284c7, trim: 0xbae6fd };
         this._buildStylizedBuilding({
           x: foot ? foot.cx : lm.x,
@@ -2459,7 +2235,7 @@ export class Overworld {
           skipObstacle: true,
         });
       } else if (lm.kind === 'house') {
-        const foot = claimBuildingFootprint(lm, 4, 3);
+        const foot = claimBuildingFootprint(lm, 4, 4);
         const hc = houseColors[lm.id] || { wall: 0xf8fafc, roof: 0xdc2626 };
         this._buildStylizedBuilding({
           x: foot ? foot.cx : lm.x,
@@ -2477,10 +2253,10 @@ export class Overworld {
         });
       } else if (lm.kind === 'lab') {
         if (lm.id === 'prof_lab') {
-          const foot = claimBuildingFootprint(lm, 6, 3);
+          const foot = claimBuildingFootprint(lm, 6, 4);
           await placeFittedGlb('/models/props/lab_building.glb', lm, foot, 4.6, 0xe2e8f0);
         } else if (lm.id === 'silph_co') {
-          const foot = claimBuildingFootprint(lm, 6, 4);
+          const foot = claimBuildingFootprint(lm, 10, 6);
           this._buildStylizedBuilding({
             x: foot ? foot.cx : lm.x,
             z: foot ? foot.cz : lm.z,
@@ -2513,7 +2289,7 @@ export class Overworld {
             skipObstacle: true,
           });
         } else if (lm.id === 'power_plant') {
-          const foot = claimBuildingFootprint(lm, 6, 3);
+          const foot = claimBuildingFootprint(lm, 8, 6);
           this._buildStylizedBuilding({
             x: foot ? foot.cx : lm.x,
             z: foot ? foot.cz : lm.z,
@@ -2530,7 +2306,7 @@ export class Overworld {
             skipObstacle: true,
           });
         } else {
-          const foot = claimBuildingFootprint(lm, 4, 3);
+          const foot = claimBuildingFootprint(lm, 4, 4);
           this._buildStylizedBuilding({
             x: foot ? foot.cx : lm.x,
             z: foot ? foot.cz : lm.z,
@@ -2548,7 +2324,7 @@ export class Overworld {
           });
         }
       } else if (lm.kind === 'museum') {
-        const foot = claimBuildingFootprint(lm, 8, 4);
+        const foot = claimBuildingFootprint(lm, 12, 6);
         this._buildStylizedBuilding({
           x: foot ? foot.cx : lm.x,
           z: foot ? foot.cz : lm.z,
@@ -2564,7 +2340,7 @@ export class Overworld {
           skipObstacle: true,
         });
       } else if (lm.kind === 'shop') {
-        const foot = claimBuildingFootprint(lm, 4, 3);
+        const foot = claimBuildingFootprint(lm, 4, 4);
         this._buildStylizedBuilding({
           x: foot ? foot.cx : lm.x,
           z: foot ? foot.cz : lm.z,
@@ -2581,7 +2357,7 @@ export class Overworld {
           skipObstacle: true,
         });
       } else if (lm.kind === 'corner') {
-        const foot = claimBuildingFootprint(lm, 4, 3);
+        const foot = claimBuildingFootprint(lm, 4, 4);
         this._buildStylizedBuilding({
           x: foot ? foot.cx : lm.x,
           z: foot ? foot.cz : lm.z,
@@ -2598,7 +2374,7 @@ export class Overworld {
           skipObstacle: true,
         });
       } else if (lm.kind === 'dojo') {
-        const foot = claimBuildingFootprint(lm, 4, 3);
+        const foot = claimBuildingFootprint(lm, 4, 4);
         this._buildStylizedBuilding({
           x: foot ? foot.cx : lm.x,
           z: foot ? foot.cz : lm.z,
@@ -2649,7 +2425,7 @@ export class Overworld {
       } else if (lm.kind === 'cave') {
         this._buildCaveEntrance(lm);
       } else if (lm.kind === 'underground') {
-        const foot = claimBuildingFootprint(lm, 4, 3);
+        const foot = claimBuildingFootprint(lm, 4, 4);
         this._buildUndergroundPortal(foot ? { ...lm, x: foot.cx, z: foot.cz } : lm);
       } else if (lm.kind === 'ship') {
         this._buildSSAnneShip(lm.x, lm.z);
@@ -2657,97 +2433,21 @@ export class Overworld {
     }
 
     // Remaining uncovered TILE_BUILDING footprints rendered cleanly per 4x4 chunk
-    const unitBoxGeo = this._cachedGeo('bldg:unitBox', () => {
-      const g = new THREE.BoxGeometry(1, 1, 1);
-      g.translate(0, 0.5, 0);
-      return g;
-    });
-    const plinthBuckets = Array.from({ length: 16 }, () => []);
-    const wallBuckets = Array.from({ length: 16 }, () => []);
-    const roofBuckets = Array.from({ length: 16 }, () => []);
-    const townWallPalette = [0xf8fafc, 0xfef3c7, 0xf1f5f9, 0xe2e8f0];
-    const townRoofPalette = [0xdc2626, 0x2563eb, 0x0d9488, 0x475569, 0xb45309];
-
-    for (let tz = 0; tz < POKERED_H; tz++) {
-      for (let tx = 0; tx < POKERED_W; tx++) {
-        const idx = tz * POKERED_W + tx;
-        if (getPokeredTile(tx, tz) !== TILE_CODES.BUILDING || coveredBuilding[idx]) continue;
-
-        let maxX = tx;
-        while (
-          maxX + 1 < POKERED_W &&
-          maxX - tx + 1 < 6 &&
-          getPokeredTile(maxX + 1, tz) === TILE_CODES.BUILDING &&
-          !coveredBuilding[tz * POKERED_W + (maxX + 1)]
-        ) {
-          maxX++;
-        }
-        let maxZ = tz;
-        while (maxZ + 1 < POKERED_H && maxZ - tz + 1 < 4) {
-          let ok = true;
-          for (let cx = tx; cx <= maxX; cx++) {
-            const nidx = (maxZ + 1) * POKERED_W + cx;
-            if (getPokeredTile(cx, maxZ + 1) !== TILE_CODES.BUILDING || coveredBuilding[nidx]) {
-              ok = false;
-              break;
-            }
-          }
-          if (!ok) break;
-          maxZ++;
-        }
-
-        for (let bz = tz; bz <= maxZ; bz++) {
-          for (let bx = tx; bx <= maxX; bx++) {
-            coveredBuilding[bz * POKERED_W + bx] = 1;
-          }
-        }
-
-        const c0 = tileToWorld(tx, tz);
-        const c1 = tileToWorld(maxX, maxZ);
-        const cx = (c0.x + c1.x) * 0.5;
-        const cz = (c0.z + c1.z) * 0.5;
-        const w = (maxX - tx + 1) * TILE_SIZE - 0.12;
-        const d = (maxZ - tz + 1) * TILE_SIZE - 0.12;
-        const baseY = getEffectiveGroundHeight(cx, cz) - 0.04;
-        const tilesW = maxX - tx + 1;
-        const tilesD = maxZ - tz + 1;
-        const wallH = tilesW >= 3 && tilesD >= 2 ? 2.15 : 1.45;
-        const ci = this._getChunkIndex(tx, tz);
-        const seed = tx * 13 + tz * 7;
-
-        plinthBuckets[ci].push({ x: cx, y: baseY, z: cz, sx: w + 0.08, sy: 0.22, sz: d + 0.08 });
-        wallBuckets[ci].push({
-          x: cx,
-          y: baseY + 0.22,
-          z: cz,
-          sx: w,
-          sy: wallH,
-          sz: d,
-          color: townWallPalette[seed % townWallPalette.length],
-        });
-        roofBuckets[ci].push({
-          x: cx,
-          y: baseY + 0.22 + wallH,
-          z: cz,
-          sx: w + 0.16,
-          sy: tilesD >= 2 ? 0.52 : 0.28,
-          sz: d + 0.16,
-          color: townRoofPalette[seed % townRoofPalette.length],
-        });
-      }
-    }
-
-    this._emitChunkedBatches(plinthBuckets, unitBoxGeo, this._stdMat(0x64748b, { flatShading: true }), {
-      castShadow: false,
-      receiveShadow: true,
-    });
-    this._emitChunkedBatches(wallBuckets, unitBoxGeo, this._stdMat(0xffffff, { flatShading: true }), {
-      castShadow: true,
-      receiveShadow: true,
-    });
-    this._emitChunkedBatches(roofBuckets, unitBoxGeo, this._stdMat(0xffffff, { flatShading: true }), {
-      castShadow: true,
-      receiveShadow: true,
+    buildUnclaimedTownBuildings({
+      POKERED_W,
+      POKERED_H,
+      TILE_SIZE,
+      TILE_CODES,
+      getPokeredTile,
+      getPokeredMapAt,
+      tileToWorld,
+      getEffectiveGroundHeight,
+      coveredBuilding,
+      getChunkIndex: this._getChunkIndex.bind(this),
+      emitChunkedBatches: this._emitChunkedBatches.bind(this),
+      cachedGeo: this._cachedGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
+      mergeGeoParts,
     });
 
     // Red Welcome Door Mats
@@ -4093,15 +3793,9 @@ export class Overworld {
     const grassBuckets = makeBuckets();
     const oakBuckets = makeBuckets();
     const pineBuckets = makeBuckets();
-    const cliffBaseBuckets = makeBuckets();
-    const cliffTopBuckets = makeBuckets();
+    const cliffTiles = [];
     const rockBuckets = makeBuckets();
     const flowerBuckets = makeBuckets();
-    const whitePostBuckets = makeBuckets();
-    const whiteRailBuckets = makeBuckets();
-    const whitePicketBuckets = makeBuckets();
-    const woodPostBuckets = makeBuckets();
-    const woodRailBuckets = makeBuckets();
 
     const flowerPalette = [0xef4444, 0xfacc15, 0x38bdf8, 0xf472b6];
 
@@ -4112,7 +3806,6 @@ export class Overworld {
           code !== TILE_CODES.TALL_GRASS &&
           code !== TILE_CODES.TREE &&
           code !== TILE_CODES.CLIFF &&
-          code !== TILE_CODES.FENCE &&
           code !== TILE_CODES.FLOWER
         ) {
           continue;
@@ -4156,21 +3849,17 @@ export class Overworld {
           const baseY = getTerrainHeight(x, z) - 0.14;
           const h1 = 1.05 + h * 0.45;
           const h2 = 0.65 + hash2D(tx, tz, 73) * 0.35;
-          cliffBaseBuckets[ci].push({
+          cliffTiles.push({
+            tx,
+            tz,
             x,
-            y: baseY,
             z,
-            sx: TILE_SIZE + 0.06,
-            sy: h1,
-            sz: TILE_SIZE + 0.06,
-          });
-          cliffTopBuckets[ci].push({
-            x,
-            y: baseY + h1 - 0.06,
-            z,
-            sx: TILE_SIZE * 0.82,
-            sy: h2,
-            sz: TILE_SIZE * 0.82,
+            baseY,
+            h1,
+            h2,
+            h,
+            dWalk,
+            mapKey,
           });
           if (dWalk === 1 && ((tx + tz) % 2 === 0)) {
             rockBuckets[ci].push({
@@ -4190,36 +3879,6 @@ export class Overworld {
             scale: 0.95 + ((tx + tz) % 3) * 0.1,
             color: flowerPalette[(tx + tz * 3) % flowerPalette.length],
           });
-        } else if (code === TILE_CODES.FENCE) {
-          const baseY = getEffectiveGroundHeight(tx * 1.4 - 238 + 0.7, tz * 1.4 - 252 + 0.7) - 0.03;
-          const nE = getPokeredTile(tx + 1, tz) === TILE_CODES.FENCE;
-          const nW = getPokeredTile(tx - 1, tz) === TILE_CODES.FENCE;
-          const nN = getPokeredTile(tx, tz - 1) === TILE_CODES.FENCE;
-          const nS = getPokeredTile(tx, tz + 1) === TILE_CODES.FENCE;
-          const isVertical = !nE && !nW && (nN || nS);
-          const rotY = isVertical ? Math.PI * 0.5 : 0;
-          const cosR = Math.cos(rotY);
-          const sinR = Math.sin(rotY);
-          const isTownFence = TOWN_MAP_KEYS.has(mapKey);
-
-          if (isTownFence) {
-            for (const off of [-0.52, 0.52]) {
-              whitePostBuckets[ci].push({ x: x + cosR * off, y: baseY, z: z - sinR * off, rotY, scale: 1 });
-            }
-            for (const ry of [0.24, 0.56]) {
-              whiteRailBuckets[ci].push({ x, y: baseY + ry, z, rotY, scale: 1 });
-            }
-            for (const po of [-0.3, 0, 0.3]) {
-              whitePicketBuckets[ci].push({ x: x + cosR * po, y: baseY, z: z - sinR * po, rotY, scale: 1 });
-            }
-          } else {
-            for (const off of [-0.52, 0.52]) {
-              woodPostBuckets[ci].push({ x: x + cosR * off, y: baseY, z: z - sinR * off, rotY, scale: 1 });
-            }
-            for (const ry of [0.28, 0.62]) {
-              woodRailBuckets[ci].push({ x, y: baseY + ry, z, rotY, scale: 1 });
-            }
-          }
         }
       }
     }
@@ -4243,58 +3902,40 @@ export class Overworld {
       fallbackColor: 0x78716c,
     });
 
-    const unitBoxGeo = this._cachedGeo('cliff:unitBox', () => {
-      const g = new THREE.BoxGeometry(1, 1, 1);
-      g.translate(0, 0.5, 0);
-      return g;
-    });
-    this._emitChunkedBatches(cliffBaseBuckets, unitBoxGeo, this._stdMat(0x334155, { flatShading: true }), {
-      castShadow: true,
-      receiveShadow: true,
-    });
-    this._emitChunkedBatches(cliffTopBuckets, unitBoxGeo, this._stdMat(0x475569, { flatShading: true }), {
-      castShadow: true,
-      receiveShadow: true,
-    });
-
-    // Fences (Town white picket & Route timber)
-    const whiteWoodMat = this._stdMat(0xf8fafc, { flatShading: true });
-    const postGeo = this._cachedGeo('pokered:fencePost', () => {
-      const shaft = new THREE.BoxGeometry(0.16, 0.74, 0.16);
-      shaft.translate(0, 0.37, 0);
-      const cap = new THREE.ConeGeometry(0.13, 0.12, 4);
-      cap.rotateY(Math.PI * 0.25);
-      cap.translate(0, 0.8, 0);
-      return mergeGeoParts([shaft, cap]);
-    });
-    const whiteRailGeo = this._boxGeo(TILE_SIZE, 0.1, 0.08);
-    const picketGeo = this._cachedGeo('pokered:fencePicket', () => {
-      const slat = new THREE.BoxGeometry(0.11, 0.58, 0.05);
-      slat.translate(0, 0.35, 0);
-      const tip = new THREE.ConeGeometry(0.075, 0.1, 4);
-      tip.rotateY(Math.PI * 0.25);
-      tip.scale(1.0, 1.0, 0.45);
-      tip.translate(0, 0.69, 0);
-      return mergeGeoParts([slat, tip]);
+    buildDetailedCliffs({
+      cliffTiles,
+      POKERED_W,
+      POKERED_H,
+      TILE_SIZE,
+      TILE_CODES,
+      HIGHLAND_MAP_KEYS,
+      getPokeredTile,
+      getPokeredMapAt,
+      tileToWorld,
+      getTerrainHeight,
+      hash2D,
+      getChunkIndex: this._getChunkIndex.bind(this),
+      emitChunkedBatches: this._emitChunkedBatches.bind(this),
+      cachedGeo: this._cachedGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
     });
 
-    this._emitChunkedBatches(whitePostBuckets, postGeo, whiteWoodMat, { castShadow: false, receiveShadow: true });
-    this._emitChunkedBatches(whiteRailBuckets, whiteRailGeo, whiteWoodMat, { castShadow: false, receiveShadow: true });
-    this._emitChunkedBatches(whitePicketBuckets, picketGeo, whiteWoodMat, { castShadow: false, receiveShadow: true });
-
-    const woodPostGeo = this._cachedGeo('pokered:woodPost', () => {
-      const g = new THREE.BoxGeometry(0.2, 0.88, 0.2);
-      g.translate(0, 0.44, 0);
-      return g;
-    });
-    const woodRailGeo = this._boxGeo(TILE_SIZE, 0.11, 0.1);
-    this._emitChunkedBatches(woodPostBuckets, woodPostGeo, this._stdMat(0x78350f, { flatShading: true }), {
-      castShadow: false,
-      receiveShadow: true,
-    });
-    this._emitChunkedBatches(woodRailBuckets, woodRailGeo, this._stdMat(0x92400e, { flatShading: true }), {
-      castShadow: false,
-      receiveShadow: true,
+    buildDetailedFences({
+      POKERED_W,
+      POKERED_H,
+      TILE_SIZE,
+      TILE_CODES,
+      TOWN_MAP_KEYS,
+      getPokeredTile,
+      getPokeredMapAt,
+      tileToWorld,
+      getEffectiveGroundHeight,
+      getChunkIndex: this._getChunkIndex.bind(this),
+      emitChunkedBatches: this._emitChunkedBatches.bind(this),
+      cachedGeo: this._cachedGeo.bind(this),
+      boxGeo: this._boxGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
+      mergeGeoParts,
     });
 
     // Flowers (bright 3-blossom clusters across every FLOWER tile)
@@ -4360,10 +4001,29 @@ export class Overworld {
       this._stdMat(0xfbbf24, { emissive: 0xf59e0b, emissiveIntensity: 0.25 }),
       { castShadow: false, receiveShadow: false }
     );
+
+    this._buildGroundClutter();
   }
 
   _buildGroundClutter() {
-    // Handled cleanly by chunked FLOWER and TALL_GRASS instanced batches.
+    buildGroundAccents({
+      POKERED_W,
+      POKERED_H,
+      TILE_SIZE,
+      TILE_CODES,
+      getPokeredTile,
+      getPokeredMapAt,
+      tileToWorld,
+      getEffectiveGroundHeight,
+      TOWN_MAP_KEYS,
+      HIGHLAND_MAP_KEYS,
+      hash2D,
+      getChunkIndex: this._getChunkIndex.bind(this),
+      emitChunkedBatches: this._emitChunkedBatches.bind(this),
+      cachedGeo: this._cachedGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
+      mergeGeoParts,
+    });
   }
 
   async _spawnPlayer() {
@@ -4468,7 +4128,6 @@ export class Overworld {
       inst.play('Idle');
       this.group.add(inst.root);
       const obstacleRef = { x, z, radius: 0.52 };
-      this.obstacles.push(obstacleRef);
 
       const alertSprite = createAlertSprite();
       alertSprite.position.set(0, 2.15, 0);
@@ -4478,7 +4137,7 @@ export class Overworld {
       const sightRange =
         typeof tr.sightRange === 'number' ? tr.sightRange : isBoss ? 0 : 7.0;
 
-      this.trainerEntities.push({
+      const trainerEntity = {
         data: tr,
         inst,
         alertSprite,
@@ -4491,7 +4150,12 @@ export class Overworld {
         sightRange,
         isBoss,
         defeated: false,
-      });
+        departing: false,
+        departed: false,
+      };
+      obstacleRef.isActive = () => !this._isTrainerRemoved(trainerEntity);
+      this.obstacles.push(obstacleRef);
+      this.trainerEntities.push(trainerEntity);
     }
   }
 
@@ -4548,15 +4212,23 @@ export class Overworld {
         baseY,
         z,
         yaw,
+        origX: x,
+        origZ: z,
+        origYaw: yaw,
+        steppedAside: false,
+        departed: false,
+        obstacleRef: null,
         phase: i * 0.85,
       };
-      this.storyEntities.push(entity);
-      this.obstacles.push({
+      const obstacleRef = {
         x,
         z,
         radius: 0.52,
-        isActive: () => !(entity.isPedestal && entity.collected),
-      });
+        isActive: () => !(entity.isPedestal && entity.collected) && !entity.departed,
+      };
+      entity.obstacleRef = obstacleRef;
+      this.storyEntities.push(entity);
+      this.obstacles.push(obstacleRef);
     }
   }
 
@@ -4755,7 +4427,8 @@ export class Overworld {
         !e.repeat &&
         (code === 'KeyF' || code === 'Space' || code === 'Enter' || code === 'KeyZ') &&
         this.currentPrompt &&
-        !this._trainerAlertPending
+        !this._trainerAlertPending &&
+        !this.cutscene?.isActive
       ) {
         this.interact();
       }
@@ -4771,7 +4444,7 @@ export class Overworld {
   }
 
   interact() {
-    if (!this.currentPrompt || this._trainerAlertPending) return;
+    if (!this.currentPrompt || this._trainerAlertPending || this.cutscene?.isActive) return;
     this.keys.clear();
     if (this.currentPrompt.kind === 'door' && this.currentPrompt.door) {
       this.doorCooldown = 0.85;
@@ -4808,6 +4481,68 @@ export class Overworld {
 
   update(dt, elapsed) {
     if (!this.active || !this.trainer) return;
+
+    if (this.cutscene?.isActive) {
+      this.cutscene.update(dt, elapsed);
+      this.trainer.root.position.copy(this.trainerPos);
+      this.trainer.root.rotation.y = this.trainerYaw;
+      this.trainer.update(dt);
+
+      const cpx = this.trainerPos.x;
+      const cpz = this.trainerPos.z;
+      const cullSq = this.animCullRadius * this.animCullRadius;
+      for (let i = 0; i < this.npcEntities.length; i++) {
+        const n = this.npcEntities[i];
+        if (n.inst?.root?.visible && (n.x - cpx) ** 2 + (n.z - cpz) ** 2 <= cullSq) {
+          n.inst.update(dt);
+        }
+      }
+      for (let i = 0; i < this.storyEntities.length; i++) {
+        const st = this.storyEntities[i];
+        if (!st.inst?.root?.visible || st.isPedestal) continue;
+        if ((st.x - cpx) ** 2 + (st.z - cpz) ** 2 <= cullSq) {
+          st.inst.update(dt);
+        }
+      }
+      for (let i = 0; i < this.trainerEntities.length; i++) {
+        const t = this.trainerEntities[i];
+        if (!t.inst?.root?.visible) continue;
+        if ((t.x - cpx) ** 2 + (t.z - cpz) ** 2 <= cullSq) {
+          t.inst.update(dt);
+        }
+      }
+      for (let i = 0; i < this.staticEntities.length; i++) {
+        const s = this.staticEntities[i];
+        if (s.defeated || !s.inst?.root?.visible) continue;
+        if ((s.x - cpx) ** 2 + (s.z - cpz) ** 2 <= cullSq) {
+          s.inst.update(dt);
+        }
+      }
+      for (let i = 0; i < this.wildCreatures.length; i++) {
+        const w = this.wildCreatures[i];
+        if (!w.alive || !w.inst?.root?.visible) continue;
+        if ((w.pos.x - cpx) ** 2 + (w.pos.z - cpz) ** 2 <= cullSq) {
+          w.inst.update(dt);
+        }
+      }
+
+      const target = this.cutscene.cameraTarget || this.trainerPos;
+      this.cameraYaw = 0;
+      const camOffX =
+        Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
+      const camOffZ =
+        Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
+      const camOffY = Math.sin(this.cameraPitch) * this.cameraDist + 1.5;
+
+      this._camDesiredPos.set(
+        target.x + camOffX,
+        target.y + camOffY,
+        target.z + camOffZ
+      );
+      this.camera.position.lerp(this._camDesiredPos, Math.min(1, dt * 8));
+      this.camera.lookAt(target.x, target.y + 1.15, target.z);
+      return;
+    }
 
     this.encounterCooldown = Math.max(0, this.encounterCooldown - dt);
     this.doorCooldown = Math.max(0, this.doorCooldown - dt);
@@ -5392,7 +5127,7 @@ export class Overworld {
     if (this._trainerApproach) {
       const ap = this._trainerApproach;
       const t = ap.trainerEntity;
-      if (!t || t.defeated) {
+      if (!t || t.defeated || this._isTrainerRemoved(t)) {
         this._clearTrainerApproach();
         return;
       }
@@ -5467,6 +5202,7 @@ export class Overworld {
 
     for (let i = 0; i < this.trainerEntities.length; i++) {
       const t = this.trainerEntities[i];
+      if (this._isTrainerRemoved(t)) continue;
       const dx = px - t.x;
       const dz = pz - t.z;
       const distSq = dx * dx + dz * dz;
@@ -5662,6 +5398,7 @@ export class Overworld {
 
     // 2. Trainers
     for (const t of this.trainerEntities) {
+      if (this._isTrainerRemoved(t)) continue;
       const d = Math.hypot(this.trainerPos.x - t.x, this.trainerPos.z - t.z);
       if (d < bestDist) {
         bestDist = d;
@@ -5733,10 +5470,12 @@ export class Overworld {
         const doorLabel = String(d.label || d.doorId)
           .replace(/\{PLAYER\}/gi, this.playerName || 'JOE')
           .replace(/\{RIVAL\}/gi, this.rivalName || 'EVIL JOE');
+        const ssAnneDeparted =
+          d.doorId === 'ss_anne' && this.storyFlags.has('ss_anne_departed');
         best = {
           kind: 'door',
           id: d.doorId,
-          label: `Enter ${doorLabel}`,
+          label: ssAnneDeparted ? 'Inspect Vermilion Harbor Pier' : `Enter ${doorLabel}`,
           door: d,
         };
       }
@@ -6102,14 +5841,16 @@ export class Overworld {
       worldGates: this.worldGateEntities
         .filter((g) => this._isWorldGateBlocked(g.data))
         .map((g) => ({ id: g.id, x: g.x, z: g.z })),
-      trainers: this.trainerEntities.map((t) => ({
-        id: t.data.id,
-        name: t.data.name,
-        x: t.x,
-        z: t.z,
-        isBoss: t.isBoss,
-        defeated: t.defeated,
-      })),
+      trainers: this.trainerEntities
+        .filter((t) => !this._isTrainerRemoved(t))
+        .map((t) => ({
+          id: t.data.id,
+          name: t.data.name,
+          x: t.x,
+          z: t.z,
+          isBoss: t.isBoss,
+          defeated: t.defeated,
+        })),
       orbs: this.orbEntities
         .filter((o) => !o.collected)
         .map((o) => ({ id: o.data.id, x: o.x, z: o.z })),

@@ -195,7 +195,7 @@ export class DiplomaUI {
             </div>
             <div class="diploma-seal" title="Official Golden Seal">🎖️</div>
             <div style="text-align:right">
-              <div style="font-weight:800;font-size:13px;color:#92400e">JOE-VERSE POKEMON LEAGUE</div>
+              <div style="font-weight:800;font-size:13px;color:#92400e">JOE-VERSE COPOLLAMON LEAGUE</div>
               <div style="font-size:11.5px;color:#64748b">Master Collector Honor</div>
             </div>
           </div>

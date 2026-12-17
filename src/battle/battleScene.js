@@ -162,6 +162,35 @@ const DEFAULT_BATTLE_OPTIONS = {
   battleStyle: 'shift',
 };
 
+const ULTIMATE_WINDUP_CAM_MOVES = new Set([
+  'hyperbeam',
+  'solarbeam',
+  'fireblast',
+  'hydropump',
+  'thunder',
+  'blizzard',
+  'explosion',
+  'selfdestruct',
+  'skyattack',
+  'fissure',
+  'guillotine',
+  'horndrill',
+  'seismictoss',
+]);
+
+const HEAVY_IMPACT_CAM_MOVES = new Set([
+  'earthquake',
+  'fissure',
+  'bodyslam',
+  'stomp',
+  'surf',
+  'hyperbeam',
+  'explosion',
+  'megapunch',
+  'megakick',
+  'crabhammer',
+]);
+
 const STRUGGLE_MOVE = {
   id: 'struggle',
   name: 'Struggle',
@@ -336,6 +365,7 @@ export class BattleScene {
     this._elapsed = 0;
     this._camShake = null;
     this._camPulse = null;
+    this._skillCamAccent = 0;
     this._lightPulse = null;
     this._shakeOffset = new THREE.Vector3();
     this._sceneHemi = null;
@@ -910,6 +940,7 @@ export class BattleScene {
     this.camera.lookAt(this.camCurrentLook);
     this._camShake = null;
     this._camPulse = null;
+    this._skillCamAccent = 0;
     this._lightPulse = null;
     if (this.camera.fov !== this._baseFov) {
       this.camera.fov = this._baseFov;
@@ -991,6 +1022,7 @@ export class BattleScene {
       this.battleVfx?.clear?.();
       this._camShake = null;
       this._camPulse = null;
+      this._skillCamAccent = 0;
       this._lightPulse = null;
       if (this._savedLights) {
         if (this._sceneHemi) {
@@ -1098,6 +1130,24 @@ export class BattleScene {
       duration: Math.max(0.08, Number(duration) || 0.26),
       elapsed: 0,
     };
+  }
+
+  /** Trigger a brief temporary additive FOV zoom punch for ultimate windups or heavy impacts. */
+  _triggerSkillCameraAccent(move, phase = 'windup', animOff = false) {
+    if (!this.active || animOff || !move) return;
+    const strip = (s) =>
+      String(s || '')
+        .toLowerCase()
+        .replace(/^tm\d*_?/i, '')
+        .replace(/[^a-z0-9]/g, '');
+    const key = strip(move.name || move.id);
+    const idKey = strip(move.id);
+
+    if (phase === 'windup' && (ULTIMATE_WINDUP_CAM_MOVES.has(key) || ULTIMATE_WINDUP_CAM_MOVES.has(idKey))) {
+      this._skillCamAccent = Math.min(this._skillCamAccent, -3.5);
+    } else if (phase === 'impact' && (HEAVY_IMPACT_CAM_MOVES.has(key) || HEAVY_IMPACT_CAM_MOVES.has(idKey))) {
+      this._skillCamAccent = Math.min(this._skillCamAccent, -2.5);
+    }
   }
 
   pulseArenaLight(colorHex = 0xffffff, dipAmount = 0.45, duration = 0.35) {
@@ -2030,7 +2080,7 @@ export class BattleScene {
       } else if (mid === 'dig' || mname === 'dig') {
         atkVol.semiInvuln = 'dig';
         if (atkModel?.root) atkModel.root.position.y = ARENA_ORIGIN.y - 0.55;
-        atkModel?.triggerJuice?.('ram_charge', { drill: true });
+        atkModel?.triggerJuice?.('dig_drill', { drill: true, charge: true });
         chargeMsg = `${atkPrefix}${atkName} dug a hole!`;
       } else if (mid === 'solarbeam' || mid === 'solar_beam' || mname === 'solarbeam') {
         atkModel?.triggerJuice?.('psychic_levitate', choreo.windupOpts);
@@ -2078,6 +2128,7 @@ export class BattleScene {
       timeScale: choreo.timeScale,
     });
     atkModel?.triggerJuice?.(choreo.windupJuice, choreo.windupOpts);
+    this._triggerSkillCameraAccent(move, 'windup', animOff);
     this.battleVfx?.playMoveWindup(move, fromPos, toPos, { animOff });
     await this._wait(240, true);
 
@@ -2739,6 +2790,7 @@ export class BattleScene {
         isExplode: false,
         animOff,
       });
+      this._triggerSkillCameraAccent(move, 'impact', animOff);
       audio.playCrit?.() ?? audio.playSuperEffective();
       const subMsg = hitRes.hitSubstitute
         ? hitRes.subBroke
@@ -2853,6 +2905,7 @@ export class BattleScene {
         isExplode: false,
         animOff,
       });
+      this._triggerSkillCameraAccent(move, 'impact', animOff);
       audio.playHit();
       const subMsg = hitRes.hitSubstitute
         ? hitRes.subBroke
@@ -2960,6 +3013,9 @@ export class BattleScene {
         isExplode,
         animOff,
       });
+      if (h === 0) {
+        this._triggerSkillCameraAccent(move, 'impact', animOff);
+      }
 
       if (isCrit) {
         audio.playCrit?.() ??
@@ -4085,24 +4141,33 @@ export class BattleScene {
       }
     }
 
-    // Camera FOV pulse
+    // Camera FOV pulse + spring-damped skill camera accent
+    let pulseDelta = 0;
     if (this._camPulse) {
       this._camPulse.elapsed += dt;
       const p = this._camPulse.elapsed / this._camPulse.duration;
       if (p >= 1) {
         this._camPulse = null;
-        if (this.camera.fov !== this._baseFov) {
-          this.camera.fov = this._baseFov;
-          this.camera.updateProjectionMatrix();
-        }
       } else {
-        const env = Math.sin(p * Math.PI);
-        const targetFov = Math.max(24, Math.min(54, this._baseFov + this._camPulse.zoomDelta * env));
-        if (Math.abs(this.camera.fov - targetFov) > 0.01) {
-          this.camera.fov = targetFov;
-          this.camera.updateProjectionMatrix();
-        }
+        pulseDelta = this._camPulse.zoomDelta * Math.sin(p * Math.PI);
       }
+    }
+    if (Math.abs(this._skillCamAccent) > 0.005) {
+      this._skillCamAccent *= Math.exp(-9.5 * Math.min(0.1, Math.max(0, dt)));
+      if (Math.abs(this._skillCamAccent) <= 0.005) this._skillCamAccent = 0;
+    } else {
+      this._skillCamAccent = 0;
+    }
+    const totalFovDelta = pulseDelta + this._skillCamAccent;
+    if (Math.abs(totalFovDelta) > 0.005) {
+      const targetFov = Math.max(24, Math.min(54, this._baseFov + totalFovDelta));
+      if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+        this.camera.fov = targetFov;
+        this.camera.updateProjectionMatrix();
+      }
+    } else if (this.camera.fov !== this._baseFov) {
+      this.camera.fov = this._baseFov;
+      this.camera.updateProjectionMatrix();
     }
 
     // Smooth camera position, gentle idle drift & damped shake

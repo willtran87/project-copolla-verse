@@ -33,7 +33,7 @@ PARENT_DIR = os.path.dirname(SCRIPT_DIR)
 if PARENT_DIR not in sys.path:
     sys.path.insert(0, PARENT_DIR)
 
-from blender.gen1_archetypes import build_gen1_creature  # noqa: E402
+from blender.gen1_custom_late import build_late_creature  # noqa: E402
 
 
 SPECS: list[dict] = [
@@ -470,7 +470,7 @@ SPECS: list[dict] = [
 
 def main() -> None:
     for spec in SPECS:
-        build_gen1_creature(spec)
+        build_late_creature(spec)
     print(f"[batch4] Built {len(SPECS)} creatures cleanly.")
 
 

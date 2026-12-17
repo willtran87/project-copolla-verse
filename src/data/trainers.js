@@ -146,12 +146,12 @@ export const NPCS = {
     modelUrl: '/models/npcs/gym_leader_flora.glb',
     dialogue: [
       'Mama Joe: Right! All kids leave home someday. It said so on TV, {PLAYER}!',
-      'Prof. Joe Oak next door in Pallet Town is looking for you. Rest up right here anytime your Copollamons get tired!',
+      'Prof. Joe next door in Pallet Town is looking for you. Rest up right here anytime your Copollamons get tired!',
     ],
   },
   prof_copolla: {
     id: 'prof_copolla',
-    name: 'Prof. Joe Oak',
+    name: 'Prof. Joe',
     title: 'Copollamon Prof.',
     role: 'professor',
     interiorId: 'prof_lab',
@@ -161,7 +161,7 @@ export const NPCS = {
     yaw: 0,
     modelUrl: '/models/npcs/prof_copolla.glb',
     dialogue: [
-      'Hello there! Welcome to Pallet Town in the world of Copollamons—I’m Prof. Joe Oak!',
+      'Hello there! Welcome to Pallet Town in the world of Copollamons—I’m Prof. Joe!',
       'Every wild Copollamon in Kanto wears Joe’s calm, serene smile. Collect data on all 151 species in your Joedex!',
       'Challenge all 8 Kanto Gyms from Brock Joe to Giovanni Joe, then prove your heart at Indigo Plateau!',
     ],
@@ -281,9 +281,9 @@ export const NPCS = {
     z: -5.2,
     yaw: 0,
     modelUrl: '/models/npcs/prof_copolla.glb',
-    label: 'Rescue Mr. Fuji Joe (Pokemon Tower)',
+    label: 'Rescue Mr. Fuji Joe (Copollamon Tower)',
     dialogue: [
-      "Thank you for calming Pokemon Tower's restless spirits! Take this POKE FLUTE—its melody wakes sleeping Snorlajoe!",
+      "Thank you for calming Copollamon Tower's restless spirits! Take this JOE FLUTE—its melody wakes sleeping Snorlajoe!",
     ],
   },
   silph_president: {
@@ -310,7 +310,7 @@ export const NPCS = {
   },
   mansion_journal: {
     id: 'mansion_journal',
-    name: 'Pokemon Mansion Diary',
+    name: 'Copollamon Mansion Diary',
     title: 'Lab Journal',
     role: 'story',
     kind: 'story_npc',
@@ -321,10 +321,10 @@ export const NPCS = {
     x: 0,
     z: -4.6,
     yaw: 0,
-    label: 'Read Mewtwo Diary & Take Secret Key',
+    label: 'Read Mewtwojoe Diary & Take Secret Key',
     dialogue: [
       'Diary: July 5, Guyana, South America. A new Copollamon was discovered deep in the jungle...',
-      'Diary: Feb. 6. MEW gave birth. We named the newborn MEWTWO. Its power is far too vicious to contain!',
+      'Diary: Feb. 6. MEWJOE gave birth. We named the newborn MEWTWOJOE. Its power is far too vicious to contain!',
       'Tucked inside the ruined journal, you found the SECRET KEY for Cinnabar Island’s Gym!',
     ],
   },
@@ -342,6 +342,8 @@ export const TRAINERS = {
     interiorId: 'prof_lab',
     isLabBattle: true,
     usesRivalStarter: true,
+    despawnsOnDefeat: true,
+    departMode: 'lab_exit',
     sightRange: 0,
     encounterMusic: 'meetRival',
     modelUrl: '/models/npcs/rival.glb',
@@ -755,6 +757,8 @@ export const TRAINERS = {
     sightRange: 0,
     encounterMusic: 'meetEvilTrainer',
     isGymLeader: true,
+    despawnsOnDefeat: true,
+    departMode: 'vanish',
     badgeId: 'earth_badge',
     tmReward: 'tm27_fissure',
     requiresBadges: 7,
@@ -861,7 +865,7 @@ export const TRAINERS = {
       'Run along, child! Come back when you hold all 8 Kanto Gym Badges!',
     ],
     dialogueBefore: [
-      'I am Agatha Joe of the Elite Four! Prof. Joe Oak’s taken a lot of interest in you, child.',
+      'I am Agatha Joe of the Elite Four! Prof. Joe’s taken a lot of interest in you, child.',
       'That old duff was once tough and handsome—now he just fiddles with his Joedex! Copollamons are for fighting—I’ll show you how a real trainer battles!',
     ],
     dialogueAfter: [
@@ -968,6 +972,9 @@ export const TRAINERS = {
     sightRange: 6,
     encounterMusic: 'meetRival',
     usesRivalStarter: true,
+    despawnsOnDefeat: true,
+    departMode: 'walk_off',
+    departDir: { x: -1, z: 0 },
     modelUrl: '/models/npcs/rival.glb',
     rewardMoney: 315,
     party: [
@@ -1006,6 +1013,9 @@ export const TRAINERS = {
     sightRange: 6,
     encounterMusic: 'meetRival',
     usesRivalStarter: true,
+    despawnsOnDefeat: true,
+    departMode: 'walk_off',
+    departDir: { x: 0, z: -1 },
     modelUrl: '/models/npcs/rival.glb',
     rewardMoney: 595,
     party: [
@@ -1052,6 +1062,9 @@ export const TRAINERS = {
     sightRange: 6,
     encounterMusic: 'meetRival',
     usesRivalStarter: true,
+    despawnsOnDefeat: true,
+    departMode: 'walk_off',
+    departDir: { x: 0, z: -1 },
     modelUrl: '/models/npcs/rival.glb',
     rewardMoney: 1300,
     party: [
@@ -1092,12 +1105,15 @@ export const TRAINERS = {
     id: 'rival_lavender',
     name: '{RIVAL}',
     title: 'Rival',
-    zone: 'Lavender Town · Pokemon Tower',
+    zone: 'Lavender Town · Copollamon Tower',
     ...mapEntityPos('LavenderTown', 11, 7),
     yaw: -Math.PI / 2,
     sightRange: 6,
     encounterMusic: 'meetRival',
     usesRivalStarter: true,
+    despawnsOnDefeat: true,
+    departMode: 'walk_off',
+    departDir: { x: -1, z: 0 },
     modelUrl: '/models/npcs/rival.glb',
     rewardMoney: 1625,
     party: [
@@ -1132,7 +1148,7 @@ export const TRAINERS = {
     },
     dialogueBefore: [
       'Hey {PLAYER}! What brings you to Lavender Town? Your Copollamons don’t look fainted!',
-      'At least I can make them faint right here outside Pokemon Tower!',
+      'At least I can make them faint right here outside Copollamon Tower!',
     ],
     dialogueAfter: [
       'What?! How’d you pull that off again? Fine—I’ll see you in Saffron City!',
@@ -1148,6 +1164,9 @@ export const TRAINERS = {
     sightRange: 5,
     encounterMusic: 'meetRival',
     usesRivalEvolvedStarter: true,
+    despawnsOnDefeat: true,
+    departMode: 'walk_off',
+    departDir: { x: 0, z: 1 },
     modelUrl: '/models/npcs/rival.glb',
     rewardMoney: 2600,
     party: [
@@ -1334,7 +1353,7 @@ export const TRAINERS = {
     id: 'tower_channeler',
     name: 'Channeler Joe',
     title: 'Channeler',
-    zone: 'Lavender Town · Pokemon Tower',
+    zone: 'Lavender Town · Copollamon Tower',
     interiorId: 'pokemon_tower',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
@@ -1345,7 +1364,7 @@ export const TRAINERS = {
       { speciesId: 'haunterjoe', level: 24 },
     ],
     dialogueBefore: [
-      'Give... me... your... soul... Heeheehee! Even the spirits in Pokemon Tower wear Joe’s calm smile!',
+      'Give... me... your... soul... Heeheehee! Even the spirits in Copollamon Tower wear Joe’s calm smile!',
     ],
     dialogueAfter: [
       'Whoo... The evil spirit has left me! Mr. Fuji Joe is waiting up at the top altar!',
@@ -1357,6 +1376,7 @@ export const TRAINERS = {
     title: 'Team Rocket',
     zone: 'Saffron City · Silph Co.',
     interiorId: 'silph_co',
+    clearedByTrainer: 'silph_giovanni',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
     modelUrl: '/models/npcs/trainer_scout.glb',
@@ -1379,6 +1399,8 @@ export const TRAINERS = {
     title: 'Team Rocket Boss',
     zone: 'Saffron City · Silph Co.',
     interiorId: 'silph_co',
+    despawnsOnDefeat: true,
+    departMode: 'vanish',
     sightRange: 0,
     encounterMusic: 'meetEvilTrainer',
     modelUrl: '/models/npcs/gym_leader_draco.glb',
@@ -1547,6 +1569,8 @@ export const TRAINERS = {
     title: 'Team Rocket',
     zone: 'Mt. Moon',
     interiorId: 'mt_moon',
+    despawnsOnDefeat: true,
+    departMode: 'walk_off',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
     modelUrl: '/models/npcs/trainer_scout.glb',
@@ -1590,6 +1614,8 @@ export const TRAINERS = {
     title: 'Rival',
     zone: 'Vermilion City · S.S. Anne',
     interiorId: 'ss_anne',
+    despawnsOnDefeat: true,
+    departMode: 'walk_exit',
     sightRange: 0,
     encounterMusic: 'meetRival',
     usesRivalStarter: true,
@@ -1635,6 +1661,7 @@ export const TRAINERS = {
     title: 'Team Rocket',
     zone: 'Celadon City · Rocket Hideout',
     interiorId: 'rocket_hideout',
+    clearedByTrainer: 'hideout_giovanni',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
     modelUrl: '/models/npcs/trainer_scout.glb',
@@ -1657,6 +1684,7 @@ export const TRAINERS = {
     title: 'Team Rocket',
     zone: 'Celadon City · Rocket Hideout',
     interiorId: 'rocket_hideout',
+    clearedByTrainer: 'hideout_giovanni',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
     modelUrl: '/models/npcs/trainer_scout.glb',
@@ -1679,6 +1707,8 @@ export const TRAINERS = {
     title: 'Team Rocket Boss',
     zone: 'Celadon City · Rocket Hideout',
     interiorId: 'rocket_hideout',
+    despawnsOnDefeat: true,
+    departMode: 'vanish',
     sightRange: 0,
     isBoss: true,
     giftKeyItemId: 'silph_scope',
@@ -1703,7 +1733,7 @@ export const TRAINERS = {
     id: 'tower_channeler_2',
     name: 'Channeler Hope Joe',
     title: 'Channeler',
-    zone: 'Lavender Town · Pokemon Tower',
+    zone: 'Lavender Town · Copollamon Tower',
     interiorId: 'pokemon_tower',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
@@ -1714,7 +1744,7 @@ export const TRAINERS = {
       { speciesId: 'gastlyjoe', level: 24 },
     ],
     dialogueBefore: [
-      'Flee... flee from the restless spirits of Pokemon Tower... Heehee!',
+      'Flee... flee from the restless spirits of Copollamon Tower... Heehee!',
     ],
     dialogueAfter: [
       'Ah... My head is clear again! Thank you for soothing the spirits!',
@@ -1726,6 +1756,8 @@ export const TRAINERS = {
     title: 'Rival',
     zone: 'Saffron City · Silph Co. 7F',
     interiorId: 'silph_co',
+    despawnsOnDefeat: true,
+    departMode: 'warp_out',
     sightRange: 0,
     encounterMusic: 'meetRival',
     usesRivalEvolvedStarter: true,
@@ -2110,6 +2142,7 @@ export const STORY_NPCS = [
   {
     id: 'mtmoon_fossils',
     name: 'Mt. Moon Fossils',
+    interiorId: 'mt_moon',
     kindType: 'fossil_choice',
     ...mapPt('Route4', 26, 6),
     storyFlag: 'mtmoon_fossil_taken',
@@ -2124,7 +2157,8 @@ export const STORY_NPCS = [
   },
   {
     id: 'bill_joe',
-    name: 'Bill Joe (Pokemaniac)',
+    name: 'Bill Joe (Joemaniac)',
+    interiorId: 'bills_cottage',
     modelUrl: '/models/npcs/prof_copolla.glb',
     ...mapPt('Route25', 47, 4),
     yaw: 0,
@@ -2138,6 +2172,7 @@ export const STORY_NPCS = [
   {
     id: 'celadon_eevee',
     name: 'Celadon Rooftop Gift',
+    interiorId: 'celadon_mansion',
     ...mapPt('CeladonCity', 24, 2),
     storyFlag: 'celadon_eevee_taken',
     giftSpeciesId: 'eeveejoe',
@@ -2174,9 +2209,9 @@ export const STORY_NPCS = [
     yaw: 0,
     storyFlag: 'fuji_saved',
     giftKeyItemId: 'poke_flute',
-    label: 'Rescue Mr. Fuji Joe (Pokemon Tower)',
+    label: 'Rescue Mr. Fuji Joe (Copollamon Tower)',
     dialogue: [
-      "Thank you for calming Pokemon Tower's restless spirits! Take this POKE FLUTE—its melody wakes sleeping Snorlajoe!",
+      "Thank you for calming Copollamon Tower's restless spirits! Take this JOE FLUTE—its melody wakes sleeping Snorlajoe!",
     ],
   },
   {
@@ -2200,17 +2235,17 @@ export const STORY_NPCS = [
   },
   {
     id: 'mansion_journal',
-    name: 'Pokemon Mansion Diary',
+    name: 'Copollamon Mansion Diary',
     role: 'story',
     interiorId: 'pokemon_mansion',
     x: 0,
     z: -4.6,
     storyFlag: 'has_secret_key',
     giftKeyItemId: 'secret_key',
-    label: 'Read Mewtwo Diary & Take Secret Key',
+    label: 'Read Mewtwojoe Diary & Take Secret Key',
     dialogue: [
       'Diary: July 5, Guyana, South America. A new Copollamon was discovered deep in the jungle...',
-      'Diary: Feb. 6. MEW gave birth. We named the newborn MEWTWO. Its power is far too vicious to contain!',
+      'Diary: Feb. 6. MEWJOE gave birth. We named the newborn MEWTWOJOE. Its power is far too vicious to contain!',
       'Tucked inside the ruined journal, you found the SECRET KEY for Cinnabar Island’s Gym!',
     ],
   },
@@ -2221,9 +2256,10 @@ export const STORY_NPCS = [
     ...mapPt('ViridianCity', 18, 4),
     yaw: 0,
     storyFlag: 'delivered_oaks_parcel',
+    unlockedOffset: { dx: -2.4, dz: 0.4, yaw: Math.PI * 0.5 },
     label: 'Talk to Old Man Joe',
     dialogue: [
-      "You can't go through here until I've had my coffee! Pick up Oak's Parcel at Viridian Joe-Mart and bring it to Prof. Joe Oak first!",
+      "You can't go through here until I've had my coffee! Pick up Prof. Joe's Parcel at Viridian Joe-Mart and bring it to Prof. Joe first!",
     ],
     dialogueDone: [
       "Ah, that coffee hit the spot! Watch out for wild Weedlejoe in Viridian Forest—and press F to throw Joeballs when wild Copollamons are weakened!",
@@ -2236,6 +2272,7 @@ export const STORY_NPCS = [
     ...mapPt('PewterCity', 38, 17),
     yaw: -Math.PI * 0.5,
     requiresBadgeId: 'boulder_badge',
+    unlockedOffset: { dx: 0, dz: -2.4, yaw: 0 },
     label: 'Talk to Pewter Guide Joe',
     dialogue: [
       "Hey, rookie! Think you're ready for Route 3? Beat Gym Leader Brock Joe at Pewter Gym for the Boulder Badge first!",
@@ -2252,6 +2289,7 @@ export const STORY_NPCS = [
     yaw: -Math.PI * 0.5,
     storyFlag: 'saffron_unlocked',
     requiresKeyItemId: 'fresh_water',
+    unlockedOffset: { dx: 0, dz: -2.2, yaw: 0 },
     label: 'Give Fresh Water to Saffron Guard',
     dialogue: [
       "I'm on guard duty. Gee, I'm thirsty, though! Oh wait there, the road to Saffron City is closed.",
@@ -2268,6 +2306,7 @@ export const STORY_NPCS = [
     ...mapPt('CeruleanCity', 3, 12),
     yaw: Math.PI * 0.25,
     requiresHallOfFame: true,
+    unlockedOffset: { dx: 2.2, dz: 0.4, yaw: -Math.PI * 0.5 },
     label: 'Talk to Cerulean Cave Guard',
     dialogue: [
       'Halt! Cerulean Cave houses terrifyingly strong Copollamons. Only a Kanto League Champion may enter!',
@@ -2283,6 +2322,7 @@ export const STORY_NPCS = [
     ...mapPt('Route22', 7, 6),
     yaw: 0,
     requiresBadges: 8,
+    unlockedOffset: { dx: -2.2, dz: 0, yaw: Math.PI * 0.5 },
     label: 'Talk to Route 23 Badge Guard',
     dialogue: [
       'You may pass only if you hold all 8 Kanto Gym Badges! Come back once you have defeated every Gym Leader!',
@@ -2358,7 +2398,7 @@ export const STORY_NPCS = [
     giftKeyItemId: 'hm05_flash',
     label: "Talk to Prof. Joe's Aide (HM05 Flash)",
     dialogue: [
-      'Hi {PLAYER}! Prof. Joe Oak asked me to deliver HM05 FLASH once you have caught at least 10 different Copollamon species!',
+      'Hi {PLAYER}! Prof. Joe asked me to deliver HM05 FLASH once you have caught at least 10 different Copollamon species!',
     ],
     dialogueSuccess: [
       'Awesome—10+ species recorded! Take HM05 FLASH! With the Boulder Badge it lights up Rock Tunnel!',
@@ -2580,7 +2620,7 @@ export const ROUTE_SIGNS = [
     rotY: 0.15,
     lines: [
       'PALLET TOWN: Shades of your journey await! North leads to Route 1 and Viridian City.',
-      'TRAINER TIPS! Visit Prof. Joe Oak’s Lab to choose your first partner, and press M to open the Kanto Town Map.',
+      'TRAINER TIPS! Visit Prof. Joe’s Lab to choose your first partner, and press M to open the Kanto Town Map.',
     ],
   },
   {
@@ -2629,7 +2669,7 @@ export const ROUTE_SIGNS = [
     ...mapPt('LavenderTown', 6, 7),
     rotY: -0.15,
     lines: [
-      'LAVENDER TOWN: The Noble Purple Town! Pokemon Tower rises just to the south.',
+      'LAVENDER TOWN: The Noble Purple Town! Copollamon Tower rises just to the south.',
       'Route 12’s Silence Bridge continues south toward Fuchsia City and the Safari Zone.',
     ],
   },
@@ -2824,7 +2864,7 @@ export function getJoedexRating(seenCount = 0, caughtCount = 0) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — You finally got at least 60 species! Saffron's Silph Co. adventure awaits!`;
   }
   if (caught >= 50) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You've already got 50 species! Explore Celadon City and Lavender's Pokemon Tower!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You've already got 50 species! Explore Celadon City and Lavender's Copollamon Tower!`;
   }
   if (caught >= 40) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — Looking good! Head east from Cerulean through Rock Tunnel!`;

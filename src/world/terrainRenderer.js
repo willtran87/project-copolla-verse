@@ -1,0 +1,1184 @@
+import * as THREE from 'three';
+
+function createSeamlessCanvasTexture(drawFn) {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  drawFn(ctx, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeSeededRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+function drawWrapped(size, fn) {
+  for (let ox = -size; ox <= size; ox += size) {
+    for (let oy = -size; oy <= size; oy += size) {
+      fn(ox, oy);
+    }
+  }
+}
+
+function createGrassTexture() {
+  return createSeamlessCanvasTexture((ctx, size) => {
+    const rng = makeSeededRng(101);
+    ctx.fillStyle = '#67ba50';
+    ctx.fillRect(0, 0, size, size);
+
+    // Soft sunlit meadow patches
+    for (let i = 0; i < 64; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const rx = 14 + rng() * 24;
+      const ry = 10 + rng() * 18;
+      ctx.fillStyle = rng() > 0.45 ? 'rgba(110, 194, 85, 0.42)' : 'rgba(96, 179, 76, 0.42)';
+      drawWrapped(size, (ox, oy) => {
+        ctx.beginPath();
+        ctx.ellipse(x + ox, y + oy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // Crisp stylized 3-blade grass tufts
+    for (let i = 0; i < 88; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const h = 4 + rng() * 4.5;
+      const light = rng() > 0.4;
+      drawWrapped(size, (ox, oy) => {
+        const px = x + ox;
+        const py = y + oy;
+        ctx.strokeStyle = light ? '#7fd364' : '#53a341';
+        ctx.lineWidth = 1.35;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - 2.2, py - h * 0.85);
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + 0.3, py - h);
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + 2.4, py - h * 0.78);
+        ctx.stroke();
+      });
+    }
+
+    // Tiny clover flecks
+    for (let i = 0; i < 36; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      ctx.fillStyle = rng() > 0.5 ? '#88dc6c' : '#58a845';
+      drawWrapped(size, (ox, oy) => {
+        ctx.beginPath();
+        ctx.arc(x + ox, y + oy, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+  });
+}
+
+function createDirtTexture() {
+  return createSeamlessCanvasTexture((ctx, size) => {
+    const rng = makeSeededRng(202);
+    ctx.fillStyle = '#e6d8ae';
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle compacted path warmth variation
+    for (let i = 0; i < 52; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const r = 14 + rng() * 26;
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(238, 226, 188, 0.45)' : 'rgba(218, 202, 156, 0.38)';
+      drawWrapped(size, (ox, oy) => {
+        ctx.beginPath();
+        ctx.ellipse(x + ox, y + oy, r, r * 0.72, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // Delicate pebble grain
+    for (let i = 0; i < 150; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const rx = 1.1 + rng() * 2.1;
+      const ry = 0.8 + rng() * 1.4;
+      const rot = rng() * Math.PI;
+      const dark = rng() > 0.4;
+      drawWrapped(size, (ox, oy) => {
+        ctx.save();
+        ctx.translate(x + ox, y + oy);
+        ctx.rotate(rot);
+        ctx.fillStyle = dark ? '#cab888' : '#d8c89b';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (rx > 2.0) {
+          ctx.fillStyle = 'rgba(248, 240, 215, 0.55)';
+          ctx.beginPath();
+          ctx.ellipse(-rx * 0.25, -ry * 0.25, rx * 0.4, ry * 0.35, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+    }
+  });
+}
+
+function roundedRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function createFlagstoneTexture() {
+  return createSeamlessCanvasTexture((ctx, size) => {
+    const rng = makeSeededRng(303);
+    // Grout base
+    ctx.fillStyle = '#bfb6a1';
+    ctx.fillRect(0, 0, size, size);
+
+    // 2x2 running-bond town flagstones (aligned per tile)
+    const rows = 2;
+    const cols = 2;
+    const cellW = size / cols;
+    const cellH = size / rows;
+    const gap = 5;
+
+    const shades = ['#e4ddd0', '#e8e2d6', '#dfd7c8', '#e5dfd2'];
+    for (let r = 0; r < rows; r++) {
+      const offsetX = r % 2 === 1 ? cellW * 0.5 : 0;
+      for (let c = -1; c <= cols; c++) {
+        const sx = c * cellW + offsetX + gap * 0.5;
+        const sy = r * cellH + gap * 0.5;
+        const sw = cellW - gap;
+        const sh = cellH - gap;
+        const shade = shades[(r * 3 + ((c + 4) % 4)) % shades.length];
+
+        ctx.fillStyle = shade;
+        roundedRectPath(ctx, sx, sy, sw, sh, 8);
+        ctx.fill();
+
+        // Crisp top-left highlight & bottom-right bevel
+        ctx.strokeStyle = '#f1ece2';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(sx + 8, sy + sh - 8);
+        ctx.lineTo(sx + 8, sy + 8);
+        ctx.lineTo(sx + sw - 8, sy + 8);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#cfc7b5';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(sx + sw - 6, sy + 10);
+        ctx.lineTo(sx + sw - 6, sy + sh - 6);
+        ctx.lineTo(sx + 10, sy + sh - 6);
+        ctx.stroke();
+      }
+    }
+
+    // Subtle limestone speckles
+    for (let i = 0; i < 90; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(191, 182, 161, 0.28)' : 'rgba(255, 252, 245, 0.32)';
+      drawWrapped(size, (ox, oy) => {
+        ctx.fillRect(x + ox, y + oy, 2, 2);
+      });
+    }
+  });
+}
+
+function createRockPathTexture() {
+  return createSeamlessCanvasTexture((ctx, size) => {
+    const rng = makeSeededRng(404);
+    ctx.fillStyle = '#bcb6a8';
+    ctx.fillRect(0, 0, size, size);
+
+    // Crushed highland slate & gravel chips
+    for (let i = 0; i < 72; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const rx = 8 + rng() * 14;
+      const ry = 6 + rng() * 10;
+      const rot = rng() * Math.PI;
+      const col = rng() > 0.48 ? '#c8c2b4' : '#aea89b';
+      drawWrapped(size, (ox, oy) => {
+        ctx.save();
+        ctx.translate(x + ox, y + oy);
+        ctx.rotate(rot);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(-rx, -ry * 0.4);
+        ctx.lineTo(0, -ry);
+        ctx.lineTo(rx, -ry * 0.2);
+        ctx.lineTo(rx * 0.7, ry);
+        ctx.lineTo(-rx * 0.6, ry * 0.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(130, 124, 112, 0.35)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    // Fine highland grit
+    for (let i = 0; i < 120; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      ctx.fillStyle = rng() > 0.5 ? '#d6d0c4' : '#969083';
+      drawWrapped(size, (ox, oy) => {
+        ctx.fillRect(x + ox, y + oy, 2.2, 2.2);
+      });
+    }
+  });
+}
+
+function createTurfTexture() {
+  return createSeamlessCanvasTexture((ctx, size) => {
+    const rng = makeSeededRng(505);
+    ctx.fillStyle = '#338a3c';
+    ctx.fillRect(0, 0, size, size);
+
+    // Deep dappled emerald foliage pockets
+    for (let i = 0; i < 68; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const r = 10 + rng() * 18;
+      ctx.fillStyle = rng() > 0.45 ? 'rgba(38, 112, 49, 0.56)' : 'rgba(69, 158, 72, 0.46)';
+      drawWrapped(size, (ox, oy) => {
+        ctx.beginPath();
+        ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // Lush emerald grass clusters
+    for (let i = 0; i < 110; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const h = 5 + rng() * 5.5;
+      const highlight = rng() > 0.42;
+      drawWrapped(size, (ox, oy) => {
+        const px = x + ox;
+        const py = y + oy;
+        ctx.strokeStyle = highlight ? '#459e48' : '#267031';
+        ctx.lineWidth = 1.65;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - 2.6, py - h * 0.82);
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + 0.2, py - h);
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + 2.8, py - h * 0.78);
+        ctx.stroke();
+      });
+    }
+  });
+}
+
+function createSandTexture() {
+  return createSeamlessCanvasTexture((ctx, size) => {
+    const rng = makeSeededRng(606);
+    ctx.fillStyle = '#edd9a2';
+    ctx.fillRect(0, 0, size, size);
+
+    // Periodic wind-rippled beach sand waves
+    for (let y = 0; y < size; y += 2) {
+      for (let x = 0; x < size; x += 4) {
+        const wave = Math.sin((y / size) * Math.PI * 8 + Math.sin((x / size) * Math.PI * 4) * 1.1);
+        if (wave > 0.35) {
+          ctx.fillStyle = 'rgba(246, 231, 186, 0.42)';
+          ctx.fillRect(x, y, 4, 2);
+        } else if (wave < -0.45) {
+          ctx.fillStyle = 'rgba(222, 198, 138, 0.36)';
+          ctx.fillRect(x, y, 4, 2);
+        }
+      }
+    }
+
+    // Fine warm sand & shell grains
+    for (let i = 0; i < 110; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      ctx.fillStyle = rng() > 0.4 ? 'rgba(214, 188, 128, 0.6)' : 'rgba(252, 243, 214, 0.65)';
+      drawWrapped(size, (ox, oy) => {
+        ctx.fillRect(x + ox, y + oy, 2, 1.5);
+      });
+    }
+  });
+}
+
+export function buildPokeredTerrainMesh({
+  POKERED_W,
+  POKERED_H,
+  TILE_SIZE,
+  TILE_CODES,
+  getPokeredTile,
+  getPokeredMapAt,
+  getTerrainHeight,
+  TOWN_MAP_KEYS,
+  HIGHLAND_MAP_KEYS,
+  roads = [],
+  worldToTile = null,
+  hash2D,
+}) {
+  const worldW = POKERED_W * TILE_SIZE; // 476
+  const worldH = POKERED_H * TILE_SIZE; // 504
+  const segX = 220;
+  const segZ = 232;
+
+  const indexedGeo = new THREE.PlaneGeometry(worldW, worldH, segX, segZ);
+  indexedGeo.rotateX(-Math.PI / 2);
+
+  const ipos = indexedGeo.attributes.position;
+  const cols = segX + 1;
+  for (let gz = 0; gz <= segZ; gz++) {
+    for (let gx = 0; gx <= segX; gx++) {
+      const idx = gz * cols + gx;
+      const vx = ipos.getX(idx);
+      const vz = ipos.getZ(idx);
+      let vy = getTerrainHeight(vx, vz);
+
+      const tx = Math.max(0, Math.min(POKERED_W - 1, Math.floor((vx + worldW * 0.5) / TILE_SIZE)));
+      const tz = Math.max(0, Math.min(POKERED_H - 1, Math.floor((vz + worldH * 0.5) / TILE_SIZE)));
+      const code = getPokeredTile(tx, tz);
+      const mapInfo = getPokeredMapAt ? getPokeredMapAt(tx, tz) : null;
+      const mapKey = mapInfo?.key || '';
+      const isTown = TOWN_MAP_KEYS?.has ? TOWN_MAP_KEYS.has(mapKey) : Array.isArray(TOWN_MAP_KEYS) ? TOWN_MAP_KEYS.includes(mapKey) : false;
+
+      // Subtle organic faceted jitter <= 0.04 ONLY on non-town GROUND
+      if (code === TILE_CODES.GROUND && !isTown) {
+        const jitter = (hash2D(gx, gz, 41) - 0.5) * 0.068; // [-0.034, +0.034]
+        vy += jitter;
+      }
+      ipos.setY(idx, vy);
+    }
+  }
+  ipos.needsUpdate = true;
+
+  const geo = indexedGeo.toNonIndexed();
+  indexedGeo.dispose();
+  geo.computeVertexNormals();
+
+  // Visual-only path promotion (never modifies pokeredWorldGrid collision data)
+  const visualCode = new Uint8Array(POKERED_W * POKERED_H);
+  for (let tz = 0; tz < POKERED_H; tz++) {
+    for (let tx = 0; tx < POKERED_W; tx++) {
+      visualCode[tz * POKERED_W + tx] = getPokeredTile(tx, tz);
+    }
+  }
+
+  const promotePath = (tx, tz) => {
+    if (tx < 0 || tx >= POKERED_W || tz < 0 || tz >= POKERED_H) return;
+    const idx = tz * POKERED_W + tx;
+    if (visualCode[idx] === TILE_CODES.GROUND) {
+      visualCode[idx] = TILE_CODES.PATH;
+    }
+  };
+
+  const paintRect = (x0, z0, x1, z1) => {
+    for (let tz = z0; tz <= z1; tz++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        promotePath(tx, tz);
+      }
+    }
+  };
+
+  const paintPolyline = (tilePts, radius = 0.85) => {
+    if (!Array.isArray(tilePts) || tilePts.length < 2) return;
+    const rCeil = Math.ceil(radius) + 1;
+    const r2 = radius * radius;
+    for (let i = 0; i < tilePts.length - 1; i++) {
+      const [ax, az] = tilePts[i];
+      const [bx, bz] = tilePts[i + 1];
+      const dx = bx - ax;
+      const dz = bz - az;
+      const len2 = dx * dx + dz * dz;
+      const minX = Math.max(0, Math.floor(Math.min(ax, bx) - rCeil));
+      const maxX = Math.min(POKERED_W - 1, Math.ceil(Math.max(ax, bx) + rCeil));
+      const minZ = Math.max(0, Math.floor(Math.min(az, bz) - rCeil));
+      const maxZ = Math.min(POKERED_H - 1, Math.ceil(Math.max(az, bz) + rCeil));
+      for (let tz = minZ; tz <= maxZ; tz++) {
+        for (let tx = minX; tx <= maxX; tx++) {
+          const t = len2 > 1e-6 ? Math.max(0, Math.min(1, ((tx - ax) * dx + (tz - az) * dz) / len2)) : 0;
+          const px = ax + t * dx;
+          const pz = az + t * dz;
+          const dist2 = (tx - px) * (tx - px) + (tz - pz) * (tz - pz);
+          if (dist2 <= r2) {
+            promotePath(tx, tz);
+          }
+        }
+      }
+    }
+  };
+
+  // Every town door opens onto a clean stone threshold tile
+  for (let tz = 0; tz < POKERED_H - 1; tz++) {
+    for (let tx = 0; tx < POKERED_W; tx++) {
+      if (visualCode[tz * POKERED_W + tx] === TILE_CODES.DOOR) {
+        const key = getPokeredMapAt ? getPokeredMapAt(tx, tz)?.key || '' : '';
+        const isTown = TOWN_MAP_KEYS?.has
+          ? TOWN_MAP_KEYS.has(key)
+          : Array.isArray(TOWN_MAP_KEYS)
+          ? TOWN_MAP_KEYS.includes(key)
+          : false;
+        if (isTown) {
+          promotePath(tx, tz + 1);
+        }
+      }
+    }
+  }
+
+  // Pallet Town walkways linking Red's House, Blue's House, Oak's Lab, North Exit & South Shore
+  paintRect(52, 240, 64, 241);
+  paintRect(59, 236, 61, 240);
+  paintRect(56, 241, 57, 246);
+  paintRect(53, 246, 63, 246);
+  paintRect(53, 247, 55, 247);
+
+  // Route 1 scenic packed-dirt trail threading natural openings around tall grass & ledges
+  paintPolyline(
+    [
+      [60, 231],
+      [57, 229],
+      [57, 224],
+      [66, 224],
+      [66, 218],
+      [59, 218],
+      [59, 216],
+      [55, 216],
+      [55, 212],
+      [62, 210],
+      [62, 208],
+      [66, 208],
+      [66, 201],
+      [60, 201],
+      [60, 193],
+    ],
+    0.85
+  );
+  paintPolyline(
+    [
+      [60, 201],
+      [55, 201],
+      [55, 208],
+      [62, 208],
+    ],
+    0.85
+  );
+
+  // Route polylines on other non-town routes (promote open GROUND only)
+  if (Array.isArray(roads) && worldToTile) {
+    for (const road of roads) {
+      if (!road || road.id === 'road_pallet_route1' || !Array.isArray(road.points)) continue;
+      const pts = road.points.map((p) => {
+        const { tx, tz } = worldToTile(p.x, p.z);
+        return [tx, tz];
+      });
+      paintPolyline(pts, 0.8);
+    }
+  }
+
+  // Build RGBA DataTexture encoding exact pokeredWorldGrid + visual path masks
+  const tileBytes = new Uint8Array(POKERED_W * POKERED_H * 4);
+  for (let tz = 0; tz < POKERED_H; tz++) {
+    for (let tx = 0; tx < POKERED_W; tx++) {
+      const code = visualCode[tz * POKERED_W + tx];
+      const mapInfo = getPokeredMapAt ? getPokeredMapAt(tx, tz) : null;
+      const key = mapInfo?.key || '';
+
+      const isTown = TOWN_MAP_KEYS?.has ? TOWN_MAP_KEYS.has(key) : Array.isArray(TOWN_MAP_KEYS) ? TOWN_MAP_KEYS.includes(key) : false;
+      const isHighland = HIGHLAND_MAP_KEYS?.has ? HIGHLAND_MAP_KEYS.has(key) : Array.isArray(HIGHLAND_MAP_KEYS) ? HIGHLAND_MAP_KEYS.includes(key) : false;
+      const isCinnabar = key === 'CinnabarIsland';
+      const isForest = key === 'ViridianForest' || key === 'Route2';
+      const isIndigo = key === 'IndigoPlateau';
+
+      let nearWaterSand = false;
+      if (code === TILE_CODES.GROUND) {
+        nearWaterSand =
+          getPokeredTile(tx - 1, tz) === TILE_CODES.WATER ||
+          getPokeredTile(tx + 1, tz) === TILE_CODES.WATER ||
+          getPokeredTile(tx, tz - 1) === TILE_CODES.WATER ||
+          getPokeredTile(tx, tz + 1) === TILE_CODES.WATER;
+      }
+
+      const mask =
+        (isTown ? 1 : 0) |
+        (isHighland ? 2 : 0) |
+        (isCinnabar ? 4 : 0) |
+        (isForest ? 8 : 0) |
+        (nearWaterSand ? 16 : 0) |
+        (isIndigo ? 32 : 0);
+
+      const byteIdx = (tz * POKERED_W + tx) * 4;
+      tileBytes[byteIdx] = code & 255;
+      tileBytes[byteIdx + 1] = mask & 255;
+      tileBytes[byteIdx + 2] = Math.min(255, Math.max(0, Math.floor(hash2D(tx, tz, 19) * 255)));
+      tileBytes[byteIdx + 3] = 255;
+    }
+  }
+
+  const tileDataTex = new THREE.DataTexture(
+    tileBytes,
+    POKERED_W,
+    POKERED_H,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType
+  );
+  tileDataTex.colorSpace = THREE.NoColorSpace;
+  tileDataTex.minFilter = THREE.NearestFilter;
+  tileDataTex.magFilter = THREE.NearestFilter;
+  tileDataTex.wrapS = THREE.ClampToEdgeWrapping;
+  tileDataTex.wrapT = THREE.ClampToEdgeWrapping;
+  tileDataTex.flipY = false;
+  tileDataTex.generateMipmaps = false;
+  tileDataTex.needsUpdate = true;
+
+  const grassTex = createGrassTexture();
+  const dirtTex = createDirtTexture();
+  const flagstoneTex = createFlagstoneTexture();
+  const rockPathTex = createRockPathTexture();
+  const turfTex = createTurfTexture();
+  const sandTex = createSandTexture();
+
+  const mat = new THREE.MeshLambertMaterial({
+    flatShading: true,
+  });
+  mat.customProgramCacheKey = () => 'pokered-tile-terrain-v1';
+
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      uTileData: { value: tileDataTex },
+      uGrassTex: { value: grassTex },
+      uDirtTex: { value: dirtTex },
+      uFlagstoneTex: { value: flagstoneTex },
+      uRockPathTex: { value: rockPathTex },
+      uTurfTex: { value: turfTex },
+      uSandTex: { value: sandTex },
+      uWorldW: { value: worldW },
+      uWorldH: { value: worldH },
+      uTileSize: { value: TILE_SIZE },
+      uGridW: { value: POKERED_W },
+      uGridH: { value: POKERED_H },
+    });
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec2 vWorldXZ;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vWorldXZ = position.xz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec2 vWorldXZ;
+uniform sampler2D uTileData;
+uniform sampler2D uGrassTex;
+uniform sampler2D uDirtTex;
+uniform sampler2D uFlagstoneTex;
+uniform sampler2D uRockPathTex;
+uniform sampler2D uTurfTex;
+uniform sampler2D uSandTex;
+uniform float uWorldW;
+uniform float uWorldH;
+uniform float uTileSize;
+uniform float uGridW;
+uniform float uGridH;
+
+const float TC_VOID = ${TILE_CODES.VOID}.0;
+const float TC_GROUND = ${TILE_CODES.GROUND}.0;
+const float TC_PATH = ${TILE_CODES.PATH}.0;
+const float TC_TALL_GRASS = ${TILE_CODES.TALL_GRASS}.0;
+const float TC_WATER = ${TILE_CODES.WATER}.0;
+const float TC_TREE = ${TILE_CODES.TREE}.0;
+const float TC_CLIFF = ${TILE_CODES.CLIFF}.0;
+const float TC_FENCE = ${TILE_CODES.FENCE}.0;
+const float TC_BUILDING = ${TILE_CODES.BUILDING}.0;
+const float TC_LEDGE_DOWN = ${TILE_CODES.LEDGE_DOWN}.0;
+const float TC_LEDGE_LEFT = ${TILE_CODES.LEDGE_LEFT}.0;
+const float TC_LEDGE_RIGHT = ${TILE_CODES.LEDGE_RIGHT}.0;
+const float TC_CUT_TREE = ${TILE_CODES.CUT_TREE}.0;
+const float TC_DOOR = ${TILE_CODES.DOOR}.0;
+const float TC_FLOWER = ${TILE_CODES.FLOWER}.0;
+const float TC_BRIDGE = ${TILE_CODES.BRIDGE}.0;
+const float TC_GATE_PASS = ${TILE_CODES.GATE_PASS}.0;
+
+vec3 pokeredSrgbToLin(vec3 c) {
+  vec3 low = c / 12.92;
+  vec3 high = pow((c + 0.055) / 1.055, vec3(2.4));
+  return mix(low, high, step(vec3(0.04045), c));
+}
+
+vec4 pokeredSampleTile(vec2 ti) {
+  vec2 gridSize = vec2(uGridW, uGridH);
+  vec2 clamped = clamp(ti, vec2(0.0), gridSize - 1.0);
+  return texture2D(uTileData, (clamped + 0.5) / gridSize);
+}
+
+float pokeredTileCode(vec4 s) {
+  return floor(s.r * 255.0 + 0.5);
+}
+
+float pokeredMaskBit(vec4 s, float divPow2) {
+  float mask = floor(s.g * 255.0 + 0.5) + 0.01;
+  return floor(mod(mask / divPow2, 2.0));
+}
+
+bool pokeredIsPathLike(float c) {
+  return c == TC_PATH || c == TC_DOOR || c == TC_GATE_PASS;
+}
+
+bool pokeredIsGrassSide(float c) {
+  return c == TC_GROUND || c == TC_FENCE || c == TC_FLOWER || c == TC_CUT_TREE;
+}
+
+bool pokeredIsCurbSide(float c) {
+  return c == TC_GROUND || c == TC_FENCE || c == TC_FLOWER || c == TC_TALL_GRASS ||
+         c == TC_CUT_TREE || c == TC_LEDGE_DOWN || c == TC_LEDGE_LEFT || c == TC_LEDGE_RIGHT;
+}
+
+bool pokeredIsStructure(float c) {
+  return c == TC_BUILDING || c == TC_CLIFF || c == TC_TREE;
+}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  vec2 tileCoord = (vWorldXZ + vec2(uWorldW * 0.5, uWorldH * 0.5)) / uTileSize;
+  vec2 ti = clamp(floor(tileCoord), vec2(0.0), vec2(uGridW - 1.0, uGridH - 1.0));
+  vec2 tf = fract(tileCoord);
+
+  vec4 sC = pokeredSampleTile(ti);
+  vec4 sN = pokeredSampleTile(ti + vec2(0.0, -1.0));
+  vec4 sS = pokeredSampleTile(ti + vec2(0.0, 1.0));
+  vec4 sW = pokeredSampleTile(ti + vec2(-1.0, 0.0));
+  vec4 sE = pokeredSampleTile(ti + vec2(1.0, 0.0));
+
+  float code = pokeredTileCode(sC);
+  float cN = pokeredTileCode(sN);
+  float cS = pokeredTileCode(sS);
+  float cW = pokeredTileCode(sW);
+  float cE = pokeredTileCode(sE);
+
+  float isTown = pokeredMaskBit(sC, 1.0);
+  float isHighland = pokeredMaskBit(sC, 2.0);
+  float isCinnabar = pokeredMaskBit(sC, 4.0);
+  float isForest = pokeredMaskBit(sC, 8.0);
+  float nearWaterSand = pokeredMaskBit(sC, 16.0);
+  float isIndigo = pokeredMaskBit(sC, 32.0);
+  float tileRand = sC.b;
+
+  vec2 uvOrg = tileCoord * 0.5;
+  vec2 uvTile = tileCoord;
+
+  vec3 grassTexCol = texture2D(uGrassTex, uvOrg).rgb;
+  vec3 dirtTexCol = texture2D(uDirtTex, uvOrg).rgb;
+  vec3 flagTexCol = texture2D(uFlagstoneTex, uvTile).rgb;
+  vec3 rockTexCol = texture2D(uRockPathTex, uvOrg).rgb;
+  vec3 turfTexCol = texture2D(uTurfTex, uvOrg).rgb;
+  vec3 sandTexCol = texture2D(uSandTex, uvOrg).rgb;
+
+  // Sunlit meadow grass with subtle per-tile checker & biome tuning
+  float checker = mod(ti.x + ti.y, 2.0);
+  vec3 grassCol = grassTexCol * (0.975 + 0.05 * tileRand) * (checker > 0.5 ? 1.018 : 0.982);
+  if (isIndigo > 0.5) {
+    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.54, 0.59, 0.52)), 0.52);
+  } else if (isHighland > 0.5) {
+    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.56, 0.62, 0.47)), 0.42);
+  } else if (isForest > 0.5) {
+    grassCol *= vec3(0.86, 0.94, 0.85);
+  } else if (isCinnabar > 0.5) {
+    grassCol = mix(grassCol, sandTexCol * 0.92, 0.22);
+  }
+
+  vec3 col = grassCol;
+
+  // Edge distances inside [0..1) tile: N(y=0), S(y=1), W(x=0), E(x=1)
+  float dN = tf.y;
+  float dS = 1.0 - tf.y;
+  float dW = tf.x;
+  float dE = 1.0 - tf.x;
+
+  if (code == TC_VOID) {
+    col = pokeredSrgbToLin(vec3(0.03, 0.21, 0.40));
+  } else if (code == TC_WATER) {
+    bool nLand = (cN != TC_WATER && cN != TC_VOID) || (cS != TC_WATER && cS != TC_VOID) ||
+                 (cW != TC_WATER && cW != TC_VOID) || (cE != TC_WATER && cE != TC_VOID);
+    vec3 shallowBed = pokeredSrgbToLin(vec3(0.14, 0.50, 0.68));
+    vec3 deepBed = pokeredSrgbToLin(vec3(0.03, 0.21, 0.40));
+    col = nLand ? mix(shallowBed, sandTexCol * 0.68, 0.24) : deepBed;
+  } else if (code == TC_BRIDGE) {
+    float plank = smoothstep(0.0, 0.08, fract(tf.y * 4.0)) * smoothstep(1.0, 0.92, fract(tf.y * 4.0));
+    col = mix(pokeredSrgbToLin(vec3(0.38, 0.22, 0.09)), pokeredSrgbToLin(vec3(0.56, 0.35, 0.15)), plank);
+  } else if (code == TC_TREE) {
+    vec3 mossCol = pokeredSrgbToLin(vec3(33.0 / 255.0, 82.0 / 255.0, 43.0 / 255.0));
+    vec3 deepMoss = pokeredSrgbToLin(vec3(23.0 / 255.0, 62.0 / 255.0, 31.0 / 255.0));
+    float dapple = clamp((turfTexCol.g - 0.12) * 2.4, 0.0, 1.0);
+    col = mix(deepMoss, mossCol, 0.45 + 0.55 * dapple) * (0.95 + 0.1 * tileRand);
+  } else if (code == TC_CLIFF) {
+    vec3 slateCol = pokeredSrgbToLin(vec3(71.0 / 255.0, 85.0 / 255.0, 105.0 / 255.0));
+    float rockLum = dot(rockTexCol, vec3(0.333));
+    col = slateCol * (0.82 + 0.38 * rockLum) * (0.95 + 0.1 * tileRand);
+  } else if (code == TC_BUILDING) {
+    vec3 foundCol = pokeredSrgbToLin(vec3(86.0 / 255.0, 98.0 / 255.0, 112.0 / 255.0));
+    vec3 trimCol = pokeredSrgbToLin(vec3(66.0 / 255.0, 76.0 / 255.0, 88.0 / 255.0));
+    float minEdge = min(min(dN, dS), min(dW, dE));
+    col = mix(trimCol, foundCol, smoothstep(0.04, 0.11, minEdge));
+  } else if (code == TC_TALL_GRASS) {
+    // Deep lush dappled emerald turf with crisp contoured border
+    col = turfTexCol * (0.96 + 0.08 * tileRand);
+    vec3 edgeDark = pokeredSrgbToLin(vec3(0.11, 0.36, 0.15));
+    vec3 edgeLight = pokeredSrgbToLin(vec3(0.27, 0.62, 0.28));
+
+    float rim = 0.0;
+    float innerRim = 0.0;
+
+    if (cN != TC_TALL_GRASS && cN != TC_TREE && cN != TC_CLIFF && cN != TC_BUILDING) {
+      float w = 0.085 + 0.026 * sin(tf.x * 25.1327 + sN.b * 6.283) + 0.012 * cos(tf.x * 50.265);
+      rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dN));
+      innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dN));
+    }
+    if (cS != TC_TALL_GRASS && cS != TC_TREE && cS != TC_CLIFF && cS != TC_BUILDING) {
+      float w = 0.085 + 0.026 * sin(tf.x * 25.1327 + sS.b * 6.283) + 0.012 * cos(tf.x * 50.265);
+      rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dS));
+      innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dS));
+    }
+    if (cW != TC_TALL_GRASS && cW != TC_TREE && cW != TC_CLIFF && cW != TC_BUILDING) {
+      float w = 0.085 + 0.026 * sin(tf.y * 25.1327 + sW.b * 6.283) + 0.012 * cos(tf.y * 50.265);
+      rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dW));
+      innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dW));
+    }
+    if (cE != TC_TALL_GRASS && cE != TC_TREE && cE != TC_CLIFF && cE != TC_BUILDING) {
+      float w = 0.085 + 0.026 * sin(tf.y * 25.1327 + sE.b * 6.283) + 0.012 * cos(tf.y * 50.265);
+      rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dE));
+      innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dE));
+    }
+
+    col = mix(col, edgeLight, innerRim * 0.72);
+    col = mix(col, edgeDark, rim * 0.92);
+  } else if (pokeredIsPathLike(code)) {
+    bool townStone = (isTown > 0.5 || code == TC_GATE_PASS);
+    bool highlandStone = (!townStone && isHighland > 0.5);
+
+    if (townStone) {
+      col = flagTexCol * (0.98 + 0.04 * tileRand);
+      if (code == TC_DOOR) {
+        vec3 matCol = pokeredSrgbToLin(vec3(0.79, 0.61, 0.41));
+        vec3 matTrim = pokeredSrgbToLin(vec3(0.56, 0.40, 0.25));
+        float dx = abs(tf.x - 0.5);
+        float dz = abs(tf.y - 0.5);
+        float boxDist = max(dx * 1.15, dz * 1.45);
+        if (boxDist < 0.36) {
+          col = boxDist > 0.29 ? matTrim : matCol;
+        }
+      }
+
+      // Clean stone curb border where town PATH/DOOR/GATE_PASS borders grass/fence/etc.
+      float minCurbD = 1.0;
+      float jointCoord = 0.0;
+      if (pokeredIsCurbSide(cN) && dN < minCurbD) { minCurbD = dN; jointCoord = tf.x; }
+      if (pokeredIsCurbSide(cS) && dS < minCurbD) { minCurbD = dS; jointCoord = tf.x; }
+      if (pokeredIsCurbSide(cW) && dW < minCurbD) { minCurbD = dW; jointCoord = tf.y; }
+      if (pokeredIsCurbSide(cE) && dE < minCurbD) { minCurbD = dE; jointCoord = tf.y; }
+
+      if (minCurbD < 0.125) {
+        vec3 curbTop = pokeredSrgbToLin(vec3(0.84, 0.80, 0.74));
+        vec3 curbOuter = pokeredSrgbToLin(vec3(0.58, 0.54, 0.47));
+        vec3 curbGrout = pokeredSrgbToLin(vec3(0.75, 0.71, 0.63));
+        float joint = 1.0 - smoothstep(0.0, 0.035, abs(fract(jointCoord * 2.0) - 0.5));
+        vec3 curbTone = mix(curbTop, curbGrout, joint * 0.65);
+
+        if (minCurbD < 0.025) {
+          col = curbOuter;
+        } else if (minCurbD < 0.098) {
+          col = curbTone;
+        } else {
+          col = mix(curbGrout, col, smoothstep(0.098, 0.125, minCurbD));
+        }
+      }
+    } else if (highlandStone) {
+      col = rockTexCol * (0.97 + 0.06 * tileRand);
+    } else {
+      col = dirtTexCol * (0.98 + 0.04 * tileRand);
+    }
+
+    // Scalloped grass-tuft interlock where dirt/rock trail borders GROUND
+    if (!townStone) {
+      float grassOverlap = 0.0;
+      float trailShadow = 0.0;
+
+      if (pokeredIsGrassSide(cN) && pokeredMaskBit(sN, 16.0) < 0.5) {
+        float w = 0.07 + 0.045 * sin(tf.x * 18.8495 + sN.b * 6.283) + 0.022 * cos(tf.x * 37.699 + tileRand * 6.283);
+        grassOverlap = max(grassOverlap, 1.0 - smoothstep(w - 0.015, w + 0.008, dN));
+        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.005, w + 0.042, dN));
+      }
+      if (pokeredIsGrassSide(cS) && pokeredMaskBit(sS, 16.0) < 0.5) {
+        float w = 0.07 + 0.045 * sin(tf.x * 18.8495 + sS.b * 6.283) + 0.022 * cos(tf.x * 37.699 + tileRand * 6.283);
+        grassOverlap = max(grassOverlap, 1.0 - smoothstep(w - 0.015, w + 0.008, dS));
+        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.005, w + 0.042, dS));
+      }
+      if (pokeredIsGrassSide(cW) && pokeredMaskBit(sW, 16.0) < 0.5) {
+        float w = 0.07 + 0.045 * sin(tf.y * 18.8495 + sW.b * 6.283) + 0.022 * cos(tf.y * 37.699 + tileRand * 6.283);
+        grassOverlap = max(grassOverlap, 1.0 - smoothstep(w - 0.015, w + 0.008, dW));
+        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.005, w + 0.042, dW));
+      }
+      if (pokeredIsGrassSide(cE) && pokeredMaskBit(sE, 16.0) < 0.5) {
+        float w = 0.07 + 0.045 * sin(tf.y * 18.8495 + sE.b * 6.283) + 0.022 * cos(tf.y * 37.699 + tileRand * 6.283);
+        grassOverlap = max(grassOverlap, 1.0 - smoothstep(w - 0.015, w + 0.008, dE));
+        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.005, w + 0.042, dE));
+      }
+
+      col *= mix(1.0, 0.87, trailShadow * (1.0 - grassOverlap));
+      col = mix(col, grassCol * 0.96, grassOverlap);
+    }
+  } else if (code == TC_LEDGE_DOWN || code == TC_LEDGE_LEFT || code == TC_LEDGE_RIGHT) {
+    if (isHighland > 0.5) {
+      col = mix(pokeredSrgbToLin(vec3(0.28, 0.33, 0.41)), rockTexCol * 0.78, 0.5);
+    } else {
+      col = mix(pokeredSrgbToLin(vec3(0.42, 0.25, 0.14)), grassCol * 0.82, 0.38);
+    }
+  } else if (code == TC_FLOWER) {
+    col = grassCol * 0.98;
+    vec2 p1 = vec2(0.30, 0.34);
+    vec2 p2 = vec2(0.70, 0.68);
+    float dFl = min(length(tf - p1), length(tf - p2));
+    if (dFl < 0.11) {
+      float fPick = mod(ti.x + ti.y, 3.0);
+      vec3 petal = fPick < 0.5 ? pokeredSrgbToLin(vec3(0.95, 0.30, 0.30))
+                 : fPick < 1.5 ? pokeredSrgbToLin(vec3(0.98, 0.82, 0.22))
+                               : pokeredSrgbToLin(vec3(0.42, 0.68, 0.98));
+      col = dFl < 0.045 ? pokeredSrgbToLin(vec3(1.0, 0.95, 0.55)) : petal;
+    }
+  } else if (code == TC_CUT_TREE) {
+    float rCut = length(tf - vec2(0.5));
+    col = mix(grassCol * 0.78, grassCol, smoothstep(0.24, 0.44, rCut));
+  } else {
+    // GROUND or FENCE
+    if (code == TC_GROUND && nearWaterSand > 0.5) {
+      vec3 beachCol = sandTexCol * (0.98 + 0.04 * tileRand);
+      // Wet sand rim along water edge
+      float wetEdge = 0.0;
+      if (cN == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.20, dN));
+      if (cS == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.20, dS));
+      if (cW == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.20, dW));
+      if (cE == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.20, dE));
+      beachCol = mix(beachCol, pokeredSrgbToLin(vec3(0.76, 0.65, 0.44)), wetEdge * 0.42);
+
+      // Gentle scalloped grass blend toward inland non-sand GROUND
+      float inlandBlend = 0.0;
+      if (cN == TC_GROUND && pokeredMaskBit(sN, 16.0) < 0.5) {
+        float w = 0.14 + 0.04 * sin(tf.x * 18.85 + sN.b * 6.28);
+        inlandBlend = max(inlandBlend, 1.0 - smoothstep(w - 0.03, w + 0.04, dN));
+      }
+      if (cS == TC_GROUND && pokeredMaskBit(sS, 16.0) < 0.5) {
+        float w = 0.14 + 0.04 * sin(tf.x * 18.85 + sS.b * 6.28);
+        inlandBlend = max(inlandBlend, 1.0 - smoothstep(w - 0.03, w + 0.04, dS));
+      }
+      if (cW == TC_GROUND && pokeredMaskBit(sW, 16.0) < 0.5) {
+        float w = 0.14 + 0.04 * sin(tf.y * 18.85 + sW.b * 6.28);
+        inlandBlend = max(inlandBlend, 1.0 - smoothstep(w - 0.03, w + 0.04, dW));
+      }
+      if (cE == TC_GROUND && pokeredMaskBit(sE, 16.0) < 0.5) {
+        float w = 0.14 + 0.04 * sin(tf.y * 18.85 + sE.b * 6.28);
+        inlandBlend = max(inlandBlend, 1.0 - smoothstep(w - 0.03, w + 0.04, dE));
+      }
+      col = mix(beachCol, grassCol, inlandBlend * 0.85);
+    } else {
+      col = grassCol;
+      if (code == TC_FENCE && isTown > 0.5) {
+        col *= 1.02;
+      }
+    }
+  }
+
+  // Subtle grounded contact AO next to BUILDING, CLIFF, TREE
+  if (code == TC_GROUND || pokeredIsPathLike(code) || code == TC_FLOWER || code == TC_FENCE) {
+    float ao = 0.0;
+    if (pokeredIsStructure(cN)) ao = max(ao, 1.0 - smoothstep(0.0, 0.18, dN));
+    if (pokeredIsStructure(cS)) ao = max(ao, 1.0 - smoothstep(0.0, 0.18, dS));
+    if (pokeredIsStructure(cW)) ao = max(ao, 1.0 - smoothstep(0.0, 0.18, dW));
+    if (pokeredIsStructure(cE)) ao = max(ao, 1.0 - smoothstep(0.0, 0.18, dE));
+    col *= mix(1.0, 0.84, ao);
+  }
+
+  diffuseColor.rgb = col;
+}`
+      );
+  };
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  mesh.userData.terrainTextures = [
+    tileDataTex,
+    grassTex,
+    dirtTex,
+    flagstoneTex,
+    rockPathTex,
+    turfTex,
+    sandTex,
+  ];
+  return mesh;
+}
+
+export function buildPokeredWaterMesh({
+  POKERED_W,
+  POKERED_H,
+  TILE_SIZE,
+  TILE_CODES,
+  SEA_Y,
+  getPokeredTile,
+  worldToTile,
+  hash2D,
+  receiveShadow = false,
+}) {
+  const worldW = POKERED_W * TILE_SIZE;
+  const worldH = POKERED_H * TILE_SIZE;
+  const width = 520;
+  const depth = 540;
+  const segX = 156;
+  const segZ = 162;
+
+  const indexed = new THREE.PlaneGeometry(width, depth, segX, segZ);
+  indexed.rotateX(-Math.PI / 2);
+
+  const ipos = indexed.attributes.position;
+  const cols = segX + 1;
+  for (let gz = 0; gz <= segZ; gz++) {
+    for (let gx = 0; gx <= segX; gx++) {
+      const idx = gz * cols + gx;
+      const vy = (hash2D(gx, gz, 25) - 0.5) * 0.055;
+      ipos.setY(idx, vy);
+    }
+  }
+  const geo = indexed.toNonIndexed();
+  indexed.dispose();
+
+  // Compute exact Euclidean distance-to-land field (in tiles) across POKERED_W x POKERED_H
+  const count = POKERED_W * POKERED_H;
+  const distSq = new Float32Array(count);
+  const seedX = new Int16Array(count);
+  const seedZ = new Int16Array(count);
+  distSq.fill(1e9);
+  seedX.fill(-1);
+  seedZ.fill(-1);
+
+  for (let tz = 0; tz < POKERED_H; tz++) {
+    for (let tx = 0; tx < POKERED_W; tx++) {
+      const c = getPokeredTile(tx, tz);
+      if (c !== TILE_CODES.WATER && c !== TILE_CODES.VOID) {
+        const i = tz * POKERED_W + tx;
+        distSq[i] = 0;
+        seedX[i] = tx;
+        seedZ[i] = tz;
+      }
+    }
+  }
+
+  const relax = (tx, tz, nx, nz) => {
+    if (nx < 0 || nx >= POKERED_W || nz < 0 || nz >= POKERED_H) return;
+    const ni = nz * POKERED_W + nx;
+    const sx = seedX[ni];
+    if (sx < 0) return;
+    const sz = seedZ[ni];
+    const d2 = (tx - sx) * (tx - sx) + (tz - sz) * (tz - sz);
+    const i = tz * POKERED_W + tx;
+    if (d2 < distSq[i]) {
+      distSq[i] = d2;
+      seedX[i] = sx;
+      seedZ[i] = sz;
+    }
+  };
+
+  for (let tz = 0; tz < POKERED_H; tz++) {
+    for (let tx = 0; tx < POKERED_W; tx++) {
+      relax(tx, tz, tx - 1, tz);
+      relax(tx, tz, tx, tz - 1);
+      relax(tx, tz, tx - 1, tz - 1);
+      relax(tx, tz, tx + 1, tz - 1);
+    }
+  }
+  for (let tz = POKERED_H - 1; tz >= 0; tz--) {
+    for (let tx = POKERED_W - 1; tx >= 0; tx--) {
+      relax(tx, tz, tx + 1, tz);
+      relax(tx, tz, tx, tz + 1);
+      relax(tx, tz, tx + 1, tz + 1);
+      relax(tx, tz, tx - 1, tz + 1);
+    }
+  }
+
+  const distBytes = new Uint8Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    const d = Math.sqrt(distSq[i]);
+    const enc = Math.min(255, Math.max(0, Math.round(d * 16)));
+    const b = i * 4;
+    distBytes[b] = enc;
+    distBytes[b + 1] = enc;
+    distBytes[b + 2] = enc;
+    distBytes[b + 3] = 255;
+  }
+
+  const waterDistTex = new THREE.DataTexture(
+    distBytes,
+    POKERED_W,
+    POKERED_H,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType
+  );
+  waterDistTex.colorSpace = THREE.NoColorSpace;
+  waterDistTex.minFilter = THREE.LinearFilter;
+  waterDistTex.magFilter = THREE.LinearFilter;
+  waterDistTex.wrapS = THREE.ClampToEdgeWrapping;
+  waterDistTex.wrapT = THREE.ClampToEdgeWrapping;
+  waterDistTex.flipY = false;
+  waterDistTex.generateMipmaps = false;
+  waterDistTex.needsUpdate = true;
+
+  // Per-facet subtle low-poly brightness variation
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i += 3) {
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+    const { tx, tz } = worldToTile(cx, cz);
+    const f1 = hash2D(tx, tz, 29);
+    const f2 = hash2D(Math.round(cx * 2), Math.round(cz * 2), 31);
+    const shade = 0.94 + (f1 * 0.55 + f2 * 0.45) * 0.12;
+    for (let v = 0; v < 3; v++) {
+      const vi = (i + v) * 3;
+      colors[vi] = shade;
+      colors[vi + 1] = shade;
+      colors[vi + 2] = shade;
+    }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshPhongMaterial({
+    vertexColors: true,
+    specular: 0xe0f2fe,
+    shininess: 46,
+    flatShading: true,
+    transparent: true,
+    opacity: 0.94,
+  });
+  mat.customProgramCacheKey = () => 'pokered-coastal-water-v1';
+
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      uWaterDist: { value: waterDistTex },
+      uWorldW: { value: worldW },
+      uWorldH: { value: worldH },
+      uTileSize: { value: TILE_SIZE },
+      uGridW: { value: POKERED_W },
+      uGridH: { value: POKERED_H },
+    });
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec2 vWaterWorldXZ;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vWaterWorldXZ = position.xz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec2 vWaterWorldXZ;
+uniform sampler2D uWaterDist;
+uniform float uWorldW;
+uniform float uWorldH;
+uniform float uTileSize;
+uniform float uGridW;
+uniform float uGridH;
+
+vec3 waterSrgbToLin(vec3 c) {
+  vec3 low = c / 12.92;
+  vec3 high = pow((c + 0.055) / 1.055, vec3(2.4));
+  return mix(low, high, step(vec3(0.04045), c));
+}`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  vec2 tileCoord = (vWaterWorldXZ + vec2(uWorldW * 0.5, uWorldH * 0.5)) / uTileSize;
+  vec2 gridSize = vec2(uGridW, uGridH);
+  vec2 clampedTC = clamp(tileCoord, vec2(0.5), gridSize - 0.5);
+  float outDist = length(tileCoord - clampedTC);
+  float d = texture2D(uWaterDist, clampedTC / gridSize).r * (255.0 / 16.0) + outDist;
+
+  // Stylized coastal scallop ripple on seafoam edge
+  float ripple = 0.14 * sin(tileCoord.x * 2.8 + tileCoord.y * 2.1)
+               + 0.08 * cos(tileCoord.x * 5.2 - tileCoord.y * 4.7);
+  float dr = d + ripple;
+
+  vec3 cFoam = waterSrgbToLin(vec3(221.0 / 255.0, 246.0 / 255.0, 255.0 / 255.0)); // #ddf6ff
+  vec3 cShallow = waterSrgbToLin(vec3(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0)); // #38bdf8
+  vec3 cMid = waterSrgbToLin(vec3(14.0 / 255.0, 165.0 / 255.0, 233.0 / 255.0)); // #0ea5e9
+  vec3 cDeep = waterSrgbToLin(vec3(3.0 / 255.0, 105.0 / 255.0, 161.0 / 255.0)); // #0369a1
+
+  // Depth gradient: shallow -> mid -> deep
+  vec3 waterCol = mix(cShallow, cMid, smoothstep(1.75, 4.0, d));
+  waterCol = mix(waterCol, cDeep, smoothstep(4.0, 8.2, d));
+
+  // Crisp #ddf6ff coastal seafoam within 1-1.5 tiles of land
+  float foamBand = 1.0 - smoothstep(1.18, 1.48, dr);
+  float secondaryFoam = (1.0 - smoothstep(1.62, 1.82, dr)) * smoothstep(1.48, 1.60, dr) * 0.65;
+  float foamMask = clamp(foamBand + secondaryFoam, 0.0, 1.0);
+
+  waterCol = mix(waterCol, cFoam, foamMask);
+
+  diffuseColor.rgb *= waterCol;
+  diffuseColor.a = mix(0.92, 0.98, smoothstep(1.2, 4.5, d));
+  diffuseColor.a = max(diffuseColor.a, foamMask * 0.97);
+}`
+      );
+  };
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(0, SEA_Y, 0);
+  mesh.receiveShadow = Boolean(receiveShadow);
+  mesh.userData.waterTextures = [waterDistTex];
+  return mesh;
+}

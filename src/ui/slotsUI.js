@@ -44,7 +44,7 @@ const PRIZES = [
     cost: 240,
     icon: '🦏',
     badge: 'Poison',
-    desc: 'Fierce horn-horned Nidorino Copollamon! Joins your Party or PC Box.',
+    desc: 'Fierce horned Nidojoe Copollamon! Joins your Party or PC Box.',
   },
   {
     id: 'dratinijoe',

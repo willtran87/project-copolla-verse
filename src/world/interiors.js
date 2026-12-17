@@ -4,6 +4,17 @@ import { SPECIES } from '../data/creatures.js';
 import { getDungeonEncounterZone, getEncounterZoneById, rollPokeredEncounter } from '../data/kantoEncounters.js';
 import * as trainersMod from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
+import { CutsceneRunner } from './cutsceneRunner.js';
+import {
+  playLabStarterRivalPick,
+  playLabRivalApproach,
+  playLabRivalExit,
+  playLabParcelRivalScene,
+  playIndoorTrainerDeparture,
+  playBillTransformation,
+  playTowerMarowakAscend,
+  playChampionOakEntrance,
+} from './interiorCutscenes.js';
 
 const {
   NPCS = {},
@@ -189,7 +200,9 @@ export class InteriorManager {
     this.scene = scene;
     this.camera = camera;
     this.vfx = vfx;
+    this.audio = audio;
     this.callbacks = callbacks || {};
+    this.cutscene = new CutsceneRunner({ scene, vfx, audio, getGroundY: () => 0 });
 
     this.group = new THREE.Group();
     this.group.name = 'InteriorsGroup';
@@ -241,6 +254,11 @@ export class InteriorManager {
     // Room-specific dynamic references & puzzle states
     this._starterBalls = [];
     this._rivalLabEntity = null;
+    this._rivalBallPicked = false;
+    this._rivalLabDeparting = false;
+    this._billTransforming = false;
+    this._billHumanRevealed = false;
+    this._marowakAscending = false;
     this._glowMeshes = [];
     this._vermilionSwitch1 = 0;
     this._vermilionSwitch2 = 1;
@@ -273,6 +291,7 @@ export class InteriorManager {
     this.active = Boolean(isActive);
     this.group.visible = this.active;
     if (!this.active) {
+      this.cutscene?.cancel?.();
       this.keys.clear();
       this._spinSlide = null;
       this.currentPrompt = null;
@@ -304,6 +323,23 @@ export class InteriorManager {
 
   _hasBadge(id) {
     return Boolean(id && this.state.badges.has(id));
+  }
+
+  _isEntityRemoved(ent) {
+    if (!ent) return false;
+    if (ent.departed) return true;
+    if (ent.kind === 'trainer' && ent.trainer) {
+      if (ent.defeated && ent.trainer.despawnsOnDefeat && !ent.departing) {
+        return true;
+      }
+      if (
+        ent.trainer.clearedByTrainer &&
+        this.state.defeatedTrainers.has(ent.trainer.clearedByTrainer)
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   syncState({
@@ -387,20 +423,45 @@ export class InteriorManager {
       this._silphCardDoorOpen = true;
     }
 
+    if (!this.state.hasStarter && !this.state.labRivalDone && !this.cutscene?.isActive) {
+      this._rivalBallPicked = false;
+      this._rivalLabDeparting = false;
+      if (this._rivalLabEntity) {
+        this._rivalLabEntity.x = -2.2;
+        this._rivalLabEntity.z = 1.4;
+        this._rivalLabEntity.yaw = 0.45;
+        this._rivalLabEntity.inst?.root?.position?.set(-2.2, 0, 1.4);
+        if (this._rivalLabEntity.inst?.root) {
+          this._rivalLabEntity.inst.root.rotation.y = 0.45;
+        }
+        if (this._rivalLabEntity.obstacleRef) {
+          this._rivalLabEntity.obstacleRef.x = -2.2;
+          this._rivalLabEntity.obstacleRef.z = 1.4;
+        }
+      }
+    }
+
+    if (!this.state.storyFlags.has('bill_helped') && !this._billTransforming && !this.cutscene?.isActive) {
+      this._billHumanRevealed = false;
+    }
+
     // Update starter Joeballs on Prof. Joe's lab table
     for (const b of this._starterBalls) {
       if (!this.state.hasStarter) {
         b.inst.root.visible = true;
+      } else if (b.speciesId === this.state.starterId) {
+        b.inst.root.visible = false;
+      } else if (b.speciesId === this.state.rivalStarterId) {
+        b.inst.root.visible = !this.state.labRivalDone && !this._rivalBallPicked;
       } else {
-        const pickedBySomeone =
-          b.speciesId === this.state.starterId || b.speciesId === this.state.rivalStarterId;
-        b.inst.root.visible = !pickedBySomeone;
+        b.inst.root.visible = true;
       }
     }
 
     // Update Rival presence in Prof. Joe's Lab
     if (this._rivalLabEntity) {
-      this._rivalLabEntity.inst.root.visible = !this.state.labRivalDone;
+      this._rivalLabEntity.inst.root.visible =
+        !this.state.labRivalDone || Boolean(this._rivalLabDeparting);
     }
 
     // Update defeated state for indoor trainers & statics, plus dynamic props
@@ -408,6 +469,19 @@ export class InteriorManager {
       for (const ent of room.entities) {
         if (ent.kind === 'trainer' && ent.trainer) {
           ent.defeated = this.state.defeatedTrainers.has(ent.trainer.id);
+          if (defeatedTrainers !== undefined && !ent.defeated && !ent.departing) {
+            const cleared =
+              ent.trainer.clearedByTrainer &&
+              this.state.defeatedTrainers.has(ent.trainer.clearedByTrainer);
+            if (!cleared) {
+              ent.departed = false;
+            }
+          }
+          if (ent.inst?.root) {
+            ent.inst.root.visible = !this._isEntityRemoved(ent);
+          }
+        } else if (ent.checkVisible && ent.inst?.root && ent.kind !== 'rival_lab_npc') {
+          ent.inst.root.visible = Boolean(ent.checkVisible());
         } else if ((ent.kind === 'legendary' || ent.kind === 'static_encounter') && ent.staticId) {
           ent.defeated = this.state.defeatedStatics.has(ent.staticId);
           if (ent.inst?.root) ent.inst.root.visible = !ent.defeated;
@@ -459,6 +533,19 @@ export class InteriorManager {
   _refreshDynamicVisuals() {
     for (const fn of this._dynamicSyncCallbacks) {
       fn();
+    }
+    if (this._rivalLabEntity?.inst?.root) {
+      this._rivalLabEntity.inst.root.visible =
+        !this.state.labRivalDone || Boolean(this._rivalLabDeparting);
+    }
+    for (const room of this.rooms.values()) {
+      for (const ent of room.entities) {
+        if (ent.kind === 'trainer' && ent.inst?.root) {
+          ent.inst.root.visible = !this._isEntityRemoved(ent);
+        } else if (ent.checkVisible && ent.inst?.root && ent.kind !== 'rival_lab_npc') {
+          ent.inst.root.visible = Boolean(ent.checkVisible());
+        }
+      }
     }
   }
 
@@ -657,7 +744,7 @@ export class InteriorManager {
     const tower = this.rooms.get('pokemon_tower');
     if (tower) {
       const ent = tower.entities.find((e) => e.kind === 'tower_marowak');
-      if (ent?.mesh) ent.mesh.visible = false;
+      if (ent?.mesh) ent.mesh.visible = Boolean(this._marowakAscending);
     }
     this._refreshDynamicVisuals();
     audio.playHeal?.() ?? audio.playBadge?.();
@@ -739,6 +826,9 @@ export class InteriorManager {
     }
 
     const prevRoomId = this.activeRoomId;
+    if (prevRoomId !== roomId) {
+      this.cutscene?.cancel?.();
+    }
     this.activeRoomId = roomId;
 
     if (returnDoorId) {
@@ -843,7 +933,8 @@ export class InteriorManager {
       if (
         (e.code === 'KeyF' || e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyZ') &&
         this.currentPrompt &&
-        !this._trainerAlertPending
+        !this._trainerAlertPending &&
+        !this.cutscene?.isActive
       ) {
         this.interact();
       }
@@ -944,7 +1035,7 @@ export class InteriorManager {
   }
 
   interact() {
-    if (!this.active || !this.currentPrompt || this._trainerAlertPending) return;
+    if (!this.active || !this.currentPrompt || this._trainerAlertPending || this.cutscene?.isActive) return;
     this.keys.clear();
 
     const room = this.rooms.get(this.activeRoomId);
@@ -1032,7 +1123,7 @@ export class InteriorManager {
         active,
         npc: {
           id: matchedEnt.id,
-          name: 'Mewtwo Statue Switch',
+          name: 'Mewtwojoe Statue Switch',
           dialogue: [
             `Click! You pressed the secret statue switch! Mansion security shutters ${active ? 'shifted open' : 'reset'}!`,
           ],
@@ -1166,6 +1257,39 @@ export class InteriorManager {
     this._spinCooldown = Math.max(0, this._spinCooldown - dt);
     const room = this.rooms.get(this.activeRoomId);
     if (!room) return;
+
+    if (this.cutscene?.isActive) {
+      this.cutscene.update(dt, elapsed);
+      if (this.trainer?.root) {
+        this.trainer.root.position.y = STAGE_Y;
+        this.trainerPos.copy(this.trainer.root.position);
+        this.trainerYaw = this.trainer.root.rotation.y;
+      }
+      for (const ent of room.entities) {
+        if (ent.inst && ent.inst.root.visible) {
+          ent.inst.update(dt);
+        }
+      }
+      for (let i = 0; i < this._glowMeshes.length; i++) {
+        const g = this._glowMeshes[i];
+        if (g.roomId === this.activeRoomId && g.mesh.material) {
+          g.mesh.material.emissiveIntensity = 0.55 + Math.sin(elapsed * 3.0 + i) * 0.25;
+        }
+      }
+      const camTarget = this.cutscene.cameraTarget || this.trainerPos;
+      this._camDesiredPos.set(
+        camTarget.x,
+        camTarget.y + 15.0,
+        camTarget.z + 9.2
+      );
+      this.camera.position.lerp(this._camDesiredPos, Math.min(1, dt * 8));
+      this.camera.lookAt(
+        camTarget.x,
+        camTarget.y + 0.5,
+        camTarget.z - 0.2
+      );
+      return;
+    }
 
     if (this._trainerApproach && this._trainerApproach.room?.id === room.id) {
       const ap = this._trainerApproach;
@@ -1404,7 +1528,7 @@ export class InteriorManager {
       const lx = this.trainerPos.x - room.offsetX;
       const lz = this.trainerPos.z;
       for (const ent of room.entities) {
-        if (ent.kind !== 'trainer' || ent.defeated || !(ent.sightRange > 0)) continue;
+        if (ent.kind !== 'trainer' || ent.defeated || this._isEntityRemoved(ent) || !(ent.sightRange > 0)) continue;
         const dx = lx - ent.x;
         const dz = lz - ent.z;
         const distSq = dx * dx + dz * dz;
@@ -1521,6 +1645,14 @@ export class InteriorManager {
   }
 
   _updateInteractionPrompt() {
+    if (this.cutscene?.isActive) {
+      if (this.currentPrompt || this._promptKey) {
+        this._promptKey = '';
+        this.currentPrompt = null;
+        this.callbacks.onInteractionPrompt?.(null);
+      }
+      return;
+    }
     const room = this.rooms.get(this.activeRoomId);
     if (!room) return;
 
@@ -1532,6 +1664,7 @@ export class InteriorManager {
     let bestDist = 2.8;
 
     for (const ent of room.entities) {
+      if (this._isEntityRemoved(ent)) continue;
       if (ent.inst && !ent.inst.root.visible) continue;
       if (ent.checkVisible && !ent.checkVisible()) continue;
       if (ent.kind === 'starter_ball' && this.state.hasStarter) continue;
@@ -2632,7 +2765,7 @@ export class InteriorManager {
     }
   }
 
-  async _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true, gymId = null, guide = null }) {
+  async _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true, gymId = null, guide = null, checkVisible = null }) {
     const inst = await instantiateModel(npc.modelUrl || '/models/npcs/prof_copolla.glb', {
       targetHeight: 1.6,
       fallbackColor: 0x38bdf8,
@@ -2640,11 +2773,19 @@ export class InteriorManager {
     inst.root.position.set(x, 0, z);
     inst.root.rotation.y = yaw;
     inst.play('Idle');
-    room.group.add(inst.root);
-    if (collide) {
-      room.circles.push({ x, z, radius: 0.52 });
+    if (checkVisible) {
+      inst.root.visible = Boolean(checkVisible());
     }
-    const ent = { id, kind, npc, inst, x, z, interactRadius, label, gymId, guide };
+    room.group.add(inst.root);
+    let obstacleRef = null;
+    if (collide) {
+      obstacleRef = { x, z, radius: 0.52 };
+      if (checkVisible) {
+        obstacleRef.checkVisible = checkVisible;
+      }
+      room.circles.push(obstacleRef);
+    }
+    const ent = { id, kind, npc, inst, x, z, yaw, interactRadius, label, gymId, guide, obstacleRef, checkVisible };
     room.entities.push(ent);
     return ent;
   }
@@ -2679,7 +2820,11 @@ export class InteriorManager {
       sightRange: typeof trainer.sightRange === 'number' ? trainer.sightRange : 0,
       interactRadius,
       defeated: this.state.defeatedTrainers.has(trainer.id),
+      departing: false,
+      departed: false,
     };
+    obstacleRef.checkVisible = () => !this._isEntityRemoved(ent);
+    inst.root.visible = !this._isEntityRemoved(ent);
     room.entities.push(ent);
     return ent;
   }
@@ -3431,23 +3576,32 @@ export class InteriorManager {
     rivalInst.root.position.set(-2.2, 0, 1.4);
     rivalInst.root.rotation.y = 0.45;
     rivalInst.play('Idle');
-    rivalInst.root.visible = !this.state.labRivalDone;
+    rivalInst.root.visible = !this.state.labRivalDone || Boolean(this._rivalLabDeparting);
     room.group.add(rivalInst.root);
 
-    room.circles.push({
+    const rivalAlertSprite = createAlertSprite();
+    rivalAlertSprite.position.set(0, 2.15, 0);
+    rivalInst.root.add(rivalAlertSprite);
+
+    const rivalObstacleRef = {
       x: -2.2,
       z: 1.4,
       radius: 0.54,
       checkVisible: () => !this.state.labRivalDone,
-    });
+    };
+    room.circles.push(rivalObstacleRef);
 
     this._rivalLabEntity = {
       id: 'rival_lab',
       kind: 'rival_lab_npc',
       inst: rivalInst,
+      alertSprite: rivalAlertSprite,
+      obstacleRef: rivalObstacleRef,
       x: -2.2,
       z: 1.4,
+      yaw: 0.45,
       interactRadius: 2.5,
+      checkVisible: () => !this.state.labRivalDone || Boolean(this._rivalLabDeparting),
     };
     room.entities.push(this._rivalLabEntity);
 
@@ -4404,7 +4558,7 @@ export class InteriorManager {
   }
 
   async _buildIndigoLeague(idx) {
-    const room = this._createRoomShell('indigo_league', idx, 'INDIGO PLATEAU · POKEMON LEAGUE', 6.2, 11.5, {
+    const room = this._createRoomShell('indigo_league', idx, 'INDIGO PLATEAU · COPOLLAMON LEAGUE', 6.2, 11.5, {
       floorTex: createCheckeredFloorTexture('#f8fafc', '#e2e8f0', 12),
       wallColor: 0xf1f5f9,
       trimColor: 0xeab308,
@@ -4555,7 +4709,7 @@ export class InteriorManager {
   }
 
   async _buildPokemonTower(idx) {
-    const room = this._createRoomShell('pokemon_tower', idx, 'LAVENDER · POKEMON TOWER', 5.8, 7.4, {
+    const room = this._createRoomShell('pokemon_tower', idx, 'LAVENDER · COPOLLAMON TOWER', 5.8, 7.4, {
       floorTex: createCheckeredFloorTexture('#4c1d95', '#3b0764', 10),
       wallColor: 0x2e1065,
       trimColor: 0xa855f7,
@@ -4646,9 +4800,9 @@ export class InteriorManager {
       yOffset: 0.35,
     });
     this._glowMeshes.push({ roomId: room.id, mesh: ghostMesh });
-    ghostMesh.visible = !this.isTowerMarowakCalmed();
+    ghostMesh.visible = !this.isTowerMarowakCalmed() || Boolean(this._marowakAscending);
     this._dynamicSyncCallbacks.push(() => {
-      ghostMesh.visible = !this.isTowerMarowakCalmed();
+      ghostMesh.visible = !this.isTowerMarowakCalmed() || Boolean(this._marowakAscending);
     });
     room.entities.push({
       id: 'tower_marowak',
@@ -4677,6 +4831,8 @@ export class InteriorManager {
       yaw: 0,
       label: fujiData.label || 'Rescue Mr. Fuji Joe',
       interactRadius: 2.8,
+      collide: true,
+      checkVisible: () => !this.state.storyFlags.has('fuji_saved'),
     });
     fujiEnt.storyNpc = fujiData;
 
@@ -4829,7 +4985,7 @@ export class InteriorManager {
   }
 
   async _buildPokemonMansion(idx) {
-    const room = this._createRoomShell('pokemon_mansion', idx, 'CINNABAR · POKEMON MANSION', 6.2, 7.4, {
+    const room = this._createRoomShell('pokemon_mansion', idx, 'CINNABAR · COPOLLAMON MANSION', 6.2, 7.4, {
       floorTex: createCheckeredFloorTexture('#57534e', '#44403c', 10),
       wallColor: 0x3f3f46,
       trimColor: 0x991b1b,
@@ -4867,7 +5023,7 @@ export class InteriorManager {
         x: sx,
         z: sz + 0.5,
         interactRadius: 2.2,
-        label: 'Press Mewtwo Statue Switch',
+        label: 'Press Mewtwojoe Statue Switch',
       });
     }
 
@@ -4906,7 +5062,7 @@ export class InteriorManager {
     this._glowMeshes.push({ roomId: room.id, mesh: diaryMesh });
 
     const journalData = this._getStoryNpcData('mansion_journal', {
-      name: 'Pokemon Mansion Diary',
+      name: 'Copollamon Mansion Diary',
       role: 'story',
       giftKeyItemId: 'secret_key',
       storyFlag: 'has_secret_key',
@@ -4919,7 +5075,7 @@ export class InteriorManager {
       x: 0,
       z: -4.8,
       interactRadius: 2.6,
-      label: journalData.label || 'Read Mewtwo Diary & Take Secret Key',
+      label: journalData.label || 'Read Mewtwojoe Diary & Take Secret Key',
     });
 
     this._addExitOrStairMat(room, 0, 6.6, {
@@ -5013,7 +5169,7 @@ export class InteriorManager {
   }
 
   async _buildDiglettsCave(idx) {
-    const room = this._createRoomShell('digletts_cave', idx, "DIGLETT'S CAVE", 4.8, 9.0, {
+    const room = this._createRoomShell('digletts_cave', idx, "DIGLETTJOE'S CAVE", 4.8, 9.0, {
       floorTex: createCheckeredFloorTexture('#92400e', '#78350f', 10),
       wallColor: 0x5c2d0c,
       trimColor: 0x92400e,
@@ -5863,21 +6019,49 @@ export class InteriorManager {
     this._addComputerProp(room, 0, -4.0, 0x22d3ee);
 
     const billData = this._getStoryNpcData('bill_joe', {
-      name: 'Bill Joe (Pokemaniac)',
+      name: 'Bill Joe (Joemaniac)',
       role: 'story',
       modelUrl: '/models/npcs/prof_copolla.glb',
       giftKeyItemId: 'ss_ticket',
       storyFlag: 'bill_helped',
     });
+    const billClefairyData = {
+      id: 'bill_clefairy',
+      name: 'Bill (Clefairyjoe)',
+      role: 'story',
+      modelUrl: '/models/creatures/clefairyjoe.glb',
+      giftKeyItemId: 'ss_ticket',
+      storyFlag: 'bill_helped',
+      label: 'Help Bill Joe at Sea Cottage',
+      dialogue: [
+        "Hey! I'm not a Copollamon—I'm BILL! Push the teleport separation lever on my PC!",
+      ],
+    };
+    const billClefairyEnt = await this._addNpcEntity(room, {
+      id: 'bill_clefairy',
+      kind: 'story_npc',
+      npc: billClefairyData,
+      x: 0,
+      z: -2.4,
+      yaw: 0,
+      label: billClefairyData.label,
+      interactRadius: 2.6,
+      collide: true,
+      checkVisible: () => !this.state.storyFlags.has('bill_helped') && !this._billTransforming,
+    });
+    billClefairyEnt.storyNpc = billClefairyData;
+
     const billEnt = await this._addNpcEntity(room, {
       id: 'bill_joe',
       kind: 'story_npc',
       npc: billData,
       x: 0,
-      z: -2.4,
+      z: -2.2,
       yaw: 0,
       label: billData.label || 'Help Bill Joe at Sea Cottage',
       interactRadius: 2.6,
+      collide: true,
+      checkVisible: () => this.state.storyFlags.has('bill_helped') || Boolean(this._billHumanRevealed),
     });
     billEnt.storyNpc = billData;
 
@@ -5896,23 +6080,56 @@ export class InteriorManager {
     this._addBedProp(room, -3.2, -2.6, 0xa855f7);
     this._addPottedPlant(room, 3.4, -3.2);
 
-    await this._addNpcEntity(room, {
+    const volunteerBeforeDialogue = [
+      'Mr. Fuji Joe cares for abandoned and orphaned Copollamons here in Lavender Town.',
+      'He climbed Copollamon Tower alone to soothe the restless spirits—please rescue him if you have the Silph Scope!',
+    ];
+    const volunteerAfterDialogue = [
+      'Thank you so much for rescuing Mr. Fuji Joe from Copollamon Tower, {PLAYER}!',
+      'He is safe and sound right here beside me, caring for all the town’s orphaned Copollamons.',
+    ];
+    const volunteerEnt = await this._addNpcEntity(room, {
       id: 'fuji_house_volunteer',
       kind: 'npc',
       npc: {
         id: 'fuji_house_volunteer',
         name: 'Volunteer Caretaker Joe',
         modelUrl: '/models/npcs/gym_leader_flora.glb',
-        dialogue: [
-          'Mr. Fuji Joe cares for abandoned and orphaned Copollamons here in Lavender Town.',
-          'He climbed Pokemon Tower alone to soothe the restless spirits—please rescue him if you have the Silph Scope!',
-        ],
+        dialogue: this.state.storyFlags.has('fuji_saved')
+          ? volunteerAfterDialogue
+          : volunteerBeforeDialogue,
       },
       x: 0,
       z: -2.2,
       yaw: 0,
       label: 'Talk to Volunteer Caretaker Joe',
       interactRadius: 2.5,
+    });
+    this._dynamicSyncCallbacks.push(() => {
+      volunteerEnt.npc.dialogue = this.state.storyFlags.has('fuji_saved')
+        ? volunteerAfterDialogue
+        : volunteerBeforeDialogue;
+    });
+
+    await this._addNpcEntity(room, {
+      id: 'mr_fuji_home',
+      kind: 'npc',
+      npc: {
+        id: 'mr_fuji_home',
+        name: 'Mr. Fuji Joe',
+        modelUrl: '/models/npcs/prof_copolla.glb',
+        dialogue: [
+          'Thank you again for calming Copollamon Tower’s restless spirits, {PLAYER}!',
+          'Please cherish every Copollamon you meet on your journey, and let the Joe-Flute guide your path.',
+        ],
+      },
+      x: -1.6,
+      z: -2.2,
+      yaw: 0.25,
+      label: 'Talk to Mr. Fuji Joe',
+      interactRadius: 2.6,
+      collide: true,
+      checkVisible: () => this.state.storyFlags.has('fuji_saved'),
     });
 
     this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'fuji_house' });
@@ -6008,5 +6225,60 @@ export class InteriorManager {
 
     this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'cerulean_trashed_house' });
     this._addExitOrStairMat(room, 0, -3.6, { exitToOverworld: 'cerulean_trashed_back' });
+  }
+
+  // ---------- Story Cutscene & Departure Wrappers ----------
+
+  markTrainerDeparting(id) {
+    if (!id) return;
+    if (id === 'rival_lab') {
+      this._rivalLabDeparting = true;
+      if (this._rivalLabEntity?.inst?.root) {
+        this._rivalLabEntity.inst.root.visible = true;
+      }
+    }
+    for (const room of this.rooms.values()) {
+      for (const ent of room.entities) {
+        if (ent.id === id || ent.trainer?.id === id) {
+          ent.departing = true;
+          ent.departed = false;
+          if (ent.inst?.root) {
+            ent.inst.root.visible = true;
+          }
+        }
+      }
+    }
+  }
+
+  playLabStarterRivalPick(rivalStarterId, opts) {
+    return playLabStarterRivalPick(this, rivalStarterId, opts);
+  }
+
+  playLabRivalApproach(opts) {
+    return playLabRivalApproach(this, opts);
+  }
+
+  playLabRivalExit() {
+    return playLabRivalExit(this);
+  }
+
+  playLabParcelRivalScene(opts) {
+    return playLabParcelRivalScene(this, opts);
+  }
+
+  playIndoorTrainerDeparture(trainerId) {
+    return playIndoorTrainerDeparture(this, trainerId);
+  }
+
+  playBillTransformation(opts) {
+    return playBillTransformation(this, opts);
+  }
+
+  playTowerMarowakAscend() {
+    return playTowerMarowakAscend(this);
+  }
+
+  playChampionOakEntrance(opts) {
+    return playChampionOakEntrance(this, opts);
   }
 }

@@ -124,7 +124,7 @@ export class HallOfFameUI {
             </div>
             <div class="hof-credit-block">
               <h4>RESEARCH DIRECTOR</h4>
-              <p>Prof. Joe Oak · Pallet Town Lab</p>
+              <p>Prof. Joe · Pallet Town Lab</p>
             </div>
             <div class="hof-credit-block">
               <h4>RIVAL &amp; ELITE FOUR</h4>
@@ -237,7 +237,7 @@ export class HallOfFameUI {
     this.el.innerHTML = `
       <div class="modal-card hof-card" role="dialog" aria-label="Hall of Fame">
         <div class="hof-hero">
-          <div class="brand-badge">🏆 KANTO POKEMON LEAGUE CHAMPIONSHIP</div>
+          <div class="brand-badge">🏆 KANTO COPOLLAMON LEAGUE CHAMPIONSHIP</div>
           <h2>WELCOME TO THE HALL OF FAME!</h2>
           <p class="muted" style="margin:4px 0 0">
             Champion ${escapeHtml(rivalName)} has been defeated! Your bond with your Copollamons is now immortalized in Kanto history.
@@ -252,7 +252,7 @@ export class HallOfFameUI {
         </div>
 
         <div class="hof-oak-speech">
-          <div class="hof-oak-speaker">Prof. Joe Oak</div>
+          <div class="hof-oak-speaker">Prof. Joe</div>
           <p class="hof-oak-quote">
             "Congratulations, ${escapeHtml(playerName)}! Welcome to the Hall of Fame! You and your Copollamons fought with heart, strategy, and trust—this victory will be remembered forever!"
           </p>

@@ -60,10 +60,10 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
         ("Spine", "Hips", (0.0, 0.0, 0.82 * hs), (0.0, 0.0, 0.96 * hs)),
         ("Chest", "Spine", (0.0, 0.0, 0.96 * hs), (0.0, 0.0, 1.10 * hs)),
         ("Head", "Chest", (0.0, 0.0, 1.12 * hs), (0.0, 0.0, 1.62 * hs)),
-        ("Arm.L", "Chest", (0.180, 0.004, 1.036 * hs), (0.228, 0.016, 0.875 * hs)),
-        ("Forearm.L", "Arm.L", (0.228, 0.016, 0.875 * hs), (0.245, -0.024, 0.675 * hs)),
-        ("Arm.R", "Chest", (-0.180, 0.004, 1.036 * hs), (-0.228, 0.016, 0.875 * hs)),
-        ("Forearm.R", "Arm.R", (-0.228, 0.016, 0.875 * hs), (-0.245, -0.024, 0.675 * hs)),
+        ("Arm.L", "Chest", (0.180, 0.002, 1.036 * hs), (0.228, 0.002, 0.875 * hs)),
+        ("Forearm.L", "Arm.L", (0.228, 0.002, 0.875 * hs), (0.245, -0.022, 0.675 * hs)),
+        ("Arm.R", "Chest", (-0.180, 0.002, 1.036 * hs), (-0.228, 0.002, 0.875 * hs)),
+        ("Forearm.R", "Arm.R", (-0.228, 0.002, 0.875 * hs), (-0.245, -0.022, 0.675 * hs)),
         ("Leg.L", "Hips", (0.092, 0.0, 0.680 * hs), (0.098, -0.002, 0.400 * hs)),
         ("Shin.L", "Leg.L", (0.098, -0.002, 0.400 * hs), (0.098, 0.004, 0.085)),
         ("Foot.L", "Shin.L", (0.098, 0.004, 0.085), (0.098, -0.115, 0.030)),
@@ -142,10 +142,10 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
                 "Spine": [((0, 0, 1), -2.0 * s), ((1, 0, 0), 1.2 * s)],
                 "Chest": [((1, 0, 0), 2.4 * s), ((0, 0, 1), -1.5 * s)],
                 "Head": [((0, 0, 1), 4.5 * c), ((1, 0, 0), -1.8 * s), ((0, 1, 0), 2.0 * s)],
-                "Arm.L": [((0, 1, 0), -2.0 - 1.5 * s), ((1, 0, 0), -4.0 + 2.2 * c)],
-                "Forearm.L": [((1, 0, 0), -14.0 - 2.8 * s)],
-                "Arm.R": [((0, 1, 0), 2.0 + 1.5 * s), ((1, 0, 0), -4.0 - 2.2 * c)],
-                "Forearm.R": [((1, 0, 0), -14.0 + 2.8 * s)],
+                "Arm.L": [((0, 1, 0), -2.0 - 1.4 * s), ((1, 0, 0), -6.0 + 2.0 * c)],
+                "Forearm.L": [((1, 0, 0), -14.0 - 2.5 * s)],
+                "Arm.R": [((0, 1, 0), 2.0 + 1.4 * s), ((1, 0, 0), -6.0 - 2.0 * c)],
+                "Forearm.R": [((1, 0, 0), -14.0 + 2.5 * s)],
                 "Leg.L": [((0, 1, 0), 1.2 * c)],
                 "Shin.L": [((1, 0, 0), 2.5)],
                 "Foot.L": [((1, 0, 0), -2.5)],
@@ -166,10 +166,10 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
                 "Spine": [((0, 0, 1), 5.5 * s), ((1, 0, 0), 2.0 * s2)],
                 "Chest": [((1, 0, 0), 4.0 + 2.8 * s2), ((0, 0, 1), 4.0 * s)],
                 "Head": [((1, 0, 0), 7.5 * s2), ((0, 0, 1), 6.5 * c), ((0, 1, 0), 4.0 * s)],
-                "Arm.R": [((1, 0, 0), -28.0 - 12.0 * s2), ((0, 1, 0), 6.0 + 3.0 * s)],
-                "Forearm.R": [((1, 0, 0), -52.0 - 14.0 * c), ((0, 0, 1), 8.0 * s)],
-                "Arm.L": [((1, 0, 0), -16.0 + 10.0 * s2), ((0, 1, 0), -6.0 - 3.0 * s)],
-                "Forearm.L": [((1, 0, 0), -34.0 - 12.0 * s)],
+                "Arm.R": [((1, 0, 0), -26.0 - 10.0 * s2), ((0, 1, 0), 3.5 + 2.0 * s), ((0, 0, 1), 6.0)],
+                "Forearm.R": [((1, 0, 0), -48.0 - 12.0 * c), ((0, 0, 1), 6.0 * s)],
+                "Arm.L": [((1, 0, 0), -18.0 + 6.0 * s2), ((0, 1, 0), -3.5 - 2.0 * s), ((0, 0, 1), -6.0)],
+                "Forearm.L": [((1, 0, 0), -38.0 - 10.0 * s)],
                 "Shin.L": [((1, 0, 0), 3.0)],
                 "Foot.L": [((1, 0, 0), -3.0)],
                 "Shin.R": [((1, 0, 0), 3.0)],
@@ -194,8 +194,8 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
                 "Head": [((1, 0, 0), -8.0 * thrust), ((0, 0, 1), -12.0 * thrust)],
                 "Arm.R": [((1, 0, 0), 20.0 * coil - 92.0 * thrust), ((0, 1, 0), 10.0 * coil + 10.0 * thrust)],
                 "Forearm.R": [((1, 0, 0), -54.0 * coil - 10.0 * thrust)],
-                "Arm.L": [((1, 0, 0), -14.0 * coil + 24.0 * thrust), ((0, 1, 0), -14.0 * thrust)],
-                "Forearm.L": [((1, 0, 0), -28.0 * coil - 42.0 * thrust)],
+                "Arm.L": [((1, 0, 0), -10.0 * coil + 4.0 * thrust), ((0, 1, 0), -10.0 * thrust)],
+                "Forearm.L": [((1, 0, 0), -28.0 * coil - 48.0 * thrust)],
                 "Leg.L": [((1, 0, 0), th_l)],
                 "Shin.L": [((1, 0, 0), kn_l)],
                 "Foot.L": [((1, 0, 0), 2.0 * thrust)],
@@ -522,12 +522,12 @@ def add_standard_limbs(
     cuff = cuff_pal or sleeve_top
     for side, tag_u, tag_f in ((1, "arm_l", "forearm_l"), (-1, "arm_r", "forearm_r")):
         body.tag = tag_u
-        body.sphere((0.184 * side, 0.004, 1.036 * hs), 0.054, 0.056, 0.052, sleeve_top, segs=12, rings=5)
+        body.sphere((0.184 * side, 0.002, 1.036 * hs), 0.054, 0.056, 0.052, sleeve_top, segs=12, rings=5)
         body.limb(
             [
-                ((0.184 * side, 0.004, 1.036 * hs), 0.053, 0.054),
-                ((0.212 * side, 0.012, 0.955 * hs), 0.046, 0.048),
-                ((0.228 * side, 0.016, 0.875 * hs), 0.042, 0.044),
+                ((0.184 * side, 0.002, 1.036 * hs), 0.053, 0.054),
+                ((0.212 * side, 0.002, 0.955 * hs), 0.046, 0.048),
+                ((0.228 * side, 0.002, 0.875 * hs), 0.042, 0.044),
             ],
             sleeve_top,
             segs=12,
@@ -538,8 +538,8 @@ def add_standard_limbs(
             # Clean short-sleeve cuff ring transitioning onto bare elbow/forearm
             body.limb(
                 [
-                    ((0.223 * side, 0.014, 0.895 * hs), 0.047, 0.049),
-                    ((0.228 * side, 0.016, 0.872 * hs), 0.046, 0.048),
+                    ((0.223 * side, 0.002, 0.895 * hs), 0.047, 0.049),
+                    ((0.228 * side, 0.002, 0.872 * hs), 0.046, 0.048),
                 ],
                 cuff,
                 segs=12,
@@ -550,9 +550,9 @@ def add_standard_limbs(
         body.tag = tag_f
         body.limb(
             [
-                ((0.228 * side, 0.016, 0.875 * hs), 0.042, 0.043),
-                ((0.238 * side, -0.004, 0.800 * hs), 0.039, 0.041),
-                ((0.244 * side, -0.024, 0.728 * hs), 0.034, 0.035),
+                ((0.228 * side, 0.002, 0.875 * hs), 0.042, 0.043),
+                ((0.238 * side, -0.010, 0.800 * hs), 0.039, 0.041),
+                ((0.244 * side, -0.022, 0.728 * hs), 0.034, 0.035),
             ],
             sleeve_bot,
             segs=12,
@@ -1245,8 +1245,8 @@ def build_prof_copolla() -> np.ndarray:
         o_row = []
         i_row = []
         for s_i in range(11):
-            # Wrap from front-left (-58 deg) around back (+90 deg) to front-right (+238 deg)
-            ang = math.radians(-58 + 296 * s_i / 10)
+            # Wide front opening (-48 deg around back +90 deg to +228 deg) so knees clear during lunge
+            ang = math.radians(-48 + 276 * s_i / 10)
             rx = 0.172 * rad_s
             ry = (0.118 if math.sin(ang) < 0 else 0.130) * rad_s
             x = math.cos(ang) * rx

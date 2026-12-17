@@ -2,8 +2,19 @@ import { SPECIES, SPECIES_LIST } from '../data/creatures.js';
 import { TYPE_COLORS, TYPES } from '../data/types.js';
 import './atlasViewer.css';
 
-/** Compiled PNG atlas and comparison sheets generated under /dev/models/. */
+/** Compiled PNG atlas, scale lineup, evidence, and comparison sheets generated under /dev/models/. */
 const SHEET_GROUPS = [
+  {
+    label: 'Scale & Overhaul Evidence (6)',
+    items: [
+      { id: 'scale_lineup', title: 'Battle-Scale Lineup (Tiny to Colossal)', sub: 'scale_lineup.png', src: '/dev/models/scale_lineup.png' },
+      { id: 'evidence_core_starters', title: 'Evidence: Core Starters (6)', sub: 'evidence_core_starters.png', src: '/dev/models/evidence_core_starters.png' },
+      { id: 'evidence_flagship_evos', title: 'Evidence: Flagship Evos (13)', sub: 'evidence_flagship_evos.png', src: '/dev/models/evidence_flagship_evos.png' },
+      { id: 'evidence_title_icons', title: 'Evidence: Title & Iconic (12)', sub: 'evidence_title_icons.png', src: '/dev/models/evidence_title_icons.png' },
+      { id: 'evidence_early_dex', title: 'Evidence: Early Dex #002–#080 (60)', sub: 'evidence_early_dex.png', src: '/dev/models/evidence_early_dex.png' },
+      { id: 'evidence_late_dex', title: 'Evidence: Late Dex #081–#151 (60)', sub: 'evidence_late_dex.png', src: '/dev/models/evidence_late_dex.png' },
+    ],
+  },
   {
     label: 'Full-Dex Atlas (5)',
     items: [

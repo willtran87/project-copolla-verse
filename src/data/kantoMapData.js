@@ -373,7 +373,7 @@ export const KANTO_WORLD_GATES = [
     radius: 2.0,
     orientation: 'ns',
     flagOrCondition: 'hasStarter',
-    blockedSpeaker: 'Prof. Joe Oak',
+    blockedSpeaker: 'Prof. Joe',
     blockedLines: [
       "Hey! Wait! Don't go out into the tall grass!",
       'Wild Copollamons live in tall grass! Visit my Lab in Pallet Town to pick your first partner!',
@@ -391,7 +391,7 @@ export const KANTO_WORLD_GATES = [
     blockedSpeaker: 'Grumpy Old Man Joe',
     blockedLines: [
       "You can't go through here! This is private property—wait until I've had my coffee!",
-      "(Hint: Pick up Oak's Parcel at Viridian Joe-Mart and deliver it to Prof. Joe Oak in Pallet Town!)",
+      "(Hint: Pick up Prof. Joe's Parcel at Viridian Joe-Mart and deliver it to Prof. Joe in Pallet Town!)",
     ],
   },
   {
@@ -551,7 +551,7 @@ export const KANTO_DOORS = [
   // Pallet Town
   makeDoor({ doorId: 'house_1f', roomId: 'house_1f', label: "{PLAYER}'s House", mapKey: 'PalletTown', destMap: 'REDS_HOUSE_1F', warpIndex: 1, kind: 'house' }),
   makeDoor({ doorId: 'rival_house', roomId: 'rival_house', label: "{RIVAL}'s House", mapKey: 'PalletTown', destMap: 'BLUES_HOUSE', warpIndex: 1, kind: 'house' }),
-  makeDoor({ doorId: 'prof_lab', roomId: 'prof_lab', label: "Prof. Joe Oak's Lab", mapKey: 'PalletTown', destMap: 'OAKS_LAB', warpIndex: 2, kind: 'lab' }),
+  makeDoor({ doorId: 'prof_lab', roomId: 'prof_lab', label: "Prof. Joe's Lab", mapKey: 'PalletTown', destMap: 'OAKS_LAB', warpIndex: 2, kind: 'lab' }),
 
   // Viridian City
   makeDoor({ doorId: 'joe_center', roomId: 'joe_center', label: 'Viridian Joe-Center', mapKey: 'ViridianCity', destMap: 'VIRIDIAN_POKECENTER', warpIndex: 1, kind: 'center' }),
@@ -561,7 +561,7 @@ export const KANTO_DOORS = [
   // Route 2 (Viridian Forest Gates + East Cut Spur)
   makeDoor({ doorId: 'viridian_forest_s', roomId: 'viridian_forest', label: 'Viridian Forest (South Gate)', mapKey: 'Route2', destMap: 'VIRIDIAN_FOREST_SOUTH_GATE', warpIndex: 3, kind: 'cave' }),
   makeDoor({ doorId: 'viridian_forest_n', roomId: 'viridian_forest', label: 'Viridian Forest (North Gate)', mapKey: 'Route2', destMap: 'VIRIDIAN_FOREST_NORTH_GATE', warpIndex: 2, kind: 'cave', preferDir: 'n' }),
-  makeDoor({ doorId: 'digletts_cave', roomId: 'digletts_cave', label: "Diglett's Cave (North)", mapKey: 'Route2', destMap: 'DIGLETTS_CAVE_ROUTE_2', warpIndex: 1, kind: 'cave' }),
+  makeDoor({ doorId: 'digletts_cave', roomId: 'digletts_cave', label: "Diglettjoe's Cave (North)", mapKey: 'Route2', destMap: 'DIGLETTS_CAVE_ROUTE_2', warpIndex: 1, kind: 'cave' }),
   makeDoor({ doorId: 'route2_aide_house', roomId: 'route2_aide_house', label: 'Route 2 Aide House', mapKey: 'Route2', destMap: 'ROUTE_2_TRADE_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Pewter City
@@ -600,7 +600,7 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'ss_anne', roomId: 'ss_anne', label: 'S.S. Anne Cruise Ship', mapKey: 'VermilionCity', destMap: 'VERMILION_DOCK', warpIndex: 1, kind: 'ship', preferDir: 'n', txOffset: 0.5 }),
 
   // Route 11
-  makeDoor({ doorId: 'digletts_cave_s', roomId: 'digletts_cave', label: "Diglett's Cave (South)", mapKey: 'Route11', destMap: 'DIGLETTS_CAVE_ROUTE_11', warpIndex: 1, kind: 'cave' }),
+  makeDoor({ doorId: 'digletts_cave_s', roomId: 'digletts_cave', label: "Diglettjoe's Cave (South)", mapKey: 'Route11', destMap: 'DIGLETTS_CAVE_ROUTE_11', warpIndex: 1, kind: 'cave' }),
 
   // Route 7 / 8
   makeDoor({ doorId: 'underground_7_8_w', roomId: 'underground_7_8', label: 'Underground Path (Route 7)', mapKey: 'Route7', destMap: 'UNDERGROUND_PATH_ROUTE_7', warpIndex: 1, kind: 'underground' }),
@@ -632,7 +632,7 @@ export const KANTO_DOORS = [
   // Lavender Town
   makeDoor({ doorId: 'joe_center_lavender', roomId: 'joe_center', label: 'Lavender Joe-Center', mapKey: 'LavenderTown', destMap: 'LAVENDER_POKECENTER', warpIndex: 1, kind: 'center' }),
   makeDoor({ doorId: 'joe_mart_lavender', roomId: 'joe_mart', label: 'Lavender Joe-Mart', mapKey: 'LavenderTown', destMap: 'LAVENDER_MART', warpIndex: 1, kind: 'mart' }),
-  makeDoor({ doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Pokemon Tower', mapKey: 'LavenderTown', destMap: 'POKEMON_TOWER_1F', warpIndex: 1, kind: 'tower' }),
+  makeDoor({ doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Copollamon Tower', mapKey: 'LavenderTown', destMap: 'POKEMON_TOWER_1F', warpIndex: 1, kind: 'tower' }),
   makeDoor({ doorId: 'fuji_house', roomId: 'fuji_house', label: "Mr. Fuji's Volunteer House", mapKey: 'LavenderTown', destMap: 'MR_FUJIS_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Fuchsia City & Safari Zone
@@ -650,7 +650,7 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'joe_center_cinnabar', roomId: 'joe_center', label: 'Cinnabar Joe-Center', mapKey: 'CinnabarIsland', destMap: 'CINNABAR_POKECENTER', warpIndex: 1, kind: 'center' }),
   makeDoor({ doorId: 'joe_mart_cinnabar', roomId: 'joe_mart', label: 'Cinnabar Joe-Mart', mapKey: 'CinnabarIsland', destMap: 'CINNABAR_MART', warpIndex: 1, kind: 'mart' }),
   makeDoor({ doorId: 'cinnabar_gym', roomId: 'cinnabar_gym', label: 'Cinnabar Gym', mapKey: 'CinnabarIsland', destMap: 'CINNABAR_GYM', warpIndex: 1, kind: 'gym' }),
-  makeDoor({ doorId: 'pokemon_mansion', roomId: 'pokemon_mansion', label: 'Pokemon Mansion', mapKey: 'CinnabarIsland', destMap: 'POKEMON_MANSION_1F', warpIndex: 2, kind: 'lab' }),
+  makeDoor({ doorId: 'pokemon_mansion', roomId: 'pokemon_mansion', label: 'Copollamon Mansion', mapKey: 'CinnabarIsland', destMap: 'POKEMON_MANSION_1F', warpIndex: 2, kind: 'lab' }),
   makeDoor({ doorId: 'cinnabar_lab', roomId: 'cinnabar_lab', label: 'Cinnabar Research Lab', mapKey: 'CinnabarIsland', destMap: 'CINNABAR_LAB', warpIndex: 1, kind: 'lab' }),
 
   // Route 23 / Indigo Plateau
@@ -680,7 +680,7 @@ export const KANTO_LANDMARKS = [
   // Pallet Town
   makeLandmark('pallet_house', 'house', "Player's House", 'house_1f'),
   makeLandmark('pallet_rival', 'house', "Rival's House", 'rival_house'),
-  makeLandmark('prof_lab', 'lab', "Prof. Joe Oak's Lab", 'prof_lab'),
+  makeLandmark('prof_lab', 'lab', "Prof. Joe's Lab", 'prof_lab'),
 
   // Viridian City
   makeLandmark('viridian_center', 'center', 'Viridian Joe-Center', 'joe_center'),
@@ -690,7 +690,7 @@ export const KANTO_LANDMARKS = [
   // Route 2
   makeLandmark('viridian_forest_s', 'house', 'Viridian Forest South Gate', 'viridian_forest_s'),
   makeLandmark('viridian_forest_n', 'house', 'Viridian Forest North Gate', 'viridian_forest_n', 2.2),
-  makeLandmark('digletts_cave_n', 'cave', "Diglett's Cave (North)", 'digletts_cave'),
+  makeLandmark('digletts_cave_n', 'cave', "Diglettjoe's Cave (North)", 'digletts_cave'),
   makeLandmark('route2_aide_house', 'house', 'Route 2 Aide House', 'route2_aide_house'),
 
   // Pewter City
@@ -723,7 +723,7 @@ export const KANTO_LANDMARKS = [
   makeLandmark('vermilion_gym', 'gym', 'Vermilion Gym', 'vermilion_gym'),
   makeLandmark('vermilion_fan_club', 'house', 'Copollamon Fan Club', 'vermilion_fan_club'),
   makeLandmark('ss_anne', 'ship', 'S.S. Anne Pier', 'ss_anne', 3.2),
-  makeLandmark('digletts_cave_s', 'cave', "Diglett's Cave (South)", 'digletts_cave_s'),
+  makeLandmark('digletts_cave_s', 'cave', "Diglettjoe's Cave (South)", 'digletts_cave_s'),
 
   // Route 7 / 8
   makeLandmark('underground_7_8_w', 'underground', 'Underground Path W (R7)', 'underground_7_8_w'),
@@ -753,7 +753,7 @@ export const KANTO_LANDMARKS = [
   // Lavender Town
   makeLandmark('lavender_center', 'center', 'Lavender Joe-Center', 'joe_center_lavender'),
   makeLandmark('lavender_mart', 'mart', 'Lavender Joe-Mart', 'joe_mart_lavender'),
-  makeLandmark('lavender_tower', 'tower', 'Pokemon Tower', 'pokemon_tower'),
+  makeLandmark('lavender_tower', 'tower', 'Copollamon Tower', 'pokemon_tower'),
   makeLandmark('fuji_house', 'house', "Mr. Fuji's House", 'fuji_house'),
 
   // Fuchsia City & Safari Zone
@@ -769,7 +769,7 @@ export const KANTO_LANDMARKS = [
   makeLandmark('cinnabar_center', 'center', 'Cinnabar Joe-Center', 'joe_center_cinnabar'),
   makeLandmark('cinnabar_mart', 'mart', 'Cinnabar Joe-Mart', 'joe_mart_cinnabar'),
   makeLandmark('cinnabar_gym', 'gym', 'Cinnabar Gym', 'cinnabar_gym'),
-  makeLandmark('pokemon_mansion', 'lab', 'Pokemon Mansion', 'pokemon_mansion'),
+  makeLandmark('pokemon_mansion', 'lab', 'Copollamon Mansion', 'pokemon_mansion'),
   makeLandmark('cinnabar_lab', 'lab', 'Cinnabar Lab', 'cinnabar_lab'),
 
   // Victory Road & Indigo Plateau
@@ -825,8 +825,8 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     canFly: true,
     color: '#4ade80',
     icon: '🏘️',
-    desc: 'Shades of your journey await! Home to your house, Rival’s house, and Prof. Joe Oak’s Lab.',
-    facilities: ["Player's House", "Rival's House", "Prof. Joe Oak's Lab"],
+    desc: 'Shades of your journey await! Home to your house, Rival’s house, and Prof. Joe’s Lab.',
+    facilities: ["Player's House", "Rival's House", "Prof. Joe's Lab"],
     aliases: ['pallet_town', 'Pallet Town', 'village', 'copolla_village'],
   },
   {
@@ -898,8 +898,8 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     canFly: true,
     color: '#c084fc',
     icon: '👻',
-    desc: 'The Noble Purple Town, home to Pokemon Tower and Mr. Fuji’s Volunteer House.',
-    facilities: ['Lavender Joe-Center', 'Lavender Joe-Mart', 'Pokemon Tower', "Mr. Fuji's House"],
+    desc: 'The Noble Purple Town, home to Copollamon Tower and Mr. Fuji’s Volunteer House.',
+    facilities: ['Lavender Joe-Center', 'Lavender Joe-Mart', 'Copollamon Tower', "Mr. Fuji's House"],
     aliases: ['lavender_town', 'Lavender Town', 'lavender_tower'],
   },
   {
@@ -957,7 +957,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     color: '#ef4444',
     icon: '🌋',
     desc: 'Fiery southern isle reached by surfing from Pallet Town or Seafoam. Earn the Volcano Badge!',
-    facilities: ['Cinnabar Joe-Center', 'Cinnabar Joe-Mart', 'Cinnabar Gym', 'Pokemon Mansion', 'Cinnabar Lab'],
+    facilities: ['Cinnabar Joe-Center', 'Cinnabar Joe-Mart', 'Cinnabar Gym', 'Copollamon Mansion', 'Cinnabar Lab'],
     aliases: ['cinnabar_island', 'Cinnabar Island', 'cinnabar_gym'],
     gymLeaderId: 'gym_cinnabar',
     badgeId: 'volcano_badge',
@@ -998,7 +998,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     ...rectCenter('route_2'),
     color: '#4ade80',
     icon: '🌳',
-    desc: 'Trail linking Viridian and Pewter around Viridian Forest. East Cut spur leads to Diglett’s Cave.',
+    desc: 'Trail linking Viridian and Pewter around Viridian Forest. East Cut spur leads to Diglettjoe’s Cave.',
     encounterZoneIds: ['route_2'],
     aliases: ['route_2', 'Route 2'],
   },
@@ -1016,7 +1016,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
   },
   {
     id: 'digletts_cave',
-    name: "Diglett's Cave",
+    name: "Diglettjoe's Cave",
     kind: 'dungeon',
     biome: 'Subterranean Tunnel',
     ...tileToWorld(62, 99),
@@ -1024,7 +1024,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     icon: '🕳️',
     desc: 'Long tunnel carved by Diglettjoe connecting Route 2 near Pewter to Route 11 near Vermilion.',
     encounterZoneIds: ['digletts_cave'],
-    aliases: ['digletts_cave', "Diglett's Cave"],
+    aliases: ['digletts_cave', "Diglett's Cave", "Diglettjoe's Cave"],
   },
   {
     id: 'route_3',
@@ -1184,7 +1184,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
   },
   {
     id: 'pokemon_tower',
-    name: 'Pokemon Tower',
+    name: 'Copollamon Tower',
     kind: 'dungeon',
     biome: 'Spectral Shrine',
     ...tileToWorld(334, 121),
@@ -1192,7 +1192,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     icon: '🕯️',
     desc: 'Seven-story memorial in Lavender Town haunted by Gastlyjoe and Haunterjoe.',
     encounterZoneIds: ['pokemon_tower', 'lavender_tower'],
-    aliases: ['pokemon_tower', 'lavender_tower', 'Pokemon Tower'],
+    aliases: ['pokemon_tower', 'lavender_tower', 'Pokemon Tower', 'Copollamon Tower'],
   },
   {
     id: 'route_11',
@@ -1202,7 +1202,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     ...rectCenter('route_11'),
     color: '#eab308',
     icon: '🌊',
-    desc: 'Route stretching east from Vermilion City toward Silence Bridge and Diglett’s Cave.',
+    desc: 'Route stretching east from Vermilion City toward Silence Bridge and Diglettjoe’s Cave.',
     encounterZoneIds: ['route_11'],
     aliases: ['route_11', 'Route 11'],
   },
@@ -1268,7 +1268,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
   },
   {
     id: 'pokemon_mansion',
-    name: 'Pokemon Mansion',
+    name: 'Copollamon Mansion',
     kind: 'dungeon',
     biome: 'Ruined Lab',
     ...tileToWorld(56, 345),
@@ -1276,7 +1276,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     icon: '🏚️',
     desc: 'Burned-out Cinnabar mansion holding research logs and Blaine Joe’s Secret Key.',
     encounterZoneIds: ['pokemon_mansion'],
-    aliases: ['pokemon_mansion', 'Pokemon Mansion'],
+    aliases: ['pokemon_mansion', 'Pokemon Mansion', 'Copollamon Mansion'],
   },
   {
     id: 'route_22',

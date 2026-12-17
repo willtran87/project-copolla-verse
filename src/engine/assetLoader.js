@@ -314,6 +314,11 @@ export async function instantiateModel(
     sing_sway: 0.68,
     berserk_thrash: 0.64,
     warp_stretch: 0.56,
+    dream_cower: 0.66,
+    web_spit: 0.60,
+    kiss_blow: 0.62,
+    shadow_clone: 0.56,
+    dig_drill: 0.64,
     hit_heavy: 0.54,
     hit_shock: 0.48,
     hit_psychic: 0.54,
@@ -347,17 +352,17 @@ export async function instantiateModel(
 
     if (kind === 'tail_whip') {
       const wag = Math.sin(u * Math.PI * 4) * env * inten;
-      addBoneRot(bBody, 0, wag * 0.25, wag * 0.14);
-      addBoneRot(bTail, 0, wag * 0.95, 0);
-      addBoneRot(bTail2, 0, wag * 0.85, 0);
+      addBoneRot(bBody, 0, wag * 0.30, wag * 0.18);
+      addBoneRot(bTail, 0, wag * 1.12, 0);
+      addBoneRot(bTail2, 0, wag * 1.02, 0);
     } else if (kind === 'wing_sweep') {
       const flap = Math.sin(u * Math.PI * 3) * env * inten;
       const wL = bWingL || bArmL;
       const wR = bWingR || bArmR;
-      addBoneRot(bBody, -0.15 * env + 0.22 * flap, 0, 0);
-      addBoneRot(bHead, -0.14 * env, 0, 0);
-      addBoneRot(wL, 0.28 * flap, 0.35 * flap, 0.85 * env + 0.45 * flap);
-      addBoneRot(wR, 0.28 * flap, -0.35 * flap, -0.85 * env - 0.45 * flap);
+      addBoneRot(bBody, -0.18 * env + 0.26 * flap, 0, 0);
+      addBoneRot(bHead, -0.18 * env, 0, 0);
+      addBoneRot(wL, 0.34 * flap, 0.42 * flap, 1.00 * env + 0.54 * flap);
+      addBoneRot(wR, 0.34 * flap, -0.42 * flap, -1.00 * env - 0.54 * flap);
     } else if (kind === 'head_snap' || kind === 'chomp_lunge' || kind === 'ram_charge') {
       const cock = u < 0.28 ? Math.sin((u / 0.28) * Math.PI) : 0;
       const snap = u >= 0.28 ? Math.sin(((u - 0.28) / 0.72) * Math.PI) : 0;
@@ -369,56 +374,56 @@ export async function instantiateModel(
     } else if (kind === 'claw_swipe' || kind === 'slash_combo') {
       const hits = Math.max(2, Math.min(5, Number(opts.hits) || 2));
       const sw = Math.sin(u * Math.PI * hits * 2) * env * inten;
-      addBoneRot(bBody, 0.16 * env, sw * 0.22, 0);
-      addBoneRot(bArmL, -0.55 * env + sw * 0.95, 0, 0.35 * env);
-      addBoneRot(bArmR, -0.55 * env - sw * 0.95, 0, -0.35 * env);
-      addBoneRot(bHead, 0.10 * env, -sw * 0.15, 0);
+      addBoneRot(bBody, 0.20 * env, sw * 0.26, 0);
+      addBoneRot(bArmL, -0.65 * env + sw * 1.12, 0, 0.42 * env);
+      addBoneRot(bArmR, -0.65 * env - sw * 1.12, 0, -0.42 * env);
+      addBoneRot(bHead, 0.12 * env, -sw * 0.18, 0);
     } else if (kind === 'punch_flurry') {
       const hits = Math.max(1, Math.min(5, Number(opts.hits) || 3));
       if (hits === 1) {
         const cock = u < 0.30 ? Math.sin((u / 0.30) * Math.PI) : 0;
         const drive = u >= 0.30 ? Math.sin(((u - 0.30) / 0.70) * Math.PI) : 0;
-        addBoneRot(bBody, 0.18 * drive * inten, (-0.28 * cock + 0.42 * drive) * inten, 0);
-        addBoneRot(bArmR, (0.45 * cock - 1.05 * drive) * inten, 0, -0.22 * drive);
-        addBoneRot(bArmL, 0.25 * drive, 0, 0.35 * env);
+        addBoneRot(bBody, 0.22 * drive * inten, (-0.34 * cock + 0.50 * drive) * inten, 0);
+        addBoneRot(bArmR, (0.54 * cock - 1.22 * drive) * inten, 0, -0.26 * drive);
+        addBoneRot(bArmL, 0.30 * drive, 0, 0.42 * env);
       } else {
         const jab = Math.sin(u * Math.PI * hits * 2) * env * inten;
-        addBoneRot(bBody, 0.14 * env, jab * 0.28, 0);
-        addBoneRot(bArmR, -0.55 * env - jab * 0.95, 0, -0.18 * env);
-        addBoneRot(bArmL, -0.55 * env + jab * 0.95, 0, 0.18 * env);
+        addBoneRot(bBody, 0.18 * env, jab * 0.34, 0);
+        addBoneRot(bArmR, -0.65 * env - jab * 1.12, 0, -0.22 * env);
+        addBoneRot(bArmL, -0.65 * env + jab * 1.12, 0, 0.22 * env);
       }
     } else if (kind === 'kick_strike' || kind === 'kick_spin') {
       const alt = Math.sin(u * Math.PI * 2);
       const kickL = Math.max(0, alt) * env * inten;
       const kickR = Math.max(0, -alt) * env * inten;
-      addBoneRot(bBody, -0.18 * env, 0, 0);
-      addBoneRot(bLegL, -0.95 * (kind === 'kick_spin' ? env * inten : kickL), 0, 0.15 * env);
-      addBoneRot(bLegR, -0.95 * (kind === 'kick_spin' ? 0.3 * env : kickR), 0, -0.15 * env);
-      addBoneRot(bArmL, -0.35 * env, 0, 0.45 * env);
-      addBoneRot(bArmR, -0.35 * env, 0, -0.45 * env);
+      addBoneRot(bBody, -0.22 * env, 0, 0);
+      addBoneRot(bLegL, -1.12 * (kind === 'kick_spin' ? env * inten : kickL), 0, 0.18 * env);
+      addBoneRot(bLegR, -1.12 * (kind === 'kick_spin' ? 0.35 * env : kickR), 0, -0.18 * env);
+      addBoneRot(bArmL, -0.42 * env, 0, 0.54 * env);
+      addBoneRot(bArmR, -0.42 * env, 0, -0.54 * env);
     } else if (kind === 'beam_brace' || kind === 'cannon_brace') {
       const inhale = u < 0.24 ? Math.sin((u / 0.24) * Math.PI) : 0;
       const fire = u >= 0.24 ? Math.sin(((u - 0.24) / 0.76) * Math.PI) : 0;
-      const tremor = Math.sin(u * Math.PI * 20) * 0.06 * fire;
-      addBoneRot(bBody, (-0.18 * inhale - 0.12 * fire) * inten + tremor, 0, 0);
-      addBoneRot(bHead, (-0.30 * inhale + 0.10 * fire) * inten, 0, 0);
-      addBoneRot(bArmL, -0.30 * fire, 0, 0.72 * env * inten);
-      addBoneRot(bArmR, -0.30 * fire, 0, -0.72 * env * inten);
-      addBoneRot(bWingL, 0, 0, 0.65 * env * inten);
-      addBoneRot(bWingR, 0, 0, -0.65 * env * inten);
-      addBoneRot(bCanL, 0.32 * fire + tremor * 1.5, 0, 0);
-      addBoneRot(bCanR, 0.32 * fire + tremor * 1.5, 0, 0);
+      const tremor = Math.sin(u * Math.PI * 20) * 0.07 * fire;
+      addBoneRot(bBody, (-0.22 * inhale - 0.15 * fire) * inten + tremor, 0, 0);
+      addBoneRot(bHead, (-0.36 * inhale + 0.12 * fire) * inten, 0, 0);
+      addBoneRot(bArmL, -0.36 * fire, 0, 0.85 * env * inten);
+      addBoneRot(bArmR, -0.36 * fire, 0, -0.85 * env * inten);
+      addBoneRot(bWingL, 0, 0, 0.78 * env * inten);
+      addBoneRot(bWingR, 0, 0, -0.78 * env * inten);
+      addBoneRot(bCanL, 0.38 * fire + tremor * 1.8, 0, 0);
+      addBoneRot(bCanR, 0.38 * fire + tremor * 1.8, 0, 0);
     } else if (kind === 'metronome_wag') {
       const wag = Math.sin(u * Math.PI * 6) * env * inten;
-      addBoneRot(bArmR, -0.95 * env, 0, -0.35 * env + wag * 0.75);
-      addBoneRot(bHead, 0.12 * Math.abs(wag), wag * 0.25, wag * 0.22);
-      addBoneRot(bBody, 0, wag * 0.12, wag * 0.08);
+      addBoneRot(bArmR, -1.10 * env, 0, -0.40 * env + wag * 0.90);
+      addBoneRot(bHead, 0.15 * Math.abs(wag), wag * 0.30, wag * 0.26);
+      addBoneRot(bBody, 0, wag * 0.15, wag * 0.10);
     } else if (kind === 'sleep_rest') {
-      const breath = Math.sin(u * Math.PI * 2) * 0.08;
-      addBoneRot(bHead, 0.42 * env + breath, 0, 0.12 * env);
-      addBoneRot(bBody, 0.10 * env + breath * 0.5, 0, 0);
-      addBoneRot(bArmL, 0.25 * env, 0, -0.25 * env);
-      addBoneRot(bArmR, 0.25 * env, 0, 0.25 * env);
+      const breath = Math.sin(u * Math.PI * 2) * 0.10;
+      addBoneRot(bHead, 0.50 * env + breath, 0, 0.15 * env);
+      addBoneRot(bBody, 0.12 * env + breath * 0.6, 0, 0);
+      addBoneRot(bArmL, 0.30 * env, 0, -0.30 * env);
+      addBoneRot(bArmR, 0.30 * env, 0, 0.30 * env);
     } else if (kind === 'fortify_tuck' || (kind === 'spin_vortex' && opts.tuck)) {
       addBoneRot(bHead, 0.38 * env * inten, 0, 0);
       addBoneRot(bBody, 0.14 * env, 0, 0);
@@ -535,6 +540,40 @@ export async function instantiateModel(
       addBoneRot(bArmR, -0.75 * env - fl * 0.90, 0, -0.50 * env);
       addBoneRot(bLegL, -0.55 * Math.max(0, fl), 0, 0);
       addBoneRot(bLegR, -0.55 * Math.max(0, -fl), 0, 0);
+    } else if (kind === 'dream_cower') {
+      const wave = Math.sin(u * Math.PI * 4) * env * inten;
+      addBoneRot(bBody, 0.20 * env * inten, Math.sin(u * Math.PI * 2) * 0.14 * env, 0);
+      addBoneRot(bHead, 0.14 * env, Math.sin(u * Math.PI * 2) * 0.16 * env, Math.cos(u * Math.PI * 2) * 0.10 * env);
+      addBoneRot(bArmL, -0.72 * env + wave * 0.48, 0, 0.42 * env);
+      addBoneRot(bArmR, -0.72 * env - wave * 0.48, 0, -0.42 * env);
+    } else if (kind === 'web_spit') {
+      const beat4 = Math.sin(u * Math.PI * 8) * env * inten;
+      addBoneRot(bBody, 0.16 * beat4, 0, 0);
+      addBoneRot(bHead, 0.36 * beat4, 0, 0);
+      addBoneRot(bArmL, -0.30 * env, 0, 0.32 * env);
+      addBoneRot(bArmR, -0.30 * env, 0, -0.32 * env);
+    } else if (kind === 'kiss_blow') {
+      const w = u < 0.38 ? Math.sin((u / 0.38) * Math.PI) : 0;
+      const sw = u >= 0.38 ? Math.sin(((u - 0.38) / 0.62) * Math.PI) : 0;
+      addBoneRot(bBody, (-0.10 * w + 0.20 * sw) * inten, 0, -0.14 * w + 0.16 * sw);
+      addBoneRot(bHead, (-0.10 * w + 0.16 * sw) * inten, 0, (-0.22 * w + 0.26 * sw) * inten);
+      addBoneRot(bArmR, (-1.10 * w - 0.85 * sw) * inten, 0.55 * w - 0.35 * sw, 0.42 * w - 0.45 * sw);
+      addBoneRot(bArmL, 0.30 * sw, 0, 0.48 * sw);
+    } else if (kind === 'shadow_clone') {
+      const s = Math.sin(u * Math.PI * 6);
+      const dart = Math.sign(s) * Math.pow(Math.abs(s), 0.55) * env * inten;
+      addBoneRot(bBody, 0.22 * env, dart * 0.22, -dart * 0.18);
+      addBoneRot(bHead, -0.14 * env, -dart * 0.18, 0);
+      addBoneRot(bArmL, 0.55 * env, 0, 0.40 * env);
+      addBoneRot(bArmR, 0.55 * env, 0, -0.40 * env);
+      addBoneRot(bLegL, -0.55 * dart, 0, 0);
+      addBoneRot(bLegR, 0.55 * dart, 0, 0);
+    } else if (kind === 'dig_drill') {
+      const dive = u < 0.68 ? Math.sin((u / 0.68) * Math.PI) : 0;
+      addBoneRot(bHead, 0.48 * dive * inten, 0, 0);
+      addBoneRot(bBody, 0.26 * dive * inten, 0, 0);
+      addBoneRot(bArmL, -0.95 * dive * inten, 0, -0.40 * dive);
+      addBoneRot(bArmR, -0.95 * dive * inten, 0, 0.40 * dive);
     } else if (kind === 'warp_stretch') {
       addBoneRot(bHead, -0.20 * env, 0, 0);
       addBoneRot(bArmL, -0.55 * env, 0, 0.55 * env);
@@ -1099,6 +1138,43 @@ export async function instantiateModel(
           px += Math.sin(u * Math.PI * 6) * 0.12 * env * inten;
           ry += fl * 0.34 * inten;
           rz += Math.sin(u * Math.PI * 6) * 0.20 * env * inten;
+        } else if (juiceKind === 'dream_cower') {
+          rx += 0.24 * env * inten;
+          pz += 0.16 * env * inten;
+          py += 0.18 * env * inten;
+          ry += Math.sin(u * Math.PI * 2) * 0.14 * env * inten;
+        } else if (juiceKind === 'web_spit') {
+          const beat4 = Math.sin(u * Math.PI * 8) * env;
+          const pulse4 = Math.abs(Math.sin(u * Math.PI * 4)) * env;
+          pz += 0.14 * pulse4 * inten;
+          rx += 0.12 * beat4 * inten;
+          sy *= 1 - 0.08 * beat4;
+        } else if (juiceKind === 'kiss_blow') {
+          const sw = u >= 0.38 ? Math.sin(((u - 0.38) / 0.62) * Math.PI) : 0;
+          py += 0.22 * sw * inten;
+          pz += 0.22 * sw * inten;
+          rx += 0.20 * sw * inten;
+          rz += (u < 0.38 ? -0.14 : 0.18) * env * inten;
+        } else if (juiceKind === 'shadow_clone') {
+          const s = Math.sin(u * Math.PI * 6);
+          const dart = Math.sign(s) * Math.pow(Math.abs(s), 0.55) * env;
+          px += dart * 0.48 * inten;
+          rz -= dart * 0.34 * inten;
+          ry += dart * 0.24 * inten;
+          py += Math.abs(dart) * 0.10 * inten;
+          sx *= 1 - 0.14 * env;
+          sz *= 1 + 0.14 * env;
+        } else if (juiceKind === 'dig_drill') {
+          if (u < 0.68) {
+            const d = Math.sin((u / 0.68) * Math.PI);
+            rx += 0.75 * d * inten;
+            ry += (u / 0.68) * Math.PI * 8;
+            py -= 0.24 * d * inten;
+          } else {
+            const pop = Math.sin(((u - 0.68) / 0.32) * Math.PI);
+            py += 0.28 * pop * inten;
+            rx -= 0.28 * pop * inten;
+          }
         } else if (juiceKind === 'warp_stretch') {
           if (juiceOpts.juke) {
             const jk = Math.sin(u * Math.PI * 6) * env;

@@ -463,6 +463,7 @@ function ensureBattleUiStyles() {
       font-size: 12px;
       font-weight: 800;
       letter-spacing: 0.04em;
+      white-space: nowrap;
       color: #181818;
       cursor: pointer;
       text-align: left;
@@ -594,7 +595,7 @@ function ensureBattleUiStyles() {
     .battle-ui .eff-neutral { background: #f4f4e6; color: #181818; }
     .battle-ui .eff-status { background: #f3e8ff; color: #581c87; }
 
-    /* Subpanels (ITEM, PKMN, SHIFT) */
+    /* Subpanels (ITEM, JOE-TEAM, SHIFT) */
     .battle-ui .pkred-subpanel {
       display: flex;
       flex-direction: column;
@@ -1528,7 +1529,7 @@ export class BattleUI {
                 <span class="pkred-cursor">&#9654;</span> FIGHT
               </button>
               <button class="pkred-cmd-btn team" id="btn-battle-switch" ${busy || party.length < 2 ? 'disabled' : ''}>
-                <span class="pkred-cursor">&#9654;</span> PKMN
+                <span class="pkred-cursor">&#9654;</span> JOE-TEAM
               </button>
               <button class="pkred-cmd-btn bag" id="btn-battle-bag" ${busy ? 'disabled' : ''} title="${totalBalls} Joeballs">
                 <span class="pkred-cursor">&#9654;</span> ITEM

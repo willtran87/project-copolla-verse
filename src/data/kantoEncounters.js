@@ -601,7 +601,7 @@ export const DUNGEON_ENCOUNTER_ZONES = [
   }),
   makeEncounterZone({
     id: 'digletts_cave',
-    name: "Diglett's Cave",
+    name: "Diglettjoe's Cave",
     biome: 'cave',
     center: tilePt(62, 99),
     radius: 10.0,
@@ -665,7 +665,7 @@ export const DUNGEON_ENCOUNTER_ZONES = [
   }),
   makeEncounterZone({
     id: 'pokemon_tower',
-    name: 'Pokemon Tower',
+    name: 'Copollamon Tower',
     biome: 'frost',
     center: tilePt(334, 121),
     radius: 10.0,
@@ -687,7 +687,7 @@ export const DUNGEON_ENCOUNTER_ZONES = [
   }),
   makeEncounterZone({
     id: 'pokemon_mansion',
-    name: 'Pokemon Mansion',
+    name: 'Copollamon Mansion',
     biome: 'ember',
     center: tilePt(56, 345),
     radius: 10.0,

@@ -1,0 +1,374 @@
+import * as THREE from 'three';
+
+function createPlayerActor(overworld) {
+  return {
+    inst: overworld.trainer,
+    pos: overworld.trainerPos,
+    get x() {
+      return overworld.trainerPos.x;
+    },
+    set x(v) {
+      overworld.trainerPos.x = v;
+    },
+    get y() {
+      return overworld.trainerPos.y;
+    },
+    set y(v) {
+      overworld.trainerPos.y = v;
+    },
+    get z() {
+      return overworld.trainerPos.z;
+    },
+    set z(v) {
+      overworld.trainerPos.z = v;
+    },
+    get yaw() {
+      return overworld.trainerYaw;
+    },
+    set yaw(v) {
+      overworld.trainerYaw = v;
+    },
+  };
+}
+
+function getGroundY(overworld, x, z, fallback = 0) {
+  if (typeof overworld?.getGroundY === 'function') {
+    return overworld.getGroundY(x, z);
+  }
+  if (typeof overworld?.cutscene?._getGroundY === 'function') {
+    return overworld.cutscene._getGroundY(x, z);
+  }
+  return fallback;
+}
+
+/**
+ * Pallet Town North Exit rescue cutscene: Prof. Joe Oak stops the player
+ * from stepping into tall grass without a Copollamon and leads them south
+ * toward Oak's Lab.
+ */
+export async function playPalletOakRescue(overworld, { showDialogue, onEnterLab } = {}) {
+  if (!overworld?.trainer || !overworld?.trainerPos || !overworld?.cutscene) return;
+
+  const player = createPlayerActor(overworld);
+  overworld.keys?.clear?.();
+  overworld._clearTrainerApproach?.();
+
+  return overworld.cutscene.run(async (ctx) => {
+    let oak = null;
+    try {
+      await Promise.all([
+        ctx.showExclamation(player, 0.55),
+        ctx.turnActor(player, 0, 0.18),
+      ]);
+      await ctx.wait(0.2);
+
+      await ctx.dialogue(showDialogue, {
+        speaker: 'Prof. Joe Oak',
+        lines: ["Hey! Wait! Don't go out!"],
+      });
+
+      const startX = overworld.trainerPos.x;
+      const startZ = overworld.trainerPos.z;
+      const spawnZ = startZ + 9.5;
+      const spawnY = getGroundY(overworld, startX, spawnZ, overworld.trainerPos.y);
+
+      oak = await ctx.spawnTempActor(overworld.group, '/models/npcs/prof_copolla.glb', {
+        x: startX,
+        y: spawnY,
+        z: spawnZ,
+        yaw: Math.PI,
+        targetHeight: 1.6,
+        fallbackColor: 0x38bdf8,
+      });
+
+      ctx.setCameraTarget(oak.inst.root.position);
+      await ctx.walkActor(
+        oak,
+        [{ x: startX, z: startZ + 1.85 }],
+        { speed: 5.0, anim: 'Walk', endAnim: 'Idle', maxTime: 4.5 }
+      );
+      await ctx.faceTarget(oak, overworld.trainerPos.x, overworld.trainerPos.z, 0.18);
+      ctx.setCameraTarget(null);
+
+      await ctx.dialogue(showDialogue, {
+        speaker: 'Prof. Joe Oak',
+        lines: [
+          "It's unsafe! Wild Copollamons live in tall grass!",
+          'You need your own Copollamon for your protection. I know! Here, come with me!',
+        ],
+      });
+
+      const walkDistZ = 6.5;
+      await ctx.walkParallel([
+        {
+          actor: oak,
+          waypoints: [{ x: startX, z: startZ + 1.85 + walkDistZ }],
+          opts: { speed: 4.2, anim: 'Walk', endAnim: 'Idle', maxTime: 4.5 },
+        },
+        {
+          actor: player,
+          waypoints: [{ x: startX, z: startZ + walkDistZ }],
+          opts: { speed: 4.2, anim: 'Walk', endAnim: 'Idle', maxTime: 4.5 },
+        },
+      ]);
+
+      await Promise.all([
+        ctx.turnActor(oak, 0, 0.15),
+        ctx.turnActor(player, 0, 0.15),
+      ]);
+      await ctx.wait(0.15);
+
+      onEnterLab?.();
+    } finally {
+      if (oak) {
+        ctx.despawnTempActor(oak);
+      }
+    }
+  });
+}
+
+/**
+ * Walks a defeated transient overworld trainer (e.g. Rival) smoothly off-screen,
+ * dodging sideways if the player stands directly in their departure path.
+ */
+export async function playOverworldTrainerDeparture(overworld, trainerId) {
+  if (!overworld?.cutscene || !Array.isArray(overworld?.trainerEntities)) return;
+
+  const t = overworld.trainerEntities.find((ent) => ent.data?.id === trainerId);
+  if (!t) return;
+
+  t.departing = true;
+  t.defeated = true;
+  if (t.inst?.root) t.inst.root.visible = true;
+  if (t.alertSprite) t.alertSprite.visible = false;
+  overworld.keys?.clear?.();
+
+  return overworld.cutscene.run(async (ctx) => {
+    try {
+      const rawDir = t.data?.departDir || { x: 0, z: -1 };
+      const len = Math.hypot(rawDir.x || 0, rawDir.z || 0);
+      const dirX = len > 1e-4 ? (rawDir.x || 0) / len : 0;
+      const dirZ = len > 1e-4 ? (rawDir.z || 0) / len : -1;
+
+      const walkDist = 12;
+      const waypoints = [];
+      let baseX = t.x;
+      let baseZ = t.z;
+
+      if (overworld.trainerPos) {
+        const relX = overworld.trainerPos.x - t.x;
+        const relZ = overworld.trainerPos.z - t.z;
+        const proj = relX * dirX + relZ * dirZ;
+        const clampedProj = Math.max(0, Math.min(walkDist, proj));
+        const closestX = t.x + dirX * clampedProj;
+        const closestZ = t.z + dirZ * clampedProj;
+        const passDist = Math.hypot(
+          overworld.trainerPos.x - closestX,
+          overworld.trainerPos.z - closestZ
+        );
+
+        if (proj > -0.2 && passDist < 1.2) {
+          const perpX = -dirZ;
+          const perpZ = dirX;
+          const sideDot = relX * perpX + relZ * perpZ;
+          const dodgeSign = sideDot >= 0 ? -1 : 1;
+          baseX = t.x + perpX * dodgeSign * 2.2;
+          baseZ = t.z + perpZ * dodgeSign * 2.2;
+          waypoints.push({ x: baseX, z: baseZ });
+        }
+      }
+
+      waypoints.push({
+        x: baseX + dirX * walkDist,
+        z: baseZ + dirZ * walkDist,
+      });
+
+      await ctx.walkActor(t, waypoints, {
+        speed: 4.8,
+        anim: 'Walk',
+        endAnim: 'Idle',
+        maxTime: 4.8,
+      });
+      await ctx.wait(0.15);
+    } finally {
+      if (t.inst?.root) t.inst.root.visible = false;
+      t.departed = true;
+      t.departing = false;
+      if (t.obstacleRef) {
+        t.obstacleRef.isActive = () => !overworld._isTrainerRemoved(t);
+      }
+      overworld._promptKey = '';
+      overworld.currentPrompt = null;
+      overworld._updateInteractionPrompt?.();
+    }
+  });
+}
+
+/**
+ * Plays the S.S. Anne departure sequence at Vermilion Pier with funnel steam,
+ * wake splashes, farewell dialogue, and smooth eastward sailing.
+ */
+export async function playSSAnneDeparture(overworld, { showDialogue } = {}) {
+  if (!overworld) return;
+
+  if (!overworld.ssAnneGroup) {
+    overworld.storyFlags?.add?.('ss_anne_departed');
+    overworld.syncWorldState?.({ storyFlags: overworld.storyFlags });
+    return;
+  }
+
+  if (!overworld.cutscene) return;
+  const ship = overworld.ssAnneGroup;
+  overworld.keys?.clear?.();
+
+  return overworld.cutscene.run(async (ctx) => {
+    try {
+      ctx.setCameraTarget(ship.position);
+
+      overworld.vfx?.spawnBurst?.(
+        ship.position.clone().add(new THREE.Vector3(1.6, 5.9, 0)),
+        'Snow',
+        22,
+        3.0,
+        0.75
+      );
+      overworld.vfx?.spawnBurst?.(
+        ship.position.clone().add(new THREE.Vector3(-6.8, 0.25, 0)),
+        'Water',
+        22,
+        3.4,
+        0.65
+      );
+
+      await ctx.dialogue(showDialogue, {
+        speaker: 'S.S. ANNE',
+        lines: ['The S.S. ANNE is setting sail! Bon voyage!'],
+      });
+
+      let nextBurstProgress = 0.06;
+      await ctx.moveGroup(ship, {
+        dx: 24,
+        dy: 0,
+        dz: 0,
+        duration: 3.4,
+        bobAmp: 0.09,
+        onTick: (progress, pos) => {
+          const p = pos || ship.position;
+          if (progress >= nextBurstProgress) {
+            nextBurstProgress += 0.16;
+            overworld.vfx?.spawnBurst?.(
+              new THREE.Vector3(p.x - 6.8, p.y + 0.25, p.z),
+              'Water',
+              14,
+              2.8,
+              0.55
+            );
+            overworld.vfx?.spawnBurst?.(
+              new THREE.Vector3(p.x + 1.6, p.y + 5.9, p.z),
+              'Snow',
+              10,
+              2.1,
+              0.65
+            );
+          }
+        },
+      });
+    } finally {
+      ship.visible = false;
+      overworld.storyFlags?.add?.('ss_anne_departed');
+      overworld._refreshWorldGates?.();
+      overworld._promptKey = '';
+      overworld.currentPrompt = null;
+      overworld._updateInteractionPrompt?.();
+      ctx.setCameraTarget(null);
+    }
+  });
+}
+
+/**
+ * Smoothly walks an unlocked blocker Story NPC off the road onto their
+ * `unlockedOffset` resting spot.
+ */
+export async function playStoryNpcStepAside(overworld, storyNpcId) {
+  if (!overworld?.cutscene || !Array.isArray(overworld?.storyEntities)) return;
+
+  const st = overworld.storyEntities.find((ent) => ent.data?.id === storyNpcId);
+  if (!st || !st.data?.unlockedOffset) return;
+
+  const off = st.data.unlockedOffset;
+  const origX = typeof st.origX === 'number' ? st.origX : st.x;
+  const origZ = typeof st.origZ === 'number' ? st.origZ : st.z;
+  const targetX = origX + (off.dx || 0);
+  const targetZ = origZ + (off.dz || 0);
+  overworld.keys?.clear?.();
+
+  return overworld.cutscene.run(async (ctx) => {
+    try {
+      await ctx.walkActor(st, [{ x: targetX, z: targetZ }], {
+        speed: 3.2,
+        anim: 'Walk',
+        endAnim: 'Idle',
+        maxTime: 3.5,
+      });
+      if (typeof off.yaw === 'number') {
+        await ctx.turnActor(st, off.yaw, 0.2);
+        st.yaw = off.yaw;
+      }
+    } finally {
+      const groundY = getGroundY(overworld, targetX, targetZ, st.baseY ?? 0);
+      st.x = targetX;
+      st.z = targetZ;
+      st.baseY = groundY;
+      if (typeof off.yaw === 'number') {
+        st.yaw = off.yaw;
+      }
+      if (st.inst?.root) {
+        st.inst.root.position.set(targetX, groundY, targetZ);
+        st.inst.root.rotation.y = st.yaw;
+      }
+      if (st.obstacleRef) {
+        st.obstacleRef.x = targetX;
+        st.obstacleRef.z = targetZ;
+      }
+      st.steppedAside = true;
+      overworld._promptKey = '';
+      overworld.currentPrompt = null;
+      overworld._updateInteractionPrompt?.();
+    }
+  });
+}
+
+/**
+ * Plays a brief depart/vanish burst for a woken Snorlax static encounter
+ * before marking it defeated and hiding it.
+ */
+export async function playSnorlaxLeave(overworld, staticId) {
+  if (!overworld?.cutscene || !Array.isArray(overworld?.staticEntities)) return;
+
+  const s = overworld.staticEntities.find(
+    (ent) => ent.id === staticId || ent.aliasId === staticId
+  );
+  if (!s) return;
+
+  overworld.keys?.clear?.();
+
+  return overworld.cutscene.run(async (ctx) => {
+    try {
+      if (s.inst?.root) s.inst.root.visible = true;
+      await ctx.vanishActor(s, {
+        duration: 0.72,
+        vfxType: 'Normal',
+        ascendY: 0.65,
+        playSfx: 'warp',
+      });
+    } finally {
+      s.defeated = true;
+      if (s.inst?.root) s.inst.root.visible = false;
+      overworld.defeatedStatics?.add?.(s.id);
+      if (s.aliasId) overworld.defeatedStatics?.add?.(s.aliasId);
+      overworld._promptKey = '';
+      overworld.currentPrompt = null;
+      overworld._updateInteractionPrompt?.();
+    }
+  });
+}
