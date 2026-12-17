@@ -11,8 +11,8 @@ Creatures:
   8.  frostajoe  (Ice)             ~1.05 m chubby crystalline glacier-penguin/yeti with icicle crown & frosty scarf
   9.  psyjoe     (Psychic)         ~1.15 m levitating lavender-gold mystic sage with psychic rings & forehead gem
   10. magmajoe   (Fire/Rock)       ~1.08 m molten basalt & glowing magma salamander/crab with volcanic crest
-  11. dracojoe   (Dragon)          ~1.38 m emerald-gold serpentine dragon with horns & flowing crest
-  12. omnijoe    (Dragon/Psychic)  ~1.72 m Legendary Guardian: white & gold celestial winged deity with double halos
+  11. dracojoe   (Dragon/Flying)  ~1.48 m Dragonjoe (#149): golden-orange plump dragon with cream belly, teal wings & antennae
+  12. omnijoe    (Psychic)        ~1.69 m Mewtwojoe (#150): pale lavender-white & deep violet psychic legendary with energy orb
 
 Every creature wears Joe's exact face via `joe_face.py`, faces -Y, is grounded at Z=0,
 and exports 4 NLA clips in exact order: Idle, Walk, Attack, Hit.
@@ -53,7 +53,7 @@ def setup_creature(
     """Initialize Blender scene, materials, Joe's exact face mesh, and optional species hood."""
     col = core.reset_scene_state(pal, tags)
     mat_pal = core.make_palette_material(f"Mat_{title}")
-    face_img = joe_face.build_face_texture()
+    face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, f"Mat_{title}_Face")
 
     head_part, uv_fn = joe_face.build_joe_head_part(f"{title}_Head", head_c, head_s, bone_tag="head")
@@ -1731,93 +1731,137 @@ def build_magmajoe():
 
 
 # ======================================================================================
-# 11. DRACOJOE (Dragon) — ~1.38 m emerald-gold serpentine dragon with horns & crest
+# 11. DRACOJOE (Dragon/Flying) — ~1.48 m Dragonjoe (#149): golden-orange plump dragon
 # ======================================================================================
 def build_dracojoe():
     pal = {
         "skin": joe_face.JOE_SKIN_HEX,
-        "emerald": "#1c9e64",
-        "emerald_dk": "#0f613d",
-        "jade": "#50d890",
-        "gold": "#f4c430",
-        "cream": "#f7eab8",
-        "claw": "#f5f1e6",
+        "amber": "#f59e0b",
+        "orange": "#ea580c",
+        "orange_dk": "#c2410c",
+        "cream": "#fef3c7",
+        "cream_line": "#e6cf8b",
+        "teal": "#0d9488",
+        "teal_dk": "#115e59",
+        "gold": "#fbbf24",
+        "claw": "#fefce8",
     }
     tags = ["root", "body", "head", "wing_l", "wing_r", "tail1", "tail2", "arm_l", "arm_r", "leg_l", "leg_r"]
-    head_c = (0.0, -0.08, 1.04)
+    head_c = (0.0, -0.07, 1.04)
     head_s = (1.02, 0.96, 0.96)
-    col, mat_pal, body = setup_creature("dracojoe", "Dracojoe", pal, tags, head_c, head_s, seed=1101, cowl_main="emerald", cowl_accent="gold", cowl_extra=0.022)
+    col, mat_pal, body = setup_creature("dracojoe", "Dracojoe", pal, tags, head_c, head_s, seed=1101, cowl_main="amber", cowl_accent="amber", cowl_extra=0.022)
 
-    # Golden dragon antlers + flowing crest peaking ~1.38 m
+    # Small cream forehead horn + twin delicate curved golden antennae atop the hood
     body.tag = "head"
+    body.cone((0.0, -0.04, 1.255), (0.0, -0.08, 1.385), 0.028, "claw", segs=6)
     for side in (1, -1):
         body.limb(
-            [((0.10 * side, 0.03, 1.21), 0.038, 0.038), ((0.18 * side, 0.11, 1.31), 0.024, 0.024), ((0.24 * side, 0.18, 1.39), 0.010, 0.010)],
+            [
+                ((0.082 * side, -0.01, 1.250), 0.015, 0.015),
+                ((0.135 * side, 0.03, 1.350), 0.011, 0.011),
+                ((0.195 * side, 0.01, 1.430), 0.008, 0.008),
+                ((0.238 * side, -0.04, 1.468), 0.006, 0.006),
+            ],
             "gold",
             segs=6,
-            cap_start="gold",
+            cap_start="amber",
             cap_end="gold",
         )
-    body.plate([Vector((0.0, 0.04, 1.24)), Vector((0.0, 0.24, 1.34)), Vector((0.0, 0.26, 1.12)), Vector((0.0, 0.10, 1.08))], Vector((0.024, 0.0, 0.0)), "gold", "jade")
+        body.sphere((0.240 * side, -0.044, 1.470), 0.014, 0.014, 0.014, "gold", segs=8, rings=5)
 
-    # Sinuous emerald torso with golden belly scales & dorsal fins
+    # Plump upright golden-amber/orange dragon torso with segmented pale cream belly plates
     body.tag = "body"
     torso_sec = core.Sec(
         [
-            (0.28, 0.04, 0.18, 0.16, 0.19),
-            (0.46, 0.02, 0.20, 0.18, 0.21),
-            (0.68, 0.00, 0.18, 0.16, 0.19),
-            (0.92, -0.04, 0.13, 0.11, 0.13),
-        ]
+            (0.24, 0.03, 0.21, 0.20, 0.22),
+            (0.33, 0.025, 0.235, 0.225, 0.24),
+            (0.42, 0.02, 0.25, 0.24, 0.25),
+            (0.51, 0.015, 0.238, 0.228, 0.24),
+            (0.60, 0.01, 0.218, 0.208, 0.22),
+            (0.70, 0.00, 0.188, 0.175, 0.19),
+            (0.81, -0.02, 0.152, 0.138, 0.155),
+            (0.91, -0.04, 0.118, 0.108, 0.12),
+        ],
+        pf=0.92,
+        pb=1.0,
     )
-    body.loft([torso_sec.ring(z, 12) for z in torso_sec.z], lambda _k, i: "cream" if i in (0, 1, 11) else "emerald", cap_start="emerald_dk", cap_end="emerald")
-    for z in (0.44, 0.62, 0.78):
-        body.cone((0.0, 0.16, z), (0.0, 0.28, z + 0.06), 0.035, "gold", segs=5)
 
-    # Swept jade-gold dragon fin wings
+    def draco_torso_pal(k: int, i: int) -> str:
+        if i in (0, 1, 11):
+            return "cream_line" if k in (1, 3, 5) else "cream"
+        return "orange" if i in (5, 6, 7) else "amber"
+
+    body.loft([torso_sec.ring(z, 12) for z in torso_sec.z], draco_torso_pal, cap_start="orange", cap_end="amber")
+
+    # Broad teal-lined dragon wings with golden-amber wing arms
     for side, tag in ((1, "wing_l"), (-1, "wing_r")):
         add_dragon_wing(
             body,
             side,
             tag,
-            shoulder=(0.14, 0.10, 0.76),
-            elbow=(0.38, 0.20, 0.94),
-            tip=(0.64, 0.26, 1.04),
-            bottom_pts=[(0.52, 0.22, 0.66), (0.28, 0.16, 0.60)],
-            pal_strut="emerald_dk",
-            pal_mem="jade",
-            pal_mem_back="gold",
+            shoulder=(0.14, 0.12, 0.76),
+            elbow=(0.42, 0.24, 0.98),
+            tip=(0.76, 0.28, 1.06),
+            bottom_pts=[(0.64, 0.25, 0.62), (0.38, 0.19, 0.56), (0.17, 0.14, 0.58)],
+            pal_strut="amber",
+            pal_mem="teal",
+            pal_mem_back="teal_dk",
         )
 
-    # Clawed dragon arms & grounded legs
+    # Plump friendly arms with 3 small ivory claws
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = tag
-        body.limb([((0.15 * side, -0.02, 0.74), 0.052, 0.052), ((0.28 * side, -0.14, 0.60), 0.040, 0.040)], "emerald", segs=7, cap_start="emerald", cap_end="jade")
-        body.cone((0.28 * side, -0.16, 0.59), (0.31 * side, -0.23, 0.55), 0.016, "claw", segs=5)
+        body.limb(
+            [
+                ((0.17 * side, -0.03, 0.74), 0.062, 0.062),
+                ((0.26 * side, -0.11, 0.65), 0.052, 0.052),
+                ((0.30 * side, -0.18, 0.57), 0.044, 0.044),
+            ],
+            "amber",
+            segs=8,
+            cap_start="amber",
+            cap_end="amber",
+        )
+        for dx in (-0.018, 0.0, 0.018):
+            body.cone((0.30 * side + dx, -0.21, 0.56), (0.32 * side + dx, -0.26, 0.53), 0.012, "claw", segs=5)
+
+    # Sturdy plump grounded dragon legs & feet at Z = 0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
-        add_biped_leg(body, side, tag, 0.13, 0.32, 0.16, 0.092, 0.072, 0.062, "emerald_dk", "emerald", "claw", (0.12, 0.16, 0.064), 3)
+        add_biped_leg(body, side, tag, 0.13, 0.28, 0.14, 0.098, 0.082, 0.070, "amber", "amber", "claw", (0.14, 0.18, 0.068), 3)
 
-    # Long sweeping serpentine tail
+    # Sturdy rounded golden-amber/orange dragon tail (thick tapering, smooth tip)
     body.tag = "tail1"
-    body.tail([((0.0, 0.18, 0.32), 0.105, 0.105), ((0.08, 0.40, 0.28), 0.082, 0.082), ((0.06, 0.60, 0.36), 0.062, 0.062)], "emerald", segs=8, cap_start="emerald_dk", cap_end="emerald")
+    body.tail(
+        [((0.0, 0.16, 0.30), 0.135, 0.135), ((0.0, 0.35, 0.25), 0.105, 0.105), ((0.0, 0.52, 0.25), 0.080, 0.080)],
+        "amber",
+        segs=8,
+        cap_start="orange",
+        cap_end="amber",
+    )
     body.tag = "tail2"
-    body.tail([((0.06, 0.59, 0.36), 0.060, 0.060), ((-0.04, 0.76, 0.54), 0.042, 0.042), ((0.0, 0.84, 0.74), 0.025, 0.025)], "jade", segs=8, cap_start="emerald", cap_end="gold")
-    body.octa((0.0, 0.85, 0.82), 0.085, 0.065, 0.12, "gold")
+    body.tail(
+        [((0.0, 0.51, 0.25), 0.078, 0.078), ((0.0, 0.68, 0.30), 0.052, 0.052), ((0.0, 0.82, 0.38), 0.024, 0.024)],
+        "amber",
+        segs=8,
+        cap_start="amber",
+        cap_end="orange",
+    )
+    body.sphere((0.0, 0.83, 0.385), 0.025, 0.026, 0.025, "amber", segs=8, rings=5)
 
-    core.finalize(body, mat_pal, col, seed=1102, jitter=0.035, shade_min=0.72)
+    core.finalize(body, mat_pal, col, seed=1102, jitter=0.028, shade_min=0.74)
 
     bones = [
-        ("Root", None, (0.0, 0.0, 0.32), (0.0, 0.0, 0.52)),
+        ("Root", None, (0.0, 0.0, 0.30), (0.0, 0.0, 0.52)),
         ("Body", "Root", (0.0, 0.0, 0.52), (0.0, -0.03, 0.86)),
-        ("Head", "Body", (0.0, -0.05, 0.86), (0.0, -0.08, 1.22)),
-        ("Wing.L", "Body", (0.14, 0.10, 0.76), (0.64, 0.26, 1.04)),
-        ("Wing.R", "Body", (-0.14, 0.10, 0.76), (-0.64, 0.26, 1.04)),
-        ("Tail1", "Root", (0.0, 0.18, 0.32), (0.06, 0.60, 0.36)),
-        ("Tail2", "Tail1", (0.06, 0.60, 0.36), (0.0, 0.84, 0.74)),
-        ("Arm.L", "Body", (0.15, -0.02, 0.74), (0.28, -0.14, 0.60)),
-        ("Arm.R", "Body", (-0.15, -0.02, 0.74), (-0.28, -0.14, 0.60)),
-        ("Leg.L", "Root", (0.13, 0.0, 0.32), (0.14, -0.03, 0.04)),
-        ("Leg.R", "Root", (-0.13, 0.0, 0.32), (-0.14, -0.03, 0.04)),
+        ("Head", "Body", (0.0, -0.05, 0.86), (0.0, -0.07, 1.24)),
+        ("Wing.L", "Body", (0.14, 0.12, 0.76), (0.74, 0.27, 1.04)),
+        ("Wing.R", "Body", (-0.14, 0.12, 0.76), (-0.74, 0.27, 1.04)),
+        ("Tail1", "Root", (0.0, 0.16, 0.30), (0.0, 0.52, 0.25)),
+        ("Tail2", "Tail1", (0.0, 0.52, 0.25), (0.0, 0.82, 0.38)),
+        ("Arm.L", "Body", (0.17, -0.03, 0.74), (0.30, -0.18, 0.57)),
+        ("Arm.R", "Body", (-0.17, -0.03, 0.74), (-0.30, -0.18, 0.57)),
+        ("Leg.L", "Root", (0.14, 0.0, 0.30), (0.15, -0.03, 0.04)),
+        ("Leg.R", "Root", (-0.14, 0.0, 0.30), (-0.15, -0.03, 0.04)),
     ]
     arm = core.build_armature_from_spec("Dracojoe", bones, col)
     core.skin_by_tags(
@@ -1845,13 +1889,13 @@ def build_dracojoe():
         return (
             {
                 "Body": [((1, 0, 0), 3 * s)],
-                "Head": [((0, 0, 1), 5 * c)],
+                "Head": [((0, 0, 1), 4 * c)],
                 "Wing.L": [((0, 0, 1), 7 * s)],
                 "Wing.R": [((0, 0, 1), -7 * s)],
-                "Tail1": [((0, 0, 1), 12 * s)],
-                "Tail2": [((0, 0, 1), 16 * c)],
+                "Tail1": [((0, 0, 1), 10 * s)],
+                "Tail2": [((0, 0, 1), 14 * c)],
             },
-            (0, 0, 0.015 * abs(s)),
+            (0, 0, 0.012 * abs(s)),
         )
 
     def walk(t):
@@ -1859,14 +1903,14 @@ def build_dracojoe():
         return (
             {
                 "Body": [((0, 1, 0), 4 * s), ((1, 0, 0), 6)],
-                "Leg.L": [((1, 0, 0), 24 * s)],
-                "Leg.R": [((1, 0, 0), -24 * s)],
-                "Arm.L": [((1, 0, 0), -18 * s)],
-                "Arm.R": [((1, 0, 0), 18 * s)],
-                "Tail1": [((0, 0, 1), 15 * s)],
-                "Tail2": [((0, 0, 1), -15 * s)],
+                "Leg.L": [((1, 0, 0), 22 * s)],
+                "Leg.R": [((1, 0, 0), -22 * s)],
+                "Arm.L": [((1, 0, 0), -16 * s)],
+                "Arm.R": [((1, 0, 0), 16 * s)],
+                "Tail1": [((0, 0, 1), 14 * s)],
+                "Tail2": [((0, 0, 1), -14 * s)],
             },
-            (0, 0, 0.03 * abs(s)),
+            (0, 0, 0.028 * abs(s)),
         )
 
     def attack(t):
@@ -1875,8 +1919,8 @@ def build_dracojoe():
             {
                 "Body": [((1, 0, 0), 22 * p)],
                 "Head": [((1, 0, 0), -14 * p)],
-                "Wing.L": [((0, 0, 1), -24 * p)],
-                "Wing.R": [((0, 0, 1), 24 * p)],
+                "Wing.L": [((0, 0, 1), -26 * p)],
+                "Wing.R": [((0, 0, 1), 26 * p)],
                 "Arm.L": [((1, 0, 0), -42 * p)],
                 "Arm.R": [((1, 0, 0), -42 * p)],
             },
@@ -1896,103 +1940,236 @@ def build_dracojoe():
         arm,
         [("Idle", 2.4, idle), ("Walk", 0.85, walk), ("Attack", 0.9, attack), ("Hit", 0.65, hit)],
         "Root",
-        target_z=0.70,
-        ortho_scale=1.84,
+        target_z=0.73,
+        ortho_scale=1.92,
         face_target=head_c,
     )
 
 
 # ======================================================================================
-# 12. OMNIJOE (Dragon/Psychic) — ~1.72 m Legendary Guardian: celestial winged deity
+# 12. OMNIJOE (Psychic) — ~1.69 m Mewtwojoe (#150): pale lavender & violet psychic legendary
 # ======================================================================================
 def build_omnijoe():
     pal = {
         "skin": joe_face.JOE_SKIN_HEX,
-        "ivory": "#f8f9fc",
-        "pearl": "#dce4f0",
-        "gold": "#ffd133",
-        "gold_dk": "#d49b12",
-        "astral": "#56cfe1",
-        "magenta": "#c77dff",
+        "lavender": "#eae6f3",
+        "lavender_sh": "#d6cee8",
+        "violet": "#7c3aed",
+        "violet_dk": "#6d28d9",
+        "orchid": "#a855f7",
+        "orb_core": "#c026d3",
+        "orb_glow": "#9333ea",
     }
-    tags = ["root", "body", "head", "halo", "wing_l", "wing_r", "tail", "arm_l", "arm_r"]
-    head_c = (0.0, -0.07, 1.32)
-    head_s = (1.06, 0.98, 1.00)
-    col, mat_pal, body = setup_creature("omnijoe", "Omnijoe", pal, tags, head_c, head_s, seed=1201, cowl_main="ivory", cowl_accent="gold", cowl_extra=0.024)
+    tags = ["root", "body", "head", "tail1", "tail2", "arm_l", "arm_r", "leg_l", "leg_r", "orb"]
+    head_c = (0.0, -0.06, 1.36)
+    head_s = (1.02, 0.96, 0.98)
+    col, mat_pal, body = setup_creature("omnijoe", "Omnijoe", pal, tags, head_c, head_s, seed=1201, cowl_main="lavender", cowl_accent="lavender", cowl_extra=0.022)
 
-    # Radiant celestial crown & crest peaking at ~1.72 m
+    # Signature Mewtwo head hood: smooth lavender cranium + two short curved cat-like side horns/ears
     body.tag = "head"
-    body.cone((0.0, 0.02, 1.50), (0.0, 0.05, 1.72), 0.065, "gold", segs=6)
-    body.octa((0.0, -0.16, 1.50), 0.036, 0.024, 0.050, "astral")
     for side in (1, -1):
-        body.cone((0.12 * side, 0.02, 1.48), (0.24 * side, 0.10, 1.66), 0.044, "gold_dk", segs=5)
+        body.limb(
+            [
+                ((0.095 * side, 0.00, 1.525), 0.048, 0.046),
+                ((0.132 * side, 0.02, 1.595), 0.036, 0.034),
+                ((0.152 * side, 0.035, 1.645), 0.024, 0.023),
+            ],
+            "lavender",
+            segs=8,
+            cap_start="lavender_sh",
+            cap_end="lavender",
+        )
+        body.sphere((0.154 * side, 0.038, 1.650), 0.025, 0.024, 0.024, "lavender", segs=8, rings=5)
 
-    # Tall regal celestial robe & golden breastplate
+    # Signature curved psychic tube from back of skull into upper spine
     body.tag = "body"
-    deity_sec = core.Sec(
+    body.limb(
         [
-            (0.28, 0.02, 0.22, 0.19, 0.22),
-            (0.56, 0.01, 0.18, 0.16, 0.18),
-            (0.84, 0.00, 0.24, 0.21, 0.23),
-            (1.04, -0.02, 0.20, 0.17, 0.19),
-            (1.14, -0.04, 0.13, 0.12, 0.13),
-        ]
+            ((0.0, 0.09, 1.35), 0.034, 0.034),
+            ((0.0, 0.19, 1.26), 0.030, 0.030),
+            ((0.0, 0.17, 1.16), 0.028, 0.028),
+            ((0.0, 0.06, 1.08), 0.032, 0.032),
+        ],
+        "lavender_sh",
+        segs=8,
+        cap_start="lavender_sh",
+        cap_end="lavender_sh",
     )
-    body.loft([deity_sec.ring(z, 12) for z in deity_sec.z], lambda k, i: "gold" if k in (2, 3) and i in (0, 1, 11) else ("pearl" if k == 0 else "ivory"), cap_start="pearl", cap_end="ivory")
-    body.octa((0.0, -0.20, 0.92), 0.068, 0.042, 0.090, "astral")
-    for side in (1, -1):
-        body.octa((0.23 * side, 0.0, 1.04), 0.085, 0.095, 0.075, "gold")
 
-    # Double intersecting celestial halo rings behind head & shoulders
-    body.tag = "halo"
-    add_faceted_ring(body, (0.0, 0.18, 1.32), (0.12, 0.0, 0.0), 0.42, 0.026, "gold", segs=22, tube_segs=5)
-    add_faceted_ring(body, (0.0, 0.18, 1.32), (-0.28, 0.35, 0.0), 0.32, 0.022, "astral", segs=20, tube_segs=5)
+    # Sleek pale lavender-white upper torso + prominent deep violet/purple lower torso/pelvis
+    torso_sec = core.Sec(
+        [
+            (0.42, 0.02, 0.14, 0.13, 0.15),
+            (0.55, 0.01, 0.195, 0.175, 0.195),
+            (0.68, 0.00, 0.15, 0.13, 0.15),
+            (0.80, -0.01, 0.105, 0.095, 0.105),
+            (0.97, -0.02, 0.16, 0.135, 0.145),
+            (1.11, -0.03, 0.17, 0.135, 0.145),
+            (1.21, -0.04, 0.088, 0.082, 0.088),
+        ],
+        pf=0.90,
+        pb=1.0,
+    )
 
-    # Sweeping white & gold seraph wings (upper + lower feather tiers)
-    for side, tag in ((1, "wing_l"), (-1, "wing_r")):
+    def mewtwo_torso_pal(k: int, i: int) -> str:
+        if k == 0:
+            return "violet_dk"
+        if k == 1:
+            return "violet"
+        if k >= 4 and i in (5, 6, 7):
+            return "lavender_sh"
+        return "lavender"
+
+    body.loft([torso_sec.ring(z, 12) for z in torso_sec.z], mewtwo_torso_pal, cap_start="violet_dk", cap_end="lavender")
+
+    # Violet chest/collar ridge wrapping across upper chest & sternum
+    body.limb(
+        [
+            ((-0.175, -0.03, 1.11), 0.032, 0.026),
+            ((-0.095, -0.135, 1.075), 0.030, 0.024),
+            ((0.0, -0.160, 1.055), 0.034, 0.026),
+            ((0.095, -0.135, 1.075), 0.030, 0.024),
+            ((0.175, -0.03, 1.11), 0.032, 0.026),
+        ],
+        "violet",
+        segs=7,
+        cap_start="violet_dk",
+        cap_end="violet_dk",
+    )
+    body.octa((0.0, -0.165, 1.035), 0.042, 0.024, 0.068, "violet_dk")
+
+    # Sculpted agile arms with 3 rounded psychic digits; left paw raised for psychic energy orb
+    body.tag = "arm_l"
+    body.limb(
+        [
+            ((0.17, -0.02, 1.09), 0.050, 0.050),
+            ((0.29, -0.09, 0.96), 0.038, 0.038),
+            ((0.31, -0.24, 1.02), 0.040, 0.038),
+        ],
+        "lavender",
+        segs=8,
+        cap_start="lavender_sh",
+        cap_end="lavender",
+    )
+    for dx, dz in ((-0.026, 0.022), (0.0, 0.032), (0.026, 0.022)):
+        body.limb(
+            [((0.31 + dx * 0.7, -0.245, 1.02 + dz * 0.4), 0.015, 0.015), ((0.31 + dx, -0.285, 1.02 + dz), 0.013, 0.013)],
+            "lavender",
+            segs=6,
+            cap_end="lavender",
+        )
+        body.sphere((0.31 + dx, -0.292, 1.022 + dz), 0.015, 0.015, 0.015, "lavender_sh", segs=6, rings=4)
+
+    body.tag = "arm_r"
+    body.limb(
+        [
+            ((-0.17, -0.02, 1.09), 0.050, 0.050),
+            ((-0.27, -0.04, 0.91), 0.038, 0.038),
+            ((-0.30, -0.15, 0.82), 0.038, 0.038),
+        ],
+        "lavender",
+        segs=8,
+        cap_start="lavender_sh",
+        cap_end="lavender",
+    )
+    for dx, dy in ((-0.024, 0.01), (0.0, -0.01), (0.024, 0.01)):
+        body.limb(
+            [((-0.30 + dx * 0.7, -0.155, 0.81), 0.014, 0.014), ((-0.305 + dx, -0.185 + dy, 0.765), 0.012, 0.012)],
+            "lavender",
+            segs=6,
+            cap_end="lavender",
+        )
+        body.sphere((-0.305 + dx, -0.188 + dy, 0.760), 0.014, 0.014, 0.014, "lavender_sh", segs=6, rings=4)
+
+    # Sculpted agile digitigrade legs with 3 rounded psychic digits grounded at Z = 0
+    for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
-        upper_pts = [
-            Vector((0.18 * side, 0.06, 1.04)),
-            Vector((0.58 * side, 0.12, 1.24)),
-            Vector((1.08 * side, 0.22, 1.34)),
-            Vector((1.16 * side, 0.32, 1.04)),
-            Vector((0.68 * side, 0.22, 0.88)),
-            Vector((0.22 * side, 0.14, 0.84)),
-        ]
-        body.plate(upper_pts, Vector((0.0, 0.03, -0.025)), "ivory", "gold")
-        lower_pts = [
-            Vector((0.16 * side, 0.10, 0.86)),
-            Vector((0.54 * side, 0.18, 0.82)),
-            Vector((0.88 * side, 0.28, 0.66)),
-            Vector((0.76 * side, 0.28, 0.48)),
-            Vector((0.26 * side, 0.16, 0.58)),
-        ]
-        body.plate(lower_pts, Vector((0.0, 0.025, -0.02)), "pearl", "gold")
-        body.limb([((0.18 * side, 0.05, 1.05), 0.038, 0.032), ((0.60 * side, 0.12, 1.25), 0.034, 0.028), ((1.08 * side, 0.21, 1.34), 0.022, 0.018)], "gold", segs=6)
+        body.limb(
+            [
+                ((0.105 * side, 0.01, 0.49), 0.092, 0.102),
+                ((0.145 * side, -0.02, 0.37), 0.088, 0.094),
+                ((0.145 * side, -0.03, 0.22), 0.048, 0.052),
+                ((0.140 * side, 0.02, 0.095), 0.038, 0.042),
+                ((0.140 * side, -0.04, 0.055), 0.044, 0.050),
+            ],
+            "lavender",
+            segs=8,
+            cap_start="lavender_sh",
+            cap_end="lavender",
+        )
+        # Heel pad + 3 rounded psychic toe digits grounded at Z = 0
+        body.box((0.140 * side, -0.03, 0.028), 0.092, 0.12, 0.056, "lavender_sh")
+        for dx, dy in ((-0.034, 0.012), (0.0, -0.015), (0.034, 0.012)):
+            body.limb(
+                [
+                    ((0.140 * side + dx * 0.7, -0.08, 0.026), 0.023, 0.023),
+                    ((0.140 * side + dx, -0.14 + dy, 0.022), 0.020, 0.020),
+                ],
+                "lavender",
+                segs=7,
+                cap_end="lavender",
+            )
+            body.sphere((0.140 * side + dx, -0.145 + dy, 0.022), 0.022, 0.024, 0.022, "lavender", segs=7, rings=5)
 
-    # Regal arms with golden bracers
-    for side, tag in ((1, "arm_l"), (-1, "arm_r")):
-        body.tag = tag
-        body.limb([((0.22 * side, -0.02, 0.98), 0.056, 0.056), ((0.38 * side, -0.14, 0.78), 0.048, 0.048)], "ivory", segs=7, cap_start="gold", cap_end="gold")
-        body.octa((0.40 * side, -0.16, 0.75), 0.045, 0.045, 0.052, "gold")
+    # Long sweeping curved deep-violet psychic tail ending in bulbous rounded tip
+    body.tag = "tail1"
+    body.tail(
+        [
+            ((0.0, 0.13, 0.48), 0.115, 0.115),
+            ((0.0, 0.30, 0.32), 0.082, 0.082),
+            ((0.02, 0.48, 0.28), 0.062, 0.062),
+        ],
+        "violet_dk",
+        segs=8,
+        cap_start="violet_dk",
+        cap_end="violet",
+    )
+    body.tag = "tail2"
+    body.tail(
+        [
+            ((0.02, 0.48, 0.28), 0.062, 0.062),
+            ((0.07, 0.67, 0.44), 0.048, 0.048),
+            ((0.10, 0.79, 0.68), 0.042, 0.042),
+            ((0.08, 0.80, 0.84), 0.056, 0.056),
+        ],
+        "violet",
+        segs=8,
+        cap_start="violet",
+        cap_end="orchid",
+    )
+    body.sphere((0.075, 0.79, 0.88), 0.074, 0.074, 0.082, "violet", segs=10, rings=6)
 
-    # Graceful floating celestial tail-streamers + grounded rune orbs
-    body.tag = "tail"
-    body.tail([((0.0, 0.14, 0.34), 0.09, 0.09), ((0.0, 0.36, 0.22), 0.06, 0.06), ((0.0, 0.56, 0.14), 0.03, 0.03)], "pearl", segs=8, cap_start="ivory", cap_end="gold")
-    add_hover_stones(body, [(0.18, -0.06, 0.06, 0.045, 0.045, 0.055), (-0.18, -0.06, 0.06, 0.045, 0.045, 0.055), (0.0, 0.18, 0.06, 0.045, 0.045, 0.055)], "gold")
+    core.finalize(body, mat_pal, col, seed=1202, jitter=0.022, shade_min=0.76)
 
-    core.finalize(body, mat_pal, col, seed=1202, jitter=0.030, shade_min=0.75)
+    # Glowing magenta/violet psychic energy orb floating by raised left paw
+    orb_part = core.Part("Omnijoe_Orb")
+    orb_part.tag = "orb"
+    orb_part.sphere((0.31, -0.355, 1.095), 0.066, 0.066, 0.066, "orb_core", segs=12, rings=8)
+    add_faceted_ring(orb_part, (0.31, -0.355, 1.095), (0.55, 0.45, 0.0), 0.092, 0.008, "orb_glow", segs=16, tube_segs=4)
+
+    mat_orb, nt_orb, bsdf_orb = core.new_principled("Mat_Omnijoe_Orb", roughness=0.22, metallic=0.0)
+    vc_orb = nt_orb.nodes.new("ShaderNodeVertexColor")
+    vc_orb.layer_name = "Col"
+    vc_orb.location = (-250, 0)
+    nt_orb.links.new(vc_orb.outputs["Color"], bsdf_orb.inputs["Base Color"])
+    em_in = bsdf_orb.inputs.get("Emission Color") or bsdf_orb.inputs.get("Emission")
+    if em_in is not None:
+        nt_orb.links.new(vc_orb.outputs["Color"], em_in)
+    if "Emission Strength" in bsdf_orb.inputs:
+        bsdf_orb.inputs["Emission Strength"].default_value = 0.85
+    core.finalize(orb_part, mat_orb, col, seed=1203, jitter=0.0, shade_min=1.0)
 
     bones = [
-        ("Root", None, (0.0, 0.0, 0.24), (0.0, 0.0, 0.54)),
-        ("Body", "Root", (0.0, 0.0, 0.54), (0.0, -0.04, 1.12)),
-        ("Head", "Body", (0.0, -0.05, 1.12), (0.0, -0.07, 1.52)),
-        ("Halo", "Body", (0.0, 0.18, 1.32), (0.0, 0.18, 1.62)),
-        ("Wing.L", "Body", (0.18, 0.06, 1.04), (1.06, 0.22, 1.24)),
-        ("Wing.R", "Body", (-0.18, 0.06, 1.04), (-1.06, 0.22, 1.24)),
-        ("Tail", "Root", (0.0, 0.14, 0.34), (0.0, 0.54, 0.16)),
-        ("Arm.L", "Body", (0.22, -0.02, 0.98), (0.40, -0.16, 0.75)),
-        ("Arm.R", "Body", (-0.22, -0.02, 0.98), (-0.40, -0.16, 0.75)),
+        ("Root", None, (0.0, 0.0, 0.44), (0.0, 0.0, 0.68)),
+        ("Body", "Root", (0.0, 0.0, 0.68), (0.0, -0.03, 1.18)),
+        ("Head", "Body", (0.0, -0.04, 1.18), (0.0, -0.06, 1.56)),
+        ("Tail1", "Root", (0.0, 0.13, 0.48), (0.02, 0.48, 0.28)),
+        ("Tail2", "Tail1", (0.02, 0.48, 0.28), (0.08, 0.80, 0.84)),
+        ("Arm.L", "Body", (0.17, -0.02, 1.09), (0.31, -0.24, 1.02)),
+        ("Orb", "Arm.L", (0.31, -0.355, 1.095), (0.31, -0.355, 1.215)),
+        ("Arm.R", "Body", (-0.17, -0.02, 1.09), (-0.30, -0.15, 0.82)),
+        ("Leg.L", "Root", (0.105, 0.01, 0.49), (0.140, -0.04, 0.036)),
+        ("Leg.R", "Root", (-0.105, 0.01, 0.49), (-0.140, -0.04, 0.036)),
     ]
     arm = core.build_armature_from_spec("Omnijoe", bones, col)
     core.skin_by_tags(
@@ -2002,75 +2179,85 @@ def build_omnijoe():
                 "root": "Root",
                 "body": "Body",
                 "head": "Head",
-                "halo": "Halo",
-                "wing_l": "Wing.L",
-                "wing_r": "Wing.R",
-                "tail": "Tail",
+                "tail1": "Tail1",
+                "tail2": "Tail2",
                 "arm_l": "Arm.L",
+                "orb": "Orb",
                 "arm_r": "Arm.R",
+                "leg_l": "Leg.L",
+                "leg_r": "Leg.R",
             }
         ),
     )
 
     def idle(t):
         s = math.sin(2 * math.pi * t)
+        c = math.cos(2 * math.pi * t)
         return (
             {
                 "Body": [((1, 0, 0), 2.5 * s)],
-                "Halo": [((0, 1, 0), 360 * t)],
-                "Wing.L": [((0, 1, 0), 10 * s)],
-                "Wing.R": [((0, 1, 0), -10 * s)],
-                "Arm.L": [((0, 1, 0), 6 * s)],
-                "Arm.R": [((0, 1, 0), -6 * s)],
+                "Head": [((0, 0, 1), 4 * c)],
+                "Arm.L": [((1, 0, 0), 3 * s)],
+                "Arm.R": [((0, 1, 0), -4 * s)],
+                "Orb": [((0, 0, 1), 360 * t), ((1, 0, 0), 12 * s)],
+                "Tail1": [((0, 0, 1), 10 * s)],
+                "Tail2": [((0, 0, 1), 14 * c)],
             },
-            (0, 0, 0.045 * s + 0.045),
+            (0, 0, 0.008 * abs(s)),
         )
 
     def walk(t):
         s = math.sin(2 * math.pi * t)
-        flap = math.sin(4 * math.pi * t)
         return (
             {
-                "Body": [((1, 0, 0), 10)],
-                "Halo": [((0, 1, 0), 360 * t)],
-                "Wing.L": [((0, 1, 0), 26 * flap)],
-                "Wing.R": [((0, 1, 0), -26 * flap)],
-                "Tail": [((1, 0, 0), 10 * s)],
+                "Body": [((1, 0, 0), 8), ((0, 1, 0), 4 * s)],
+                "Leg.L": [((1, 0, 0), 25 * s)],
+                "Leg.R": [((1, 0, 0), -25 * s)],
+                "Arm.L": [((1, 0, 0), -8 * s)],
+                "Arm.R": [((1, 0, 0), 18 * s)],
+                "Orb": [((0, 0, 1), 360 * t)],
+                "Tail1": [((0, 0, 1), 14 * s)],
+                "Tail2": [((0, 0, 1), -14 * s)],
             },
-            (0, 0, 0.07 + 0.04 * flap),
+            (0, 0, 0.025 * abs(s)),
         )
 
     def attack(t):
         p = math.sin(math.pi * t)
         return (
             {
-                "Body": [((1, 0, 0), 20 * p)],
-                "Halo": [((0, 1, 0), 720 * t)],
-                "Wing.L": [((0, 1, 0), -36 * p), ((0, 0, 1), 22 * p)],
-                "Wing.R": [((0, 1, 0), 36 * p), ((0, 0, 1), -22 * p)],
-                "Arm.L": [((1, 0, 0), -45 * p)],
-                "Arm.R": [((1, 0, 0), -45 * p)],
+                "Body": [((1, 0, 0), 18 * p)],
+                "Head": [((1, 0, 0), -10 * p)],
+                "Arm.L": [((1, 0, 0), -38 * p)],
+                "Arm.R": [((1, 0, 0), 22 * p)],
+                "Orb": [((0, 0, 1), 720 * t)],
+                "Tail1": [((1, 0, 0), -14 * p)],
             },
-            (0, -0.22 * p, 0.14 * p),
+            (0, -0.20 * p, 0.07 * p),
         )
 
     def hit(t):
         p = math.sin(math.pi * t)
         return (
-            {"Body": [((1, 0, 0), -18 * p)], "Wing.L": [((0, 1, 0), 32 * p)], "Wing.R": [((0, 1, 0), -32 * p)]},
-            (0, 0.15 * p, 0.04 * p),
+            {
+                "Body": [((1, 0, 0), -18 * p)],
+                "Head": [((1, 0, 0), -10 * p)],
+                "Arm.L": [((0, 1, 0), 20 * p)],
+                "Arm.R": [((0, 1, 0), -20 * p)],
+            },
+            (0, 0.14 * p, 0.02 * p),
         )
 
     bake_and_finish(
         "omnijoe",
         col,
         arm,
-        [("Idle", 2.6, idle), ("Walk", 0.9, walk), ("Attack", 1.0, attack), ("Hit", 0.7, hit)],
+        [("Idle", 2.6, idle), ("Walk", 0.85, walk), ("Attack", 0.95, attack), ("Hit", 0.65, hit)],
         "Root",
-        target_z=0.90,
-        ortho_scale=2.45,
+        target_z=0.85,
+        ortho_scale=2.05,
         face_target=head_c,
-        face_ortho=0.62,
+        face_ortho=0.60,
     )
 
 
@@ -2092,8 +2279,14 @@ BUILDERS = {
 
 def main():
     selected = []
-    if "--" in sys.argv:
-        selected = [a for a in sys.argv[sys.argv.index("--") + 1 :] if a in BUILDERS]
+    args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
+    for i, arg in enumerate(args):
+        if arg == "--only" and i + 1 < len(args):
+            selected.extend(tok for tok in args[i + 1].split(",") if tok in BUILDERS)
+        elif arg.startswith("--only="):
+            selected.extend(tok for tok in arg.split("=", 1)[1].split(",") if tok in BUILDERS)
+        elif arg in BUILDERS:
+            selected.append(arg)
     targets = selected or list(BUILDERS.keys())
     for cid in targets:
         BUILDERS[cid]()

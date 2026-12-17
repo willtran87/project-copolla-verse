@@ -1123,7 +1123,7 @@ export class OpeningIntro {
       this.camPos.set(0, STAGE_Y + 0.85, 5.4);
       this.camLook.set(0, STAGE_Y + 0.85, 0);
     } else if (t < 2.5) {
-      // Beat 2: 1.25 - 2.5s (Bouldajoe double hop, Spectrajoe menacing Attack pose)
+      // Beat 2: 1.25 - 2.5s (Geojoe double hop, Gengarjoe menacing Attack pose)
       const bt = t - 1.25;
       if (this._clashBeat < 2) {
         this._clashBeat = 2;
@@ -1165,14 +1165,14 @@ export class OpeningIntro {
         this.bouldajoe.root.scale.set(scaleXZ, scaleY, scaleXZ);
       }
     } else if (t < 3.9) {
-      // Beat 3: 2.5 - 3.9s (Spectrajoe lunge + 3-streak pixel slash, Bouldajoe dodge & charge)
+      // Beat 3: 2.5 - 3.9s (Gengarjoe lunge + 3-streak pixel slash, Geojoe dodge & charge)
       const lt = t - 2.5;
       if (this._clashBeat < 3) {
         this._clashBeat = 3;
         this.spectrajoe?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
       }
 
-      // Spectrajoe lunge: -1.25 -> -0.25 -> -1.1
+      // Gengarjoe lunge: -1.25 -> -0.25 -> -1.1
       let specX = -1.1;
       let specY = STAGE_Y;
       if (lt < 0.32) {
@@ -1196,7 +1196,7 @@ export class OpeningIntro {
         audio.playCrit?.();
       }
 
-      // Bouldajoe dodge hop back (+1.25 -> +1.75), crouch, then charge (+1.75 -> +0.35)
+      // Geojoe dodge hop back (+1.25 -> +1.75), crouch, then charge (+1.75 -> +0.35)
       let bouldaX = 1.25;
       let bouldaY = STAGE_Y;
       let bScaleY = 1;

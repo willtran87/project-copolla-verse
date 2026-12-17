@@ -132,7 +132,7 @@ const LANDMARKS = [
   { id: 'corner', kind: 'mart', label: 'Joe-Corner', x: 13.5, z: -5.0 },
   { id: 'gym1', kind: 'gym', label: 'Verdant Gym (Sprout Joe)', x: -58, z: -24 },
   { id: 'gym2', kind: 'gym', label: 'Ember Gym (Lt. Joe)', x: 60, z: -22 },
-  { id: 'summit', kind: 'summit', label: 'Apex Summit (Omnijoe)', x: 0, z: -86 },
+  { id: 'summit', kind: 'summit', label: 'Apex Summit (Mewtwojoe)', x: 0, z: -86 },
 ];
 
 export const DOORS = [
@@ -383,7 +383,7 @@ export class Overworld {
     await this._spawnNpcsAndTrainers();
     await this._spawnItemOrbs();
     await this._spawnWildCreatures();
-    await this._spawnLegendaryOmnijoe();
+    await this._spawnLegendaryMewtwojoe();
     this._bindInput();
   }
 
@@ -1746,7 +1746,7 @@ export class Overworld {
     return wild;
   }
 
-  async _spawnLegendaryOmnijoe() {
+  async _spawnLegendaryMewtwojoe() {
     const spec = SPECIES.omnijoe;
     const x = 0;
     const z = -86;
@@ -2107,7 +2107,7 @@ export class Overworld {
       o.inst.root.rotation.y = elapsed * 1.4 + o.phase;
     }
 
-    // Animate floating Legendary Omnijoe on Summit Altar (distance-culled)
+    // Animate floating Legendary Mewtwojoe on Summit Altar (distance-culled)
     if (this.legendaryEntity && !this.legendaryEntity.defeated) {
       const ldx = this.legendaryEntity.x - px;
       const ldz = this.legendaryEntity.z - pz;
@@ -2121,7 +2121,7 @@ export class Overworld {
       }
     }
 
-    // Proximity interaction prompt (NPCs, Trainers, Item Orbs, Legendary Omnijoe)
+    // Proximity interaction prompt (NPCs, Trainers, Item Orbs, Legendary Mewtwojoe)
     this._updateInteractionPrompt();
 
     // Update Zone label
@@ -2367,7 +2367,7 @@ export class Overworld {
       }
     }
 
-    // 4. Legendary Omnijoe on Apex Summit Altar
+    // 4. Legendary Mewtwojoe on Apex Summit Altar
     if (this.legendaryEntity && !this.legendaryEntity.defeated) {
       const d = Math.hypot(
         this.trainerPos.x - this.legendaryEntity.x,
@@ -2377,7 +2377,7 @@ export class Overworld {
         best = {
           kind: 'legendary',
           id: 'omnijoe',
-          label: 'Challenge Legendary Lv.18 Omnijoe!',
+          label: 'Challenge Legendary Lv.18 Mewtwojoe!',
           speciesId: 'omnijoe',
           level: 18,
         };

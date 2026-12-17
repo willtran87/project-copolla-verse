@@ -352,7 +352,7 @@ export class BagUI {
             <span class="bag-item-icon">🪙</span>
             <div>
               <div><strong>Joe-Corner Arcade Coins</strong></div>
-              <div class="muted">Win Coins on the Slot Machine or redeem them for TMs &amp; Dracojoe!</div>
+              <div class="muted">Win Coins on the Slot Machine or redeem them for TMs &amp; Dragonjoe!</div>
             </div>
           </div>
           <span class="key-equipped-pill">🪙 ${coins.toLocaleString()} Coins</span>

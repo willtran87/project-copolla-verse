@@ -1041,9 +1041,9 @@ export class InteriorManager {
     this._addBoxProp(room, 2.4, -2.0, 2.9, 0.08, 1.24, 0x475569, { collide: false, yOffset: 0.76 });
 
     const starters = [
-      { speciesId: 'pyrojoe', speciesLabel: 'Pyrojoe', x: 1.55, z: -2.0, fallback: 0xef4444 },
-      { speciesId: 'bulbajoe', speciesLabel: 'Bulbajoe', x: 2.4, z: -2.0, fallback: 0x22c55e },
-      { speciesId: 'aquajoe', speciesLabel: 'Aquajoe', x: 3.25, z: -2.0, fallback: 0x3b82f6 },
+      { speciesId: 'bulbajoe', speciesLabel: 'Bulbajoe', x: 1.55, z: -2.0, fallback: 0x22c55e },
+      { speciesId: 'pyrojoe', speciesLabel: 'Charjoe', x: 2.4, z: -2.0, fallback: 0xef4444 },
+      { speciesId: 'aquajoe', speciesLabel: 'Squirtjoe', x: 3.25, z: -2.0, fallback: 0x3b82f6 },
     ];
     for (const s of starters) {
       const ballInst = await instantiateModel('/models/joeball.glb', {

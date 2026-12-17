@@ -79,7 +79,7 @@ export const NPCS = {
     dialogue: [
       'Welcome to Copolla Region, {PLAYER}! Every wild creature here carries Joe’s serene, unmistakable smile.',
       'Explore Route 1 to the west for Grass & Water types, Route 2 to the east for Fire & Rock, and Route 3 north toward Frost & Mystic Pass.',
-      'Defeat Gym Leaders Sprout Joe and Lt. Joe to earn 2 Badges, then challenge Champion Grand Joe and the Legendary Omnijoe at Apex Summit!',
+      'Defeat Gym Leaders Sprout Joe and Lt. Joe to earn 2 Badges, then challenge Champion Grand Joe and the Legendary Mewtwojoe at Apex Summit!',
     ],
   },
   mart_clerk: {
@@ -126,12 +126,12 @@ export const NPCS = {
     tradeOffer: {
       wantSpeciesId: 'voltajoe',
       giveSpeciesId: 'psyjoe',
-      giveNickname: 'MINDJOE',
+      giveNickname: 'SPOONJOE',
       giveLevel: 8,
       isTraded: true,
     },
     dialogue: [
-      'Hey {PLAYER}! I’m searching for a Voltajoe. Want to trade your Voltajoe for my Lv.8 Psyjoe nicknamed "MINDJOE"? Traded Joe-creatures earn 1.5× XP!',
+      'Hey {PLAYER}! I’m searching for a Pikajoe. Want to trade your Pikajoe for my Lv.8 Alakajoe nicknamed "SPOONJOE"? Traded Joe-creatures earn 1.5× XP!',
     ],
   },
   daycare_host: {
@@ -303,7 +303,7 @@ export const TRAINERS = {
     ],
     dialogueBefore: [
       'Welcome to the Verdant Meadow Gym! I am Sprout Joe, guardian of the Sprout Badge.',
-      'Wait until you see my evolved Florajoe bloom. Show me how your bond has grown!',
+      'Wait until you see my evolved Venusjoe bloom. Show me how your bond has grown!',
     ],
     dialogueAfter: [
       'Magnificent! Your team shines as brightly as sunlit lotus petals. Treasure that Sprout Badge!',
@@ -349,7 +349,7 @@ export const TRAINERS = {
       { speciesId: 'voltajoe', level: 10 },
     ],
     dialogueBefore: [
-      'Magmajoe and Voltajoe are an explosive combo! Ready to clash?',
+      'Magmarjoe and Pikajoe are an explosive combo! Ready to clash?',
     ],
     dialogueAfter: [
       'Solid win! Gym Leader Lt. Joe is waiting just northeast at the Ember Volt Gym.',
@@ -397,7 +397,7 @@ export const TRAINERS = {
       { speciesId: 'thundajoe', level: 12 },
     ],
     dialogueBefore: [
-      'Haha! Made it across the Badlands, did you? I’m Lt. Joe, and I charge every match to the max!',
+      'Haha! Made it across the Badlands, did you? I’m Lt. Joe, and my Raijoe charges every match to the max!',
       'Show me if you’ve got the speed to earn my Thunder Badge!',
     ],
     dialogueAfter: [
@@ -424,7 +424,7 @@ export const TRAINERS = {
       'Few trainers climb this high into Frost & Mystic Pass. Let’s see if you’re ready for the Summit!',
     ],
     dialogueAfter: [
-      'Impressive composure! Keep an eye out for wild Dracojoe near the crystal pillars.',
+      'Impressive composure! My Laprajoe and Alakajoe gave it their all—keep an eye out for wild Dragonjoe near the crystal pillars.',
     ],
   },
   ace_2: {
@@ -444,7 +444,7 @@ export const TRAINERS = {
       { speciesId: 'titanojoe', level: 14 },
     ],
     dialogueBefore: [
-      'My Spectrajoe and Titanojoe have guarded this pass all season. Step up!',
+      'My Gengarjoe and Golemjoe have guarded this pass all season. Step up!',
     ],
     dialogueAfter: [
       'You broke right through our defense! Champion Grand Joe awaits at Apex Summit.',
@@ -503,7 +503,7 @@ export const TRAINERS = {
     ],
     dialogueBefore: [
       'So you bear both Gym Badges, {PLAYER}! Welcome to Champion Apex Summit.',
-      'Beyond me rests the altar of the Legendary Omnijoe. Prove your mastery in one final clash!',
+      'My Dragonjoe and team await! Beyond me rests the altar of the Legendary Mewtwojoe. Prove your mastery in one final clash!',
     ],
     dialogueAfter: [
       'Extraordinary, {PLAYER}! You have earned the Crown Badge and the title of Copolla-verse Champion! The Summit Altar is open to you.',
@@ -691,7 +691,7 @@ export const ROUTE_SIGNS = [
     z: -2.6,
     rotY: Math.PI * 0.25,
     lines: [
-      'ROUTE 1 WEST: Verdant Meadow — Home to Bulbajoe, Aquajoe, Voltajoe, and Aerojoe.',
+      'ROUTE 1 WEST: Verdant Meadow — Home to Bulbajoe, Squirtjoe, Pikajoe, and Pidgejoe.',
       'TRAINER TIPS! Inflicting Sleep or Paralysis makes wild Joe-creatures much easier to catch!',
     ],
   },
@@ -713,7 +713,7 @@ export const ROUTE_SIGNS = [
     z: -2.6,
     rotY: -Math.PI * 0.25,
     lines: [
-      'ROUTE 2 EAST: Ember Badlands — Watch out for wild Pyrojoe, Magmajoe, and Bouldajoe!',
+      'ROUTE 2 EAST: Ember Badlands — Watch out for wild Charjoe, Magmarjoe, and Geojoe!',
       'Gym Leader Lt. Joe awaits at the Ember Volt Gym to award the Thunder Badge.',
     ],
   },
@@ -735,7 +735,7 @@ export const ROUTE_SIGNS = [
     z: -42.0,
     rotY: 0.15,
     lines: [
-      'ROUTE 3 NORTH: Frostajoe, Spectrajoe, Psyjoe, and Dracojoe roam the high pass (Lv. 10–15).',
+      'ROUTE 3 NORTH: Laprajoe, Gengarjoe, Alakajoe, and Dragonjoe roam the high pass (Lv. 10–15).',
       'APEX SUMMIT NOTICE: Both the Sprout Badge and Thunder Badge are required to challenge Champion Grand Joe!',
     ],
   },
@@ -847,13 +847,13 @@ export function getJoedexRating(seenCount = 0, caughtCount = 0) {
     return `Seen ${seen}/18 · Caught ${caught}/18 — UNBELIEVABLE! Your Joedex is completely filled! Every Joe-creature in Copolla-verse is registered—accept this official Diploma!`;
   }
   if (caught >= 17) {
-    return `Seen ${seen}/18 · Caught ${caught}/18 — So close! Just ONE Joe-creature remains! Seek Legendary Omnijoe atop Apex Summit or finish your last evolution!`;
+    return `Seen ${seen}/18 · Caught ${caught}/18 — So close! Just ONE Joe-creature remains! Seek Legendary Mewtwojoe atop Apex Summit or finish your last evolution!`;
   }
   if (caught >= 15) {
     return `Seen ${seen}/18 · Caught ${caught}/18 — Remarkable! Only a handful of rare species remain. Check your evolutions, Mystic Pass, and Trader Joe!`;
   }
   if (caught >= 12) {
-    return `Seen ${seen}/18 · Caught ${caught}/18 — Impressive! Over two-thirds of Copolla Region is cataloged. Climb Route 3 for Frostajoe, Spectrajoe, and Dracojoe!`;
+    return `Seen ${seen}/18 · Caught ${caught}/18 — Impressive! Over two-thirds of Copolla Region is cataloged. Climb Route 3 for Laprajoe, Gengarjoe, and Dragonjoe!`;
   }
   if (caught >= 9) {
     return `Seen ${seen}/18 · Caught ${caught}/18 — Halfway to a complete Joedex! Raise your partners to Lv.9–10 so they evolve into stronger forms!`;

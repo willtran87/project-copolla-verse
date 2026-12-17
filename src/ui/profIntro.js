@@ -12,7 +12,7 @@ const RIVAL_PRESETS = ['EVIL JOE', 'DARK JOE', 'RIVAL JOE', 'BRO JOE', 'CHAD JOE
 const INTRO_LINES = [
   'Hello there! Welcome to the world of JOE-CREATURES!',
   'My name is PROF. JOE! People call me the JOE-CREATURE PROF!',
-  "This world is inhabited by creatures called JOE-CREATURES! Just like this VOLTAJOE—every single one wears JOE's serene smile!",
+  "This world is inhabited by creatures called JOE-CREATURES! Just like this PIKAJOE—every single one wears JOE's serene smile!",
   'For some people, JOE-CREATURES are companions. Others use them for fights. Myself... I study JOE-CREATURES as a profession.',
   'First, what is your name?',
 ];
@@ -361,7 +361,7 @@ export class ProfIntro {
     this.el.classList.add('hidden');
   }
 
-  _popVoltajoe() {
+  _popPikajoe() {
     if (this.voltajoePopped) return;
     this.voltajoePopped = true;
     this.voltajoeScale = 0.05;
@@ -419,7 +419,7 @@ export class ProfIntro {
       if (this.lineIdx < INTRO_LINES.length - 1) {
         this.lineIdx += 1;
         if (this.lineIdx === 2) {
-          this._popVoltajoe();
+          this._popPikajoe();
         }
         this._render();
       } else {

@@ -341,7 +341,7 @@ function createTradeOfferModal(rootEl) {
             <div class="trade-arrow">-&gt;</div>
             <div class="trade-mon-box highlight">
               <div class="muted">You Receive (1.5x XP!)</div>
-              <strong>"${offer.giveNickname || 'MINDJOE'}"</strong>
+              <strong>"${offer.giveNickname || 'SPOONJOE'}"</strong>
               <div>Lv.${offer.giveLevel || 8} - ${giveSp?.name || offer.giveSpeciesId}</div>
             </div>
           </div>
@@ -577,6 +577,14 @@ function syncOverworldState() {
   });
 }
 
+function getOverworldTrack(zoneName) {
+  return zoneName === 'Copolla Town' ||
+    zoneName === 'Copolla Joe-Center' ||
+    zoneName === 'Copolla Joe-Mart'
+    ? 'town'
+    : 'overworld';
+}
+
 function enterOpening() {
   closeAllModals();
   dialogueUI?.close();
@@ -588,6 +596,7 @@ function enterOpening() {
   hud.hide();
   profIntro?.hide();
   starterUI?.hide();
+  audio.playMusic?.('title');
   openingIntro.show(getSaveSummary());
 }
 
@@ -600,7 +609,7 @@ function enterProfIntro() {
   interiors?.setActive(false);
   battle.setActive(false);
   hud.hide();
-  audio.playMusic('title');
+  audio.playMusic('lab');
   profIntro.show();
 }
 
@@ -613,7 +622,7 @@ function enterStarterSelect() {
   interiors?.setActive(false);
   battle.setActive(false);
   hud.hide();
-  audio.playMusic('title');
+  audio.playMusic('lab');
   starterUI.show();
 }
 
@@ -643,9 +652,11 @@ function enterInterior(roomId, spawnKeyOrPos = 'default') {
   const bgm =
     targetRoom === 'verdant_gym' || targetRoom === 'ember_gym'
       ? 'gym'
-      : targetRoom === 'bedroom_2f' || targetRoom === 'house_1f' || targetRoom === 'prof_lab'
-      ? 'title'
-      : 'overworld';
+      : targetRoom === 'prof_lab'
+      ? 'lab'
+      : targetRoom === 'joe_center' || targetRoom === 'joe_mart' || targetRoom === 'joe_corner'
+      ? 'center'
+      : 'town';
   audio.playMusic(bgm);
 }
 
@@ -676,7 +687,7 @@ function enterOverworld() {
   hud.nearbyLabel = null;
   syncOverworldState();
   hud.show(state);
-  audio.playMusic('overworld');
+  audio.playMusic(getOverworldTrack(ovZone));
 }
 
 function getBiomeAt(x, z) {
@@ -772,7 +783,7 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
   overworld.keys.clear();
   interiors?.keys?.clear();
   audio.playEncounter();
-  audio.playMusic(trainer.isGymLeader || trainer.isChampion ? 'gym' : 'battle');
+  audio.playMusic(trainer.isGymLeader || trainer.isChampion ? 'gym' : 'trainer');
 
   await playBattleTransition();
 
@@ -890,6 +901,7 @@ function runEvolutionQueue(queue, onAllDone) {
   state.mode = 'EVOLUTION';
   battle.setActive(false);
   battleUI.hide();
+  audio.playMusic?.('evo');
 
   const next = queue.shift();
   evolutionUI.start(next.creature, next.toSpeciesId, (evolvedSpeciesId) => {
@@ -1243,7 +1255,7 @@ function handleInteract(prompt) {
         hud.setToast(`${starter.name} joined ${state.playerName}'s party!`);
         hud.render(state);
 
-        const rivalStarterName = SPECIES[state.rivalStarterId]?.name || 'Aquajoe';
+        const rivalStarterName = SPECIES[state.rivalStarterId]?.name || 'Squirtjoe';
         dialogueUI.show({
           speaker: 'Prof. Joe',
           lines: formatDialogueLines(
@@ -1335,7 +1347,7 @@ function handleInteract(prompt) {
     const offer = npc?.tradeOffer || {
       wantSpeciesId: 'voltajoe',
       giveSpeciesId: 'psyjoe',
-      giveNickname: 'MINDJOE',
+      giveNickname: 'SPOONJOE',
       giveLevel: 8,
       isTraded: true,
     };
@@ -1346,7 +1358,7 @@ function handleInteract(prompt) {
       dialogueUI.show({
         speaker: speakerName,
         lines: formatDialogueLines(
-          ['Thanks again for trading Voltajoe, {PLAYER}! MINDJOE earns 1.5x XP in every battle!'],
+          ['Thanks again for trading Pikajoe, {PLAYER}! SPOONJOE earns 1.5x XP in every battle!'],
           { playerName: state.playerName, rivalName: state.rivalName }
         ),
       });
@@ -1362,7 +1374,7 @@ function handleInteract(prompt) {
         lines: formatDialogueLines(
           [
             ...(npc?.dialogue || []),
-            `Bring a ${wantName} in your active party and I'll trade you my Lv.${offer.giveLevel || 8} "${offer.giveNickname || 'MINDJOE'}"!`,
+            `Bring a ${wantName} in your active party and I'll trade you my Lv.${offer.giveLevel || 8} "${offer.giveNickname || 'SPOONJOE'}"!`,
           ],
           { playerName: state.playerName, rivalName: state.rivalName }
         ),
@@ -1379,7 +1391,7 @@ function handleInteract(prompt) {
       onConfirm: () => {
         const offered = state.party[wantIdx];
         const tradedMon = createCreatureInstance(offer.giveSpeciesId, offer.giveLevel || 8);
-        tradedMon.nickname = offer.giveNickname || 'MINDJOE';
+        tradedMon.nickname = offer.giveNickname || 'SPOONJOE';
         tradedMon.isTraded = offer.isTraded !== false;
         state.party[wantIdx] = tradedMon;
         state.joedexCaught.add(tradedMon.speciesId);
@@ -1392,7 +1404,7 @@ function handleInteract(prompt) {
         }
         syncOverworldState();
         saveGame(false);
-        hud.setToast(`Traded ${getDisplayName(offered)} for "${tradedMon.nickname}" (Lv.${tradedMon.level} Psyjoe, 1.5x XP)!`);
+        hud.setToast(`Traded ${getDisplayName(offered)} for "${tradedMon.nickname}" (Lv.${tradedMon.level} Alakajoe, 1.5x XP)!`);
         hud.render(state);
       },
     });
@@ -1515,7 +1527,7 @@ function handleInteract(prompt) {
       lines: formatDialogueLines(
         [
           'A celestial presence descends from the golden rings above the altar...',
-          'Legendary Lv.18 Omnijoe challenges {PLAYER} with Joe’s calmest gaze!',
+          'Legendary Lv.18 Mewtwojoe challenges {PLAYER} with Joe’s calmest gaze!',
         ],
         { playerName: state.playerName, rivalName: state.rivalName }
       ),
@@ -1742,7 +1754,10 @@ async function boot() {
     onZoneChange: (zone) => {
       hud.zoneName = zone;
       recordVisitedLandmark(zone);
-      if (state.mode === 'OVERWORLD') hud.render(state);
+      if (state.mode === 'OVERWORLD') {
+        audio.playMusic(getOverworldTrack(zone));
+        hud.render(state);
+      }
     },
     onPlayerStep: () => {
       state.stepCount = (state.stepCount ?? 0) + 1;
@@ -1961,7 +1976,7 @@ async function boot() {
       hud.setToast(`${starter.name} joined ${state.playerName}'s adventure!`);
       hud.render(state);
 
-      const rivalStarterName = SPECIES[state.rivalStarterId]?.name || 'Aquajoe';
+      const rivalStarterName = SPECIES[state.rivalStarterId]?.name || 'Squirtjoe';
       dialogueUI.show({
         speaker: 'Prof. Joe',
         lines: formatDialogueLines(

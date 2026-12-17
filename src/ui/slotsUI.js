@@ -31,7 +31,7 @@ const PRIZES = [
     cost: 80,
     icon: '💿',
     badge: 'TM04',
-    desc: 'Teaches Pay Day (Normal · 40 PWR) — scatters bonus ₽ Coins in battle!',
+    desc: 'Teaches Pay Day (Normal · 45 PWR) — scatters bonus ₽ Coins in battle!',
   },
   {
     id: 'tm05_hyper_beam',
@@ -41,18 +41,18 @@ const PRIZES = [
     cost: 140,
     icon: '💿',
     badge: 'TM05',
-    desc: 'Teaches Hyper Beam (Normal · 150 PWR) — massive beam requiring 1 turn recharge.',
+    desc: 'Teaches Hyper Beam (Normal · 135 PWR) — massive beam requiring 1 turn recharge.',
   },
   {
     id: 'dracojoe',
     kind: 'creature',
     speciesId: 'dracojoe',
     level: 12,
-    name: 'Lv.12 Dracojoe',
+    name: 'Lv.12 Dragonjoe',
     cost: 180,
     icon: '🐉',
     badge: 'Dragon',
-    desc: 'Emerald-gold serpentine Dragon Joe-creature! Joins your Party or PC Box.',
+    desc: 'Rare Dragon/Flying Gen 1 Joe-creature! Joins your Party or PC Box.',
   },
 ];
 
