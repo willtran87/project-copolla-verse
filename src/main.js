@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import './style.css';
 import * as creaturesMod from './data/creatures.js';
 const {
@@ -82,6 +86,41 @@ scene.background = new THREE.Color(0x8fd3fe);
 scene.fog = new THREE.FogExp2(0xa3dcff, 0.0085);
 
 const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 240);
+
+let battleComposer = null;
+function createBattleComposer() {
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  const pr = Math.min(window.devicePixelRatio || 1, 2);
+  let rt = null;
+  try {
+    rt = new THREE.WebGLRenderTarget(w, h, {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    });
+  } catch {
+    try {
+      rt = new THREE.WebGLRenderTarget(w, h);
+    } catch {
+      rt = null;
+    }
+  }
+  try {
+    const composer = rt ? new EffectComposer(renderer, rt) : new EffectComposer(renderer);
+    composer.setPixelRatio(pr);
+    composer.setSize(w, h);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.45, 0.42, 0.96);
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+    return composer;
+  } catch (err) {
+    console.warn('Battle EffectComposer unavailable, falling back to standard renderer:', err);
+    rt?.dispose?.();
+    return null;
+  }
+}
+battleComposer = createBattleComposer();
 
 function setCameraFov(fov) {
   if (camera.fov !== fov) {
@@ -3086,6 +3125,208 @@ async function boot() {
   interiors.setActive(false);
   battle.setActive(false);
   await loadingScreen.hide();
+
+  if (typeof window !== 'undefined') {
+    window.__copollaVfxTest = {
+      async startShowcaseBattle(playerSpeciesId = 'blazojoe', wildSpeciesId = 'aquajoe', biome = 'meadow') {
+        if (!battle || !battleUI) return null;
+        isBattleTransitioning = false;
+        isRoomTransitioning = false;
+        clearBattleTransition();
+        closeAllModals();
+        dialogueUI?.close?.();
+        openingIntro?.hide?.();
+        profIntro?.hide?.();
+        starterUI?.hide?.();
+        starterUI?.closeLabBallPreview?.();
+        overworld?.keys?.clear?.();
+        interiors?.keys?.clear?.();
+        overworld?.setActive?.(false);
+        interiors?.setActive?.(false);
+        hud?.hide?.();
+
+        if (!Array.isArray(state.party) || state.party.length === 0) {
+          state.party = [createCreatureInstance(playerSpeciesId, 36)];
+        } else if (state.party[0]?.speciesId !== playerSpeciesId || state.party[0].hp <= 0) {
+          state.party[0] = createCreatureInstance(playerSpeciesId, 36);
+        }
+        state.bag = {
+          ...(state.bag || {}),
+          joeball: Math.max(10, state.bag?.joeball || 0),
+          ultra_joeball: Math.max(10, state.bag?.ultra_joeball || 0),
+          master_joeball: Math.max(1, state.bag?.master_joeball || 0),
+        };
+
+        const isLegendary = Boolean(SPECIES[wildSpeciesId]?.isLegendary);
+        const mode = isLegendary ? 'legendary' : 'wild';
+        state.mode = 'BATTLE';
+        state.activeWildRef = null;
+        state.activeBattleMeta = { mode, trainer: null, isLegendary, staticId: null };
+        setCameraFov(38);
+
+        await battle.startBattle({
+          mode,
+          party: state.party,
+          wildSpeciesId,
+          wildLevel: 36,
+          biome,
+          options: state.options,
+          playerName: state.playerName,
+          rivalName: state.rivalName,
+          joedexCaught: state.joedexCaught,
+          badges: state.badges,
+          badgeCount: badgeCount(),
+          onStateUpdate: (bState) => {
+            battleUI.show(bState, state.party, state.bag);
+          },
+        });
+        return this.getInfo();
+      },
+
+      async triggerMove(moveObj, isPlayerAttack = true) {
+        if (!battle || !battle.active) return null;
+        const move =
+          typeof moveObj === 'string'
+            ? {
+                id: moveObj.toLowerCase().replace(/\s+/g, '_'),
+                name: moveObj,
+                type: 'Normal',
+                power: 60,
+                accuracy: 100,
+                category: 'special',
+                vfx: 'Normal',
+              }
+            : {
+                id: 'showcase_move',
+                name: 'Showcase Attack',
+                type: 'Fire',
+                power: 75,
+                accuracy: 100,
+                category: 'special',
+                vfx: moveObj?.vfx || moveObj?.type || 'Fire',
+                ...(moveObj || {}),
+              };
+
+        const atk = isPlayerAttack ? battle.playerCreature : battle.wildCreature;
+        const def = isPlayerAttack ? battle.wildCreature : battle.playerCreature;
+        const atkModel = isPlayerAttack ? battle.playerModel : battle.wildModel;
+        const defModel = isPlayerAttack ? battle.wildModel : battle.playerModel;
+        if (!atk || !def || !atkModel || !defModel) return null;
+        if (atk.hp <= 0) atk.hp = atk.maxHp;
+        if (def.hp <= 0) def.hp = def.maxHp;
+
+        if (battle.busy) {
+          const fromPos = atkModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
+          const toPos = defModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
+          const animOff = battle.options?.battleAnims === false;
+          if (move.category === 'status' || !move.power) {
+            const kind = move.selfHeal
+              ? 'heal'
+              : move.screen || (move.focusEnergy ? 'focusEnergy' : null) || (move.leechSeed ? 'leechSeed' : null) || (move.confuseChance ? 'confuse' : null) || (move.statBoost ? 'statUp' : null) || (move.targetStatDrop ? 'statDown' : 'statusInflict');
+            battle.battleVfx?.playStatusMove(kind, fromPos, toPos, {
+              style: move.vfx || move.type || 'Status',
+              move,
+              animOff,
+            });
+          } else {
+            battle.battleVfx?.playMoveWindup(move, fromPos, toPos, { animOff });
+            const travelMs = Number(battle.battleVfx?.playMoveTravel(move, fromPos, toPos, { animOff })) || 260;
+            await new Promise((r) => setTimeout(r, Math.max(80, Math.min(1800, travelMs))));
+            battle.battleVfx?.playMoveImpact(move, toPos, {
+              eff: 1,
+              crit: false,
+              hitIndex: 0,
+              totalHits: 1,
+              isOhko: Boolean(move.ohko),
+              isExplode: Boolean(move.explode),
+              animOff,
+            });
+          }
+          battle._emitUI(`Triggered ${move.name}`);
+          return this.getInfo();
+        }
+
+        battle.busy = true;
+        try {
+          const atkVol = isPlayerAttack ? battle.playerVolatiles : battle.enemyVolatiles;
+          const isContinuation = Boolean(atkVol?.chargingMove && atkVol.chargingMove.id === move.id);
+          await battle._performAttack(atk, def, atkModel, defModel, move, isPlayerAttack, isContinuation);
+        } finally {
+          if (battle.active) {
+            battle._setHeroCamera();
+            battle.busy = false;
+            battle._emitUI(`What will ${getDisplayName(battle.playerCreature)} do?`);
+          }
+        }
+        return this.getInfo();
+      },
+
+      setStatus(side, status) {
+        if (!battle) return null;
+        const target = side === 'enemy' || side === 'wild' ? battle.wildCreature : battle.playerCreature;
+        if (!target) return null;
+        target.status = status || null;
+        target.statusTurns = status === 'sleep' ? 3 : 0;
+        this.syncPersistent();
+        battle._emitUI(battleUI?.lastState?.log || `Set ${side} status: ${status || 'none'}`);
+        return this.getInfo();
+      },
+
+      setVolatile(side, key, val) {
+        if (!battle || !key) return null;
+        const vol = side === 'enemy' || side === 'wild' ? battle.enemyVolatiles : battle.playerVolatiles;
+        if (!vol) return null;
+        vol[key] = val;
+        this.syncPersistent();
+        battle._emitUI(battleUI?.lastState?.log || `Set ${side}.${key} = ${val}`);
+        return this.getInfo();
+      },
+
+      syncPersistent() {
+        if (!battle) return;
+        battle._syncPersistentEffects?.();
+      },
+
+      async throwBall(ballId = 'ultra_joeball') {
+        if (!battle || !battle.active) return null;
+        state.bag = state.bag || {};
+        state.bag[ballId] = Math.max(1, state.bag[ballId] || 0);
+        await battle.throwJoeball(ballId);
+        return this.getInfo();
+      },
+
+      getInfo() {
+        return {
+          mode: state.mode,
+          battleActive: Boolean(battle?.active),
+          busy: Boolean(battle?.busy),
+          turnCount: battle?.turnCount ?? 0,
+          hasBloomComposer: Boolean(battleComposer),
+          player: battle?.playerCreature
+            ? {
+                speciesId: battle.playerCreature.speciesId,
+                name: getDisplayName(battle.playerCreature),
+                hp: battle.playerCreature.hp,
+                maxHp: battle.playerCreature.maxHp,
+                status: battle.playerCreature.status || null,
+              }
+            : null,
+          enemy: battle?.wildCreature
+            ? {
+                speciesId: battle.wildCreature.speciesId,
+                name: getDisplayName(battle.wildCreature),
+                hp: battle.wildCreature.hp,
+                maxHp: battle.wildCreature.maxHp,
+                status: battle.wildCreature.status || null,
+              }
+            : null,
+          playerVolatiles: battle?.playerVolatiles ? { ...battle.playerVolatiles } : null,
+          enemyVolatiles: battle?.enemyVolatiles ? { ...battle.enemyVolatiles } : null,
+        };
+      },
+    };
+  }
+
   enterOpening();
 
   // Keyboard shortcuts
@@ -3211,9 +3452,17 @@ async function boot() {
 }
 
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const pr = Math.min(window.devicePixelRatio || 1, 2);
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h);
+  if (battleComposer) {
+    battleComposer.setPixelRatio(pr);
+    battleComposer.setSize(w, h);
+  }
 });
 
 const clock = new THREE.Clock();
@@ -3272,7 +3521,11 @@ function animate() {
   sun.target.updateMatrixWorld();
 
   vfx.update(dt);
-  renderer.render(scene, camera);
+  if (state.mode === 'BATTLE' && battleComposer) {
+    battleComposer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 }
 
 boot().catch((err) => {

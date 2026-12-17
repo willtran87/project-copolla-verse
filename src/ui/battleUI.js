@@ -750,31 +750,94 @@ function ensureBattleUiStyles() {
       justify-content: flex-end;
     }
 
-    /* Floating Hit Popup */
+    /* Floating Hit Popup & Screen Impact Feedback */
+    .battle-ui .battle-impact-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 22;
+      opacity: 0;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(var(--impact-rgb, 255, 255, 255), 0) 48%, rgba(var(--impact-rgb, 255, 255, 255), 0.14) 76%, rgba(var(--impact-rgb, 255, 255, 255), 0.28) 100%);
+      mix-blend-mode: screen;
+    }
+    .battle-ui .battle-impact-flash.is-heavy-flash {
+      animation: battleImpactHeavy 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .battle-ui .battle-impact-flash.is-super-flash {
+      background:
+        radial-gradient(circle at 50% 45%, rgba(254, 240, 138, 0) 48%, rgba(var(--impact-rgb, 250, 204, 21), 0.18) 76%, rgba(var(--impact-rgb, 250, 204, 21), 0.34) 100%);
+      animation: battleImpactSuper 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .battle-ui .battle-impact-flash.is-crit-flash {
+      background:
+        radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0) 46%, rgba(var(--impact-rgb, 251, 113, 133), 0.22) 74%, rgba(225, 29, 72, 0.38) 100%);
+      animation: battleImpactCrit 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes battleImpactHeavy {
+      0% { opacity: 0.85; }
+      100% { opacity: 0; }
+    }
+    @keyframes battleImpactSuper {
+      0% { opacity: 0.95; transform: scale(1.02); }
+      35% { opacity: 0.62; transform: scale(1); }
+      100% { opacity: 0; transform: scale(1); }
+    }
+    @keyframes battleImpactCrit {
+      0% { opacity: 1; filter: brightness(1.3); }
+      25% { opacity: 0.75; }
+      45% { opacity: 0.9; }
+      100% { opacity: 0; filter: brightness(1); }
+    }
+    .battle-ui .status-card.is-hit-shake {
+      animation: battleCardHitShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+    @keyframes battleCardHitShake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      15% { transform: translate3d(-6px, 2px, 0); }
+      32% { transform: translate3d(6px, -2px, 0); }
+      48% { transform: translate3d(-5px, -1px, 0); }
+      66% { transform: translate3d(4px, 1px, 0); }
+      84% { transform: translate3d(-2px, 0, 0); }
+    }
     .battle-ui .dmg-popup {
       position: absolute;
       right: 12px;
-      top: -16px;
+      top: -18px;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
+      gap: 2px;
       pointer-events: none;
       z-index: 10;
-      animation: battleDmgPop 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: battleDmgPop 1.05s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
     }
     .battle-ui .dmg-num {
       font-size: 18px;
       font-weight: 900;
       color: #f8f8f0;
       background: #181818;
-      border: 2px solid #f8f8f0;
-      padding: 2px 7px;
+      border: 2px solid var(--dmg-glow, #f8f8f0);
+      padding: 3px 8px;
       border-radius: 3px;
-      box-shadow: 2px 2px 0 rgba(24, 24, 24, 0.45);
+      box-shadow: 0 0 10px rgba(var(--dmg-rgb, 248, 248, 240), 0.55), 2px 2px 0 rgba(24, 24, 24, 0.6);
     }
-    .battle-ui .dmg-popup.is-super .dmg-num { color: #fde047; }
-    .battle-ui .dmg-popup.is-crit .dmg-num { color: #fb7185; font-size: 20px; }
-    .battle-ui .dmg-popup.is-immune .dmg-num { color: #d4d4d8; font-size: 13px; }
+    .battle-ui .dmg-popup.is-super .dmg-num {
+      color: #fde047;
+      border-color: #fde047;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.72), 2px 2px 0 rgba(24, 24, 24, 0.65);
+    }
+    .battle-ui .dmg-popup.is-crit .dmg-num {
+      color: #fb7185;
+      font-size: 21px;
+      border-color: #fb7185;
+      box-shadow: 0 0 16px rgba(251, 113, 133, 0.8), 2px 2px 0 rgba(24, 24, 24, 0.7);
+    }
+    .battle-ui .dmg-popup.is-immune .dmg-num {
+      color: #d4d4d8;
+      font-size: 13px;
+      border-color: #a1a1aa;
+    }
     .battle-ui .dmg-crit-tag {
       background: #cc2929;
       color: #f8f8f0;
@@ -784,13 +847,25 @@ function ensureBattleUiStyles() {
       padding: 2px 6px;
       border-radius: 2px;
       letter-spacing: 0.06em;
-      margin-bottom: 2px;
+      box-shadow: 2px 2px 0 rgba(24, 24, 24, 0.45);
+    }
+    .battle-ui .dmg-super-tag {
+      background: #eab308;
+      color: #181818;
+      border: 1.5px solid #181818;
+      font-size: 8.5px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 2px;
+      letter-spacing: 0.05em;
+      box-shadow: 2px 2px 0 rgba(24, 24, 24, 0.45);
     }
     @keyframes battleDmgPop {
-      0% { opacity: 0; transform: translateY(10px) scale(0.75); }
-      18% { opacity: 1; transform: translateY(-4px) scale(1.1); }
-      75% { opacity: 1; transform: translateY(-16px) scale(1.0); }
-      100% { opacity: 0; transform: translateY(-28px) scale(0.95); }
+      0% { opacity: 0; transform: translateY(12px) scale(0.55); }
+      18% { opacity: 1; transform: translateY(-6px) scale(1.16); }
+      30% { opacity: 1; transform: translateY(-8px) scale(0.98); }
+      75% { opacity: 1; transform: translateY(-18px) scale(1.0); }
+      100% { opacity: 0; transform: translateY(-30px) scale(0.95); }
     }
     @media (max-width: 860px) {
       .battle-ui .pkred-split {
@@ -830,6 +905,10 @@ export class BattleUI {
     this._lastHitTs = 0;
     this._activePopups = { enemy: null, player: null };
     this._popupTimers = { enemy: null, player: null };
+    this._activeImpactFlash = null;
+    this._impactFlashTimer = null;
+    this._activeHitShake = { enemy: 0, player: 0 };
+    this._hitShakeTimers = { enemy: null, player: null };
 
     this.lastState = null;
     this.lastParty = [];
@@ -877,10 +956,20 @@ export class BattleUI {
     this.shiftPicking = false;
     this.focusedMoveIdx = 0;
     this._activePopups = { enemy: null, player: null };
+    this._activeImpactFlash = null;
+    if (this._impactFlashTimer) {
+      clearTimeout(this._impactFlashTimer);
+      this._impactFlashTimer = null;
+    }
+    this._activeHitShake = { enemy: 0, player: 0 };
     for (const k of ['enemy', 'player']) {
       if (this._popupTimers[k]) {
         clearTimeout(this._popupTimers[k]);
         this._popupTimers[k] = null;
+      }
+      if (this._hitShakeTimers[k]) {
+        clearTimeout(this._hitShakeTimers[k]);
+        this._hitShakeTimers[k] = null;
       }
     }
   }
@@ -1071,6 +1160,25 @@ export class BattleUI {
     return false;
   }
 
+  _typeTintInfo(moveType) {
+    const tc = TYPE_COLORS[moveType] || TYPE_COLORS.Normal;
+    const hexNum = typeof tc.glow === 'number' ? tc.glow : 0xf8f8f0;
+    const hexStr = `#${hexNum.toString(16).padStart(6, '0')}`;
+    const r = (hexNum >> 16) & 255;
+    const g = (hexNum >> 8) & 255;
+    const b = hexNum & 255;
+    return { hexStr, rgb: `${r}, ${g}, ${b}` };
+  }
+
+  _renderImpactFlashHtml() {
+    const f = this._activeImpactFlash;
+    if (!f) return '';
+    const durationMs = f.cls === 'is-crit-flash' ? 480 : f.cls === 'is-super-flash' ? 440 : 360;
+    const elapsed = Math.max(0, Date.now() - f.ts);
+    if (elapsed >= durationMs) return '';
+    return `<div class="battle-impact-flash ${f.cls}" style="--impact-rgb:${f.rgb};animation-delay:-${elapsed}ms" aria-hidden="true"></div>`;
+  }
+
   _renderHitPopup(targetKey) {
     const p = this._activePopups[targetKey];
     if (!p) return '';
@@ -1078,6 +1186,7 @@ export class BattleUI {
     if (elapsed >= 1050) return '';
     const isImmune = p.eff === 0;
     const isSuper = !isImmune && p.eff > 1.05;
+    const tint = this._typeTintInfo(p.moveType);
     const cls = [
       'dmg-popup',
       p.crit ? 'is-crit' : '',
@@ -1086,8 +1195,9 @@ export class BattleUI {
       .filter(Boolean)
       .join(' ');
     return `
-      <div class="${cls}" data-popup-target="${targetKey}" data-hit-ts="${p.ts}" style="animation-delay:-${elapsed}ms">
+      <div class="${cls}" data-popup-target="${targetKey}" data-hit-ts="${p.ts}" style="--dmg-glow:${tint.hexStr};--dmg-rgb:${tint.rgb};animation-delay:-${elapsed}ms">
         ${p.crit ? '<span class="dmg-crit-tag">CRITICAL!</span>' : ''}
+        ${isSuper ? '<span class="dmg-super-tag">SUPER EFFECTIVE!</span>' : ''}
         <span class="dmg-num">${isImmune ? 'IMMUNE!' : `-${p.dmg}`}</span>
       </div>
     `;
@@ -1119,6 +1229,42 @@ export class BattleUI {
         const node = this.el.querySelector(`.dmg-popup[data-popup-target="${targetKey}"]`);
         if (node) node.remove();
       }, 1050);
+
+      const isImmuneHit = state.hitEvent.eff === 0;
+      const isSuperHit = !isImmuneHit && state.hitEvent.eff > 1.05;
+      const isCritHit = Boolean(state.hitEvent.crit);
+      const dmgVal = Number(state.hitEvent.dmg) || 0;
+
+      if (!isImmuneHit && dmgVal > 0) {
+        const targetMon = targetKey === 'player' ? state.player : opp;
+        const heavyThreshold = Math.max(12, Math.round((targetMon?.maxHp || 100) * 0.2));
+        if (isCritHit || isSuperHit || dmgVal >= heavyThreshold) {
+          const flashCls = isCritHit
+            ? 'is-crit-flash'
+            : isSuperHit
+            ? 'is-super-flash'
+            : 'is-heavy-flash';
+          const flashMs = isCritHit ? 480 : isSuperHit ? 440 : 360;
+          const tint = this._typeTintInfo(state.hitEvent.moveType);
+          this._activeImpactFlash = { cls: flashCls, rgb: tint.rgb, ts: Date.now() };
+          if (this._impactFlashTimer) clearTimeout(this._impactFlashTimer);
+          this._impactFlashTimer = setTimeout(() => {
+            this._activeImpactFlash = null;
+            this._impactFlashTimer = null;
+            const flashNode = this.el.querySelector('.battle-impact-flash');
+            if (flashNode) flashNode.remove();
+          }, flashMs);
+        }
+
+        this._activeHitShake[targetKey] = Date.now();
+        if (this._hitShakeTimers[targetKey]) clearTimeout(this._hitShakeTimers[targetKey]);
+        this._hitShakeTimers[targetKey] = setTimeout(() => {
+          this._activeHitShake[targetKey] = 0;
+          this._hitShakeTimers[targetKey] = null;
+          const cardSel = targetKey === 'player' ? '.pkred-player-box' : '.pkred-enemy-box';
+          this.el.querySelector(cardSel)?.classList.remove('is-hit-shake');
+        }, 380);
+      }
     }
 
     if (!state.shiftPrompt) {
@@ -1393,9 +1539,16 @@ export class BattleUI {
       `;
     }
 
+    const nowMs = Date.now();
+    const enemyShakeElapsed = this._activeHitShake.enemy ? nowMs - this._activeHitShake.enemy : 9999;
+    const playerShakeElapsed = this._activeHitShake.player ? nowMs - this._activeHitShake.player : 9999;
+    const enemyHitShake = enemyShakeElapsed >= 0 && enemyShakeElapsed < 380;
+    const playerHitShake = playerShakeElapsed >= 0 && playerShakeElapsed < 380;
+
     this.el.innerHTML = `
+      ${this._renderImpactFlashHtml()}
       <div class="pkred-hud-top">
-        <div class="status-card pkred-enemy-box">
+        <div class="status-card pkred-enemy-box ${enemyHitShake ? 'is-hit-shake' : ''}" ${enemyHitShake ? `style="animation-delay:-${enemyShakeElapsed}ms"` : ''}>
           ${this._renderHitPopup('enemy')}
           ${trainerBallsHtml}
           <div class="pkred-name-row">
@@ -1421,7 +1574,7 @@ export class BattleUI {
 
       <div class="pkred-hud-bottom">
         <div class="pkred-player-row">
-          <div class="status-card pkred-player-box ${isPlayerLowHp ? 'low-hp-pulse' : ''}">
+          <div class="status-card pkred-player-box ${isPlayerLowHp ? 'low-hp-pulse' : ''} ${playerHitShake ? 'is-hit-shake' : ''}" ${playerHitShake ? `style="animation-delay:-${playerShakeElapsed}ms"` : ''}>
             ${this._renderHitPopup('player')}
             ${playerBallsHtml}
             <div class="pkred-name-row">

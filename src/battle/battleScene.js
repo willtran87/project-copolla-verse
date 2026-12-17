@@ -6,6 +6,8 @@ import { ITEMS } from '../data/items.js';
 import * as trainersMod from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
 import { VFX_COLORS } from '../engine/vfx.js';
+import { BattleVfxController } from './battleVfx.js';
+import { BattleArenaEnvironment } from './battleArenaEnv.js';
 import { chooseEnemyMove, chooseTrainerItem } from './trainerAI.js';
 
 if (VFX_COLORS) {
@@ -82,16 +84,66 @@ function faceTargetYaw(obj, fromPos, toPos) {
 }
 
 const BIOME_ARENA_COLORS = {
-  meadow: { ground: 0xa7d996, playerPad: 0x76c473, wildPad: 0x76c473, padTrim: 0xfef9c3, sky: 0xdbeafe },
-  forest: { ground: 0x6ba368, playerPad: 0x4f8a4b, wildPad: 0x4f8a4b, padTrim: 0xd9f99d, sky: 0xbfe3c0 },
-  lab: { ground: 0xe2e8f0, playerPad: 0xcbd5e1, wildPad: 0xcbd5e1, padTrim: 0x94a3b8, sky: 0xf1f5f9 },
-  ember: { ground: 0xf3c6a5, playerPad: 0xe09f7d, wildPad: 0xe09f7d, padTrim: 0xfef3c7, sky: 0xffedd5 },
-  rock: { ground: 0xb8a389, playerPad: 0x9c866c, wildPad: 0x9c866c, padTrim: 0xfef3c7, sky: 0xe7e5e4 },
-  cave: { ground: 0x78716c, playerPad: 0x57534e, wildPad: 0x57534e, padTrim: 0xd6d3d1, sky: 0x44403c },
-  water: { ground: 0x7dd3fc, playerPad: 0x38bdf8, wildPad: 0x38bdf8, padTrim: 0xe0f2fe, sky: 0xbae6fd },
-  frost: { ground: 0xdce8f5, playerPad: 0xb6d6f2, wildPad: 0xb6d6f2, padTrim: 0xffffff, sky: 0xe0f2fe },
-  summit: { ground: 0xe5def7, playerPad: 0xcbc0eb, wildPad: 0xcbc0eb, padTrim: 0xfef08a, sky: 0xede9fe },
-  gym: { ground: 0xcbd5e1, playerPad: 0x94a3b8, wildPad: 0x94a3b8, padTrim: 0xf8fafc, sky: 0xe2e8f0 },
+  meadow: {
+    ground: 0xa7d996, playerPad: 0x76c473, wildPad: 0x76c473, padTrim: 0xfef9c3, sky: 0xdbeafe,
+    zenith: 0x2d6cdf, mid: 0x67b3ef, horizon: 0xaad6f5, halo: 0xdac898, mote: 0xfef08a, rim: 0xa3e635,
+    fogColor: 0xaad6f5, fogDensity: 0.011, fillSky: 0xdbeafe, fillGround: 0x3b6e38, fillInt: 0.58,
+    keyColor: 0xfff1d6, keyInt: 0.98, rimColor: 0xe0f2fe, rimInt: 0.85,
+  },
+  forest: {
+    ground: 0x6ba368, playerPad: 0x4f8a4b, wildPad: 0x4f8a4b, padTrim: 0xd9f99d, sky: 0xbfe3c0,
+    zenith: 0x1e4d3b, mid: 0x3b8a64, horizon: 0x8cc7a1, halo: 0xc2df9b, mote: 0xbef264, rim: 0x4ade80,
+    fogColor: 0x6ca882, fogDensity: 0.015, fillSky: 0xbfe3c0, fillGround: 0x274e2b, fillInt: 0.54,
+    keyColor: 0xecfccb, keyInt: 0.92, rimColor: 0x86efac, rimInt: 0.8,
+  },
+  lab: {
+    ground: 0xe2e8f0, playerPad: 0xcbd5e1, wildPad: 0xcbd5e1, padTrim: 0x94a3b8, sky: 0xf1f5f9,
+    zenith: 0x475569, mid: 0x7b8ea3, horizon: 0xb8c4d1, halo: 0xb8d4f0, mote: 0x7dd3fc, rim: 0x38bdf8,
+    fogColor: 0xc8d2de, fogDensity: 0.008, fillSky: 0xe2e8f0, fillGround: 0x475569, fillInt: 0.62,
+    keyColor: 0xf8fafc, keyInt: 0.9, rimColor: 0xbae6fd, rimInt: 0.78,
+  },
+  ember: {
+    ground: 0xf3c6a5, playerPad: 0xe09f7d, wildPad: 0xe09f7d, padTrim: 0xfef3c7, sky: 0xffedd5,
+    zenith: 0x3b1208, mid: 0x8c2f14, horizon: 0xcc6b24, halo: 0xe59632, mote: 0xfb923c, rim: 0xf97316,
+    fogColor: 0x6b2814, fogDensity: 0.016, fillSky: 0xfed7aa, fillGround: 0x3b1810, fillInt: 0.52,
+    keyColor: 0xffedd5, keyInt: 1.0, rimColor: 0xfb923c, rimInt: 0.95,
+  },
+  rock: {
+    ground: 0xb8a389, playerPad: 0x9c866c, wildPad: 0x9c866c, padTrim: 0xfef3c7, sky: 0xe7e5e4,
+    zenith: 0x4a433d, mid: 0x85715c, horizon: 0xbfad93, halo: 0xd9be8a, mote: 0xfcd34d, rim: 0xf59e0b,
+    fogColor: 0xb5a38e, fogDensity: 0.013, fillSky: 0xfef3c7, fillGround: 0x57483a, fillInt: 0.56,
+    keyColor: 0xfff0d4, keyInt: 0.96, rimColor: 0xfde68a, rimInt: 0.8,
+  },
+  cave: {
+    ground: 0x78716c, playerPad: 0x57534e, wildPad: 0x57534e, padTrim: 0xd6d3d1, sky: 0x44403c,
+    zenith: 0x0f1420, mid: 0x1e2436, horizon: 0x33394d, halo: 0x4f46e5, mote: 0x818cf8, rim: 0x6366f1,
+    fogColor: 0x1e2436, fogDensity: 0.022, fillSky: 0x818cf8, fillGround: 0x1c1917, fillInt: 0.5,
+    keyColor: 0xe0e7ff, keyInt: 0.88, rimColor: 0xa855f7, rimInt: 0.92,
+  },
+  water: {
+    ground: 0x7dd3fc, playerPad: 0x38bdf8, wildPad: 0x38bdf8, padTrim: 0xe0f2fe, sky: 0xbae6fd,
+    zenith: 0x075985, mid: 0x2299d4, horizon: 0x82c7eb, halo: 0xaedbf2, mote: 0x67e8f9, rim: 0x0ea5e9,
+    fogColor: 0x7fc4e8, fogDensity: 0.012, fillSky: 0xe0f2fe, fillGround: 0x0c4a6e, fillInt: 0.6,
+    keyColor: 0xf8fafc, keyInt: 0.96, rimColor: 0x7dd3fc, rimInt: 0.88,
+  },
+  frost: {
+    ground: 0xdce8f5, playerPad: 0xb6d6f2, wildPad: 0xb6d6f2, padTrim: 0xffffff, sky: 0xe0f2fe,
+    zenith: 0x355c85, mid: 0x6da1cc, horizon: 0xaecae0, halo: 0xc2def0, mote: 0xa5f3fc, rim: 0x67e8f9,
+    fogColor: 0xaecae0, fogDensity: 0.013, fillSky: 0xe0f2fe, fillGround: 0x3b5978, fillInt: 0.58,
+    keyColor: 0xf0f9ff, keyInt: 0.9, rimColor: 0x67e8f9, rimInt: 0.88,
+  },
+  summit: {
+    ground: 0xe5def7, playerPad: 0xcbc0eb, wildPad: 0xcbc0eb, padTrim: 0xfef08a, sky: 0xede9fe,
+    zenith: 0x1c1642, mid: 0x43207d, horizon: 0x6e3aa8, halo: 0xb57ce8, mote: 0xe9d5ff, rim: 0xc084fc,
+    fogColor: 0x45277a, fogDensity: 0.013, fillSky: 0xe9d5ff, fillGround: 0x2e1065, fillInt: 0.58,
+    keyColor: 0xfef3c7, keyInt: 0.96, rimColor: 0xd8b4fe, rimInt: 0.92,
+  },
+  gym: {
+    ground: 0xcbd5e1, playerPad: 0x94a3b8, wildPad: 0x94a3b8, padTrim: 0xf8fafc, sky: 0xe2e8f0,
+    zenith: 0x1c2738, mid: 0x425269, horizon: 0x8396ab, halo: 0x8bb8e8, mote: 0x60a5fa, rim: 0x38bdf8,
+    fogColor: 0x607085, fogDensity: 0.011, fillSky: 0xdbeafe, fillGround: 0x334155, fillInt: 0.58,
+    keyColor: 0xf8fafc, keyInt: 0.94, rimColor: 0x93c5fd, rimInt: 0.86,
+  },
 };
 
 const STATUS_VERB = {
@@ -262,6 +314,11 @@ export class BattleScene {
     this.wildPadMesh = null;
     this.playerTrimMesh = null;
     this.wildTrimMesh = null;
+    this.playerRimRing = null;
+    this.wildRimRing = null;
+    this.arenaMotes = null;
+    this._moteSeeds = null;
+    this.arenaPulseLight = null;
 
     this.options = { ...DEFAULT_BATTLE_OPTIONS };
     this.playerName = 'Joe';
@@ -270,19 +327,80 @@ export class BattleScene {
     this.trainerDisplayName = null;
     this._shiftResolve = null;
 
-    this.camTargetPos = new THREE.Vector3(-2.2, 82.25, 6.2);
-    this.camTargetLook = new THREE.Vector3(0.2, 80.85, -0.4);
-    this.camCurrentLook = new THREE.Vector3(0.2, 80.85, -0.4);
+    this.camTargetPos = new THREE.Vector3(-2.45, 82.35, 6.65);
+    this.camCurrentPos = new THREE.Vector3(-2.45, 82.35, 6.65);
+    this.camTargetLook = new THREE.Vector3(0.15, 80.58, -0.45);
+    this.camCurrentLook = new THREE.Vector3(0.15, 80.58, -0.45);
+    this._baseFov = 38;
+    this._elapsed = 0;
+    this._camShake = null;
+    this._camPulse = null;
+    this._lightPulse = null;
+    this._shakeOffset = new THREE.Vector3();
+    this._baseFillIntensity = 0.55;
+    this._baseKeyIntensity = 0.95;
+    this._savedFog = null;
+    this.arenaEnv = null;
 
     this._buildArena();
+
+    this.battleVfx = new BattleVfxController(this.scene, this.group, this.vfx, {
+      addCameraShake: (intensity, duration) => this.addCameraShake(intensity, duration),
+      pulseArenaLight: (colorHex, dipAmount, duration) => this.pulseArenaLight(colorHex, dipAmount, duration),
+      triggerCameraPulse: (zoomDelta, duration) => this.triggerCameraPulse(zoomDelta, duration),
+    });
   }
 
   _buildArena() {
-    const skyGeo = new THREE.SphereGeometry(48, 24, 16);
-    const skyMat = new THREE.MeshBasicMaterial({
-      color: 0xdbeafe,
+    const skyGeo = new THREE.SphereGeometry(48, 32, 20);
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uZenith: { value: new THREE.Color(0x2d6cdf) },
+        uMid: { value: new THREE.Color(0x67b3ef) },
+        uHorizon: { value: new THREE.Color(0xaad6f5) },
+        uHalo: { value: new THREE.Color(0xdac898) },
+        uSunDir: { value: new THREE.Vector3(0.35, 0.48, -0.8).normalize() },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        void main() {
+          vLocalPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uZenith;
+        uniform vec3 uMid;
+        uniform vec3 uHorizon;
+        uniform vec3 uHalo;
+        uniform vec3 uSunDir;
+        varying vec3 vLocalPos;
+        void main() {
+          vec3 dir = normalize(vLocalPos);
+          float h = clamp(dir.y, -0.15, 1.0);
+          float lowMix = smoothstep(-0.08, 0.24, h);
+          float highMix = smoothstep(0.18, 0.85, h);
+          vec3 col = mix(uHorizon, uMid, lowMix);
+          col = mix(col, uZenith, highMix);
+
+          float horizonBand = exp(-abs(dir.y) * 9.0) * 0.16;
+          col = mix(col, uHorizon * 1.06, horizonBand);
+
+          float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+          float haloBroad = pow(sunDot, 7.0) * 0.22;
+          float haloCore = pow(sunDot, 42.0) * 0.26;
+          col += uHalo * (haloBroad + haloCore);
+
+          // Keep sky luminance below UnrealBloomPass threshold (0.96)
+          col = min(col, vec3(0.82));
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
       side: THREE.BackSide,
       fog: false,
+      depthWrite: false,
     });
     this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
     this.skyMesh.position.copy(ARENA_ORIGIN);
@@ -299,9 +417,9 @@ export class BattleScene {
     this.groundMesh.receiveShadow = true;
     this.group.add(this.groundMesh);
 
-    for (const [pos, col, padKey, trimKey] of [
-      [PLAYER_POS, 0x76c473, 'playerPadMesh', 'playerTrimMesh'],
-      [WILD_POS, 0x76c473, 'wildPadMesh', 'wildTrimMesh'],
+    for (const [pos, col, padKey, trimKey, rimKey] of [
+      [PLAYER_POS, 0x76c473, 'playerPadMesh', 'playerTrimMesh', 'playerRimRing'],
+      [WILD_POS, 0x76c473, 'wildPadMesh', 'wildTrimMesh', 'wildRimRing'],
     ]) {
       const trimGeo = new THREE.CylinderGeometry(1.52, 1.56, 0.03, 32);
       const trimMat = new THREE.MeshStandardMaterial({
@@ -328,7 +446,60 @@ export class BattleScene {
       pad.receiveShadow = true;
       this[padKey] = pad;
       this.group.add(pad);
+
+      const rimGeo = new THREE.TorusGeometry(1.56, 0.022, 8, 48);
+      rimGeo.rotateX(Math.PI / 2);
+      const rimMat = new THREE.MeshBasicMaterial({
+        color: 0xa3e635,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const rim = new THREE.Mesh(rimGeo, rimMat);
+      rim.position.set(pos.x, ARENA_ORIGIN.y + 0.026, pos.z);
+      rim.scale.set(1.22, 1, 0.86);
+      rim.rotation.y = -Math.PI / 4;
+      this[rimKey] = rim;
+      this.group.add(rim);
     }
+
+    // Lightweight ambient atmospheric motes (~60 particles)
+    const moteCount = 60;
+    const motePositions = new Float32Array(moteCount * 3);
+    this._moteSeeds = new Array(moteCount);
+    for (let i = 0; i < moteCount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 1.6 + Math.random() * 8.2;
+      const x = ARENA_ORIGIN.x + Math.cos(angle) * radius;
+      const y = ARENA_ORIGIN.y + 0.35 + Math.random() * 4.6;
+      const z = ARENA_ORIGIN.z + Math.sin(angle) * radius;
+      motePositions[i * 3] = x;
+      motePositions[i * 3 + 1] = y;
+      motePositions[i * 3 + 2] = z;
+      this._moteSeeds[i] = {
+        baseX: x,
+        baseZ: z,
+        yOffset: y - ARENA_ORIGIN.y,
+        speed: 0.14 + Math.random() * 0.24,
+        drift: 0.12 + Math.random() * 0.25,
+        phase: Math.random() * Math.PI * 2,
+      };
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+    const moteMat = new THREE.PointsMaterial({
+      color: 0xfef08a,
+      size: 0.09,
+      transparent: true,
+      opacity: 0.52,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    this.arenaMotes = new THREE.Points(moteGeo, moteMat);
+    this.arenaMotes.frustumCulled = false;
+    this.group.add(this.arenaMotes);
 
     // 3-point studio lighting scoped to BattleArenaGroup
     this.fillLight = new THREE.HemisphereLight(0xdbeafe, 0x3b4d70, 0.55);
@@ -343,15 +514,28 @@ export class BattleScene {
     this.rimLight.position.set(ARENA_ORIGIN.x + 4.5, ARENA_ORIGIN.y + 4.2, ARENA_ORIGIN.z - 6.8);
     this.rimLight.target.position.copy(ARENA_ORIGIN);
     this.group.add(this.rimLight, this.rimLight.target);
+
+    this.arenaPulseLight = new THREE.PointLight(0xffffff, 0, 18, 1.4);
+    this.arenaPulseLight.position.set(ARENA_ORIGIN.x, ARENA_ORIGIN.y + 2.8, ARENA_ORIGIN.z);
+    this.group.add(this.arenaPulseLight);
+
+    this.arenaEnv = new BattleArenaEnvironment(this.group, ARENA_ORIGIN, PLAYER_POS, WILD_POS);
   }
 
   _applyBiomeTheme(biome) {
     const pal = BIOME_ARENA_COLORS[biome] || BIOME_ARENA_COLORS.meadow;
-    if (this.skyMesh?.material) {
-      this.skyMesh.material.color.setHex(pal.sky ?? 0xdbeafe);
+    const groundTex = this.arenaEnv?.setBiome(biome) || null;
+    if (this.skyMesh?.material?.uniforms) {
+      const u = this.skyMesh.material.uniforms;
+      u.uZenith.value.setHex(pal.zenith ?? 0x2d6cdf);
+      u.uMid.value.setHex(pal.mid ?? 0x67b3ef);
+      u.uHorizon.value.setHex(pal.horizon ?? 0xaad6f5);
+      u.uHalo.value.setHex(pal.halo ?? 0xdac898);
     }
     if (this.groundMesh?.material) {
-      this.groundMesh.material.color.setHex(pal.ground);
+      this.groundMesh.material.map = groundTex;
+      this.groundMesh.material.color.setHex(groundTex ? 0xffffff : pal.ground);
+      this.groundMesh.material.needsUpdate = true;
     }
     if (this.playerPadMesh?.material) {
       this.playerPadMesh.material.color.setHex(pal.playerPad);
@@ -364,6 +548,44 @@ export class BattleScene {
     }
     if (this.wildTrimMesh?.material) {
       this.wildTrimMesh.material.color.setHex(pal.padTrim ?? 0xfef9c3);
+    }
+    if (this.playerRimRing?.material) {
+      this.playerRimRing.material.color.setHex(pal.rim ?? pal.padTrim ?? 0xa3e635);
+    }
+    if (this.wildRimRing?.material) {
+      this.wildRimRing.material.color.setHex(pal.rim ?? pal.padTrim ?? 0xa3e635);
+    }
+    if (this.arenaMotes?.material) {
+      this.arenaMotes.material.color.setHex(pal.mote ?? 0xfef08a);
+    }
+
+    this._baseFillIntensity = pal.fillInt ?? 0.55;
+    this._baseKeyIntensity = pal.keyInt ?? 0.95;
+    if (this.fillLight) {
+      this.fillLight.color.setHex(pal.fillSky ?? 0xdbeafe);
+      this.fillLight.groundColor.setHex(pal.fillGround ?? 0x3b4d70);
+      this.fillLight.intensity = this._baseFillIntensity;
+    }
+    if (this.keyLight) {
+      this.keyLight.color.setHex(pal.keyColor ?? 0xfff1d6);
+      this.keyLight.intensity = this._baseKeyIntensity;
+    }
+    if (this.rimLight) {
+      this.rimLight.color.setHex(pal.rimColor ?? 0xe0f2fe);
+      this.rimLight.intensity = pal.rimInt ?? 0.85;
+    }
+
+    if (this.scene?.fog) {
+      if (!this._savedFog) {
+        this._savedFog = {
+          color: this.scene.fog.color.getHex(),
+          density: this.scene.fog.density ?? 0.0085,
+        };
+      }
+      if (pal.fogColor !== undefined) this.scene.fog.color.setHex(pal.fogColor);
+      if (pal.fogDensity !== undefined && 'density' in this.scene.fog) {
+        this.scene.fog.density = pal.fogDensity;
+      }
     }
   }
 
@@ -621,9 +843,20 @@ export class BattleScene {
     await this._spawnWildModel(this.wildCreature.speciesId);
 
     this._setHeroCamera();
-    this.camera.position.copy(this.camTargetPos);
+    this.camCurrentPos.copy(this.camTargetPos);
+    this.camera.position.copy(this.camCurrentPos);
     this.camCurrentLook.copy(this.camTargetLook);
     this.camera.lookAt(this.camCurrentLook);
+    this._camShake = null;
+    this._camPulse = null;
+    this._lightPulse = null;
+    if (this.camera.fov !== this._baseFov) {
+      this.camera.fov = this._baseFov;
+      this.camera.updateProjectionMatrix();
+    }
+    const animOff = this.options?.battleAnims === false;
+    this.battleVfx?.clear?.();
+    this._syncPersistentEffects();
 
     const wildLabel = getDisplayName(this.wildCreature);
     if (this.mode === 'trainer') {
@@ -634,11 +867,12 @@ export class BattleScene {
       this._playTrainerIntroSequence(wildLabel);
     } else {
       audio.playCreatureCry?.(this.wildCreature.speciesId);
-      this.vfx.spawnBurst(
+      const isLegendary =
+        this.mode === 'legendary' || Boolean(SPECIES[this.wildCreature.speciesId]?.isLegendary);
+      this.battleVfx?.playSendOut(
         WILD_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
         this.wildCreature.type,
-        this.options?.battleAnims === false ? 10 : 24,
-        3.8
+        { isLegendary, animOff }
       );
       const openMsg =
         this.mode === 'legendary'
@@ -653,16 +887,16 @@ export class BattleScene {
   async _playTrainerIntroSequence(wildLabel) {
     await this._wait(780);
     if (!this.active || this.mode !== 'trainer') return;
+    const animOff = this.options?.battleAnims === false;
 
     if (this.wildModel?.root) this.wildModel.root.visible = true;
     this.wildModel?.triggerJuice?.('sendout');
     this.trainerNpcModel?.play?.('Challenge', { loop: THREE.LoopOnce });
     audio.playCreatureCry?.(this.wildCreature.speciesId);
-    this.vfx.spawnBurst(
+    this.battleVfx?.playSendOut(
       WILD_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
       this.wildCreature.type,
-      this.options?.battleAnims === false ? 10 : 24,
-      3.8
+      { isLegendary: Boolean(SPECIES[this.wildCreature.speciesId]?.isLegendary), animOff }
     );
     this._emitUI(`${this.trainerDisplayName} sent out ${wildLabel}!`);
     await this._wait(820);
@@ -671,11 +905,10 @@ export class BattleScene {
     if (this.playerModel?.root) this.playerModel.root.visible = true;
     this.playerModel?.triggerJuice?.('sendout');
     audio.playCreatureCry?.(this.playerCreature.speciesId);
-    this.vfx.spawnBurst(
+    this.battleVfx?.playSendOut(
       PLAYER_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
       this.playerCreature.type,
-      this.options?.battleAnims === false ? 10 : 20,
-      3.6
+      { isLegendary: Boolean(SPECIES[this.playerCreature.speciesId]?.isLegendary), animOff }
     );
     this._emitUI(`Go! ${getDisplayName(this.playerCreature)}!`);
     await this._wait(750);
@@ -694,6 +927,22 @@ export class BattleScene {
       if (this._shiftResolve) this.respondShiftPrompt(null);
       clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
       clearCreatureVolatiles(this.enemyVolatiles, this.wildCreature);
+      this.battleVfx?.clear?.();
+      this._camShake = null;
+      this._camPulse = null;
+      this._lightPulse = null;
+      if (this.fillLight) this.fillLight.intensity = this._baseFillIntensity;
+      if (this.keyLight) this.keyLight.intensity = this._baseKeyIntensity;
+      if (this.arenaPulseLight) this.arenaPulseLight.intensity = 0;
+      if (this.scene?.fog && this._savedFog) {
+        this.scene.fog.color.setHex(this._savedFog.color);
+        if ('density' in this.scene.fog) this.scene.fog.density = this._savedFog.density;
+        this._savedFog = null;
+      }
+      if (this.camera && this.camera.fov !== this._baseFov) {
+        this.camera.fov = this._baseFov;
+        this.camera.updateProjectionMatrix();
+      }
       this._clearModels();
     } else {
       this._syncLowHpAlarm();
@@ -752,8 +1001,85 @@ export class BattleScene {
   }
 
   _setHeroCamera() {
-    this.camTargetPos.set(-2.2, ARENA_ORIGIN.y + 2.25, 6.2);
-    this.camTargetLook.set(0.2, ARENA_ORIGIN.y + 0.85, -0.4);
+    this.camTargetPos.set(-2.45, ARENA_ORIGIN.y + 2.35, 6.65);
+    this.camTargetLook.set(0.15, ARENA_ORIGIN.y + 0.58, -0.45);
+  }
+
+  addCameraShake(intensity = 0.15, duration = 0.25) {
+    if (!this.active) return;
+    const prevRem = this._camShake ? this._camShake.intensity * Math.max(0, 1 - this._camShake.elapsed / this._camShake.duration) : 0;
+    this._camShake = {
+      intensity: Math.max(prevRem, Number(intensity) || 0.15),
+      duration: Math.max(0.05, Number(duration) || 0.25),
+      elapsed: 0,
+    };
+  }
+
+  triggerCameraPulse(zoomDelta = -3.0, duration = 0.26) {
+    if (!this.active) return;
+    this._camPulse = {
+      zoomDelta: Number(zoomDelta) || -3.0,
+      duration: Math.max(0.08, Number(duration) || 0.26),
+      elapsed: 0,
+    };
+  }
+
+  pulseArenaLight(colorHex = 0xffffff, dipAmount = 0.45, duration = 0.35) {
+    if (!this.active) return;
+    this._lightPulse = {
+      color: new THREE.Color(colorHex ?? 0xffffff),
+      dipAmount: Math.max(0, Math.min(0.85, Number(dipAmount) ?? 0.45)),
+      duration: Math.max(0.08, Number(duration) || 0.35),
+      elapsed: 0,
+    };
+  }
+
+  _isContactMove(move) {
+    if (!move || move.category !== 'physical') return false;
+    const key = `${move.id || ''} ${move.name || ''} ${move.vfx || ''}`;
+    return !/rock|throw|beam|stone|slide|quake|fissure|explode|selfdestruct|explosion|barrage|seed|pin|spike|egg|sand|mud|sludge|bone/i.test(
+      key
+    );
+  }
+
+  _waitRealMs(ms) {
+    const safeMs = Math.max(0, Number(ms) || 0);
+    if (safeMs <= 0) return Promise.resolve();
+    return new Promise((r) => setTimeout(r, safeMs));
+  }
+
+  async _animateContactLunge(atkModel, fromBasePos, toBasePos, animOff, phase = 'forward') {
+    if (!atkModel?.root || !fromBasePos || !toBasePos) return;
+    const targetPos = new THREE.Vector3().lerpVectors(fromBasePos, toBasePos, 0.46);
+    const totalMs = animOff ? 40 : phase === 'forward' ? 115 : 135;
+    const steps = animOff ? 3 : 8;
+    const stepMs = Math.max(10, Math.round(totalMs / steps));
+    const startPos = atkModel.root.position.clone();
+    const endPos = phase === 'forward' ? targetPos : fromBasePos.clone();
+    const keepY = startPos.y;
+
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const eased = phase === 'forward' ? 1 - Math.pow(1 - t, 2) : t * (2 - t);
+      atkModel.root.position.lerpVectors(startPos, endPos, eased);
+      atkModel.root.position.y = keepY + Math.sin(t * Math.PI) * (phase === 'forward' ? 0.16 : 0.08);
+      await new Promise((r) => setTimeout(r, stepMs));
+    }
+    atkModel.root.position.x = endPos.x;
+    atkModel.root.position.z = endPos.z;
+    atkModel.root.position.y = keepY;
+  }
+
+  _syncPersistentEffects() {
+    if (!this.battleVfx || !this.active) return;
+    this.battleVfx.syncPersistentEffects({
+      playerPos: PLAYER_POS,
+      enemyPos: WILD_POS,
+      playerCreature: this.playerCreature,
+      enemyCreature: this.wildCreature,
+      playerVolatiles: this.playerVolatiles,
+      enemyVolatiles: this.enemyVolatiles,
+    });
   }
 
   _getEntityTypes(creature) {
@@ -782,6 +1108,7 @@ export class BattleScene {
 
   _emitUI(logText, extra = {}) {
     this._syncLowHpAlarm();
+    this._syncPersistentEffects();
     this.onStateUpdate?.({
       mode: this.mode,
       player: this.playerCreature,
@@ -1004,7 +1331,12 @@ export class BattleScene {
 
     this.enemyUsedItemCount += 1;
     audio.playHeal?.();
-    this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.75, 0)), 'Heal', 24, 3.6);
+    this.battleVfx?.playStatusMove(
+      'heal',
+      WILD_POS.clone().add(new THREE.Vector3(0, 0.75, 0)),
+      WILD_POS.clone().add(new THREE.Vector3(0, 0.75, 0)),
+      { style: 'Heal', animOff: this.options?.battleAnims === false }
+    );
     this._emitUI(
       `${trainerDisplay} used ${item.name || 'an item'} on ${prefix}${enemyName}! (${notes.join(', ') || 'recovered'})`
     );
@@ -1172,6 +1504,7 @@ export class BattleScene {
             dmg: selfDmg,
             crit: false,
             eff: 1,
+            moveType: 'Psychic',
             ts: Date.now(),
           },
         });
@@ -1226,13 +1559,11 @@ export class BattleScene {
         const flashCol = creature.status === 'burn' ? 0xf97316 : 0xa855f7;
         model?.flash(flashCol, 180);
         if (model) {
-          this.vfx.spawnBurst(
-            model.root.position.clone().add(new THREE.Vector3(0, 0.7, 0)),
-            'Status',
-            16,
-            3.2,
-            0.5
-          );
+          const mPos = model.root.position.clone().add(new THREE.Vector3(0, 0.7, 0));
+          this.battleVfx?.playStatusMove('statusInflict', mPos, mPos, {
+            style: creature.status === 'burn' ? 'Fire' : 'Poison',
+            animOff: this.options?.battleAnims === false,
+          });
         }
         audio.playStatus?.();
         this._emitUI(
@@ -1256,11 +1587,11 @@ export class BattleScene {
         model?.flash(0x22c55e, 180);
         oppModel?.flash(0x4ade80, 150);
         if (model && oppModel) {
-          this.vfx.spawnStream(
+          this.battleVfx?.playStatusMove(
+            'drain',
             model.root.position.clone().add(new THREE.Vector3(0, 0.65, 0)),
             oppModel.root.position.clone().add(new THREE.Vector3(0, 0.65, 0)),
-            'Grass',
-            0.35
+            { style: 'Grass', animOff: this.options?.battleAnims === false }
           );
         }
         audio.playStatus?.();
@@ -1431,6 +1762,8 @@ export class BattleScene {
     const mid = String(move.id || '').toLowerCase();
     const mname = String(move.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const animOff = this.options?.battleAnims === false;
+    const atkBasePos = isPlayerAttack ? PLAYER_POS : WILD_POS;
+    const defBasePos = isPlayerAttack ? WILD_POS : PLAYER_POS;
     const fromPos = atkModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
     const toPos = defModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
 
@@ -1519,6 +1852,7 @@ export class BattleScene {
         atkVol.bideTurns = 2;
         atkVol.bideDamage = 0;
         atkVol.bideMove = move;
+        this.battleVfx?.playChargeEffect(move, fromPos, toPos, { animOff });
         this._emitUI(`${atkPrefix}${atkName} is storing energy!`);
         await this._wait(700);
         atkModel?.play('Idle');
@@ -1526,6 +1860,7 @@ export class BattleScene {
       }
       if (isContinuation && atkVol.bideTurns > 1) {
         atkVol.bideTurns -= 1;
+        this.battleVfx?.playChargeEffect(move, fromPos, toPos, { animOff });
         this._emitUI(`${atkPrefix}${atkName} is storing energy!`);
         await this._wait(680);
         atkModel?.play('Idle');
@@ -1546,7 +1881,15 @@ export class BattleScene {
       defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
       defModel?.triggerJuice?.('hit');
       defModel?.flash(0xffffff, animOff ? 70 : 150);
-      this.vfx.spawnBurst(toPos, 'Normal', animOff ? 8 : 26, 4.5, animOff ? 0.2 : 0.55);
+      this.battleVfx?.playMoveImpact(move, toPos, {
+        eff: 1,
+        crit: false,
+        hitIndex: 0,
+        totalHits: 1,
+        isOhko: false,
+        isExplode: false,
+        animOff,
+      });
       audio.playHit();
       const subMsg = hitRes.hitSubstitute
         ? hitRes.subBroke
@@ -1559,6 +1902,7 @@ export class BattleScene {
           dmg: bideDmg,
           crit: false,
           eff: 1,
+          moveType: move.type || 'Normal',
           ts: Date.now(),
         },
       });
@@ -1605,7 +1949,7 @@ export class BattleScene {
       } else if (mid === 'razor_wind' || mname === 'razorwind') {
         chargeMsg = `${atkPrefix}${atkName} made a whirlwind!`;
       }
-      this.vfx.spawnBurst(fromPos, move.vfx || move.type || 'Normal', animOff ? 8 : 18, 3.2, 0.5);
+      this.battleVfx?.playChargeEffect(move, fromPos, toPos, { animOff });
       this._emitUI(chargeMsg);
       await this._wait(720);
       atkModel?.play('Idle');
@@ -1614,7 +1958,10 @@ export class BattleScene {
     if (isChargeMove && isContinuation) {
       atkVol.chargingMove = null;
       atkVol.semiInvuln = null;
-      if (atkModel?.root) atkModel.root.position.y = ARENA_ORIGIN.y + 0.02;
+      if (atkModel?.root) {
+        atkModel.root.position.y = ARENA_ORIGIN.y + 0.02;
+        fromPos.copy(atkModel.root.position).add(new THREE.Vector3(0, 0.75, 0));
+      }
     }
 
     // Thrash / Petal Dance rampage tracking
@@ -1632,6 +1979,7 @@ export class BattleScene {
     this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
     atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
     atkModel?.triggerJuice?.('attack');
+    this.battleVfx?.playMoveWindup(move, fromPos, toPos, { animOff });
     await this._wait(240, true);
 
     const isExplode = Boolean(
@@ -1724,7 +2072,7 @@ export class BattleScene {
         attacker.statusTurns = 2;
         atkVol.toxicCounter = 0;
         audio.playHeal?.();
-        this.vfx.spawnBurst(fromPos, 'Heal', animOff ? 10 : 24, 3.6, animOff ? 0.25 : 0.65);
+        this.battleVfx?.playStatusMove('heal', fromPos, fromPos, { style: 'Heal', move, animOff });
         this._emitUI(`${atkPrefix}${atkName} went to sleep and became healthy!`);
       }
       await this._wait(760);
@@ -1741,7 +2089,7 @@ export class BattleScene {
       atkVol.lightScreen = 0;
       defVol.reflect = 0;
       defVol.lightScreen = 0;
-      this.vfx.spawnBurst(fromPos, 'Ice', animOff ? 10 : 22, 3.6, 0.55);
+      this.battleVfx?.playStatusMove('haze', fromPos, toPos, { style: 'Ice', move, animOff });
       audio.playStatus?.();
       this._emitUI('All stat changes and effects were eliminated!');
       await this._wait(740);
@@ -1784,7 +2132,11 @@ export class BattleScene {
         maxPp: 5,
         pp: 5,
       }));
-      this.vfx.spawnBurst(fromPos, 'Normal', animOff ? 10 : 24, 3.6, 0.55);
+      this.battleVfx?.playStatusMove('transform', fromPos, toPos, {
+        style: move.vfx || move.type || 'Normal',
+        move,
+        animOff,
+      });
       audio.playStatus?.();
       this._emitUI(`${atkPrefix}${atkName} transformed into ${defName}!`);
       await this._wait(760);
@@ -1823,6 +2175,11 @@ export class BattleScene {
         defVol.disabledMoveIndex = pick.idx;
         defVol.disabledTurns = 2 + Math.floor(Math.random() * 4);
         audio.playStatus?.();
+        this.battleVfx?.playStatusMove('statusInflict', fromPos, toPos, {
+          style: move.vfx || move.type || 'Psychic',
+          move,
+          animOff,
+        });
         this._emitUI(`${defPrefix}${defName}'s ${pick.m.name} was disabled!`);
       }
       await this._wait(720);
@@ -1840,7 +2197,11 @@ export class BattleScene {
         attacker.hp -= cost;
         atkVol.substituteHp = cost + 1;
         audio.playStatus?.();
-        this.vfx.spawnBurst(fromPos, 'Normal', animOff ? 8 : 18, 3.2, 0.5);
+        this.battleVfx?.playStatusMove('substitute', fromPos, fromPos, {
+          style: move.vfx || move.type || 'Normal',
+          move,
+          animOff,
+        });
         this._emitUI(`${atkPrefix}${atkName} made a substitute!`);
       }
       await this._wait(720);
@@ -1854,7 +2215,7 @@ export class BattleScene {
       } else {
         atkVol.mist = 5;
         audio.playStatus?.();
-        this.vfx.spawnBurst(fromPos, 'Ice', animOff ? 10 : 20, 3.5, 0.55);
+        this.battleVfx?.playStatusMove('mist', fromPos, fromPos, { style: 'Ice', move, animOff });
         this._emitUI(`${atkPrefix}${atkName} is shrouded in Mist!`);
       }
       await this._wait(700);
@@ -1868,7 +2229,11 @@ export class BattleScene {
       attacker.type2 = dTypes[1] || null;
       attacker.types = [...dTypes];
       audio.playStatus?.();
-      this.vfx.spawnBurst(fromPos, 'Normal', animOff ? 10 : 20, 3.4, 0.5);
+      this.battleVfx?.playStatusMove('transform', fromPos, toPos, {
+        style: move.vfx || move.type || 'Normal',
+        move,
+        animOff,
+      });
       this._emitUI(`${atkPrefix}${atkName} converted its type to ${dTypes.join('/')}!`);
       await this._wait(700);
       atkModel?.play('Idle');
@@ -1901,7 +2266,7 @@ export class BattleScene {
           const healAmt = Math.max(1, Math.round(attacker.maxHp * move.selfHeal));
           attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
           audio.playHeal?.();
-          this.vfx.spawnBurst(fromPos, 'Heal', animOff ? 10 : 24, 3.6, animOff ? 0.25 : 0.65);
+          this.battleVfx?.playStatusMove('heal', fromPos, fromPos, { style: 'Heal', move, animOff });
           this._emitUI(`${atkPrefix}${atkName} regained health! (+${healAmt} HP)`);
         }
         await this._wait(760);
@@ -1915,7 +2280,11 @@ export class BattleScene {
           this._emitUI(`But it failed! ${label} is already active!`);
         } else {
           atkVol[move.screen] = 5;
-          this.vfx.spawnBurst(fromPos, move.vfx || move.type || 'Psychic', animOff ? 10 : 22, 3.5, 0.6);
+          this.battleVfx?.playStatusMove(move.screen, fromPos, fromPos, {
+            style: move.vfx || move.type || 'Psychic',
+            move,
+            animOff,
+          });
           this._emitUI(`${atkPrefix}${atkName} put up a ${label} for 5 turns!`);
         }
         await this._wait(740);
@@ -1928,7 +2297,11 @@ export class BattleScene {
           this._emitUI(`But it failed! ${atkName} is already pumped!`);
         } else {
           atkVol.focusEnergy = true;
-          this.vfx.spawnBurst(fromPos, move.vfx || 'Fire', animOff ? 10 : 22, 3.6, 0.6);
+          this.battleVfx?.playStatusMove('focusEnergy', fromPos, fromPos, {
+            style: move.vfx || 'Fire',
+            move,
+            animOff,
+          });
           this._emitUI(`${atkPrefix}${atkName} is getting pumped! (4× Crit Rate!)`);
         }
         await this._wait(740);
@@ -1937,7 +2310,11 @@ export class BattleScene {
       }
 
       if (move.leechSeed) {
-        this.vfx.spawnStream(fromPos, toPos, 'Grass', animOff ? 0.12 : 0.34);
+        this.battleVfx?.playStatusMove('leechSeed', fromPos, toPos, {
+          style: 'Grass',
+          move,
+          animOff,
+        });
         await this._wait(260, true);
         const defTypes = this._getEntityTypes(defender);
         if (defTypes.includes('Grass')) {
@@ -1946,7 +2323,6 @@ export class BattleScene {
           this._emitUI(`${defPrefix}${defName} ${defVol.leechSeed ? 'is already seeded' : 'was unaffected'}!`);
         } else {
           defVol.leechSeed = true;
-          this.vfx.spawnBurst(toPos, 'Grass', animOff ? 10 : 20, 3.2, 0.55);
           this._emitUI(`${defPrefix}${defName} was seeded!`);
         }
         await this._wait(720);
@@ -1955,13 +2331,16 @@ export class BattleScene {
       }
 
       if (move.confuseChance) {
-        this.vfx.spawnStream(fromPos, toPos, move.vfx || move.type || 'Psychic', animOff ? 0.12 : 0.34);
+        this.battleVfx?.playStatusMove('confuse', fromPos, toPos, {
+          style: move.vfx || move.type || 'Psychic',
+          move,
+          animOff,
+        });
         await this._wait(260, true);
         if (defVol.confused > 0 || defVol.substituteHp > 0) {
           this._emitUI(`${defPrefix}${defName} ${defVol.confused > 0 ? 'is already confused!' : 'was unaffected!'}`);
         } else if (Math.random() <= move.confuseChance) {
           defVol.confused = 2 + Math.floor(Math.random() * 4);
-          this.vfx.spawnBurst(toPos, 'Psychic', animOff ? 10 : 20, 3.4, 0.55);
           this._emitUI(`${defPrefix}${defName} became confused!`);
         } else {
           this._emitUI('But it failed!');
@@ -1972,13 +2351,11 @@ export class BattleScene {
       }
 
       if (move.statBoost) {
-        this.vfx.spawnBurst(
-          fromPos,
-          move.vfx || move.type || 'Status',
-          animOff ? 10 : 24,
-          3.8,
-          animOff ? 0.22 : 0.65
-        );
+        this.battleVfx?.playStatusMove('statUp', fromPos, fromPos, {
+          style: move.vfx || move.type || 'Status',
+          move,
+          animOff,
+        });
         const notes = [];
         let anyRose = false;
         for (const [statKey, delta] of Object.entries(move.statBoost)) {
@@ -2002,12 +2379,11 @@ export class BattleScene {
       }
 
       if (move.targetStatDrop) {
-        this.vfx.spawnStream(
-          fromPos,
-          toPos,
-          move.vfx || move.type || 'Status',
-          animOff ? 0.12 : 0.32
-        );
+        this.battleVfx?.playStatusMove('statDown', fromPos, toPos, {
+          style: move.vfx || move.type || 'Status',
+          move,
+          animOff,
+        });
         await this._wait(240, true);
         const dropMsg = this._applyTargetStatDrops(defender, move.targetStatDrop, defPrefix, defName, defVol);
         this._emitUI(dropMsg || 'But nothing happened!');
@@ -2017,12 +2393,11 @@ export class BattleScene {
       }
 
       if (move.statusEffect) {
-        this.vfx.spawnStream(
-          fromPos,
-          toPos,
-          move.vfx || move.type || 'Status',
-          animOff ? 0.12 : 0.34
-        );
+        this.battleVfx?.playStatusMove('statusInflict', fromPos, toPos, {
+          style: move.vfx || move.type || 'Status',
+          move,
+          animOff,
+        });
         await this._wait(280, true);
         const isToxicMove = Boolean(move.badlyPoison || mid === 'toxic' || mid === 'tm_toxic');
         const defTypes = this._getEntityTypes(defender);
@@ -2050,9 +2425,18 @@ export class BattleScene {
       }
     }
 
-    // Attacking moves
-    this.vfx.spawnStream(fromPos, toPos, move.vfx || move.type, animOff ? 0.12 : 0.34);
-    await this._wait(280, true);
+    // Attacking moves: travel & contact lunge
+    const isContact = this._isContactMove(move);
+    const travelMs = Number(this.battleVfx?.playMoveTravel(move, fromPos, toPos, { animOff })) || 0;
+    const travelPromise = this._waitRealMs(travelMs > 0 ? Math.min(1800, travelMs) : animOff ? 80 : 280);
+    if (isContact) {
+      await Promise.all([
+        travelPromise,
+        this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'forward'),
+      ]);
+    } else {
+      await travelPromise;
+    }
 
     const defTypes = this._getEntityTypes(defender);
     const eff = getTypeEffectiveness(move.type, defTypes);
@@ -2067,9 +2451,12 @@ export class BattleScene {
       this._emitUI(
         `${atkPrefix}${atkName} used ${move.name}! It doesn't affect ${defLabel}!`,
         {
-          hitEvent: { target: targetKey, dmg: 0, crit: false, eff: 0, ts: Date.now() },
+          hitEvent: { target: targetKey, dmg: 0, crit: false, eff: 0, moveType: move.type, ts: Date.now() },
         }
       );
+      if (isContact) {
+        await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
+      }
       await this._wait(720);
       atkModel.play('Idle');
       return 'ok';
@@ -2078,6 +2465,9 @@ export class BattleScene {
     // OHKO Moves (Fissure, Guillotine, Horn Drill)
     if (isOhko) {
       if (this._effectiveSpd(attacker) < this._effectiveSpd(defender)) {
+        if (isContact) {
+          await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
+        }
         this._emitUI('But it failed!');
         await this._wait(680);
         atkModel.play('Idle');
@@ -2085,6 +2475,9 @@ export class BattleScene {
       }
       const ohkoAcc = (30 * accStageMult(attacker.accStage)) / accStageMult(defender.evaStage);
       if (Math.random() * 100 >= ohkoAcc) {
+        if (isContact) {
+          await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
+        }
         this._emitUI(`${atkPrefix}${atkName} used ${move.name}, but it missed!`);
         await this._wait(650);
         atkModel.play('Idle');
@@ -2095,7 +2488,15 @@ export class BattleScene {
       defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
       defModel?.triggerJuice?.('hit');
       defModel?.flash(0xffffff, animOff ? 70 : 180);
-      this.vfx.spawnBurst(toPos, move.vfx || move.type, animOff ? 10 : 32, 5.2, animOff ? 0.2 : 0.65);
+      this.battleVfx?.playMoveImpact(move, toPos, {
+        eff: 2,
+        crit: true,
+        hitIndex: 0,
+        totalHits: 1,
+        isOhko: true,
+        isExplode: false,
+        animOff,
+      });
       audio.playCrit?.() ?? audio.playSuperEffective();
       const subMsg = hitRes.hitSubstitute
         ? hitRes.subBroke
@@ -2108,9 +2509,13 @@ export class BattleScene {
           dmg: ohkoDmg,
           crit: true,
           eff: 2,
+          moveType: move.type,
           ts: Date.now() + 99,
         },
       });
+      if (isContact) {
+        await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
+      }
       await this._wait(760);
       atkModel.play('Idle');
       defModel.play('Idle');
@@ -2128,7 +2533,15 @@ export class BattleScene {
         defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
         defModel?.triggerJuice?.('hit');
         defModel?.flash(0xffffff, animOff ? 70 : 150);
-        this.vfx.spawnBurst(toPos, 'Fighting', animOff ? 8 : 26, 4.5, animOff ? 0.2 : 0.55);
+        this.battleVfx?.playMoveImpact(move, toPos, {
+          eff: 1,
+          crit: false,
+          hitIndex: 0,
+          totalHits: 1,
+          isOhko: false,
+          isExplode: false,
+          animOff,
+        });
         audio.playHit();
         const subMsg = hitRes.hitSubstitute
           ? hitRes.subBroke
@@ -2141,13 +2554,20 @@ export class BattleScene {
             dmg: counterDmg,
             crit: false,
             eff: 1,
+            moveType: move.type || 'Fighting',
             ts: Date.now() + 99,
           },
         });
+        if (isContact) {
+          await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
+        }
         await this._wait(700);
         atkModel.play('Idle');
         defModel.play('Idle');
         return 'ok';
+      }
+      if (isContact) {
+        await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
       }
       this._emitUI('But it failed!');
       await this._wait(680);
@@ -2157,6 +2577,9 @@ export class BattleScene {
 
     // Dream Eater requires sleeping target
     if ((mid === 'dream_eater' || mname === 'dreameater') && defender.status !== 'sleep') {
+      if (isContact) {
+        await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
+      }
       this._emitUI('But it failed!');
       await this._wait(680);
       atkModel.play('Idle');
@@ -2187,7 +2610,15 @@ export class BattleScene {
       defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
       defModel?.triggerJuice?.('hit');
       defModel?.flash(0xffffff, animOff ? 70 : 150);
-      this.vfx.spawnBurst(toPos, move.vfx || move.type, animOff ? 8 : 24, 4.4, animOff ? 0.2 : 0.55);
+      this.battleVfx?.playMoveImpact(move, toPos, {
+        eff,
+        crit: false,
+        hitIndex: 0,
+        totalHits: 1,
+        isOhko: false,
+        isExplode: false,
+        animOff,
+      });
       audio.playHit();
       const subMsg = hitRes.hitSubstitute
         ? hitRes.subBroke
@@ -2200,9 +2631,13 @@ export class BattleScene {
           dmg: fixedDmg,
           crit: false,
           eff: 1,
+          moveType: move.type,
           ts: Date.now() + 99,
         },
       });
+      if (isContact) {
+        await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
+      }
       await this._wait(700);
       atkModel.play('Idle');
       defModel.play('Idle');
@@ -2278,13 +2713,15 @@ export class BattleScene {
       defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
       defModel?.triggerJuice?.('hit');
       defModel?.flash(0xffffff, animOff ? 70 : 150);
-      this.vfx.spawnBurst(
-        toPos,
-        move.vfx || move.type,
-        animOff ? 8 : plannedHits > 1 ? 14 : 26,
-        4.5,
-        animOff ? 0.2 : 0.55
-      );
+      this.battleVfx?.playMoveImpact(move, toPos, {
+        eff,
+        crit: isCrit,
+        hitIndex: h,
+        totalHits: plannedHits,
+        isOhko: false,
+        isExplode,
+        animOff,
+      });
 
       if (isCrit) {
         audio.playCrit?.() ??
@@ -2308,11 +2745,16 @@ export class BattleScene {
             dmg,
             crit: isCrit,
             eff,
+            moveType: move.type,
             ts: Date.now() + h,
           },
         });
         await this._wait(220, true);
       }
+    }
+
+    if (isContact) {
+      await this._animateContactLunge(atkModel, atkBasePos, defBasePos, animOff, 'return');
     }
 
     // Selfdestruct / Explosion: user faints right after the strike
@@ -2347,7 +2789,11 @@ export class BattleScene {
       attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
       if (attacker.hp > before) {
         audio.playHeal?.();
-        this.vfx.spawnBurst(fromPos, 'Heal', animOff ? 8 : 16, 3.2, 0.45);
+        this.battleVfx?.playStatusMove('drain', toPos, fromPos, {
+          style: move.vfx || move.type || 'Grass',
+          move,
+          animOff,
+        });
         extraMsg += ` Absorbed +${attacker.hp - before} HP!`;
       }
     }
@@ -2420,6 +2866,7 @@ export class BattleScene {
       dmg: totalDmg,
       crit: anyCrit,
       eff,
+      moveType: move.type,
       ts: Date.now() + 99,
     };
     this._emitUI(`${atkPrefix}${atkName} used ${move.name}! (-${totalDmg} HP)${extraMsg}`, {
@@ -2435,7 +2882,21 @@ export class BattleScene {
     target.status = effect;
     target.statusTurns = effect === 'sleep' ? 1 + Math.floor(Math.random() * 7) : 0;
     const pos = targetModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
-    this.vfx.spawnBurst(pos, 'Status', 18, 3.4, 0.55);
+    const style =
+      effect === 'burn'
+        ? 'Fire'
+        : effect === 'paralyze'
+        ? 'Electric'
+        : effect === 'freeze'
+        ? 'Ice'
+        : effect === 'poison' || effect === 'toxic'
+        ? 'Poison'
+        : 'Status';
+    this.battleVfx?.playStatusMove('statusInflict', pos, pos, {
+      style,
+      animOff: this.options?.battleAnims === false,
+    });
+    this._syncPersistentEffects();
     audio.playStatus?.();
   }
 
@@ -2481,7 +2942,9 @@ export class BattleScene {
     this.camTargetLook.set(WILD_POS.x, ARENA_ORIGIN.y + 0.55, WILD_POS.z);
 
     const apexPos = WILD_POS.clone().add(new THREE.Vector3(0, 1.35, 0));
-    const steps = this.options?.battleAnims === false ? 8 : 22;
+    const animOff = this.options?.battleAnims === false;
+    this.battleVfx?.playCaptureThrow(startPos, apexPos, { ballId, animOff });
+    const steps = animOff ? 8 : 22;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       const p = new THREE.Vector3().lerpVectors(startPos, apexPos, t);
@@ -2493,7 +2956,10 @@ export class BattleScene {
 
     this.joeballModel.play('Open', { loop: THREE.LoopOnce });
     audio.playBallPoof?.();
-    this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.65, 0)), 'Catch', 28, 4.0);
+    this.battleVfx?.playCaptureAbsorb(WILD_POS.clone().add(new THREE.Vector3(0, 0.65, 0)), {
+      ballId,
+      animOff,
+    });
     for (let i = 0; i < 10; i++) {
       const s = Math.max(0.01, 1 - i / 9);
       this.wildModel.root.scale.setScalar(s);
@@ -2567,6 +3033,9 @@ export class BattleScene {
       this._emitUI(`Wobble${'.'.repeat(w + 1)}`);
       audio.playWobble();
       this.joeballModel.play('Wobble', { loop: THREE.LoopOnce });
+      this.battleVfx?.playCaptureWobble(groundOrbPos.clone().add(new THREE.Vector3(0, 0.25, 0)), w, {
+        animOff,
+      });
       await this._wait(780, true);
     }
 
@@ -2577,13 +3046,9 @@ export class BattleScene {
       audio.playBallClick?.();
       await this._wait(320, true);
       audio.playCatchSuccess();
-      this.vfx.spawnBurst(
-        groundOrbPos.clone().add(new THREE.Vector3(0, 0.35, 0)),
-        'Catch',
-        38,
-        5.2,
-        0.9
-      );
+      this.battleVfx?.playCaptureSuccess(groundOrbPos.clone().add(new THREE.Vector3(0, 0.35, 0)), {
+        animOff,
+      });
       clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
       clearCreatureVolatiles(this.enemyVolatiles, this.wildCreature);
       const { xpSummary, leveledUpAny } = this._distributeBattleXp(this.wildCreature, false);
@@ -2629,7 +3094,9 @@ export class BattleScene {
       this.joeballModel.play('Open', { loop: THREE.LoopOnce });
       this.wildModel.root.visible = true;
       this.wildModel.root.scale.setScalar(1);
-      this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.65, 0)), 'Normal', 18, 3.5);
+      this.battleVfx?.playCaptureBreakout(WILD_POS.clone().add(new THREE.Vector3(0, 0.65, 0)), {
+        animOff,
+      });
       await this._wait(450, true);
       this.group.remove(this.joeballModel.root);
       this.joeballModel.dispose?.();
@@ -2770,7 +3237,11 @@ export class BattleScene {
 
     audio.playHeal();
     if (target === this.playerCreature) {
-      this.vfx.spawnBurst(PLAYER_POS.clone().add(new THREE.Vector3(0, 0.75, 0)), 'Heal', 24, 3.6);
+      const pPos = PLAYER_POS.clone().add(new THREE.Vector3(0, 0.75, 0));
+      this.battleVfx?.playStatusMove('heal', pPos, pPos, {
+        style: 'Heal',
+        animOff: this.options?.battleAnims === false,
+      });
     }
     this._emitUI(`Used ${item.name} on ${targetName}: ${notes.join(', ')}!`);
     await this._wait(780);
@@ -2797,7 +3268,10 @@ export class BattleScene {
     resetStages(this.playerCreature);
     this.participants.add(next.uid || next.speciesId);
 
-    this.vfx.spawnBurst(PLAYER_POS.clone().add(new THREE.Vector3(0, 0.7, 0)), next.type, 20, 3.6);
+    this.battleVfx?.playSendOut(PLAYER_POS.clone().add(new THREE.Vector3(0, 0.7, 0)), next.type, {
+      isLegendary: Boolean(SPECIES[next.speciesId]?.isLegendary),
+      animOff: this.options?.battleAnims === false,
+    });
     await this._spawnPlayerModel(next.speciesId);
     audio.playCreatureCry?.(next.speciesId);
     this._emitUI(`Go! ${getDisplayName(next)}!`);
@@ -3011,12 +3485,16 @@ export class BattleScene {
 
   async _animateFaintDrop(model, speciesId, durationMs = 520) {
     audio.playFaint?.();
+    const animOff = this.options?.battleAnims === false;
+    const faintPos = (model?.root?.position ? model.root.position.clone() : WILD_POS.clone()).add(
+      new THREE.Vector3(0, 0.65, 0)
+    );
+    this.battleVfx?.playFaint(faintPos, SPECIES[speciesId]?.type || 'Normal', { animOff });
     if (!model?.root) {
       await this._wait(durationMs, true);
       return;
     }
 
-    const animOff = this.options?.battleAnims === false;
     const totalMs = animOff ? Math.min(140, durationMs) : durationMs;
     const steps = animOff ? 5 : 18;
     const stepMs = Math.max(10, Math.round(totalMs / steps));
@@ -3063,7 +3541,6 @@ export class BattleScene {
 
   async _handleEnemyFainted() {
     await this._animateFaintDrop(this.wildModel, this.wildCreature?.speciesId);
-    this.vfx.spawnBurst(WILD_POS.clone().add(new THREE.Vector3(0, 0.6, 0)), 'Normal', 22, 3.5);
     clearCreatureVolatiles(this.enemyVolatiles, this.wildCreature);
 
     if (this.playerCreature && this.playerCreature.hp <= 0) {
@@ -3167,12 +3644,15 @@ export class BattleScene {
       );
       await this._spawnWildModel(this.wildCreature.speciesId);
       audio.playCreatureCry?.(this.wildCreature.speciesId);
-      this.vfx.spawnBurst(
+      this.battleVfx?.playSendOut(
         WILD_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
         this.wildCreature.type,
-        this.options?.battleAnims === false ? 10 : 22,
-        3.8
+        {
+          isLegendary: Boolean(SPECIES[this.wildCreature.speciesId]?.isLegendary),
+          animOff: this.options?.battleAnims === false,
+        }
       );
+      this._syncPersistentEffects();
       await this._wait(850);
       this.trainerNpcModel?.play('Idle');
       this._setHeroCamera();
@@ -3307,12 +3787,139 @@ export class BattleScene {
 
   update(dt) {
     if (!this.active) return;
+    this._elapsed += dt;
     this.playerModel?.update(dt);
     this.wildModel?.update(dt);
     this.trainerNpcModel?.update(dt);
     this.joeballModel?.update(dt);
-    this.camera.position.lerp(this.camTargetPos, Math.min(1, dt * 6));
+
+    // Subtle glowing pad rim pulse
+    const rimPulse = 0.34 + 0.16 * Math.sin(this._elapsed * 2.4);
+    if (this.playerRimRing?.material) this.playerRimRing.material.opacity = rimPulse;
+    if (this.wildRimRing?.material) {
+      this.wildRimRing.material.opacity = 0.34 + 0.16 * Math.sin(this._elapsed * 2.4 + Math.PI * 0.6);
+    }
+
+    // Ambient arena atmospheric motes
+    if (this.arenaMotes && this._moteSeeds) {
+      const posAttr = this.arenaMotes.geometry.getAttribute('position');
+      if (posAttr) {
+        for (let i = 0; i < this._moteSeeds.length; i++) {
+          const s = this._moteSeeds[i];
+          s.yOffset += s.speed * dt;
+          if (s.yOffset > 5.0) s.yOffset = 0.3;
+          const t = this._elapsed + s.phase;
+          posAttr.setXYZ(
+            i,
+            s.baseX + Math.sin(t * 0.9) * s.drift,
+            ARENA_ORIGIN.y + s.yOffset,
+            s.baseZ + Math.cos(t * 0.8) * s.drift
+          );
+        }
+        posAttr.needsUpdate = true;
+      }
+    }
+
+    // Arena light pulse (cinema dip + accent glow)
+    if (this._lightPulse) {
+      this._lightPulse.elapsed += dt;
+      const p = this._lightPulse.elapsed / this._lightPulse.duration;
+      if (p >= 1) {
+        this._lightPulse = null;
+        if (this.fillLight) this.fillLight.intensity = this._baseFillIntensity;
+        if (this.keyLight) this.keyLight.intensity = this._baseKeyIntensity;
+        if (this.arenaPulseLight) this.arenaPulseLight.intensity = 0;
+      } else {
+        const env = p < 0.18 ? p / 0.18 : Math.pow(1 - (p - 0.18) / 0.82, 1.5);
+        const dip = this._lightPulse.dipAmount * env;
+        if (this.fillLight) {
+          this.fillLight.intensity = Math.max(0.1, this._baseFillIntensity * (1 - dip));
+        }
+        if (this.keyLight) {
+          this.keyLight.intensity = Math.max(0.25, this._baseKeyIntensity * (1 - dip * 0.72));
+        }
+        if (this.arenaPulseLight) {
+          this.arenaPulseLight.color.copy(this._lightPulse.color);
+          this.arenaPulseLight.intensity = 2.8 * env;
+        }
+      }
+    }
+
+    // Camera FOV pulse
+    if (this._camPulse) {
+      this._camPulse.elapsed += dt;
+      const p = this._camPulse.elapsed / this._camPulse.duration;
+      if (p >= 1) {
+        this._camPulse = null;
+        if (this.camera.fov !== this._baseFov) {
+          this.camera.fov = this._baseFov;
+          this.camera.updateProjectionMatrix();
+        }
+      } else {
+        const env = Math.sin(p * Math.PI);
+        const targetFov = Math.max(24, Math.min(54, this._baseFov + this._camPulse.zoomDelta * env));
+        if (Math.abs(this.camera.fov - targetFov) > 0.01) {
+          this.camera.fov = targetFov;
+          this.camera.updateProjectionMatrix();
+        }
+      }
+    }
+
+    // Smooth camera position, gentle idle drift & damped shake
+    this.camCurrentPos.lerp(this.camTargetPos, Math.min(1, dt * 6));
     this.camCurrentLook.lerp(this.camTargetLook, Math.min(1, dt * 7));
+
+    this._shakeOffset.set(0, 0, 0);
+    if (this._camShake) {
+      this._camShake.elapsed += dt;
+      const p = this._camShake.elapsed / this._camShake.duration;
+      if (p >= 1) {
+        this._camShake = null;
+      } else {
+        const decay = (1 - p) * (1 - p);
+        const amp = this._camShake.intensity * decay;
+        this._shakeOffset.set(
+          Math.sin(this._elapsed * 58.0) * amp,
+          Math.cos(this._elapsed * 71.0) * amp * 0.75,
+          Math.sin(this._elapsed * 43.0) * amp * 0.5
+        );
+      }
+    }
+
+    const driftX = Math.sin(this._elapsed * 0.42) * 0.14;
+    const driftY = Math.cos(this._elapsed * 0.68) * 0.035;
+    this.camera.position.set(
+      this.camCurrentPos.x + driftX + this._shakeOffset.x,
+      this.camCurrentPos.y + driftY + this._shakeOffset.y,
+      this.camCurrentPos.z + this._shakeOffset.z
+    );
     this.camera.lookAt(this.camCurrentLook);
+
+    this.arenaEnv?.update(dt, this._elapsed);
+    this.battleVfx?.update(dt, this._elapsed);
+  }
+
+  dispose() {
+    this.setActive(false);
+    this.arenaEnv?.dispose?.();
+    this.battleVfx?.dispose?.();
+    this.skyMesh?.geometry?.dispose?.();
+    this.skyMesh?.material?.dispose?.();
+    this.groundMesh?.geometry?.dispose?.();
+    this.groundMesh?.material?.dispose?.();
+    this.playerPadMesh?.geometry?.dispose?.();
+    this.playerPadMesh?.material?.dispose?.();
+    this.wildPadMesh?.geometry?.dispose?.();
+    this.wildPadMesh?.material?.dispose?.();
+    this.playerTrimMesh?.geometry?.dispose?.();
+    this.playerTrimMesh?.material?.dispose?.();
+    this.wildTrimMesh?.geometry?.dispose?.();
+    this.wildTrimMesh?.material?.dispose?.();
+    this.playerRimRing?.geometry?.dispose?.();
+    this.playerRimRing?.material?.dispose?.();
+    this.wildRimRing?.geometry?.dispose?.();
+    this.wildRimRing?.material?.dispose?.();
+    this.arenaMotes?.geometry?.dispose?.();
+    this.arenaMotes?.material?.dispose?.();
   }
 }
