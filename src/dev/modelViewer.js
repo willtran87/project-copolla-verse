@@ -226,7 +226,9 @@ class CopollomonModelViewer {
     this._initThree();
     this._bindEvents();
 
-    this.selectSpecies(SPECIES_LIST[0].id);
+    const requestedSpecies = new URLSearchParams(window.location.search).get('species');
+    const initialSpeciesId = requestedSpecies && SPECIES[requestedSpecies] ? requestedSpecies : SPECIES_LIST[0].id;
+    this.selectSpecies(initialSpeciesId);
     this._animate();
   }
 
@@ -242,7 +244,7 @@ class CopollomonModelViewer {
             <a class="mv-back-link" href="/">← Game</a>
           </div>
           <div class="mv-sub-row">
-            <span>Individual GLB Inspector</span>
+            <a class="mv-back-link" href="/dev/atlas">Atlas Viewer ↗</a>
             <span id="mv-count">0 / ${SPECIES_LIST.length}</span>
           </div>
         </div>

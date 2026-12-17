@@ -685,22 +685,33 @@ def build_cactus_ember() -> np.ndarray:
     return export_prop("cactus_ember", target_z=1.20, ortho_scale=3.0)
 
 
+def _resize_tile(arr: np.ndarray, target_h: int = 360, target_w: int = 360) -> np.ndarray:
+    h, w = arr.shape[:2]
+    if (h, w) == (target_h, target_w):
+        return arr
+    yi = np.linspace(0, h - 1, target_h).astype(int)
+    xi = np.linspace(0, w - 1, target_w).astype(int)
+    return arr[np.ix_(yi, xi)]
+
+
 def main():
     os.makedirs(core.PREVIEW_DIR, exist_ok=True)
     os.makedirs(PROPS_OUT_DIR, exist_ok=True)
+    from blender import build_buildings_glb, build_env_glb
+
     tiles = [
-        build_lab_building(),
-        build_joecenter(),
-        build_joemart(),
-        build_gym_gate(),
-        build_route_sign(),
-        build_bridge(),
-        build_fence(),
-        build_item_orb(),
-        build_summit_altar(),
-        build_crystal_pillar(),
-        build_pine_snow(),
-        build_cactus_ember(),
+        _resize_tile(build_buildings_glb.export_building(build_buildings_glb.build_lab_building())),
+        _resize_tile(build_buildings_glb.export_building(build_buildings_glb.build_joecenter())),
+        _resize_tile(build_buildings_glb.export_building(build_buildings_glb.build_joemart())),
+        _resize_tile(build_buildings_glb.export_building(build_buildings_glb.build_gym_gate())),
+        _resize_tile(build_env_glb.build_route_sign()[0]),
+        _resize_tile(build_env_glb.build_bridge()[0]),
+        _resize_tile(build_env_glb.build_fence()[0]),
+        _resize_tile(build_env_glb.build_item_orb()[0]),
+        _resize_tile(build_buildings_glb.export_building(build_buildings_glb.build_summit_altar())),
+        _resize_tile(build_env_glb.build_crystal_pillar()[0]),
+        _resize_tile(build_env_glb.build_pine_snow()[0]),
+        _resize_tile(build_env_glb.build_cactus_ember()[0]),
     ]
     # 3 rows x 4 columns sheet
     rows = [np.hstack(tiles[i : i + 4]) for i in range(0, 12, 4)]

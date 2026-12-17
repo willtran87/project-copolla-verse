@@ -351,21 +351,31 @@ def build_healing_shrine(tmp_dir: str):
     return render_single_shot(os.path.join(tmp_dir, "_prop_shrine.png"), target_z=1.7, ortho_scale=4.3)
 
 
+def _resize_tile(arr: np.ndarray, target_h: int = 360, target_w: int = 360) -> np.ndarray:
+    h, w = arr.shape[:2]
+    if (h, w) == (target_h, target_w):
+        return arr
+    yi = np.linspace(0, h - 1, target_h).astype(int)
+    xi = np.linspace(0, w - 1, target_w).astype(int)
+    return arr[np.ix_(yi, xi)]
+
+
 def main():
     os.makedirs(core.PREVIEW_DIR, exist_ok=True)
+    from blender import build_buildings_glb, build_env_glb
+
     shots = [
         build_joeball(core.PREVIEW_DIR),
-        build_tree_oak(core.PREVIEW_DIR),
-        build_tree_pine(core.PREVIEW_DIR),
-        build_tall_grass(core.PREVIEW_DIR),
-        build_rock_prop(core.PREVIEW_DIR),
-        build_healing_shrine(core.PREVIEW_DIR),
+        _resize_tile(build_env_glb.build_tree_oak()[0]),
+        _resize_tile(build_env_glb.build_tree_pine()[0]),
+        _resize_tile(build_env_glb.build_tall_grass()[0]),
+        _resize_tile(build_env_glb.build_rock_prop()[0]),
+        _resize_tile(build_buildings_glb.export_building(build_buildings_glb.build_healing_shrine())),
     ]
     core._save_png(np.hstack(shots), os.path.join(core.PREVIEW_DIR, "props.png"))
-    for name in ("_prop_joeball.png", "_prop_oak.png", "_prop_pine.png", "_prop_grass.png", "_prop_rock.png", "_prop_shrine.png"):
-        p = os.path.join(core.PREVIEW_DIR, name)
-        if os.path.exists(p):
-            os.remove(p)
+    p = os.path.join(core.PREVIEW_DIR, "_prop_joeball.png")
+    if os.path.exists(p):
+        os.remove(p)
     print("All props built successfully.")
 
 

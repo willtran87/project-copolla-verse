@@ -34,6 +34,121 @@ TAG_NAMES: list[str] = ["root", "body", "head", "neck", "hair", "arm_l", "arm_r"
 TAG_IDX: dict[str, int] = {k: i for i, k in enumerate(TAG_NAMES)}
 
 
+# --------------------------------------------------------------------------------------
+# Multi-material PBR slot taxonomy
+# --------------------------------------------------------------------------------------
+MAT_SLOTS = ("body", "gloss", "metal", "emissive", "matte")
+MAT_SLOT_IDX = {k: i for i, k in enumerate(MAT_SLOTS)}
+
+_EMISSIVE_KEYS = (
+    "flame",
+    "fire",
+    "ember",
+    "glow",
+    "spark",
+    "bolt",
+    "lightning",
+    "orb",
+    "gem",
+    "ruby",
+    "energy",
+    "plasma",
+    "psychic",
+    "gas",
+    "wisp",
+    "cheek",
+    "laser",
+    "core",
+    "sun",
+    "magma",
+    "lava",
+    "_gold_glow",
+)
+_METAL_KEYS = (
+    "metal",
+    "steel",
+    "silver",
+    "iron",
+    "chrome",
+    "magnet",
+    "spoon",
+    "shackle",
+    "coin",
+    "buckle",
+    "bell",
+    "cannon",
+    "armor_metal",
+)
+_GLOSS_KEYS = (
+    "claw",
+    "horn",
+    "beak",
+    "shell",
+    "carapace",
+    "tooth",
+    "teeth",
+    "fang",
+    "tusk",
+    "ice",
+    "crystal",
+    "pearl",
+    "scale",
+    "chitin",
+    "hoof",
+    "nail",
+    "scythe",
+    "lance",
+    "blade",
+    "water",
+    "splash",
+    "slime",
+    "sludge",
+    "egg",
+    "visor",
+    "eye",
+)
+_MATTE_KEYS = (
+    "rock",
+    "stone",
+    "boulder",
+    "granite",
+    "earth",
+    "dirt",
+    "mud",
+    "sand",
+    "fur",
+    "mane",
+    "fluff",
+    "wool",
+    "cloud",
+    "leaf",
+    "vine",
+    "bark",
+    "wood",
+    "cloth",
+    "gown",
+    "belt",
+)
+
+
+def infer_mat_slot(pal_name: str) -> int:
+    """Infer PBR material slot index from a palette key name."""
+    s = (pal_name or "").lower()
+    if any(k in s for k in _EMISSIVE_KEYS):
+        return 3
+    for k in _METAL_KEYS:
+        if k == "bell":
+            if "bell" in s and "belly" not in s:
+                return 2
+        elif k in s:
+            return 2
+    if any(k in s for k in _GLOSS_KEYS):
+        return 1
+    if any(k in s for k in _MATTE_KEYS):
+        return 4
+    return 0
+
+
 def set_palette(pal: dict[str, str]) -> None:
     PALETTE.clear()
     PALETTE.update(pal)
@@ -152,8 +267,10 @@ def axis_ring(center: Vector, u: Vector, v: Vector, ru: float, rv: float, n: int
     ]
 
 
-def catmull(pts, samples: int):
+def catmull(pts, samples: int = 3):
     pts = [Vector(p) for p in pts]
+    if len(pts) < 2:
+        return pts
     ext = [pts[0] * 2 - pts[1]] + pts + [pts[-1] * 2 - pts[-2]]
     out = []
     for i in range(len(pts) - 1):
@@ -191,8 +308,10 @@ class Part:
         self.bm = bmesh.new()
         self.pal = self.bm.faces.layers.int.new("pal")
         self.proj = self.bm.faces.layers.int.new("proj")
+        self.mat_slot = self.bm.faces.layers.int.new("mat_slot")
         self.vtag = self.bm.verts.layers.int.new("tag")
         self.flag = 0
+        self.mat_kind: str | None = None
         self.tag = TAG_NAMES[0] if TAG_NAMES else "body"
 
     def vert(self, co):
@@ -213,6 +332,7 @@ class Part:
             return None
         f[self.pal] = PAL_IDX[pal]
         f[self.proj] = self.flag
+        f[self.mat_slot] = MAT_SLOT_IDX[self.mat_kind] if self.mat_kind in MAT_SLOT_IDX else infer_mat_slot(pal)
         return f
 
     def skin(self, vr, pal, closed=True):
@@ -354,8 +474,26 @@ class Part:
         for f in faces:
             self.face([vs[i] for i in f], pal)
 
-    def limb(self, pts_radii, pal, segs: int = 8, cap_start=None, cap_end=None, up_hint=Vector((0, -1, 0))):
+    def limb(
+        self,
+        pts_radii,
+        pal,
+        segs: int = 8,
+        cap_start=None,
+        cap_end=None,
+        up_hint=Vector((0, -1, 0)),
+        smooth_path: bool = False,
+    ):
         """Loft a tube along [(pos, rx, ry), ...] points."""
+        if smooth_path and len(pts_radii) >= 3:
+            raw_pts = [Vector(item[0]) for item in pts_radii]
+            raw_rads = [
+                Vector((float(item[1]), float(item[2] if len(item) > 2 else item[1]), 0.0)) for item in pts_radii
+            ]
+            sm_pts = catmull(raw_pts, samples=3)
+            sm_rads = catmull(raw_rads, samples=3)
+            pts_radii = [(p, max(1e-4, r.x), max(1e-4, r.y)) for p, r in zip(sm_pts, sm_rads)]
+
         rings = []
         m = len(pts_radii)
         for i, item in enumerate(pts_radii):
@@ -372,8 +510,150 @@ class Part:
             rings.append(axis_ring(pos, u, v, rx, ry, segs))
         return self.loft(rings, pal, closed=True, cap_start=cap_start, cap_end=cap_end)
 
-    def tail(self, pts_radii, pal, segs: int = 8, cap_start=None, cap_end=None):
-        return self.limb(pts_radii, pal, segs=segs, cap_start=cap_start, cap_end=cap_end, up_hint=Vector((0, 0, 1)))
+    def tail(self, pts_radii, pal, segs: int = 8, cap_start=None, cap_end=None, smooth_path: bool = False):
+        return self.limb(
+            pts_radii,
+            pal,
+            segs=segs,
+            cap_start=cap_start,
+            cap_end=cap_end,
+            up_hint=Vector((0, 0, 1)),
+            smooth_path=smooth_path,
+        )
+
+    def bevel_plate(self, pts, thick, pal_front, pal_back=None, pal_rim=None, bevel=0.22):
+        """Build a chamfered/beveled plate from polygon points."""
+        pts_v = [Vector(p) for p in pts]
+        n_pts = len(pts_v)
+        if n_pts < 3:
+            return
+        pal_back = pal_back or pal_front
+        pal_rim = pal_rim or pal_front
+
+        ctr = sum(pts_v, Vector((0.0, 0.0, 0.0))) / n_pts
+        nrm = Vector((0.0, 0.0, 0.0))
+        for i in range(n_pts):
+            nrm += (pts_v[i] - ctr).cross(pts_v[(i + 1) % n_pts] - ctr)
+        if nrm.length < 1e-6:
+            nrm = Vector((0.0, -1.0, 0.0))
+        else:
+            nrm.normalize()
+
+        if callable(thick):
+            vecs = [Vector(thick(p)) for p in pts_v]
+        elif isinstance(thick, (int, float)):
+            vecs = [-nrm * float(thick)] * n_pts
+        else:
+            v_ext = Vector(thick)
+            vecs = [v_ext] * n_pts
+
+        avg_ext = sum(vecs, Vector((0.0, 0.0, 0.0))) / n_pts
+        # Orient winding so front cap faces opposite the extrusion direction
+        pts_oriented = pts_v[::-1] if avg_ext.dot(nrm) > 0 else pts_v
+        vecs_oriented = vecs[::-1] if avg_ext.dot(nrm) > 0 else vecs
+
+        b = max(0.0, min(0.45, float(bevel)))
+        if b <= 1e-4:
+            front = [self.vert(p) for p in pts_oriented]
+            back = [self.vert(p + v) for p, v in zip(pts_oriented, vecs_oriented)]
+            self.face(front, pal_front)
+            self.face(back[::-1], pal_back)
+            for i in range(n_pts):
+                j = (i + 1) % n_pts
+                self.face((front[j], front[i], back[i], back[j]), pal_rim)
+            return
+
+        inset = b * 0.45
+        front_in = [self.vert(p.lerp(ctr, inset)) for p in pts_oriented]
+        mid_f = [self.vert(p + v * (b * 0.5)) for p, v in zip(pts_oriented, vecs_oriented)]
+        mid_b = [self.vert(p + v * (1.0 - b * 0.5)) for p, v in zip(pts_oriented, vecs_oriented)]
+        back_in = [self.vert(p.lerp(ctr, inset) + v) for p, v in zip(pts_oriented, vecs_oriented)]
+
+        self.face(front_in, pal_front)
+        self.face(back_in[::-1], pal_back)
+        for i in range(n_pts):
+            j = (i + 1) % n_pts
+            self.face((front_in[j], front_in[i], mid_f[i], mid_f[j]), pal_rim)
+            self.face((mid_f[j], mid_f[i], mid_b[i], mid_b[j]), pal_rim)
+            self.face((mid_b[j], mid_b[i], back_in[i], back_in[j]), pal_rim)
+
+    def sculpted_claw_hand(self, wrist, forward, up, side, radius, pal_hand, pal_claw=None, fingers=3):
+        """Build an oriented sculpted palm with articulated fingers and tapered claws."""
+        pal_claw = pal_claw or pal_hand
+        w = Vector(wrist)
+        fwd = Vector(forward).normalized()
+        up_v = Vector(up).normalized()
+        side_v = Vector(side).normalized()
+
+        # Oriented palm loft along forward axis
+        palm_spec = [
+            (w, radius * 0.72, radius * 0.56),
+            (w + fwd * (radius * 0.55), radius * 1.04, radius * 0.70),
+            (w + fwd * (radius * 1.08), radius * 0.94, radius * 0.56),
+        ]
+        palm_rings = [axis_ring(pos, side_v, up_v, rx, ry, 6) for pos, rx, ry in palm_spec]
+        self.loft(palm_rings, pal_hand, closed=True, cap_start=pal_hand, cap_end=pal_hand)
+
+        f_count = max(1, int(fingers))
+        for i in range(f_count):
+            u_frac = 0.0 if f_count == 1 else (i / (f_count - 1) - 0.5) * 2.0
+            knuckle = w + fwd * (radius * 1.02) + side_v * (u_frac * radius * 0.70) + up_v * (radius * 0.04)
+            mid_j = knuckle + fwd * (radius * 0.52) + side_v * (u_frac * radius * 0.22) + up_v * (radius * 0.12)
+            claw_base = mid_j + fwd * (radius * 0.34) - up_v * (radius * 0.10)
+            claw_tip = claw_base + fwd * (radius * 0.68) - up_v * (radius * 0.30)
+            self.limb(
+                [
+                    (knuckle, radius * 0.25),
+                    (mid_j, radius * 0.21),
+                    (claw_base, radius * 0.17),
+                ],
+                pal_hand,
+                segs=5,
+                cap_start=pal_hand,
+                up_hint=up_v,
+                smooth_path=False,
+            )
+            self.cone(claw_base, claw_tip, radius * 0.17, pal_claw, segs=5, up_hint=up_v)
+
+    def fur_plume(self, base, mid, tip, width, thick, pal_main, pal_tip=None, segs=5):
+        """Build a curved sculpted fur/mane/crest plume from base through mid to tip."""
+        pal_tip = pal_tip or pal_main
+        pts = catmull([Vector(base), Vector(mid), Vector(tip)], samples=3)
+        m = len(pts)
+        rings = []
+        for i, p in enumerate(pts):
+            t = i / max(1, m - 1)
+            tan = (pts[min(i + 1, m - 1)] - pts[max(i - 1, 0)]).normalized()
+            u, v = ortho_frame(tan, Vector((0.0, 0.0, 1.0)))
+            env = max(0.02, (0.55 + 0.65 * math.sin(t * math.pi * 0.75)) * (1.0 - t**1.5))
+            rings.append(axis_ring(p, u, v, width * 0.5 * env, thick * 0.5 * env, segs))
+
+        if pal_tip != pal_main:
+            def _plume_pal(k, _i):
+                return pal_tip if k / max(1, m - 2) >= 0.65 else pal_main
+            self.loft(rings, _plume_pal, closed=True, cap_start=pal_main, cap_end=pal_tip)
+        else:
+            self.loft(rings, pal_main, closed=True, cap_start=pal_main, cap_end=pal_main)
+
+    def rounded_belt_or_collar(self, center, rx, ry, h, pal_main, pal_trim=None, segs=12):
+        """Build a beveled rounded collar or belt band centered at center."""
+        c = Vector(center)
+        pal_trim = pal_trim or pal_main
+        profile = [
+            (-h * 0.48, 0.86),
+            (-h * 0.34, 0.99),
+            (0.0, 1.04),
+            (h * 0.34, 0.99),
+            (h * 0.48, 0.86),
+        ]
+        rings = [ellipse_ring(c.x, c.y, c.z + dz, rx * sc, ry * sc, segs) for dz, sc in profile]
+        if pal_trim != pal_main:
+            last_band = len(rings) - 2
+            def _collar_pal(k, _i):
+                return pal_trim if (k == 0 or k == last_band) else pal_main
+            self.loft(rings, _collar_pal, closed=True)
+        else:
+            self.loft(rings, pal_main, closed=True)
 
     def lock(self, path, width, thick, center, pal="hair", samples=3, root=0.55, tip_pow=1.6):
         pts = catmull(path, samples)
@@ -405,7 +685,7 @@ class Part:
 # --------------------------------------------------------------------------------------
 def finalize(
     part: Part,
-    mat: bpy.types.Material,
+    mat: bpy.types.Material | list[bpy.types.Material],
     collection: bpy.types.Collection,
     seed: int = 0,
     uv_fn=None,
@@ -413,12 +693,62 @@ def finalize(
     shade_min: float = 0.72,
     base_override=None,
     tag_override: str | None = None,
+    smooth_angle: float = 44.0,
+    faceted: bool = True,
+    ao_strength: float = 0.16,
+    grad_strength: float = 0.08,
 ) -> bpy.types.Object:
     bm = part.bm
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0002)
     bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.00005)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+
+    # Compute per-vertex geometric crevice AO and Z range before splitting edges
+    ao_layer = bm.verts.layers.float.new("_v_ao")
+    zs = [v.co.z for v in bm.verts]
+    z_min = min(zs) if zs else 0.0
+    z_max = max(zs) if zs else 1.0
+    z_span = max(1e-5, z_max - z_min)
+    ao_lo = 1.0 - ao_strength
+    ao_hi = 1.0 + ao_strength * 0.25
+
+    for v in bm.verts:
+        vn = v.normal
+        if vn.length < 1e-6 or not v.link_edges:
+            v[ao_layer] = 1.0
+            continue
+        projs = []
+        for e in v.link_edges:
+            nb = e.other_vert(v)
+            d = nb.co - v.co
+            if d.length > 1e-6:
+                projs.append(d.normalized().dot(vn))
+        if not projs:
+            v[ao_layer] = 1.0
+        else:
+            avg_proj = sum(projs) / len(projs)
+            ao = 1.0 - avg_proj * (ao_strength * 1.6)
+            v[ao_layer] = max(ao_lo, min(ao_hi, ao))
+
+    if not faceted:
+        angle_rad = math.radians(smooth_angle)
+        sharp_edges = [
+            e
+            for e in bm.edges
+            if len(e.link_faces) == 2
+            and (
+                e.calc_face_angle(0.0) > angle_rad
+                or e.link_faces[0][part.pal] != e.link_faces[1][part.pal]
+                or e.link_faces[0][part.mat_slot] != e.link_faces[1][part.mat_slot]
+            )
+        ]
+        if sharp_edges:
+            bmesh.ops.split_edges(bm, edges=sharp_edges)
+
     bmesh.ops.triangulate(bm, faces=bm.faces)
+    for f in bm.faces:
+        f.smooth = not faceted
     bm.normal_update()
     bm.faces.ensure_lookup_table()
     bm.faces.index_update()
@@ -430,21 +760,58 @@ def finalize(
                 loop[uv].uv = uv_fn(f, loop.vert.co, f[part.proj])
 
     rnd = random.Random(seed)
-    cols = []
+    loop_cols: list[np.ndarray] = []
+    face_mat_slots: list[int] = []
     for f in bm.faces:
         base = srgb(base_override or PALETTE[PAL_KEYS[f[part.pal]]])
-        n = f.normal
-        k = shade_min + (1.0 - shade_min) * max(0.0, n.dot(LIGHT)) + rnd.uniform(-jitter, jitter)
-        if n.z < -0.6:
-            k -= 0.06
-        cols.append(to_linear(np.clip(base * k, 0.0, 1.0)))
+        slot = f[part.mat_slot]
+        face_mat_slots.append(slot)
+        if not faceted:
+            face_j = rnd.uniform(-jitter * 0.6, jitter * 0.6) if slot == 3 else rnd.uniform(-0.004, 0.004)
+            eff_min = max(shade_min, 0.78) if slot == 3 else shade_min
+            for loop in f.loops:
+                v = loop.vert
+                n = v.normal if v.normal.length > 1e-6 else f.normal
+                k = eff_min + (1.0 - eff_min) * max(0.0, n.dot(LIGHT))
+                v_ao = v[ao_layer]
+                z_norm = min(1.0, max(0.0, (v.co.z - z_min) / z_span))
+                if slot == 3:
+                    ao = 1.0 - (1.0 - v_ao) * 0.45
+                    k = min(k * ao * (0.94 + grad_strength * z_norm) + face_j, 0.88)
+                else:
+                    if n.z < -0.6:
+                        k -= 0.05
+                    k = k * v_ao * (0.94 + grad_strength * z_norm) + face_j
+                loop_cols.append(to_linear(np.clip(base * k, 0.0, 1.0)))
+        else:
+            n = f.normal
+            f_ao = sum(v[ao_layer] for v in f.verts) / max(1, len(f.verts))
+            f_z = sum(v.co.z for v in f.verts) / max(1, len(f.verts))
+            z_norm = min(1.0, max(0.0, (f_z - z_min) / z_span))
+            if slot == 3:
+                eff_min = max(shade_min, 0.78)
+                ao = 1.0 - (1.0 - f_ao) * 0.45
+                face_j = rnd.uniform(-jitter * 0.6, jitter * 0.6)
+                k = eff_min + (1.0 - eff_min) * max(0.0, n.dot(LIGHT))
+                k = min(k * ao * (0.95 + grad_strength * z_norm) + face_j, 0.88)
+            else:
+                face_j = rnd.uniform(-jitter, jitter)
+                k = shade_min + (1.0 - shade_min) * max(0.0, n.dot(LIGHT))
+                if n.z < -0.6:
+                    k -= 0.06
+                k = k * f_ao * (0.95 + grad_strength * z_norm) + face_j
+            col_lin = to_linear(np.clip(base * k, 0.0, 1.0))
+            for _ in f.loops:
+                loop_cols.append(col_lin)
+
+    bm.verts.layers.float.remove(ao_layer)
 
     me = bpy.data.meshes.new(part.name)
     bm.to_mesh(me)
     bm.free()
     buf = np.ones((len(me.loops), 4), dtype=np.float32)
-    for poly in me.polygons:
-        buf[poly.loop_start : poly.loop_start + poly.loop_total, :3] = cols[poly.index]
+    if loop_cols:
+        buf[:, :3] = np.asarray(loop_cols, dtype=np.float32)
     attr = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
     attr.data.foreach_set("color", buf.ravel())
 
@@ -453,13 +820,23 @@ def finalize(
     else:
         tags = [0] * len(me.vertices)
         me.attributes["tag"].data.foreach_get("value", tags)
+    assert len(tags) == len(me.vertices), f"Tag count mismatch on {part.name}: {len(tags)} != {len(me.vertices)}"
     VERT_TAGS[part.name] = tags
 
-    for name in ("pal", "proj", "tag"):
+    for name in ("pal", "proj", "tag", "mat_slot"):
         a = me.attributes.get(name)
         if a is not None:
             me.attributes.remove(a)
-    me.materials.append(mat)
+
+    mats = list(mat) if isinstance(mat, (list, tuple)) else [mat]
+    for m in mats:
+        me.materials.append(m)
+    max_slot = max(0, len(mats) - 1)
+    if max_slot > 0:
+        for poly in me.polygons:
+            slot = face_mat_slots[poly.index]
+            poly.material_index = slot if 0 <= slot <= max_slot else 0
+
     ob = bpy.data.objects.new(part.name, me)
     collection.objects.link(ob)
     OBJECTS.append(ob)
@@ -488,6 +865,36 @@ def make_palette_material(name: str = "Mat_Palette", roughness=0.62, metallic=0.
     vc.location = (-250, 0)
     nt.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
     return mat
+
+
+def make_pbr_materials(prefix: str = "Mat") -> list[bpy.types.Material]:
+    """Create 5 PBR Principled BSDF materials matching MAT_SLOTS ('body', 'gloss', 'metal', 'emissive', 'matte')."""
+    specs = {
+        "body": {"roughness": 0.56, "metallic": 0.04, "spec": 0.45},
+        "gloss": {"roughness": 0.22, "metallic": 0.08, "coat": 0.35},
+        "metal": {"roughness": 0.24, "metallic": 0.85},
+        "emissive": {"roughness": 0.90, "metallic": 0.0, "spec": 0.08},
+        "matte": {"roughness": 0.82, "metallic": 0.0},
+    }
+    mats: list[bpy.types.Material] = []
+    for slot_name in MAT_SLOTS:
+        cfg = specs[slot_name]
+        mat, nt, bsdf = new_principled(f"{prefix}_{slot_name}", cfg["roughness"], cfg["metallic"])
+        vc = nt.nodes.new("ShaderNodeVertexColor")
+        vc.layer_name = "Col"
+        vc.location = (-250, 0)
+        nt.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
+
+        if "spec" in cfg:
+            spec_in = bsdf.inputs.get("Specular IOR Level")
+            if spec_in is not None:
+                spec_in.default_value = cfg["spec"]
+        if "coat" in cfg:
+            coat_in = bsdf.inputs.get("Coat Weight")
+            if coat_in is not None:
+                coat_in.default_value = cfg["coat"]
+        mats.append(mat)
+    return mats
 
 
 def make_face_material(image: bpy.types.Image, name: str = "Mat_Joe_Face", roughness=0.58, metallic=0.0):
@@ -571,6 +978,7 @@ def reset_pose(arm: bpy.types.Object) -> None:
     for pb in arm.pose.bones:
         pb.rotation_quaternion = Quaternion()
         pb.location = (0.0, 0.0, 0.0)
+        pb.scale = (1.0, 1.0, 1.0)
 
 
 def assign_action(arm: bpy.types.Object, action) -> None:
@@ -586,15 +994,35 @@ def bake_clip(arm: bpy.types.Object, name: str, seconds: float, sample_fn, root_
     action = bpy.data.actions.new(name)
     action.use_fake_user = True
     assign_action(arm, action)
+    reset_pose(arm)
 
     rest_inv_cache: dict[str, Matrix] = {}
     root_pb = arm.pose.bones[root_bone]
     root_inv = root_pb.bone.matrix_local.to_3x3().inverted()
 
     frames = round(seconds * fps)
-    prev: dict[str, Quaternion] = {}
+    samples = []
+    scale_bones: set[str] = set()
+    loc_bones: set[str] = set()
     for f in range(frames + 1):
-        rots_dict, root_off = sample_fn(f / frames)
+        res = sample_fn(f / frames)
+        if len(res) == 2:
+            rots_dict, root_off = res
+            extras_dict = {}
+        else:
+            rots_dict, root_off, extras_dict = res
+        extras_dict = extras_dict or {}
+        for bname, extra in extras_dict.items():
+            if not extra:
+                continue
+            if "scale" in extra:
+                scale_bones.add(bname)
+            if "loc" in extra and bname != root_bone:
+                loc_bones.add(bname)
+        samples.append((rots_dict, root_off, extras_dict))
+
+    prev: dict[str, Quaternion] = {}
+    for f, (rots_dict, root_off, extras_dict) in enumerate(samples):
         for pb in arm.pose.bones:
             q = bone_quat(pb, rots_dict.get(pb.name, ()), rest_inv_cache)
             if pb.name in prev and prev[pb.name].dot(q) < 0.0:
@@ -602,8 +1030,27 @@ def bake_clip(arm: bpy.types.Object, name: str, seconds: float, sample_fn, root_
             prev[pb.name] = q
             pb.rotation_quaternion = q
             pb.keyframe_insert("rotation_quaternion", frame=f)
-        root_pb.location = root_inv @ Vector(root_off)
+
+        root_extra_loc = extras_dict.get(root_bone, {}).get("loc", (0.0, 0.0, 0.0))
+        root_pb.location = root_inv @ (Vector(root_off) + Vector(root_extra_loc))
         root_pb.keyframe_insert("location", frame=f)
+
+        for bname in scale_bones:
+            pb = arm.pose.bones.get(bname)
+            if pb is not None:
+                sc = extras_dict.get(bname, {}).get("scale", (1.0, 1.0, 1.0))
+                pb.scale = Vector(sc)
+                pb.keyframe_insert("scale", frame=f)
+
+        for bname in loc_bones:
+            pb = arm.pose.bones.get(bname)
+            if pb is not None:
+                inv = rest_inv_cache.get(pb.name)
+                if inv is None:
+                    inv = rest_inv_cache[pb.name] = pb.bone.matrix_local.to_3x3().inverted()
+                off = extras_dict.get(bname, {}).get("loc", (0.0, 0.0, 0.0))
+                pb.location = inv @ Vector(off)
+                pb.keyframe_insert("location", frame=f)
 
     fcurves = list(getattr(action, "fcurves", ()))
     for layer in getattr(action, "layers", ()):
@@ -729,14 +1176,26 @@ def render_preview_sheet(
     bg = world.node_tree.nodes.get("Background")
     if bg is not None:
         bg.inputs[0].default_value = (1.0, 1.0, 1.0, 1.0)
-        bg.inputs[1].default_value = 0.90
+        bg.inputs[1].default_value = 0.78
     scene.world = world
 
     sun_data = bpy.data.lights.new("PreviewSun", "SUN")
-    sun_data.energy = 1.15
+    sun_data.energy = 1.10
     sun = bpy.data.objects.new("PreviewSun", sun_data)
     scene.collection.objects.link(sun)
     sun.rotation_euler = Vector((0.42, 0.58, -0.70)).to_track_quat("-Z", "Y").to_euler()
+
+    fill_data = bpy.data.lights.new("PreviewFillSun", "SUN")
+    fill_data.energy = 0.42
+    fill_sun = bpy.data.objects.new("PreviewFillSun", fill_data)
+    scene.collection.objects.link(fill_sun)
+    fill_sun.rotation_euler = Vector((-0.65, 0.55, -0.45)).to_track_quat("-Z", "Y").to_euler()
+
+    rim_data = bpy.data.lights.new("PreviewRimSun", "SUN")
+    rim_data.energy = 0.55
+    rim_sun = bpy.data.objects.new("PreviewRimSun", rim_data)
+    scene.collection.objects.link(rim_sun)
+    rim_sun.rotation_euler = Vector((0.25, -0.80, -0.55)).to_track_quat("-Z", "Y").to_euler()
 
     cam_data = bpy.data.cameras.new("PreviewCam")
     cam_data.type = "ORTHO"
@@ -775,9 +1234,10 @@ def render_preview_sheet(
         if os.path.exists(p):
             os.remove(p)
 
-    for ob in (sun, cam):
+    for ob in (sun, fill_sun, rim_sun, cam):
         bpy.data.objects.remove(ob, do_unlink=True)
-    bpy.data.lights.remove(sun_data)
+    for lgt in (sun_data, fill_data, rim_data):
+        bpy.data.lights.remove(lgt)
     bpy.data.cameras.remove(cam_data)
     scene.world = None
     bpy.data.worlds.remove(world)

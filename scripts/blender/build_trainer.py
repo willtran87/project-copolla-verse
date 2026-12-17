@@ -30,31 +30,124 @@ def _add_sculpted_hand(body: core.Part, side: float, wrist_pos: tuple[float, flo
     wx, wy, wz = wrist_pos
     # Palm: tapered 3-ring flattened loft
     palm_rings = [
-        core.ellipse_ring(wx, wy, wz, 0.020, 0.029, 8),
-        core.ellipse_ring(wx + 0.002 * side, wy - 0.003, wz - 0.022, 0.021, 0.034, 8),
-        core.ellipse_ring(wx + 0.001 * side, wy - 0.005, wz - 0.044, 0.018, 0.031, 8),
+        core.ellipse_ring(wx, wy, wz, 0.019, 0.028, 8),
+        core.ellipse_ring(wx + 0.002 * side, wy - 0.003, wz - 0.021, 0.020, 0.032, 8),
+        core.ellipse_ring(wx + 0.001 * side, wy - 0.005, wz - 0.042, 0.017, 0.029, 8),
     ]
     body.loft(palm_rings, skin_key, cap_start=skin_key, cap_end=skin_key)
 
     # Curled finger block (tapered inward toward -X*side for natural relaxed curl)
     finger_rings = [
-        core.ellipse_ring(wx + 0.001 * side, wy - 0.006, wz - 0.042, 0.017, 0.029, 8),
-        core.ellipse_ring(wx - 0.006 * side, wy - 0.009, wz - 0.064, 0.015, 0.026, 8),
-        core.ellipse_ring(wx - 0.016 * side, wy - 0.006, wz - 0.080, 0.011, 0.020, 8),
+        core.ellipse_ring(wx + 0.001 * side, wy - 0.006, wz - 0.040, 0.016, 0.027, 8),
+        core.ellipse_ring(wx - 0.005 * side, wy - 0.009, wz - 0.062, 0.014, 0.024, 8),
+        core.ellipse_ring(wx - 0.014 * side, wy - 0.006, wz - 0.077, 0.010, 0.018, 8),
     ]
     body.loft(finger_rings, skin_key, cap_end=skin_key)
 
     # Sculpted thumb extending forward and slightly inward
     body.limb(
         [
-            ((wx - 0.006 * side, wy - 0.024, wz - 0.016), 0.012, 0.012),
-            ((wx - 0.014 * side, wy - 0.038, wz - 0.036), 0.010, 0.010),
-            ((wx - 0.020 * side, wy - 0.042, wz - 0.052), 0.008, 0.008),
+            ((wx - 0.005 * side, wy - 0.022, wz - 0.015), 0.011, 0.011),
+            ((wx - 0.012 * side, wy - 0.036, wz - 0.034), 0.009, 0.009),
+            ((wx - 0.018 * side, wy - 0.040, wz - 0.049), 0.007, 0.007),
         ],
         skin_key,
         segs=6,
         cap_start=skin_key,
         cap_end=skin_key,
+    )
+
+
+def _add_backpack_strap(body: core.Part, side: float, torso_sec: core.Sec) -> None:
+    """Build a twist-free contoured flat backpack strap arching cleanly over the shoulder."""
+    def th(d_deg: float) -> float:
+        ang = math.radians(d_deg)
+        return -math.pi * 0.5 + ang if side > 0 else -math.pi * 0.5 - ang
+
+    def surf(d_deg: float, z: float, grow: float = 0.004) -> tuple[Vector, Vector]:
+        t_ang = th(d_deg)
+        p = torso_sec.pt(t_ang, z, grow=grow)
+        n = torso_sec.normal(t_ang, z)
+        return p, n
+
+    c1_p, c1_n = surf(44.0, 1.005, grow=0.0045)
+    c2_p, c2_n = surf(44.0, 0.920, grow=0.0045)
+    c3_p, c3_n = surf(64.0, 0.845, grow=0.0045)
+    u_p, u_n = surf(92.0, 0.805, grow=0.0045)
+    r_p, r_n = surf(130.0, 0.785, grow=0.0045)
+
+    # Waypoints: (position, outward_normal, half_width, half_thick)
+    waypoints = [
+        (Vector((0.086 * side, 0.145, 1.035)), Vector((0.15 * side, 0.78, 0.60)).normalized(), 0.020, 0.0075),
+        (Vector((0.112 * side, 0.080, 1.092)), Vector((0.22 * side, 0.44, 0.87)).normalized(), 0.021, 0.0085),
+        (Vector((0.125 * side, 0.002, 1.108)), Vector((0.22 * side, 0.00, 0.97)).normalized(), 0.022, 0.0090),
+        (Vector((0.130 * side, -0.076, 1.076)), Vector((0.30 * side, -0.56, 0.77)).normalized(), 0.021, 0.0085),
+        (c1_p, c1_n, 0.020, 0.0080),
+        (c2_p, c2_n, 0.019, 0.0075),
+        (c3_p, c3_n, 0.018, 0.0070),
+        (u_p, u_n, 0.016, 0.0065),
+        (r_p, r_n, 0.016, 0.0065),
+        (Vector((0.098 * side, 0.150, 0.778)), Vector((0.40 * side, 0.88, -0.25)).normalized(), 0.016, 0.0065),
+    ]
+
+    sm_pts = core.catmull([w[0] for w in waypoints], samples=3)
+    sm_nrms = core.catmull([w[1] for w in waypoints], samples=3)
+    sm_szs = core.catmull([Vector((w[2], w[3], 0.0)) for w in waypoints], samples=3)
+
+    prof = [
+        (1.00, 0.15),
+        (0.78, 1.00),
+        (-0.78, 1.00),
+        (-1.00, 0.15),
+        (-0.78, -0.65),
+        (0.78, -0.65),
+    ]
+    rings = []
+    m = len(sm_pts)
+    for i in range(m):
+        pos = sm_pts[i]
+        tan = (sm_pts[min(i + 1, m - 1)] - sm_pts[max(i - 1, 0)]).normalized()
+        n_raw = sm_nrms[i]
+        n = n_raw - tan * n_raw.dot(tan)
+        if n.length < 1e-5:
+            n = Vector((side, -0.2, 0.8)).normalized()
+        else:
+            n.normalize()
+        side_v = tan.cross(n).normalized()
+        hw = max(0.006, sm_szs[i].x)
+        ht = max(0.003, sm_szs[i].y)
+        rings.append([pos + side_v * (hw * sw) + n * (ht * sh) for sw, sh in prof])
+
+    body.loft(rings, "strap", closed=True, cap_start="strap", cap_end="strap")
+
+    # Chest adjuster clasp & keeper loop aligned to the chest surface tangent
+    rot_z = (math.pi * 0.5 - abs(th(44.0))) * side
+    body.mat_kind = "metal"
+    body.box(
+        (c2_p.x + c2_n.x * 0.006, c2_p.y + c2_n.y * 0.006, 0.922),
+        0.044,
+        0.015,
+        0.025,
+        "buckle",
+        rot_euler=(0.0, 0.0, rot_z),
+    )
+    body.mat_kind = None
+    body.box(
+        (c2_p.x + c2_n.x * 0.006, c2_p.y + c2_n.y * 0.006, 0.892),
+        0.042,
+        0.014,
+        0.013,
+        "strap",
+        rot_euler=(0.0, 0.0, rot_z),
+    )
+
+    # Build-time clearance check (shoulder apex & upper chest outside torso_sec)
+    apex_pt = waypoints[2][0]
+    torso_top_z = torso_sec.z[-1] - ((abs(apex_pt.x) - torso_sec.col(torso_sec.z[-1], 1)) / max(1e-5, torso_sec.col(torso_sec.z[-2], 1) - torso_sec.col(torso_sec.z[-1], 1))) * (torso_sec.z[-1] - torso_sec.z[-2])
+    chest_front = torso_sec.front_y(abs(c1_p.x), c1_p.z)
+    print(
+        f"[trainer strap side={side:+d}] apex_z={apex_pt.z:.4f} (torso_slope_z={torso_top_z:.4f}), "
+        f"chest_y={c1_p.y:.4f} (torso_front_y={chest_front:.4f})"
     )
 
 
@@ -224,6 +317,7 @@ def build_trainer():
         "hips",
         "spine",
         "chest",
+        "pack",
         "head",
         "arm_l",
         "forearm_l",
@@ -231,11 +325,13 @@ def build_trainer():
         "forearm_r",
         "leg_l",
         "shin_l",
+        "foot_l",
         "leg_r",
         "shin_r",
+        "foot_r",
     ]
     col = core.reset_scene_state(pal, tags)
-    mat_pal = core.make_palette_material("Mat_Trainer")
+    mat_pal = core.make_pbr_materials("Mat_Trainer")
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_Trainer_Face")
 
@@ -289,7 +385,7 @@ def build_trainer():
             y = 0.012 - math.cos(ang) * reach
             # Slight center arch higher than sides, and slight upward rake toward tip
             arch_z = 1.466 - 0.014 * (u * u) + 0.008 * t
-            thick = 0.014 - 0.005 * t
+            thick = 0.015 - 0.004 * t
             row_top.append(Vector((x, y, arch_z + thick)))
             row_bot.append(Vector((x, y, arch_z)))
         v_top.append(row_top)
@@ -332,22 +428,27 @@ def build_trainer():
         )
 
     # ------------------------------------------------------------------
-    # Neck
+    # Neck & White Tee Crew-Neck Collar
     # ------------------------------------------------------------------
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07), 0.048, 0.045), ((0.0, 0.0, 1.18), 0.046, 0.044)], "skin", segs=10)
+    body.limb([((0.0, 0.0, 1.075), 0.058, 0.054), ((0.0, 0.0, 1.20), 0.048, 0.046)], "skin", segs=10)
+    tee_neck_rings = [
+        core.ellipse_ring(0.0, 0.002, 1.088, 0.072, 0.066, 12),
+        core.ellipse_ring(0.0, 0.002, 1.112, 0.064, 0.060, 12),
+    ]
+    body.loft(tee_neck_rings, "tee", cap_end="tee")
 
     # ------------------------------------------------------------------
-    # Anatomical 6-ring segs=16 Torso + Collar + Lapels + Zippers + Belt + Pockets
+    # Anatomical 6-ring segs=16 Torso + Collar + Lapels + Zippers + Belt + Pelvis
     # ------------------------------------------------------------------
     torso_sec = core.Sec(
         [
-            (0.68, 0.002, 0.164, 0.110, 0.120),
-            (0.78, 0.002, 0.146, 0.098, 0.108),
-            (0.89, 0.000, 0.168, 0.116, 0.122),
-            (0.99, -0.002, 0.184, 0.126, 0.130),
-            (1.06, 0.000, 0.178, 0.112, 0.120),
-            (1.11, 0.004, 0.118, 0.084, 0.090),
+            (0.700, 0.002, 0.160, 0.114, 0.122),
+            (0.790, 0.002, 0.148, 0.106, 0.114),
+            (0.900, 0.000, 0.168, 0.124, 0.128),
+            (0.990, -0.002, 0.184, 0.132, 0.134),
+            (1.055, 0.000, 0.180, 0.118, 0.124),
+            (1.105, 0.004, 0.116, 0.088, 0.092),
         ],
         pf=0.86,
         pb=0.92,
@@ -371,77 +472,97 @@ def build_trainer():
     body.face(t_rings[0][::-1], "jacket_dk")
     body.face(t_rings[-1], "tee")
 
-    # Folded upturned jacket collar (open front U-wrap)
+    # Dark-teal jacket hem band around sides/back just above the hip belt
+    body.tag = "hips"
+    hem_rings = [
+        torso_sec.ring(0.715, 13, grow=0.005, a0=math.radians(-62), a1=math.radians(242)),
+        torso_sec.ring(0.752, 13, grow=0.004, a0=math.radians(-62), a1=math.radians(242)),
+    ]
+    body.loft(hem_rings, "jacket_dk", closed=False)
+
+    # Folded upturned jacket collar hugging torso top (open front U-wrap)
     body.tag = "chest"
-    collar_r0 = core.ellipse_ring(0.0, 0.008, 1.095, 0.095, 0.086, 12, start=math.radians(-45))
-    collar_r1 = core.ellipse_ring(0.0, 0.012, 1.150, 0.112, 0.098, 12, start=math.radians(-50))
-    collar_r2 = core.ellipse_ring(0.0, 0.014, 1.138, 0.122, 0.106, 12, start=math.radians(-52))
-    # Keep only the arc from -50 deg around back (+90) to +230 deg
     c_out = []
     c_in = []
-    for rz, rx, ry in ((1.095, 0.096, 0.086), (1.148, 0.114, 0.098)):
+    for rz, rx, ry in ((1.095, 0.098, 0.086), (1.145, 0.112, 0.098)):
         row_o = []
         row_i = []
         for s_i in range(9):
             ang = math.radians(-48 + 276 * s_i / 8)
-            row_o.append(Vector((math.cos(ang) * rx, 0.010 + math.sin(ang) * ry, rz)))
-            row_i.append(Vector((math.cos(ang) * (rx - 0.018), 0.010 + math.sin(ang) * (ry - 0.016), rz)))
+            row_o.append(Vector((math.cos(ang) * rx, 0.008 + math.sin(ang) * ry, rz)))
+            row_i.append(Vector((math.cos(ang) * (rx - 0.016), 0.008 + math.sin(ang) * (ry - 0.014), rz)))
         c_out.append(row_o)
         c_in.append(row_i)
     body.shell(c_out, c_in, "jacket_dk", "jacket", "jacket_hi")
 
-    # Open front lapels + metallic zipper accents framing the white tee
+    # Open front lapels (kept strictly within |x| <= 0.095 to clear shoulder straps) + metallic zippers + welt pockets
     for side in (1, -1):
-        # Upper lapel fold
         lapel_pts = [
-            Vector((0.044 * side, -0.108, 0.96)),
-            Vector((0.072 * side, -0.122, 0.98)),
-            Vector((0.108 * side, -0.104, 1.095)),
-            Vector((0.068 * side, -0.092, 1.105)),
+            Vector((0.042 * side, torso_sec.front_y(0.042, 0.960) - 0.002, 0.960)),
+            Vector((0.068 * side, torso_sec.front_y(0.068, 0.985) - 0.004, 0.985)),
+            Vector((0.095 * side, torso_sec.front_y(0.095, 1.092) - 0.003, 1.092)),
+            Vector((0.062 * side, torso_sec.front_y(0.062, 1.102) - 0.002, 1.102)),
         ]
-        body.plate(lapel_pts, Vector((0.0, -0.014, 0.0)), "jacket_hi", "jacket_dk")
+        body.plate(lapel_pts, Vector((0.0, -0.012, 0.0)), "jacket_hi", "jacket_dk")
 
-        # Metallic zipper track running vertically along open jacket edges
+        body.tag = "spine"
+        body.mat_kind = "metal"
         zip_pts = [
-            Vector((0.036 * side, -0.106, 0.72)),
-            Vector((0.048 * side, -0.106, 0.72)),
-            Vector((0.056 * side, -0.122, 0.96)),
-            Vector((0.044 * side, -0.122, 0.96)),
+            Vector((0.036 * side, torso_sec.front_y(0.036, 0.735) - 0.002, 0.735)),
+            Vector((0.047 * side, torso_sec.front_y(0.047, 0.735) - 0.002, 0.735)),
+            Vector((0.052 * side, torso_sec.front_y(0.052, 0.960) - 0.002, 0.960)),
+            Vector((0.041 * side, torso_sec.front_y(0.041, 0.960) - 0.002, 0.960)),
         ]
-        body.plate(zip_pts, Vector((0.0, -0.008, 0.0)), "zipper")
+        body.plate(zip_pts, Vector((0.0, -0.007, 0.0)), "zipper")
+        body.mat_kind = None
 
-        # Front jacket welt pockets with zipper tab
         pock_pts = [
-            Vector((0.075 * side, -0.104, 0.77)),
-            Vector((0.140 * side, -0.078, 0.78)),
-            Vector((0.144 * side, -0.084, 0.85)),
-            Vector((0.078 * side, -0.112, 0.84)),
+            Vector((0.072 * side, torso_sec.front_y(0.072, 0.775) - 0.002, 0.775)),
+            Vector((0.132 * side, torso_sec.front_y(0.132, 0.785) - 0.002, 0.785)),
+            Vector((0.136 * side, torso_sec.front_y(0.136, 0.850) - 0.002, 0.850)),
+            Vector((0.075 * side, torso_sec.front_y(0.075, 0.842) - 0.002, 0.842)),
         ]
-        body.plate(pock_pts, Vector((0.0, -0.012, 0.0)), "jacket_dk")
-        body.box((0.096 * side, -0.114, 0.835), 0.022, 0.010, 0.010, "zipper")
+        body.plate(pock_pts, Vector((0.0, -0.010, 0.0)), "jacket_dk")
+        body.mat_kind = "metal"
+        body.box((0.092 * side, torso_sec.front_y(0.092, 0.838) - 0.010, 0.838), 0.020, 0.009, 0.009, "zipper")
+        body.mat_kind = None
+        body.tag = "chest"
 
-    # Sculpted waist belt + gold buckle
-    body.tag = "spine"
+    # Sculpted Pelvis bridging waist into thighs + True Pants Waist Belt & Gold Buckle
+    body.tag = "hips"
+    pelvis_sec = core.Sec(
+        [
+            (0.605, 0.002, 0.072, 0.068, 0.074),
+            (0.640, 0.002, 0.146, 0.098, 0.108),
+            (0.680, 0.002, 0.156, 0.108, 0.116),
+            (0.718, 0.002, 0.158, 0.112, 0.120),
+        ],
+        pf=0.86,
+        pb=0.90,
+    )
+    body.loft([pelvis_sec.ring(z, 16) for z in pelvis_sec.z], "pants", cap_start="pants_dk", cap_end="pants")
+
     belt_rings = [
-        torso_sec.ring(0.745, 16, grow=0.008),
-        torso_sec.ring(0.790, 16, grow=0.008),
+        pelvis_sec.ring(0.695, 16, grow=0.008),
+        pelvis_sec.ring(0.735, 16, grow=0.008, zout=0.735),
     ]
     body.loft(belt_rings, "strap", cap_start="strap", cap_end="strap")
-    # Gold belt buckle + center tongue
-    body.box((0.0, -0.112, 0.768), 0.056, 0.018, 0.050, "buckle")
-    body.box((0.0, -0.117, 0.768), 0.026, 0.016, 0.026, "strap")
+    body.mat_kind = "metal"
+    body.box((0.0, -0.118, 0.715), 0.054, 0.018, 0.044, "buckle")
+    body.mat_kind = None
+    body.box((0.0, -0.122, 0.715), 0.024, 0.015, 0.022, "strap")
 
     # ------------------------------------------------------------------
-    # Contoured Sculpted Adventure Backpack + Chest Straps + Brass Clasps
+    # Snug Adventure Backpack + Over-Shoulder Straps + Brass Clasps
     # ------------------------------------------------------------------
-    body.tag = "chest"
+    body.tag = "pack"
     pack_sec = core.Sec(
         [
-            (0.750, 0.190, 0.105, 0.068, 0.068),
-            (0.830, 0.198, 0.125, 0.078, 0.082),
-            (0.950, 0.198, 0.122, 0.076, 0.080),
-            (1.035, 0.190, 0.102, 0.064, 0.068),
-            (1.068, 0.184, 0.068, 0.044, 0.048),
+            (0.755, 0.174, 0.106, 0.068, 0.068),
+            (0.835, 0.184, 0.124, 0.078, 0.082),
+            (0.950, 0.184, 0.122, 0.076, 0.080),
+            (1.032, 0.176, 0.102, 0.064, 0.068),
+            (1.065, 0.170, 0.068, 0.044, 0.048),
         ],
         pf=0.80,
         pb=0.82,
@@ -449,13 +570,28 @@ def build_trainer():
     pack_rings = [pack_sec.ring(z, 12) for z in pack_sec.z]
     body.loft(pack_rings, "pack", cap_start="pack_dk", cap_end="pack_dk")
 
+    # Top grab-handle loop
+    body.limb(
+        [
+            ((-0.036, 0.168, 1.058), 0.008, 0.008),
+            ((-0.024, 0.170, 1.084), 0.008, 0.008),
+            ((0.024, 0.170, 1.084), 0.008, 0.008),
+            ((0.036, 0.168, 1.058), 0.008, 0.008),
+        ],
+        "strap",
+        segs=6,
+        cap_start="strap",
+        cap_end="strap",
+        up_hint=Vector((0.0, 0.0, 1.0)),
+    )
+
     # Rounded upper flap arching over top & down back face
     flap_sec = core.Sec(
         [
-            (0.960, 0.215, 0.116, 0.072, 0.082),
-            (1.025, 0.205, 0.118, 0.074, 0.082),
-            (1.072, 0.188, 0.088, 0.056, 0.062),
-            (1.084, 0.180, 0.048, 0.032, 0.036),
+            (0.960, 0.200, 0.116, 0.072, 0.082),
+            (1.025, 0.190, 0.118, 0.074, 0.082),
+            (1.068, 0.174, 0.088, 0.056, 0.062),
+            (1.080, 0.166, 0.048, 0.032, 0.036),
         ],
         pf=0.82,
         pb=0.84,
@@ -463,26 +599,28 @@ def build_trainer():
     flap_rings = [flap_sec.ring(z, 12) for z in flap_sec.z]
     body.loft(flap_rings, "pack_dk", cap_start="pack_dk", cap_end="pack_dk")
 
-    # Contoured lower rear pouch + zipper
+    # Contoured lower rear pouch + metallic zipper
     pouch_sec = core.Sec(
         [
-            (0.768, 0.270, 0.076, 0.032, 0.034),
-            (0.815, 0.274, 0.084, 0.038, 0.038),
-            (0.868, 0.272, 0.078, 0.034, 0.034),
+            (0.768, 0.254, 0.076, 0.032, 0.034),
+            (0.815, 0.258, 0.084, 0.038, 0.038),
+            (0.868, 0.256, 0.078, 0.034, 0.034),
         ],
         pf=0.82,
         pb=0.82,
     )
     body.loft([pouch_sec.ring(z, 10) for z in pouch_sec.z], "pack_dk", cap_start="pack_dk", cap_end="pack_dk")
-    body.box((0.0, 0.305, 0.855), 0.115, 0.012, 0.012, "zipper")
+    body.mat_kind = "metal"
+    body.box((0.0, 0.289, 0.855), 0.115, 0.012, 0.012, "zipper")
+    body.mat_kind = None
 
     # Dual side utility pockets
     for side in (1, -1):
         body.limb(
             [
-                ((0.128 * side, 0.195, 0.785), 0.028, 0.036),
-                ((0.132 * side, 0.195, 0.855), 0.030, 0.038),
-                ((0.128 * side, 0.195, 0.885), 0.024, 0.030),
+                ((0.126 * side, 0.180, 0.785), 0.028, 0.036),
+                ((0.130 * side, 0.180, 0.855), 0.030, 0.038),
+                ((0.126 * side, 0.180, 0.885), 0.024, 0.030),
             ],
             "pack_dk",
             segs=8,
@@ -493,46 +631,31 @@ def build_trainer():
     # Vertical flap straps & brass buckle clasps
     for side in (1, -1):
         strap_pts = [
-            Vector((0.062 * side, 0.278, 0.90)),
-            Vector((0.072 * side, 0.278, 0.90)),
-            Vector((0.072 * side, 0.268, 1.035)),
-            Vector((0.062 * side, 0.268, 1.035)),
+            Vector((0.062 * side, 0.262, 0.90)),
+            Vector((0.072 * side, 0.262, 0.90)),
+            Vector((0.072 * side, 0.252, 1.032)),
+            Vector((0.062 * side, 0.252, 1.032)),
         ]
         body.plate(strap_pts, Vector((0.0, 0.014, 0.0)), "strap")
-        body.box((0.067 * side, 0.285, 0.955), 0.026, 0.016, 0.024, "buckle")
+        body.mat_kind = "metal"
+        body.box((0.067 * side, 0.269, 0.955), 0.026, 0.016, 0.024, "buckle")
+        body.mat_kind = None
 
-    # Contoured shoulder straps wrapping over chest + brass chest clasps
+    # Twist-free contoured shoulder straps wrapping cleanly OVER shoulders, down chest, and under arms
     for side in (1, -1):
-        body.limb(
-            [
-                ((0.078 * side, 0.135, 1.045), 0.018, 0.008),
-                ((0.105 * side, 0.055, 1.088), 0.020, 0.009),
-                ((0.118 * side, -0.045, 1.072), 0.020, 0.009),
-                ((0.115 * side, -0.124, 0.995), 0.020, 0.009),
-                ((0.118 * side, -0.118, 0.895), 0.019, 0.009),
-                ((0.138 * side, -0.020, 0.820), 0.017, 0.008),
-                ((0.112 * side, 0.130, 0.785), 0.017, 0.008),
-            ],
-            "strap",
-            segs=6,
-            cap_start="strap",
-            cap_end="strap",
-            up_hint=Vector((0.0, -1.0, 0.0)),
-        )
-        body.box((0.117 * side, -0.126, 0.925), 0.032, 0.016, 0.024, "buckle")
+        _add_backpack_strap(body, side, torso_sec)
 
     # ------------------------------------------------------------------
-    # Arms (segs=12, shoulder caps, elbow contours, folded cuffs, sculpted hands)
+    # Natural Relaxed Arms (segs=12, cohesive jacket sleeves, folded cuffs, sculpted hands)
     # ------------------------------------------------------------------
     for side, tag_u, tag_f in ((1, "arm_l", "forearm_l"), (-1, "arm_r", "forearm_r")):
         body.tag = tag_u
-        # Sculpted shoulder cap + upper arm
-        body.sphere((0.168 * side, 0.0, 1.036), 0.058, 0.060, 0.056, "jacket_hi", segs=12, rings=5)
+        body.sphere((0.184 * side, 0.004, 1.036), 0.054, 0.056, 0.052, "jacket_hi", segs=12, rings=5)
         body.limb(
             [
-                ((0.170 * side, 0.0, 1.035), 0.056, 0.056),
-                ((0.208 * side, 0.002, 0.960), 0.048, 0.050),
-                ((0.242 * side, 0.004, 0.885), 0.044, 0.045),
+                ((0.184 * side, 0.004, 1.036), 0.053, 0.054),
+                ((0.212 * side, 0.012, 0.955), 0.046, 0.048),
+                ((0.228 * side, 0.016, 0.875), 0.042, 0.044),
             ],
             "jacket",
             segs=12,
@@ -540,25 +663,24 @@ def build_trainer():
             cap_end="jacket",
         )
         body.tag = tag_f
-        # Elbow joint contour + forearm + folded sleeve cuff
         body.limb(
             [
-                ((0.242 * side, 0.004, 0.885), 0.045, 0.045),
-                ((0.272 * side, -0.008, 0.815), 0.043, 0.044),
-                ((0.296 * side, -0.018, 0.745), 0.036, 0.037),
+                ((0.228 * side, 0.016, 0.875), 0.043, 0.044),
+                ((0.238 * side, -0.004, 0.800), 0.040, 0.042),
+                ((0.244 * side, -0.024, 0.728), 0.035, 0.036),
             ],
-            "jacket_dk",
+            "jacket",
             segs=12,
-            cap_start="jacket_dk",
-            cap_end="jacket_dk",
+            cap_start="jacket",
+            cap_end="jacket",
         )
         # Folded sleeve cuff ring
         body.limb(
             [
-                ((0.292 * side, -0.017, 0.752), 0.042, 0.043),
-                ((0.300 * side, -0.020, 0.722), 0.041, 0.042),
+                ((0.243 * side, -0.021, 0.738), 0.040, 0.041),
+                ((0.245 * side, -0.025, 0.715), 0.039, 0.040),
             ],
-            "jacket_hi",
+            "jacket_dk",
             segs=12,
             cap_start="jacket_hi",
             cap_end="jacket_dk",
@@ -566,98 +688,162 @@ def build_trainer():
         # Wrist skin & sculpted hand
         body.limb(
             [
-                ((0.299 * side, -0.020, 0.726), 0.026, 0.028),
-                ((0.304 * side, -0.022, 0.706), 0.023, 0.026),
+                ((0.244 * side, -0.024, 0.722), 0.024, 0.026),
+                ((0.245 * side, -0.024, 0.706), 0.021, 0.024),
             ],
             "skin",
             segs=10,
             cap_start="skin",
             cap_end="skin",
         )
-        _add_sculpted_hand(body, side, (0.305 * side, -0.022, 0.710), "skin")
+        _add_sculpted_hand(body, side, (0.245 * side, -0.024, 0.708), "skin")
 
     # ------------------------------------------------------------------
-    # Legs (segs=12, thighs, knee contours, pant cuffs, multi-part sneakers)
+    # Cohesive Denim Legs (segs=12, tapered thighs & calves, pant cuffs, sculpted sneakers)
     # ------------------------------------------------------------------
-    for side, tag_l, tag_s in ((1, "leg_l", "shin_l"), (-1, "leg_r", "shin_r")):
+    for side, tag_l, tag_s, tag_ft in ((1, "leg_l", "shin_l", "foot_l"), (-1, "leg_r", "shin_r", "foot_r")):
         body.tag = tag_l
         body.limb(
             [
-                ((0.092 * side, 0.0, 0.685), 0.078, 0.084),
-                ((0.100 * side, -0.002, 0.540), 0.072, 0.076),
-                ((0.105 * side, 0.0, 0.400), 0.062, 0.066),
+                ((0.088 * side, 0.002, 0.680), 0.074, 0.080),
+                ((0.096 * side, -0.004, 0.540), 0.068, 0.074),
+                ((0.098 * side, -0.002, 0.400), 0.060, 0.064),
             ],
             "pants",
             segs=12,
             cap_start="pants",
             cap_end="pants",
         )
-        # Sculpted kneecap contour
-        body.sphere((0.105 * side, -0.046, 0.408), 0.044, 0.028, 0.042, "pants_dk", segs=10, rings=4)
 
         body.tag = tag_s
         body.limb(
             [
-                ((0.105 * side, 0.0, 0.400), 0.060, 0.064),
-                ((0.105 * side, 0.006, 0.285), 0.060, 0.066),
-                ((0.105 * side, 0.002, 0.115), 0.048, 0.052),
-            ],
-            "pants_dk",
-            segs=12,
-            cap_start="pants_dk",
-            cap_end="pants_dk",
-        )
-        # Folded pant cuff
-        body.limb(
-            [
-                ((0.105 * side, 0.002, 0.145), 0.055, 0.059),
-                ((0.105 * side, 0.002, 0.114), 0.054, 0.058),
+                ((0.098 * side, -0.002, 0.400), 0.059, 0.063),
+                ((0.098 * side, 0.010, 0.305), 0.058, 0.065),
+                ((0.098 * side, 0.004, 0.122), 0.047, 0.051),
             ],
             "pants",
             segs=12,
             cap_start="pants",
             cap_end="pants_dk",
         )
-        # Multi-part sculpted sneaker (zero plain boxes!)
-        _add_sculpted_sneaker(body, side, 0.105 * side, "shoe_red", "shoe_dk", "shoe_white", "shoe_dk")
+        # Folded denim ankle cuff
+        body.limb(
+            [
+                ((0.098 * side, 0.004, 0.148), 0.054, 0.058),
+                ((0.098 * side, 0.004, 0.114), 0.053, 0.057),
+            ],
+            "pants_dk",
+            segs=12,
+            cap_start="pants",
+            cap_end="pants_dk",
+        )
+        # Multi-part sculpted sneaker (tagged per foot)
+        body.tag = tag_ft
+        _add_sculpted_sneaker(body, side, 0.098 * side, "shoe_red", "shoe_dk", "shoe_white", "shoe_dk")
 
-    core.finalize(body, mat_pal, col, seed=77, jitter=0.022, shade_min=0.76)
+    core.finalize(body, mat_pal, col, seed=77, jitter=0.022, shade_min=0.76, faceted=True)
 
     bones = [
         ("Hips", None, (0.0, 0.0, 0.68), (0.0, 0.0, 0.82)),
         ("Spine", "Hips", (0.0, 0.0, 0.82), (0.0, 0.0, 0.96)),
         ("Chest", "Spine", (0.0, 0.0, 0.96), (0.0, 0.0, 1.10)),
         ("Head", "Chest", (0.0, 0.0, 1.12), (0.0, 0.0, 1.62)),
-        ("Arm.L", "Chest", (0.16, 0.0, 1.04), (0.24, 0.0, 0.89)),
-        ("Forearm.L", "Arm.L", (0.24, 0.0, 0.89), (0.31, -0.03, 0.68)),
-        ("Arm.R", "Chest", (-0.16, 0.0, 1.04), (-0.24, 0.0, 0.89)),
-        ("Forearm.R", "Arm.R", (-0.24, 0.0, 0.89), (-0.31, -0.03, 0.68)),
-        ("Leg.L", "Hips", (0.095, 0.0, 0.68), (0.105, 0.0, 0.40)),
-        ("Shin.L", "Leg.L", (0.105, 0.0, 0.40), (0.105, 0.0, 0.06)),
-        ("Leg.R", "Hips", (-0.095, 0.0, 0.68), (-0.105, 0.0, 0.40)),
-        ("Shin.R", "Leg.R", (-0.105, 0.0, 0.40), (-0.105, 0.0, 0.06)),
+        ("Arm.L", "Chest", (0.180, 0.004, 1.036), (0.228, 0.016, 0.875)),
+        ("Forearm.L", "Arm.L", (0.228, 0.016, 0.875), (0.245, -0.024, 0.675)),
+        ("Arm.R", "Chest", (-0.180, 0.004, 1.036), (-0.228, 0.016, 0.875)),
+        ("Forearm.R", "Arm.R", (-0.228, 0.016, 0.875), (-0.245, -0.024, 0.675)),
+        ("Leg.L", "Hips", (0.092, 0.0, 0.680), (0.098, -0.002, 0.400)),
+        ("Shin.L", "Leg.L", (0.098, -0.002, 0.400), (0.098, 0.004, 0.085)),
+        ("Foot.L", "Shin.L", (0.098, 0.004, 0.085), (0.098, -0.115, 0.030)),
+        ("Leg.R", "Hips", (-0.092, 0.0, 0.680), (-0.098, -0.002, 0.400)),
+        ("Shin.R", "Leg.R", (-0.098, -0.002, 0.400), (-0.098, 0.004, 0.085)),
+        ("Foot.R", "Shin.R", (-0.098, 0.004, 0.085), (-0.098, -0.115, 0.030)),
     ]
     arm = core.build_armature_from_spec("Trainer", bones, col)
+
+    def _torso_w(co: Vector) -> dict[str, float]:
+        t_hs = core.smooth(0.71, 0.84, co.z)
+        t_sc = core.smooth(0.84, 0.98, co.z)
+        w_h = 1.0 - t_hs
+        w_s = t_hs * (1.0 - t_sc)
+        w_c = t_sc
+        return {"Hips": w_h, "Spine": w_s, "Chest": w_c}
+
+    def _pack_w(co: Vector) -> dict[str, float]:
+        # Keep the backpack shell rigid on Chest while blending lower front/side strap smoothly with torso
+        if co.y >= 0.145 or co.z >= 0.98:
+            return {"Chest": 1.0}
+        b_pack = max(core.smooth(0.11, 0.15, co.y), core.smooth(0.88, 0.98, co.z))
+        tw = _torso_w(co)
+        return {
+            "Hips": tw["Hips"] * (1.0 - b_pack),
+            "Spine": tw["Spine"] * (1.0 - b_pack),
+            "Chest": tw["Chest"] * (1.0 - b_pack) + b_pack,
+        }
+
+    def _arm_w(side_sign: float, up_b: str, low_b: str):
+        def _w(co: Vector) -> dict[str, float]:
+            ax = abs(co.x)
+            if ax < 0.200:
+                s = core.smooth(0.155, 0.200, ax)
+                return {"Chest": 1.0 - s, up_b: s}
+            e = core.smooth(0.905, 0.845, co.z)
+            return {up_b: 1.0 - e, low_b: e}
+        return _w
+
+    def _leg_w(th_b: str, sh_b: str, ft_b: str):
+        def _w(co: Vector) -> dict[str, float]:
+            if co.z > 0.62:
+                h = core.smooth(0.70, 0.63, co.z)
+                return {"Hips": 1.0 - h, th_b: h}
+            if co.z >= 0.30:
+                k = core.smooth(0.435, 0.365, co.z)
+                return {th_b: 1.0 - k, sh_b: k}
+            a = core.smooth(0.125, 0.095, co.z)
+            return {sh_b: 1.0 - a, ft_b: a}
+        return _w
+
     core.skin_by_tags(
         arm,
         {
-            t: (lambda _co, b=b: {b: 1.0})
-            for t, b in {
-                "hips": "Hips",
-                "spine": "Spine",
-                "chest": "Chest",
-                "head": "Head",
-                "arm_l": "Arm.L",
-                "forearm_l": "Forearm.L",
-                "arm_r": "Arm.R",
-                "forearm_r": "Forearm.R",
-                "leg_l": "Leg.L",
-                "shin_l": "Shin.L",
-                "leg_r": "Leg.R",
-                "shin_r": "Shin.R",
-            }.items()
+            "hips": _torso_w,
+            "spine": _torso_w,
+            "chest": _torso_w,
+            "pack": _pack_w,
+            "head": (lambda _co: {"Head": 1.0}),
+            "arm_l": _arm_w(1.0, "Arm.L", "Forearm.L"),
+            "forearm_l": _arm_w(1.0, "Arm.L", "Forearm.L"),
+            "arm_r": _arm_w(-1.0, "Arm.R", "Forearm.R"),
+            "forearm_r": _arm_w(-1.0, "Arm.R", "Forearm.R"),
+            "leg_l": _leg_w("Leg.L", "Shin.L", "Foot.L"),
+            "shin_l": _leg_w("Leg.L", "Shin.L", "Foot.L"),
+            "foot_l": _leg_w("Leg.L", "Shin.L", "Foot.L"),
+            "leg_r": _leg_w("Leg.R", "Shin.R", "Foot.R"),
+            "shin_r": _leg_w("Leg.R", "Shin.R", "Foot.R"),
+            "foot_r": _leg_w("Leg.R", "Shin.R", "Foot.R"),
         },
     )
+
+    def _periodic_gauss(p: float, center: float, width: float) -> float:
+        d = ((p - center + 0.5) % 1.0) - 0.5
+        return math.exp(-(d * d) / (2.0 * width * width))
+
+    def _periodic_interp(p: float, knots: list[tuple[float, float]]) -> float:
+        p = p % 1.0
+        n = len(knots)
+        for i in range(n):
+            p0, v0 = knots[i]
+            p1, v1 = knots[(i + 1) % n]
+            span = (p1 - p0) % 1.0
+            if span <= 1e-6:
+                continue
+            d = (p - p0) % 1.0
+            if d <= span:
+                u = d / span
+                s = u * u * (3.0 - 2.0 * u)
+                return v0 + (v1 - v0) * s
+        return knots[0][1]
 
     def idle(t):
         s = math.sin(2 * math.pi * t)
@@ -665,89 +851,128 @@ def build_trainer():
         s2 = math.sin(4 * math.pi * t)
         return (
             {
-                "Hips": [((0, 0, 1), 2.5 * s), ((0, 1, 0), 1.8 * c)],
-                "Spine": [((0, 0, 1), -2.0 * s), ((1, 0, 0), 1.2 * s)],
-                "Chest": [((1, 0, 0), 2.6 * s), ((0, 0, 1), -1.5 * s)],
-                "Head": [((0, 0, 1), 4.5 * c), ((1, 0, 0), -1.8 * s), ((0, 1, 0), 2.0 * s)],
-                "Arm.L": [((0, 1, 0), 3.2 * s + 3.0), ((1, 0, 0), 2.0 * c)],
-                "Forearm.L": [((1, 0, 0), 10.0 + 3.0 * s)],
-                "Arm.R": [((0, 1, 0), -3.2 * s - 3.0), ((1, 0, 0), -2.0 * c)],
-                "Forearm.R": [((1, 0, 0), 10.0 - 3.0 * s)],
-                "Leg.L": [((0, 1, 0), -1.2 * c)],
-                "Leg.R": [((0, 1, 0), 1.2 * c)],
+                "Hips": [((0, 0, 1), 2.0 * s), ((0, 1, 0), 1.4 * c)],
+                "Spine": [((0, 0, 1), -1.6 * s), ((1, 0, 0), 1.0 * s)],
+                "Chest": [((1, 0, 0), 2.2 * s), ((0, 0, 1), -1.2 * s)],
+                "Head": [((0, 0, 1), 3.8 * c), ((1, 0, 0), -1.4 * s), ((0, 1, 0), 1.5 * s)],
+                "Arm.L": [((0, 1, 0), -1.5 * s - 1.5), ((1, 0, 0), 2.0 * c)],
+                "Forearm.L": [((1, 0, 0), -12.0 - 2.5 * s)],
+                "Arm.R": [((0, 1, 0), 1.5 * s + 1.5), ((1, 0, 0), -2.0 * c)],
+                "Forearm.R": [((1, 0, 0), -12.0 + 2.5 * s)],
+                "Leg.L": [((0, 1, 0), 1.0 * c)],
+                "Shin.L": [((1, 0, 0), 2.5)],
+                "Foot.L": [((1, 0, 0), -2.5)],
+                "Leg.R": [((0, 1, 0), -1.0 * c)],
+                "Shin.R": [((1, 0, 0), 2.5)],
+                "Foot.R": [((1, 0, 0), -2.5)],
             },
-            (0.008 * c, 0.0, 0.006 * (1.0 - s2)),
+            (0.006 * c, 0.0, -0.002 * (1.0 - s2)),
         )
+
+    def _walk_leg(p: float) -> tuple[float, float, float]:
+        # p=0.00 heel-strike, p=0.25 mid-stance, p=0.50 toe-off, p=0.66 mid-swing
+        thigh = -21.5 * math.cos(2 * math.pi * p) + 3.0 * math.sin(2 * math.pi * p)
+        knee = 3.0 + 8.0 * _periodic_gauss(p, 0.14, 0.08) + 38.0 * _periodic_gauss(p, 0.66, 0.14)
+        world_pitch = _periodic_interp(
+            p,
+            [(0.00, -12.0), (0.10, 0.0), (0.34, 0.0), (0.50, 24.0), (0.68, 8.0), (0.86, -4.0)],
+        )
+        foot_local = max(-38.0, min(28.0, world_pitch - (thigh + knee)))
+        return thigh, knee, foot_local
 
     def walk(t):
         s = math.sin(2 * math.pi * t)
         c = math.cos(2 * math.pi * t)
-        bounce = 0.5 * (1.0 - math.cos(4 * math.pi * t))
+        c2 = math.cos(4 * math.pi * t)
+        th_l, kn_l, ft_l = _walk_leg(t)
+        th_r, kn_r, ft_r = _walk_leg((t + 0.5) % 1.0)
         return (
             {
-                "Hips": [((0, 0, 1), -5.0 * s), ((0, 1, 0), 3.5 * c)],
-                "Spine": [((0, 0, 1), 6.5 * s)],
-                "Chest": [((1, 0, 0), 5.5), ((0, 0, 1), 5.0 * s)],
-                "Head": [((0, 0, 1), -5.0 * s), ((1, 0, 0), -3.5)],
-                "Leg.L": [((1, 0, 0), 30.0 * s)],
-                "Shin.L": [((1, 0, 0), -24.0 * max(0.0, -s) - 6.0 * max(0.0, c))],
-                "Leg.R": [((1, 0, 0), -30.0 * s)],
-                "Shin.R": [((1, 0, 0), -24.0 * max(0.0, s) - 6.0 * max(0.0, -c))],
-                "Arm.L": [((1, 0, 0), -24.0 * s), ((0, 1, 0), 4.0)],
-                "Forearm.L": [((1, 0, 0), 18.0 + 10.0 * max(0.0, -s))],
-                "Arm.R": [((1, 0, 0), 24.0 * s), ((0, 1, 0), -4.0)],
-                "Forearm.R": [((1, 0, 0), 18.0 + 10.0 * max(0.0, s))],
+                "Hips": [((0, 0, 1), -5.5 * c), ((0, 1, 0), -3.5 * s)],
+                "Spine": [((0, 0, 1), 5.0 * c), ((0, 1, 0), 3.0 * s)],
+                "Chest": [((1, 0, 0), 3.5), ((0, 0, 1), 5.5 * c)],
+                "Head": [((0, 0, 1), -4.5 * c), ((1, 0, 0), -2.5)],
+                "Leg.L": [((1, 0, 0), th_l)],
+                "Shin.L": [((1, 0, 0), kn_l)],
+                "Foot.L": [((1, 0, 0), ft_l)],
+                "Leg.R": [((1, 0, 0), th_r)],
+                "Shin.R": [((1, 0, 0), kn_r)],
+                "Foot.R": [((1, 0, 0), ft_r)],
+                "Arm.L": [((1, 0, 0), 18.0 * c - 2.0), ((0, 1, 0), -2.0)],
+                "Forearm.L": [((1, 0, 0), -17.0 + 9.0 * math.cos(2 * math.pi * t - 0.35))],
+                "Arm.R": [((1, 0, 0), -18.0 * c - 2.0), ((0, 1, 0), 2.0)],
+                "Forearm.R": [((1, 0, 0), -17.0 - 9.0 * math.cos(2 * math.pi * t - 0.35))],
             },
-            (0.012 * c, 0.0, 0.026 * bounce),
+            (0.016 * s, 0.0, -0.007 - 0.017 * c2),
         )
+
+    def _run_leg(p: float) -> tuple[float, float, float]:
+        thigh = -35.0 * math.cos(2 * math.pi * p) + 4.0 * math.sin(2 * math.pi * p) - 3.0
+        knee = 8.0 + 14.0 * _periodic_gauss(p, 0.14, 0.09) + 60.0 * _periodic_gauss(p, 0.65, 0.14)
+        world_pitch = _periodic_interp(
+            p,
+            [(0.00, -14.0), (0.08, 0.0), (0.28, 2.0), (0.48, 30.0), (0.66, 6.0), (0.86, -6.0)],
+        )
+        foot_local = max(-45.0, min(32.0, world_pitch - (thigh + knee)))
+        return thigh, knee, foot_local
 
     def run(t):
         s = math.sin(2 * math.pi * t)
         c = math.cos(2 * math.pi * t)
-        bounce = 0.5 * (1.0 - math.cos(4 * math.pi * t))
+        c2 = math.cos(4 * math.pi * t)
+        th_l, kn_l, ft_l = _run_leg(t)
+        th_r, kn_r, ft_r = _run_leg((t + 0.5) % 1.0)
         return (
             {
-                "Hips": [((0, 0, 1), -9.0 * s), ((0, 1, 0), 4.5 * c)],
-                "Spine": [((0, 0, 1), 10.0 * s), ((1, 0, 0), 5.0)],
-                "Chest": [((1, 0, 0), 11.0), ((0, 0, 1), 9.0 * s)],
-                "Head": [((0, 0, 1), -7.0 * s), ((1, 0, 0), -9.0)],
-                "Leg.L": [((1, 0, 0), 48.0 * s + 6.0)],
-                "Shin.L": [((1, 0, 0), -46.0 * max(0.0, -s) - 10.0 * max(0.0, c))],
-                "Leg.R": [((1, 0, 0), -48.0 * s + 6.0)],
-                "Shin.R": [((1, 0, 0), -46.0 * max(0.0, s) - 10.0 * max(0.0, -c))],
-                "Arm.L": [((1, 0, 0), -44.0 * s), ((0, 1, 0), 6.0)],
-                "Forearm.L": [((1, 0, 0), 56.0 + 16.0 * max(0.0, -s))],
-                "Arm.R": [((1, 0, 0), 44.0 * s), ((0, 1, 0), -6.0)],
-                "Forearm.R": [((1, 0, 0), 56.0 + 16.0 * max(0.0, s))],
+                "Hips": [((0, 0, 1), -8.5 * c), ((0, 1, 0), -4.5 * s)],
+                "Spine": [((0, 0, 1), 8.0 * c), ((0, 1, 0), 3.5 * s), ((1, 0, 0), 5.0)],
+                "Chest": [((1, 0, 0), 8.0), ((0, 0, 1), 8.5 * c)],
+                "Head": [((0, 0, 1), -7.0 * c), ((1, 0, 0), -9.0)],
+                "Leg.L": [((1, 0, 0), th_l)],
+                "Shin.L": [((1, 0, 0), kn_l)],
+                "Foot.L": [((1, 0, 0), ft_l)],
+                "Leg.R": [((1, 0, 0), th_r)],
+                "Shin.R": [((1, 0, 0), kn_r)],
+                "Foot.R": [((1, 0, 0), ft_r)],
+                "Arm.L": [((1, 0, 0), 38.0 * c - 4.0), ((0, 1, 0), -3.0)],
+                "Forearm.L": [((1, 0, 0), -70.0 + 12.0 * math.cos(2 * math.pi * t - 0.30))],
+                "Arm.R": [((1, 0, 0), -38.0 * c - 4.0), ((0, 1, 0), 3.0)],
+                "Forearm.R": [((1, 0, 0), -70.0 - 12.0 * math.cos(2 * math.pi * t - 0.30))],
             },
-            (0.015 * c, 0.0, 0.048 * bounce),
+            (0.014 * s, 0.0, -0.010 - 0.028 * c2),
         )
 
     def throw_clip(t):
-        # Smooth athletic Pokéball wind-up (t=0..0.34), whip throw (t=0.34..0.60), follow-through (0.60..1.0)
+        # Smooth athletic Pokeball wind-up (t=0..0.34), whip throw (t=0.34..0.60), follow-through (0.60..1.0)
         wind = math.sin(math.pi * min(1.0, max(0.0, t / 0.42)))
         whip = math.sin(math.pi * min(1.0, max(0.0, (t - 0.28) / 0.56)))
         follow = math.sin(math.pi * min(1.0, max(0.0, (t - 0.45) / 0.55)))
+        th_l = -24.0 * whip + 8.0 * wind
+        kn_l = 22.0 * whip
+        th_r = 20.0 * whip - 8.0 * wind
+        kn_r = 14.0 * wind + 8.0 * whip
         return (
             {
-                "Hips": [((0, 0, 1), -14.0 * wind + 18.0 * whip), ((0, 1, 0), 4.0 * wind - 4.0 * follow)],
-                "Spine": [((0, 0, 1), -14.0 * wind + 22.0 * whip), ((1, 0, 0), -8.0 * wind + 14.0 * follow)],
-                "Chest": [((0, 0, 1), -18.0 * wind + 28.0 * whip), ((1, 0, 0), -6.0 * wind + 16.0 * follow)],
-                "Head": [((0, 0, 1), 16.0 * wind - 20.0 * whip), ((1, 0, 0), -6.0 * follow)],
+                "Hips": [((0, 0, 1), 14.0 * wind - 18.0 * whip), ((0, 1, 0), -3.5 * wind + 3.5 * follow)],
+                "Spine": [((0, 0, 1), 14.0 * wind - 20.0 * whip), ((1, 0, 0), -8.0 * wind + 14.0 * follow)],
+                "Chest": [((0, 0, 1), 16.0 * wind - 26.0 * whip), ((1, 0, 0), -6.0 * wind + 16.0 * follow)],
+                "Head": [((0, 0, 1), -14.0 * wind + 18.0 * whip), ((1, 0, 0), -6.0 * follow)],
                 "Arm.R": [
-                    ((1, 0, 0), -72.0 * wind + 108.0 * whip),
-                    ((0, 1, 0), -28.0 * wind + 18.0 * follow),
-                    ((0, 0, 1), -18.0 * wind + 20.0 * whip),
+                    ((1, 0, 0), 92.0 * wind - 148.0 * whip),
+                    ((0, 1, 0), 26.0 * wind - 14.0 * follow),
+                    ((0, 0, 1), -16.0 * wind + 18.0 * whip),
                 ],
-                "Forearm.R": [((1, 0, 0), 48.0 * wind - 28.0 * follow)],
-                "Arm.L": [((1, 0, 0), 34.0 * wind - 38.0 * whip), ((0, 1, 0), 16.0 * wind + 10.0 * follow)],
-                "Forearm.L": [((1, 0, 0), 28.0 * wind + 18.0 * follow)],
-                "Leg.L": [((1, 0, 0), 24.0 * whip - 10.0 * wind)],
-                "Shin.L": [((1, 0, 0), -18.0 * whip)],
-                "Leg.R": [((1, 0, 0), -20.0 * whip + 8.0 * wind)],
-                "Shin.R": [((1, 0, 0), -12.0 * wind)],
+                "Forearm.R": [((1, 0, 0), -64.0 * wind + 42.0 * follow)],
+                "Arm.L": [((1, 0, 0), -32.0 * wind + 34.0 * whip), ((0, 1, 0), -14.0 * wind - 8.0 * follow)],
+                "Forearm.L": [((1, 0, 0), -26.0 * wind - 16.0 * follow)],
+                "Leg.L": [((1, 0, 0), th_l)],
+                "Shin.L": [((1, 0, 0), kn_l)],
+                "Foot.L": [((1, 0, 0), -(th_l + kn_l) * 0.85)],
+                "Leg.R": [((1, 0, 0), th_r)],
+                "Shin.R": [((1, 0, 0), kn_r)],
+                "Foot.R": [((1, 0, 0), -(th_r + kn_r) * 0.65)],
             },
-            (0.0, -0.095 * whip + 0.025 * wind, 0.022 * wind - 0.032 * whip),
+            (0.0, -0.085 * whip + 0.025 * wind, 0.014 * wind - 0.026 * whip),
         )
 
     bpy.context.view_layer.update()
@@ -757,7 +982,7 @@ def build_trainer():
     scene = bpy.context.scene
     scene.render.fps = core.FPS
     clips = []
-    for cname, secs, fn in [("Idle", 2.4, idle), ("Walk", 0.75, walk), ("Run", 0.55, run), ("Throw", 0.85, throw_clip)]:
+    for cname, secs, fn in [("Idle", 2.4, idle), ("Walk", 0.80, walk), ("Run", 0.56, run), ("Throw", 0.85, throw_clip)]:
         act, frames = core.bake_clip(arm, cname, secs, fn, root_bone="Hips")
         clips.append((cname, act, frames))
 

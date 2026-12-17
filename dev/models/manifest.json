@@ -1,0 +1,1210 @@
+{
+  "bulbajoe": {
+    "number": 1,
+    "id": "bulbajoe",
+    "name": "Bulbajoe",
+    "heightM": 0.7,
+    "targetHeight": 0.84,
+    "refPath": "dev/models/refs/001_bulbajoe.png"
+  },
+  "ivysaurjoe": {
+    "number": 2,
+    "id": "ivysaurjoe",
+    "name": "Ivysaurjoe",
+    "heightM": 1,
+    "targetHeight": 1.04,
+    "refPath": "dev/models/refs/002_ivysaurjoe.png"
+  },
+  "florajoe": {
+    "number": 3,
+    "id": "florajoe",
+    "name": "Venusjoe",
+    "heightM": 2,
+    "targetHeight": 1.64,
+    "refPath": "dev/models/refs/003_florajoe.png"
+  },
+  "pyrojoe": {
+    "number": 4,
+    "id": "pyrojoe",
+    "name": "Charjoe",
+    "heightM": 0.6,
+    "targetHeight": 0.86,
+    "refPath": "dev/models/refs/004_pyrojoe.png"
+  },
+  "charmeleonjoe": {
+    "number": 5,
+    "id": "charmeleonjoe",
+    "name": "Charmeleonjoe",
+    "heightM": 1.1,
+    "targetHeight": 1.12,
+    "refPath": "dev/models/refs/005_charmeleonjoe.png"
+  },
+  "blazojoe": {
+    "number": 6,
+    "id": "blazojoe",
+    "name": "Charizoe",
+    "heightM": 1.7,
+    "targetHeight": 1.64,
+    "refPath": "dev/models/refs/006_blazojoe.png"
+  },
+  "aquajoe": {
+    "number": 7,
+    "id": "aquajoe",
+    "name": "Squirtjoe",
+    "heightM": 0.5,
+    "targetHeight": 0.78,
+    "refPath": "dev/models/refs/007_aquajoe.png"
+  },
+  "wartortlejoe": {
+    "number": 8,
+    "id": "wartortlejoe",
+    "name": "Wartortlejoe",
+    "heightM": 1,
+    "targetHeight": 1.02,
+    "refPath": "dev/models/refs/008_wartortlejoe.png"
+  },
+  "hydrojoe": {
+    "number": 9,
+    "id": "hydrojoe",
+    "name": "Blastjoe",
+    "heightM": 1.6,
+    "targetHeight": 1.54,
+    "refPath": "dev/models/refs/009_hydrojoe.png"
+  },
+  "caterpiejoe": {
+    "number": 10,
+    "id": "caterpiejoe",
+    "name": "Caterpiejoe",
+    "heightM": 0.3,
+    "targetHeight": 0.62,
+    "refPath": "dev/models/refs/010_caterpiejoe.png"
+  },
+  "metapodjoe": {
+    "number": 11,
+    "id": "metapodjoe",
+    "name": "Metapodjoe",
+    "heightM": 0.7,
+    "targetHeight": 0.86,
+    "refPath": "dev/models/refs/011_metapodjoe.png"
+  },
+  "butterfreejoe": {
+    "number": 12,
+    "id": "butterfreejoe",
+    "name": "Butterfreejoe",
+    "heightM": 1.1,
+    "targetHeight": 1.14,
+    "refPath": "dev/models/refs/012_butterfreejoe.png"
+  },
+  "weedlejoe": {
+    "number": 13,
+    "id": "weedlejoe",
+    "name": "Weedlejoe",
+    "heightM": 0.3,
+    "targetHeight": 0.62,
+    "refPath": "dev/models/refs/013_weedlejoe.png"
+  },
+  "kakunajoe": {
+    "number": 14,
+    "id": "kakunajoe",
+    "name": "Kakunajoe",
+    "heightM": 0.6,
+    "targetHeight": 0.84,
+    "refPath": "dev/models/refs/014_kakunajoe.png"
+  },
+  "beedrilljoe": {
+    "number": 15,
+    "id": "beedrilljoe",
+    "name": "Beedrilljoe",
+    "heightM": 1,
+    "targetHeight": 1.14,
+    "refPath": "dev/models/refs/015_beedrilljoe.png"
+  },
+  "aerojoe": {
+    "number": 16,
+    "id": "aerojoe",
+    "name": "Pidgejoe",
+    "heightM": 0.3,
+    "targetHeight": 0.66,
+    "refPath": "dev/models/refs/016_aerojoe.png"
+  },
+  "pidgeottojoe": {
+    "number": 17,
+    "id": "pidgeottojoe",
+    "name": "Pidgeottojoe",
+    "heightM": 1.1,
+    "targetHeight": 1.14,
+    "refPath": "dev/models/refs/017_pidgeottojoe.png"
+  },
+  "galejoe": {
+    "number": 18,
+    "id": "galejoe",
+    "name": "Pidgeotjoe",
+    "heightM": 1.5,
+    "targetHeight": 1.48,
+    "refPath": "dev/models/refs/018_galejoe.png"
+  },
+  "rattatajoe": {
+    "number": 19,
+    "id": "rattatajoe",
+    "name": "Rattatajoe",
+    "heightM": 0.3,
+    "targetHeight": 0.64,
+    "refPath": "dev/models/refs/019_rattatajoe.png"
+  },
+  "raticatejoe": {
+    "number": 20,
+    "id": "raticatejoe",
+    "name": "Raticatejoe",
+    "heightM": 0.7,
+    "targetHeight": 0.9,
+    "refPath": "dev/models/refs/020_raticatejoe.png"
+  },
+  "spearowjoe": {
+    "number": 21,
+    "id": "spearowjoe",
+    "name": "Spearowjoe",
+    "heightM": 0.3,
+    "targetHeight": 0.64,
+    "refPath": "dev/models/refs/021_spearowjoe.png"
+  },
+  "fearowjoe": {
+    "number": 22,
+    "id": "fearowjoe",
+    "name": "Fearowjoe",
+    "heightM": 1.2,
+    "targetHeight": 1.24,
+    "refPath": "dev/models/refs/022_fearowjoe.png"
+  },
+  "ekansjoe": {
+    "number": 23,
+    "id": "ekansjoe",
+    "name": "Ekansjoe",
+    "heightM": 2,
+    "targetHeight": 0.92,
+    "refPath": "dev/models/refs/023_ekansjoe.png"
+  },
+  "arbokjoe": {
+    "number": 24,
+    "id": "arbokjoe",
+    "name": "Arbokjoe",
+    "heightM": 3.5,
+    "targetHeight": 1.58,
+    "refPath": "dev/models/refs/024_arbokjoe.png"
+  },
+  "voltajoe": {
+    "number": 25,
+    "id": "voltajoe",
+    "name": "Pikajoe",
+    "heightM": 0.4,
+    "targetHeight": 0.76,
+    "refPath": "dev/models/refs/025_voltajoe.png"
+  },
+  "thundajoe": {
+    "number": 26,
+    "id": "thundajoe",
+    "name": "Raijoe",
+    "heightM": 0.8,
+    "targetHeight": 0.98,
+    "refPath": "dev/models/refs/026_thundajoe.png"
+  },
+  "sandshrewjoe": {
+    "number": 27,
+    "id": "sandshrewjoe",
+    "name": "Sandshrewjoe",
+    "heightM": 0.6,
+    "targetHeight": 0.84,
+    "refPath": "dev/models/refs/027_sandshrewjoe.png"
+  },
+  "sandslashjoe": {
+    "number": 28,
+    "id": "sandslashjoe",
+    "name": "Sandslashjoe",
+    "heightM": 1,
+    "targetHeight": 1.12,
+    "refPath": "dev/models/refs/028_sandslashjoe.png"
+  },
+  "nidoranfjoe": {
+    "number": 29,
+    "id": "nidoranfjoe",
+    "name": "Nidoran\u2640joe",
+    "heightM": 0.4,
+    "targetHeight": 0.72,
+    "refPath": "dev/models/refs/029_nidoranfjoe.png"
+  },
+  "nidorinajoe": {
+    "number": 30,
+    "id": "nidorinajoe",
+    "name": "Nidorinajoe",
+    "heightM": 0.8,
+    "targetHeight": 0.98,
+    "refPath": "dev/models/refs/030_nidorinajoe.png"
+  },
+  "nidoqueenjoe": {
+    "number": 31,
+    "id": "nidoqueenjoe",
+    "name": "Nidoqueenjoe",
+    "heightM": 1.3,
+    "targetHeight": 1.38,
+    "refPath": "dev/models/refs/031_nidoqueenjoe.png"
+  },
+  "nidoranjoe": {
+    "number": 32,
+    "id": "nidoranjoe",
+    "name": "Nidoran\u2642joe",
+    "heightM": 0.5,
+    "targetHeight": 0.76,
+    "refPath": "dev/models/refs/032_nidoranjoe.png"
+  },
+  "nidojoe": {
+    "number": 33,
+    "id": "nidojoe",
+    "name": "Nidojoe",
+    "heightM": 0.9,
+    "targetHeight": 1,
+    "refPath": "dev/models/refs/033_nidojoe.png"
+  },
+  "nidokingjoe": {
+    "number": 34,
+    "id": "nidokingjoe",
+    "name": "Nidokingjoe",
+    "heightM": 1.4,
+    "targetHeight": 1.44,
+    "refPath": "dev/models/refs/034_nidokingjoe.png"
+  },
+  "clefairyjoe": {
+    "number": 35,
+    "id": "clefairyjoe",
+    "name": "Clefairyjoe",
+    "heightM": 0.6,
+    "targetHeight": 0.84,
+    "refPath": "dev/models/refs/035_clefairyjoe.png"
+  },
+  "clefablejoe": {
+    "number": 36,
+    "id": "clefablejoe",
+    "name": "Clefablejoe",
+    "heightM": 1.3,
+    "targetHeight": 1.24,
+    "refPath": "dev/models/refs/036_clefablejoe.png"
+  },
+  "vulpixjoe": {
+    "number": 37,
+    "id": "vulpixjoe",
+    "name": "Vulpixjoe",
+    "heightM": 0.6,
+    "targetHeight": 0.84,
+    "refPath": "dev/models/refs/037_vulpixjoe.png"
+  },
+  "ninetalesjoe": {
+    "number": 38,
+    "id": "ninetalesjoe",
+    "name": "Ninetalesjoe",
+    "heightM": 1.1,
+    "targetHeight": 1.22,
+    "refPath": "dev/models/refs/038_ninetalesjoe.png"
+  },
+  "jigglypuffjoe": {
+    "number": 39,
+    "id": "jigglypuffjoe",
+    "name": "Jigglypuffjoe",
+    "heightM": 0.5,
+    "targetHeight": 0.76,
+    "refPath": "dev/models/refs/039_jigglypuffjoe.png"
+  },
+  "wigglytuffjoe": {
+    "number": 40,
+    "id": "wigglytuffjoe",
+    "name": "Wigglytuffjoe",
+    "heightM": 1,
+    "targetHeight": 1.1,
+    "refPath": "dev/models/refs/040_wigglytuffjoe.png"
+  },
+  "zubatjoe": {
+    "number": 41,
+    "id": "zubatjoe",
+    "name": "Zubatjoe",
+    "heightM": 0.8,
+    "targetHeight": 0.82,
+    "refPath": "dev/models/refs/041_zubatjoe.png"
+  },
+  "golbatjoe": {
+    "number": 42,
+    "id": "golbatjoe",
+    "name": "Golbatjoe",
+    "heightM": 1.6,
+    "targetHeight": 1.26,
+    "refPath": "dev/models/refs/042_golbatjoe.png"
+  },
+  "oddishjoe": {
+    "number": 43,
+    "id": "oddishjoe",
+    "name": "Oddishjoe",
+    "heightM": 0.5,
+    "targetHeight": 0.74,
+    "refPath": "dev/models/refs/043_oddishjoe.png"
+  },
+  "gloomjoe": {
+    "number": 44,
+    "id": "gloomjoe",
+    "name": "Gloomjoe",
+    "heightM": 0.8,
+    "targetHeight": 0.92,
+    "refPath": "dev/models/refs/044_gloomjoe.png"
+  },
+  "vileplumejoe": {
+    "number": 45,
+    "id": "vileplumejoe",
+    "name": "Vileplumejoe",
+    "heightM": 1.2,
+    "targetHeight": 1.18,
+    "refPath": "dev/models/refs/045_vileplumejoe.png"
+  },
+  "parasjoe": {
+    "number": 46,
+    "id": "parasjoe",
+    "name": "Parasjoe",
+    "heightM": 0.3,
+    "targetHeight": 0.66,
+    "refPath": "dev/models/refs/046_parasjoe.png"
+  },
+  "parasectjoe": {
+    "number": 47,
+    "id": "parasectjoe",
+    "name": "Parasectjoe",
+    "heightM": 1,
+    "targetHeight": 1.08,
+    "refPath": "dev/models/refs/047_parasectjoe.png"
+  },
+  "venonatjoe": {
+    "number": 48,
+    "id": "venonatjoe",
+    "name": "Venonatjoe",
+    "heightM": 1,
+    "targetHeight": 1.04,
+    "refPath": "dev/models/refs/048_venonatjoe.png"
+  },
+  "venomothjoe": {
+    "number": 49,
+    "id": "venomothjoe",
+    "name": "Venomothjoe",
+    "heightM": 1.5,
+    "targetHeight": 1.36,
+    "refPath": "dev/models/refs/049_venomothjoe.png"
+  },
+  "diglettjoe": {
+    "number": 50,
+    "id": "diglettjoe",
+    "name": "Diglettjoe",
+    "heightM": 0.2,
+    "targetHeight": 0.56,
+    "refPath": "dev/models/refs/050_diglettjoe.png"
+  },
+  "dugtriojoe": {
+    "number": 51,
+    "id": "dugtriojoe",
+    "name": "Dugtriojoe",
+    "heightM": 0.7,
+    "targetHeight": 0.86,
+    "refPath": "dev/models/refs/051_dugtriojoe.png"
+  },
+  "meowthjoe": {
+    "number": 52,
+    "id": "meowthjoe",
+    "name": "Meowthjoe",
+    "heightM": 0.4,
+    "targetHeight": 0.72,
+    "refPath": "dev/models/refs/052_meowthjoe.png"
+  },
+  "persianjoe": {
+    "number": 53,
+    "id": "persianjoe",
+    "name": "Persianjoe",
+    "heightM": 1,
+    "targetHeight": 1.16,
+    "refPath": "dev/models/refs/053_persianjoe.png"
+  },
+  "psyduckjoe": {
+    "number": 54,
+    "id": "psyduckjoe",
+    "name": "Psyduckjoe",
+    "heightM": 0.8,
+    "targetHeight": 0.92,
+    "refPath": "dev/models/refs/054_psyduckjoe.png"
+  },
+  "golduckjoe": {
+    "number": 55,
+    "id": "golduckjoe",
+    "name": "Golduckjoe",
+    "heightM": 1.7,
+    "targetHeight": 1.52,
+    "refPath": "dev/models/refs/055_golduckjoe.png"
+  },
+  "mankeyjoe": {
+    "number": 56,
+    "id": "mankeyjoe",
+    "name": "Mankeyjoe",
+    "heightM": 0.5,
+    "targetHeight": 0.78,
+    "refPath": "dev/models/refs/056_mankeyjoe.png"
+  },
+  "primeapejoe": {
+    "number": 57,
+    "id": "primeapejoe",
+    "name": "Primeapejoe",
+    "heightM": 1,
+    "targetHeight": 1.14,
+    "refPath": "dev/models/refs/057_primeapejoe.png"
+  },
+  "growlithejoe": {
+    "number": 58,
+    "id": "growlithejoe",
+    "name": "Growlithejoe",
+    "heightM": 0.7,
+    "targetHeight": 0.88,
+    "refPath": "dev/models/refs/058_growlithejoe.png"
+  },
+  "arcaninejoe": {
+    "number": 59,
+    "id": "arcaninejoe",
+    "name": "Arcaninejoe",
+    "heightM": 1.9,
+    "targetHeight": 1.62,
+    "refPath": "dev/models/refs/059_arcaninejoe.png"
+  },
+  "poliwagjoe": {
+    "number": 60,
+    "id": "poliwagjoe",
+    "name": "Poliwagjoe",
+    "heightM": 0.6,
+    "targetHeight": 0.82,
+    "refPath": "dev/models/refs/060_poliwagjoe.png"
+  },
+  "poliwhirljoe": {
+    "number": 61,
+    "id": "poliwhirljoe",
+    "name": "Poliwhirljoe",
+    "heightM": 1,
+    "targetHeight": 1.08,
+    "refPath": "dev/models/refs/061_poliwhirljoe.png"
+  },
+  "poliwrathjoe": {
+    "number": 62,
+    "id": "poliwrathjoe",
+    "name": "Poliwrathjoe",
+    "heightM": 1.3,
+    "targetHeight": 1.28,
+    "refPath": "dev/models/refs/062_poliwrathjoe.png"
+  },
+  "abrajoe": {
+    "number": 63,
+    "id": "abrajoe",
+    "name": "Abrajoe",
+    "heightM": 0.9,
+    "targetHeight": 0.94,
+    "refPath": "dev/models/refs/063_abrajoe.png"
+  },
+  "kadabrajoe": {
+    "number": 64,
+    "id": "kadabrajoe",
+    "name": "Kadabrajoe",
+    "heightM": 1.3,
+    "targetHeight": 1.28,
+    "refPath": "dev/models/refs/064_kadabrajoe.png"
+  },
+  "psyjoe": {
+    "number": 65,
+    "id": "psyjoe",
+    "name": "Alakajoe",
+    "heightM": 1.5,
+    "targetHeight": 1.46,
+    "refPath": "dev/models/refs/065_psyjoe.png"
+  },
+  "machopjoe": {
+    "number": 66,
+    "id": "machopjoe",
+    "name": "Machopjoe",
+    "heightM": 0.8,
+    "targetHeight": 0.94,
+    "refPath": "dev/models/refs/066_machopjoe.png"
+  },
+  "machokejoe": {
+    "number": 67,
+    "id": "machokejoe",
+    "name": "Machokejoe",
+    "heightM": 1.5,
+    "targetHeight": 1.38,
+    "refPath": "dev/models/refs/067_machokejoe.png"
+  },
+  "machampjoe": {
+    "number": 68,
+    "id": "machampjoe",
+    "name": "Machampjoe",
+    "heightM": 1.6,
+    "targetHeight": 1.56,
+    "refPath": "dev/models/refs/068_machampjoe.png"
+  },
+  "bellsproutjoe": {
+    "number": 69,
+    "id": "bellsproutjoe",
+    "name": "Bellsproutjoe",
+    "heightM": 0.7,
+    "targetHeight": 0.86,
+    "refPath": "dev/models/refs/069_bellsproutjoe.png"
+  },
+  "weepinbelljoe": {
+    "number": 70,
+    "id": "weepinbelljoe",
+    "name": "Weepinbelljoe",
+    "heightM": 1,
+    "targetHeight": 1.06,
+    "refPath": "dev/models/refs/070_weepinbelljoe.png"
+  },
+  "victreebeljoe": {
+    "number": 71,
+    "id": "victreebeljoe",
+    "name": "Victreebeljoe",
+    "heightM": 1.7,
+    "targetHeight": 1.44,
+    "refPath": "dev/models/refs/071_victreebeljoe.png"
+  },
+  "tentacooljoe": {
+    "number": 72,
+    "id": "tentacooljoe",
+    "name": "Tentacooljoe",
+    "heightM": 0.9,
+    "targetHeight": 0.96,
+    "refPath": "dev/models/refs/072_tentacooljoe.png"
+  },
+  "tentacrueljoe": {
+    "number": 73,
+    "id": "tentacrueljoe",
+    "name": "Tentacrueljoe",
+    "heightM": 1.6,
+    "targetHeight": 1.46,
+    "refPath": "dev/models/refs/073_tentacrueljoe.png"
+  },
+  "bouldajoe": {
+    "number": 74,
+    "id": "bouldajoe",
+    "name": "Geojoe",
+    "heightM": 0.4,
+    "targetHeight": 0.62,
+    "refPath": "dev/models/refs/074_bouldajoe.png"
+  },
+  "gravelerjoe": {
+    "number": 75,
+    "id": "gravelerjoe",
+    "name": "Gravelerjoe",
+    "heightM": 1,
+    "targetHeight": 1.1,
+    "refPath": "dev/models/refs/075_gravelerjoe.png"
+  },
+  "titanojoe": {
+    "number": 76,
+    "id": "titanojoe",
+    "name": "Golemjoe",
+    "heightM": 1.4,
+    "targetHeight": 1.4,
+    "refPath": "dev/models/refs/076_titanojoe.png"
+  },
+  "ponytajoe": {
+    "number": 77,
+    "id": "ponytajoe",
+    "name": "Ponytajoe",
+    "heightM": 1,
+    "targetHeight": 1.14,
+    "refPath": "dev/models/refs/077_ponytajoe.png"
+  },
+  "rapidashjoe": {
+    "number": 78,
+    "id": "rapidashjoe",
+    "name": "Rapidashjoe",
+    "heightM": 1.7,
+    "targetHeight": 1.56,
+    "refPath": "dev/models/refs/078_rapidashjoe.png"
+  },
+  "slowpokejoe": {
+    "number": 79,
+    "id": "slowpokejoe",
+    "name": "Slowpokejoe",
+    "heightM": 1.2,
+    "targetHeight": 0.94,
+    "refPath": "dev/models/refs/079_slowpokejoe.png"
+  },
+  "slowbrojoe": {
+    "number": 80,
+    "id": "slowbrojoe",
+    "name": "Slowbrojoe",
+    "heightM": 1.6,
+    "targetHeight": 1.46,
+    "refPath": "dev/models/refs/080_slowbrojoe.png"
+  },
+  "magnemitejoe": {
+    "number": 81,
+    "id": "magnemitejoe",
+    "name": "Magnemitejoe",
+    "heightM": 0.3,
+    "targetHeight": 0.66,
+    "refPath": "dev/models/refs/081_magnemitejoe.png"
+  },
+  "magnetonjoe": {
+    "number": 82,
+    "id": "magnetonjoe",
+    "name": "Magnetonjoe",
+    "heightM": 1,
+    "targetHeight": 1.14,
+    "refPath": "dev/models/refs/082_magnetonjoe.png"
+  },
+  "farfetchdjoe": {
+    "number": 83,
+    "id": "farfetchdjoe",
+    "name": "Farfetch'djoe",
+    "heightM": 0.8,
+    "targetHeight": 0.94,
+    "refPath": "dev/models/refs/083_farfetchdjoe.png"
+  },
+  "doduojoe": {
+    "number": 84,
+    "id": "doduojoe",
+    "name": "Doduojoe",
+    "heightM": 1.4,
+    "targetHeight": 1.3,
+    "refPath": "dev/models/refs/084_doduojoe.png"
+  },
+  "dodriojoe": {
+    "number": 85,
+    "id": "dodriojoe",
+    "name": "Dodriojoe",
+    "heightM": 1.8,
+    "targetHeight": 1.6,
+    "refPath": "dev/models/refs/085_dodriojoe.png"
+  },
+  "seeljoe": {
+    "number": 86,
+    "id": "seeljoe",
+    "name": "Seeljoe",
+    "heightM": 1.1,
+    "targetHeight": 1.08,
+    "refPath": "dev/models/refs/086_seeljoe.png"
+  },
+  "dewgongjoe": {
+    "number": 87,
+    "id": "dewgongjoe",
+    "name": "Dewgongjoe",
+    "heightM": 1.7,
+    "targetHeight": 1.44,
+    "refPath": "dev/models/refs/087_dewgongjoe.png"
+  },
+  "grimerjoe": {
+    "number": 88,
+    "id": "grimerjoe",
+    "name": "Grimerjoe",
+    "heightM": 0.9,
+    "targetHeight": 0.96,
+    "refPath": "dev/models/refs/088_grimerjoe.png"
+  },
+  "mukjoe": {
+    "number": 89,
+    "id": "mukjoe",
+    "name": "Mukjoe",
+    "heightM": 1.2,
+    "targetHeight": 1.24,
+    "refPath": "dev/models/refs/089_mukjoe.png"
+  },
+  "shellderjoe": {
+    "number": 90,
+    "id": "shellderjoe",
+    "name": "Shellderjoe",
+    "heightM": 0.3,
+    "targetHeight": 0.66,
+    "refPath": "dev/models/refs/090_shellderjoe.png"
+  },
+  "cloysterjoe": {
+    "number": 91,
+    "id": "cloysterjoe",
+    "name": "Cloysterjoe",
+    "heightM": 1.5,
+    "targetHeight": 1.46,
+    "refPath": "dev/models/refs/091_cloysterjoe.png"
+  },
+  "gastlyjoe": {
+    "number": 92,
+    "id": "gastlyjoe",
+    "name": "Gastlyjoe",
+    "heightM": 1.3,
+    "targetHeight": 1.12,
+    "refPath": "dev/models/refs/092_gastlyjoe.png"
+  },
+  "haunterjoe": {
+    "number": 93,
+    "id": "haunterjoe",
+    "name": "Haunterjoe",
+    "heightM": 1.6,
+    "targetHeight": 1.3,
+    "refPath": "dev/models/refs/093_haunterjoe.png"
+  },
+  "spectrajoe": {
+    "number": 94,
+    "id": "spectrajoe",
+    "name": "Gengarjoe",
+    "heightM": 1.5,
+    "targetHeight": 1.38,
+    "refPath": "dev/models/refs/094_spectrajoe.png"
+  },
+  "onixjoe": {
+    "number": 95,
+    "id": "onixjoe",
+    "name": "Onixjoe",
+    "heightM": 8.8,
+    "targetHeight": 2.16,
+    "refPath": "dev/models/refs/095_onixjoe.png"
+  },
+  "drowzeejoe": {
+    "number": 96,
+    "id": "drowzeejoe",
+    "name": "Drowzeejoe",
+    "heightM": 1,
+    "targetHeight": 1.06,
+    "refPath": "dev/models/refs/096_drowzeejoe.png"
+  },
+  "hypnojoe": {
+    "number": 97,
+    "id": "hypnojoe",
+    "name": "Hypnojoe",
+    "heightM": 1.6,
+    "targetHeight": 1.46,
+    "refPath": "dev/models/refs/097_hypnojoe.png"
+  },
+  "krabbyjoe": {
+    "number": 98,
+    "id": "krabbyjoe",
+    "name": "Krabbyjoe",
+    "heightM": 0.4,
+    "targetHeight": 0.7,
+    "refPath": "dev/models/refs/098_krabbyjoe.png"
+  },
+  "kinglerjoe": {
+    "number": 99,
+    "id": "kinglerjoe",
+    "name": "Kinglerjoe",
+    "heightM": 1.3,
+    "targetHeight": 1.28,
+    "refPath": "dev/models/refs/099_kinglerjoe.png"
+  },
+  "voltorbjoe": {
+    "number": 100,
+    "id": "voltorbjoe",
+    "name": "Voltorbjoe",
+    "heightM": 0.5,
+    "targetHeight": 0.76,
+    "refPath": "dev/models/refs/100_voltorbjoe.png"
+  },
+  "electrodejoe": {
+    "number": 101,
+    "id": "electrodejoe",
+    "name": "Electrodejoe",
+    "heightM": 1.2,
+    "targetHeight": 1.16,
+    "refPath": "dev/models/refs/101_electrodejoe.png"
+  },
+  "exeggcutejoe": {
+    "number": 102,
+    "id": "exeggcutejoe",
+    "name": "Exeggcutejoe",
+    "heightM": 0.4,
+    "targetHeight": 0.68,
+    "refPath": "dev/models/refs/102_exeggcutejoe.png"
+  },
+  "exeggutorjoe": {
+    "number": 103,
+    "id": "exeggutorjoe",
+    "name": "Exeggutorjoe",
+    "heightM": 2,
+    "targetHeight": 1.8,
+    "refPath": "dev/models/refs/103_exeggutorjoe.png"
+  },
+  "cubonejoe": {
+    "number": 104,
+    "id": "cubonejoe",
+    "name": "Cubonejoe",
+    "heightM": 0.4,
+    "targetHeight": 0.72,
+    "refPath": "dev/models/refs/104_cubonejoe.png"
+  },
+  "marowakjoe": {
+    "number": 105,
+    "id": "marowakjoe",
+    "name": "Marowakjoe",
+    "heightM": 1,
+    "targetHeight": 1.12,
+    "refPath": "dev/models/refs/105_marowakjoe.png"
+  },
+  "hitmonleejoe": {
+    "number": 106,
+    "id": "hitmonleejoe",
+    "name": "Hitmonleejoe",
+    "heightM": 1.5,
+    "targetHeight": 1.44,
+    "refPath": "dev/models/refs/106_hitmonleejoe.png"
+  },
+  "hitmonchanjoe": {
+    "number": 107,
+    "id": "hitmonchanjoe",
+    "name": "Hitmonchanjoe",
+    "heightM": 1.4,
+    "targetHeight": 1.4,
+    "refPath": "dev/models/refs/107_hitmonchanjoe.png"
+  },
+  "lickitungjoe": {
+    "number": 108,
+    "id": "lickitungjoe",
+    "name": "Lickitungjoe",
+    "heightM": 1.2,
+    "targetHeight": 1.22,
+    "refPath": "dev/models/refs/108_lickitungjoe.png"
+  },
+  "koffingjoe": {
+    "number": 109,
+    "id": "koffingjoe",
+    "name": "Koffingjoe",
+    "heightM": 0.6,
+    "targetHeight": 0.86,
+    "refPath": "dev/models/refs/109_koffingjoe.png"
+  },
+  "weezingjoe": {
+    "number": 110,
+    "id": "weezingjoe",
+    "name": "Weezingjoe",
+    "heightM": 1.2,
+    "targetHeight": 1.28,
+    "refPath": "dev/models/refs/110_weezingjoe.png"
+  },
+  "rhyhornjoe": {
+    "number": 111,
+    "id": "rhyhornjoe",
+    "name": "Rhyhornjoe",
+    "heightM": 1,
+    "targetHeight": 1.12,
+    "refPath": "dev/models/refs/111_rhyhornjoe.png"
+  },
+  "rhydonjoe": {
+    "number": 112,
+    "id": "rhydonjoe",
+    "name": "Rhydonjoe",
+    "heightM": 1.9,
+    "targetHeight": 1.66,
+    "refPath": "dev/models/refs/112_rhydonjoe.png"
+  },
+  "chanseyjoe": {
+    "number": 113,
+    "id": "chanseyjoe",
+    "name": "Chanseyjoe",
+    "heightM": 1.1,
+    "targetHeight": 1.16,
+    "refPath": "dev/models/refs/113_chanseyjoe.png"
+  },
+  "tangelajoe": {
+    "number": 114,
+    "id": "tangelajoe",
+    "name": "Tangelajoe",
+    "heightM": 1,
+    "targetHeight": 1.12,
+    "refPath": "dev/models/refs/114_tangelajoe.png"
+  },
+  "kangaskhanjoe": {
+    "number": 115,
+    "id": "kangaskhanjoe",
+    "name": "Kangaskhanjoe",
+    "heightM": 2.2,
+    "targetHeight": 1.74,
+    "refPath": "dev/models/refs/115_kangaskhanjoe.png"
+  },
+  "horseajoe": {
+    "number": 116,
+    "id": "horseajoe",
+    "name": "Horseajoe",
+    "heightM": 0.4,
+    "targetHeight": 0.7,
+    "refPath": "dev/models/refs/116_horseajoe.png"
+  },
+  "seadrajoe": {
+    "number": 117,
+    "id": "seadrajoe",
+    "name": "Seadrajoe",
+    "heightM": 1.2,
+    "targetHeight": 1.2,
+    "refPath": "dev/models/refs/117_seadrajoe.png"
+  },
+  "goldeenjoe": {
+    "number": 118,
+    "id": "goldeenjoe",
+    "name": "Goldeenjoe",
+    "heightM": 0.6,
+    "targetHeight": 0.84,
+    "refPath": "dev/models/refs/118_goldeenjoe.png"
+  },
+  "seakingjoe": {
+    "number": 119,
+    "id": "seakingjoe",
+    "name": "Seakingjoe",
+    "heightM": 1.3,
+    "targetHeight": 1.24,
+    "refPath": "dev/models/refs/119_seakingjoe.png"
+  },
+  "staryujoe": {
+    "number": 120,
+    "id": "staryujoe",
+    "name": "Staryujoe",
+    "heightM": 0.8,
+    "targetHeight": 0.92,
+    "refPath": "dev/models/refs/120_staryujoe.png"
+  },
+  "starmiejoe": {
+    "number": 121,
+    "id": "starmiejoe",
+    "name": "Starmiejoe",
+    "heightM": 1.1,
+    "targetHeight": 1.16,
+    "refPath": "dev/models/refs/121_starmiejoe.png"
+  },
+  "mrmimejoe": {
+    "number": 122,
+    "id": "mrmimejoe",
+    "name": "Mr. Mimejoe",
+    "heightM": 1.3,
+    "targetHeight": 1.26,
+    "refPath": "dev/models/refs/122_mrmimejoe.png"
+  },
+  "scytherjoe": {
+    "number": 123,
+    "id": "scytherjoe",
+    "name": "Scytherjoe",
+    "heightM": 1.5,
+    "targetHeight": 1.42,
+    "refPath": "dev/models/refs/123_scytherjoe.png"
+  },
+  "jynxjoe": {
+    "number": 124,
+    "id": "jynxjoe",
+    "name": "Jynxjoe",
+    "heightM": 1.4,
+    "targetHeight": 1.34,
+    "refPath": "dev/models/refs/124_jynxjoe.png"
+  },
+  "electabuzzjoe": {
+    "number": 125,
+    "id": "electabuzzjoe",
+    "name": "Electabuzzjoe",
+    "heightM": 1.1,
+    "targetHeight": 1.24,
+    "refPath": "dev/models/refs/125_electabuzzjoe.png"
+  },
+  "magmajoe": {
+    "number": 126,
+    "id": "magmajoe",
+    "name": "Magmarjoe",
+    "heightM": 1.3,
+    "targetHeight": 1.32,
+    "refPath": "dev/models/refs/126_magmajoe.png"
+  },
+  "pinsirjoe": {
+    "number": 127,
+    "id": "pinsirjoe",
+    "name": "Pinsirjoe",
+    "heightM": 1.5,
+    "targetHeight": 1.42,
+    "refPath": "dev/models/refs/127_pinsirjoe.png"
+  },
+  "taurosjoe": {
+    "number": 128,
+    "id": "taurosjoe",
+    "name": "Taurosjoe",
+    "heightM": 1.4,
+    "targetHeight": 1.36,
+    "refPath": "dev/models/refs/128_taurosjoe.png"
+  },
+  "magikarpjoe": {
+    "number": 129,
+    "id": "magikarpjoe",
+    "name": "Magikarpjoe",
+    "heightM": 0.9,
+    "targetHeight": 0.96,
+    "refPath": "dev/models/refs/129_magikarpjoe.png"
+  },
+  "gyaradosjoe": {
+    "number": 130,
+    "id": "gyaradosjoe",
+    "name": "Gyaradosjoe",
+    "heightM": 6.5,
+    "targetHeight": 2.02,
+    "refPath": "dev/models/refs/130_gyaradosjoe.png"
+  },
+  "frostajoe": {
+    "number": 131,
+    "id": "frostajoe",
+    "name": "Laprajoe",
+    "heightM": 2.5,
+    "targetHeight": 1.74,
+    "refPath": "dev/models/refs/131_frostajoe.png"
+  },
+  "dittojoe": {
+    "number": 132,
+    "id": "dittojoe",
+    "name": "Dittojoe",
+    "heightM": 0.3,
+    "targetHeight": 0.6,
+    "refPath": "dev/models/refs/132_dittojoe.png"
+  },
+  "eeveejoe": {
+    "number": 133,
+    "id": "eeveejoe",
+    "name": "Eeveejoe",
+    "heightM": 0.3,
+    "targetHeight": 0.72,
+    "refPath": "dev/models/refs/133_eeveejoe.png"
+  },
+  "vaporeonjoe": {
+    "number": 134,
+    "id": "vaporeonjoe",
+    "name": "Vaporeonjoe",
+    "heightM": 1,
+    "targetHeight": 1.1,
+    "refPath": "dev/models/refs/134_vaporeonjoe.png"
+  },
+  "jolteonjoe": {
+    "number": 135,
+    "id": "jolteonjoe",
+    "name": "Jolteonjoe",
+    "heightM": 0.8,
+    "targetHeight": 0.96,
+    "refPath": "dev/models/refs/135_jolteonjoe.png"
+  },
+  "flareonjoe": {
+    "number": 136,
+    "id": "flareonjoe",
+    "name": "Flareonjoe",
+    "heightM": 0.9,
+    "targetHeight": 1.02,
+    "refPath": "dev/models/refs/136_flareonjoe.png"
+  },
+  "porygonjoe": {
+    "number": 137,
+    "id": "porygonjoe",
+    "name": "Porygonjoe",
+    "heightM": 0.8,
+    "targetHeight": 0.96,
+    "refPath": "dev/models/refs/137_porygonjoe.png"
+  },
+  "omanytejoe": {
+    "number": 138,
+    "id": "omanytejoe",
+    "name": "Omanytejoe",
+    "heightM": 0.4,
+    "targetHeight": 0.72,
+    "refPath": "dev/models/refs/138_omanytejoe.png"
+  },
+  "omastarjoe": {
+    "number": 139,
+    "id": "omastarjoe",
+    "name": "Omastarjoe",
+    "heightM": 1,
+    "targetHeight": 1.14,
+    "refPath": "dev/models/refs/139_omastarjoe.png"
+  },
+  "kabutojoe": {
+    "number": 140,
+    "id": "kabutojoe",
+    "name": "Kabutojoe",
+    "heightM": 0.5,
+    "targetHeight": 0.72,
+    "refPath": "dev/models/refs/140_kabutojoe.png"
+  },
+  "kabutopsjoe": {
+    "number": 141,
+    "id": "kabutopsjoe",
+    "name": "Kabutopsjoe",
+    "heightM": 1.3,
+    "targetHeight": 1.34,
+    "refPath": "dev/models/refs/141_kabutopsjoe.png"
+  },
+  "aerodactyljoe": {
+    "number": 142,
+    "id": "aerodactyljoe",
+    "name": "Aerodactyljoe",
+    "heightM": 1.8,
+    "targetHeight": 1.56,
+    "refPath": "dev/models/refs/142_aerodactyljoe.png"
+  },
+  "snorlaxjoe": {
+    "number": 143,
+    "id": "snorlaxjoe",
+    "name": "Snorlaxjoe",
+    "heightM": 2.1,
+    "targetHeight": 1.84,
+    "refPath": "dev/models/refs/143_snorlaxjoe.png"
+  },
+  "articunojoe": {
+    "number": 144,
+    "id": "articunojoe",
+    "name": "Articunojoe",
+    "heightM": 1.7,
+    "targetHeight": 1.58,
+    "refPath": "dev/models/refs/144_articunojoe.png"
+  },
+  "zapdosjoe": {
+    "number": 145,
+    "id": "zapdosjoe",
+    "name": "Zapdosjoe",
+    "heightM": 1.6,
+    "targetHeight": 1.54,
+    "refPath": "dev/models/refs/145_zapdosjoe.png"
+  },
+  "moltresjoe": {
+    "number": 146,
+    "id": "moltresjoe",
+    "name": "Moltresjoe",
+    "heightM": 2,
+    "targetHeight": 1.68,
+    "refPath": "dev/models/refs/146_moltresjoe.png"
+  },
+  "dratinijoe": {
+    "number": 147,
+    "id": "dratinijoe",
+    "name": "Dratinijoe",
+    "heightM": 1.8,
+    "targetHeight": 0.96,
+    "refPath": "dev/models/refs/147_dratinijoe.png"
+  },
+  "dragonairjoe": {
+    "number": 148,
+    "id": "dragonairjoe",
+    "name": "Dragonairjoe",
+    "heightM": 4,
+    "targetHeight": 1.6,
+    "refPath": "dev/models/refs/148_dragonairjoe.png"
+  },
+  "dracojoe": {
+    "number": 149,
+    "id": "dracojoe",
+    "name": "Dragonjoe",
+    "heightM": 2.2,
+    "targetHeight": 1.84,
+    "refPath": "dev/models/refs/149_dracojoe.png"
+  },
+  "omnijoe": {
+    "number": 150,
+    "id": "omnijoe",
+    "name": "Mewtwojoe",
+    "heightM": 2,
+    "targetHeight": 1.74,
+    "refPath": "dev/models/refs/150_omnijoe.png"
+  },
+  "mewjoe": {
+    "number": 151,
+    "id": "mewjoe",
+    "name": "Mewjoe",
+    "heightM": 0.4,
+    "targetHeight": 0.72,
+    "refPath": "dev/models/refs/151_mewjoe.png"
+  }
+}

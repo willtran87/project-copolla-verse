@@ -3,3 +3,5 @@ dist/
 .DS_Store
 *.blend1
 models/previews/_tmp_*
+__pycache__/
+*.pyc

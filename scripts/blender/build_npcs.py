@@ -38,6 +38,7 @@ HUMANOID_TAGS = [
     "hips",
     "spine",
     "chest",
+    "pack",
     "head",
     "arm_l",
     "forearm_l",
@@ -45,8 +46,10 @@ HUMANOID_TAGS = [
     "forearm_r",
     "leg_l",
     "shin_l",
+    "foot_l",
     "leg_r",
     "shin_r",
+    "foot_r",
 ]
 
 
@@ -57,34 +60,75 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
         ("Spine", "Hips", (0.0, 0.0, 0.82 * hs), (0.0, 0.0, 0.96 * hs)),
         ("Chest", "Spine", (0.0, 0.0, 0.96 * hs), (0.0, 0.0, 1.10 * hs)),
         ("Head", "Chest", (0.0, 0.0, 1.12 * hs), (0.0, 0.0, 1.62 * hs)),
-        ("Arm.L", "Chest", (0.16, 0.0, 1.04 * hs), (0.24, 0.0, 0.89 * hs)),
-        ("Forearm.L", "Arm.L", (0.24, 0.0, 0.89 * hs), (0.31, -0.03, 0.68 * hs)),
-        ("Arm.R", "Chest", (-0.16, 0.0, 1.04 * hs), (-0.24, 0.0, 0.89 * hs)),
-        ("Forearm.R", "Arm.R", (-0.24, 0.0, 0.89 * hs), (-0.31, -0.03, 0.68 * hs)),
-        ("Leg.L", "Hips", (0.095, 0.0, 0.68 * hs), (0.105, 0.0, 0.40 * hs)),
-        ("Shin.L", "Leg.L", (0.105, 0.0, 0.40 * hs), (0.105, 0.0, 0.06)),
-        ("Leg.R", "Hips", (-0.095, 0.0, 0.68 * hs), (-0.105, 0.0, 0.40 * hs)),
-        ("Shin.R", "Leg.R", (-0.105, 0.0, 0.40 * hs), (-0.105, 0.0, 0.06)),
+        ("Arm.L", "Chest", (0.180, 0.004, 1.036 * hs), (0.228, 0.016, 0.875 * hs)),
+        ("Forearm.L", "Arm.L", (0.228, 0.016, 0.875 * hs), (0.245, -0.024, 0.675 * hs)),
+        ("Arm.R", "Chest", (-0.180, 0.004, 1.036 * hs), (-0.228, 0.016, 0.875 * hs)),
+        ("Forearm.R", "Arm.R", (-0.228, 0.016, 0.875 * hs), (-0.245, -0.024, 0.675 * hs)),
+        ("Leg.L", "Hips", (0.092, 0.0, 0.680 * hs), (0.098, -0.002, 0.400 * hs)),
+        ("Shin.L", "Leg.L", (0.098, -0.002, 0.400 * hs), (0.098, 0.004, 0.085)),
+        ("Foot.L", "Shin.L", (0.098, 0.004, 0.085), (0.098, -0.115, 0.030)),
+        ("Leg.R", "Hips", (-0.092, 0.0, 0.680 * hs), (-0.098, -0.002, 0.400 * hs)),
+        ("Shin.R", "Leg.R", (-0.098, -0.002, 0.400 * hs), (-0.098, 0.004, 0.085)),
+        ("Foot.R", "Shin.R", (-0.098, 0.004, 0.085), (-0.098, -0.115, 0.030)),
     ]
     arm = core.build_armature_from_spec(name, bones, col)
+
+    def _torso_w(co: Vector) -> dict[str, float]:
+        t_hs = core.smooth(0.71 * hs, 0.84 * hs, co.z)
+        t_sc = core.smooth(0.84 * hs, 0.98 * hs, co.z)
+        return {"Hips": 1.0 - t_hs, "Spine": t_hs * (1.0 - t_sc), "Chest": t_sc}
+
+    def _pack_w(co: Vector) -> dict[str, float]:
+        if co.y >= 0.145 or co.z >= 0.98 * hs:
+            return {"Chest": 1.0}
+        b_pack = max(core.smooth(0.11, 0.15, co.y), core.smooth(0.88 * hs, 0.98 * hs, co.z))
+        tw = _torso_w(co)
+        return {
+            "Hips": tw["Hips"] * (1.0 - b_pack),
+            "Spine": tw["Spine"] * (1.0 - b_pack),
+            "Chest": tw["Chest"] * (1.0 - b_pack) + b_pack,
+        }
+
+    def _arm_w(up_b: str, low_b: str):
+        def _w(co: Vector) -> dict[str, float]:
+            ax = abs(co.x)
+            if ax < 0.200:
+                s = core.smooth(0.155, 0.200, ax)
+                return {"Chest": 1.0 - s, up_b: s}
+            e = core.smooth(0.905 * hs, 0.845 * hs, co.z)
+            return {up_b: 1.0 - e, low_b: e}
+        return _w
+
+    def _leg_w(th_b: str, sh_b: str, ft_b: str):
+        def _w(co: Vector) -> dict[str, float]:
+            if co.z > 0.62 * hs:
+                h = core.smooth(0.70 * hs, 0.63 * hs, co.z)
+                return {"Hips": 1.0 - h, th_b: h}
+            if co.z >= 0.30 * hs:
+                k = core.smooth(0.435 * hs, 0.365 * hs, co.z)
+                return {th_b: 1.0 - k, sh_b: k}
+            a = core.smooth(0.125, 0.095, co.z)
+            return {sh_b: 1.0 - a, ft_b: a}
+        return _w
+
     core.skin_by_tags(
         arm,
         {
-            t: (lambda _co, b=b: {b: 1.0})
-            for t, b in {
-                "hips": "Hips",
-                "spine": "Spine",
-                "chest": "Chest",
-                "head": "Head",
-                "arm_l": "Arm.L",
-                "forearm_l": "Forearm.L",
-                "arm_r": "Arm.R",
-                "forearm_r": "Forearm.R",
-                "leg_l": "Leg.L",
-                "shin_l": "Shin.L",
-                "leg_r": "Leg.R",
-                "shin_r": "Shin.R",
-            }.items()
+            "hips": _torso_w,
+            "spine": _torso_w,
+            "chest": _torso_w,
+            "pack": _pack_w,
+            "head": (lambda _co: {"Head": 1.0}),
+            "arm_l": _arm_w("Arm.L", "Forearm.L"),
+            "forearm_l": _arm_w("Arm.L", "Forearm.L"),
+            "arm_r": _arm_w("Arm.R", "Forearm.R"),
+            "forearm_r": _arm_w("Arm.R", "Forearm.R"),
+            "leg_l": _leg_w("Leg.L", "Shin.L", "Foot.L"),
+            "shin_l": _leg_w("Leg.L", "Shin.L", "Foot.L"),
+            "foot_l": _leg_w("Leg.L", "Shin.L", "Foot.L"),
+            "leg_r": _leg_w("Leg.R", "Shin.R", "Foot.R"),
+            "shin_r": _leg_w("Leg.R", "Shin.R", "Foot.R"),
+            "foot_r": _leg_w("Leg.R", "Shin.R", "Foot.R"),
         },
     )
 
@@ -94,18 +138,22 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
         s2 = math.sin(4 * math.pi * t)
         return (
             {
-                "Hips": [((0, 0, 1), 2.8 * s), ((0, 1, 0), 2.2 * c)],
-                "Spine": [((0, 0, 1), -2.2 * s), ((1, 0, 0), 1.4 * s)],
-                "Chest": [((1, 0, 0), 2.8 * s), ((0, 0, 1), -1.8 * s)],
-                "Head": [((0, 0, 1), 5.0 * c), ((1, 0, 0), -2.0 * s), ((0, 1, 0), 2.4 * s)],
-                "Arm.L": [((0, 1, 0), 3.4 * s + 3.0), ((1, 0, 0), 2.5 * c)],
-                "Forearm.L": [((1, 0, 0), 11.0 + 3.5 * s)],
-                "Arm.R": [((0, 1, 0), -3.4 * s - 3.0), ((1, 0, 0), -2.5 * c)],
-                "Forearm.R": [((1, 0, 0), 11.0 - 3.5 * s)],
-                "Leg.L": [((0, 1, 0), -1.4 * c)],
-                "Leg.R": [((0, 1, 0), 1.4 * c)],
+                "Hips": [((0, 0, 1), 2.4 * s), ((0, 1, 0), -1.8 * c)],
+                "Spine": [((0, 0, 1), -2.0 * s), ((1, 0, 0), 1.2 * s)],
+                "Chest": [((1, 0, 0), 2.4 * s), ((0, 0, 1), -1.5 * s)],
+                "Head": [((0, 0, 1), 4.5 * c), ((1, 0, 0), -1.8 * s), ((0, 1, 0), 2.0 * s)],
+                "Arm.L": [((0, 1, 0), -2.0 - 1.5 * s), ((1, 0, 0), -4.0 + 2.2 * c)],
+                "Forearm.L": [((1, 0, 0), -14.0 - 2.8 * s)],
+                "Arm.R": [((0, 1, 0), 2.0 + 1.5 * s), ((1, 0, 0), -4.0 - 2.2 * c)],
+                "Forearm.R": [((1, 0, 0), -14.0 + 2.8 * s)],
+                "Leg.L": [((0, 1, 0), 1.2 * c)],
+                "Shin.L": [((1, 0, 0), 2.5)],
+                "Foot.L": [((1, 0, 0), -2.5)],
+                "Leg.R": [((0, 1, 0), -1.2 * c)],
+                "Shin.R": [((1, 0, 0), 2.5)],
+                "Foot.R": [((1, 0, 0), -2.5)],
             },
-            (0.010 * c, 0.0, 0.006 * (1.0 - s2)),
+            (0.006 * c, 0.0, -0.002 * (1.0 - s2)),
         )
 
     def talk(t):
@@ -114,38 +162,48 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
         s2 = math.sin(4 * math.pi * t)
         return (
             {
-                "Hips": [((0, 0, 1), -3.5 * s), ((0, 1, 0), 2.5 * c)],
-                "Spine": [((0, 0, 1), 6.5 * s), ((1, 0, 0), 2.0 * s2)],
-                "Chest": [((1, 0, 0), 4.5 + 3.2 * s2), ((0, 0, 1), 4.0 * s)],
-                "Head": [((1, 0, 0), 8.5 * s2), ((0, 0, 1), 7.5 * c), ((0, 1, 0), 4.5 * s)],
-                "Arm.R": [((1, 0, 0), 34.0 + 16.0 * s2), ((0, 1, 0), -12.0 - 5.0 * s)],
-                "Forearm.R": [((1, 0, 0), 42.0 + 16.0 * c), ((0, 0, 1), -8.0 * s)],
-                "Arm.L": [((1, 0, 0), 18.0 - 12.0 * s2), ((0, 1, 0), 10.0 + 4.0 * s)],
-                "Forearm.L": [((1, 0, 0), 28.0 + 12.0 * s)],
+                "Hips": [((0, 0, 1), -3.2 * s), ((0, 1, 0), -2.0 * c)],
+                "Spine": [((0, 0, 1), 5.5 * s), ((1, 0, 0), 2.0 * s2)],
+                "Chest": [((1, 0, 0), 4.0 + 2.8 * s2), ((0, 0, 1), 4.0 * s)],
+                "Head": [((1, 0, 0), 7.5 * s2), ((0, 0, 1), 6.5 * c), ((0, 1, 0), 4.0 * s)],
+                "Arm.R": [((1, 0, 0), -28.0 - 12.0 * s2), ((0, 1, 0), 6.0 + 3.0 * s)],
+                "Forearm.R": [((1, 0, 0), -52.0 - 14.0 * c), ((0, 0, 1), 8.0 * s)],
+                "Arm.L": [((1, 0, 0), -16.0 + 10.0 * s2), ((0, 1, 0), -6.0 - 3.0 * s)],
+                "Forearm.L": [((1, 0, 0), -34.0 - 12.0 * s)],
+                "Shin.L": [((1, 0, 0), 3.0)],
+                "Foot.L": [((1, 0, 0), -3.0)],
+                "Shin.R": [((1, 0, 0), 3.0)],
+                "Foot.R": [((1, 0, 0), -3.0)],
             },
-            (0.012 * c, 0.0, 0.010 * (1.0 - math.cos(4 * math.pi * t))),
+            (0.008 * c, 0.0, -0.003 * (1.0 - math.cos(4 * math.pi * t))),
         )
 
     def challenge(t):
-        # Heroic battle-challenge lunge: coil (0..0.24) -> lunge & point (0.24..0.78) -> settle
+        # Heroic battle-challenge lunge: coil (0..0.24) -> lunge & forward point (0.24..0.78) -> settle
         coil = math.sin(math.pi * min(1.0, max(0.0, t / 0.34)))
         thrust = math.sin(math.pi * min(1.0, max(0.0, (t - 0.16) / 0.72)))
+        th_l = -24.0 * thrust
+        kn_l = 22.0 * thrust
+        th_r = 20.0 * thrust
+        kn_r = 10.0 * coil + 12.0 * thrust
         return (
             {
-                "Hips": [((0, 0, 1), 10.0 * coil - 18.0 * thrust), ((0, 1, 0), -3.5 * coil + 4.5 * thrust)],
-                "Spine": [((0, 0, 1), 8.0 * coil + 12.0 * thrust), ((1, 0, 0), -6.0 * coil + 10.0 * thrust)],
-                "Chest": [((1, 0, 0), -4.0 * coil + 14.0 * thrust), ((0, 0, 1), 18.0 * thrust)],
-                "Head": [((1, 0, 0), -10.0 * thrust), ((0, 0, 1), -12.0 * thrust)],
-                "Arm.R": [((1, 0, 0), -24.0 * coil + 96.0 * thrust), ((0, 1, 0), -18.0 * thrust)],
-                "Forearm.R": [((1, 0, 0), 34.0 * coil + 12.0 * thrust)],
-                "Arm.L": [((1, 0, 0), 18.0 * coil - 32.0 * thrust), ((0, 1, 0), 18.0 * thrust)],
-                "Forearm.L": [((1, 0, 0), 28.0 * thrust)],
-                "Leg.L": [((1, 0, 0), 28.0 * thrust)],
-                "Shin.L": [((1, 0, 0), -24.0 * thrust)],
-                "Leg.R": [((1, 0, 0), -24.0 * thrust)],
-                "Shin.R": [((1, 0, 0), -14.0 * thrust)],
+                "Hips": [((0, 0, 1), 8.0 * coil - 14.0 * thrust), ((0, 1, 0), 2.5 * coil - 3.0 * thrust)],
+                "Spine": [((0, 0, 1), 8.0 * coil + 10.0 * thrust), ((1, 0, 0), -5.0 * coil + 7.0 * thrust)],
+                "Chest": [((1, 0, 0), -4.0 * coil + 9.0 * thrust), ((0, 0, 1), 16.0 * thrust)],
+                "Head": [((1, 0, 0), -8.0 * thrust), ((0, 0, 1), -12.0 * thrust)],
+                "Arm.R": [((1, 0, 0), 20.0 * coil - 92.0 * thrust), ((0, 1, 0), 10.0 * coil + 10.0 * thrust)],
+                "Forearm.R": [((1, 0, 0), -54.0 * coil - 10.0 * thrust)],
+                "Arm.L": [((1, 0, 0), -14.0 * coil + 24.0 * thrust), ((0, 1, 0), -14.0 * thrust)],
+                "Forearm.L": [((1, 0, 0), -28.0 * coil - 42.0 * thrust)],
+                "Leg.L": [((1, 0, 0), th_l)],
+                "Shin.L": [((1, 0, 0), kn_l)],
+                "Foot.L": [((1, 0, 0), 2.0 * thrust)],
+                "Leg.R": [((1, 0, 0), th_r)],
+                "Shin.R": [((1, 0, 0), kn_r)],
+                "Foot.R": [((1, 0, 0), -26.0 * thrust - 10.0 * coil)],
             },
-            (0.0, 0.02 * coil - 0.095 * thrust, 0.015 * coil - 0.036 * thrust),
+            (0.0, 0.02 * coil - 0.075 * thrust, 0.008 * coil - 0.028 * thrust),
         )
 
     scene = bpy.context.scene
@@ -173,24 +231,24 @@ def _add_sculpted_hand(
     f_key = finger_key or palm_key
     wx, wy, wz = wrist_pos
     palm_rings = [
-        core.ellipse_ring(wx, wy, wz, 0.019, 0.028, 8),
-        core.ellipse_ring(wx + 0.002 * side, wy - 0.003, wz - 0.021, 0.020, 0.033, 8),
-        core.ellipse_ring(wx + 0.001 * side, wy - 0.005, wz - 0.042, 0.017, 0.030, 8),
+        core.ellipse_ring(wx, wy, wz, 0.018, 0.027, 8),
+        core.ellipse_ring(wx + 0.002 * side, wy - 0.003, wz - 0.020, 0.019, 0.031, 8),
+        core.ellipse_ring(wx + 0.001 * side, wy - 0.005, wz - 0.041, 0.016, 0.028, 8),
     ]
     body.loft(palm_rings, palm_key, cap_start=palm_key, cap_end=palm_key)
 
     finger_rings = [
-        core.ellipse_ring(wx + 0.001 * side, wy - 0.006, wz - 0.040, 0.016, 0.028, 8),
-        core.ellipse_ring(wx - 0.006 * side, wy - 0.009, wz - 0.062, 0.014, 0.025, 8),
-        core.ellipse_ring(wx - 0.015 * side, wy - 0.006, wz - 0.078, 0.010, 0.019, 8),
+        core.ellipse_ring(wx + 0.001 * side, wy - 0.006, wz - 0.039, 0.015, 0.026, 8),
+        core.ellipse_ring(wx - 0.005 * side, wy - 0.009, wz - 0.060, 0.013, 0.023, 8),
+        core.ellipse_ring(wx - 0.014 * side, wy - 0.006, wz - 0.075, 0.010, 0.018, 8),
     ]
     body.loft(finger_rings, f_key, cap_end=f_key)
 
     # Thumb: base in palm_key, tip in f_key
     body.limb(
         [
-            ((wx - 0.006 * side, wy - 0.023, wz - 0.015), 0.012, 0.012),
-            ((wx - 0.013 * side, wy - 0.035, wz - 0.033), 0.010, 0.010),
+            ((wx - 0.005 * side, wy - 0.022, wz - 0.015), 0.011, 0.011),
+            ((wx - 0.012 * side, wy - 0.034, wz - 0.032), 0.009, 0.009),
         ],
         palm_key,
         segs=6,
@@ -199,8 +257,8 @@ def _add_sculpted_hand(
     )
     body.limb(
         [
-            ((wx - 0.013 * side, wy - 0.035, wz - 0.033), 0.010, 0.010),
-            ((wx - 0.019 * side, wy - 0.040, wz - 0.050), 0.008, 0.008),
+            ((wx - 0.012 * side, wy - 0.034, wz - 0.032), 0.009, 0.009),
+            ((wx - 0.018 * side, wy - 0.039, wz - 0.048), 0.007, 0.007),
         ],
         f_key,
         segs=6,
@@ -464,24 +522,37 @@ def add_standard_limbs(
     cuff = cuff_pal or sleeve_top
     for side, tag_u, tag_f in ((1, "arm_l", "forearm_l"), (-1, "arm_r", "forearm_r")):
         body.tag = tag_u
-        body.sphere((0.168 * side, 0.0, 1.036 * hs), 0.056, 0.058, 0.054, sleeve_top, segs=12, rings=5)
+        body.sphere((0.184 * side, 0.004, 1.036 * hs), 0.054, 0.056, 0.052, sleeve_top, segs=12, rings=5)
         body.limb(
             [
-                ((0.170 * side, 0.0, 1.035 * hs), 0.054, 0.054),
-                ((0.208 * side, 0.002, 0.960 * hs), 0.047, 0.049),
-                ((0.242 * side, 0.004, 0.885 * hs), 0.043, 0.044),
+                ((0.184 * side, 0.004, 1.036 * hs), 0.053, 0.054),
+                ((0.212 * side, 0.012, 0.955 * hs), 0.046, 0.048),
+                ((0.228 * side, 0.016, 0.875 * hs), 0.042, 0.044),
             ],
             sleeve_top,
             segs=12,
             cap_start=sleeve_top,
             cap_end=sleeve_top,
         )
+        if sleeve_bot == skin_key:
+            # Clean short-sleeve cuff ring transitioning onto bare elbow/forearm
+            body.limb(
+                [
+                    ((0.223 * side, 0.014, 0.895 * hs), 0.047, 0.049),
+                    ((0.228 * side, 0.016, 0.872 * hs), 0.046, 0.048),
+                ],
+                cuff,
+                segs=12,
+                cap_start=cuff,
+                cap_end=skin_key,
+            )
+
         body.tag = tag_f
         body.limb(
             [
-                ((0.242 * side, 0.004, 0.885 * hs), 0.044, 0.044),
-                ((0.272 * side, -0.008, 0.815 * hs), 0.042, 0.043),
-                ((0.296 * side, -0.018, 0.745 * hs), 0.036, 0.037),
+                ((0.228 * side, 0.016, 0.875 * hs), 0.042, 0.043),
+                ((0.238 * side, -0.004, 0.800 * hs), 0.039, 0.041),
+                ((0.244 * side, -0.024, 0.728 * hs), 0.034, 0.035),
             ],
             sleeve_bot,
             segs=12,
@@ -492,8 +563,8 @@ def add_standard_limbs(
             # Folded sleeve cuff
             body.limb(
                 [
-                    ((0.292 * side, -0.017, 0.752 * hs), 0.041, 0.042),
-                    ((0.300 * side, -0.020, 0.722 * hs), 0.040, 0.041),
+                    ((0.243 * side, -0.021, 0.738 * hs), 0.040, 0.041),
+                    ((0.245 * side, -0.025, 0.715 * hs), 0.039, 0.040),
                 ],
                 cuff,
                 segs=12,
@@ -503,24 +574,25 @@ def add_standard_limbs(
         # Wrist + sculpted hand
         body.limb(
             [
-                ((0.299 * side, -0.020, 0.726 * hs), 0.025, 0.027),
-                ((0.304 * side, -0.022, 0.706 * hs), 0.022, 0.025),
+                ((0.244 * side, -0.024, 0.722 * hs), 0.024, 0.026),
+                ((0.245 * side, -0.024, 0.706 * hs), 0.021, 0.024),
             ],
             hand,
             segs=10,
             cap_start=hand,
             cap_end=hand,
         )
-        _add_sculpted_hand(body, side, (0.305 * side, -0.022, 0.710 * hs), hand, finger_key=finger_key)
+        _add_sculpted_hand(body, side, (0.245 * side, -0.024, 0.708 * hs), hand, finger_key=finger_key)
 
-    for side, tag_l, tag_s in ((1, "leg_l", "shin_l"), (-1, "leg_r", "shin_r")):
+    cx_leg = 0.098
+    for side, tag_l, tag_s, tag_ft in ((1, "leg_l", "shin_l", "foot_l"), (-1, "leg_r", "shin_r", "foot_r")):
         body.tag = tag_l
         if shorts:
             body.limb(
                 [
-                    ((0.092 * side, 0.0, 0.685 * hs), 0.078, 0.084),
-                    ((0.100 * side, -0.002, 0.550 * hs), 0.074, 0.078),
-                    ((0.105 * side, 0.0, 0.430 * hs), 0.070, 0.074),
+                    ((0.088 * side, 0.002, 0.680 * hs), 0.074, 0.080),
+                    ((0.096 * side, -0.004, 0.550 * hs), 0.070, 0.075),
+                    ((cx_leg * side, -0.002, 0.430 * hs), 0.066, 0.070),
                 ],
                 pants_top,
                 segs=12,
@@ -530,8 +602,8 @@ def add_standard_limbs(
             # Shorts hem cuff
             body.limb(
                 [
-                    ((0.104 * side, 0.0, 0.452 * hs), 0.075, 0.079),
-                    ((0.105 * side, 0.0, 0.422 * hs), 0.074, 0.078),
+                    ((0.097 * side, -0.002, 0.452 * hs), 0.071, 0.075),
+                    ((cx_leg * side, -0.002, 0.422 * hs), 0.070, 0.074),
                 ],
                 pants_top,
                 segs=12,
@@ -541,8 +613,8 @@ def add_standard_limbs(
             # Exposed knee
             body.limb(
                 [
-                    ((0.105 * side, 0.0, 0.430 * hs), 0.056, 0.060),
-                    ((0.105 * side, 0.0, 0.395 * hs), 0.054, 0.058),
+                    ((cx_leg * side, -0.002, 0.430 * hs), 0.054, 0.058),
+                    ((cx_leg * side, -0.002, 0.395 * hs), 0.052, 0.056),
                 ],
                 skin_key,
                 segs=12,
@@ -552,26 +624,24 @@ def add_standard_limbs(
         else:
             body.limb(
                 [
-                    ((0.092 * side, 0.0, 0.685 * hs), 0.078, 0.084),
-                    ((0.100 * side, -0.002, 0.540 * hs), 0.072, 0.076),
-                    ((0.105 * side, 0.0, 0.400 * hs), 0.062, 0.066),
+                    ((0.088 * side, 0.002, 0.680 * hs), 0.074, 0.080),
+                    ((0.096 * side, -0.004, 0.540 * hs), 0.068, 0.074),
+                    ((cx_leg * side, -0.002, 0.400 * hs), 0.060, 0.064),
                 ],
                 pants_top,
                 segs=12,
                 cap_start=pants_top,
                 cap_end=pants_top,
             )
-            # Kneecap contour
-            body.sphere((0.105 * side, -0.045, 0.408 * hs), 0.043, 0.027, 0.040, pants_bot, segs=10, rings=4)
 
         body.tag = tag_s
         if shorts:
             # Bare calf + folded sock cuff + sock into boot
             body.limb(
                 [
-                    ((0.105 * side, 0.0, 0.395 * hs), 0.054, 0.058),
-                    ((0.105 * side, 0.006, 0.295 * hs), 0.055, 0.060),
-                    ((0.105 * side, 0.002, 0.220), 0.048, 0.052),
+                    ((cx_leg * side, -0.002, 0.395 * hs), 0.052, 0.056),
+                    ((cx_leg * side, 0.008, 0.295 * hs), 0.054, 0.059),
+                    ((cx_leg * side, 0.004, 0.220), 0.047, 0.051),
                 ],
                 skin_key,
                 segs=12,
@@ -580,8 +650,8 @@ def add_standard_limbs(
             )
             body.limb(
                 [
-                    ((0.105 * side, 0.002, 0.230), 0.053, 0.057),
-                    ((0.105 * side, 0.002, 0.195), 0.052, 0.056),
+                    ((cx_leg * side, 0.004, 0.230), 0.052, 0.056),
+                    ((cx_leg * side, 0.004, 0.195), 0.051, 0.055),
                 ],
                 "socks",
                 segs=12,
@@ -590,8 +660,8 @@ def add_standard_limbs(
             )
             body.limb(
                 [
-                    ((0.105 * side, 0.002, 0.195), 0.049, 0.053),
-                    ((0.105 * side, 0.002, 0.145), 0.048, 0.052),
+                    ((cx_leg * side, 0.004, 0.195), 0.048, 0.052),
+                    ((cx_leg * side, 0.004, 0.145), 0.047, 0.051),
                 ],
                 "socks",
                 segs=12,
@@ -601,28 +671,29 @@ def add_standard_limbs(
         else:
             body.limb(
                 [
-                    ((0.105 * side, 0.0, 0.400 * hs), 0.060, 0.064),
-                    ((0.105 * side, 0.006, 0.285 * hs), 0.060, 0.066),
-                    ((0.105 * side, 0.002, 0.115), 0.048, 0.052),
+                    ((cx_leg * side, -0.002, 0.400 * hs), 0.059, 0.063),
+                    ((cx_leg * side, 0.010, 0.305 * hs), 0.058, 0.065),
+                    ((cx_leg * side, 0.004, 0.115), 0.047, 0.051),
                 ],
-                pants_bot,
+                pants_top,
                 segs=12,
-                cap_start=pants_bot,
+                cap_start=pants_top,
                 cap_end=pants_bot,
             )
             if shoe_style in ("loafer", "dress_shoe"):
                 body.limb(
                     [
-                        ((0.105 * side, 0.002, 0.145), 0.055, 0.059),
-                        ((0.105 * side, 0.002, 0.112), 0.054, 0.058),
+                        ((cx_leg * side, 0.004, 0.148), 0.054, 0.058),
+                        ((cx_leg * side, 0.004, 0.114), 0.053, 0.057),
                     ],
-                    pants_top,
+                    pants_bot,
                     segs=12,
                     cap_start=pants_top,
                     cap_end=pants_bot,
                 )
 
-        _add_sculpted_footwear(body, side, 0.105 * side, shoe_main, shoe_sole, shoe_accent, shoe_style)
+        body.tag = tag_ft
+        _add_sculpted_footwear(body, side, cx_leg * side, shoe_main, shoe_sole, shoe_accent, shoe_style)
 
 
 def add_torso(
@@ -636,15 +707,16 @@ def add_torso(
     collar_in_pal: str | None = None,
     belt_pal: str | None = None,
     buckle_pal: str | None = None,
+    pelvis_pal: str | None = None,
 ) -> core.Sec:
     torso_sec = core.Sec(
         [
-            (0.68 * hs, 0.002, 0.164, 0.110, 0.120),
-            (0.78 * hs, 0.002, 0.146, 0.098, 0.108),
-            (0.89 * hs, 0.000, 0.168, 0.116, 0.122),
-            (0.99 * hs, -0.002, 0.184, 0.126, 0.130),
-            (1.06 * hs, 0.000, 0.178, 0.112, 0.120),
-            (1.11 * hs, 0.004, 0.118, 0.084, 0.090),
+            (0.700 * hs, 0.002, 0.160, 0.114, 0.122),
+            (0.790 * hs, 0.002, 0.148, 0.106, 0.114),
+            (0.900 * hs, 0.000, 0.168, 0.124, 0.128),
+            (0.990 * hs, -0.002, 0.184, 0.132, 0.134),
+            (1.055 * hs, 0.000, 0.180, 0.118, 0.124),
+            (1.105 * hs, 0.004, 0.116, 0.088, 0.092),
         ],
         pf=0.86,
         pb=0.92,
@@ -664,17 +736,31 @@ def add_torso(
     body.face(t_rings[0][::-1], lower_pal)
     body.face(t_rings[-1], center_pal(4) if callable(center_pal) else center_pal)
 
+    if pelvis_pal:
+        body.tag = "hips"
+        pelvis_sec = core.Sec(
+            [
+                (0.605 * hs, 0.002, 0.072, 0.068, 0.074),
+                (0.640 * hs, 0.002, 0.146, 0.098, 0.108),
+                (0.680 * hs, 0.002, 0.156, 0.108, 0.116),
+                (0.718 * hs, 0.002, 0.158, 0.112, 0.120),
+            ],
+            pf=0.86,
+            pb=0.90,
+        )
+        body.loft([pelvis_sec.ring(z, 16) for z in pelvis_sec.z], pelvis_pal, cap_start=pelvis_pal, cap_end=pelvis_pal)
+
     if collar_pal:
         body.tag = "chest"
         c_out = []
         c_in = []
-        for rz, rx, ry in ((1.095 * hs, 0.098, 0.088), (1.152 * hs, 0.118, 0.102)):
+        for rz, rx, ry in ((1.095 * hs, 0.098, 0.086), (1.148 * hs, 0.114, 0.098)):
             row_o = []
             row_i = []
             for s_i in range(9):
                 ang = math.radians(-48 + 276 * s_i / 8)
-                row_o.append(Vector((math.cos(ang) * rx, 0.010 + math.sin(ang) * ry, rz)))
-                row_i.append(Vector((math.cos(ang) * (rx - 0.018), 0.010 + math.sin(ang) * (ry - 0.016), rz)))
+                row_o.append(Vector((math.cos(ang) * rx, 0.008 + math.sin(ang) * ry, rz)))
+                row_i.append(Vector((math.cos(ang) * (rx - 0.016), 0.008 + math.sin(ang) * (ry - 0.014), rz)))
             c_out.append(row_o)
             c_in.append(row_i)
         body.shell(c_out, c_in, collar_pal, collar_in_pal or collar_pal, collar_pal)
@@ -687,10 +773,111 @@ def add_torso(
         ]
         body.loft(belt_rings, belt_pal, cap_start=belt_pal, cap_end=belt_pal)
         if buckle_pal:
-            body.box((0.0, -0.112, 0.768 * hs), 0.056, 0.018, 0.048, buckle_pal)
-            body.box((0.0, -0.117, 0.768 * hs), 0.024, 0.016, 0.024, belt_pal)
+            fy_b = torso_sec.front_y(0.0, 0.768 * hs) - 0.008
+            body.mat_kind = "metal"
+            body.box((0.0, fy_b, 0.768 * hs), 0.056, 0.018, 0.048, buckle_pal)
+            body.mat_kind = None
+            body.box((0.0, fy_b - 0.005, 0.768 * hs), 0.024, 0.016, 0.024, belt_pal)
 
     return torso_sec
+
+
+def _add_over_shoulder_strap(
+    body: core.Part,
+    side: float,
+    torso_sec: core.Sec,
+    hs: float,
+    pal_strap: str = "strap",
+    pal_buckle: str | None = None,
+    apron_mode: bool = False,
+) -> None:
+    """Build a twist-free flat contoured strap arching cleanly over the shoulder."""
+    def th(d_deg: float) -> float:
+        ang = math.radians(d_deg)
+        return -math.pi * 0.5 + ang if side > 0 else -math.pi * 0.5 - ang
+
+    def surf(d_deg: float, z: float, grow: float = 0.0045) -> tuple[Vector, Vector]:
+        t_ang = th(d_deg)
+        return torso_sec.pt(t_ang, z, grow=grow), torso_sec.normal(t_ang, z)
+
+    if apron_mode:
+        c1_p, c1_n = surf(30.0, 1.005 * hs, grow=0.006)
+        b1_p, b1_n = surf(132.0, 0.960 * hs, grow=0.005)
+        b2_p, b2_n = surf(138.0, 0.785 * hs, grow=0.006)
+        waypoints = [
+            (c1_p, c1_n, 0.014, 0.0055),
+            (Vector((0.098 * side, -0.072, 1.076 * hs)), Vector((0.25 * side, -0.58, 0.77)).normalized(), 0.015, 0.0060),
+            (Vector((0.105 * side, 0.004, 1.110 * hs)), Vector((0.22 * side, 0.00, 0.97)).normalized(), 0.015, 0.0065),
+            (Vector((0.096 * side, 0.082, 1.086 * hs)), Vector((0.20 * side, 0.48, 0.85)).normalized(), 0.015, 0.0060),
+            (b1_p, b1_n, 0.014, 0.0055),
+            (b2_p, b2_n, 0.014, 0.0055),
+        ]
+    else:
+        c1_p, c1_n = surf(44.0, 1.005 * hs, grow=0.0045)
+        c2_p, c2_n = surf(44.0, 0.920 * hs, grow=0.0045)
+        c3_p, c3_n = surf(64.0, 0.845 * hs, grow=0.0045)
+        u_p, u_n = surf(92.0, 0.805 * hs, grow=0.0045)
+        r_p, r_n = surf(130.0, 0.785 * hs, grow=0.0045)
+        waypoints = [
+            (Vector((0.086 * side, 0.145, 1.035 * hs)), Vector((0.15 * side, 0.78, 0.60)).normalized(), 0.020, 0.0075),
+            (Vector((0.112 * side, 0.080, 1.092 * hs)), Vector((0.22 * side, 0.44, 0.87)).normalized(), 0.021, 0.0085),
+            (Vector((0.125 * side, 0.002, 1.108 * hs)), Vector((0.22 * side, 0.00, 0.97)).normalized(), 0.022, 0.0090),
+            (Vector((0.130 * side, -0.076, 1.076 * hs)), Vector((0.30 * side, -0.56, 0.77)).normalized(), 0.021, 0.0085),
+            (c1_p, c1_n, 0.020, 0.0080),
+            (c2_p, c2_n, 0.019, 0.0075),
+            (c3_p, c3_n, 0.018, 0.0070),
+            (u_p, u_n, 0.016, 0.0065),
+            (r_p, r_n, 0.016, 0.0065),
+            (Vector((0.098 * side, 0.150, 0.778 * hs)), Vector((0.40 * side, 0.88, -0.25)).normalized(), 0.016, 0.0065),
+        ]
+
+    sm_pts = core.catmull([w[0] for w in waypoints], samples=3)
+    sm_nrms = core.catmull([w[1] for w in waypoints], samples=3)
+    sm_szs = core.catmull([Vector((w[2], w[3], 0.0)) for w in waypoints], samples=3)
+
+    prof = [
+        (1.00, 0.15),
+        (0.78, 1.00),
+        (-0.78, 1.00),
+        (-1.00, 0.15),
+        (-0.78, -0.65),
+        (0.78, -0.65),
+    ]
+    rings = []
+    m = len(sm_pts)
+    for i in range(m):
+        pos = sm_pts[i]
+        tan = (sm_pts[min(i + 1, m - 1)] - sm_pts[max(i - 1, 0)]).normalized()
+        n_raw = sm_nrms[i]
+        n = n_raw - tan * n_raw.dot(tan)
+        n = n.normalized() if n.length >= 1e-5 else Vector((side, -0.2, 0.8)).normalized()
+        side_v = tan.cross(n).normalized()
+        hw = max(0.006, sm_szs[i].x)
+        ht = max(0.003, sm_szs[i].y)
+        rings.append([pos + side_v * (hw * sw) + n * (ht * sh) for sw, sh in prof])
+
+    body.loft(rings, pal_strap, closed=True, cap_start=pal_strap, cap_end=pal_strap)
+
+    if pal_buckle and not apron_mode:
+        rot_z = (math.pi * 0.5 - abs(th(44.0))) * side
+        body.mat_kind = "metal"
+        body.box(
+            (c2_p.x + c2_n.x * 0.006, c2_p.y + c2_n.y * 0.006, 0.922 * hs),
+            0.044,
+            0.015,
+            0.025,
+            pal_buckle,
+            rot_euler=(0.0, 0.0, rot_z),
+        )
+        body.mat_kind = None
+        body.box(
+            (c2_p.x + c2_n.x * 0.006, c2_p.y + c2_n.y * 0.006, 0.892 * hs),
+            0.042,
+            0.014,
+            0.013,
+            pal_strap,
+            rot_euler=(0.0, 0.0, rot_z),
+        )
 
 
 def add_cape(
@@ -713,7 +900,7 @@ def add_cape(
     for r in range(rows_n):
         t = r / (rows_n - 1)
         w = w_top + (w_bot - w_top) * t
-        y_back = 0.130 + arch_back * t + 0.024 * math.sin(t * math.pi)
+        y_back = 0.142 + arch_back * t + 0.024 * math.sin(t * math.pi)
         body.tag = "chest" if r <= 1 else ("spine" if r == 2 else "hips")
         o_row = []
         i_row = []
@@ -869,7 +1056,7 @@ def build_prof_copolla() -> np.ndarray:
         "gold": "#eab308",
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
-    mat_pal = core.make_palette_material("Mat_ProfCopolla")
+    mat_pal = core.make_pbr_materials("Mat_ProfCopolla")
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_ProfFace")
 
@@ -952,10 +1139,10 @@ def build_prof_copolla() -> np.ndarray:
 
     # Neck
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.048, 0.045), ((0.0, 0.0, 1.18 * hs), 0.046, 0.044)], "skin", segs=10)
+    body.limb([((0.0, 0.0, 1.075 * hs), 0.056, 0.052), ((0.0, 0.0, 1.20 * hs), 0.047, 0.045)], "skin", segs=10)
 
     # Torso: crisp shirt collar/vest + open white lab coat
-    add_torso(
+    torso_sec = add_torso(
         body,
         hs,
         lambda k: "shirt" if k >= 3 else "vest",
@@ -964,6 +1151,7 @@ def build_prof_copolla() -> np.ndarray:
         open_v=True,
         collar_pal="coat",
         collar_in_pal="coat_dk",
+        pelvis_pal="pants",
     )
 
     # Dress shirt collar points + tie knot + tapered tie blade
@@ -971,38 +1159,41 @@ def build_prof_copolla() -> np.ndarray:
     for side in (1, -1):
         body.plate(
             [
-                Vector((0.012 * side, -0.096, 1.115 * hs)),
-                Vector((0.055 * side, -0.104, 1.095 * hs)),
-                Vector((0.046 * side, -0.116, 1.055 * hs)),
-                Vector((0.008 * side, -0.108, 1.095 * hs)),
+                Vector((0.012 * side, torso_sec.front_y(0.012, 1.115 * hs), 1.115 * hs)),
+                Vector((0.055 * side, torso_sec.front_y(0.055, 1.095 * hs) - 0.002, 1.095 * hs)),
+                Vector((0.046 * side, torso_sec.front_y(0.046, 1.055 * hs) - 0.004, 1.055 * hs)),
+                Vector((0.008 * side, torso_sec.front_y(0.008, 1.095 * hs) - 0.002, 1.095 * hs)),
             ],
             Vector((0.0, -0.006, 0.0)),
             "shirt",
         )
     # Tie knot & blade
-    body.octa((0.0, -0.114, 1.090 * hs), 0.018, 0.012, 0.018, "tie_dk")
+    fy_tk = torso_sec.front_y(0.0, 1.085 * hs) - 0.006
+    fy_tb0 = torso_sec.front_y(0.0, 1.075 * hs) - 0.010
+    fy_tb1 = torso_sec.front_y(0.0, 0.945 * hs) - 0.005
+    body.octa((0.0, fy_tk, 1.085 * hs), 0.018, 0.012, 0.018, "tie_dk")
     body.plate(
         [
-            Vector((-0.014, -0.120, 1.080 * hs)),
-            Vector((0.014, -0.120, 1.080 * hs)),
-            Vector((0.022, -0.126, 0.945 * hs)),
-            Vector((0.0, -0.124, 0.915 * hs)),
-            Vector((-0.022, -0.126, 0.945 * hs)),
+            Vector((-0.014, fy_tb0, 1.075 * hs)),
+            Vector((0.014, fy_tb0, 1.075 * hs)),
+            Vector((0.022, fy_tb1, 0.945 * hs)),
+            Vector((0.0, fy_tb1 + 0.002, 0.915 * hs)),
+            Vector((-0.022, fy_tb1, 0.945 * hs)),
         ],
         Vector((0.0, 0.008, 0.0)),
         "tie",
         "tie_dk",
     )
 
-    # Notched lab coat lapels + breast pen pocket + lower patch pockets
+    # Notched lab coat lapels + breast pen pocket
     for side in (1, -1):
         # Upper notched lapel
         body.plate(
             [
-                Vector((0.046 * side, -0.112, 0.99 * hs)),
-                Vector((0.088 * side, -0.118, 1.02 * hs)),
-                Vector((0.105 * side, -0.102, 1.095 * hs)),
-                Vector((0.068 * side, -0.094, 1.105 * hs)),
+                Vector((0.046 * side, torso_sec.front_y(0.046, 0.99 * hs) - 0.002, 0.99 * hs)),
+                Vector((0.088 * side, torso_sec.front_y(0.088, 1.02 * hs) - 0.004, 1.02 * hs)),
+                Vector((0.102 * side, torso_sec.front_y(0.102, 1.092 * hs) - 0.003, 1.092 * hs)),
+                Vector((0.066 * side, torso_sec.front_y(0.066, 1.102 * hs) - 0.002, 1.102 * hs)),
             ],
             Vector((0.0, -0.012, 0.0)),
             "coat_dk",
@@ -1011,28 +1202,33 @@ def build_prof_copolla() -> np.ndarray:
         # Lower lapel drop
         body.plate(
             [
-                Vector((0.040 * side, -0.112, 0.85 * hs)),
-                Vector((0.065 * side, -0.120, 0.87 * hs)),
-                Vector((0.072 * side, -0.122, 0.99 * hs)),
-                Vector((0.046 * side, -0.112, 0.99 * hs)),
+                Vector((0.040 * side, torso_sec.front_y(0.040, 0.85 * hs) - 0.002, 0.85 * hs)),
+                Vector((0.065 * side, torso_sec.front_y(0.065, 0.87 * hs) - 0.004, 0.87 * hs)),
+                Vector((0.072 * side, torso_sec.front_y(0.072, 0.99 * hs) - 0.004, 0.99 * hs)),
+                Vector((0.046 * side, torso_sec.front_y(0.046, 0.99 * hs) - 0.002, 0.99 * hs)),
             ],
             Vector((0.0, -0.010, 0.0)),
             "coat",
             "coat_dk",
         )
     # Breast pen pocket + red/gold pen
+    fy_p0 = torso_sec.front_y(0.130, 0.935 * hs) - 0.003
+    fy_p1 = torso_sec.front_y(0.082, 0.935 * hs) - 0.003
     body.plate(
         [
-            Vector((-0.132, -0.108, 0.935 * hs)),
-            Vector((-0.082, -0.124, 0.935 * hs)),
-            Vector((-0.082, -0.124, 0.985 * hs)),
-            Vector((-0.132, -0.108, 0.985 * hs)),
+            Vector((-0.130, fy_p0, 0.935 * hs)),
+            Vector((-0.082, fy_p1, 0.935 * hs)),
+            Vector((-0.082, torso_sec.front_y(0.082, 0.985 * hs) - 0.003, 0.985 * hs)),
+            Vector((-0.130, torso_sec.front_y(0.130, 0.985 * hs) - 0.003, 0.985 * hs)),
         ],
         Vector((0.0, -0.008, 0.0)),
         "coat_dk",
     )
-    body.limb([((-0.102, -0.122, 0.960 * hs), 0.006, 0.006), ((-0.102, -0.124, 1.008 * hs), 0.006, 0.006)], "pen", segs=6)
-    body.sphere((-0.102, -0.124, 1.010 * hs), 0.007, 0.007, 0.007, "gold", segs=6, rings=3)
+    fy_pen = torso_sec.front_y(0.102, 0.985 * hs) - 0.006
+    body.limb([((-0.102, fy_pen, 0.960 * hs), 0.006, 0.006), ((-0.102, fy_pen, 1.008 * hs), 0.006, 0.006)], "pen", segs=6)
+    body.mat_kind = "metal"
+    body.sphere((-0.102, fy_pen, 1.010 * hs), 0.007, 0.007, 0.007, "gold", segs=6, rings=3)
+    body.mat_kind = None
 
     # Flared open-front lab coat skirt (sculpted shell from waist z=0.77*hs down to z=0.39*hs)
     skirt_outer = []
@@ -1076,7 +1272,7 @@ def build_prof_copolla() -> np.ndarray:
         shoe_style="loafer",
     )
 
-    core.finalize(body, mat_pal, col, seed=211, jitter=0.020, shade_min=0.77)
+    core.finalize(body, mat_pal, col, seed=211, jitter=0.020, shade_min=0.77, faceted=True)
     arm = build_humanoid_rig_and_clips("ProfCopolla", col, hs)
     return export_npc("prof_copolla", arm, target_z=0.82, face_target=head_c)
 
@@ -1101,7 +1297,7 @@ def build_rival() -> np.ndarray:
         "sole": "#111018",
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
-    mat_pal = core.make_palette_material("Mat_Rival")
+    mat_pal = core.make_pbr_materials("Mat_Rival")
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_RivalFace")
 
@@ -1139,7 +1335,7 @@ def build_rival() -> np.ndarray:
 
     # Neck + high flared upturned jacket collar
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.048, 0.045), ((0.0, 0.0, 1.18 * hs), 0.046, 0.044)], "skin", segs=10)
+    body.limb([((0.0, 0.0, 1.075 * hs), 0.056, 0.052), ((0.0, 0.0, 1.20 * hs), 0.047, 0.045)], "skin", segs=10)
     c_out, c_in = [], []
     for rz, rx, ry in ((1.085 * hs, 0.112, 0.098), (1.175 * hs, 0.140, 0.120)):
         ro, ri = [], []
@@ -1151,34 +1347,34 @@ def build_rival() -> np.ndarray:
         c_in.append(ri)
     body.shell(c_out, c_in, "purple", "purple_hi", "trim")
 
-    add_torso(body, hs, "black", "purple", "black", open_v=True, belt_pal="black", buckle_pal="silver")
+    torso_sec = add_torso(body, hs, "black", "purple", "black", open_v=True, belt_pal="black", buckle_pal="silver", pelvis_pal="pants")
     # Open jacket lapels + shoulder armor + silver pendant on chain
     body.tag = "chest"
     for side in (1, -1):
         body.plate(
             [
-                Vector((0.044 * side, -0.112, 0.96 * hs)),
-                Vector((0.078 * side, -0.120, 0.99 * hs)),
-                Vector((0.105 * side, -0.100, 1.09 * hs)),
-                Vector((0.068 * side, -0.092, 1.10 * hs)),
+                Vector((0.044 * side, torso_sec.front_y(0.044, 0.96 * hs) - 0.002, 0.96 * hs)),
+                Vector((0.078 * side, torso_sec.front_y(0.078, 0.99 * hs) - 0.004, 0.99 * hs)),
+                Vector((0.102 * side, torso_sec.front_y(0.102, 1.09 * hs) - 0.003, 1.09 * hs)),
+                Vector((0.066 * side, torso_sec.front_y(0.066, 1.10 * hs) - 0.002, 1.10 * hs)),
             ],
             Vector((0.0, -0.012, 0.0)),
             "black",
             "purple_hi",
         )
         # Sculpted shoulder armor cap
-        body.sphere((0.168 * side, 0.0, 1.055 * hs), 0.064, 0.068, 0.040, "black", segs=10, rings=4)
+        body.sphere((0.184 * side, 0.004, 1.052 * hs), 0.062, 0.066, 0.038, "black", segs=10, rings=4)
         # Pendant cord
         body.limb(
             [
-                ((0.046 * side, -0.088, 1.095 * hs), 0.005, 0.005),
-                ((0.0, -0.118, 0.985 * hs), 0.005, 0.005),
+                ((0.046 * side, torso_sec.front_y(0.046, 1.09 * hs) - 0.004, 1.090 * hs), 0.005, 0.005),
+                ((0.0, torso_sec.front_y(0.0, 0.985 * hs) - 0.004, 0.985 * hs), 0.005, 0.005),
             ],
             "silver",
             segs=5,
         )
     # Silver pendant diamond
-    body.octa((0.0, -0.128, 0.962 * hs), 0.022, 0.012, 0.028, "silver")
+    body.octa((0.0, torso_sec.front_y(0.0, 0.962 * hs) - 0.006, 0.962 * hs), 0.022, 0.012, 0.028, "silver")
 
     add_standard_limbs(
         body,
@@ -1197,7 +1393,7 @@ def build_rival() -> np.ndarray:
         shoe_style="boot",
     )
 
-    core.finalize(body, mat_pal, col, seed=212, jitter=0.022, shade_min=0.76)
+    core.finalize(body, mat_pal, col, seed=212, jitter=0.022, shade_min=0.76, faceted=True)
     arm = build_humanoid_rig_and_clips("Rival", col, hs)
     return export_npc("rival", arm, target_z=0.82, face_target=head_c)
 
@@ -1228,7 +1424,7 @@ def build_gym_leader_flora() -> np.ndarray:
         "sole": "#3a2212",
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
-    mat_pal = core.make_palette_material("Mat_Flora")
+    mat_pal = core.make_pbr_materials("Mat_Flora")
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_FloraFace")
 
@@ -1313,9 +1509,9 @@ def build_gym_leader_flora() -> np.ndarray:
         body.cone((fx + lx * 0.3, fy, fz + lz * 0.3), (fx + lx, fy + ly, fz + lz), 0.028, "emerald_hi", segs=4)
 
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.045, 0.043), ((0.0, 0.0, 1.18 * hs), 0.043, 0.041)], "skin", segs=10)
+    body.limb([((0.0, 0.0, 1.075 * hs), 0.052, 0.048), ((0.0, 0.0, 1.20 * hs), 0.044, 0.042)], "skin", segs=10)
 
-    add_torso(body, hs, "tunic", "emerald", "emerald_hi", open_v=True, belt_pal="hat_band", buckle_pal="gold")
+    torso_sec = add_torso(body, hs, "tunic", "emerald", "emerald_hi", open_v=True, belt_pal="hat_band", buckle_pal="gold", pelvis_pal="pants")
     # Ruffled botanical tunic hem (16-seg flared scalloped skirt around hips z=0.75 -> 0.56)
     body.tag = "hips"
     ruffle_rings = []
@@ -1324,7 +1520,7 @@ def build_gym_leader_flora() -> np.ndarray:
         for i in range(16):
             ang = -math.pi / 2 + 2 * math.pi * i / 16
             mod = 1.0 + amp * math.cos(8 * ang) / 0.18
-            row.append(Vector((0.168 * r_base * mod * math.cos(ang), 0.118 * r_base * mod * math.sin(ang), rz)))
+            row.append(Vector((0.168 * r_base * mod * math.cos(ang), 0.124 * r_base * mod * math.sin(ang), rz)))
         ruffle_rings.append(row)
     body.loft(ruffle_rings, lambda k, _i: "tunic" if k == 1 else "emerald_hi", cap_end="emerald")
 
@@ -1332,11 +1528,24 @@ def build_gym_leader_flora() -> np.ndarray:
     add_cape(body, hs, z_top=1.08 * hs, z_bot=0.33 * hs, w_top=0.19, w_bot=0.35, pal_outer="emerald", pal_inner="cape_in", scalloped=True)
     body.tag = "chest"
     for side in (1, -1):
-        body.octa((0.145 * side, -0.088, 1.06 * hs), 0.056, 0.032, 0.034, "emerald_hi")
-        body.limb([((0.11 * side, -0.095, 1.06 * hs), 0.008, 0.008), ((0.015 * side, -0.116, 1.045 * hs), 0.007, 0.007)], "gold", segs=5)
+        fy_m = torso_sec.front_y(0.140, 1.05 * hs) - 0.004
+        body.octa((0.140 * side, fy_m, 1.055 * hs), 0.056, 0.032, 0.034, "emerald_hi")
+        body.mat_kind = "metal"
+        body.limb(
+            [
+                ((0.11 * side, torso_sec.front_y(0.11, 1.055 * hs) - 0.006, 1.055 * hs), 0.008, 0.008),
+                ((0.015 * side, torso_sec.front_y(0.015, 1.045 * hs) - 0.006, 1.045 * hs), 0.007, 0.007),
+            ],
+            "gold",
+            segs=5,
+        )
+        body.mat_kind = None
     # Gold brooch with floral ruby center
-    body.octa((0.0, -0.118, 1.045 * hs), 0.028, 0.014, 0.028, "gold")
-    body.octa((0.0, -0.126, 1.045 * hs), 0.014, 0.010, 0.014, "flower")
+    fy_br = torso_sec.front_y(0.0, 1.045 * hs) - 0.006
+    body.mat_kind = "metal"
+    body.octa((0.0, fy_br, 1.045 * hs), 0.028, 0.014, 0.028, "gold")
+    body.mat_kind = None
+    body.octa((0.0, fy_br - 0.008, 1.045 * hs), 0.014, 0.010, 0.014, "flower")
 
     add_standard_limbs(
         body,
@@ -1353,7 +1562,7 @@ def build_gym_leader_flora() -> np.ndarray:
         shoe_style="vine_boot",
     )
 
-    core.finalize(body, mat_pal, col, seed=213, jitter=0.022, shade_min=0.77)
+    core.finalize(body, mat_pal, col, seed=213, jitter=0.022, shade_min=0.77, faceted=True)
     arm = build_humanoid_rig_and_clips("GymLeaderFlora", col, hs)
     return export_npc("gym_leader_flora", arm, target_z=0.82, face_target=head_c)
 
@@ -1380,7 +1589,7 @@ def build_gym_leader_volt() -> np.ndarray:
         "sole": "#111827",
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
-    mat_pal = core.make_palette_material("Mat_Volt")
+    mat_pal = core.make_pbr_materials("Mat_Volt")
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_VoltFace")
 
@@ -1429,9 +1638,9 @@ def build_gym_leader_volt() -> np.ndarray:
         body.octa((0.214 * side, -0.01, 1.36 * hs), 0.010, 0.020, 0.020, "visor_amber")
 
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.048, 0.045), ((0.0, 0.0, 1.18 * hs), 0.046, 0.044)], "skin", segs=10)
+    body.limb([((0.0, 0.0, 1.075 * hs), 0.056, 0.052), ((0.0, 0.0, 1.20 * hs), 0.047, 0.045)], "skin", segs=10)
 
-    add_torso(
+    torso_sec = add_torso(
         body,
         hs,
         "amber",
@@ -1442,6 +1651,7 @@ def build_gym_leader_volt() -> np.ndarray:
         collar_in_pal="visor_blk",
         belt_pal="visor_blk",
         buckle_pal="bolt",
+        pelvis_pal="pants",
     )
 
     # Sculpted lightning-bolt lapels + armored shoulder pads + utility belt pouches
@@ -1450,12 +1660,12 @@ def build_gym_leader_volt() -> np.ndarray:
         # Zigzag lightning lapel
         body.plate(
             [
-                Vector((0.042 * side, -0.112, 0.86 * hs)),
-                Vector((0.072 * side, -0.120, 0.93 * hs)),
-                Vector((0.054 * side, -0.124, 0.96 * hs)),
-                Vector((0.106 * side, -0.110, 1.04 * hs)),
-                Vector((0.088 * side, -0.102, 1.095 * hs)),
-                Vector((0.052 * side, -0.102, 1.085 * hs)),
+                Vector((0.042 * side, torso_sec.front_y(0.042, 0.86 * hs) - 0.002, 0.86 * hs)),
+                Vector((0.072 * side, torso_sec.front_y(0.072, 0.93 * hs) - 0.004, 0.93 * hs)),
+                Vector((0.054 * side, torso_sec.front_y(0.054, 0.96 * hs) - 0.004, 0.96 * hs)),
+                Vector((0.106 * side, torso_sec.front_y(0.106, 1.04 * hs) - 0.003, 1.04 * hs)),
+                Vector((0.088 * side, torso_sec.front_y(0.088, 1.09 * hs) - 0.002, 1.09 * hs)),
+                Vector((0.052 * side, torso_sec.front_y(0.052, 1.085 * hs) - 0.002, 1.085 * hs)),
             ],
             Vector((0.0, -0.014, 0.0)),
             "bolt",
@@ -1464,15 +1674,15 @@ def build_gym_leader_volt() -> np.ndarray:
         # Armored layered shoulder pauldrons
         body.loft(
             [
-                core.ellipse_ring(0.168 * side, 0.0, 1.040 * hs, 0.074, 0.080, 10),
-                core.ellipse_ring(0.180 * side, 0.0, 1.078 * hs, 0.068, 0.074, 10),
-                core.ellipse_ring(0.184 * side, 0.0, 1.098 * hs, 0.040, 0.046, 10),
+                core.ellipse_ring(0.180 * side, 0.004, 1.036 * hs, 0.072, 0.078, 10),
+                core.ellipse_ring(0.192 * side, 0.004, 1.074 * hs, 0.066, 0.072, 10),
+                core.ellipse_ring(0.196 * side, 0.004, 1.096 * hs, 0.038, 0.044, 10),
             ],
             lambda k, _i: "amber" if k == 0 else "jacket_hi",
             cap_end="amber",
         )
     # Chest lightning diamond emblem
-    body.octa((0.0, -0.122, 0.96 * hs), 0.042, 0.016, 0.058, "bolt")
+    body.octa((0.0, torso_sec.front_y(0.0, 0.96 * hs) - 0.004, 0.96 * hs), 0.042, 0.016, 0.058, "bolt")
 
     # Utility belt side battery pouches
     body.tag = "spine"
@@ -1503,7 +1713,7 @@ def build_gym_leader_volt() -> np.ndarray:
         shoe_style="metal_boot",
     )
 
-    core.finalize(body, mat_pal, col, seed=214, jitter=0.022, shade_min=0.76)
+    core.finalize(body, mat_pal, col, seed=214, jitter=0.022, shade_min=0.76, faceted=True)
     arm = build_humanoid_rig_and_clips("GymLeaderVolt", col, hs)
     return export_npc("gym_leader_volt", arm, target_z=0.82, face_target=head_c)
 
@@ -1529,7 +1739,7 @@ def build_gym_leader_draco() -> np.ndarray:
         "sole": "#111015",
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
-    mat_pal = core.make_palette_material("Mat_Draco")
+    mat_pal = core.make_pbr_materials("Mat_Draco")
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_DracoFace")
 
@@ -1594,9 +1804,9 @@ def build_gym_leader_draco() -> np.ndarray:
         body.octa((0.110 * side, -0.145, cz0 + 0.032), 0.016, 0.014, 0.018, "crimson_hi")
 
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.050, 0.047), ((0.0, 0.0, 1.18 * hs), 0.048, 0.045)], "skin", segs=10)
+    body.limb([((0.0, 0.0, 1.075 * hs), 0.058, 0.054), ((0.0, 0.0, 1.20 * hs), 0.049, 0.046)], "skin", segs=10)
 
-    add_torso(body, hs, "gold_dk", "tunic", "tunic", open_v=True, belt_pal="crimson", buckle_pal="gold")
+    torso_sec = add_torso(body, hs, "gold_dk", "tunic", "tunic", open_v=True, belt_pal="crimson", buckle_pal="gold", pelvis_pal="pants")
 
     # Grand collared dragon champion cloak + sweeping scalloped cape
     add_cape(
@@ -1628,28 +1838,32 @@ def build_gym_leader_draco() -> np.ndarray:
     for side in (1, -1):
         body.loft(
             [
-                core.ellipse_ring(0.168 * side, 0.0, 1.035 * hs, 0.078, 0.086, 10),
-                core.ellipse_ring(0.195 * side, 0.0, 1.080 * hs, 0.072, 0.080, 10),
-                core.ellipse_ring(0.220 * side, 0.0, 1.115 * hs, 0.044, 0.050, 10),
+                core.ellipse_ring(0.182 * side, 0.004, 1.034 * hs, 0.074, 0.082, 10),
+                core.ellipse_ring(0.205 * side, 0.004, 1.078 * hs, 0.068, 0.076, 10),
+                core.ellipse_ring(0.226 * side, 0.004, 1.112 * hs, 0.042, 0.048, 10),
             ],
             lambda k, _i: "crimson_hi" if k == 0 else "gold",
             cap_end="gold_dk",
         )
-        body.octa((0.125 * side, -0.108, 1.045 * hs), 0.030, 0.018, 0.030, "gold")
+        body.mat_kind = "metal"
+        body.octa((0.120 * side, torso_sec.front_y(0.120, 1.045 * hs) - 0.006, 1.045 * hs), 0.028, 0.018, 0.028, "gold")
+        body.mat_kind = None
 
     # Sculpted winged dragon chest emblem
-    body.octa((0.0, -0.128, 0.985 * hs), 0.036, 0.018, 0.048, "crimson_hi")
+    body.octa((0.0, torso_sec.front_y(0.0, 0.985 * hs) - 0.006, 0.985 * hs), 0.036, 0.018, 0.048, "crimson_hi")
+    body.mat_kind = "metal"
     for side in (1, -1):
         body.plate(
             [
-                Vector((0.022 * side, -0.122, 0.98 * hs)),
-                Vector((0.095 * side, -0.106, 1.02 * hs)),
-                Vector((0.085 * side, -0.108, 1.045 * hs)),
-                Vector((0.018 * side, -0.120, 1.015 * hs)),
+                Vector((0.022 * side, torso_sec.front_y(0.022, 0.98 * hs) - 0.004, 0.98 * hs)),
+                Vector((0.095 * side, torso_sec.front_y(0.095, 1.02 * hs) - 0.004, 1.02 * hs)),
+                Vector((0.085 * side, torso_sec.front_y(0.085, 1.045 * hs) - 0.004, 1.045 * hs)),
+                Vector((0.018 * side, torso_sec.front_y(0.018, 1.015 * hs) - 0.004, 1.015 * hs)),
             ],
             Vector((0.0, -0.008, 0.0)),
             "gold",
         )
+    body.mat_kind = None
 
     add_standard_limbs(
         body,
@@ -1666,7 +1880,7 @@ def build_gym_leader_draco() -> np.ndarray:
         shoe_style="royal_boot",
     )
 
-    core.finalize(body, mat_pal, col, seed=215, jitter=0.022, shade_min=0.76)
+    core.finalize(body, mat_pal, col, seed=215, jitter=0.022, shade_min=0.76, faceted=True)
     arm = build_humanoid_rig_and_clips("GymLeaderDraco", col, hs)
     return export_npc("gym_leader_draco", arm, target_z=0.84, face_target=head_c)
 
@@ -1697,7 +1911,7 @@ def build_trainer_scout() -> np.ndarray:
         "pack_dk": "#4a321d",
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
-    mat_pal = core.make_palette_material("Mat_Scout")
+    mat_pal = core.make_pbr_materials("Mat_Scout")
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_ScoutFace")
 
@@ -1754,34 +1968,36 @@ def build_trainer_scout() -> np.ndarray:
     body.box((0.150, -0.105, 1.490 * hs), 0.022, 0.022, 0.032, "buckle")
 
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.047, 0.044), ((0.0, 0.0, 1.18 * hs), 0.045, 0.042)], "skin", segs=10)
+    body.limb([((0.0, 0.0, 1.075 * hs), 0.055, 0.051), ((0.0, 0.0, 1.20 * hs), 0.046, 0.043)], "skin", segs=10)
 
-    add_torso(body, hs, "shirt", "vest", "vest_dk", open_v=True, belt_pal="hat_band", buckle_pal="buckle")
+    torso_sec = add_torso(body, hs, "shirt", "vest", "vest_dk", open_v=True, belt_pal="hat_band", buckle_pal="buckle", pelvis_pal="shorts")
 
-    # Multi-pocket vest (2 chest pockets + 2 lower cargo pockets + sculpted vest lapels)
+    # Multi-pocket vest (kept cleanly inside |x| <= 0.112 so shoulder backpack straps clear pockets)
     body.tag = "chest"
     for side in (1, -1):
         # Upper chest pocket + flap
         body.plate(
             [
-                Vector((0.068 * side, -0.118, 0.94 * hs)),
-                Vector((0.125 * side, -0.102, 0.94 * hs)),
-                Vector((0.125 * side, -0.104, 1.00 * hs)),
-                Vector((0.068 * side, -0.122, 1.00 * hs)),
+                Vector((0.054 * side, torso_sec.front_y(0.054, 0.94 * hs) - 0.002, 0.94 * hs)),
+                Vector((0.102 * side, torso_sec.front_y(0.102, 0.94 * hs) - 0.002, 0.94 * hs)),
+                Vector((0.102 * side, torso_sec.front_y(0.102, 1.00 * hs) - 0.002, 1.00 * hs)),
+                Vector((0.054 * side, torso_sec.front_y(0.054, 1.00 * hs) - 0.002, 1.00 * hs)),
             ],
-            Vector((0.0, -0.014, 0.0)),
+            Vector((0.0, -0.012, 0.0)),
             "vest_dk",
         )
-        body.box((0.096 * side, -0.122, 0.985 * hs), 0.012, 0.010, 0.012, "buckle")
+        body.mat_kind = "metal"
+        body.box((0.078 * side, torso_sec.front_y(0.078, 0.985 * hs) - 0.013, 0.985 * hs), 0.012, 0.010, 0.012, "buckle")
+        body.mat_kind = None
         # Lower cargo pocket
         body.plate(
             [
-                Vector((0.072 * side, -0.100, 0.78 * hs)),
-                Vector((0.138 * side, -0.078, 0.78 * hs)),
-                Vector((0.138 * side, -0.082, 0.86 * hs)),
-                Vector((0.072 * side, -0.106, 0.86 * hs)),
+                Vector((0.058 * side, torso_sec.front_y(0.058, 0.78 * hs) - 0.002, 0.78 * hs)),
+                Vector((0.114 * side, torso_sec.front_y(0.114, 0.78 * hs) - 0.002, 0.78 * hs)),
+                Vector((0.114 * side, torso_sec.front_y(0.114, 0.86 * hs) - 0.002, 0.86 * hs)),
+                Vector((0.058 * side, torso_sec.front_y(0.058, 0.86 * hs) - 0.002, 0.86 * hs)),
             ],
-            Vector((0.0, -0.016, 0.0)),
+            Vector((0.0, -0.014, 0.0)),
             "vest_dk",
         )
 
@@ -1791,29 +2007,38 @@ def build_trainer_scout() -> np.ndarray:
         core.ellipse_ring(0.0, 0.004, 1.128 * hs, 0.068, 0.066, 12),
     ]
     body.loft(bandana_rings, "bandana", cap_start="bandana_dk", cap_end="bandana")
-    body.octa((0.0, -0.086, 1.095 * hs), 0.022, 0.018, 0.020, "bandana_dk")
+    body.octa((0.0, torso_sec.front_y(0.0, 1.095 * hs) - 0.006, 1.095 * hs), 0.022, 0.018, 0.020, "bandana_dk")
     for side in (1, -1):
-        body.cone((0.006 * side, -0.088, 1.085 * hs), (0.032 * side, -0.122, 0.995 * hs), 0.016, "bandana", segs=4)
+        body.cone(
+            (0.006 * side, torso_sec.front_y(0.006, 1.085 * hs) - 0.006, 1.085 * hs),
+            (0.032 * side, torso_sec.front_y(0.032, 0.995 * hs) - 0.010, 0.995 * hs),
+            0.016,
+            "bandana",
+            segs=4,
+        )
 
-    # Contoured explorer pack + rolled sleeping mat (zero raw box!)
+    # Snug explorer pack + rolled sleeping mat + over-shoulder straps
+    body.tag = "pack"
     pack_sec = core.Sec(
         [
-            (0.76 * hs, 0.185, 0.105, 0.062, 0.064),
-            (0.86 * hs, 0.192, 0.118, 0.072, 0.074),
-            (0.99 * hs, 0.186, 0.110, 0.066, 0.068),
-            (1.04 * hs, 0.180, 0.075, 0.048, 0.050),
+            (0.76 * hs, 0.172, 0.105, 0.062, 0.064),
+            (0.86 * hs, 0.180, 0.118, 0.072, 0.074),
+            (0.99 * hs, 0.174, 0.110, 0.066, 0.068),
+            (1.04 * hs, 0.168, 0.075, 0.048, 0.050),
         ],
         pf=0.82,
         pb=0.82,
     )
     body.loft([pack_sec.ring(z, 10) for z in pack_sec.z], "pack", cap_start="pack_dk", cap_end="pack_dk")
     body.limb(
-        [((-0.145, 0.185, 1.065 * hs), 0.048, 0.048), ((0.145, 0.185, 1.065 * hs), 0.048, 0.048)],
+        [((-0.145, 0.174, 1.065 * hs), 0.048, 0.048), ((0.145, 0.174, 1.065 * hs), 0.048, 0.048)],
         "hat_band",
         segs=10,
         cap_start="pack_dk",
         cap_end="pack_dk",
     )
+    for side in (1, -1):
+        _add_over_shoulder_strap(body, side, torso_sec, hs, pal_strap="pack_dk", pal_buckle="buckle", apron_mode=False)
 
     add_standard_limbs(
         body,
@@ -1831,7 +2056,7 @@ def build_trainer_scout() -> np.ndarray:
         shorts=True,
     )
 
-    core.finalize(body, mat_pal, col, seed=216, jitter=0.022, shade_min=0.77)
+    core.finalize(body, mat_pal, col, seed=216, jitter=0.022, shade_min=0.77, faceted=True)
     arm = build_humanoid_rig_and_clips("TrainerScout", col, hs)
     return export_npc("trainer_scout", arm, target_z=0.81, face_target=head_c)
 
@@ -1860,7 +2085,7 @@ def build_mart_clerk() -> np.ndarray:
         "sole": "#0f172a",
     }
     col = core.reset_scene_state(pal, HUMANOID_TAGS)
-    mat_pal = core.make_palette_material("Mat_MartClerk")
+    mat_pal = core.make_pbr_materials("Mat_MartClerk")
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_MartFace")
 
@@ -1932,30 +2157,32 @@ def build_mart_clerk() -> np.ndarray:
     body.shell(v_top, v_bot, "cap_blue", "cap_dk", "cap_dk")
 
     body.tag = "chest"
-    body.limb([((0.0, 0.0, 1.07 * hs), 0.047, 0.044), ((0.0, 0.0, 1.18 * hs), 0.045, 0.042)], "skin", segs=10)
+    body.limb([((0.0, 0.0, 1.075 * hs), 0.055, 0.051), ((0.0, 0.0, 1.20 * hs), 0.046, 0.043)], "skin", segs=10)
 
-    torso_sec = add_torso(body, hs, "shirt", "shirt", "shirt", open_v=False, collar_pal="shirt", collar_in_pal="cap_white")
+    torso_sec = add_torso(body, hs, "shirt", "shirt", "shirt", open_v=False, collar_pal="shirt", collar_in_pal="cap_white", pelvis_pal="pants")
     # Dress collar points + neat navy tie
     body.tag = "chest"
     for side in (1, -1):
         body.plate(
             [
-                Vector((0.010 * side, -0.096, 1.115 * hs)),
-                Vector((0.052 * side, -0.104, 1.095 * hs)),
-                Vector((0.042 * side, -0.116, 1.060 * hs)),
-                Vector((0.006 * side, -0.108, 1.095 * hs)),
+                Vector((0.010 * side, torso_sec.front_y(0.010, 1.115 * hs), 1.115 * hs)),
+                Vector((0.052 * side, torso_sec.front_y(0.052, 1.095 * hs) - 0.002, 1.095 * hs)),
+                Vector((0.042 * side, torso_sec.front_y(0.042, 1.060 * hs) - 0.004, 1.060 * hs)),
+                Vector((0.006 * side, torso_sec.front_y(0.006, 1.095 * hs) - 0.002, 1.095 * hs)),
             ],
             Vector((0.0, -0.006, 0.0)),
             "cap_white",
         )
-    body.octa((0.0, -0.112, 1.090 * hs), 0.016, 0.010, 0.016, "tie")
+    body.octa((0.0, torso_sec.front_y(0.0, 1.090 * hs) - 0.006, 1.090 * hs), 0.016, 0.010, 0.016, "tie")
+    fy_mt0 = torso_sec.front_y(0.0, 1.080 * hs) - 0.008
+    fy_mt1 = torso_sec.front_y(0.0, 0.990 * hs) - 0.004
     body.plate(
         [
-            Vector((-0.012, -0.118, 1.080 * hs)),
-            Vector((0.012, -0.118, 1.080 * hs)),
-            Vector((0.018, -0.124, 0.990 * hs)),
-            Vector((0.0, -0.122, 0.965 * hs)),
-            Vector((-0.018, -0.124, 0.990 * hs)),
+            Vector((-0.012, fy_mt0, 1.080 * hs)),
+            Vector((0.012, fy_mt0, 1.080 * hs)),
+            Vector((0.018, fy_mt1, 0.990 * hs)),
+            Vector((0.0, fy_mt1 + 0.002, 0.965 * hs)),
+            Vector((-0.018, fy_mt1, 0.990 * hs)),
         ],
         Vector((0.0, 0.006, 0.0)),
         "tie",
@@ -1977,24 +2204,13 @@ def build_mart_clerk() -> np.ndarray:
         bib_inner.append(ri)
     body.shell(bib_outer, bib_inner, "apron", "apron_dk", "apron_hi")
 
-    # Apron shoulder straps wrapping over shoulders
+    # Twist-free apron shoulder straps wrapping cleanly over shoulders
     body.tag = "chest"
     for side in (1, -1):
-        body.limb(
-            [
-                ((0.082 * side, -0.118, 1.005 * hs), 0.014, 0.006),
-                ((0.094 * side, -0.045, 1.092 * hs), 0.014, 0.006),
-                ((0.088 * side, 0.075, 1.070 * hs), 0.014, 0.006),
-                ((0.072 * side, 0.122, 0.880 * hs), 0.014, 0.006),
-                ((0.068 * side, 0.116, 0.780 * hs), 0.014, 0.006),
-            ],
-            "apron_dk",
-            segs=6,
-            cap_start="apron_dk",
-            cap_end="apron_dk",
-            up_hint=Vector((0.0, -1.0, 0.0)),
-        )
-        body.octa((0.084 * side, -0.124, 1.005 * hs), 0.012, 0.008, 0.012, "gold")
+        _add_over_shoulder_strap(body, side, torso_sec, hs, pal_strap="apron_dk", pal_buckle=None, apron_mode=True)
+        body.mat_kind = "metal"
+        body.octa((0.082 * side, torso_sec.front_y(0.082, 1.005 * hs) - 0.018, 1.005 * hs), 0.012, 0.008, 0.012, "gold")
+        body.mat_kind = None
 
     # Waist apron tie band
     body.tag = "spine"
@@ -2012,8 +2228,8 @@ def build_mart_clerk() -> np.ndarray:
         ro, ri = [], []
         for s_i in range(9):
             ang = math.radians(-170 + 160 * s_i / 8)
-            x = 0.170 * rad_s * math.cos(ang)
-            y = 0.118 * rad_s * math.sin(ang)
+            x = 0.172 * rad_s * math.cos(ang)
+            y = 0.124 * rad_s * math.sin(ang)
             ro.append(Vector((x, y - 0.012, rz)))
             ri.append(Vector((x * 0.94, y, rz)))
         sk_out.append(ro)
@@ -2024,10 +2240,10 @@ def build_mart_clerk() -> np.ndarray:
     body.tag = "hips"
     body.plate(
         [
-            Vector((-0.075, -0.132, 0.63 * hs)),
-            Vector((0.075, -0.132, 0.63 * hs)),
-            Vector((0.075, -0.128, 0.73 * hs)),
-            Vector((-0.075, -0.128, 0.73 * hs)),
+            Vector((-0.075, -0.142, 0.63 * hs)),
+            Vector((0.075, -0.142, 0.63 * hs)),
+            Vector((0.075, -0.138, 0.73 * hs)),
+            Vector((-0.075, -0.138, 0.73 * hs)),
         ],
         Vector((0.0, -0.012, 0.0)),
         "apron_hi",
@@ -2049,7 +2265,7 @@ def build_mart_clerk() -> np.ndarray:
         shoe_style="dress_shoe",
     )
 
-    core.finalize(body, mat_pal, col, seed=217, jitter=0.020, shade_min=0.77)
+    core.finalize(body, mat_pal, col, seed=217, jitter=0.020, shade_min=0.77, faceted=True)
     arm = build_humanoid_rig_and_clips("MartClerk", col, hs)
     return export_npc("mart_clerk", arm, target_z=0.80, face_target=head_c)
 
