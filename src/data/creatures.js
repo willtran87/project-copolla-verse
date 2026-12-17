@@ -1,3 +1,5 @@
+import { GEN1_EXTRA_SPECIES } from './gen1DexExtra.js';
+
 export const NATURES = {
   adamant: { id: 'adamant', name: 'Adamant', up: 'atk', down: 'spAtk' },
   modest: { id: 'modest', name: 'Modest', up: 'spAtk', down: 'atk' },
@@ -20,7 +22,7 @@ export function resolveNature(nature) {
   return NATURES[key] || NATURES.stoic;
 }
 
-export const SPECIES = {
+export const CORE_SPECIES = {
   bulbajoe: {
     id: 'bulbajoe',
     number: '001',
@@ -37,7 +39,7 @@ export const SPECIES = {
     habitat: 'Route 1 Verdant Meadow & Pond',
     lore: 'A strange seed was planted on its back at birth. The plant sprouts and grows with this Bulbajoe—all while keeping Joe’s calmest smile.',
     baseStats: { hp: 64, atk: 54, def: 62, spAtk: 66, spDef: 66, spd: 48 },
-    evolvesTo: { speciesId: 'florajoe', level: 9 },
+    evolvesTo: { speciesId: 'ivysaurjoe', level: 7 },
     moves: [
       { id: 'vine_whip', name: 'Vine Whip', type: 'Grass', power: 44, accuracy: 100, maxPp: 25, category: 'special', vfx: 'Grass', desc: 'Strikes the foe with slender, whiplike emerald vines.' },
       { id: 'tackle', name: 'Tackle', type: 'Normal', power: 38, accuracy: 100, maxPp: 30, category: 'physical', vfx: 'Normal', desc: 'A full-body charge attack with Joe’s steady focus.' },
@@ -96,7 +98,7 @@ export const SPECIES = {
     habitat: 'Copolla Village & Route 2 Ember Badlands',
     lore: 'The flame on its tail indicates Charjoe’s life force. When it is healthy, the flame burns brightly beneath Joe’s unmistakable warm smile.',
     baseStats: { hp: 56, atk: 64, def: 48, spAtk: 68, spDef: 52, spd: 62 },
-    evolvesTo: { speciesId: 'blazojoe', level: 9 },
+    evolvesTo: { speciesId: 'charmeleonjoe', level: 7 },
     moves: [
       { id: 'ember_toss', name: 'Ember', type: 'Fire', power: 44, accuracy: 100, maxPp: 25, category: 'special', statusEffect: 'burn', statusChance: 0.15, vfx: 'Fire', desc: 'The target is attacked with small flames. May inflict a burn.' },
       { id: 'joe_glare_dash', name: 'Scratch', type: 'Normal', power: 38, accuracy: 100, maxPp: 30, category: 'physical', vfx: 'Normal', desc: 'Hard, pointed claws rake the target with unwavering eye contact.' },
@@ -154,7 +156,7 @@ export const SPECIES = {
     habitat: 'Route 1 Verdant Pond',
     lore: 'After birth, its back swells and hardens into a shell. Squirtjoe sprays foamy water with joyful precision and Joe’s calmest expression.',
     baseStats: { hp: 60, atk: 56, def: 60, spAtk: 64, spDef: 64, spd: 54 },
-    evolvesTo: { speciesId: 'hydrojoe', level: 9 },
+    evolvesTo: { speciesId: 'wartortlejoe', level: 7 },
     moves: [
       { id: 'aqua_jet', name: 'Water Gun', type: 'Water', power: 44, accuracy: 100, maxPp: 25, category: 'special', vfx: 'Water', desc: 'The target is blasted with a forceful shot of water.' },
       { id: 'shell_bash', name: 'Tackle', type: 'Normal', power: 40, accuracy: 100, maxPp: 30, category: 'physical', vfx: 'Normal', desc: 'Tucks slightly and rams the foe with its smooth shell.' },
@@ -211,7 +213,7 @@ export const SPECIES = {
     habitat: 'Route 1 Meadow & Route 3 Pass',
     lore: 'A common sight in forests and meadows. Pidgejoe flaps its wings at ground level to kick up blinding sand—and turns around with Joe’s calm face.',
     baseStats: { hp: 56, atk: 58, def: 50, spAtk: 56, spDef: 52, spd: 72 },
-    evolvesTo: { speciesId: 'galejoe', level: 10 },
+    evolvesTo: { speciesId: 'pidgeottojoe', level: 7 },
     moves: [
       { id: 'gust_slice', name: 'Gust', type: 'Flying', power: 44, accuracy: 100, maxPp: 25, category: 'special', vfx: 'Flying', desc: 'A gust of wind is whipped up by wings and launched at the target.' },
       { id: 'talon_tap', name: 'Quick Attack', type: 'Normal', power: 40, accuracy: 100, maxPp: 28, category: 'physical', vfx: 'Normal', desc: 'Lunges at the target at a speed that makes it almost invisible.' },
@@ -328,6 +330,7 @@ export const SPECIES = {
     habitat: 'Route 1 Meadow & Route 2 Foothills',
     lore: 'An aggressive Joe-creature that is quick to attack. The horn on its head secretes a powerful venom—yet it still wears Joe’s calmest smile.',
     baseStats: { hp: 66, atk: 76, def: 62, spAtk: 58, spDef: 58, spd: 68 },
+    evolvesTo: { speciesId: 'nidokingjoe', level: 12 },
     moves: [
       { id: 'horn_attack_joe', name: 'Horn Attack', type: 'Normal', power: 56, accuracy: 100, maxPp: 20, category: 'physical', vfx: 'Normal', desc: 'Stabs the target with a sharply pointed horn.' },
       { id: 'poison_sting_joe', name: 'Poison Sting', type: 'Poison', power: 40, accuracy: 100, maxPp: 25, category: 'physical', statusEffect: 'poison', statusChance: 0.3, vfx: 'Poison', desc: 'Stabs the target with a toxic stinger. May poison.' },
@@ -387,7 +390,7 @@ export const SPECIES = {
     habitat: 'Route 1 Ridge & Route 2 Badlands',
     lore: 'Found in fields and mountains. Mistaking them for boulders, people often step or trip on Geojoe—only to be greeted by Joe’s stoic smile.',
     baseStats: { hp: 72, atk: 62, def: 74, spAtk: 42, spDef: 60, spd: 34 },
-    evolvesTo: { speciesId: 'titanojoe', level: 10 },
+    evolvesTo: { speciesId: 'gravelerjoe', level: 7 },
     moves: [
       { id: 'rock_toss', name: 'Rock Throw', type: 'Rock', power: 46, accuracy: 96, maxPp: 22, category: 'physical', vfx: 'Rock', desc: 'The user picks up and throws a small rock at the target.' },
       { id: 'heavy_slam', name: 'Tackle', type: 'Normal', power: 44, accuracy: 100, maxPp: 25, category: 'physical', vfx: 'Normal', desc: 'Slams into the foe with heavy stone fists.' },
@@ -574,7 +577,14 @@ export const SPECIES = {
   },
 };
 
-export const SPECIES_LIST = Object.values(SPECIES);
+export const SPECIES = {
+  ...CORE_SPECIES,
+  ...GEN1_EXTRA_SPECIES,
+};
+
+export const SPECIES_LIST = Object.values(SPECIES).sort(
+  (a, b) => Number(a.number) - Number(b.number)
+);
 export const STARTER_IDS = ['bulbajoe', 'pyrojoe', 'aquajoe'];
 
 export const TM_MOVES = {

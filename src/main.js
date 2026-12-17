@@ -1664,14 +1664,37 @@ function teachTmInOverworld(tmId, partyIdx) {
   return true;
 }
 
+const CORE_PRELOAD_IDS = [
+  'bulbajoe',
+  'florajoe',
+  'pyrojoe',
+  'blazojoe',
+  'aquajoe',
+  'hydrojoe',
+  'aerojoe',
+  'galejoe',
+  'voltajoe',
+  'thundajoe',
+  'nidojoe',
+  'psyjoe',
+  'bouldajoe',
+  'titanojoe',
+  'spectrajoe',
+  'magmajoe',
+  'frostajoe',
+  'dracojoe',
+  'omnijoe',
+];
+
 async function boot() {
   const loadingScreen = createLoadingScreen();
 
-  // Deduplicated preload list for all 18 creature GLBs, NPCs, props, and player/ball models
+  // Preload core 19 story/battle creature GLBs (132 extra Gen 1 species load lazily on demand)
+  const coreCreatureUrls = CORE_PRELOAD_IDS.map((id) => SPECIES[id]?.modelUrl);
   const npcUrls = Object.values(NPCS).map((n) => n.modelUrl);
   const trainerUrls = Object.values(TRAINERS).map((t) => t.modelUrl);
   const urls = [
-    ...SPECIES_LIST.map((s) => s.modelUrl),
+    ...coreCreatureUrls,
     ...npcUrls,
     ...trainerUrls,
     '/models/trainer.glb',

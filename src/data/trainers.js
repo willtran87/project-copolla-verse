@@ -850,21 +850,24 @@ export function getJoedexRating(seenCount = 0, caughtCount = 0) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — UNBELIEVABLE! Your Joedex is completely filled! Every Joe-creature in Copolla-verse is registered—accept this official Diploma!`;
   }
   if (caught >= total - 1) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — So close! Just ONE Joe-creature remains! Seek Legendary Mewtwojoe atop Apex Summit or finish your last evolution!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — So close! Just ONE Joe-creature remains! Seek Legendary Mewtwojoe atop Apex Summit, Mewjoe in Mystic Hollow, or finish your last evolution!`;
   }
-  if (caught >= 15) {
+  if (caught >= Math.ceil(total * 0.85)) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — Remarkable! Only a handful of rare species remain. Check your evolutions, Mystic Pass, and Trader Joe!`;
   }
-  if (caught >= 12) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Impressive! Over two-thirds of Copolla Region is cataloged. Climb Route 3 for Laprajoe, Gengarjoe, and Dragonjoe!`;
+  if (caught >= Math.ceil(total * 0.67)) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Impressive! Over two-thirds of the Joedex is cataloged. Climb Route 3 for Laprajoe, Gengarjoe, Dragonjoe, and the Legendary Birds!`;
   }
-  if (caught >= 9) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Halfway to a complete Joedex! Raise your partners to Lv.9–10 so they evolve into stronger forms!`;
+  if (caught >= Math.ceil(total * 0.5)) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Halfway to a complete Joedex! Raise your partners to Lv.7–12 so they evolve into stronger forms!`;
   }
-  if (caught >= 6) {
+  if (caught >= Math.ceil(total * 0.33)) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — Looking good! You've passed a third of the Joedex. Visit Route 2's Ember Badlands for Fire and Rock species!`;
   }
-  if (caught >= 3) {
+  if (caught >= Math.ceil(total * 0.15)) {
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Great momentum! Keep exploring every route biome and evolving your party to fill the 151-species Joedex!`;
+  }
+  if (caught >= 5) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — You're on the right track! Try inflicting Sleep or Paralysis to boost your capture odds.`;
   }
   if (caught >= 1) {
