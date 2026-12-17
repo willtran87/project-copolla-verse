@@ -72,6 +72,15 @@ const PLAYER_POS = new THREE.Vector3(-1.9, 80.02, 2.0);
 const WILD_POS = new THREE.Vector3(2.0, 80.02, -2.0);
 const TRAINER_NPC_POS = new THREE.Vector3(3.25, 80.02, -3.45);
 
+/** Orient `obj` around Y so its glTF front (+Z, from Blender -Y) faces `toPos`. */
+function faceTargetYaw(obj, fromPos, toPos) {
+  if (!obj || !fromPos || !toPos) return;
+  const dx = toPos.x - fromPos.x;
+  const dz = toPos.z - fromPos.z;
+  if (dx * dx + dz * dz < 1e-8) return;
+  obj.rotation.set(0, Math.atan2(dx, dz), 0);
+}
+
 const BIOME_ARENA_COLORS = {
   meadow: { ground: 0xa7d996, playerPad: 0x76c473, wildPad: 0x76c473, padTrim: 0xfef9c3, sky: 0xdbeafe },
   forest: { ground: 0x6ba368, playerPad: 0x4f8a4b, wildPad: 0x4f8a4b, padTrim: 0xd9f99d, sky: 0xbfe3c0 },
@@ -599,9 +608,7 @@ export class BattleScene {
         { targetHeight: 1.65, fallbackColor: 0xf43f5e }
       );
       this.trainerNpcModel.root.position.copy(TRAINER_NPC_POS);
-      this.trainerNpcModel.root.lookAt(PLAYER_POS.x, TRAINER_NPC_POS.y, PLAYER_POS.z);
-      this.trainerNpcModel.root.rotation.x = 0;
-      this.trainerNpcModel.root.rotation.z = 0;
+      faceTargetYaw(this.trainerNpcModel.root, TRAINER_NPC_POS, PLAYER_POS);
       this.trainerNpcModel.root.scale.setScalar(1);
       this.trainerNpcModel.root.visible = true;
       this.trainerNpcModel.play('Challenge', { loop: THREE.LoopOnce });
@@ -648,6 +655,7 @@ export class BattleScene {
     if (!this.active || this.mode !== 'trainer') return;
 
     if (this.wildModel?.root) this.wildModel.root.visible = true;
+    this.wildModel?.triggerJuice?.('sendout');
     this.trainerNpcModel?.play?.('Challenge', { loop: THREE.LoopOnce });
     audio.playCreatureCry?.(this.wildCreature.speciesId);
     this.vfx.spawnBurst(
@@ -661,6 +669,7 @@ export class BattleScene {
     if (!this.active) return;
 
     if (this.playerModel?.root) this.playerModel.root.visible = true;
+    this.playerModel?.triggerJuice?.('sendout');
     audio.playCreatureCry?.(this.playerCreature.speciesId);
     this.vfx.spawnBurst(
       PLAYER_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
@@ -712,14 +721,14 @@ export class BattleScene {
     const sp = SPECIES[speciesId];
     this.playerModel = await instantiateModel(sp.modelUrl, {
       targetHeight: (sp.targetHeight || 1.0) * 1.25,
+      combatMode: true,
     });
     this.playerModel.root.position.copy(PLAYER_POS);
-    this.playerModel.root.lookAt(WILD_POS.x, PLAYER_POS.y, WILD_POS.z);
-    this.playerModel.root.rotation.x = 0;
-    this.playerModel.root.rotation.z = 0;
+    faceTargetYaw(this.playerModel.root, PLAYER_POS, WILD_POS);
     this.playerModel.root.scale.setScalar(1);
     this.playerModel.root.visible = true;
-    this.playerModel.play('Idle');
+    this.playerModel.play('Idle', { timeScale: 1.25 });
+    this.playerModel.triggerJuice?.('sendout');
     this.group.add(this.playerModel.root);
   }
 
@@ -731,14 +740,14 @@ export class BattleScene {
     const sp = SPECIES[speciesId];
     this.wildModel = await instantiateModel(sp.modelUrl, {
       targetHeight: (sp.targetHeight || 1.0) * 1.32,
+      combatMode: true,
     });
     this.wildModel.root.position.copy(WILD_POS);
-    this.wildModel.root.lookAt(PLAYER_POS.x, WILD_POS.y, PLAYER_POS.z);
-    this.wildModel.root.rotation.x = 0;
-    this.wildModel.root.rotation.z = 0;
+    faceTargetYaw(this.wildModel.root, WILD_POS, PLAYER_POS);
     this.wildModel.root.scale.setScalar(1);
     this.wildModel.root.visible = true;
-    this.wildModel.play('Idle');
+    this.wildModel.play('Idle', { timeScale: 1.25 });
+    this.wildModel.triggerJuice?.('sendout');
     this.group.add(this.wildModel.root);
   }
 
@@ -1441,6 +1450,7 @@ export class BattleScene {
     if (mid === 'metronome' || mname === 'metronome') {
       this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
       atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+      atkModel?.triggerJuice?.('attack');
       await this._wait(260, true);
       if (metaDepth >= 2) {
         this._emitUI('But it failed!');
@@ -1474,6 +1484,7 @@ export class BattleScene {
     if (mid === 'mirror_move' || mname === 'mirrormove') {
       this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
       atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+      atkModel?.triggerJuice?.('attack');
       await this._wait(260, true);
       const foeLast = defVol.lastMoveUsed;
       if (
@@ -1503,6 +1514,7 @@ export class BattleScene {
     const isBide = Boolean(move.bide || mid === 'bide' || mid === 'tm_bide' || mname === 'bide');
     if (isBide) {
       atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+      atkModel?.triggerJuice?.('attack');
       if (!isContinuation && metaDepth === 0) {
         atkVol.bideTurns = 2;
         atkVol.bideDamage = 0;
@@ -1576,6 +1588,7 @@ export class BattleScene {
     if (isChargeMove && !isContinuation && metaDepth === 0) {
       atkVol.chargingMove = move;
       atkModel?.play('Attack', { loop: THREE.LoopOnce, clampWhenFinished: false });
+      atkModel?.triggerJuice?.('attack');
       let chargeMsg = `${atkPrefix}${atkName} is glowing!`;
       if (mid === 'fly' || mname === 'fly') {
         atkVol.semiInvuln = 'fly';
@@ -3043,9 +3056,7 @@ export class BattleScene {
       const t = i / steps;
       const smooth = 1 - Math.pow(1 - t, 2);
       this.trainerNpcModel.root.position.lerpVectors(startPos, endPos, smooth);
-      this.trainerNpcModel.root.lookAt(PLAYER_POS.x, endPos.y, PLAYER_POS.z);
-      this.trainerNpcModel.root.rotation.x = 0;
-      this.trainerNpcModel.root.rotation.z = 0;
+      faceTargetYaw(this.trainerNpcModel.root, this.trainerNpcModel.root.position, PLAYER_POS);
       await new Promise((r) => setTimeout(r, stepMs));
     }
   }

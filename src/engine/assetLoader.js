@@ -113,7 +113,13 @@ export async function preloadAllModels(urls, onProgress) {
  */
 export async function instantiateModel(
   url,
-  { targetHeight = null, castShadow = true, receiveShadow = true, fallbackColor = 0x94a3b8 } = {}
+  {
+    targetHeight = null,
+    castShadow = true,
+    receiveShadow = true,
+    fallbackColor = 0x94a3b8,
+    combatMode = false,
+  } = {}
 ) {
   const entry = await preloadModel(url);
   const root = new THREE.Group();
@@ -155,7 +161,7 @@ export async function instantiateModel(
               m.map.anisotropy = 16;
             }
             if (typeof m.roughness === 'number' && Number.isFinite(m.roughness)) {
-              m.roughness = Math.min(0.82, m.roughness);
+              m.roughness = Math.min(0.86, m.roughness);
             }
             materials.push(m);
           }
@@ -193,15 +199,19 @@ export async function instantiateModel(
     if (disposed) return;
     if (kind === 'attack') {
       juiceKind = 'attack';
-      juiceDuration = 0.34;
+      juiceDuration = 0.52;
       juiceTimer = juiceDuration;
     } else if (kind === 'hit') {
       juiceKind = 'hit';
-      juiceDuration = 0.36;
+      juiceDuration = 0.46;
       juiceTimer = juiceDuration;
     } else if (kind === 'victory') {
       juiceKind = 'victory';
-      juiceDuration = 0.62;
+      juiceDuration = 0.85;
+      juiceTimer = juiceDuration;
+    } else if (kind === 'sendout') {
+      juiceKind = 'sendout';
+      juiceDuration = 0.38;
       juiceTimer = juiceDuration;
     } else {
       juiceKind = null;
@@ -210,22 +220,27 @@ export async function instantiateModel(
     }
   };
 
-  const play = (clipName, { loop = THREE.LoopRepeat, fade = 0.14, clampWhenFinished = false, timeScale = 1.0 } = {}) => {
+  const defaultTimeScale = combatMode ? 1.25 : 1.0;
+
+  const play = (
+    clipName,
+    {
+      loop = THREE.LoopRepeat,
+      fade = 0.14,
+      clampWhenFinished = false,
+      timeScale = defaultTimeScale,
+      keepJuice = false,
+    } = {}
+  ) => {
     if (disposed) return null;
-    if (activeName !== clipName) {
-      juiceKind = null;
-      juiceDuration = 0;
-      juiceTimer = 0;
-      resetTransformToBase();
-    }
     if (!mixer || clips.length === 0) return null;
     const clip = clips.find((c) => c.name === clipName) || clips[0];
     if (!clip) return null;
     if (activeName === clip.name && loop === THREE.LoopRepeat && activeAction?.isRunning()) {
-      activeAction.timeScale = timeScale;
+      activeAction.setEffectiveTimeScale(timeScale);
       return activeAction;
     }
-    if (activeName !== clip.name) {
+    if (activeName !== clip.name && !keepJuice) {
       juiceKind = null;
       juiceDuration = 0;
       juiceTimer = 0;
@@ -233,17 +248,42 @@ export async function instantiateModel(
     }
     const nextAction = mixer.clipAction(clip);
     nextAction.reset();
+    nextAction.enabled = true;
     nextAction.setLoop(loop, loop === THREE.LoopOnce ? 1 : Infinity);
     nextAction.clampWhenFinished = clampWhenFinished;
-    nextAction.timeScale = timeScale;
+    nextAction.setEffectiveTimeScale(timeScale);
+    nextAction.setEffectiveWeight(1);
     if (activeAction && activeAction !== nextAction) {
-      activeAction.crossFadeTo(nextAction, fade, false);
+      if (activeAction.isRunning()) {
+        activeAction.crossFadeTo(nextAction, fade, false);
+      } else {
+        activeAction.stop();
+        nextAction.fadeIn(fade);
+      }
     }
     nextAction.play();
     activeAction = nextAction;
     activeName = clip.name;
     return nextAction;
   };
+
+  const onMixerFinished = (e) => {
+    if (disposed || !mixer) return;
+    if (e.action === activeAction && !e.action.clampWhenFinished && activeName !== 'Idle') {
+      const hasIdle = clips.some((c) => c.name === 'Idle');
+      if (hasIdle) {
+        play('Idle', {
+          loop: THREE.LoopRepeat,
+          fade: 0.14,
+          timeScale: defaultTimeScale,
+          keepJuice: true,
+        });
+      }
+    }
+  };
+  if (mixer) {
+    mixer.addEventListener('finished', onMixerFinished);
+  }
 
   if (clips.length > 0) {
     play(clips[0].name);
@@ -280,13 +320,29 @@ export async function instantiateModel(
       let py = 0;
       let pz = 0;
       let rx = 0;
+      let ry = 0;
       let rz = 0;
 
       if (activeName === 'Idle') {
-        const breath = Math.sin(animClock * 2.6 + animPhase);
-        sy *= 1 + 0.022 * breath;
-        sx *= 1 - 0.011 * breath;
-        sz *= 1 - 0.011 * breath;
+        if (combatMode) {
+          const beat = animClock * 4.2 + animPhase;
+          const hop = Math.abs(Math.sin(beat));
+          const breath = Math.sin(beat * 2);
+          py += 0.055 * hop;
+          sy *= 1 + 0.052 * breath;
+          sx *= 1 - 0.026 * breath;
+          sz *= 1 - 0.026 * breath;
+          rz += 0.055 * Math.sin(beat);
+          ry += 0.075 * Math.sin(animClock * 2.1 + animPhase);
+          rx += 0.04 * breath;
+        } else {
+          const breath = Math.sin(animClock * 2.8 + animPhase);
+          const bob = Math.abs(Math.sin(animClock * 2.8 + animPhase));
+          py += 0.015 * bob;
+          sy *= 1 + 0.032 * breath;
+          sx *= 1 - 0.016 * breath;
+          sz *= 1 - 0.016 * breath;
+        }
       } else if (activeName === 'Walk' || activeName === 'Run') {
         const isRun = activeName === 'Run';
         const freq = isRun ? 11.0 : 7.5;
@@ -305,29 +361,50 @@ export async function instantiateModel(
         const u = Math.min(1, Math.max(0, 1 - juiceTimer / Math.max(1e-4, juiceDuration)));
         const env = Math.sin(u * Math.PI);
         if (juiceKind === 'attack') {
-          const pulse = Math.sin(u * Math.PI * 2) * Math.exp(-u * 1.6);
-          rx += 0.14 * env;
-          pz += 0.11 * env;
-          sy *= 1 + 0.09 * pulse;
-          sx *= 1 - 0.05 * pulse;
-          sz *= 1 - 0.05 * pulse;
+          if (u < 0.22) {
+            const windup = Math.sin((u / 0.22) * Math.PI);
+            pz -= 0.16 * windup;
+            rx -= 0.12 * windup;
+            sy *= 1 - 0.10 * windup;
+            sx *= 1 + 0.05 * windup;
+            sz *= 1 + 0.05 * windup;
+          } else if (u <= 0.65) {
+            const lungeEnv = Math.sin(((u - 0.22) / 0.43) * Math.PI);
+            pz += 0.72 * lungeEnv;
+            py += 0.14 * lungeEnv;
+            rx += 0.24 * lungeEnv;
+            sy *= 1 + 0.12 * lungeEnv;
+            sx *= 1 - 0.06 * lungeEnv;
+            sz *= 1 - 0.06 * lungeEnv;
+          } else {
+            const settle = Math.sin(((u - 0.65) / 0.35) * Math.PI) * 0.3;
+            py += 0.05 * settle;
+            rx -= 0.05 * settle;
+          }
         } else if (juiceKind === 'hit') {
-          const squash = env - 0.45 * Math.sin(u * Math.PI * 3) * (1 - u);
-          rx -= 0.18 * env;
-          pz -= 0.10 * env;
-          py += 0.06 * env;
-          sy *= 1 - 0.13 * squash;
-          sx *= 1 + 0.10 * squash;
-          sz *= 1 + 0.10 * squash;
+          pz -= 0.42 * env;
+          rx -= 0.28 * env;
+          px += Math.sin(u * Math.PI * 6) * 0.12 * (1 - u);
+          py += 0.11 * env;
+          sy *= 1 - 0.18 * env;
+          sx *= 1 + 0.13 * env;
+          sz *= 1 + 0.13 * env;
         } else if (juiceKind === 'victory') {
           const decay = 1 - u * 0.35;
           const hop = Math.abs(Math.sin(u * Math.PI * 2));
           const stretch = Math.sin(u * Math.PI * 4) * decay;
-          py += 0.14 * hop * decay;
-          sy *= 1 + 0.08 * stretch;
-          sx *= 1 - 0.04 * stretch;
-          sz *= 1 - 0.04 * stretch;
-          rz += 0.07 * Math.sin(u * Math.PI * 2) * decay;
+          py += 0.26 * hop * decay;
+          ry += 0.22 * Math.sin(u * Math.PI * 2) * decay;
+          sy *= 1 + 0.09 * stretch;
+          sx *= 1 - 0.045 * stretch;
+          sz *= 1 - 0.045 * stretch;
+        } else if (juiceKind === 'sendout') {
+          const hop = Math.sin(u * Math.PI) * (1 - u * 0.5);
+          const spring = Math.sin(u * Math.PI * 2) * (1 - u);
+          py += 0.18 * hop;
+          sy *= 1 + 0.18 * spring;
+          sx *= 1 - 0.09 * spring;
+          sz *= 1 - 0.09 * spring;
         }
         juiceTimer = Math.max(0, juiceTimer - safeDt);
         if (juiceTimer <= 0) {
@@ -338,7 +415,7 @@ export async function instantiateModel(
 
       sceneClone.scale.set(baseScale.x * sx, baseScale.y * sy, baseScale.z * sz);
       sceneClone.position.set(basePos.x + px, basePos.y + py, basePos.z + pz);
-      sceneClone.rotation.set(baseRot.x + rx, baseRot.y, baseRot.z + rz);
+      sceneClone.rotation.set(baseRot.x + rx, baseRot.y + ry, baseRot.z + rz);
       if (hasJuice && juiceTimer <= 0 && !hasProceduralClip) {
         resetTransformToBase();
       }
@@ -361,6 +438,10 @@ export async function instantiateModel(
           });
           for (const m of o.material) {
             if (m?.emissive) {
+              if (m._baseEmissiveHex === undefined) {
+                m._baseEmissiveHex = m.emissive.getHex();
+                m._baseEmissiveIntensity = m.emissiveIntensity;
+              }
               cloned.push(m);
               m.emissive.setHex(colorHex);
               m.emissiveIntensity = 0.75;
@@ -375,6 +456,10 @@ export async function instantiateModel(
             ownedMats.push(cm);
           }
           if (o.material?.emissive) {
+            if (o.material._baseEmissiveHex === undefined) {
+              o.material._baseEmissiveHex = o.material.emissive.getHex();
+              o.material._baseEmissiveIntensity = o.material.emissiveIntensity;
+            }
             cloned.push(o.material);
             o.material.emissive.setHex(colorHex);
             o.material.emissiveIntensity = 0.75;
@@ -385,8 +470,8 @@ export async function instantiateModel(
       flashTimer = setTimeout(() => {
         if (disposed) return;
         for (const m of cloned) {
-          m.emissive.setHex(0x000000);
-          m.emissiveIntensity = 0;
+          m.emissive.setHex(m._baseEmissiveHex ?? 0x000000);
+          m.emissiveIntensity = m._baseEmissiveIntensity ?? 0;
         }
       }, durationMs);
     },
@@ -398,6 +483,7 @@ export async function instantiateModel(
         flashTimer = null;
       }
       if (mixer) {
+        mixer.removeEventListener('finished', onMixerFinished);
         mixer.stopAllAction();
         mixer.uncacheRoot(sceneClone);
       }
