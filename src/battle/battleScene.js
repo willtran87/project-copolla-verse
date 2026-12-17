@@ -318,6 +318,7 @@ export class BattleScene {
     this.wildRimRing = null;
     this.arenaMotes = null;
     this._moteSeeds = null;
+    this._moteDummy = new THREE.Object3D();
     this.arenaPulseLight = null;
 
     this.options = { ...DEFAULT_BATTLE_OPTIONS };
@@ -447,14 +448,16 @@ export class BattleScene {
       this[padKey] = pad;
       this.group.add(pad);
 
-      const rimGeo = new THREE.TorusGeometry(1.56, 0.022, 8, 48);
+      const rimGeo = new THREE.TorusGeometry(1.56, 0.028, 4, 16);
       rimGeo.rotateX(Math.PI / 2);
-      const rimMat = new THREE.MeshBasicMaterial({
+      const rimMat = new THREE.MeshStandardMaterial({
         color: 0xa3e635,
+        emissive: 0xa3e635,
+        emissiveIntensity: 0.35,
+        flatShading: true,
         transparent: true,
-        opacity: 0.42,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
+        opacity: 0.65,
+        roughness: 0.5,
       });
       const rim = new THREE.Mesh(rimGeo, rimMat);
       rim.position.set(pos.x, ARENA_ORIGIN.y + 0.026, pos.z);
@@ -464,19 +467,32 @@ export class BattleScene {
       this.group.add(rim);
     }
 
-    // Lightweight ambient atmospheric motes (~60 particles)
-    const moteCount = 60;
-    const motePositions = new Float32Array(moteCount * 3);
+    // Crisp low-poly faceted diamond atmospheric motes (42 instanced octahedra)
+    const moteCount = 42;
     this._moteSeeds = new Array(moteCount);
+    const moteGeo = new THREE.OctahedronGeometry(0.048, 0);
+    const moteMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfef08a,
+      emissiveIntensity: 0.4,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.78,
+      roughness: 0.4,
+    });
+    this.arenaMotes = new THREE.InstancedMesh(moteGeo, moteMat, moteCount);
+    this.arenaMotes.frustumCulled = false;
+    this.arenaMotes.castShadow = false;
+    this.arenaMotes.receiveShadow = false;
     for (let i = 0; i < moteCount; i++) {
       const angle = Math.random() * Math.PI * 2;
       const radius = 1.6 + Math.random() * 8.2;
       const x = ARENA_ORIGIN.x + Math.cos(angle) * radius;
       const y = ARENA_ORIGIN.y + 0.35 + Math.random() * 4.6;
       const z = ARENA_ORIGIN.z + Math.sin(angle) * radius;
-      motePositions[i * 3] = x;
-      motePositions[i * 3 + 1] = y;
-      motePositions[i * 3 + 2] = z;
+      const scale = 0.75 + Math.random() * 0.55;
+      const rotSpeedX = (Math.random() - 0.5) * 1.4;
+      const rotSpeedY = (Math.random() > 0.5 ? 1 : -1) * (0.6 + Math.random() * 1.1);
       this._moteSeeds[i] = {
         baseX: x,
         baseZ: z,
@@ -484,21 +500,17 @@ export class BattleScene {
         speed: 0.14 + Math.random() * 0.24,
         drift: 0.12 + Math.random() * 0.25,
         phase: Math.random() * Math.PI * 2,
+        scale,
+        rotSpeedX,
+        rotSpeedY,
       };
+      this._moteDummy.position.set(x, y, z);
+      this._moteDummy.rotation.set(i * 0.4, i * 0.7, 0);
+      this._moteDummy.scale.setScalar(scale);
+      this._moteDummy.updateMatrix();
+      this.arenaMotes.setMatrixAt(i, this._moteDummy.matrix);
     }
-    const moteGeo = new THREE.BufferGeometry();
-    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
-    const moteMat = new THREE.PointsMaterial({
-      color: 0xfef08a,
-      size: 0.09,
-      transparent: true,
-      opacity: 0.52,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      sizeAttenuation: true,
-    });
-    this.arenaMotes = new THREE.Points(moteGeo, moteMat);
-    this.arenaMotes.frustumCulled = false;
+    this.arenaMotes.instanceMatrix.needsUpdate = true;
     this.group.add(this.arenaMotes);
 
     // 3-point studio lighting scoped to BattleArenaGroup
@@ -550,13 +562,19 @@ export class BattleScene {
       this.wildTrimMesh.material.color.setHex(pal.padTrim ?? 0xfef9c3);
     }
     if (this.playerRimRing?.material) {
-      this.playerRimRing.material.color.setHex(pal.rim ?? pal.padTrim ?? 0xa3e635);
+      const rimHex = pal.rim ?? pal.padTrim ?? 0xa3e635;
+      this.playerRimRing.material.color.setHex(rimHex);
+      this.playerRimRing.material.emissive.setHex(rimHex);
     }
     if (this.wildRimRing?.material) {
-      this.wildRimRing.material.color.setHex(pal.rim ?? pal.padTrim ?? 0xa3e635);
+      const rimHex = pal.rim ?? pal.padTrim ?? 0xa3e635;
+      this.wildRimRing.material.color.setHex(rimHex);
+      this.wildRimRing.material.emissive.setHex(rimHex);
     }
     if (this.arenaMotes?.material) {
-      this.arenaMotes.material.color.setHex(pal.mote ?? 0xfef08a);
+      const moteHex = pal.mote ?? 0xfef08a;
+      this.arenaMotes.material.color.setHex(moteHex);
+      this.arenaMotes.material.emissive.setHex(moteHex);
     }
 
     this._baseFillIntensity = pal.fillInt ?? 0.55;
@@ -3793,31 +3811,32 @@ export class BattleScene {
     this.trainerNpcModel?.update(dt);
     this.joeballModel?.update(dt);
 
-    // Subtle glowing pad rim pulse
-    const rimPulse = 0.34 + 0.16 * Math.sin(this._elapsed * 2.4);
+    // Subtle faceted pad rim pulse
+    const rimPulse = 0.52 + 0.16 * Math.sin(this._elapsed * 2.4);
     if (this.playerRimRing?.material) this.playerRimRing.material.opacity = rimPulse;
     if (this.wildRimRing?.material) {
-      this.wildRimRing.material.opacity = 0.34 + 0.16 * Math.sin(this._elapsed * 2.4 + Math.PI * 0.6);
+      this.wildRimRing.material.opacity = 0.52 + 0.16 * Math.sin(this._elapsed * 2.4 + Math.PI * 0.6);
     }
 
-    // Ambient arena atmospheric motes
+    // Ambient low-poly faceted arena diamond motes
     if (this.arenaMotes && this._moteSeeds) {
-      const posAttr = this.arenaMotes.geometry.getAttribute('position');
-      if (posAttr) {
-        for (let i = 0; i < this._moteSeeds.length; i++) {
-          const s = this._moteSeeds[i];
-          s.yOffset += s.speed * dt;
-          if (s.yOffset > 5.0) s.yOffset = 0.3;
-          const t = this._elapsed + s.phase;
-          posAttr.setXYZ(
-            i,
-            s.baseX + Math.sin(t * 0.9) * s.drift,
-            ARENA_ORIGIN.y + s.yOffset,
-            s.baseZ + Math.cos(t * 0.8) * s.drift
-          );
-        }
-        posAttr.needsUpdate = true;
+      const dummy = this._moteDummy;
+      for (let i = 0; i < this._moteSeeds.length; i++) {
+        const s = this._moteSeeds[i];
+        s.yOffset += s.speed * dt;
+        if (s.yOffset > 5.0) s.yOffset = 0.3;
+        const t = this._elapsed + s.phase;
+        dummy.position.set(
+          s.baseX + Math.sin(t * 0.9) * s.drift,
+          ARENA_ORIGIN.y + s.yOffset,
+          s.baseZ + Math.cos(t * 0.8) * s.drift
+        );
+        dummy.rotation.set(t * s.rotSpeedX, t * s.rotSpeedY, 0);
+        dummy.scale.setScalar(s.scale);
+        dummy.updateMatrix();
+        this.arenaMotes.setMatrixAt(i, dummy.matrix);
       }
+      this.arenaMotes.instanceMatrix.needsUpdate = true;
     }
 
     // Arena light pulse (cinema dip + accent glow)
@@ -3921,5 +3940,6 @@ export class BattleScene {
     this.wildRimRing?.material?.dispose?.();
     this.arenaMotes?.geometry?.dispose?.();
     this.arenaMotes?.material?.dispose?.();
+    this.arenaMotes?.dispose?.();
   }
 }

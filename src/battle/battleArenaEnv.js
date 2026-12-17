@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
 const GROUND_RADIUS = 28;
-const TEX_SIZE = 1024;
-const PX_PER_METER = TEX_SIZE / (GROUND_RADIUS * 2); // ~18.29 px/m
+const VIRT_TEX_SIZE = 1024;
+const TEX_SIZE = 512;
+const PX_PER_METER = VIRT_TEX_SIZE / (GROUND_RADIUS * 2); // ~18.29 px/m in virtual draw space
 
 function seededRand(seed) {
   let s = (seed >>> 0) || 1;
@@ -12,20 +13,14 @@ function seededRand(seed) {
   };
 }
 
-function makeMat(props) {
-  return new THREE.MeshStandardMaterial({
-    roughness: 0.86,
-    metalness: 0.04,
-    ...props,
-  });
+function makeMat({ roughness: _r, metalness: _m, ...rest } = {}) {
+  return new THREE.MeshLambertMaterial(rest);
 }
 
-function makeFlatMat(props) {
-  return new THREE.MeshStandardMaterial({
-    roughness: 0.85,
-    metalness: 0.04,
+function makeFlatMat({ roughness: _r, metalness: _m, ...rest } = {}) {
+  return new THREE.MeshLambertMaterial({
     flatShading: true,
-    ...props,
+    ...rest,
   });
 }
 
@@ -82,18 +77,19 @@ function buildGroundCanvasTexture(biome) {
   canvas.width = TEX_SIZE;
   canvas.height = TEX_SIZE;
   const ctx = canvas.getContext('2d');
-  const cx = TEX_SIZE * 0.5;
-  const cy = TEX_SIZE * 0.5;
+  ctx.scale(TEX_SIZE / VIRT_TEX_SIZE, TEX_SIZE / VIRT_TEX_SIZE);
+  const cx = VIRT_TEX_SIZE * 0.5;
+  const cy = VIRT_TEX_SIZE * 0.5;
   const rand = seededRand(key.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7919));
 
   if (key === 'meadow' || key === 'forest') {
     const isForest = key === 'forest';
-    const baseGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, TEX_SIZE * 0.52);
+    const baseGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, VIRT_TEX_SIZE * 0.52);
     baseGrad.addColorStop(0, isForest ? '#72aa63' : '#9ed47f');
     baseGrad.addColorStop(0.32, isForest ? '#588c4f' : '#85c46a');
     baseGrad.addColorStop(1, isForest ? '#3a6638' : '#65a651');
     ctx.fillStyle = baseGrad;
-    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+    ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
 
     // Sunlit sandy clearing / dirt battle ring in center
     const clearGrad = ctx.createRadialGradient(cx, cy, 20, cx, cy, 135);
@@ -101,12 +97,12 @@ function buildGroundCanvasTexture(biome) {
     clearGrad.addColorStop(0.65, isForest ? 'rgba(110, 125, 78, 0.18)' : 'rgba(196, 186, 120, 0.18)');
     clearGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = clearGrad;
-    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+    ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
 
     // Grass blade speckles
     for (let i = 0; i < 2400; i++) {
-      const x = rand() * TEX_SIZE;
-      const y = rand() * TEX_SIZE;
+      const x = rand() * VIRT_TEX_SIZE;
+      const y = rand() * VIRT_TEX_SIZE;
       const shade = rand();
       ctx.fillStyle =
         shade < 0.45
@@ -130,12 +126,12 @@ function buildGroundCanvasTexture(biome) {
     }
   } else if (key === 'lab') {
     ctx.fillStyle = '#c8d2de';
-    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+    ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
 
     // Neat laboratory floor tiles
     const tile = Math.round(1.1 * PX_PER_METER);
-    for (let y = 0; y < TEX_SIZE; y += tile) {
-      for (let x = 0; x < TEX_SIZE; x += tile) {
+    for (let y = 0; y < VIRT_TEX_SIZE; y += tile) {
+      for (let x = 0; x < VIRT_TEX_SIZE; x += tile) {
         const checker = ((x / tile + y / tile) | 0) % 2 === 0;
         ctx.fillStyle = checker ? '#cdd6e2' : '#c0cbd9';
         ctx.fillRect(x + 1, y + 1, tile - 2, tile - 2);
@@ -143,12 +139,12 @@ function buildGroundCanvasTexture(biome) {
     }
     ctx.strokeStyle = 'rgba(100, 116, 139, 0.36)';
     ctx.lineWidth = 2;
-    for (let p = 0; p < TEX_SIZE; p += tile) {
+    for (let p = 0; p < VIRT_TEX_SIZE; p += tile) {
       ctx.beginPath();
       ctx.moveTo(p, 0);
-      ctx.lineTo(p, TEX_SIZE);
+      ctx.lineTo(p, VIRT_TEX_SIZE);
       ctx.moveTo(0, p);
-      ctx.lineTo(TEX_SIZE, p);
+      ctx.lineTo(VIRT_TEX_SIZE, p);
       ctx.stroke();
     }
 
@@ -164,23 +160,23 @@ function buildGroundCanvasTexture(biome) {
     ctx.restore();
     drawJoeballEmblem(ctx, cx, cy, 44, 'rgba(30, 41, 59, 0.48)', 0.42);
   } else if (key === 'gym') {
-    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, TEX_SIZE * 0.52);
+    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, VIRT_TEX_SIZE * 0.52);
     grad.addColorStop(0, '#9fb0c4');
     grad.addColorStop(0.45, '#8697ac');
     grad.addColorStop(1, '#58677a');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+    ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
 
     // Subtle stadium floor grid
     const tile = Math.round(1.5 * PX_PER_METER);
     ctx.strokeStyle = 'rgba(51, 65, 85, 0.25)';
     ctx.lineWidth = 1.5;
-    for (let p = 0; p < TEX_SIZE; p += tile) {
+    for (let p = 0; p < VIRT_TEX_SIZE; p += tile) {
       ctx.beginPath();
       ctx.moveTo(p, 0);
-      ctx.lineTo(p, TEX_SIZE);
+      ctx.lineTo(p, VIRT_TEX_SIZE);
       ctx.moveTo(0, p);
-      ctx.lineTo(TEX_SIZE, p);
+      ctx.lineTo(VIRT_TEX_SIZE, p);
       ctx.stroke();
     }
 
@@ -203,19 +199,19 @@ function buildGroundCanvasTexture(biome) {
     drawJoeballEmblem(ctx, cx, cy, 48, 'rgba(235, 240, 248, 0.72)', 0.55);
   } else if (key === 'cave' || key === 'rock') {
     const isCave = key === 'cave';
-    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, TEX_SIZE * 0.52);
+    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, VIRT_TEX_SIZE * 0.52);
     grad.addColorStop(0, isCave ? '#706a65' : '#b89f82');
     grad.addColorStop(0.5, isCave ? '#57524e' : '#9c8366');
     grad.addColorStop(1, isCave ? '#383431' : '#735e47');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+    ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
 
     // Cracked stone striations & gravel
     ctx.strokeStyle = isCave ? 'rgba(28, 25, 23, 0.42)' : 'rgba(92, 68, 44, 0.32)';
     ctx.lineWidth = 2;
     for (let i = 0; i < 65; i++) {
-      let x = rand() * TEX_SIZE;
-      let y = rand() * TEX_SIZE;
+      let x = rand() * VIRT_TEX_SIZE;
+      let y = rand() * VIRT_TEX_SIZE;
       ctx.beginPath();
       ctx.moveTo(x, y);
       for (let seg = 0; seg < 4; seg++) {
@@ -227,15 +223,15 @@ function buildGroundCanvasTexture(biome) {
     }
     for (let i = 0; i < 1200; i++) {
       ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(20,16,12,0.18)';
-      ctx.fillRect(rand() * TEX_SIZE, rand() * TEX_SIZE, 2 + rand() * 3, 2 + rand() * 3);
+      ctx.fillRect(rand() * VIRT_TEX_SIZE, rand() * VIRT_TEX_SIZE, 2 + rand() * 3, 2 + rand() * 3);
     }
   } else if (key === 'ember') {
-    const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, TEX_SIZE * 0.52);
+    const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, VIRT_TEX_SIZE * 0.52);
     grad.addColorStop(0, '#5c4138');
     grad.addColorStop(0.32, '#422c26');
     grad.addColorStop(1, '#221512');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+    ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
 
     // Outer magma veins outside central fighting zone
     for (let i = 0; i < 36; i++) {
@@ -254,15 +250,15 @@ function buildGroundCanvasTexture(biome) {
     }
     for (let i = 0; i < 900; i++) {
       ctx.fillStyle = 'rgba(255, 220, 180, 0.06)';
-      ctx.fillRect(rand() * TEX_SIZE, rand() * TEX_SIZE, 2 + rand() * 3, 2 + rand() * 3);
+      ctx.fillRect(rand() * VIRT_TEX_SIZE, rand() * VIRT_TEX_SIZE, 2 + rand() * 3, 2 + rand() * 3);
     }
   } else if (key === 'water') {
-    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, TEX_SIZE * 0.52);
+    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, VIRT_TEX_SIZE * 0.52);
     grad.addColorStop(0, '#38a3dc');
     grad.addColorStop(0.45, '#1d82c4');
     grad.addColorStop(1, '#0b518a');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+    ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
 
     ctx.strokeStyle = 'rgba(224, 242, 254, 0.22)';
     ctx.lineWidth = 2;
@@ -272,24 +268,24 @@ function buildGroundCanvasTexture(biome) {
       ctx.stroke();
     }
     for (let i = 0; i < 240; i++) {
-      const rx = rand() * TEX_SIZE;
-      const ry = rand() * TEX_SIZE;
+      const rx = rand() * VIRT_TEX_SIZE;
+      const ry = rand() * VIRT_TEX_SIZE;
       ctx.fillStyle = 'rgba(186, 230, 253, 0.22)';
       ctx.fillRect(rx, ry, 14 + rand() * 24, 2);
     }
   } else if (key === 'frost') {
-    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, TEX_SIZE * 0.52);
+    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, VIRT_TEX_SIZE * 0.52);
     grad.addColorStop(0, '#cde0f2');
     grad.addColorStop(0.48, '#a9cae8');
     grad.addColorStop(1, '#79a4cf');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+    ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
 
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
     ctx.lineWidth = 2;
     for (let i = 0; i < 70; i++) {
-      const x = rand() * TEX_SIZE;
-      const y = rand() * TEX_SIZE;
+      const x = rand() * VIRT_TEX_SIZE;
+      const y = rand() * VIRT_TEX_SIZE;
       const l = 18 + rand() * 44;
       const a = rand() * Math.PI * 2;
       ctx.beginPath();
@@ -298,12 +294,12 @@ function buildGroundCanvasTexture(biome) {
       ctx.stroke();
     }
   } else if (key === 'summit') {
-    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, TEX_SIZE * 0.52);
+    const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, VIRT_TEX_SIZE * 0.52);
     grad.addColorStop(0, '#cfc6e6');
     grad.addColorStop(0.4, '#b3a3d4');
     grad.addColorStop(1, '#685094');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+    ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
 
     // Ornate Champion Hall rings + royal runner aligned with CylinderGeometry top-cap UV diagonal (+45 deg)
     ctx.save();
@@ -327,12 +323,12 @@ function buildGroundCanvasTexture(biome) {
     drawJoeballEmblem(ctx, cx, cy, 46, 'rgba(217, 179, 72, 0.75)', 0.6);
   } else {
     ctx.fillStyle = '#a7d996';
-    ctx.fillRect(0, 0, TEX_SIZE, TEX_SIZE);
+    ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -469,8 +465,6 @@ export class BattleArenaEnvironment {
     const trunkMat = this._trackMat(makeFlatMat({ color: 0x6b4423 }));
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);
     trunk.position.y = 0.75;
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
     group.add(trunk);
 
     if (kind === 'pine') {
@@ -481,8 +475,6 @@ export class BattleArenaEnvironment {
         const coneMat = this._trackMat(makeFlatMat({ color: i === 2 && snow ? leafColorTop : leafColor }));
         const cone = new THREE.Mesh(coneGeo, coneMat);
         cone.position.y = 1.65 + i * 0.88;
-        cone.castShadow = true;
-        cone.receiveShadow = true;
         group.add(cone);
       }
     } else {
@@ -491,8 +483,6 @@ export class BattleArenaEnvironment {
       const crown = new THREE.Mesh(crownGeo, crownMat);
       crown.position.y = 2.25;
       crown.scale.set(1.15, 0.92, 1.15);
-      crown.castShadow = true;
-      crown.receiveShadow = true;
       group.add(crown);
     }
 
@@ -543,8 +533,6 @@ export class BattleArenaEnvironment {
     mesh.position.set(this.origin.x + x, this.origin.y + sy * 0.35, this.origin.z + z);
     mesh.scale.set(sx, sy, sz);
     mesh.rotation.set(x * 0.3, z * 0.5, 0);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
   }
@@ -646,7 +634,6 @@ export class BattleArenaEnvironment {
       for (const px of [-0.85, 0.85]) {
         const post = new THREE.Mesh(postGeo, woodMat);
         post.position.set(px, 0.42, 0);
-        post.castShadow = true;
         fg.add(post);
       }
       for (const ry of [0.3, 0.62]) {
@@ -734,7 +721,6 @@ export class BattleArenaEnvironment {
     const log = new THREE.Mesh(logGeo, logMat);
     log.position.set(this.origin.x - 4.5, this.origin.y + 0.35, this.origin.z - 7.8);
     log.rotation.y = 0.45;
-    log.castShadow = true;
     g.add(log);
 
     const patchGeo = this._trackGeo(new THREE.BoxGeometry(1.4, 0.2, 0.55));
@@ -799,7 +785,6 @@ export class BattleArenaEnvironment {
     // U-shaped Lab walls framing back and sides (kept well open toward SW camera)
     const backWall = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(20.5, 6.2, 0.4)), wallMat);
     backWall.position.set(this.origin.x + 1.0, this.origin.y + 3.1, this.origin.z - 8.8);
-    backWall.receiveShadow = true;
     g.add(backWall);
 
     const backBase = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(20.5, 1.45, 0.46)), wainscotMat);
@@ -853,8 +838,6 @@ export class BattleArenaEnvironment {
     tableGroup.rotation.y = 0.24;
     const tableTop = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(3.2, 0.18, 1.25)), woodMat);
     tableTop.position.y = 0.95;
-    tableTop.castShadow = true;
-    tableTop.receiveShadow = true;
     tableGroup.add(tableTop);
     const tableCloth = new THREE.Mesh(
       this._trackGeo(new THREE.BoxGeometry(2.8, 0.04, 0.95)),
@@ -897,7 +880,6 @@ export class BattleArenaEnvironment {
       shelf.rotation.y = rotY;
       const frame = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(2.4, 3.6, 0.72)), woodMat);
       frame.position.y = 1.8;
-      frame.castShadow = true;
       shelf.add(frame);
       for (let row = 0; row < 3; row++) {
         for (let b = 0; b < 6; b++) {
@@ -959,7 +941,6 @@ export class BattleArenaEnvironment {
         const step = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(3.2, 0.75, 1.35)), tier % 2 === 0 ? stoneMat : seatMat);
         step.position.set(this.origin.x + Math.cos(ang) * r, this.origin.y + 0.38 + tier * 0.68, this.origin.z + Math.sin(ang) * r);
         step.rotation.y = -ang + Math.PI / 2;
-        step.receiveShadow = true;
         g.add(step);
       }
     }
@@ -973,7 +954,6 @@ export class BattleArenaEnvironment {
       const pz = Math.sin(ang) * r;
       const col = new THREE.Mesh(colGeo, colMat);
       col.position.set(this.origin.x + px, this.origin.y + 3.4, this.origin.z + pz);
-      col.castShadow = true;
       g.add(col);
       this._addBanner(g, px * 0.93, 4.6, pz * 0.93, -ang + Math.PI / 2, i % 2 === 0 ? 0xb91c1c : 0x1d4ed8, 0xd4a338);
     }
@@ -1028,7 +1008,6 @@ export class BattleArenaEnvironment {
       const col = new THREE.Mesh(this._trackGeo(new THREE.ConeGeometry(1.75 + (i % 2) * 0.6, h, 6)), i % 2 === 0 ? rockMat : spireMat);
       col.position.set(px, this.origin.y + h * 0.45, pz);
       col.rotation.y = a;
-      col.castShadow = true;
       g.add(col);
     }
 
@@ -1082,7 +1061,6 @@ export class BattleArenaEnvironment {
       );
       mesa.position.set(px, this.origin.y + h * 0.48, pz);
       mesa.rotation.y = a;
-      mesa.castShadow = true;
       g.add(mesa);
     }
 
@@ -1241,7 +1219,6 @@ export class BattleArenaEnvironment {
       const pz = Math.sin(ang) * r;
       const col = new THREE.Mesh(colGeo, marbleMat);
       col.position.set(this.origin.x + px, this.origin.y + 3.3, this.origin.z + pz);
-      col.castShadow = true;
       const base = new THREE.Mesh(capGeo, goldMat);
       base.position.set(this.origin.x + px, this.origin.y + 0.14, this.origin.z + pz);
       const top = new THREE.Mesh(capGeo, goldMat);

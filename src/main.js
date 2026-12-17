@@ -110,7 +110,7 @@ function createBattleComposer() {
     composer.setPixelRatio(pr);
     composer.setSize(w, h);
     composer.addPass(new RenderPass(scene, camera));
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.45, 0.42, 0.96);
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.16, 1.05);
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
     return composer;
