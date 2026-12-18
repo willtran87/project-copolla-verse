@@ -52,6 +52,13 @@ function devRoutesPlugin() {
   };
 }
 
+const UNREFERENCED_DEV_SHEETS = new Set([
+  'evidence_core.png',
+  'evidence_early.png',
+  'evidence_flagships.png',
+  'evidence_icons.png',
+]);
+
 function copyDevViewerAssetsPlugin() {
   return {
     name: 'copy-dev-viewer-assets',
@@ -63,7 +70,10 @@ function copyDevViewerAssetsPlugin() {
         copyFilesMatching(
           path.resolve(__dirname, 'dev/models'),
           path.join(distDir, 'dev/models'),
-          (name) => (isNonTempPng(name) || name === 'manifest.json') && name !== 'index.html'
+          (name) =>
+            (isNonTempPng(name) || name === 'manifest.json') &&
+            name !== 'index.html' &&
+            !UNREFERENCED_DEV_SHEETS.has(name)
         ),
         copyFilesMatching(
           path.resolve(__dirname, 'dev/models/refs'),

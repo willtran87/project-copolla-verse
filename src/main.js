@@ -216,6 +216,7 @@ function createLoadingScreen() {
   const pctEl = el.querySelector('#loading-pct');
   const countEl = el.querySelector('#loading-count');
   const statusEl = el.querySelector('#loading-status');
+  let hideToken = 0;
 
   return {
     setProgress(loaded, total, label = null) {
@@ -225,9 +226,19 @@ function createLoadingScreen() {
       if (countEl) countEl.textContent = `${loaded} / ${total} models`;
       if (statusEl && label) statusEl.textContent = label;
     },
+    show(label = null) {
+      hideToken += 1;
+      if (!el.parentNode) {
+        uiRoot.appendChild(el);
+      }
+      el.classList.remove('hidden', 'fade-out');
+      if (statusEl && label) statusEl.textContent = label;
+    },
     async hide() {
+      const token = ++hideToken;
       el.classList.add('fade-out');
       await new Promise((r) => setTimeout(r, 340));
+      if (token !== hideToken) return;
       el.classList.add('hidden');
       el.remove();
     },
@@ -3843,11 +3854,31 @@ const CORE_PRELOAD_IDS = [
 async function boot() {
   const loadingScreen = createLoadingScreen();
 
-  // Preload core 19 story/battle creature GLBs (132 extra Gen 1 species load lazily on demand)
+  // Phase 1: Immediate blocking boot — only the 10 GLBs needed by Opening Intro + Title Screen
+  const phase1Urls = [
+    '/models/trainer.glb',
+    '/models/joeball.glb',
+    SPECIES.spectrajoe?.modelUrl || '/models/creatures/spectrajoe.glb',
+    SPECIES.nidojoe?.modelUrl || '/models/creatures/nidojoe.glb',
+    SPECIES.bulbajoe?.modelUrl || '/models/creatures/bulbajoe.glb',
+    SPECIES.pyrojoe?.modelUrl || '/models/creatures/pyrojoe.glb',
+    SPECIES.aquajoe?.modelUrl || '/models/creatures/aquajoe.glb',
+    SPECIES.voltajoe?.modelUrl || '/models/creatures/voltajoe.glb',
+    '/models/props/tree_oak.glb',
+    '/models/props/tall_grass.glb',
+  ];
+  const dedupedPhase1Urls = [...new Set(phase1Urls.filter(Boolean))];
+  loadingScreen.setProgress(0, dedupedPhase1Urls.length, 'Loading Opening Intro...');
+
+  await preloadAllModels(dedupedPhase1Urls, (loaded, total) => {
+    loadingScreen.setProgress(loaded, total, 'Loading Opening Intro...');
+  });
+
+  // Preload remaining core 19 story/battle creature GLBs + NPCs + trainers + world props in Phase 2
   const coreCreatureUrls = CORE_PRELOAD_IDS.map((id) => SPECIES[id]?.modelUrl);
   const npcUrls = Object.values(NPCS).map((n) => n.modelUrl);
   const trainerUrls = Object.values(TRAINERS).map((t) => t.modelUrl);
-  const urls = [
+  const allWorldUrls = [
     ...coreCreatureUrls,
     ...npcUrls,
     ...trainerUrls,
@@ -3863,14 +3894,22 @@ async function boot() {
     '/models/props/route_sign.glb',
     '/models/props/item_orb.glb',
   ];
-  const dedupedUrls = [...new Set(urls.filter(Boolean))];
-  loadingScreen.setProgress(0, dedupedUrls.length, 'Loading 3D Copollamons & Kanto Region...');
+  const phase1Set = new Set(dedupedPhase1Urls);
+  const remainingWorldUrls = [...new Set(allWorldUrls.filter((u) => u && !phase1Set.has(u)))];
 
-  await preloadAllModels(dedupedUrls, (loaded, total) => {
-    loadingScreen.setProgress(loaded, total, 'Loading 3D Copollamons & Kanto Region...');
-  });
+  let worldReady = false;
+  let worldReadyPromise = null;
+  let isEnteringWorld = false;
 
-  loadingScreen.setProgress(dedupedUrls.length, dedupedUrls.length, 'Building Kanto Region stages...');
+  async function ensureWorldReady(label = 'Loading Kanto Region...') {
+    if (worldReady) return;
+    loadingScreen.show(label);
+    try {
+      await worldReadyPromise;
+    } finally {
+      await loadingScreen.hide();
+    }
+  }
 
   overworld = new Overworld(scene, camera, vfx, {
     onTriggerEncounter: (spId, lvl, ref) => startWildEncounter(spId, lvl, ref, { mode: 'wild' }),
@@ -4208,28 +4247,42 @@ async function boot() {
   });
 
   openingIntro = new OpeningIntro(scene, camera, vfx, uiRoot, {
-    onContinue: () => {
-      audio.unlock();
-      const saved = loadSave();
-      if (!saved || (!saved.party?.length && !saved.locationId)) return;
-      applySaveData(saved);
-      applyOptions(state.options, { persist: false });
-      overworld.setTrainerPosition(
-        state.playerPos?.x ?? PALLET_FLY_X,
-        state.playerPos?.z ?? PALLET_FLY_Z,
-        state.playerYaw ?? saved.playerYaw ?? Math.PI
-      );
-      if (saved.locationId && saved.locationId !== 'overworld') {
-        enterInterior(saved.locationId, saved.interiorPos || 'default', saved.returnDoorId || null);
-      } else {
-        enterOverworld();
+    onContinue: async () => {
+      if (isEnteringWorld) return;
+      isEnteringWorld = true;
+      try {
+        audio.unlock();
+        const saved = loadSave();
+        if (!saved || (!saved.party?.length && !saved.locationId)) return;
+        await ensureWorldReady('Loading Kanto Region...');
+        applySaveData(saved);
+        applyOptions(state.options, { persist: false });
+        overworld.setTrainerPosition(
+          state.playerPos?.x ?? PALLET_FLY_X,
+          state.playerPos?.z ?? PALLET_FLY_Z,
+          state.playerYaw ?? saved.playerYaw ?? Math.PI
+        );
+        if (saved.locationId && saved.locationId !== 'overworld') {
+          enterInterior(saved.locationId, saved.interiorPos || 'default', saved.returnDoorId || null);
+        } else {
+          enterOverworld();
+        }
+        hud.setToast(`Welcome back to Kanto, ${state.playerName}!`);
+        hud.render(state);
+      } finally {
+        isEnteringWorld = false;
       }
-      hud.setToast(`Welcome back to Kanto, ${state.playerName}!`);
-      hud.render(state);
     },
-    onNewGame: () => {
-      audio.unlock();
-      enterProfIntro();
+    onNewGame: async () => {
+      if (isEnteringWorld) return;
+      isEnteringWorld = true;
+      try {
+        audio.unlock();
+        await ensureWorldReady('Loading Kanto Region...');
+        enterProfIntro();
+      } finally {
+        isEnteringWorld = false;
+      }
     },
     onOptions: () => {
       audio.unlock();
@@ -4432,43 +4485,82 @@ async function boot() {
     },
   });
 
-  await Promise.all([
-    overworld.init(),
-    interiors.init(),
-    openingIntro.init(),
-    profIntro.init(),
-    starterUI.init(),
-  ]);
-
-  applyOptions(state.options, { persist: false });
-
   overworld.setActive(false);
   interiors.setActive(false);
   battle.setActive(false);
-  try {
-    overworld.group.visible = true;
-    renderer.compile(scene, camera);
-    overworld.group.visible = false;
+  applyOptions(state.options, { persist: false });
 
-    interiors.group.visible = true;
-    const prevRoomVis = [];
-    for (const rId of ['bedroom_2f', 'prof_lab']) {
-      const rm = interiors.ensureRoomBuilt?.(rId) || interiors.rooms?.get?.(rId);
-      if (rm?.group) {
-        prevRoomVis.push([rm.group, rm.group.visible]);
-        rm.group.visible = true;
+  await openingIntro.init();
+
+  async function prepareWorld() {
+    loadingScreen.setProgress(0, remainingWorldUrls.length, 'Loading Kanto Region...');
+    await preloadAllModels(remainingWorldUrls, (loaded, total) => {
+      loadingScreen.setProgress(loaded, total, 'Loading Kanto Region...');
+    });
+
+    loadingScreen.setProgress(remainingWorldUrls.length, remainingWorldUrls.length, 'Building Kanto Region stages...');
+    await Promise.all([
+      overworld.init(),
+      interiors.init(),
+      profIntro.init(),
+      starterUI.init(),
+    ]);
+
+    applyOptions(state.options, { persist: false });
+
+    const isOverworldActive = state.mode === 'OVERWORLD';
+    const isInteriorActive = state.mode === 'INTERIOR';
+    const isBattleActive = state.mode === 'BATTLE' || state.mode === 'TRAINER_BATTLE';
+    overworld.setActive(isOverworldActive);
+    interiors.setActive(isInteriorActive);
+    battle.setActive(isBattleActive);
+
+    try {
+      overworld.group.visible = true;
+      try {
+        renderer.compile(scene, camera);
+      } finally {
+        if (state.mode !== 'OVERWORLD') {
+          overworld.group.visible = false;
+        }
+      }
+
+      interiors.group.visible = true;
+      const prevRoomVis = [];
+      try {
+        for (const rId of ['bedroom_2f', 'prof_lab']) {
+          const rm = interiors.ensureRoomBuilt?.(rId) || interiors.rooms?.get?.(rId);
+          if (rm?.group) {
+            prevRoomVis.push([rm.group, rm.group.visible]);
+            rm.group.visible = true;
+          }
+        }
+        renderer.compile(scene, camera);
+      } finally {
+        for (const [grp, wasVis] of prevRoomVis) grp.visible = wasVis;
+        if (state.mode !== 'INTERIOR') {
+          interiors.group.visible = false;
+        }
+      }
+
+      vfx?.prewarm?.(renderer, camera);
+      battle?.prewarm?.(renderer, camera);
+    } catch (err) {
+      console.warn('Prewarm skipped:', err);
+    } finally {
+      overworld.setActive(state.mode === 'OVERWORLD');
+      interiors.setActive(state.mode === 'INTERIOR');
+      battle.setActive(state.mode === 'BATTLE' || state.mode === 'TRAINER_BATTLE');
+      if (state.mode === 'OPENING') {
+        overworld.group.visible = false;
+        interiors.group.visible = false;
       }
     }
-    renderer.compile(scene, camera);
-    for (const [grp, wasVis] of prevRoomVis) grp.visible = wasVis;
-    interiors.group.visible = false;
 
-    vfx?.prewarm?.(renderer, camera);
-    battle?.prewarm?.(renderer, camera);
-  } catch (err) {
-    console.warn('Prewarm skipped:', err);
+    worldReady = true;
   }
-  await loadingScreen.hide();
+
+  worldReadyPromise = prepareWorld();
 
   if (typeof window !== 'undefined') {
     window.__copollaVfxTest = {
@@ -4707,23 +4799,37 @@ async function boot() {
         }
       },
       enterOverworldAt: (x, z, yaw = Math.PI) => {
-        openingIntro?.hide?.();
-        profIntro?.hide?.();
-        starterUI?.hide?.();
-        dialogueUI?.close?.();
-        overworld.setTrainerPosition(x, z, yaw);
-        enterOverworld();
-        syncOverworldState();
-        hud.render(state);
+        const apply = () => {
+          openingIntro?.hide?.();
+          profIntro?.hide?.();
+          starterUI?.hide?.();
+          dialogueUI?.close?.();
+          overworld.setTrainerPosition(x, z, yaw);
+          enterOverworld();
+          syncOverworldState();
+          hud.render(state);
+        };
+        if (worldReady) {
+          apply();
+          return;
+        }
+        return ensureWorldReady('Loading Kanto Region...').then(apply);
       },
       enterInteriorRoom: (roomId, spawnKey = 'default', returnDoorId = null) => {
-        openingIntro?.hide?.();
-        profIntro?.hide?.();
-        starterUI?.hide?.();
-        dialogueUI?.close?.();
-        enterInterior(roomId, spawnKey, returnDoorId || roomId);
-        syncInteriorsState();
-        hud.render(state);
+        const apply = () => {
+          openingIntro?.hide?.();
+          profIntro?.hide?.();
+          starterUI?.hide?.();
+          dialogueUI?.close?.();
+          enterInterior(roomId, spawnKey, returnDoorId || roomId);
+          syncInteriorsState();
+          hud.render(state);
+        };
+        if (worldReady) {
+          apply();
+          return;
+        }
+        return ensureWorldReady('Loading Kanto Region...').then(apply);
       },
       triggerPalletOakRescue: () => {
         state.hasStarter = false;
@@ -5001,7 +5107,8 @@ async function boot() {
     };
   }
 
-  const inspectSection = new URLSearchParams(window.location.search).get('inspect');
+  const searchParams = new URLSearchParams(window.location.search);
+  const inspectSection = searchParams.get('inspect') || searchParams.get('section');
   const INSPECT_COORDS = {
     pallet_town: { x: -153.3, z: 87.5, yaw: Math.PI },
     route_1: { x: -153.3, z: 56.0, yaw: Math.PI },
@@ -5019,31 +5126,52 @@ async function boot() {
     town_map: { x: -153.3, z: 87.5, yaw: Math.PI },
   };
   if (inspectSection && inspectSection.startsWith('interior:')) {
-    const roomId = inspectSection.slice('interior:'.length).trim() || 'bedroom_2f';
-    state.hasStarter = true;
-    addKeyItem('town_map');
-    enterInterior(roomId, 'default');
-    hud.render(state);
+    if (!isEnteringWorld) {
+      isEnteringWorld = true;
+      try {
+        await ensureWorldReady('Loading Kanto Region...');
+        const roomId = inspectSection.slice('interior:'.length).trim() || 'bedroom_2f';
+        state.hasStarter = true;
+        addKeyItem('town_map');
+        enterInterior(roomId, 'default');
+        hud.render(state);
+      } finally {
+        isEnteringWorld = false;
+      }
+    }
   } else if (inspectSection && INSPECT_COORDS[inspectSection]) {
-    const target = INSPECT_COORDS[inspectSection];
-    state.hasStarter = true;
-    addKeyItem('town_map');
-    overworld.setTrainerPosition(target.x, target.z, target.yaw);
-    enterOverworld();
-    hud.render(state);
-    if (inspectSection === 'town_map') {
-      (await ensureTownMapUI()).open(state, overworld.getMinimapState());
+    if (!isEnteringWorld) {
+      isEnteringWorld = true;
+      try {
+        await ensureWorldReady('Loading Kanto Region...');
+        const target = INSPECT_COORDS[inspectSection];
+        state.hasStarter = true;
+        addKeyItem('town_map');
+        overworld.setTrainerPosition(target.x, target.z, target.yaw);
+        enterOverworld();
+        hud.render(state);
+        if (inspectSection === 'town_map') {
+          (await ensureTownMapUI()).open(state, overworld.getMinimapState());
+        }
+      } finally {
+        isEnteringWorld = false;
+      }
     }
   } else {
+    loadingScreen.hide();
     enterOpening();
   }
 
-  setTimeout(() => {
-    ensureJoedexUI().catch(() => {});
-    ensureBagUI().catch(() => {});
-    ensureTownMapUI().catch(() => {});
-    ensureOptionsUI().catch(() => {});
-  }, 3500);
+  worldReadyPromise
+    .then(() => {
+      setTimeout(() => {
+        ensureJoedexUI().catch(() => {});
+        ensureBagUI().catch(() => {});
+        ensureTownMapUI().catch(() => {});
+        ensureOptionsUI().catch(() => {});
+      }, 3500);
+    })
+    .catch(() => {});
 
   // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {

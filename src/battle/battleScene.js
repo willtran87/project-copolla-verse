@@ -389,6 +389,21 @@ export class BattleScene {
     this._savedFog = null;
     this.arenaEnv = null;
 
+    this._moveFromPos = new THREE.Vector3();
+    this._moveToPos = new THREE.Vector3();
+    this._lungeStartPos = new THREE.Vector3();
+    this._lungeEndPos = new THREE.Vector3();
+    this._ballStartPos = new THREE.Vector3();
+    this._ballApexPos = new THREE.Vector3();
+    this._ballGroundPos = new THREE.Vector3();
+    this._pulseColor = new THREE.Color(0xffffff);
+    this._lightPulseState = {
+      color: this._pulseColor,
+      dipAmount: 0.45,
+      duration: 0.35,
+      elapsed: 0,
+    };
+
     this._buildArena();
 
     this.battleVfx = new BattleVfxController(this.scene, this.group, this.vfx, {
@@ -1184,13 +1199,14 @@ export class BattleScene {
   /** Resolve live world-space spawn origin from attacker's anatomical anchor bone, keeping contact spawns ahead of root. */
   _resolveMoveFromPos(atkModel, anchorKind = 'mouth', atkBasePos = null, toPos = null, minForward = 0) {
     const resolvedAnchor = anchorKind || 'mouth';
-    let pos = atkModel?.getAnchorWorldPos?.(resolvedAnchor, toPos);
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !Number.isFinite(pos.z)) {
+    const rawPos = atkModel?.getAnchorWorldPos?.(resolvedAnchor, toPos);
+    const pos = this._moveFromPos;
+    if (!rawPos || !Number.isFinite(rawPos.x) || !Number.isFinite(rawPos.y) || !Number.isFinite(rawPos.z)) {
       const base = atkModel?.root?.position || atkBasePos || PLAYER_POS;
-      pos = base.clone();
+      pos.copy(base);
       pos.y += resolvedAnchor === 'ground' ? 0.02 : 0.75;
     } else {
-      pos = pos.clone();
+      pos.copy(rawPos);
     }
 
     if (minForward > 0 && toPos) {
@@ -1214,12 +1230,11 @@ export class BattleScene {
 
   pulseArenaLight(colorHex = 0xffffff, dipAmount = 0.45, duration = 0.35) {
     if (!this.active) return;
-    this._lightPulse = {
-      color: new THREE.Color(colorHex ?? 0xffffff),
-      dipAmount: Math.max(0, Math.min(0.85, Number(dipAmount) ?? 0.45)),
-      duration: Math.max(0.08, Number(duration) || 0.35),
-      elapsed: 0,
-    };
+    this._pulseColor.set(colorHex ?? 0xffffff);
+    this._lightPulseState.dipAmount = Math.max(0, Math.min(0.85, Number(dipAmount) ?? 0.45));
+    this._lightPulseState.duration = Math.max(0.08, Number(duration) || 0.35);
+    this._lightPulseState.elapsed = 0;
+    this._lightPulse = this._lightPulseState;
   }
 
   _isContactMove(move) {
@@ -1241,11 +1256,11 @@ export class BattleScene {
     const totalMs = animOff ? 40 : phase === 'forward' ? 115 : 135;
     const steps = animOff ? 3 : 8;
     const stepMs = Math.max(10, Math.round(totalMs / steps));
-    const startPos = atkModel.root.position.clone();
+    const startPos = this._lungeStartPos.copy(atkModel.root.position);
     const endPos =
       phase === 'forward'
-        ? new THREE.Vector3().lerpVectors(fromBasePos, toBasePos, 0.46)
-        : fromBasePos.clone();
+        ? this._lungeEndPos.lerpVectors(fromBasePos, toBasePos, 0.46)
+        : this._lungeEndPos.copy(fromBasePos);
     const keepY = startPos.y;
 
     for (let i = 1; i <= steps; i++) {
@@ -1961,7 +1976,7 @@ export class BattleScene {
     const atkBasePos = isPlayerAttack ? PLAYER_POS : WILD_POS;
     const defBasePos = isPlayerAttack ? WILD_POS : PLAYER_POS;
     const choreo = getSkillChoreography(move);
-    const toPos = defModel.root.position.clone();
+    const toPos = this._moveToPos.copy(defModel.root.position);
     toPos.y += 0.75;
     let fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos);
 
@@ -3315,7 +3330,7 @@ export class BattleScene {
       this.joeballModel.dispose?.();
     }
     this.joeballModel = await instantiateModel('/models/joeball.glb', { targetHeight: 0.42 });
-    const startPos = PLAYER_POS.clone();
+    const startPos = this._ballStartPos.copy(PLAYER_POS);
     startPos.x -= 0.4;
     startPos.y += 1.3;
     startPos.z += 0.9;
@@ -3326,7 +3341,7 @@ export class BattleScene {
     this.camTargetPos.set(0.3, ARENA_ORIGIN.y + 1.45, 0.9);
     this.camTargetLook.set(WILD_POS.x, ARENA_ORIGIN.y + 0.55, WILD_POS.z);
 
-    const apexPos = WILD_POS.clone();
+    const apexPos = this._ballApexPos.copy(WILD_POS);
     apexPos.y += 1.35;
     const animOff = this.options?.battleAnims === false;
     this.battleVfx?.playCaptureThrow(startPos, apexPos, { ballId, animOff });
@@ -3352,7 +3367,7 @@ export class BattleScene {
     }
     this.wildModel.root.visible = false;
 
-    const groundOrbPos = WILD_POS.clone();
+    const groundOrbPos = this._ballGroundPos.copy(WILD_POS);
     for (let i = 1; i <= 12; i++) {
       this.joeballModel.root.position.lerpVectors(apexPos, groundOrbPos, i / 12);
       await this._wait(16, true);
@@ -3909,8 +3924,8 @@ export class BattleScene {
     const clipName = clips.includes('Talk') ? 'Talk' : 'Challenge';
     this.trainerNpcModel.play?.(clipName, { loop: THREE.LoopRepeat });
 
-    const startPos = this.trainerNpcModel.root.position.clone();
-    const endPos = new THREE.Vector3(2.1, ARENA_ORIGIN.y + 0.02, -2.1);
+    const startPos = this._lungeStartPos.copy(this.trainerNpcModel.root.position);
+    const endPos = this._lungeEndPos.set(2.1, ARENA_ORIGIN.y + 0.02, -2.1);
     const animOff = this.options?.battleAnims === false;
     const steps = animOff ? 5 : 18;
     const stepMs = animOff ? 20 : 24;

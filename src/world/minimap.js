@@ -103,7 +103,7 @@ export class MinimapRenderer {
     this._lastDrawTime = 0;
 
     if (this.canvas) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       this.dpr = dpr;
       const cssW = this.canvas.width || 164;
       const cssH = this.canvas.height || 164;

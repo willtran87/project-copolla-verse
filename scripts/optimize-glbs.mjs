@@ -1,0 +1,1043 @@
+#!/usr/bin/env node
+/**
+ * Idempotent GLB asset optimizer and verifier for `public/models/**\/*.glb`.
+ *
+ * Optimizations (100% native THREE.GLTFLoader compatible, zero Draco/Meshopt):
+ *  1. Replace embedded Joe-face PNGs with external shared WebP URIs (`public/models/shared/`).
+ *  2. Quantize FLOAT VEC4 WEIGHTS_0 -> normalized UNSIGNED_BYTE (4 B/v, exact sum = 255).
+ *  3. Strip all-white FLOAT VEC3 COLOR_0 (within 1e-4) or quantize -> normalized UNSIGNED_SHORT (8 B/v, 4-byte aligned).
+ *  4. Quantize FLOAT VEC3 NORMAL -> KHR_mesh_quantization normalized BYTE (4 B/v, 4-byte aligned).
+ *  5. Quantize FLOAT VEC2 TEXCOORD_0 in [0, 1] -> normalized UNSIGNED_SHORT (4 B/v).
+ *  6. 100% lossless exact-byte vertex welding on eligible indexed primitives.
+ *  7. Clean binary re-assembly with strict 4-byte alignment and unused accessor/bufferView pruning.
+ *
+ * Usage:
+ *   node scripts/optimize-glbs.mjs           Optimize all GLBs under public/models/
+ *   node scripts/optimize-glbs.mjs --verify  Verify all GLBs under public/models/ (read-only)
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
+const MODELS_ROOT = path.join(REPO_ROOT, 'public', 'models');
+
+const GLB_MAGIC = 0x46546c67; // 'glTF'
+const GLB_VERSION = 2;
+const CHUNK_JSON = 0x4e4f534a; // 'JSON'
+const CHUNK_BIN = 0x004e4942; // 'BIN\0'
+
+const TARGET_ARRAY_BUFFER = 34962;
+const TARGET_ELEMENT_ARRAY_BUFFER = 34963;
+
+const COMP = {
+  BYTE: 5120,
+  UNSIGNED_BYTE: 5121,
+  SHORT: 5122,
+  UNSIGNED_SHORT: 5123,
+  UNSIGNED_INT: 5125,
+  FLOAT: 5126,
+};
+
+const COMP_BYTE_SIZE = {
+  [COMP.BYTE]: 1,
+  [COMP.UNSIGNED_BYTE]: 1,
+  [COMP.SHORT]: 2,
+  [COMP.UNSIGNED_SHORT]: 2,
+  [COMP.UNSIGNED_INT]: 4,
+  [COMP.FLOAT]: 4,
+};
+
+const TYPE_COMP_COUNT = {
+  SCALAR: 1,
+  VEC2: 2,
+  VEC3: 3,
+  VEC4: 4,
+  MAT2: 4,
+  MAT3: 9,
+  MAT4: 16,
+};
+
+const SHARED_IMAGE_HASHES = {
+  '7d44f3a8af72': 'joe_face_512.webp',
+  'a2a5688a3987': 'joe_face_1024.webp',
+};
+
+const SHARED_URI_RE = /(?:^|\/)(joe_face_(?:512|1024)\.webp)$/;
+
+function walkGlbs(dir) {
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkGlbs(full));
+    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.glb')) {
+      results.push(full);
+    }
+  }
+  return results.sort();
+}
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function align4(n) {
+  return (n + 3) & ~3;
+}
+
+function parseGlb(buf, filePath) {
+  if (buf.length < 20) {
+    throw new Error(`${filePath}: file too small (${buf.length} bytes)`);
+  }
+  const magic = buf.readUInt32LE(0);
+  const version = buf.readUInt32LE(4);
+  const totalLength = buf.readUInt32LE(8);
+  if (magic !== GLB_MAGIC) {
+    throw new Error(`${filePath}: invalid GLB magic 0x${magic.toString(16)}`);
+  }
+  if (version !== GLB_VERSION) {
+    throw new Error(`${filePath}: unsupported GLB version ${version}`);
+  }
+  if (totalLength !== buf.length) {
+    throw new Error(`${filePath}: header length ${totalLength} !== file size ${buf.length}`);
+  }
+
+  const jsonLen = buf.readUInt32LE(12);
+  const jsonType = buf.readUInt32LE(16);
+  if (jsonType !== CHUNK_JSON) {
+    throw new Error(`${filePath}: first chunk is not JSON (0x${jsonType.toString(16)})`);
+  }
+  if (20 + jsonLen > totalLength) {
+    throw new Error(`${filePath}: JSON chunk overflows GLB`);
+  }
+  const jsonText = buf.subarray(20, 20 + jsonLen).toString('utf8');
+  const json = JSON.parse(jsonText);
+
+  let bin = Buffer.alloc(0);
+  const binHeaderOffset = 20 + jsonLen;
+  if (binHeaderOffset < totalLength) {
+    if (binHeaderOffset + 8 > totalLength) {
+      throw new Error(`${filePath}: truncated BIN chunk header`);
+    }
+    const binLen = buf.readUInt32LE(binHeaderOffset);
+    const binType = buf.readUInt32LE(binHeaderOffset + 4);
+    if (binType !== CHUNK_BIN) {
+      throw new Error(`${filePath}: second chunk is not BIN (0x${binType.toString(16)})`);
+    }
+    if (binHeaderOffset + 8 + binLen !== totalLength) {
+      throw new Error(`${filePath}: BIN chunk end (${binHeaderOffset + 8 + binLen}) !== totalLength (${totalLength})`);
+    }
+    bin = buf.subarray(binHeaderOffset + 8, binHeaderOffset + 8 + binLen);
+  }
+
+  return { json, bin };
+}
+
+function serializeGlb(json, binBuffer) {
+  const jsonRaw = Buffer.from(JSON.stringify(json), 'utf8');
+  const jsonPaddedLen = align4(jsonRaw.length);
+  const jsonPad = jsonPaddedLen - jsonRaw.length;
+
+  const hasBin = binBuffer.length > 0;
+  const binPaddedLen = hasBin ? align4(binBuffer.length) : 0;
+  const totalLength = 12 + 8 + jsonPaddedLen + (hasBin ? 8 + binPaddedLen : 0);
+
+  const out = Buffer.alloc(totalLength);
+  let pos = 0;
+
+  // GLB Header
+  out.writeUInt32LE(GLB_MAGIC, pos); pos += 4;
+  out.writeUInt32LE(GLB_VERSION, pos); pos += 4;
+  out.writeUInt32LE(totalLength, pos); pos += 4;
+
+  // JSON Chunk
+  out.writeUInt32LE(jsonPaddedLen, pos); pos += 4;
+  out.writeUInt32LE(CHUNK_JSON, pos); pos += 4;
+  jsonRaw.copy(out, pos); pos += jsonRaw.length;
+  if (jsonPad > 0) {
+    out.fill(0x20, pos, pos + jsonPad);
+    pos += jsonPad;
+  }
+
+  // BIN Chunk
+  if (hasBin) {
+    out.writeUInt32LE(binPaddedLen, pos); pos += 4;
+    out.writeUInt32LE(CHUNK_BIN, pos); pos += 4;
+    binBuffer.copy(out, pos); pos += binBuffer.length;
+    const binPad = binPaddedLen - binBuffer.length;
+    if (binPad > 0) {
+      out.fill(0x00, pos, pos + binPad);
+    }
+  }
+
+  return out;
+}
+
+function getAccessorMetrics(acc, bv) {
+  const compCount = TYPE_COMP_COUNT[acc.type];
+  const compSize = COMP_BYTE_SIZE[acc.componentType];
+  if (!compCount || !compSize) {
+    throw new Error(`Unsupported accessor type=${acc.type} componentType=${acc.componentType}`);
+  }
+  const itemBytes = compCount * compSize;
+  const stride = (bv && bv.byteStride) ? bv.byteStride : itemBytes;
+  return { compCount, compSize, itemBytes, stride };
+}
+
+function readFloatComponents(acc, bvEntry) {
+  const { compCount, compSize, stride } = getAccessorMetrics(acc, bvEntry);
+  if (acc.componentType !== COMP.FLOAT || compSize !== 4) {
+    throw new Error(`Expected FLOAT accessor, got componentType=${acc.componentType}`);
+  }
+  const base = acc.byteOffset || 0;
+  const buf = bvEntry.data;
+  const out = new Float32Array(acc.count * compCount);
+  for (let i = 0; i < acc.count; i++) {
+    const vOff = base + i * stride;
+    for (let c = 0; c < compCount; c++) {
+      out[i * compCount + c] = buf.readFloatLE(vOff + c * 4);
+    }
+  }
+  return out;
+}
+
+function readIndexArray(acc, bvEntry) {
+  const base = acc.byteOffset || 0;
+  const buf = bvEntry.data;
+  const { stride } = getAccessorMetrics(acc, bvEntry);
+  const out = new Uint32Array(acc.count);
+  for (let i = 0; i < acc.count; i++) {
+    const off = base + i * stride;
+    if (acc.componentType === COMP.UNSIGNED_BYTE) {
+      out[i] = buf.readUInt8(off);
+    } else if (acc.componentType === COMP.UNSIGNED_SHORT) {
+      out[i] = buf.readUInt16LE(off);
+    } else if (acc.componentType === COMP.UNSIGNED_INT) {
+      out[i] = buf.readUInt32LE(off);
+    } else {
+      throw new Error(`Unsupported index componentType=${acc.componentType}`);
+    }
+  }
+  return out;
+}
+
+function computePositionMinMax(acc, bvEntry) {
+  const floats = readFloatComponents(acc, bvEntry);
+  if (acc.count === 0) {
+    return { min: [0, 0, 0], max: [0, 0, 0] };
+  }
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < acc.count; i++) {
+    const x = floats[i * 3];
+    const y = floats[i * 3 + 1];
+    const z = floats[i * 3 + 2];
+    if (x < min[0]) min[0] = x;
+    if (y < min[1]) min[1] = y;
+    if (z < min[2]) min[2] = z;
+    if (x > max[0]) max[0] = x;
+    if (y > max[1]) max[1] = y;
+    if (z > max[2]) max[2] = z;
+  }
+  return { min, max };
+}
+
+function buildAccessorRefCounts(json) {
+  const totalRefs = new Map();
+  const locked = new Set();
+
+  const addRef = (idx, lock = false) => {
+    if (idx === undefined || idx === null) return;
+    totalRefs.set(idx, (totalRefs.get(idx) || 0) + 1);
+    if (lock) locked.add(idx);
+  };
+
+  for (const mesh of json.meshes || []) {
+    for (const prim of mesh.primitives || []) {
+      addRef(prim.indices, false);
+      for (const accIdx of Object.values(prim.attributes || {})) {
+        addRef(accIdx, false);
+      }
+      for (const target of prim.targets || []) {
+        for (const accIdx of Object.values(target || {})) {
+          addRef(accIdx, true);
+        }
+      }
+    }
+  }
+  for (const skin of json.skins || []) {
+    addRef(skin.inverseBindMatrices, true);
+  }
+  for (const anim of json.animations || []) {
+    for (const sampler of anim.samplers || []) {
+      addRef(sampler.input, true);
+      addRef(sampler.output, true);
+    }
+  }
+
+  for (const [idx, count] of totalRefs.entries()) {
+    if (count > 1) locked.add(idx);
+  }
+
+  return { totalRefs, locked };
+}
+
+function addExtension(json, name) {
+  if (!Array.isArray(json.extensionsUsed)) json.extensionsUsed = [];
+  if (!json.extensionsUsed.includes(name)) json.extensionsUsed.push(name);
+  if (!Array.isArray(json.extensionsRequired)) json.extensionsRequired = [];
+  if (!json.extensionsRequired.includes(name)) json.extensionsRequired.push(name);
+}
+
+function hasAnyQuantizedNormal(json) {
+  for (const mesh of json.meshes || []) {
+    for (const prim of mesh.primitives || []) {
+      const ni = prim.attributes?.NORMAL;
+      if (ni !== undefined) {
+        const acc = json.accessors?.[ni];
+        if (acc && acc.componentType === COMP.BYTE) return true;
+      }
+    }
+  }
+  return false;
+}
+
+async function writeFileSafe(filePath, buf) {
+  const tmpPath = `${filePath}.tmp-${process.pid}`;
+  const isRetryable = (err) => ['EPERM', 'EBUSY', 'EACCES', 'UNKNOWN'].includes(err?.code);
+  try {
+    fs.writeFileSync(tmpPath, buf);
+    for (let attempt = 0; attempt < 15; attempt++) {
+      try {
+        fs.renameSync(tmpPath, filePath);
+        return;
+      } catch (err) {
+        if (!isRetryable(err)) throw err;
+        try {
+          fs.copyFileSync(tmpPath, filePath);
+          return;
+        } catch (copyErr) {
+          if (attempt === 14 || !isRetryable(copyErr)) {
+            if (attempt === 14) throw copyErr;
+          }
+        }
+        await new Promise((r) => setTimeout(r, 40 * (attempt + 1)));
+      }
+    }
+  } finally {
+    if (fs.existsSync(tmpPath)) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // ignore cleanup error
+      }
+    }
+  }
+}
+
+async function optimizeGlbFile(filePath, stats) {
+  const origBuf = fs.readFileSync(filePath);
+  const { json, bin } = parseGlb(origBuf, filePath);
+
+  // Extract every bufferView into an isolated Buffer entry so updates never clobber siblings
+  const bvEntries = (json.bufferViews || []).map((bv) => {
+    const start = bv.byteOffset || 0;
+    const end = start + bv.byteLength;
+    return {
+      data: Buffer.from(bin.subarray(start, end)),
+      byteStride: bv.byteStride,
+      target: bv.target,
+    };
+  });
+
+  const allocBufferView = (data, { byteStride, target } = {}) => {
+    const idx = bvEntries.length;
+    bvEntries.push({ data, byteStride, target });
+    return idx;
+  };
+
+  // 1. Replace embedded Joe-face PNGs (or normalize existing shared WebP URIs)
+  const relDirToShared = path.posix.relative(
+    path.posix.dirname(path.relative(MODELS_ROOT, filePath).split(path.sep).join('/')),
+    'shared'
+  );
+  const makeSharedUri = (filename) =>
+    relDirToShared ? `${relDirToShared}/${filename}` : filename;
+
+  for (const img of json.images || []) {
+    if (img.bufferView !== undefined) {
+      const bv = bvEntries[img.bufferView];
+      if (!bv) throw new Error(`${filePath}: missing image bufferView ${img.bufferView}`);
+      const sha1Prefix = crypto.createHash('sha1').update(bv.data).digest('hex').slice(0, 12);
+      const sharedName = SHARED_IMAGE_HASHES[sha1Prefix];
+      if (sharedName) {
+        delete img.bufferView;
+        delete img.mimeType;
+        img.uri = makeSharedUri(sharedName);
+        stats.imagesExternalized++;
+      }
+    } else if (typeof img.uri === 'string') {
+      const m = img.uri.match(SHARED_URI_RE);
+      if (m) {
+        delete img.bufferView;
+        delete img.mimeType;
+        img.uri = makeSharedUri(m[1]);
+      }
+    }
+  }
+
+  // Build ref-counts before attribute transformations
+  const { totalRefs, locked } = buildAccessorRefCounts(json);
+  const accessors = json.accessors || [];
+  let usedMeshQuantization = hasAnyQuantizedNormal(json);
+
+  // 2-5. Transform primitive attributes
+  for (const mesh of json.meshes || []) {
+    for (const prim of mesh.primitives || []) {
+      const attrs = prim.attributes || {};
+
+      // WEIGHTS_0: FLOAT VEC4 -> normalized UNSIGNED_BYTE (4 B/v, exact sum 255)
+      if (attrs.WEIGHTS_0 !== undefined && !locked.has(attrs.WEIGHTS_0)) {
+        const acc = accessors[attrs.WEIGHTS_0];
+        if (acc.componentType === COMP.FLOAT && acc.type === 'VEC4' && !acc.sparse) {
+          const floats = readFloatComponents(acc, bvEntries[acc.bufferView]);
+          const out = new Uint8Array(acc.count * 4);
+          for (let i = 0; i < acc.count; i++) {
+            const base = i * 4;
+            let w0 = Math.max(0, floats[base]);
+            let w1 = Math.max(0, floats[base + 1]);
+            let w2 = Math.max(0, floats[base + 2]);
+            let w3 = Math.max(0, floats[base + 3]);
+            const fSum = w0 + w1 + w2 + w3;
+            if (fSum <= 0) {
+              out[base] = 255;
+              out[base + 1] = 0;
+              out[base + 2] = 0;
+              out[base + 3] = 0;
+              continue;
+            }
+            if (Math.abs(fSum - 1) > 1e-4) {
+              w0 /= fSum;
+              w1 /= fSum;
+              w2 /= fSum;
+              w3 /= fSum;
+            }
+            const ws = [clamp(w0, 0, 1), clamp(w1, 0, 1), clamp(w2, 0, 1), clamp(w3, 0, 1)];
+            let maxIdx = 0;
+            for (let k = 1; k < 4; k++) {
+              if (ws[k] > ws[maxIdx]) maxIdx = k;
+            }
+            const q = [
+              Math.round(ws[0] * 255),
+              Math.round(ws[1] * 255),
+              Math.round(ws[2] * 255),
+              Math.round(ws[3] * 255),
+            ];
+            const qSum = q[0] + q[1] + q[2] + q[3];
+            q[maxIdx] = clamp(q[maxIdx] + (255 - qSum), 0, 255);
+            out[base] = q[0];
+            out[base + 1] = q[1];
+            out[base + 2] = q[2];
+            out[base + 3] = q[3];
+          }
+          acc.bufferView = allocBufferView(Buffer.from(out.buffer), { target: TARGET_ARRAY_BUFFER });
+          acc.byteOffset = 0;
+          acc.componentType = COMP.UNSIGNED_BYTE;
+          acc.normalized = true;
+          delete acc.min;
+          delete acc.max;
+          stats.weightsQuantized++;
+        }
+      }
+
+      // COLOR_0: Strip all-white VEC3 or FLOAT -> normalized UNSIGNED_SHORT (8 B/v)
+      if (attrs.COLOR_0 !== undefined && !locked.has(attrs.COLOR_0)) {
+        const acc = accessors[attrs.COLOR_0];
+        if (acc.componentType === COMP.FLOAT && (acc.type === 'VEC3' || acc.type === 'VEC4') && !acc.sparse) {
+          const floats = readFloatComponents(acc, bvEntries[acc.bufferView]);
+          if (acc.type === 'VEC3') {
+            let allWhite = true;
+            for (let i = 0; i < floats.length; i++) {
+              if (Math.abs(floats[i] - 1) > 1e-4) {
+                allWhite = false;
+                break;
+              }
+            }
+            if (allWhite) {
+              delete attrs.COLOR_0;
+              stats.colorsStripped++;
+            } else {
+              const out = new Uint16Array(acc.count * 4);
+              for (let i = 0; i < acc.count; i++) {
+                out[i * 4] = Math.round(clamp(floats[i * 3], 0, 1) * 65535);
+                out[i * 4 + 1] = Math.round(clamp(floats[i * 3 + 1], 0, 1) * 65535);
+                out[i * 4 + 2] = Math.round(clamp(floats[i * 3 + 2], 0, 1) * 65535);
+                out[i * 4 + 3] = 65535;
+              }
+              acc.bufferView = allocBufferView(Buffer.from(out.buffer), {
+                byteStride: 8,
+                target: TARGET_ARRAY_BUFFER,
+              });
+              acc.byteOffset = 0;
+              acc.componentType = COMP.UNSIGNED_SHORT;
+              acc.normalized = true;
+              delete acc.min;
+              delete acc.max;
+              stats.colorsQuantized++;
+            }
+          } else {
+            const out = new Uint16Array(acc.count * 4);
+            for (let i = 0; i < out.length; i++) {
+              out[i] = Math.round(clamp(floats[i], 0, 1) * 65535);
+            }
+            acc.bufferView = allocBufferView(Buffer.from(out.buffer), {
+              target: TARGET_ARRAY_BUFFER,
+            });
+            acc.byteOffset = 0;
+            acc.componentType = COMP.UNSIGNED_SHORT;
+            acc.normalized = true;
+            delete acc.min;
+            delete acc.max;
+            stats.colorsQuantized++;
+          }
+        }
+      }
+
+      // NORMAL: FLOAT VEC3 -> KHR_mesh_quantization normalized BYTE (4 B/v, stride 4)
+      if (attrs.NORMAL !== undefined && !locked.has(attrs.NORMAL)) {
+        const acc = accessors[attrs.NORMAL];
+        if (acc.componentType === COMP.FLOAT && acc.type === 'VEC3' && !acc.sparse) {
+          const floats = readFloatComponents(acc, bvEntries[acc.bufferView]);
+          const out = new Int8Array(acc.count * 4);
+          for (let i = 0; i < acc.count; i++) {
+            let nx = floats[i * 3];
+            let ny = floats[i * 3 + 1];
+            let nz = floats[i * 3 + 2];
+            const len = Math.hypot(nx, ny, nz);
+            if (len > 1e-8) {
+              nx /= len;
+              ny /= len;
+              nz /= len;
+            } else {
+              nx = 0;
+              ny = 0;
+              nz = 0;
+            }
+            out[i * 4] = clamp(Math.round(nx * 127), -127, 127);
+            out[i * 4 + 1] = clamp(Math.round(ny * 127), -127, 127);
+            out[i * 4 + 2] = clamp(Math.round(nz * 127), -127, 127);
+            out[i * 4 + 3] = 0;
+          }
+          acc.bufferView = allocBufferView(Buffer.from(out.buffer), {
+            byteStride: 4,
+            target: TARGET_ARRAY_BUFFER,
+          });
+          acc.byteOffset = 0;
+          acc.componentType = COMP.BYTE;
+          acc.normalized = true;
+          delete acc.min;
+          delete acc.max;
+          usedMeshQuantization = true;
+          stats.normalsQuantized++;
+        }
+      }
+
+      // TEXCOORD_0: FLOAT VEC2 in [0, 1] -> normalized UNSIGNED_SHORT (4 B/v)
+      if (attrs.TEXCOORD_0 !== undefined && !locked.has(attrs.TEXCOORD_0)) {
+        const acc = accessors[attrs.TEXCOORD_0];
+        if (acc.componentType === COMP.FLOAT && acc.type === 'VEC2' && !acc.sparse) {
+          const floats = readFloatComponents(acc, bvEntries[acc.bufferView]);
+          let inUnitRange = true;
+          for (let i = 0; i < floats.length; i++) {
+            if (floats[i] < 0 || floats[i] > 1) {
+              inUnitRange = false;
+              break;
+            }
+          }
+          if (inUnitRange) {
+            const out = new Uint16Array(acc.count * 2);
+            for (let i = 0; i < out.length; i++) {
+              out[i] = Math.round(clamp(floats[i], 0, 1) * 65535);
+            }
+            acc.bufferView = allocBufferView(Buffer.from(out.buffer), {
+              target: TARGET_ARRAY_BUFFER,
+            });
+            acc.byteOffset = 0;
+            acc.componentType = COMP.UNSIGNED_SHORT;
+            acc.normalized = true;
+            delete acc.min;
+            delete acc.max;
+            stats.uvsQuantized++;
+          }
+        }
+      }
+
+      // 6. 100% Lossless Exact Vertex Welding (indexed primitives without targets, refCount === 1)
+      const attrEntries = Object.entries(attrs).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      const canWeld =
+        prim.indices !== undefined &&
+        (!prim.targets || prim.targets.length === 0) &&
+        totalRefs.get(prim.indices) === 1 &&
+        !locked.has(prim.indices) &&
+        attrEntries.length > 0 &&
+        attrEntries.every(([, ai]) => {
+          const a = accessors[ai];
+          return a && totalRefs.get(ai) === 1 && !locked.has(ai) && !a.sparse && a.bufferView !== undefined;
+        });
+
+      if (canWeld) {
+        const vertexCount = accessors[attrEntries[0][1]].count;
+        const allSameCount = attrEntries.every(([, ai]) => accessors[ai].count === vertexCount);
+        const idxAcc = accessors[prim.indices];
+        if (allSameCount && !idxAcc.sparse && idxAcc.bufferView !== undefined && vertexCount > 0) {
+          const attrInfos = attrEntries.map(([name, ai]) => {
+            const acc = accessors[ai];
+            const bv = bvEntries[acc.bufferView];
+            const metrics = getAccessorMetrics(acc, bv);
+            return {
+              name,
+              acc,
+              bv,
+              baseOffset: acc.byteOffset || 0,
+              itemBytes: metrics.itemBytes,
+              stride: metrics.stride,
+            };
+          });
+
+          const totalKeyBytes = attrInfos.reduce((sum, a) => sum + a.itemBytes, 0);
+          const keyScratch = Buffer.allocUnsafe(totalKeyBytes);
+          const keyToNewIdx = new Map();
+          const remap = new Uint32Array(vertexCount);
+          const keptOldIndices = [];
+
+          for (let v = 0; v < vertexCount; v++) {
+            let kOff = 0;
+            for (let a = 0; a < attrInfos.length; a++) {
+              const info = attrInfos[a];
+              const srcOff = info.baseOffset + v * info.stride;
+              info.bv.data.copy(keyScratch, kOff, srcOff, srcOff + info.itemBytes);
+              kOff += info.itemBytes;
+            }
+            const key = keyScratch.toString('latin1');
+            let newIdx = keyToNewIdx.get(key);
+            if (newIdx === undefined) {
+              newIdx = keptOldIndices.length;
+              keyToNewIdx.set(key, newIdx);
+              keptOldIndices.push(v);
+            }
+            remap[v] = newIdx;
+          }
+
+          const newVertexCount = keptOldIndices.length;
+          if (newVertexCount < vertexCount) {
+            stats.verticesBefore += vertexCount;
+            stats.verticesAfter += newVertexCount;
+            stats.primitivesWelded++;
+
+            for (const info of attrInfos) {
+              const compacted = Buffer.alloc(newVertexCount * info.stride);
+              for (let nv = 0; nv < newVertexCount; nv++) {
+                const ov = keptOldIndices[nv];
+                const srcOff = info.baseOffset + ov * info.stride;
+                info.bv.data.copy(compacted, nv * info.stride, srcOff, srcOff + info.stride);
+              }
+              info.acc.bufferView = allocBufferView(compacted, {
+                byteStride: info.bv.byteStride,
+                target: info.bv.target || TARGET_ARRAY_BUFFER,
+              });
+              info.acc.byteOffset = 0;
+              info.acc.count = newVertexCount;
+            }
+
+            const oldIndices = readIndexArray(idxAcc, bvEntries[idxAcc.bufferView]);
+            const useUShort = newVertexCount - 1 <= 65535;
+            let newIdxBuf;
+            if (useUShort) {
+              const arr = new Uint16Array(oldIndices.length);
+              for (let i = 0; i < oldIndices.length; i++) arr[i] = remap[oldIndices[i]];
+              newIdxBuf = Buffer.from(arr.buffer);
+              idxAcc.componentType = COMP.UNSIGNED_SHORT;
+            } else {
+              const arr = new Uint32Array(oldIndices.length);
+              for (let i = 0; i < oldIndices.length; i++) arr[i] = remap[oldIndices[i]];
+              newIdxBuf = Buffer.from(arr.buffer);
+              idxAcc.componentType = COMP.UNSIGNED_INT;
+            }
+            idxAcc.bufferView = allocBufferView(newIdxBuf, { target: TARGET_ELEMENT_ARRAY_BUFFER });
+            idxAcc.byteOffset = 0;
+            delete idxAcc.min;
+            delete idxAcc.max;
+          }
+        }
+      }
+
+      // Recompute exact POSITION min & max
+      if (attrs.POSITION !== undefined) {
+        const posAcc = accessors[attrs.POSITION];
+        if (posAcc && posAcc.type === 'VEC3' && posAcc.componentType === COMP.FLOAT && !posAcc.sparse) {
+          const { min, max } = computePositionMinMax(posAcc, bvEntries[posAcc.bufferView]);
+          posAcc.min = min;
+          posAcc.max = max;
+        }
+      }
+    }
+  }
+
+  if (usedMeshQuantization) {
+    addExtension(json, 'KHR_mesh_quantization');
+  }
+
+  // 7. Clean Binary Re-Assembly: drop unreferenced accessors & bufferViews, pack 4-byte aligned
+  const usedAccSet = new Set();
+  const markAcc = (i) => {
+    if (i !== undefined && i !== null) usedAccSet.add(i);
+  };
+  for (const mesh of json.meshes || []) {
+    for (const prim of mesh.primitives || []) {
+      markAcc(prim.indices);
+      for (const ai of Object.values(prim.attributes || {})) markAcc(ai);
+      for (const target of prim.targets || []) {
+        for (const ai of Object.values(target || {})) markAcc(ai);
+      }
+    }
+  }
+  for (const skin of json.skins || []) markAcc(skin.inverseBindMatrices);
+  for (const anim of json.animations || []) {
+    for (const sampler of anim.samplers || []) {
+      markAcc(sampler.input);
+      markAcc(sampler.output);
+    }
+  }
+
+  const accRemap = new Map();
+  const newAccessors = [];
+  for (let i = 0; i < accessors.length; i++) {
+    if (usedAccSet.has(i)) {
+      accRemap.set(i, newAccessors.length);
+      newAccessors.push(accessors[i]);
+    }
+  }
+  stats.accessorsDropped += accessors.length - newAccessors.length;
+
+  for (const mesh of json.meshes || []) {
+    for (const prim of mesh.primitives || []) {
+      if (prim.indices !== undefined) prim.indices = accRemap.get(prim.indices);
+      for (const [k, ai] of Object.entries(prim.attributes || {})) {
+        prim.attributes[k] = accRemap.get(ai);
+      }
+      for (const target of prim.targets || []) {
+        for (const [k, ai] of Object.entries(target || {})) {
+          target[k] = accRemap.get(ai);
+        }
+      }
+    }
+  }
+  for (const skin of json.skins || []) {
+    if (skin.inverseBindMatrices !== undefined) {
+      skin.inverseBindMatrices = accRemap.get(skin.inverseBindMatrices);
+    }
+  }
+  for (const anim of json.animations || []) {
+    for (const sampler of anim.samplers || []) {
+      if (sampler.input !== undefined) sampler.input = accRemap.get(sampler.input);
+      if (sampler.output !== undefined) sampler.output = accRemap.get(sampler.output);
+    }
+  }
+  if (newAccessors.length > 0) {
+    json.accessors = newAccessors;
+  } else {
+    delete json.accessors;
+  }
+
+  // Collect referenced bufferViews in deterministic order
+  const usedBvSet = new Set();
+  const markBv = (i) => {
+    if (i !== undefined && i !== null) usedBvSet.add(i);
+  };
+  for (const acc of newAccessors) {
+    markBv(acc.bufferView);
+    if (acc.sparse) {
+      markBv(acc.sparse.indices?.bufferView);
+      markBv(acc.sparse.values?.bufferView);
+    }
+  }
+  for (const img of json.images || []) markBv(img.bufferView);
+
+  const bvRemap = new Map();
+  const newBufferViews = [];
+  const binChunks = [];
+  let binCursor = 0;
+
+  for (let i = 0; i < bvEntries.length; i++) {
+    if (!usedBvSet.has(i)) continue;
+    const entry = bvEntries[i];
+    const alignedOffset = align4(binCursor);
+    if (alignedOffset > binCursor) {
+      binChunks.push(Buffer.alloc(alignedOffset - binCursor, 0));
+      binCursor = alignedOffset;
+    }
+
+    const bvObj = {
+      buffer: 0,
+      byteOffset: binCursor,
+      byteLength: entry.data.length,
+    };
+    if (entry.byteStride !== undefined) bvObj.byteStride = entry.byteStride;
+    if (entry.target !== undefined) bvObj.target = entry.target;
+
+    bvRemap.set(i, newBufferViews.length);
+    newBufferViews.push(bvObj);
+    binChunks.push(entry.data);
+    binCursor += entry.data.length;
+  }
+
+  stats.bufferViewsDropped += (json.bufferViews?.length || 0) - newBufferViews.length;
+
+  for (const acc of newAccessors) {
+    if (acc.bufferView !== undefined) acc.bufferView = bvRemap.get(acc.bufferView);
+    if (acc.sparse) {
+      if (acc.sparse.indices?.bufferView !== undefined) {
+        acc.sparse.indices.bufferView = bvRemap.get(acc.sparse.indices.bufferView);
+      }
+      if (acc.sparse.values?.bufferView !== undefined) {
+        acc.sparse.values.bufferView = bvRemap.get(acc.sparse.values.bufferView);
+      }
+    }
+  }
+  for (const img of json.images || []) {
+    if (img.bufferView !== undefined) img.bufferView = bvRemap.get(img.bufferView);
+  }
+
+  const finalBin = alignBuffer4(Buffer.concat(binChunks, binCursor));
+  if (newBufferViews.length > 0) {
+    json.bufferViews = newBufferViews;
+  } else {
+    delete json.bufferViews;
+  }
+  if (finalBin.length > 0) {
+    json.buffers = [{ byteLength: finalBin.length }];
+  } else {
+    delete json.buffers;
+  }
+
+  const outBuf = serializeGlb(json, finalBin);
+  stats.bytesBefore += origBuf.length;
+  stats.bytesAfter += outBuf.length;
+  if (outBuf.equals(origBuf)) {
+    stats.unchanged++;
+    return;
+  }
+  await writeFileSafe(filePath, outBuf);
+}
+
+function alignBuffer4(buf) {
+  const padded = align4(buf.length);
+  if (padded === buf.length) return buf;
+  const out = Buffer.alloc(padded, 0);
+  buf.copy(out, 0);
+  return out;
+}
+
+function verifyGlbFile(filePath) {
+  const errors = [];
+  let parsed;
+  try {
+    const buf = fs.readFileSync(filePath);
+    parsed = parseGlb(buf, filePath);
+  } catch (err) {
+    return [err.message];
+  }
+
+  const { json, bin } = parsed;
+  if (!json || typeof json !== 'object' || Array.isArray(json)) {
+    errors.push(`${filePath}: JSON root is not an object`);
+    return errors;
+  }
+
+  const buffers = json.buffers || [];
+  const bufferViews = json.bufferViews || [];
+  const accessors = json.accessors || [];
+
+  if (buffers.length > 0 && buffers[0].byteLength > bin.length) {
+    errors.push(`${filePath}: buffers[0].byteLength (${buffers[0].byteLength}) > BIN chunk (${bin.length})`);
+  }
+
+  for (let i = 0; i < bufferViews.length; i++) {
+    const bv = bufferViews[i];
+    const byteOffset = bv.byteOffset ?? 0;
+    if (byteOffset % 4 !== 0) {
+      errors.push(`${filePath}: bufferView[${i}].byteOffset (${byteOffset}) % 4 !== 0`);
+    }
+    if (bv.byteLength === undefined || bv.byteLength < 0) {
+      errors.push(`${filePath}: bufferView[${i}] invalid byteLength`);
+      continue;
+    }
+    const bufLen = (buffers[bv.buffer ?? 0]?.byteLength) ?? bin.length;
+    if (byteOffset + bv.byteLength > bufLen) {
+      errors.push(`${filePath}: bufferView[${i}] overflows buffer (${byteOffset + bv.byteLength} > ${bufLen})`);
+    }
+    if (bv.byteStride !== undefined && bv.byteStride % 4 !== 0) {
+      errors.push(`${filePath}: bufferView[${i}].byteStride (${bv.byteStride}) % 4 !== 0`);
+    }
+  }
+
+  for (let i = 0; i < accessors.length; i++) {
+    const acc = accessors[i];
+    if (acc.bufferView === undefined) continue;
+    const bv = bufferViews[acc.bufferView];
+    if (!bv) {
+      errors.push(`${filePath}: accessor[${i}] references missing bufferView ${acc.bufferView}`);
+      continue;
+    }
+    const { itemBytes, stride } = getAccessorMetrics(acc, bv);
+    const accOffset = acc.byteOffset ?? 0;
+    const requiredBytes = acc.count > 0 ? accOffset + (acc.count - 1) * stride + itemBytes : accOffset;
+    if (requiredBytes > bv.byteLength) {
+      errors.push(
+        `${filePath}: accessor[${i}] overflows bufferView[${acc.bufferView}] (${requiredBytes} > ${bv.byteLength})`
+      );
+    }
+  }
+
+  for (let i = 0; i < (json.images || []).length; i++) {
+    const img = json.images[i];
+    if (img.uri && !img.uri.startsWith('data:') && !img.uri.startsWith('blob:')) {
+      const resolved = path.resolve(path.dirname(filePath), decodeURIComponent(img.uri));
+      if (!fs.existsSync(resolved)) {
+        errors.push(`${filePath}: images[${i}].uri missing on disk -> ${resolved}`);
+      }
+    }
+  }
+
+  for (const mesh of json.meshes || []) {
+    for (const prim of mesh.primitives || []) {
+      const posIdx = prim.attributes?.POSITION;
+      if (posIdx === undefined) continue;
+      const posAcc = accessors[posIdx];
+      if (!posAcc) {
+        errors.push(`${filePath}: missing POSITION accessor ${posIdx}`);
+        continue;
+      }
+      if (!Array.isArray(posAcc.min) || posAcc.min.length !== 3 || !Array.isArray(posAcc.max) || posAcc.max.length !== 3) {
+        errors.push(`${filePath}: POSITION accessor ${posIdx} missing valid min/max`);
+        continue;
+      }
+      for (let k = 0; k < 3; k++) {
+        if (!Number.isFinite(posAcc.min[k]) || !Number.isFinite(posAcc.max[k]) || posAcc.min[k] > posAcc.max[k]) {
+          errors.push(`${filePath}: POSITION accessor ${posIdx} invalid min/max[${k}]`);
+        }
+      }
+      if (posAcc.componentType === COMP.FLOAT && posAcc.type === 'VEC3' && posAcc.bufferView !== undefined) {
+        const bv = bufferViews[posAcc.bufferView];
+        const bvStart = bv.byteOffset || 0;
+        const bvEntry = {
+          data: bin.subarray(bvStart, bvStart + bv.byteLength),
+          byteStride: bv.byteStride,
+        };
+        const { min, max } = computePositionMinMax(posAcc, bvEntry);
+        for (let k = 0; k < 3; k++) {
+          if (Math.abs(posAcc.min[k] - min[k]) > 1e-6 || Math.abs(posAcc.max[k] - max[k]) > 1e-6) {
+            errors.push(`${filePath}: POSITION accessor ${posIdx} min/max mismatch on axis ${k}`);
+          }
+        }
+      }
+
+      const normIdx = prim.attributes?.NORMAL;
+      if (normIdx !== undefined && accessors[normIdx]?.componentType === COMP.BYTE) {
+        if (!json.extensionsUsed?.includes('KHR_mesh_quantization') || !json.extensionsRequired?.includes('KHR_mesh_quantization')) {
+          errors.push(`${filePath}: BYTE NORMAL missing KHR_mesh_quantization in extensionsUsed/extensionsRequired`);
+        }
+      }
+
+      const wIdx = prim.attributes?.WEIGHTS_0;
+      if (wIdx !== undefined && accessors[wIdx]?.componentType === COMP.UNSIGNED_BYTE && accessors[wIdx]?.normalized) {
+        const wAcc = accessors[wIdx];
+        const bv = bufferViews[wAcc.bufferView];
+        const { stride } = getAccessorMetrics(wAcc, bv);
+        const start = (bv.byteOffset || 0) + (wAcc.byteOffset || 0);
+        for (let v = 0; v < wAcc.count; v++) {
+          const off = start + v * stride;
+          const sum = bin[off] + bin[off + 1] + bin[off + 2] + bin[off + 3];
+          if (sum !== 255) {
+            errors.push(`${filePath}: WEIGHTS_0 vertex ${v} sum=${sum} !== 255`);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return errors;
+}
+
+async function main() {
+  const args = new Set(process.argv.slice(2));
+  const verifyOnly = args.has('--verify');
+
+  if (!fs.existsSync(MODELS_ROOT)) {
+    console.error(`Models directory not found: ${MODELS_ROOT}`);
+    process.exit(1);
+  }
+
+  const files = walkGlbs(MODELS_ROOT);
+  if (verifyOnly) {
+    const allErrors = [];
+    for (const file of files) {
+      allErrors.push(...verifyGlbFile(file));
+    }
+    if (allErrors.length > 0) {
+      console.error(`VERIFICATION FAILED (${allErrors.length} error(s) across ${files.length} GLBs):`);
+      for (const err of allErrors.slice(0, 50)) console.error(`  - ${err}`);
+      process.exit(1);
+    }
+    console.log(`VERIFIED ${files.length} GLBs under public/models/: 0 errors.`);
+    return;
+  }
+
+  const stats = {
+    files: files.length,
+    unchanged: 0,
+    bytesBefore: 0,
+    bytesAfter: 0,
+    imagesExternalized: 0,
+    weightsQuantized: 0,
+    colorsStripped: 0,
+    colorsQuantized: 0,
+    normalsQuantized: 0,
+    uvsQuantized: 0,
+    primitivesWelded: 0,
+    verticesBefore: 0,
+    verticesAfter: 0,
+    accessorsDropped: 0,
+    bufferViewsDropped: 0,
+  };
+
+  for (const file of files) {
+    await optimizeGlbFile(file, stats);
+  }
+
+  // Run verification immediately after optimization
+  const postErrors = [];
+  for (const file of files) {
+    postErrors.push(...verifyGlbFile(file));
+  }
+  if (postErrors.length > 0) {
+    console.error(`POST-OPTIMIZATION VERIFICATION FAILED (${postErrors.length} error(s)):`);
+    for (const err of postErrors.slice(0, 50)) console.error(`  - ${err}`);
+    process.exit(1);
+  }
+
+  const savedBytes = stats.bytesBefore - stats.bytesAfter;
+  const pct = stats.bytesBefore > 0 ? ((savedBytes / stats.bytesBefore) * 100).toFixed(2) : '0.00';
+  console.log(
+    `Optimized & verified ${stats.files} GLBs: ${(stats.bytesBefore / 1048576).toFixed(2)} MiB -> ${(stats.bytesAfter / 1048576).toFixed(2)} MiB (saved ${(savedBytes / 1048576).toFixed(2)} MiB, ${pct}%)`
+  );
+  console.log(JSON.stringify(stats, null, 2));
+}
+
+main();

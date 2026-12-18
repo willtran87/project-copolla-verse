@@ -134,13 +134,41 @@ export class OverworldHUD {
     this._lastBottomHtml = '';
     this._lastState = null;
 
+    this._hasRendered = false;
+    this._lastZoneName = '';
+    this._lastRepelSteps = -1;
+    this._lastBikeActive = false;
+    this._lastSurfActive = false;
+    this._lastFlashLit = false;
+    this._lastBadgesCount = -1;
+    this._lastMoney = NaN;
+    this._prevParty = Array.from({ length: 6 }, () => ({
+      present: false,
+      speciesId: '',
+      name: '',
+      nickname: '',
+      level: 0,
+      hp: 0,
+      maxHp: 0,
+      status: null,
+    }));
+    this._lastToolbarMask = -1;
+    this._lastPromptPresent = false;
+    this._lastPromptText = '';
+    this._lastPromptKind = null;
+    this._lastNearShrine = false;
+    this._lastMinimapHidden = null;
+
     this._syncMinimapVisibility();
   }
 
   _syncMinimapVisibility() {
     if (!this.minimapWrapEl) return;
     const shouldHide = this.interiorMode || !this.radarOpen;
-    this.minimapWrapEl.classList.toggle('hidden', shouldHide);
+    if (shouldHide !== this._lastMinimapHidden) {
+      this._lastMinimapHidden = shouldHide;
+      this.minimapWrapEl.classList.toggle('hidden', shouldHide);
+    }
   }
 
   setInteriorMode(isInterior) {
@@ -207,48 +235,122 @@ export class OverworldHUD {
       surfActive = false,
     } = state;
 
+    const zoneStr = String(this.zoneName || 'Pallet Town');
     const activeRepelSteps = Math.max(0, Math.floor(Number(repelSteps) || 0));
-    const zoneLabel = escapeHtml(String(this.zoneName || 'Pallet Town').toUpperCase());
-
-    const pipsHtml = Array.from({ length: 6 }, (_, idx) => {
-      const c = party[idx];
-      if (!c) {
-        return `<span class="pkball-pip empty" title="Empty Slot"></span>`;
-      }
-      const alive = (c.hp ?? 0) > 0;
-      const name = escapeHtml(getDisplayName(c));
-      const title = `${name} Lv.${c.level ?? 1} (${c.hp ?? 0}/${c.maxHp ?? 0} HP)`;
-      return `<span class="pkball-pip ${alive ? 'alive' : 'fainted'}" title="${title}"></span>`;
-    }).join('');
-
+    const isBike = Boolean(bikeActive);
+    const isSurf = Boolean(surfActive);
     const inRockTunnel =
-      state.locationId === 'rock_tunnel' || /rock\s*tunnel/i.test(this.zoneName || '');
-    const hasFlashUnlock =
-      hasStateToken(state.keyItems, 'hm05_flash') &&
-      hasStateToken(state.badges, 'boulder_badge');
-    const flashLit = Boolean(inRockTunnel && (state.flashActive ?? hasFlashUnlock));
+      state.locationId === 'rock_tunnel' || /rock\s*tunnel/i.test(zoneStr);
+    const flashLit = Boolean(
+      inRockTunnel &&
+        (state.flashActive ??
+          (hasStateToken(state.keyItems, 'hm05_flash') &&
+            hasStateToken(state.badges, 'boulder_badge')))
+    );
+    const badgesCount =
+      state.badges instanceof Set
+        ? state.badges.size
+        : Array.isArray(state.badges)
+        ? state.badges.length
+        : 0;
+    const moneyVal = state.money ?? 0;
 
-    const modePills = [];
-    if (bikeActive) {
-      modePills.push(`<span class="hud-mode-pill bike" title="Bicycle equipped (C to toggle)">🚲 BIKE</span>`);
-    }
-    if (surfActive) {
-      modePills.push(`<span class="hud-mode-pill surf" title="Surfing on Kanto waters">🌊 SURF</span>`);
-    }
-    if (flashLit) {
-      modePills.push(`<span class="hud-mode-pill flash" title="HM05 Flash illuminating Rock Tunnel">🔦 FLASH</span>`);
-    }
-    if (activeRepelSteps > 0) {
-      modePills.push(
-        `<div class="hud-repel-badge" title="Repel active: skips weaker wild encounters">REPEL: ${activeRepelSteps}</div>`
-      );
+    let partyDirty = false;
+    for (let idx = 0; idx < 6; idx++) {
+      const c = party[idx];
+      const prev = this._prevParty[idx];
+      if (!c) {
+        if (prev.present) {
+          prev.present = false;
+          partyDirty = true;
+        }
+      } else {
+        const sp = c.speciesId ?? '';
+        const nm = c.name ?? '';
+        const nn = c.nickname ?? '';
+        const lv = c.level ?? 1;
+        const hp = c.hp ?? 0;
+        const mhp = c.maxHp ?? 0;
+        const st = c.status ?? null;
+        if (
+          !prev.present ||
+          prev.speciesId !== sp ||
+          prev.name !== nm ||
+          prev.nickname !== nn ||
+          prev.level !== lv ||
+          prev.hp !== hp ||
+          prev.maxHp !== mhp ||
+          prev.status !== st
+        ) {
+          prev.present = true;
+          prev.speciesId = sp;
+          prev.name = nm;
+          prev.nickname = nn;
+          prev.level = lv;
+          prev.hp = hp;
+          prev.maxHp = mhp;
+          prev.status = st;
+          partyDirty = true;
+        }
+      }
     }
 
-    const modePillsHtml = modePills.length
-      ? `<div class="hud-mode-pills">${modePills.join('')}</div>`
-      : '';
+    const leftDirty =
+      !this._hasRendered ||
+      partyDirty ||
+      zoneStr !== this._lastZoneName ||
+      activeRepelSteps !== this._lastRepelSteps ||
+      isBike !== this._lastBikeActive ||
+      isSurf !== this._lastSurfActive ||
+      flashLit !== this._lastFlashLit ||
+      badgesCount !== this._lastBadgesCount ||
+      moneyVal !== this._lastMoney;
 
-    const leftHtml = `
+    if (leftDirty) {
+      this._lastZoneName = zoneStr;
+      this._lastRepelSteps = activeRepelSteps;
+      this._lastBikeActive = isBike;
+      this._lastSurfActive = isSurf;
+      this._lastFlashLit = flashLit;
+      this._lastBadgesCount = badgesCount;
+      this._lastMoney = moneyVal;
+
+      const zoneLabel = escapeHtml(zoneStr.toUpperCase());
+
+      let pipsHtml = '';
+      for (let idx = 0; idx < 6; idx++) {
+        const c = party[idx];
+        if (!c) {
+          pipsHtml += `<span class="pkball-pip empty" title="Empty Slot"></span>`;
+        } else {
+          const alive = (c.hp ?? 0) > 0;
+          const name = escapeHtml(getDisplayName(c));
+          const title = `${name} Lv.${c.level ?? 1} (${c.hp ?? 0}/${c.maxHp ?? 0} HP)`;
+          pipsHtml += `<span class="pkball-pip ${alive ? 'alive' : 'fainted'}" title="${title}"></span>`;
+        }
+      }
+
+      const modePills = [];
+      if (isBike) {
+        modePills.push(`<span class="hud-mode-pill bike" title="Bicycle equipped (C to toggle)">🚲 BIKE</span>`);
+      }
+      if (isSurf) {
+        modePills.push(`<span class="hud-mode-pill surf" title="Surfing on Kanto waters">🌊 SURF</span>`);
+      }
+      if (flashLit) {
+        modePills.push(`<span class="hud-mode-pill flash" title="HM05 Flash illuminating Rock Tunnel">🔦 FLASH</span>`);
+      }
+      if (activeRepelSteps > 0) {
+        modePills.push(
+          `<div class="hud-repel-badge" title="Repel active: skips weaker wild encounters">REPEL: ${activeRepelSteps}</div>`
+        );
+      }
+
+      const modePillsHtml = modePills.length
+        ? `<div class="hud-mode-pills">${modePills.join('')}</div>`
+        : '';
+
+      const leftHtml = `
       <div class="hud-zone-sign">
         <div class="hud-zone-name">${zoneLabel}</div>
         <div class="hud-zone-meta">
@@ -258,75 +360,106 @@ export class OverworldHUD {
       </div>
     `;
 
-    if (leftHtml !== this._lastLeftHtml) {
-      this._lastLeftHtml = leftHtml;
-      this.topLeftEl.innerHTML = leftHtml;
+      if (leftHtml !== this._lastLeftHtml) {
+        this._lastLeftHtml = leftHtml;
+        this.topLeftEl.innerHTML = leftHtml;
+      }
     }
 
-    const radarBtnHtml = this.interiorMode
-      ? ''
-      : `<button type="button" class="hud-tool-btn ${this.radarOpen ? 'active' : ''}" id="btn-toggle-radar" title="Toggle Radar Minimap">[RADAR]</button>`;
+    const toolbarMask =
+      (this.interiorMode ? 1 : 0) |
+      (this.radarOpen ? 2 : 0) |
+      (this.musicMuted ? 4 : 0) |
+      (this.muted ? 8 : 0);
 
-    const toolbarHtml = `
+    if (!this._hasRendered || toolbarMask !== this._lastToolbarMask) {
+      this._lastToolbarMask = toolbarMask;
+
+      const radarBtnHtml = this.interiorMode
+        ? ''
+        : `<button type="button" class="hud-tool-btn ${this.radarOpen ? 'active' : ''}" id="btn-toggle-radar" title="Toggle Radar Minimap">[RADAR]</button>`;
+
+      const toolbarHtml = `
       <button type="button" class="hud-tool-btn" id="btn-open-menu" title="Open Start Menu (Esc)">[MENU ESC]</button>
       ${radarBtnHtml}
       <button type="button" class="hud-tool-btn ${this.musicMuted ? 'muted-off' : 'active'}" id="btn-toggle-music" title="Toggle Music">[BGM${this.musicMuted ? ' OFF' : ''}]</button>
       <button type="button" class="hud-tool-btn ${this.muted ? 'muted-off' : 'active'}" id="btn-toggle-mute" title="Toggle SFX">[SFX${this.muted ? ' OFF' : ''}]</button>
     `;
 
-    if (toolbarHtml !== this._lastToolbarHtml) {
-      this._lastToolbarHtml = toolbarHtml;
-      this.toolbarEl.innerHTML = toolbarHtml;
-      this.toolbarEl.querySelector('#btn-open-menu')?.addEventListener('click', () => this.handlers.onOpenMenu?.());
-      this.toolbarEl.querySelector('#btn-toggle-radar')?.addEventListener('click', () => {
-        this.radarOpen = !this.radarOpen;
-        this._syncMinimapVisibility();
-        this.render(this._lastState);
-      });
-      this.toolbarEl.querySelector('#btn-toggle-music')?.addEventListener('click', () => {
-        this.musicMuted = !this.musicMuted;
-        this.handlers.onToggleMusic?.(this.musicMuted);
-        this.render(this._lastState);
-      });
-      this.toolbarEl.querySelector('#btn-toggle-mute')?.addEventListener('click', () => {
-        this.muted = !this.muted;
-        this.handlers.onToggleMute?.(this.muted);
-        this.render(this._lastState);
-      });
+      if (toolbarHtml !== this._lastToolbarHtml) {
+        this._lastToolbarHtml = toolbarHtml;
+        this.toolbarEl.innerHTML = toolbarHtml;
+        this.toolbarEl.querySelector('#btn-open-menu')?.addEventListener('click', () => this.handlers.onOpenMenu?.());
+        this.toolbarEl.querySelector('#btn-toggle-radar')?.addEventListener('click', () => {
+          this.radarOpen = !this.radarOpen;
+          this._syncMinimapVisibility();
+          this.render(this._lastState);
+        });
+        this.toolbarEl.querySelector('#btn-toggle-music')?.addEventListener('click', () => {
+          this.musicMuted = !this.musicMuted;
+          this.handlers.onToggleMusic?.(this.musicMuted);
+          this.render(this._lastState);
+        });
+        this.toolbarEl.querySelector('#btn-toggle-mute')?.addEventListener('click', () => {
+          this.muted = !this.muted;
+          this.handlers.onToggleMute?.(this.muted);
+          this.render(this._lastState);
+        });
+      }
     }
 
     this._syncMinimapVisibility();
 
-    let promptHtml = '';
-    if (this.interactionPrompt) {
-      const rawText =
-        typeof this.interactionPrompt === 'string'
-          ? this.interactionPrompt
-          : this.interactionPrompt.label || this.interactionPrompt.text || 'Interact';
-      const cleaned = rawText.replace(/^press\s+f\s+to\s+/i, '').trim();
-      const lower = rawText.toLowerCase();
-      const isAlert =
-        this.interactionPrompt?.kind === 'alert' ||
-        lower.includes('spotted you') ||
-        rawText.startsWith('!');
-      const labelText = escapeHtml(isAlert ? rawText : `[F] ${cleaned}`);
-      promptHtml = `<button type="button" class="hud-interact-bar ${isAlert ? 'alert-prompt' : ''}" id="btn-hud-interact">${labelText}</button>`;
-    } else if (this.nearShrine) {
-      promptHtml = `<button type="button" class="hud-interact-bar heal" id="btn-hud-interact">[F] OPEN JOE-CENTER &amp; HEAL PARTY</button>`;
-    }
+    const promptPresent = Boolean(this.interactionPrompt);
+    const promptRawText = promptPresent
+      ? typeof this.interactionPrompt === 'string'
+        ? this.interactionPrompt
+        : this.interactionPrompt.label || this.interactionPrompt.text || 'Interact'
+      : '';
+    const promptKind = promptPresent ? (this.interactionPrompt?.kind ?? null) : null;
+    const nearShrine = Boolean(this.nearShrine);
 
-    const bottomHtml = `
+    if (
+      !this._hasRendered ||
+      promptPresent !== this._lastPromptPresent ||
+      promptRawText !== this._lastPromptText ||
+      promptKind !== this._lastPromptKind ||
+      nearShrine !== this._lastNearShrine
+    ) {
+      this._lastPromptPresent = promptPresent;
+      this._lastPromptText = promptRawText;
+      this._lastPromptKind = promptKind;
+      this._lastNearShrine = nearShrine;
+
+      let promptHtml = '';
+      if (promptPresent) {
+        const cleaned = promptRawText.replace(/^press\s+f\s+to\s+/i, '').trim();
+        const lower = promptRawText.toLowerCase();
+        const isAlert =
+          promptKind === 'alert' ||
+          lower.includes('spotted you') ||
+          promptRawText.startsWith('!');
+        const labelText = escapeHtml(isAlert ? promptRawText : `[F] ${cleaned}`);
+        promptHtml = `<button type="button" class="hud-interact-bar ${isAlert ? 'alert-prompt' : ''}" id="btn-hud-interact">${labelText}</button>`;
+      } else if (nearShrine) {
+        promptHtml = `<button type="button" class="hud-interact-bar heal" id="btn-hud-interact">[F] OPEN JOE-CENTER &amp; HEAL PARTY</button>`;
+      }
+
+      const bottomHtml = `
       ${promptHtml}
       <div class="controls-hint">WASD/ARROWS MOVE  |  SHIFT RUN  |  C BIKE  |  F/ENTER INTERACT  |  ESC MENU</div>
     `;
 
-    if (bottomHtml !== this._lastBottomHtml) {
-      this._lastBottomHtml = bottomHtml;
-      this.bottomBarEl.innerHTML = bottomHtml;
-      this.bottomBarEl.querySelector('#btn-hud-interact')?.addEventListener('click', () => {
-        if (this.interactionPrompt) this.handlers.onInteract?.();
-        else if (this.nearShrine) this.handlers.onHeal?.();
-      });
+      if (bottomHtml !== this._lastBottomHtml) {
+        this._lastBottomHtml = bottomHtml;
+        this.bottomBarEl.innerHTML = bottomHtml;
+        this.bottomBarEl.querySelector('#btn-hud-interact')?.addEventListener('click', () => {
+          if (this.interactionPrompt) this.handlers.onInteract?.();
+          else if (this.nearShrine) this.handlers.onHeal?.();
+        });
+      }
     }
+
+    this._hasRendered = true;
   }
 }

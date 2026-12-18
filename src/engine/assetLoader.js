@@ -9,6 +9,7 @@ const cache = new Map();
 
 const MAX_CREATURE_CACHE = 32;
 const sharedTextureCache = new Map();
+const _imageUrlCache = new WeakMap();
 let _texHashCanvas = null;
 let _texHashCtx = null;
 let _lruClock = 0;
@@ -38,6 +39,57 @@ const TEXTURE_SLOTS = [
   'specularMap',
   'envMap',
 ];
+
+function getTextureSamplingKey(tex) {
+  return `${tex.flipY ? 1 : 0}|${tex.colorSpace || ''}|${tex.wrapS}|${tex.wrapT}|${tex.repeat?.x ?? 1},${tex.repeat?.y ?? 1}|${tex.offset?.x ?? 0},${tex.offset?.y ?? 0}`;
+}
+
+function getTextureImageUrl(img) {
+  if (!img) return '';
+  const direct = img.currentSrc || img.src || '';
+  if (direct) return direct;
+  if (_imageUrlCache.has(img)) return _imageUrlCache.get(img);
+  if (THREE.Cache?.files) {
+    for (const [url, file] of Object.entries(THREE.Cache.files)) {
+      if (file === img) {
+        _imageUrlCache.set(img, url);
+        return url;
+      }
+    }
+  }
+  return '';
+}
+
+function normalizeTexturePathname(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s || /^(blob:|data:)/i.test(s)) return '';
+  try {
+    const base =
+      typeof document !== 'undefined' && document.baseURI
+        ? document.baseURI
+        : 'http://localhost/';
+    return new URL(s, base).pathname;
+  } catch {
+    return s.split(/[?#]/)[0];
+  }
+}
+
+function getTextureUrlKey(tex) {
+  if (!tex || !tex.isTexture || !tex.image) return null;
+  const rawUrl = getTextureImageUrl(tex.image);
+  if (!rawUrl || /^(blob:|data:)/i.test(rawUrl)) return null;
+  const pathname = normalizeTexturePathname(rawUrl);
+  if (!pathname) return null;
+  return `url:${pathname}|${getTextureSamplingKey(tex)}`;
+}
+
+function applyTextureQuality(tex) {
+  if (!tex || !tex.isTexture) return;
+  tex.anisotropy = Math.max(tex.anisotropy || 1, 4);
+  if (tex.generateMipmaps !== false && !tex.isCompressedTexture) {
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+  }
+}
 
 function fingerprintTexture(tex) {
   if (typeof document === 'undefined' || !tex || !tex.isTexture || !tex.image) {
@@ -72,7 +124,7 @@ function fingerprintTexture(tex) {
     hash ^= data[i];
     hash = Math.imul(hash, 0x01000193);
   }
-  const meta = `${w}x${hDim}|${tex.flipY ? 1 : 0}|${tex.colorSpace || ''}|${tex.wrapS}|${tex.wrapT}|${tex.repeat?.x ?? 1},${tex.repeat?.y ?? 1}|${tex.offset?.x ?? 0},${tex.offset?.y ?? 0}`;
+  const meta = `${w}x${hDim}|${getTextureSamplingKey(tex)}`;
   for (let i = 0; i < meta.length; i++) {
     hash ^= meta.charCodeAt(i) & 0xff;
     hash = Math.imul(hash, 0x01000193);
@@ -92,13 +144,17 @@ function deduplicateModelTextures(root) {
       if (!mat) continue;
       if (mat.map && mat.map.isTexture) {
         if (mat.map._sharedCanonical) {
+          applyTextureQuality(mat.map);
           kept.add(mat.map);
         } else {
-          const fp = fingerprintTexture(mat.map);
+          // Instant URI-keyed fast-path before falling back to 16x16 canvas FNV-1a hashing
+          const fp = getTextureUrlKey(mat.map) || fingerprintTexture(mat.map);
           if (fp) {
             const canonical = sharedTextureCache.get(fp);
             if (canonical && canonical !== mat.map) {
               const oldTex = mat.map;
+              canonical._sharedCanonical = true;
+              applyTextureQuality(canonical);
               mat.map = canonical;
               mat.needsUpdate = true;
               kept.add(canonical);
@@ -108,9 +164,11 @@ function deduplicateModelTextures(root) {
                 mat.map._sharedCanonical = true;
                 sharedTextureCache.set(fp, mat.map);
               }
+              applyTextureQuality(mat.map);
               kept.add(mat.map);
             }
           } else {
+            applyTextureQuality(mat.map);
             kept.add(mat.map);
           }
         }
@@ -586,7 +644,7 @@ export async function instantiateModel(
               }
             }
             if (mat.map) {
-              mat.map.anisotropy = 4;
+              applyTextureQuality(mat.map);
             }
             if (typeof mat.roughness === 'number' && Number.isFinite(mat.roughness)) {
               mat.roughness = Math.min(0.86, mat.roughness);

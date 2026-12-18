@@ -14,6 +14,7 @@ function createSeamlessCanvasTexture(drawFn) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
   tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;

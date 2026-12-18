@@ -242,6 +242,7 @@ export const DOORS = ACTIVE_DOORS;
 export const LEDGES = POKERED_LEDGES;
 
 const SEA_Y = -0.55;
+const WATER_PROBE_DISTS = [0.9, 1.45, 2.0];
 const CHUNK_COLS = 4;
 const CHUNK_ROWS = 4;
 const CHUNK_TILE_W = Math.ceil(POKERED_W / CHUNK_COLS); // 85
@@ -614,6 +615,10 @@ export class Overworld {
     this._scratchVec3 = new THREE.Vector3();
     this._scratchDummy = new THREE.Object3D();
     this._scratchMat4 = new THREE.Matrix4();
+    this._resolvedPos = { x: 0, z: 0 };
+    this._lastZoneTx = NaN;
+    this._lastZoneTz = NaN;
+    this._lastZoneLabel = 'Pallet Town';
     this._archGeos = new Map();
     this._archMats = new Map();
   }
@@ -5686,9 +5691,12 @@ uniform float uGrassSwayAmp;`
 
     // Check building Door Mats
     if (this.doorCooldown <= 0 && !this._trainerAlertPending) {
-      for (const d of this.doors) {
+      for (let i = 0; i < this.doors.length; i++) {
+        const d = this.doors[i];
         if (d.doorId === 'cerulean_cave' && !this.hallOfFame) continue;
-        if (Math.hypot(px - d.x, pz - d.z) < 0.85) {
+        const ddx = px - d.x;
+        const ddz = pz - d.z;
+        if (ddx * ddx + ddz * ddz < 0.7225) {
           this.doorCooldown = 0.85;
           this.keys.clear();
           this.callbacks.onEnterInterior?.(d);
@@ -5708,7 +5716,7 @@ uniform float uGrassSwayAmp;`
     }
     for (let i = 0; i < this.storyEntities.length; i++) {
       const st = this.storyEntities[i];
-      if (st.isPedestal && st.collected) continue;
+      if (st.departed || (st.isPedestal && st.collected)) continue;
       const dx = st.x - px;
       const dz = st.z - pz;
       const distSq = dx * dx + dz * dz;
@@ -5733,7 +5741,8 @@ uniform float uGrassSwayAmp;`
     this._checkTrainerSight(dt, elapsed, px, pz, cullSq);
 
     // Animate collectible item orbs
-    for (const o of this.orbEntities) {
+    for (let i = 0; i < this.orbEntities.length; i++) {
+      const o = this.orbEntities[i];
       if (o.collected) continue;
       const odx = o.x - px;
       const odz = o.z - pz;
@@ -5760,8 +5769,14 @@ uniform float uGrassSwayAmp;`
 
     this._updateInteractionPrompt();
 
-    const activeZone = this._getZoneAt(px, pz);
-    const zoneLabel = this._computeZoneLabel(activeZone);
+    const zTx = Math.floor(px / TILE_SIZE + 170);
+    const zTz = Math.floor(pz / TILE_SIZE + 180);
+    if (zTx !== this._lastZoneTx || zTz !== this._lastZoneTz) {
+      this._lastZoneTx = zTx;
+      this._lastZoneTz = zTz;
+      this._lastZoneLabel = getPokeredMapAt(zTx, zTz)?.name || 'Kanto Region';
+    }
+    const zoneLabel = this._lastZoneLabel;
     if (zoneLabel !== this.currentZoneName) {
       this.currentZoneName = zoneLabel;
       this.callbacks.onZoneChange?.(zoneLabel);
@@ -6167,12 +6182,19 @@ uniform float uGrassSwayAmp;`
   _updateInteractionPrompt() {
     let best = null;
     let bestDist = 3.4;
+    let bestDistSq = bestDist * bestDist;
+    const px = this.trainerPos.x;
+    const pz = this.trainerPos.z;
 
     // 1. Friendly NPCs
-    for (const n of this.npcEntities) {
-      const d = Math.hypot(this.trainerPos.x - n.x, this.trainerPos.z - n.z);
-      if (d < bestDist) {
-        bestDist = d;
+    for (let i = 0; i < this.npcEntities.length; i++) {
+      const n = this.npcEntities[i];
+      const dx = px - n.x;
+      const dz = pz - n.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestDist = Math.sqrt(dSq);
         const label =
           n.kind === 'heal'
             ? 'Heal Party & Open PC Box (Joe-Center)'
@@ -6195,12 +6217,16 @@ uniform float uGrassSwayAmp;`
     }
 
     // 1b. Story NPCs & Gift Pedestals
-    for (const st of this.storyEntities) {
-      if (st.isPedestal && st.collected) continue;
+    for (let i = 0; i < this.storyEntities.length; i++) {
+      const st = this.storyEntities[i];
+      if (st.departed || (st.isPedestal && st.collected)) continue;
       if (st.inst?.root && !st.inst.root.visible) continue;
-      const d = Math.hypot(this.trainerPos.x - st.x, this.trainerPos.z - st.z);
-      if (d < bestDist) {
-        bestDist = d;
+      const dx = px - st.x;
+      const dz = pz - st.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestDist = Math.sqrt(dSq);
         best = {
           kind: 'story_npc',
           id: st.data.id,
@@ -6211,11 +6237,15 @@ uniform float uGrassSwayAmp;`
     }
 
     // 2. Trainers
-    for (const t of this.trainerEntities) {
+    for (let i = 0; i < this.trainerEntities.length; i++) {
+      const t = this.trainerEntities[i];
       if (this._isTrainerRemoved(t)) continue;
-      const d = Math.hypot(this.trainerPos.x - t.x, this.trainerPos.z - t.z);
-      if (d < bestDist) {
-        bestDist = d;
+      const dx = px - t.x;
+      const dz = pz - t.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestDist = Math.sqrt(dSq);
         const titleName = this._formatTrainerName(t.data);
         best = {
           kind: 'trainer',
@@ -6228,11 +6258,19 @@ uniform float uGrassSwayAmp;`
     }
 
     // 3. Collectible Item Orbs
-    for (const o of this.orbEntities) {
+    let orbLim = Math.min(bestDist, 2.7);
+    let orbLimSq = orbLim * orbLim;
+    for (let i = 0; i < this.orbEntities.length; i++) {
+      const o = this.orbEntities[i];
       if (o.collected) continue;
-      const d = Math.hypot(this.trainerPos.x - o.x, this.trainerPos.z - o.z);
-      if (d < Math.min(bestDist, 2.7)) {
-        bestDist = d;
+      const dx = px - o.x;
+      const dz = pz - o.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < orbLimSq) {
+        bestDistSq = dSq;
+        bestDist = Math.sqrt(dSq);
+        orbLim = bestDist;
+        orbLimSq = dSq;
         const itemName = ITEMS?.[o.data.itemId]?.name || o.data.itemId;
         const qty = o.data.qty ?? o.data.quantity ?? 1;
         best = {
@@ -6245,13 +6283,22 @@ uniform float uGrassSwayAmp;`
     }
 
     // 3b. Hidden Items
-    for (const h of this._getHiddenItems()) {
+    const hiddenItems = this._getHiddenItems();
+    let hiddenLim = Math.min(bestDist, 2.2);
+    let hiddenLimSq = hiddenLim * hiddenLim;
+    for (let i = 0; i < hiddenItems.length; i++) {
+      const h = hiddenItems[i];
       if (!h || this.hiddenItemsFound.has(h.id)) continue;
       const hx = h.x ?? h.pos?.x ?? 0;
       const hz = h.z ?? h.pos?.z ?? 0;
-      const d = Math.hypot(this.trainerPos.x - hx, this.trainerPos.z - hz);
-      if (d < Math.min(bestDist, 2.2)) {
-        bestDist = d;
+      const dx = px - hx;
+      const dz = pz - hz;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < hiddenLimSq) {
+        bestDistSq = dSq;
+        bestDist = Math.sqrt(dSq);
+        hiddenLim = bestDist;
+        hiddenLimSq = dSq;
         best = {
           kind: 'hidden_item',
           id: h.id,
@@ -6263,10 +6310,18 @@ uniform float uGrassSwayAmp;`
     }
 
     // 3c. Route Signs
-    for (const s of this.signEntities) {
-      const d = Math.hypot(this.trainerPos.x - s.x, this.trainerPos.z - s.z);
-      if (d < Math.min(bestDist, 2.8)) {
-        bestDist = d;
+    let signLim = Math.min(bestDist, 2.8);
+    let signLimSq = signLim * signLim;
+    for (let i = 0; i < this.signEntities.length; i++) {
+      const s = this.signEntities[i];
+      const dx = px - s.x;
+      const dz = pz - s.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < signLimSq) {
+        bestDistSq = dSq;
+        bestDist = Math.sqrt(dSq);
+        signLim = bestDist;
+        signLimSq = dSq;
         best = {
           kind: 'sign',
           id: s.data.id || `sign_${Math.round(s.x)}_${Math.round(s.z)}`,
@@ -6277,10 +6332,18 @@ uniform float uGrassSwayAmp;`
     }
 
     // 3d. Building Door Mats
-    for (const d of this.doors) {
-      const dist = Math.hypot(this.trainerPos.x - d.x, this.trainerPos.z - d.z);
-      if (dist < Math.min(bestDist, 2.1)) {
-        bestDist = dist;
+    let doorLim = Math.min(bestDist, 2.1);
+    let doorLimSq = doorLim * doorLim;
+    for (let i = 0; i < this.doors.length; i++) {
+      const d = this.doors[i];
+      const dx = px - d.x;
+      const dz = pz - d.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < doorLimSq) {
+        bestDistSq = dSq;
+        bestDist = Math.sqrt(dSq);
+        doorLim = bestDist;
+        doorLimSq = dSq;
         const doorLabel = String(d.label || d.doorId)
           .replace(/\{PLAYER\}/gi, this.playerName || 'JOE')
           .replace(/\{RIVAL\}/gi, this.rivalName || 'EVIL JOE');
@@ -6296,12 +6359,17 @@ uniform float uGrassSwayAmp;`
     }
 
     // 4. Static Copollamons (Snorlax blockers)
-    for (const stat of this.staticEntities) {
+    for (let i = 0; i < this.staticEntities.length; i++) {
+      const stat = this.staticEntities[i];
       if (stat.defeated) continue;
-      const d = Math.hypot(this.trainerPos.x - stat.x, this.trainerPos.z - stat.z);
+      const dx = px - stat.x;
+      const dz = pz - stat.z;
+      const dSq = dx * dx + dz * dz;
       const maxRange = stat.isMewtwo ? 4.0 : stat.speciesId === 'snorlaxjoe' ? 3.8 : 3.4;
-      if (d < maxRange && d < bestDist + 0.6) {
-        bestDist = d;
+      const thresh = Math.min(maxRange, bestDist + 0.6);
+      if (dSq < thresh * thresh) {
+        bestDistSq = dSq;
+        bestDist = Math.sqrt(dSq);
         const spName = stat.data?.name || SPECIES[stat.speciesId]?.name || stat.speciesId;
         best = {
           kind: stat.isMewtwo ? 'legendary' : 'static_encounter',
@@ -6317,11 +6385,19 @@ uniform float uGrassSwayAmp;`
     }
 
     // 5. Cuttable Bushes (KANTO_CUT_BUSHES)
-    for (const b of this.cutBushEntities) {
+    let bushLim = Math.min(bestDist, 2.8);
+    let bushLimSq = bushLim * bushLim;
+    for (let i = 0; i < this.cutBushEntities.length; i++) {
+      const b = this.cutBushEntities[i];
       if (b.cleared || this.cutBushesCleared.has(b.id)) continue;
-      const d = Math.hypot(this.trainerPos.x - b.x, this.trainerPos.z - b.z);
-      if (d < Math.min(bestDist, 2.8)) {
-        bestDist = d;
+      const dx = px - b.x;
+      const dz = pz - b.z;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < bushLimSq) {
+        bestDistSq = dSq;
+        bestDist = Math.sqrt(dSq);
+        bushLim = bestDist;
+        bushLimSq = dSq;
         const canCut =
           this.keyItems.has('hm01_cut') &&
           this.badges.has(HM_REQUIREMENTS.hm01_cut || 'cascade_badge');
@@ -6338,12 +6414,17 @@ uniform float uGrassSwayAmp;`
     }
 
     // 6. Active World Progression Gates (KANTO_WORLD_GATES)
-    for (const g of this.worldGateEntities) {
+    for (let i = 0; i < this.worldGateEntities.length; i++) {
+      const g = this.worldGateEntities[i];
       if (!this._isWorldGateBlocked(g.data)) continue;
-      const d = Math.hypot(this.trainerPos.x - g.x, this.trainerPos.z - g.z);
+      const dx = px - g.x;
+      const dz = pz - g.z;
+      const dSq = dx * dx + dz * dz;
       const gatePromptRange = Math.max(3.2, (g.data.radius || 2.6) + 1.0);
-      if (d < gatePromptRange && d < bestDist + 0.5) {
-        bestDist = d;
+      const thresh = Math.min(gatePromptRange, bestDist + 0.5);
+      if (dSq < thresh * thresh) {
+        bestDistSq = dSq;
+        bestDist = Math.sqrt(dSq);
         best = {
           kind: 'world_gate',
           id: g.id,
@@ -6359,11 +6440,13 @@ uniform float uGrassSwayAmp;`
       const fz = Math.cos(this.trainerYaw);
       let facingWater = this._facingWater;
       let facingSurfZoneWater = false;
-      for (const probeDist of [0.9, 1.45, 2.0]) {
-        const wx = this.trainerPos.x + fx * probeDist;
-        const wz = this.trainerPos.z + fz * probeDist;
-        const wt = worldToTile(wx, wz);
-        if (getPokeredTile(wt.tx, wt.tz) === TILE_CODES.WATER) {
+      for (let pi = 0; pi < WATER_PROBE_DISTS.length; pi++) {
+        const probeDist = WATER_PROBE_DISTS[pi];
+        const wx = px + fx * probeDist;
+        const wz = pz + fz * probeDist;
+        const wtx = Math.floor(wx / TILE_SIZE + 170);
+        const wtz = Math.floor(wz / TILE_SIZE + 180);
+        if (getPokeredTile(wtx, wtz) === TILE_CODES.WATER) {
           facingWater = true;
           facingSurfZoneWater = true;
           break;
@@ -6663,22 +6746,24 @@ uniform float uGrassSwayAmp;`
     const half = TILE_SIZE * 0.5;
     const expand = half + playerRad;
     for (let pass = 0; pass < 2; pass++) {
-      const { tx: centerTx, tz: centerTz } = worldToTile(rx, rz);
+      const centerTx = Math.floor(rx / TILE_SIZE + 170);
+      const centerTz = Math.floor(rz / TILE_SIZE + 180);
       for (let dtz = -1; dtz <= 1; dtz++) {
         for (let dtx = -1; dtx <= 1; dtx++) {
           const ntx = centerTx + dtx;
           const ntz = centerTz + dtz;
           if (!this._isTileSolid(ntx, ntz, ignoreLedges)) continue;
-          const tc = tileToWorld(ntx, ntz);
-          const dx = rx - tc.x;
-          const dz = rz - tc.z;
+          const tcx = (ntx + 0.5 - 170) * TILE_SIZE;
+          const tcz = (ntz + 0.5 - 180) * TILE_SIZE;
+          const dx = rx - tcx;
+          const dz = rz - tcz;
           if (Math.abs(dx) < expand && Math.abs(dz) < expand) {
             const overlapX = expand - Math.abs(dx);
             const overlapZ = expand - Math.abs(dz);
             if (overlapX < overlapZ) {
-              rx = tc.x + (dx >= 0 ? expand : -expand);
+              rx = tcx + (dx >= 0 ? expand : -expand);
             } else {
-              rz = tc.z + (dz >= 0 ? expand : -expand);
+              rz = tcz + (dz >= 0 ? expand : -expand);
             }
           }
         }
@@ -6795,7 +6880,9 @@ uniform float uGrassSwayAmp;`
       }
     }
 
-    return { x: rx, z: rz };
+    this._resolvedPos.x = rx;
+    this._resolvedPos.z = rz;
+    return this._resolvedPos;
   }
 
   getMinimapState() {
