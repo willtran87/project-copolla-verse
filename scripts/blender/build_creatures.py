@@ -1671,22 +1671,22 @@ def build_voltajoe():
         base_override="#ffffff",
     )
 
-    # Wider chubby Pikachu cheeks + soft mouse chin below Joe + bolder circular red cheek pouches
+    # Wider chubby Pikachu cheeks + soft mouse chin below Joe + bright rosy red cheek pouches
     body.tag = "head"
     body.sphere((0.0, -0.074, 0.532), 0.114, 0.090, 0.042, "yellow", segs=12, rings=6)
     for side in (1, -1):
-        body.sphere((0.138 * side, -0.070, 0.580), 0.082, 0.078, 0.060, "yellow", segs=8, rings=5)
-        # Bolder plump circular beveled red electric cheek pouch seated prominently on front-outer cheek
-        pouch_c = Vector((0.148 * side, -0.150, 0.576))
-        pouch_n = Vector((0.48 * side, -0.87, -0.08)).normalized()
+        body.sphere((0.140 * side, -0.070, 0.580), 0.084, 0.080, 0.062, "yellow", segs=8, rings=5)
+        # Bright rosy circular beveled red electric cheek pouch framing Joe's face cleanly
+        pouch_c = Vector((0.142 * side, -0.156, 0.582))
+        pouch_n = Vector((0.46 * side, -0.88, -0.06)).normalized()
         pu, pv = core.ortho_frame(pouch_n, Vector((0, 0, 1)))
         pouch_pts = [
-            pouch_c + pu * (0.052 * math.cos(a)) + pv * (0.048 * math.sin(a))
+            pouch_c + pu * (0.056 * math.cos(a)) + pv * (0.052 * math.sin(a))
             for a in (2.0 * math.pi * k / 10.0 for k in range(10))
         ]
         prev_mk = body.mat_kind
         body.mat_kind = "body"
-        body.bevel_plate(pouch_pts, -pouch_n * 0.026, "cheek", "cheek", "cheek", bevel=0.30)
+        body.bevel_plate(pouch_pts, -pouch_n * 0.028, "cheek", "cheek", "cheek", bevel=0.32)
         body.mat_kind = prev_mk
 
     # Leaf-tapered Pikachu ears angled outward with fuller blade & sharper dark tips
@@ -1737,16 +1737,16 @@ def build_voltajoe():
         cap_end="yellow",
     )
 
-    # Fuller chubby pear-shaped Pikachu torso (segs=14, plump lower belly/hips, zero chest strips)
+    # Iconic chubby pear-shaped Pikachu torso (plump lower belly/hips, tapered shoulders)
     torso_sec = core.Sec(
         [
-            (0.14, 0.024, 0.194, 0.180, 0.190),
-            (0.20, 0.020, 0.246, 0.224, 0.234),
-            (0.27, 0.016, 0.252, 0.226, 0.236),
-            (0.34, 0.010, 0.224, 0.198, 0.212),
-            (0.41, 0.002, 0.182, 0.160, 0.174),
-            (0.47, -0.006, 0.146, 0.128, 0.142),
-            (0.52, -0.016, 0.116, 0.104, 0.116),
+            (0.14, 0.024, 0.198, 0.184, 0.194),
+            (0.20, 0.020, 0.258, 0.236, 0.246),
+            (0.27, 0.016, 0.266, 0.238, 0.248),
+            (0.34, 0.010, 0.222, 0.196, 0.210),
+            (0.41, 0.002, 0.168, 0.148, 0.162),
+            (0.47, -0.006, 0.132, 0.118, 0.130),
+            (0.52, -0.016, 0.108, 0.098, 0.108),
         ],
         pf=0.92,
         pb=0.98,
@@ -1759,21 +1759,21 @@ def build_voltajoe():
     )
 
     # Crisp dark-brown dorsal stripes wrapping wide enough to be clearly visible from 3/4 view
-    for z0, z1, span_deg in ((0.250, 0.298, 68), (0.352, 0.396, 60)):
+    for z0, z1, span_deg in ((0.248, 0.302, 76), (0.352, 0.402, 68)):
         fracs = (-1.0, -0.66, -0.33, 0.0, 0.33, 0.66, 1.0)
         a_pts = [math.pi * 0.5 + math.radians(span_deg * f) for f in fracs]
         pts_st = []
         for f, a in zip(fracs, a_pts):
             taper = (1.0 - abs(f) ** 2)
             zz = (z0 + z1) * 0.5 - (z1 - z0) * 0.5 * (0.45 + 0.55 * taper)
-            pts_st.append(torso_sec.pt(a, zz, grow=-0.003))
+            pts_st.append(torso_sec.pt(a, zz, grow=0.004))
         for f, a in zip(reversed(fracs), reversed(a_pts)):
             taper = (1.0 - abs(f) ** 2)
             zz = (z0 + z1) * 0.5 + (z1 - z0) * 0.5 * (0.45 + 0.55 * taper)
-            pts_st.append(torso_sec.pt(a, zz, grow=-0.003))
+            pts_st.append(torso_sec.pt(a, zz, grow=0.004))
         body.bevel_plate(
             pts_st,
-            lambda p: Vector((p.x * 0.045, (p.y - 0.015) * 0.045, 0.0)),
+            lambda p: Vector((p.x * 0.052, (p.y - 0.015) * 0.052, 0.0)),
             "brown",
             "brown",
             "brown",
@@ -1850,8 +1850,8 @@ def build_voltajoe():
     _add_beveled_bolt(
         body,
         [
-            ((0.0, 0.148, 0.220), (0.106, 0.236, 0.292), 0.046, "brown"),
-            ((0.106, 0.236, 0.292), (0.048, 0.194, 0.368), 0.052, "yellow_dk"),
+            ((0.0, 0.148, 0.220), (0.114, 0.242, 0.294), 0.054, "brown"),
+            ((0.114, 0.242, 0.294), (0.048, 0.194, 0.372), 0.062, "yellow_dk"),
         ],
         edge_pal="yellow_hi",
         edge_kind="gloss",
@@ -1860,8 +1860,8 @@ def build_voltajoe():
     _add_beveled_bolt(
         body,
         [
-            ((0.048, 0.194, 0.368), (0.186, 0.296, 0.456), 0.066, "yellow"),
-            ((0.186, 0.296, 0.456), (0.124, 0.242, 0.542), 0.082, "yellow"),
+            ((0.048, 0.194, 0.372), (0.196, 0.304, 0.462), 0.078, "yellow"),
+            ((0.196, 0.304, 0.462), (0.128, 0.246, 0.550), 0.094, "yellow"),
         ],
         edge_pal="bolt_glow",
         edge_kind="gloss",
@@ -1869,10 +1869,10 @@ def build_voltajoe():
     # Crisp beveled lightning paddle blade kicking sharply outward-and-upward
     paddle_n = Vector((0.54, -0.84, 0.0)).normalized()
     paddle_pts = [
-        Vector((0.096, 0.214, 0.534)),
-        Vector((0.168, 0.278, 0.514)),
-        Vector((0.402, 0.458, 0.816)),
-        Vector((0.234, 0.324, 0.778)),
+        Vector((0.094, 0.212, 0.534)),
+        Vector((0.178, 0.284, 0.512)),
+        Vector((0.432, 0.480, 0.836)),
+        Vector((0.236, 0.326, 0.794)),
     ]
     prev_mk = body.mat_kind
     body.mat_kind = "gloss"

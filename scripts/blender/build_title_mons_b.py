@@ -575,8 +575,8 @@ def build_dittojoe():
         "lilac_mid": "#a487cc",
     }
     tags = ["root", "body", "head", "arm_l", "arm_r"]
-    blob_c = (0.0, 0.01, 0.270)
-    blob_r = (0.415, 0.325, 0.275)
+    blob_c = (0.0, 0.01, 0.305)
+    blob_r = (0.405, 0.320, 0.305)
     head_c = (0.0, blob_c[1] - blob_r[1], blob_c[2])
 
     col = core.reset_scene_state(pal, tags)
@@ -615,11 +615,10 @@ def build_dittojoe():
         base_override="#ffffff",
     )
 
-    # v6: plump, upright, wavy-edged lavender jelly blob. Crisp flat-shaded jelly facets (no smoothing),
-    # a lobed puddle hem, rounded dome crown and gentle asymmetric wobble. Front follows Joe's ellipsoid exactly.
-    z_top = 0.565
+    # v8: slightly taller, plump, wavy-edged lavender jelly blob with soft rounded upper lobes.
+    z_top = 0.645
     rz_top = z_top - blob_c[2]
-    z_levels = [0.0, 0.025, 0.060, 0.105, 0.155, 0.210, 0.270, 0.330, 0.390, 0.445, 0.495, 0.530, 0.552, 0.562]
+    z_levels = [0.0, 0.028, 0.068, 0.118, 0.175, 0.240, 0.305, 0.375, 0.445, 0.510, 0.565, 0.605, 0.630, 0.642]
     n_seg = 24
     rings = []
     for k, z in enumerate(z_levels):
@@ -635,16 +634,16 @@ def build_dittojoe():
         sv_e = max(-0.56, min(0.985, (z - blob_c[2]) / blob_r[2]))
         cv_e = math.sqrt(max(0.0, 1.0 - sv_e * sv_e))
 
-        flare = 0.165 * ((1.0 - min(1.0, z / 0.15)) ** 1.35)
+        flare = 0.165 * ((1.0 - min(1.0, z / 0.16)) ** 1.35)
         s_rx = blob_r[0] * 1.02 * cv + flare
         s_ry = blob_r[1] * 1.02 * cv + flare * 0.85
         e_rx = blob_r[0] * cv_e + flare * 0.55
         e_ry = blob_r[1] * cv_e + flare * 0.45
 
-        face_h_w = max(0.0, min(1.0, (0.50 - z) / 0.08)) * max(0.0, min(1.0, (z - 0.03) / 0.13))
-        skirt_w = max(0.0, 1.0 - z / 0.27) ** 1.0
+        face_h_w = max(0.0, min(1.0, (0.56 - z) / 0.08)) * max(0.0, min(1.0, (z - 0.04) / 0.14))
+        skirt_w = max(0.0, 1.0 - z / 0.30) ** 1.0
         mid_w = math.sin(math.pi * min(1.0, tl))
-        crown_w = max(0.0, (tl - 0.55) / 0.45)
+        crown_w = max(0.0, (tl - 0.52) / 0.48)
 
         ring = []
         for i in range(n_seg):
@@ -659,12 +658,12 @@ def build_dittojoe():
             lobe_mod = (
                 skirt_w * (0.19 * math.cos(5.0 * th + 0.35) + 0.07 * math.sin(3.0 * th - 0.50))
                 + mid_w * (0.075 * math.cos(3.0 * th + 0.55) + 0.045 * math.sin(2.0 * th + 1.1))
-                + crown_w * (0.05 * math.cos(3.0 * th + 0.35) + 0.025 * math.sin(2.0 * th - 0.25))
+                + crown_w * (0.06 * math.cos(3.0 * th + 0.35) + 0.03 * math.sin(2.0 * th - 0.25))
             )
             w = 1.0 + lobe_mod * (1.0 - face_blend * 0.92)
             z_off = (
                 skirt_w * 0.020 * math.sin(6.0 * th + 0.3) * (1.0 - face_blend)
-                + crown_w * 0.010 * math.cos(2.0 * th + 0.30) * (1.0 - face_blend)
+                + crown_w * 0.014 * math.cos(2.0 * th + 0.30) * (1.0 - face_blend)
             )
             ring.append(Vector((rx * ct * w, blob_c[1] + ry * st * w, max(0.0, z + z_off))))
         rings.append(ring)
@@ -679,15 +678,17 @@ def build_dittojoe():
     for v in vr[0] + vr[1]:
         v[body.vtag] = core.TAG_IDX["root"]
 
-    # Stubby rounded outstretched pseudopod arms angling gently outward & upward
-    for side, tag, lift in ((1, "arm_l", 0.02), (-1, "arm_r", -0.01)):
+    # Soft rounded stubby pseudopod arms angling cleanly outward & upward from the slime flanks
+    for side, tag, lift in ((1, "arm_l", 0.025), (-1, "arm_r", -0.005)):
+        body.tag = "body"
+        body.sphere((0.35 * side, 0.02, 0.33), 0.112, 0.112, 0.105, "lilac_pink", segs=10, rings=5)
         body.tag = tag
         body.limb(
             [
-                ((0.28 * side, 0.02, 0.28), 0.130, 0.120),
-                ((0.40 * side, 0.01, 0.30 + lift * 0.5), 0.112, 0.104),
-                ((0.49 * side, 0.00, 0.32 + lift), 0.098, 0.092),
-                ((0.54 * side, -0.01, 0.33 + lift), 0.086, 0.082),
+                ((0.41 * side, 0.015, 0.335), 0.105, 0.100),
+                ((0.48 * side, 0.008, 0.355 + lift * 0.5), 0.095, 0.092),
+                ((0.54 * side, 0.00, 0.375 + lift), 0.086, 0.084),
+                ((0.57 * side, -0.01, 0.385 + lift), 0.078, 0.076),
             ],
             "lilac_pink",
             segs=10,
@@ -695,12 +696,13 @@ def build_dittojoe():
             cap_end="lilac_pink",
             smooth_path=True,
         )
-        body.sphere((0.54 * side, -0.01, 0.33 + lift), 0.088, 0.084, 0.084, "lilac_pink", segs=10, rings=6)
+        body.sphere((0.57 * side, -0.01, 0.385 + lift), 0.082, 0.078, 0.078, "lilac_pink", segs=10, rings=6)
 
-    # Soft wavy crown lobes blended into the top dome (head bone).
-    body.tag = "head"
-    body.sphere((-0.07, 0.04, 0.515), 0.135, 0.115, 0.058, "lilac_hi", segs=10, rings=5)
-    body.sphere((0.08, 0.06, 0.505), 0.120, 0.105, 0.052, "lilac_hi", segs=10, rings=5)
+    # Soft rounded upper lobes blended smoothly into the taller crown (weighted to body so single-piece mound never shears)
+    body.tag = "body"
+    body.sphere((-0.09, 0.04, 0.595), 0.145, 0.125, 0.072, "lilac_hi", segs=10, rings=5)
+    body.sphere((0.10, 0.05, 0.585), 0.130, 0.115, 0.066, "lilac_hi", segs=10, rings=5)
+    body.sphere((0.0, -0.02, 0.605), 0.115, 0.105, 0.055, "lilac_hi", segs=10, rings=5)
 
     core.finalize(body, mat_pal, col, seed=212, jitter=0.020, shade_min=0.74, faceted=True)
 
@@ -708,8 +710,8 @@ def build_dittojoe():
         ("Root", None, (0.0, 0.02, 0.06), (0.0, 0.02, 0.18)),
         ("Body", "Root", (0.0, 0.02, 0.14), (0.0, 0.02, 0.50)),
         ("Head", "Body", (0.0, 0.03, 0.52), (0.0, 0.03, 0.70)),
-        ("Arm.L", "Body", (0.27, 0.03, 0.31), (0.47, 0.0, 0.24)),
-        ("Arm.R", "Body", (-0.27, 0.03, 0.31), (-0.47, 0.0, 0.20)),
+        ("Arm.L", "Body", (0.39, 0.02, 0.33), (0.57, -0.01, 0.41)),
+        ("Arm.R", "Body", (-0.39, 0.02, 0.33), (-0.57, -0.01, 0.38)),
     ]
     arm = core.build_armature_from_spec("Dittojoe", bones, col)
     core.skin_by_tags(
@@ -1459,14 +1461,13 @@ def build_ponytajoe():
         mat_kind="body",
     )
 
-    # Pointed pink-lined horse ears & compact equine muzzle strictly below Joe's chin
+    # Pointed pink-lined horse ears & clean compact equine muzzle tucked smoothly under face
     body.tag = "head"
-    body.sphere((0.0, -0.435, 0.855), 0.112, 0.108, 0.044, "cream", segs=12, rings=5)
     body.limb(
         [
-            ((0.0, -0.445, 0.854), 0.102, 0.042),
-            ((0.0, -0.525, 0.848), 0.078, 0.036),
-            ((0.0, -0.585, 0.842), 0.052, 0.028),
+            ((0.0, -0.435, 0.895), 0.095, 0.038),
+            ((0.0, -0.505, 0.888), 0.072, 0.032),
+            ((0.0, -0.560, 0.880), 0.046, 0.024),
         ],
         "cream",
         segs=10,
@@ -1484,7 +1485,7 @@ def build_ponytajoe():
     _add_flowing_flame_wave(
         body,
         [(0.0, -0.455, 1.055), (0.0, -0.35, 1.22), (0.0, -0.13, 1.30), (0.0, 0.13, 1.42)],
-        0.092,
+        0.105,
         "flame_mid",
         "flame_out",
         "flame_in",
@@ -1495,35 +1496,35 @@ def build_ponytajoe():
     body.tag = "mane_b"
     _add_flowing_flame_wave(
         body,
-        [(0.0, -0.385, 1.052), (0.032, -0.21, 1.21), (0.015, 0.02, 1.27), (0.0, 0.22, 1.30)],
-        0.084,
+        [(0.0, -0.385, 1.052), (0.048, -0.21, 1.21), (0.025, 0.02, 1.27), (0.0, 0.22, 1.30)],
+        0.092,
         "flame_out",
         "flame_mid",
         "flame_in",
-        curl_vec=(0.026, 0.03, 0.05),
+        curl_vec=(0.030, 0.03, 0.05),
         segs=5,
         base_pal="flame_mid",
     )
     _add_flowing_flame_wave(
         body,
-        [(0.0, -0.405, 1.048), (-0.032, -0.23, 1.19), (-0.015, -0.02, 1.24), (0.0, 0.18, 1.25)],
-        0.076,
+        [(0.0, -0.405, 1.048), (-0.048, -0.23, 1.19), (-0.025, -0.02, 1.24), (0.0, 0.18, 1.25)],
+        0.084,
         "flame_mid",
         "flame_in",
         "flame_in",
-        curl_vec=(-0.026, 0.03, 0.04),
+        curl_vec=(-0.030, 0.03, 0.04),
         segs=5,
         base_pal="flame_in",
     )
 
-    # TRUE HORIZONTAL EQUINE TORSO — broader athletic cream chest, muscular shoulders & flanks
+    # TRUE HORIZONTAL EQUINE TORSO — broader proud equine chest, arched neck & muscular flanks
     body.tag = "body"
     body.limb(
         [
-            ((0.0, -0.19, 0.52), 0.175, 0.168),
-            ((0.0, -0.27, 0.68), 0.132, 0.136),
-            ((0.0, -0.35, 0.82), 0.110, 0.115),
-            ((0.0, -0.40, 0.93), 0.102, 0.106),
+            ((0.0, -0.19, 0.52), 0.198, 0.182),
+            ((0.0, -0.27, 0.68), 0.148, 0.148),
+            ((0.0, -0.35, 0.82), 0.120, 0.122),
+            ((0.0, -0.40, 0.93), 0.108, 0.110),
         ],
         "cream",
         segs=12,
@@ -1532,14 +1533,14 @@ def build_ponytajoe():
         smooth_path=True,
     )
     # Broader athletic chest & sturdy horizontal equine barrel tapering to muscular rounded croup
-    body.sphere((0.0, -0.22, 0.50), 0.238, 0.185, 0.168, "cream", segs=12, rings=7)
+    body.sphere((0.0, -0.22, 0.50), 0.262, 0.195, 0.175, "cream", segs=12, rings=7)
     body.limb(
         [
-            ((0.0, -0.22, 0.50), 0.232, 0.166),
-            ((0.0, -0.06, 0.50), 0.226, 0.164),
-            ((0.0, 0.12, 0.51), 0.220, 0.160),
-            ((0.0, 0.27, 0.53), 0.226, 0.164),
-            ((0.0, 0.37, 0.52), 0.138, 0.108),
+            ((0.0, -0.22, 0.50), 0.256, 0.172),
+            ((0.0, -0.06, 0.50), 0.236, 0.168),
+            ((0.0, 0.12, 0.51), 0.228, 0.164),
+            ((0.0, 0.27, 0.53), 0.240, 0.168),
+            ((0.0, 0.37, 0.52), 0.145, 0.112),
         ],
         "cream",
         segs=12,
@@ -1548,8 +1549,8 @@ def build_ponytajoe():
         up_hint=Vector((0, 0, 1)),
         smooth_path=True,
     )
-    for sx, sy, sz in ((0.162, -0.20, 0.48), (-0.162, -0.20, 0.48), (0.164, 0.24, 0.50), (-0.164, 0.24, 0.50)):
-        body.sphere((sx, sy, sz), 0.112, 0.110, 0.102, "cream", segs=10, rings=6)
+    for sx, sy, sz in ((0.178, -0.20, 0.48), (-0.178, -0.20, 0.48), (0.176, 0.24, 0.50), (-0.176, 0.24, 0.50)):
+        body.sphere((sx, sy, sz), 0.120, 0.114, 0.106, "cream", segs=10, rings=6)
 
     # Richer multi-tongue orange-and-gold flame mane draping continuously down the arched neck & withers
     body.tag = "mane_a"

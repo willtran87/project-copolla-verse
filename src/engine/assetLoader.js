@@ -10,7 +10,7 @@ function getAppBaseUri() {
     try {
       const baseUrl = new URL('.', document.baseURI);
       baseUrl.pathname = baseUrl.pathname.replace(
-        /\/dev(?:\/(?:copollamon|models|npcs|items|atlas|interior|world))?(?:\/index\.html)?\/?$/i,
+        /\/dev(?:\/[^/]+)?(?:\/index\.html)?\/?$/i,
         '/'
       );
       baseUrl.search = '';

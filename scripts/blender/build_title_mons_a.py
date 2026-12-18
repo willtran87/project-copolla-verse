@@ -1048,8 +1048,8 @@ def build_clefairyjoe():
         "nail": "#fff6fa",
     }
     tags = ["root", "body", "head", "tail", "wing_l", "wing_r", "arm_l", "arm_r", "leg_l", "leg_r"]
-    blob_c = (0.0, 0.0, 0.400)
-    blob_r = (0.345, 0.290, 0.315)
+    blob_c = (0.0, 0.0, 0.395)
+    blob_r = (0.355, 0.295, 0.310)
     head_c = (0.0, blob_c[1] - blob_r[1], 0.400)
 
     col = core.reset_scene_state(pal, tags)
@@ -1085,19 +1085,19 @@ def build_clefairyjoe():
     body.tag = "body"
     body.sphere(blob_c, blob_r[0], blob_r[1], blob_r[2], "pink", segs=20, rings=12)
     # soft pear-belly swell low on the torso (stays behind/below Joe's flush face plate)
-    body.sphere((0.0, 0.035, 0.265), 0.292, 0.250, 0.200, "pink", segs=18, rings=8)
+    body.sphere((0.0, 0.035, 0.255), 0.305, 0.260, 0.205, "pink", segs=18, rings=8)
 
-    # Broad cat-fairy ears: pink base blending into torso, then crisp black-tipped upper third.
+    # Broad cat-fairy ears angled outward: pink base blending into torso, then crisp black-tipped upper third.
     for side in (1, -1):
-        e_base = Vector((0.150 * side, 0.000, 0.610))
-        e_mid = Vector((0.268 * side, 0.020, 0.780))
-        e_hi = Vector((0.330 * side, 0.034, 0.868))
-        e_tip = Vector((0.372 * side, 0.044, 0.932))
+        e_base = Vector((0.155 * side, 0.000, 0.595))
+        e_mid = Vector((0.285 * side, 0.020, 0.750))
+        e_hi = Vector((0.358 * side, 0.034, 0.832))
+        e_tip = Vector((0.408 * side, 0.044, 0.890))
         eu, ev = core.ortho_frame(e_tip - e_base, Vector((0.0, -1.0, 0.0)))
         e_rings = [
-            core.axis_ring(e_base, eu, ev, 0.168, 0.104, 6),
-            core.axis_ring(e_mid, eu, ev, 0.100, 0.064, 6),
-            core.axis_ring(e_hi, eu, ev, 0.060, 0.042, 6),
+            core.axis_ring(e_base, eu, ev, 0.175, 0.106, 6),
+            core.axis_ring(e_mid, eu, ev, 0.104, 0.064, 6),
+            core.axis_ring(e_hi, eu, ev, 0.062, 0.042, 6),
         ]
 
         def _ear_pal(k, i, eb=e_base, ring0=e_rings[0]):
@@ -1109,21 +1109,21 @@ def build_clefairyjoe():
         body.fan(e_vr[-1], e_tip, "ear_blk", closed=True, flip=False)
 
     # Crisp forehead spiral curl (tube coiling up and over the brow, clear of Joe's face)
-    body.tag = "head"
+    body.tag = "body"
     curl_pts = []
-    n_c = 9
+    n_c = 10
     for k in range(n_c):
-        a = math.radians(215.0 - 330.0 * k / (n_c - 1))
-        rr = 0.070 - 0.040 * k / (n_c - 1)
+        a = math.radians(215.0 - 340.0 * k / (n_c - 1))
+        rr = 0.078 - 0.046 * k / (n_c - 1)
         curl_pts.append(
             (
-                (rr * math.cos(a) - 0.01, -0.135 - 0.004 * k, 0.765 + rr * math.sin(a)),
-                0.040 - 0.016 * k / (n_c - 1),
-                0.040 - 0.016 * k / (n_c - 1),
+                (rr * math.cos(a) - 0.005, -0.140 - 0.004 * k, 0.752 + rr * math.sin(a)),
+                0.044 - 0.018 * k / (n_c - 1),
+                0.044 - 0.018 * k / (n_c - 1),
             )
         )
     body.limb(
-        [((0.0, -0.080, 0.640), 0.062, 0.062), ((-0.040, -0.120, 0.700), 0.052, 0.052)] + curl_pts,
+        [((0.0, -0.080, 0.635), 0.068, 0.068), ((-0.044, -0.125, 0.695), 0.056, 0.056)] + curl_pts,
         "pink_hi",
         segs=8,
         cap_start="pink_hi",
@@ -1131,24 +1131,17 @@ def build_clefairyjoe():
         smooth_path=True,
     )
 
-    # Scalloped fairy wings on the back (visible at the sides in front/3-4 view)
+    # Neat 3-lobed scalloped fairy wings on the back (solidly anchored into torso, visible in front/3-4 view)
     for side, tag in ((1, "wing_l"), (-1, "wing_r")):
         body.tag = tag
-        wpts = [
-            Vector((0.12 * side, 0.20, 0.50)),
-            Vector((0.24 * side, 0.27, 0.72)),
-            Vector((0.38 * side, 0.30, 0.78)),
-            Vector((0.47 * side, 0.30, 0.66)),
-            Vector((0.43 * side, 0.29, 0.52)),
-            Vector((0.30 * side, 0.26, 0.44)),
-        ]
-        body.bevel_plate(wpts, Vector((0.0, 0.022, -0.006)), "pink_hi", "pink_dk", "pink", bevel=0.28)
-        for lx, ly, lz, rr, pk in (
-            (0.38 * side, 0.30, 0.77, 0.046, "pink_hi"),
-            (0.465 * side, 0.30, 0.67, 0.044, "pink_hi"),
-            (0.435 * side, 0.29, 0.54, 0.042, "pink_hi"),
+        body.sphere((0.15 * side, 0.19, 0.48), 0.090, 0.050, 0.115, "pink_dk", segs=8, rings=5)
+        for lx, ly, lz, rx, ry, rz in (
+            (0.27 * side, 0.24, 0.61, 0.108, 0.036, 0.078),
+            (0.34 * side, 0.25, 0.50, 0.118, 0.036, 0.080),
+            (0.28 * side, 0.24, 0.39, 0.098, 0.036, 0.070),
         ):
-            body.sphere((lx, ly, lz), rr, 0.026, rr, pk, segs=9, rings=5)
+            body.sphere((lx, ly, lz), rx, ry, rz, "pink_hi", segs=10, rings=6)
+            body.sphere((lx * 0.88, ly - 0.012, lz), rx * 0.72, ry * 0.85, rz * 0.72, "pink_dk", segs=8, rings=4)
 
     # Small curled puffy tail at rear
     body.tag = "tail"
@@ -1185,6 +1178,8 @@ def build_clefairyjoe():
             smooth_path=True,
         )
         body.sphere((0.462 * side, -0.122, 0.562), 0.070, 0.066, 0.068, "pink_hi", segs=10, rings=6)
+        for fx, fz in ((-0.022, 0.048), (0.014, 0.055), (0.044, 0.025)):
+            body.sphere(((0.462 + fx) * side, -0.128, 0.562 + fz), 0.022, 0.020, 0.022, "nail", segs=6, rings=4)
 
     # Short chubby legs and rounded feet planted at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):

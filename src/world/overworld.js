@@ -182,7 +182,8 @@ const ACTIVE_CUT_BUSHES =
     ? kantoMapMod.KANTO_CUT_BUSHES
     : POKERED_CUT_TREES;
 
-const ACTIVE_WORLD_GATES = MAP_ALIGNED && Array.isArray(kantoMapMod.KANTO_WORLD_GATES)
+const CERULEAN_CAVE_DOOR = ACTIVE_DOORS.find((d) => d.doorId === 'cerulean_cave');
+const RAW_ACTIVE_WORLD_GATES = MAP_ALIGNED && Array.isArray(kantoMapMod.KANTO_WORLD_GATES)
   ? kantoMapMod.KANTO_WORLD_GATES
   : [
       {
@@ -204,7 +205,7 @@ const ACTIVE_WORLD_GATES = MAP_ALIGNED && Array.isArray(kantoMapMod.KANTO_WORLD_
         name: 'Cerulean Cave Guard',
         x: 76.3,
         z: -184.1,
-        radius: 1.6,
+        radius: 2.0,
         orientation: 'ns',
         flagOrCondition: 'hallOfFame',
         blockedSpeaker: 'Cerulean Cave Guard',
@@ -214,6 +215,21 @@ const ACTIVE_WORLD_GATES = MAP_ALIGNED && Array.isArray(kantoMapMod.KANTO_WORLD_
         ],
       },
     ];
+
+const ACTIVE_WORLD_GATES = RAW_ACTIVE_WORLD_GATES.map((g) => {
+  if (g && g.id === 'gate_cerulean_cave' && CERULEAN_CAVE_DOOR) {
+    return {
+      ...g,
+      x: CERULEAN_CAVE_DOOR.x,
+      z: CERULEAN_CAVE_DOOR.exitZ ?? CERULEAN_CAVE_DOOR.z + 1.4,
+      orientation: 'ns',
+      radius: 2.0,
+      hw: 1.35,
+      hd: 0.65,
+    };
+  }
+  return g;
+});
 
 const ACTIVE_TOWNS = MAP_ALIGNED && Array.isArray(kantoMapMod.KANTO_TOWNS)
   ? kantoMapMod.KANTO_TOWNS
@@ -368,6 +384,20 @@ function distToSegment(px, pz, ax, az, bx, bz) {
   return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
 }
 
+// Precomputed set of cliff tiles directly behind cave mouths or Lavender Tower stairs
+// whose visual terrain height should stay flush with the approach ground instead of rising to 0.72.
+const FLAT_APPROACH_CLIFF_SET = (() => {
+  const set = new Set(['333,120', '334,120', '335,120']);
+  for (const d of ACTIVE_DOORS) {
+    if (d.kind !== 'cave') continue;
+    const { tx, tz } = worldToTile(d.x, d.z);
+    if (tz > 0 && getPokeredTile(tx, tz - 1) === TILE_CODES.CLIFF) {
+      set.add(`${tx},${tz - 1}`);
+    }
+  }
+  return set;
+})();
+
 // Precomputed per-tile heights for fast smooth bilinear terrain sampling
 const POKERED_TILE_HEIGHTS = (() => {
   const arr = new Float32Array(POKERED_W * POKERED_H);
@@ -382,7 +412,7 @@ const POKERED_TILE_HEIGHTS = (() => {
         h = 0.36;
       } else if (code === TILE_CODES.WATER || code === TILE_CODES.VOID) {
         h = -0.85;
-      } else if (code === TILE_CODES.CLIFF) {
+      } else if (code === TILE_CODES.CLIFF && !FLAT_APPROACH_CLIFF_SET.has(`${tx},${tz}`)) {
         h = 0.72;
       } else if (code === TILE_CODES.TREE) {
         h = 0.56;
@@ -423,11 +453,23 @@ export function getTerrainHeight(x, z) {
   return (h00 * (1 - u) + h10 * u) * (1 - v) + (h01 * (1 - u) + h11 * u) * v;
 }
 
+function isPierBridgeDeckTile(tx, tz) {
+  if (tz <= 0 || tz >= POKERED_H - 1) return false;
+  const code = getPokeredTile(tx, tz);
+  if (code === TILE_CODES.BRIDGE) return true;
+  const n = getPokeredTile(tx, tz - 1);
+  const s = getPokeredTile(tx, tz + 1);
+  return (
+    (code === TILE_CODES.FENCE && (n === TILE_CODES.DOOR || n === TILE_CODES.BRIDGE) && s === TILE_CODES.BRIDGE) ||
+    (code === TILE_CODES.DOOR && n === TILE_CODES.BRIDGE && s === TILE_CODES.FENCE)
+  );
+}
+
 function getEffectiveGroundHeight(x, z, surfActive = false) {
   const { tx, tz } = worldToTile(x, z);
   const code = getPokeredTile(tx, tz);
   const terrainY = getTerrainHeight(x, z);
-  if (code === TILE_CODES.BRIDGE) {
+  if (isPierBridgeDeckTile(tx, tz)) {
     return Math.max(terrainY, 0.42);
   }
   if (surfActive && code === TILE_CODES.WATER) {
@@ -1847,39 +1889,101 @@ uniform float uGrassSwayAmp;`
     });
   }
 
-  _buildCaveEntrance(lm) {
+  _buildCaveEntrance(lm, foot = null) {
     const door = lm.doorId ? this.doors.find((d) => d.doorId === lm.doorId) : null;
     const px = door ? door.x : lm.x;
     const doorZ = door ? door.z : lm.z + 2.2;
-    const pz = doorZ - 1.48; // Front arch at pz + 1.12 = doorZ - 0.36 (behind door.z - 0.30)
+    const pz = doorZ - 1.48; // Front arch at pz + 1.12 = doorZ - 0.36 (clear of doormat)
+
+    const isSeafoam = lm.id.includes('seafoam');
+    const isCerulean = lm.id.includes('cerulean_cave');
+    const isMtMoon = lm.id.includes('mt_moon');
+    const isVictory = lm.id.includes('victory_road');
+    const isDiglett = lm.id.includes('diglett');
 
     const grp = new THREE.Group();
-    const baseY = getEffectiveGroundHeight(px, pz) - 0.08;
+    const doorGroundY = Math.max(getEffectiveGroundHeight(px, doorZ), isSeafoam ? 0.40 : 0);
+    const baseY = doorGroundY - 0.04;
     grp.position.set(px, baseY, pz);
 
-    const isIce = lm.id.includes('seafoam');
-    const isCrystal = lm.id.includes('cerulean_cave');
-    const isEarth = lm.id.includes('diglett');
+    const biome = isSeafoam
+      ? {
+          rockDark: 0x1e3a5f,
+          rockMid: 0x64748b,
+          rockCap: 0xe0f2fe,
+          lintel: 0x334155,
+          torch: 0x7dd3fc,
+          torchEmissive: 0x38bdf8,
+          crystal: 0x38bdf8,
+          crystalEmissive: 0x0284c7,
+          crystalGlow: 0.55,
+          style: 'crystal',
+        }
+      : isCerulean
+      ? {
+          rockDark: 0x1e293b,
+          rockMid: 0x334155,
+          rockCap: 0x4c1d95,
+          lintel: 0x1e1b4b,
+          torch: 0xe9d5ff,
+          torchEmissive: 0xa855f7,
+          crystal: 0xc084fc,
+          crystalEmissive: 0x9333ea,
+          crystalGlow: 0.72,
+          style: 'crystal',
+        }
+      : isMtMoon
+      ? {
+          rockDark: 0x475569,
+          rockMid: 0x94a3b8,
+          rockCap: 0xe2e8f0,
+          lintel: 0x64748b,
+          torch: 0xfef08a,
+          torchEmissive: 0xf59e0b,
+          cluster: 0xcbd5e1,
+          style: 'moonstone',
+        }
+      : isVictory
+      ? {
+          rockDark: 0x78350f,
+          rockMid: 0xb45309,
+          rockCap: 0xfbbf24,
+          lintel: 0x92400e,
+          torch: 0xfef08a,
+          torchEmissive: 0xf97316,
+          style: 'victory',
+        }
+      : isDiglett
+      ? {
+          rockDark: 0x5c3721,
+          rockMid: 0x854d0e,
+          rockCap: 0xb45309,
+          lintel: 0x451a03,
+          torch: 0xfef08a,
+          torchEmissive: 0xf59e0b,
+          style: 'earth',
+        }
+      : {
+          // Rock Tunnel dark slate
+          rockDark: 0x1e293b,
+          rockMid: 0x334155,
+          rockCap: 0x64748b,
+          lintel: 0x451a03,
+          torch: 0xfef08a,
+          torchEmissive: 0xf59e0b,
+          style: 'tunnel',
+        };
 
-    const rockDarkMat = this._stdMat(
-      isIce ? 0x475569 : isCrystal ? 0x3b0764 : isEarth ? 0x5c3721 : 0x334155,
-      { flatShading: true, roughness: 0.9 }
-    );
-    const rockMidMat = this._stdMat(
-      isIce ? 0x94a3b8 : isCrystal ? 0x6d28d9 : isEarth ? 0x854d0e : 0x526075,
-      { flatShading: true, roughness: 0.86 }
-    );
-    const rockCapMat = this._stdMat(
-      isIce ? 0xe0f2fe : isCrystal ? 0xa855f7 : isEarth ? 0xa16207 : 0x94a3b8,
-      { flatShading: true, roughness: 0.82 }
-    );
+    const rockDarkMat = this._stdMat(biome.rockDark, { flatShading: true, roughness: 0.9 });
+    const rockMidMat = this._stdMat(biome.rockMid, { flatShading: true, roughness: 0.86 });
+    const rockCapMat = this._stdMat(biome.rockCap, { flatShading: true, roughness: 0.82 });
     const voidMat = this._stdMat(0x060911, { roughness: 0.95 });
-    const torchMat = this._stdMat(0xfef08a, {
-      emissive: isIce ? 0x38bdf8 : isCrystal ? 0xc084fc : 0xf59e0b,
+    const torchMat = this._stdMat(biome.torch, {
+      emissive: biome.torchEmissive,
       emissiveIntensity: 0.95,
       roughness: 0.25,
     });
-    const timberMat = this._stdMat(0x451a03, { flatShading: true, roughness: 0.86 });
+    const timberMat = this._stdMat(biome.lintel, { flatShading: true, roughness: 0.86 });
     const ironMat = this._stdMat(0x1e293b, { roughness: 0.55, metalness: 0.45 });
 
     const pierGeo = this._facetedRockGeo('cave:pier', 0.62, 0.84, 1.88, 7, 2, 0.11, 0.06, 23);
@@ -1939,46 +2043,140 @@ uniform float uGrassSwayAmp;`
     summitCap.castShadow = true;
     grp.add(summitCap);
 
-    // Recessed deep dark cave tunnel mouth (sits cleanly behind door.z - 0.30)
-    const caveBack = new THREE.Mesh(this._boxGeo(1.42, 1.56, 0.65), voidMat);
-    caveBack.position.set(0, 0.78, 0.48);
+    // Biome-specific crystal shards, moonstone clusters, or carved sandstone wings + braziers
+    if (biome.style === 'crystal') {
+      const crystalMat = this._stdMat(biome.crystal, {
+        emissive: biome.crystalEmissive,
+        emissiveIntensity: biome.crystalGlow,
+        flatShading: true,
+        roughness: 0.25,
+      });
+      const shardGeo = this._cachedGeo('cave:crystalShard', () => {
+        const g = new THREE.CylinderGeometry(0.02, 0.15, 0.85, 5);
+        g.translate(0, 0.425, 0);
+        return g;
+      });
+      for (const sx of [-1, 1]) {
+        const mainShard = new THREE.Mesh(shardGeo, crystalMat);
+        mainShard.position.set(sx * 1.24, 0.85, 0.56);
+        mainShard.rotation.set(0.18, sx * 0.4, -sx * 0.34);
+        mainShard.scale.set(1.05, 1.05, 1.05);
+        grp.add(mainShard);
+
+        const subShard = new THREE.Mesh(shardGeo, crystalMat);
+        subShard.position.set(sx * 1.44, 0.42, 0.68);
+        subShard.rotation.set(0.24, sx * 0.2, -sx * 0.52);
+        subShard.scale.set(0.72, 0.72, 0.72);
+        grp.add(subShard);
+      }
+      const crownShard = new THREE.Mesh(shardGeo, crystalMat);
+      crownShard.position.set(-0.22, 2.25, 0.24);
+      crownShard.rotation.set(0.16, 0.2, 0.24);
+      crownShard.scale.set(0.92, 0.88, 0.92);
+      grp.add(crownShard);
+    } else if (biome.style === 'moonstone') {
+      const moonMat = this._stdMat(biome.cluster, { flatShading: true, roughness: 0.76 });
+      for (const sx of [-1, 1]) {
+        const moonNode = new THREE.Mesh(peakGeo, moonMat);
+        moonNode.position.set(sx * 1.28, 1.18, 0.46);
+        moonNode.scale.set(0.42, 0.38, 0.42);
+        moonNode.rotation.set(0.3, sx * 0.6, 0.2);
+        moonNode.castShadow = true;
+        grp.add(moonNode);
+      }
+    } else if (biome.style === 'victory') {
+      // Carved sandstone bastion wings covering claimed Route 23 gatehouse tiles + twin lit braziers
+      if (foot && foot.w > 2.8) {
+        const wallW = foot.w;
+        const wallOffX = foot.cx - px;
+        const bastion = new THREE.Mesh(this._boxGeo(wallW, 2.15, 1.56), rockDarkMat);
+        bastion.position.set(wallOffX, 1.075, -0.14);
+        bastion.castShadow = true;
+        bastion.receiveShadow = true;
+        grp.add(bastion);
+
+        const coping = new THREE.Mesh(this._boxGeo(wallW + 0.16, 0.22, 1.72), rockCapMat);
+        coping.position.set(wallOffX, 2.22, -0.14);
+        coping.castShadow = true;
+        grp.add(coping);
+
+        const band = new THREE.Mesh(this._boxGeo(wallW + 0.1, 0.16, 1.66), rockMidMat);
+        band.position.set(wallOffX, 1.25, -0.14);
+        grp.add(band);
+      }
+      const brazierPedGeo = this._cachedGeo('cave:brazierPed', () => new THREE.CylinderGeometry(0.16, 0.22, 0.68, 6));
+      const brazierBowlGeo = this._cachedGeo('cave:brazierBowl', () => new THREE.CylinderGeometry(0.24, 0.14, 0.2, 6));
+      const flameGeo = this._cachedGeo('cave:brazierFlame', () => new THREE.OctahedronGeometry(0.16, 0));
+      for (const sx of [-1, 1]) {
+        const bx = sx * 1.16;
+        const bz = 0.98;
+        const ped = new THREE.Mesh(brazierPedGeo, rockMidMat);
+        ped.position.set(bx, 0.34, bz);
+        ped.castShadow = true;
+        grp.add(ped);
+        const bowl = new THREE.Mesh(brazierBowlGeo, ironMat);
+        bowl.position.set(bx, 0.74, bz);
+        grp.add(bowl);
+        const flame = new THREE.Mesh(flameGeo, torchMat);
+        flame.position.set(bx, 0.92, bz);
+        flame.scale.set(0.85, 1.35, 0.85);
+        grp.add(flame);
+      }
+    }
+
+    // Tightly framed, deep dark recessed tunnel mouth (flush behind doormat at doorZ - 0.48)
+    const caveBack = new THREE.Mesh(this._boxGeo(1.42, 1.56, 0.48), voidMat);
+    caveBack.position.set(0, 0.78, 0.44);
     grp.add(caveBack);
 
-    const floorSill = new THREE.Mesh(this._boxGeo(1.68, 0.12, 0.56), rockDarkMat);
-    floorSill.position.set(0, 0.06, 0.76);
+    const caveCeiling = new THREE.Mesh(this._boxGeo(1.48, 0.12, 0.56), voidMat);
+    caveCeiling.position.set(0, 1.52, 0.68);
+    grp.add(caveCeiling);
+
+    for (const sx of [-1, 1]) {
+      const innerCheek = new THREE.Mesh(this._boxGeo(0.14, 1.56, 0.56), voidMat);
+      innerCheek.position.set(sx * 0.72, 0.78, 0.68);
+      grp.add(innerCheek);
+    }
+
+    const floorSill = new THREE.Mesh(this._boxGeo(1.72, 0.1, 0.58), rockDarkMat);
+    floorSill.position.set(0, 0.05, 0.71);
     floorSill.receiveShadow = true;
     grp.add(floorSill);
 
-    // Timber lintel beam, posts & hanging glowing lanterns
-    const lintel = new THREE.Mesh(this._boxGeo(1.86, 0.22, 0.32), timberMat);
-    lintel.position.set(0, 1.58, 0.88);
+    // Timber / carved stone lintel beam, posts & hanging glowing lanterns
+    const lintel = new THREE.Mesh(this._boxGeo(1.88, 0.24, 0.34), timberMat);
+    lintel.position.set(0, 1.6, 0.88);
     lintel.castShadow = true;
     grp.add(lintel);
 
     for (const sx of [-1, 1]) {
-      const post = new THREE.Mesh(this._boxGeo(0.16, 1.56, 0.16), timberMat);
-      post.position.set(sx * 0.78, 0.78, 0.92);
+      const post = new THREE.Mesh(this._boxGeo(0.18, 1.58, 0.18), timberMat);
+      post.position.set(sx * 0.79, 0.79, 0.92);
       post.castShadow = true;
       grp.add(post);
 
-      const bracket = new THREE.Mesh(this._boxGeo(0.12, 0.08, 0.24), timberMat);
-      bracket.position.set(sx * 0.84, 1.38, 1.02);
-      grp.add(bracket);
+      if (biome.style !== 'victory') {
+        const bracket = new THREE.Mesh(this._boxGeo(0.12, 0.08, 0.24), timberMat);
+        bracket.position.set(sx * 0.86, 1.38, 1.02);
+        grp.add(bracket);
 
-      const cap = new THREE.Mesh(this._boxGeo(0.24, 0.07, 0.24), ironMat);
-      cap.position.set(sx * 0.84, 1.24, 1.08);
-      grp.add(cap);
+        const cap = new THREE.Mesh(this._boxGeo(0.24, 0.07, 0.24), ironMat);
+        cap.position.set(sx * 0.86, 1.24, 1.08);
+        grp.add(cap);
 
-      const lantern = new THREE.Mesh(this._boxGeo(0.18, 0.22, 0.18), torchMat);
-      lantern.position.set(sx * 0.84, 1.11, 1.08);
-      grp.add(lantern);
+        const lantern = new THREE.Mesh(this._boxGeo(0.18, 0.22, 0.18), torchMat);
+        lantern.position.set(sx * 0.86, 1.11, 1.08);
+        grp.add(lantern);
 
-      const baseCap = new THREE.Mesh(this._boxGeo(0.22, 0.05, 0.22), ironMat);
-      baseCap.position.set(sx * 0.84, 0.99, 1.08);
-      grp.add(baseCap);
+        const baseCap = new THREE.Mesh(this._boxGeo(0.22, 0.05, 0.22), ironMat);
+        baseCap.position.set(sx * 0.86, 0.99, 1.08);
+        grp.add(baseCap);
+      }
     }
 
-    this._registerStaticGroup(grp, px, pz, 8);
+    const cullR = foot ? Math.max(8, foot.w * 0.65) : 8;
+    this._registerStaticGroup(grp, px, pz, cullR);
   }
 
   _buildUndergroundPortal(lm, foot = null) {
@@ -2119,9 +2317,46 @@ uniform float uGrassSwayAmp;`
   }
 
   _buildSSAnneShip(x, z) {
-    // Stylized 3D S.S. Anne Cruise Ship moored in water south of Vermilion Dock pier
+    // Vermilion Pier Boarding Arch at the dock entrance (door.x, door.z = z - 3.2)
+    const doorZ = z - 3.2;
+    const archGrp = new THREE.Group();
+    archGrp.position.set(x, 0.42, doorZ);
+    const navyTrim = this._stdMat(0x1e3a8a, { flatShading: true });
+    const whiteBeam = this._stdMat(0xf8fafc, { flatShading: true });
+    const brassCap = this._stdMat(0xfacc15, { roughness: 0.3, metalness: 0.65 });
+    const dockLantern = this._stdMat(0xfef08a, {
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.9,
+      roughness: 0.22,
+    });
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(this._boxGeo(0.26, 2.2, 0.26), whiteBeam);
+      post.position.set(sx * 1.38, 1.1, 0);
+      post.castShadow = true;
+      archGrp.add(post);
+      const collar = new THREE.Mesh(this._boxGeo(0.32, 0.24, 0.32), navyTrim);
+      collar.position.set(sx * 1.38, 0.12, 0);
+      archGrp.add(collar);
+      const cap = new THREE.Mesh(this._boxGeo(0.32, 0.12, 0.32), brassCap);
+      cap.position.set(sx * 1.38, 2.22, 0);
+      archGrp.add(cap);
+      const lnt = new THREE.Mesh(this._boxGeo(0.18, 0.24, 0.18), dockLantern);
+      lnt.position.set(sx * 1.38, 1.84, -0.22);
+      archGrp.add(lnt);
+    }
+    const lintel = new THREE.Mesh(this._boxGeo(3.16, 0.36, 0.32), navyTrim);
+    lintel.position.set(0, 2.38, 0);
+    lintel.castShadow = true;
+    archGrp.add(lintel);
+    const signBoard = new THREE.Mesh(this._boxGeo(2.04, 0.24, 0.36), brassCap);
+    signBoard.position.set(0, 2.38, 0);
+    archGrp.add(signBoard);
+    this._registerStaticGroup(archGrp, x, doorZ, 6);
+
+    // Stylized 3D S.S. Anne Cruise Ship moored cleanly south of the Vermilion Dock pier end
+    const shipZ = z + 5.1;
     const shipGrp = new THREE.Group();
-    shipGrp.position.set(x, SEA_Y + 0.15, z + 3.2);
+    shipGrp.position.set(x, SEA_Y + 0.15, shipZ);
 
     const hullNavy = this._stdMat(0x1e3a8a, { flatShading: true });
     const hullRed = this._stdMat(0xb91c1c, { flatShading: true });
@@ -2197,21 +2432,29 @@ uniform float uGrassSwayAmp;`
       }
     }
 
-    const gangplank = new THREE.Mesh(this._boxGeo(1.3, 0.12, 2.1), deckWood);
-    gangplank.position.set(0, 1.18, -2.55);
-    gangplank.rotation.x = 0.38;
+    // Angled wooden gangplank connecting promenade deck cleanly down onto pier end (tz=215)
+    const gangplank = new THREE.Mesh(this._boxGeo(1.4, 0.12, 2.45), deckWood);
+    gangplank.position.set(0, 1.36, -2.55);
+    gangplank.rotation.x = 0.44;
     shipGrp.add(gangplank);
+
+    for (const sx of [-1, 1]) {
+      const rail = new THREE.Mesh(this._boxGeo(0.08, 0.34, 2.45), cabinWhite);
+      rail.position.set(sx * 0.68, 1.54, -2.55);
+      rail.rotation.x = 0.44;
+      shipGrp.add(rail);
+    }
 
     this.ssAnneGroup = shipGrp;
     this.ssAnneObstacle = {
       x,
-      z: z + 3.2,
+      z: shipZ,
       hw: 6.2,
       hd: 2.0,
       isActive: () => !this.storyFlags.has('ss_anne_departed'),
     };
     shipGrp.visible = !this.storyFlags.has('ss_anne_departed');
-    this._registerStaticGroup(shipGrp, x, z + 3.2, 12, {
+    this._registerStaticGroup(shipGrp, x, shipZ, 12, {
       freezeRoot: false,
       isVisible: () => !this.storyFlags.has('ss_anne_departed'),
     });
@@ -2219,19 +2462,21 @@ uniform float uGrassSwayAmp;`
   }
 
   _buildCutBushes() {
-    const soilMat = this._stdMat(0x3e2723, { flatShading: true, roughness: 0.94 });
+    const soilCollarMat = this._stdMat(0x291a14, { flatShading: true, roughness: 0.96 });
+    const soilMat = this._stdMat(0x4a2c1d, { flatShading: true, roughness: 0.94 });
     const trunkMat = this._stdMat(0x451a03, { flatShading: true });
     const bushDarkMat = this._stdMat(0x14532d, { flatShading: true });
     const bushMidMat = this._stdMat(0x16a34a, { flatShading: true });
     const thornMat = this._stdMat(0xa3e635, {
       emissive: 0x65a30d,
-      emissiveIntensity: 0.45,
+      emissiveIntensity: 0.52,
       flatShading: true,
     });
 
-    const soilRingGeo = this._cachedGeo('cutbush:soil', () => new THREE.CylinderGeometry(0.46, 0.56, 0.07, 10));
+    const soilCollarGeo = this._cachedGeo('cutbush:collar', () => new THREE.CylinderGeometry(0.58, 0.64, 0.04, 10));
+    const soilRingGeo = this._cachedGeo('cutbush:soil', () => new THREE.CylinderGeometry(0.46, 0.55, 0.075, 10));
     const crownGeo = this._cachedGeo('cutbush:crown', () => new THREE.DodecahedronGeometry(0.54, 0));
-    const thornGeo = this._cachedGeo('cutbush:thorn', () => new THREE.ConeGeometry(0.11, 0.36, 4));
+    const thornGeo = this._cachedGeo('cutbush:thorn', () => new THREE.ConeGeometry(0.115, 0.38, 4));
     const trunkGeo = this._cachedGeo('cutbush:trunk', () => new THREE.CylinderGeometry(0.15, 0.2, 0.48, 6));
 
     for (const b of ACTIVE_CUT_BUSHES) {
@@ -2239,8 +2484,13 @@ uniform float uGrassSwayAmp;`
       const baseY = getEffectiveGroundHeight(b.x, b.z);
       grp.position.set(b.x, baseY, b.z);
 
+      const collar = new THREE.Mesh(soilCollarGeo, soilCollarMat);
+      collar.position.y = 0.015;
+      collar.receiveShadow = true;
+      grp.add(collar);
+
       const soilRing = new THREE.Mesh(soilRingGeo, soilMat);
-      soilRing.position.y = 0.035;
+      soilRing.position.y = 0.04;
       soilRing.receiveShadow = true;
       grp.add(soilRing);
 
@@ -2327,17 +2577,20 @@ uniform float uGrassSwayAmp;`
       const gy = getEffectiveGroundHeight(gate.x, gate.z);
       grp.position.set(gate.x, gy, gate.z);
 
+      const isCeruleanGate = gate.id === 'gate_cerulean_cave';
       const isEastWestRoad = gate.orientation
         ? gate.orientation === 'ew'
         : gate.id === 'gate_pewter_east' ||
           gate.id === 'gate_saffron_w' ||
           gate.id === 'gate_saffron_e' ||
-          gate.id === 'gate_cerulean_cave';
+          isCeruleanGate;
       const rotY = isEastWestRoad ? Math.PI * 0.5 : 0;
 
       const barrierGrp = new THREE.Group();
       barrierGrp.rotation.y = rotY;
-      for (const sx of [-1.25, 1.25]) {
+      const postSpan = isCeruleanGate ? 1.05 : 1.25;
+      const barWidth = isCeruleanGate ? 2.2 : 2.6;
+      for (const sx of [-postSpan, postSpan]) {
         const post = new THREE.Mesh(this._boxGeo(0.22, 1.15, 0.22), postMat);
         post.position.set(sx, 0.575, 0);
         barrierGrp.add(post);
@@ -2346,13 +2599,21 @@ uniform float uGrassSwayAmp;`
         cap.position.set(sx, 1.2, 0);
         barrierGrp.add(cap);
       }
-      const crossBar = new THREE.Mesh(this._boxGeo(2.6, 0.16, 0.12), barMat);
+      const crossBar = new THREE.Mesh(this._boxGeo(barWidth, 0.16, 0.12), barMat);
       crossBar.position.set(0, 0.85, 0);
       barrierGrp.add(crossBar);
+      for (const bx of [-0.66, 0, 0.66]) {
+        const stripe = new THREE.Mesh(this._boxGeo(0.28, 0.17, 0.13), postMat);
+        stripe.position.set(bx, 0.85, 0);
+        barrierGrp.add(stripe);
+      }
       grp.add(barrierGrp);
 
       const hasNearbyStoryGuard = storyList.some(
-        (sn) => !sn.interiorId && Math.hypot((sn.x ?? 0) - gate.x, (sn.z ?? 0) - gate.z) < 1.8
+        (sn) =>
+          !sn.interiorId &&
+          ((isCeruleanGate && sn.id === 'cerulean_cave_guard') ||
+            Math.hypot((sn.x ?? 0) - gate.x, (sn.z ?? 0) - gate.z) < 1.8)
       );
       let guardInst = null;
       if (!hasNearbyStoryGuard) {
@@ -2380,12 +2641,12 @@ uniform float uGrassSwayAmp;`
         blocked,
       });
 
-      if (gate.id === 'gate_cerulean_cave') {
+      if (isCeruleanGate) {
         this.obstacles.push({
           x: gate.x,
           z: gate.z,
-          hw: 1.1,
-          hd: 1.2,
+          hw: 1.35,
+          hd: 0.65,
           isActive: () => this._isWorldGateBlocked(gate),
         });
       } else if (isEastWestRoad) {
@@ -2423,6 +2684,8 @@ uniform float uGrassSwayAmp;`
     const houseColors = {
       pallet_house: { wall: 0xf8fafc, roof: 0xdc2626 },
       pallet_rival: { wall: 0xfef3c7, roof: 0x2563eb },
+      viridian_forest_s: { wall: 0xf1f5ec, roof: 0x15803d },
+      viridian_forest_n: { wall: 0xf1f5ec, roof: 0x15803d },
       route2_aide_house: { wall: 0xf1f5f9, roof: 0x0284c7 },
       bills_cottage: { wall: 0xfefce8, roof: 0x0d9488 },
       route5_daycare: { wall: 0xfff1f2, roof: 0xe11d48 },
@@ -2578,7 +2841,11 @@ uniform float uGrassSwayAmp;`
       let southHasDoor = false;
       for (let tz = minTz; tz <= maxTz; tz++) {
         for (let tx = minTx; tx <= maxTx; tx++) {
-          if (tz === maxTz && getPokeredTile(tx, tz) === TILE_CODES.DOOR) {
+          if (
+            tz === maxTz &&
+            getPokeredTile(tx, tz) === TILE_CODES.DOOR &&
+            (!this.functionalDoorSet || this.functionalDoorSet.has(`${tx},${tz}`))
+          ) {
             southHasDoor = true;
           }
           coveredBuilding[tz * POKERED_W + tx] = 1;
@@ -2592,17 +2859,21 @@ uniform float uGrassSwayAmp;`
             getPokeredTile(rtx, rtz - 1) !== TILE_CODES.BUILDING))
           ? 'north'
           : 'south';
+      const northHasDoor = Boolean(door && doorFacing === 'north' && rtz === minTz);
 
       const c0 = tileToWorld(minTx, minTz);
       const c1 = tileToWorld(maxTx, maxTz);
       const cx = (c0.x + c1.x) * 0.5;
       let northEdge;
       let southEdge;
-      if (doorFacing === 'north') {
-        northEdge = door.z + 0.3;
+      if (northHasDoor) {
+        northEdge = door.z + 0.46;
+        southEdge = tileToWorld(minTx, maxTz).z + TILE_SIZE * 0.5 - 0.08;
+      } else if (doorFacing === 'north') {
+        northEdge = tileToWorld(minTx, minTz).z - TILE_SIZE * 0.5 + 0.08;
         southEdge = tileToWorld(minTx, maxTz).z + TILE_SIZE * 0.5 - 0.08;
       } else if (southHasDoor) {
-        southEdge = tileToWorld(minTx, maxTz).z - 0.3;
+        southEdge = tileToWorld(minTx, maxTz).z - 0.46;
         northEdge = tileToWorld(minTx, minTz).z - TILE_SIZE * 0.5 + 0.08;
       } else {
         northEdge = tileToWorld(minTx, minTz).z - TILE_SIZE * 0.5 + 0.07;
@@ -2685,7 +2956,7 @@ uniform float uGrassSwayAmp;`
         await placeFittedGlb('/models/props/joecenter.glb', lm, foot, 4.2, 0xf43f5e);
       } else if (lm.kind === 'mart') {
         if (lm.id === 'celadon_dept') {
-          const foot = claimBuildingFootprint(lm, 8, 6);
+          const foot = claimBuildingFootprint(lm, 8, 8);
           this._buildStylizedBuilding({
             x: foot ? foot.cx : lm.x,
             z: foot ? foot.cz : lm.z,
@@ -2702,6 +2973,55 @@ uniform float uGrassSwayAmp;`
             skipObstacle: true,
             ...doorwayOpts(foot),
           });
+          const claimPlazaWing = (tx0, tz0, tx1, tz1) => {
+            for (let wz = tz0; wz <= tz1; wz++) {
+              for (let wx = tx0; wx <= tx1; wx++) {
+                if (
+                  getPokeredTile(wx, wz) !== TILE_CODES.BUILDING ||
+                  coveredBuilding[wz * POKERED_W + wx]
+                ) {
+                  return null;
+                }
+              }
+            }
+            for (let wz = tz0; wz <= tz1; wz++) {
+              for (let wx = tx0; wx <= tx1; wx++) {
+                coveredBuilding[wz * POKERED_W + wx] = 1;
+              }
+            }
+            const wc0 = tileToWorld(tx0, tz0);
+            const wc1 = tileToWorld(tx1, tz1);
+            return {
+              cx: (wc0.x + wc1.x) * 0.5,
+              cz: (wc0.z + wc1.z) * 0.5,
+              w: (tx1 - tx0 + 1) * TILE_SIZE - 0.14,
+              d: (tz1 - tz0 + 1) * TILE_SIZE - 0.14,
+            };
+          };
+          for (const [wx0, wz0, wx1, wz1] of [
+            [152, 112, 155, 117],
+            [164, 114, 169, 117],
+          ]) {
+            const wing = claimPlazaWing(wx0, wz0, wx1, wz1);
+            if (wing) {
+              this._buildStylizedBuilding({
+                x: wing.cx,
+                z: wing.cz,
+                width: wing.w,
+                depth: wing.d,
+                wallHeight: 3.1,
+                roofHeight: 0.9,
+                wallColor: 0xf1f5f9,
+                roofColor: 0x1d4ed8,
+                trimColor: 0x0f172a,
+                doorColor: 0x1e3a8a,
+                hasNeonBand: true,
+                hasDoor: false,
+                style: 'dept_wing',
+                skipObstacle: true,
+              });
+            }
+          }
         } else {
           const foot = claimBuildingFootprint(lm, 4, 4);
           await placeFittedGlb('/models/props/joemart.glb', lm, foot, 4.0, 0x3b82f6);
@@ -2714,11 +3034,12 @@ uniform float uGrassSwayAmp;`
           z: foot ? foot.cz : lm.z,
           width: foot ? foot.w : 4.2,
           depth: foot ? foot.d : 3.2,
-          wallHeight: 2.5,
-          roofHeight: 1.4,
+          wallHeight: 2.65,
+          roofHeight: 1.45,
           wallColor: 0xf1f5f9,
           roofColor: g.roof,
-          trimColor: g.trim,
+          trimColor: 0x1e293b,
+          accentColor: g.trim,
           doorColor: 0x1e293b,
           style: 'gym',
           skipObstacle: true,
@@ -2726,20 +3047,25 @@ uniform float uGrassSwayAmp;`
         });
       } else if (lm.kind === 'house') {
         const isTrashed = lm.id === 'cerulean_trashed_house';
-        const foot = claimBuildingFootprint(lm, isTrashed ? 6 : 4, isTrashed ? 2 : 4);
+        const isForestGate = lm.id === 'viridian_forest_s' || lm.id === 'viridian_forest_n';
+        const isCeladonMansion = lm.id === 'celadon_mansion';
+        const isSafariGate = lm.id === 'safari_secret_house';
+        const maxW = isTrashed || isCeladonMansion || isSafariGate ? 6 : 4;
+        const maxD = isTrashed ? 2 : isCeladonMansion ? 6 : 4;
+        const foot = claimBuildingFootprint(lm, maxW, maxD);
         const hc = houseColors[lm.id] || { wall: 0xf8fafc, roof: 0xdc2626 };
         this._buildStylizedBuilding({
           x: foot ? foot.cx : lm.x,
           z: foot ? foot.cz : lm.z,
           width: foot ? foot.w : 3.8,
           depth: foot ? foot.d : 2.8,
-          wallHeight: hc.wallHeight || 2.25,
+          wallHeight: isForestGate ? 2.35 : hc.wallHeight || 2.25,
           roofHeight: 1.35,
-          wallColor: hc.wall,
-          roofColor: hc.roof,
-          trimColor: 0x1e293b,
-          doorColor: 0x7c2d12,
-          style: 'house',
+          wallColor: isForestGate ? 0xe7ede4 : hc.wall,
+          roofColor: isForestGate ? 0x166534 : hc.roof,
+          trimColor: isForestGate ? 0x452719 : 0x1e293b,
+          doorColor: isForestGate ? 0x5c3721 : 0x7c2d12,
+          style: isForestGate ? 'forest_gate' : 'house',
           skipObstacle: true,
           ...doorwayOpts(foot),
         });
@@ -2836,6 +3162,50 @@ uniform float uGrassSwayAmp;`
           skipObstacle: true,
           ...doorwayOpts(foot),
         });
+        if (lm.id === 'pewter_museum') {
+          let wingOk = true;
+          for (let wz = 56; wz <= 59 && wingOk; wz++) {
+            for (let wx = 58; wx <= 63; wx++) {
+              const c = getPokeredTile(wx, wz);
+              if (
+                (c !== TILE_CODES.BUILDING && c !== TILE_CODES.DOOR) ||
+                coveredBuilding[wz * POKERED_W + wx]
+              ) {
+                wingOk = false;
+                break;
+              }
+            }
+          }
+          if (wingOk) {
+            for (let wz = 56; wz <= 59; wz++) {
+              for (let wx = 58; wx <= 63; wx++) {
+                coveredBuilding[wz * POKERED_W + wx] = 1;
+              }
+            }
+            const wc0 = tileToWorld(58, 56);
+            const wc1 = tileToWorld(63, 59);
+            const wingCx = (wc0.x + wc1.x) * 0.5;
+            const northEdge = wc0.z - TILE_SIZE * 0.5 + 0.08;
+            const southEdge = wc1.z - 0.46;
+            const wingCz = (northEdge + southEdge) * 0.5;
+            this._buildStylizedBuilding({
+              x: wingCx,
+              z: wingCz,
+              width: 6 * TILE_SIZE - 0.14,
+              depth: Math.max(1.6, southEdge - northEdge),
+              wallHeight: 2.45,
+              roofHeight: 1.15,
+              wallColor: 0xe7e5e4,
+              roofColor: 0x57534e,
+              trimColor: 0x292524,
+              doorColor: 0x44403c,
+              style: 'mansion',
+              skipObstacle: true,
+              doorOffsetX: tileToWorld(59, 59).x - wingCx,
+              doorFacing: 'south',
+            });
+          }
+        }
       } else if (lm.kind === 'shop') {
         const foot = claimBuildingFootprint(lm, 4, 4);
         this._buildStylizedBuilding({
@@ -2894,7 +3264,7 @@ uniform float uGrassSwayAmp;`
         const towerDoor = lm.doorId ? this.doors.find((d) => d.doorId === lm.doorId) : null;
         const frontStairsDepth =
           lm.id === 'lavender_tower' && foot && towerDoor
-            ? Math.max(0, towerDoor.z - 0.34 - (foot.cz + foot.d * 0.5))
+            ? Math.max(0, towerDoor.z - 0.48 - (foot.cz + foot.d * 0.5))
             : 0;
         const frontStairsEndY =
           lm.id === 'lavender_tower' && foot && towerDoor
@@ -2936,10 +3306,13 @@ uniform float uGrassSwayAmp;`
           ...doorwayOpts(foot),
         });
       } else if (lm.kind === 'cave') {
-        if (lm.id === 'victory_road_s' || lm.id === 'victory_road_n') {
-          claimBuildingFootprint(lm, 4, 3);
+        let foot = null;
+        if (lm.id === 'victory_road_s') {
+          foot = claimBuildingFootprint(lm, 9, 2);
+        } else if (lm.id === 'victory_road_n') {
+          foot = claimBuildingFootprint(lm, 5, 2);
         }
-        this._buildCaveEntrance(lm);
+        this._buildCaveEntrance(lm, foot);
       } else if (lm.kind === 'underground') {
         const foot = claimBuildingFootprint(lm, 4, 4);
         this._buildUndergroundPortal(lm, foot);
@@ -3325,13 +3698,13 @@ uniform float uGrassSwayAmp;`
     if (face === 'north') stepGrp.rotation.y = Math.PI;
 
     const frontZ = depth * 0.5;
-    const stepLow = new THREE.Mesh(this._boxGeo(stepW, 0.1, 0.22), footMat);
-    stepLow.position.set(0, 0.05, frontZ + 0.15);
+    const stepLow = new THREE.Mesh(this._boxGeo(stepW, 0.1, 0.16), footMat);
+    stepLow.position.set(0, 0.05, frontZ + 0.14);
     stepLow.receiveShadow = true;
     stepGrp.add(stepLow);
 
-    const stepTop = new THREE.Mesh(this._boxGeo(Math.max(0.9, stepW - 0.18), 0.08, 0.14), plinthMat);
-    stepTop.position.set(0, plinthHeight - 0.04, frontZ + 0.07);
+    const stepTop = new THREE.Mesh(this._boxGeo(Math.max(0.9, stepW - 0.18), 0.08, 0.12), plinthMat);
+    stepTop.position.set(0, plinthHeight - 0.04, frontZ + 0.06);
     stepTop.receiveShadow = true;
     stepGrp.add(stepTop);
 
@@ -3473,6 +3846,62 @@ uniform float uGrassSwayAmp;`
         strut.position.set(side * 0.84, plinthHeight + 0.87, frontZ + 0.23);
         doorGrp.add(strut);
       }
+    } else if (style === 'forest_gate') {
+      // Timber-and-stone arched portico with crisp header beam & twin hanging lanterns
+      const cedarMat = trimMat;
+      const ironMat = this._stdMat(0x1e293b, { roughness: 0.45, metalness: 0.5 });
+      const lanternGlowMat = this._stdMat(0xfef08a, {
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.92,
+        roughness: 0.22,
+      });
+      for (const side of [-1, 1]) {
+        const px = side * 0.72;
+        const stoneBase = new THREE.Mesh(this._boxGeo(0.24, 0.34, 0.24), stoneMat);
+        stoneBase.position.set(px, plinthHeight + 0.17, frontZ + 0.2);
+        doorGrp.add(stoneBase);
+
+        const post = new THREE.Mesh(this._boxGeo(0.14, 1.38, 0.14), cedarMat);
+        post.position.set(px, plinthHeight + 1.03, frontZ + 0.2);
+        post.castShadow = true;
+        doorGrp.add(post);
+
+        const brace = new THREE.Mesh(this._boxGeo(0.28, 0.08, 0.12), cedarMat);
+        brace.position.set(side * 0.56, plinthHeight + 1.56, frontZ + 0.2);
+        brace.rotation.z = side * 0.65;
+        doorGrp.add(brace);
+
+        // Twin hanging lanterns on wrought-iron brackets
+        const bracket = new THREE.Mesh(this._boxGeo(0.18, 0.045, 0.05), ironMat);
+        bracket.position.set(side * 0.85, plinthHeight + 1.48, frontZ + 0.22);
+        doorGrp.add(bracket);
+
+        const cap = new THREE.Mesh(this._boxGeo(0.16, 0.05, 0.16), ironMat);
+        cap.position.set(side * 0.92, plinthHeight + 1.42, frontZ + 0.22);
+        doorGrp.add(cap);
+
+        const lantern = new THREE.Mesh(this._boxGeo(0.12, 0.18, 0.12), lanternGlowMat);
+        lantern.position.set(side * 0.92, plinthHeight + 1.31, frontZ + 0.22);
+        doorGrp.add(lantern);
+      }
+
+      // Crisp header beam & arched forest-slate crest plaque
+      const headerBeam = new THREE.Mesh(this._boxGeo(1.86, 0.18, 0.32), cedarMat);
+      headerBeam.position.set(0, plinthHeight + 1.76, frontZ + 0.18);
+      headerBeam.castShadow = true;
+      doorGrp.add(headerBeam);
+
+      const archCrest = new THREE.Mesh(
+        this._boxGeo(0.46, 0.22, 0.08),
+        this._stdMat(0x166534, { roughness: 0.72, flatShading: true })
+      );
+      archCrest.position.set(0, plinthHeight + 1.76, frontZ + 0.33);
+      doorGrp.add(archCrest);
+
+      const crestGem = new THREE.Mesh(this._boxGeo(0.12, 0.12, 0.09), brassMat);
+      crestGem.position.set(0, plinthHeight + 1.76, frontZ + 0.34);
+      crestGem.rotation.z = Math.PI * 0.25;
+      doorGrp.add(crestGem);
     } else if (style === 'tower') {
       const eaveMat = this._stdMat(0x4c1d95, { roughness: 0.78, flatShading: true });
       const canopy = new THREE.Mesh(this._boxGeo(1.66, 0.11, 0.32), eaveMat);
@@ -3576,6 +4005,108 @@ uniform float uGrassSwayAmp;`
     }
   }
 
+  _getGymSignMaterial(roofColor, accentColor) {
+    const key = `gymSign:${roofColor}:${accentColor}`;
+    if (this._matCache?.has(key)) return this._matCache.get(key);
+    let mat;
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      const roofHex = '#' + new THREE.Color(roofColor).getHexString();
+      const accentHex = '#' + new THREE.Color(accentColor).getHexString();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 256, 96);
+
+      ctx.strokeStyle = roofHex;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, 248, 88);
+
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(11, 11, 234, 74);
+
+      // Stylized Gym Pokeball/Badge crest emblem on the left
+      ctx.fillStyle = roofHex;
+      ctx.beginPath();
+      ctx.arc(54, 48, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(54, 48, 20, 0, Math.PI);
+      ctx.fill();
+
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(33, 48);
+      ctx.lineTo(75, 48);
+      ctx.stroke();
+
+      ctx.fillStyle = accentHex;
+      ctx.beginPath();
+      ctx.arc(54, 48, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Bold "GYM" typography
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 48px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('GYM', 162, 50);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.needsUpdate = true;
+      mat = new THREE.MeshBasicMaterial({ map: tex });
+    } else {
+      mat = this._stdMat(roofColor, { emissive: roofColor, emissiveIntensity: 0.65 });
+    }
+    this._matCache?.set(key, mat);
+    return mat;
+  }
+
+  _getHippedRoofGeo(ridgeRatioX = 0.28, ridgeRatioZ = 0.04) {
+    return this._cachedGeo(`bldg:hipped:${ridgeRatioX}:${ridgeRatioZ}`, () => {
+      const bx = 0.5;
+      const bz = 0.5;
+      const rx = ridgeRatioX;
+      const rz = ridgeRatioZ;
+      const b0 = [-bx, 0, bz];
+      const b1 = [bx, 0, bz];
+      const b2 = [bx, 0, -bz];
+      const b3 = [-bx, 0, -bz];
+      const t0 = [-rx, 1, rz];
+      const t1 = [rx, 1, rz];
+      const t2 = [rx, 1, -rz];
+      const t3 = [-rx, 1, -rz];
+      const pos = [];
+      const pushTri = (a, b, c) => pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      const pushQuad = (a, b, c, d) => { pushTri(a, b, c); pushTri(a, c, d); };
+      pushQuad(b0, b1, t1, t0);
+      pushQuad(b1, b2, t2, t1);
+      pushQuad(b2, b3, t3, t2);
+      pushQuad(b3, b0, t0, t3);
+      pushQuad(t0, t1, t2, t3);
+      pushQuad(b0, b3, b2, b1);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      return g;
+    });
+  }
+
   _buildStylizedBuilding({
     x,
     z,
@@ -3586,8 +4117,10 @@ uniform float uGrassSwayAmp;`
     wallColor = 0xf8fafc,
     roofColor = 0xdc2626,
     trimColor = 0x1e293b,
+    accentColor = null,
     doorColor = 0x7c2d12,
     hasNeonBand = false,
+    hasDoor = true,
     style = 'house',
     obstacleRadius = 2.15,
     boxCollider = null,
@@ -3608,8 +4141,10 @@ uniform float uGrassSwayAmp;`
     const frontFaceRotY = isNorthFront ? Math.PI : 0;
     const rearFaceSign = -frontFaceSign;
     const rearFaceRotY = isNorthFront ? 0 : Math.PI;
-    const frontDoorXs = [doorOffsetX, ...(Array.isArray(extraDoorOffsetsX) ? extraDoorOffsetsX : [])];
-    const rearDoorXs = typeof backDoorOffsetX === 'number' ? [backDoorOffsetX] : [];
+    const frontDoorXs = hasDoor
+      ? [doorOffsetX, ...(Array.isArray(extraDoorOffsetsX) ? extraDoorOffsetsX : [])]
+      : [];
+    const rearDoorXs = hasDoor && typeof backDoorOffsetX === 'number' ? [backDoorOffsetX] : [];
     const backFaceName = isNorthFront ? 'south' : 'north';
 
     const plinthHeight = style === 'league' ? 0.34 : 0.26;
@@ -3619,6 +4154,7 @@ uniform float uGrassSwayAmp;`
     const wallMat = this._stdMat(wallColor, { roughness: 0.84, flatShading: true });
     const roofMat = this._stdMat(roofColor, { roughness: 0.7, flatShading: true });
     const trimMat = this._stdMat(trimColor, { roughness: 0.72, flatShading: true });
+    const accentMat = this._stdMat(accentColor ?? roofColor, { roughness: 0.65, flatShading: true });
     const doorMat = this._stdMat(doorColor, { roughness: 0.65 });
     const brassMat = this._stdMat(0xfbbf24, { roughness: 0.28, metalness: 0.72 });
     const sillMat = this._stdMat(style === 'league' ? 0xf8fafc : 0xcbd5e1, { roughness: 0.85, flatShading: true });
@@ -3652,16 +4188,18 @@ uniform float uGrassSwayAmp;`
     grp.add(baseMolding);
 
     const stepW = style === 'league' ? Math.min(width * 0.72, 3.2) : 1.4;
-    for (const dx of frontDoorXs) {
-      this._addThresholdSteps(grp, {
-        offsetX: dx,
-        face: doorFacing,
-        depth,
-        plinthHeight,
-        stepW,
-        footMat,
-        plinthMat,
-      });
+    if (hasDoor && frontStairsDepth <= 0.15) {
+      for (const dx of frontDoorXs) {
+        this._addThresholdSteps(grp, {
+          offsetX: dx,
+          face: doorFacing,
+          depth,
+          plinthHeight,
+          stepW,
+          footMat,
+          plinthMat,
+        });
+      }
     }
     for (const bx of rearDoorXs) {
       this._addThresholdSteps(grp, {
@@ -3952,14 +4490,21 @@ uniform float uGrassSwayAmp;`
     const shutterMat =
       style === 'house'
         ? roofMat
+        : style === 'forest_gate'
+        ? trimMat
         : style === 'mansion'
         ? this._stdMat(0x292524, { roughness: 0.85, flatShading: true })
         : null;
-    const awningMat = style === 'arcade' || style === 'dept' ? roofMat : null;
+    const awningMat = style === 'arcade' || style === 'dept' || style === 'dept_wing' ? roofMat : null;
 
-    if (style === 'hq' || style === 'dept') {
+    if (style === 'hq' || style === 'dept' || style === 'dept_wing') {
       // Horizontal curtain-wall glass bands on upper stories + vertical mullions
-      const floorBands = style === 'dept' ? [0.46, 0.65, 0.84] : [0.42, 0.62, 0.8];
+      const floorBands =
+        style === 'dept_wing'
+          ? [0.68]
+          : style === 'dept'
+          ? [0.46, 0.65, 0.84]
+          : [0.42, 0.62, 0.8];
       for (const frac of floorBands) {
         const by = plinthHeight + wallHeight * frac;
         const band = new THREE.Mesh(this._boxGeo(width + 0.04, 0.62, depth + 0.04), glassMat);
@@ -3971,14 +4516,14 @@ uniform float uGrassSwayAmp;`
       }
       for (const mx of [-width * 0.25, 0, width * 0.25]) {
         const mullion = new THREE.Mesh(
-          this._boxGeo(0.11, wallHeight * 0.62, depth + 0.08),
+          this._boxGeo(0.11, wallHeight * (style === 'dept_wing' ? 0.35 : 0.62), depth + 0.08),
           trimMat
         );
-        mullion.position.set(mx, plinthHeight + wallHeight * 0.64, 0);
+        mullion.position.set(mx, plinthHeight + wallHeight * (style === 'dept_wing' ? 0.68 : 0.64), 0);
         grp.add(mullion);
       }
-      const groundWinW = style === 'dept' ? 1.04 : 0.92;
-      const groundWinH = style === 'dept' ? 1.18 : 1.05;
+      const groundWinW = style === 'dept' || style === 'dept_wing' ? 1.04 : 0.92;
+      const groundWinH = style === 'dept' || style === 'dept_wing' ? 1.18 : 1.05;
       const groundWinXs = this._computeFacadeWindowPositions(
         width,
         frontDoorXs,
@@ -4000,17 +4545,42 @@ uniform float uGrassSwayAmp;`
           awningMat,
         });
       }
+      if (style === 'dept_wing') {
+        for (const sx of [-1, 1]) {
+          this._addDetailedWindow(grp, {
+            x: sx * (width * 0.5 + 0.01),
+            y: plinthHeight + 1.05,
+            z: 0,
+            rotY: sx * Math.PI * 0.5,
+            w: Math.min(1.2, depth * 0.38),
+            h: 1.15,
+            frameMat: trimMat,
+            glassMat,
+            sillMat: trimMat,
+            awningMat,
+          });
+        }
+      }
     } else if (style === 'gym') {
+      // Type-colored lower dado belt & upper frieze accent bands wrapping all 4 walls
+      const dadoBand = new THREE.Mesh(this._boxGeo(width + 0.12, 0.1, depth + 0.12), roofMat);
+      dadoBand.position.y = plinthHeight + 0.72;
+      grp.add(dadoBand);
+
+      const accentBand = new THREE.Mesh(this._boxGeo(width + 0.14, 0.16, depth + 0.14), accentMat);
+      accentBand.position.y = plinthHeight + wallHeight - 0.22;
+      grp.add(accentBand);
+
       // Dynamic upper front windows avoiding colonnade/doorway + clerestory side windows
-      const gymWinXs = this._computeFacadeWindowPositions(width, frontDoorXs, 0.72, 0.4, 1.05);
+      const gymWinXs = this._computeFacadeWindowPositions(width, frontDoorXs, 0.72, 0.4, 1.18);
       for (const wx of gymWinXs) {
         this._addDetailedWindow(grp, {
           x: wx,
-          y: plinthHeight + wallHeight * 0.68,
+          y: plinthHeight + wallHeight * 0.54,
           z: frontFaceSign * (frontZ + 0.01),
           rotY: frontFaceRotY,
           w: 0.72,
-          h: 0.62,
+          h: 0.64,
           frameMat: trimMat,
           glassMat,
           sillMat,
@@ -4020,11 +4590,11 @@ uniform float uGrassSwayAmp;`
         for (const sz of [-depth * 0.22, depth * 0.22]) {
           this._addDetailedWindow(grp, {
             x: sx * (width * 0.5 + 0.01),
-            y: plinthHeight + wallHeight * 0.74,
+            y: plinthHeight + wallHeight * 0.62,
             z: sz,
             rotY: sx * Math.PI * 0.5,
             w: 0.92,
-            h: 0.44,
+            h: 0.48,
             frameMat: trimMat,
             glassMat,
             sillMat,
@@ -4137,6 +4707,41 @@ uniform float uGrassSwayAmp;`
         roofColor,
         hasChimney: true,
       });
+    } else if (style === 'forest_gate') {
+      // Wide hipped emerald-slate overhanging roof + heavy cedar timber eaves + ridge cupola (NO chimney!)
+      const eaveFacia = new THREE.Mesh(this._boxGeo(width + 0.56, 0.14, depth + 0.56), trimMat);
+      eaveFacia.position.y = roofY + 0.01;
+      eaveFacia.castShadow = true;
+      grp.add(eaveFacia);
+
+      const hipRoof = new THREE.Mesh(this._getHippedRoofGeo(0.28, 0.05), roofMat);
+      hipRoof.scale.set(width + 0.68, roofHeight, depth + 0.68);
+      hipRoof.position.y = roofY + 0.06;
+      hipRoof.castShadow = true;
+      hipRoof.receiveShadow = true;
+      grp.add(hipRoof);
+
+      const ridgeBeam = new THREE.Mesh(this._boxGeo((width + 0.68) * 0.58, 0.12, 0.24), trimMat);
+      ridgeBeam.position.y = roofY + 0.06 + roofHeight;
+      grp.add(ridgeBeam);
+
+      for (const side of [-1, 1]) {
+        const finial = new THREE.Mesh(this._boxGeo(0.16, 0.18, 0.16), brassMat);
+        finial.position.set(side * ((width + 0.68) * 0.28), roofY + 0.14 + roofHeight, 0);
+        grp.add(finial);
+      }
+
+      // Clerestory timber lantern cupola
+      const cupolaBase = new THREE.Mesh(this._boxGeo(1.05, 0.26, 0.85), trimMat);
+      cupolaBase.position.y = roofY + roofHeight - 0.02;
+      grp.add(cupolaBase);
+      const cupolaGlow = new THREE.Mesh(this._boxGeo(0.76, 0.12, 0.88), glassMat);
+      cupolaGlow.position.y = roofY + roofHeight;
+      grp.add(cupolaGlow);
+      const cupolaRoof = new THREE.Mesh(this._getHippedRoofGeo(0.2, 0.05), roofMat);
+      cupolaRoof.scale.set(1.24, 0.34, 1.04);
+      cupolaRoof.position.y = roofY + roofHeight + 0.11;
+      grp.add(cupolaRoof);
     } else if (style === 'mansion') {
       this._addGableRoof(grp, {
         width,
@@ -4160,59 +4765,142 @@ uniform float uGrassSwayAmp;`
         grp.add(cap);
       }
     } else if (style === 'gym') {
-      // Grand colonnaded entrance pillars & crest aligned to doorOffsetX
+      // Twin front portico columns flanking doorway + layered entablature + bold framed "GYM" emblem signboard
       const gymEnt = new THREE.Group();
       gymEnt.position.set(doorOffsetX, 0, 0);
       gymEnt.rotation.y = frontFaceRotY;
 
-      const colGeo = this._cachedGeo('gym:col', () => new THREE.CylinderGeometry(0.11, 0.13, 1.72, 8));
+      const colGeo = this._cachedGeo('gym:col', () => new THREE.CylinderGeometry(0.115, 0.145, 1.56, 8));
       for (const side of [-1, 1]) {
+        const colBase = new THREE.Mesh(this._boxGeo(0.36, 0.14, 0.36), footMat);
+        colBase.position.set(side * 0.8, plinthHeight + 0.07, frontZ + 0.22);
+        gymEnt.add(colBase);
+
         const col = new THREE.Mesh(colGeo, sillMat);
-        col.position.set(side * 0.78, plinthHeight + 0.86, frontZ + 0.22);
+        col.position.set(side * 0.8, plinthHeight + 0.92, frontZ + 0.22);
         col.castShadow = true;
         gymEnt.add(col);
-        const cap = new THREE.Mesh(this._boxGeo(0.32, 0.1, 0.32), trimMat);
-        cap.position.set(side * 0.78, plinthHeight + 1.72, frontZ + 0.22);
+
+        const ring = new THREE.Mesh(this._boxGeo(0.28, 0.05, 0.28), brassMat);
+        ring.position.set(side * 0.8, plinthHeight + 1.66, frontZ + 0.22);
+        gymEnt.add(ring);
+
+        const cap = new THREE.Mesh(this._boxGeo(0.36, 0.1, 0.36), trimMat);
+        cap.position.set(side * 0.8, plinthHeight + 1.74, frontZ + 0.22);
         gymEnt.add(cap);
       }
-      const entab = new THREE.Mesh(this._boxGeo(1.94, 0.16, 0.34), roofMat);
-      entab.position.set(0, plinthHeight + 1.84, frontZ + 0.17);
+      const entab = new THREE.Mesh(this._boxGeo(2.08, 0.16, 0.38), trimMat);
+      entab.position.set(0, plinthHeight + 1.87, frontZ + 0.17);
       entab.castShadow = true;
       gymEnt.add(entab);
 
-      // Glowing geometric Gym crest medallion above entrance
-      const crestRim = new THREE.Mesh(this._boxGeo(0.64, 0.64, 0.1), trimMat);
-      crestRim.position.set(0, roofY + 0.16, frontZ + 0.22);
-      crestRim.rotation.z = Math.PI * 0.25;
-      gymEnt.add(crestRim);
+      const entabAccent = new THREE.Mesh(this._boxGeo(2.14, 0.08, 0.42), roofMat);
+      entabAccent.position.set(0, plinthHeight + 1.98, frontZ + 0.17);
+      gymEnt.add(entabAccent);
 
-      const crestGlow = new THREE.Mesh(
-        this._boxGeo(0.42, 0.42, 0.13),
-        this._stdMat(roofColor, { emissive: roofColor, emissiveIntensity: 0.9, roughness: 0.2 })
+      const gymPedGeo = this._cachedGeo('gym:pediment', () => {
+        const s = new THREE.Shape();
+        s.moveTo(-1.04, 0);
+        s.lineTo(0, 0.42);
+        s.lineTo(1.04, 0);
+        s.closePath();
+        const g = new THREE.ExtrudeGeometry(s, { depth: 0.34, bevelEnabled: false });
+        g.translate(0, 0, -0.17);
+        return g;
+      });
+      const porticoPed = new THREE.Mesh(gymPedGeo, roofMat);
+      porticoPed.position.set(0, plinthHeight + 2.02, frontZ + 0.17);
+      porticoPed.castShadow = true;
+      gymEnt.add(porticoPed);
+
+      // Bold framed "GYM" crest emblem signboard mounted above the portico
+      const signY = roofY + 0.18;
+      const signFrame = new THREE.Mesh(this._boxGeo(1.88, 0.68, 0.14), trimMat);
+      signFrame.position.set(0, signY, frontZ + 0.22);
+      gymEnt.add(signFrame);
+
+      const signTrim = new THREE.Mesh(this._boxGeo(1.94, 0.74, 0.08), brassMat);
+      signTrim.position.set(0, signY, frontZ + 0.19);
+      gymEnt.add(signTrim);
+
+      const signFace = new THREE.Mesh(
+        this._boxGeo(1.72, 0.56, 0.03),
+        this._getGymSignMaterial(roofColor, accentColor ?? roofColor)
       );
-      crestGlow.position.set(0, roofY + 0.16, frontZ + 0.23);
-      crestGlow.rotation.z = Math.PI * 0.25;
-      gymEnt.add(crestGlow);
+      signFace.position.set(0, signY, frontZ + 0.285);
+      gymEnt.add(signFace);
       grp.add(gymEnt);
 
-      // Type-colored roof cornice & stepped parapet + hipped arena roof
-      const cornice = new THREE.Mesh(this._boxGeo(width + 0.44, 0.18, depth + 0.44), roofMat);
+      // Layered parapet roof + corner parapet piers + tapered clerestory + skylight dome
+      const cornice = new THREE.Mesh(this._boxGeo(width + 0.46, 0.14, depth + 0.46), trimMat);
       cornice.position.y = roofY + 0.04;
       cornice.castShadow = true;
       grp.add(cornice);
 
-      const parapet = new THREE.Mesh(this._boxGeo(width + 0.18, 0.36, depth + 0.18), trimMat);
-      parapet.position.y = roofY + 0.28;
+      const copingBand = new THREE.Mesh(this._boxGeo(width + 0.38, 0.12, depth + 0.38), roofMat);
+      copingBand.position.y = roofY + 0.16;
+      grp.add(copingBand);
+
+      const parapet = new THREE.Mesh(this._boxGeo(width + 0.18, 0.28, depth + 0.18), wallMat);
+      parapet.position.y = roofY + 0.34;
       grp.add(parapet);
 
-      const monitor = new THREE.Mesh(this._boxGeo(width * 0.76, roofHeight * 0.62, depth * 0.74), roofMat);
-      monitor.position.y = roofY + 0.46 + roofHeight * 0.31;
-      monitor.castShadow = true;
-      grp.add(monitor);
+      const parapetCap = new THREE.Mesh(this._boxGeo(width + 0.24, 0.07, depth + 0.24), accentMat);
+      parapetCap.position.y = roofY + 0.5;
+      grp.add(parapetCap);
+
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const pier = new THREE.Mesh(this._boxGeo(0.4, 0.46, 0.4), trimMat);
+          pier.position.set(sx * (width * 0.5 + 0.02), roofY + 0.36, sz * (depth * 0.5 + 0.02));
+          grp.add(pier);
+          const finial = new THREE.Mesh(this._boxGeo(0.28, 0.1, 0.28), brassMat);
+          finial.position.set(sx * (width * 0.5 + 0.02), roofY + 0.63, sz * (depth * 0.5 + 0.02));
+          grp.add(finial);
+        }
+      }
+
+      // Tapered arena clerestory tier
+      const arenaTier = new THREE.Mesh(this._getHippedRoofGeo(0.62, 0.52), roofMat);
+      arenaTier.scale.set(width * 0.82, 0.48, depth * 0.78);
+      arenaTier.position.y = roofY + 0.48;
+      arenaTier.castShadow = true;
+      arenaTier.receiveShadow = true;
+      grp.add(arenaTier);
+
+      // Stepped drum collar & luminous skylight dome
+      const skyDrumGeo = this._cachedGeo('gym:skyDrum', () => new THREE.CylinderGeometry(0.95, 1.08, 0.22, 12));
+      const skyDrum = new THREE.Mesh(skyDrumGeo, trimMat);
+      skyDrum.position.y = roofY + 1.04;
+      skyDrum.scale.set(Math.min(1.2, width / 5.5), 1, Math.min(1.0, depth / 4.2));
+      grp.add(skyDrum);
+
+      const skyDomeGeo = this._cachedGeo(
+        'gym:skyDome',
+        () => new THREE.SphereGeometry(0.92, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.5)
+      );
+      const skyGlassMat = this._stdMat(0x7dd3fc, {
+        color: 0xbae6fd,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.42,
+        roughness: 0.18,
+        metalness: 0.25,
+      });
+      const skyDome = new THREE.Mesh(skyDomeGeo, skyGlassMat);
+      skyDome.position.y = roofY + 1.14;
+      skyDome.scale.set(Math.min(1.2, width / 5.5), 0.78, Math.min(1.0, depth / 4.2));
+      grp.add(skyDome);
+
+      const skyFinial = new THREE.Mesh(
+        this._cachedGeo('gym:skyFinial', () => new THREE.CylinderGeometry(0.04, 0.1, 0.24, 8)),
+        brassMat
+      );
+      skyFinial.position.y = roofY + 1.9;
+      grp.add(skyFinial);
 
       // Hanging type-colored banners flanking the colonnade inside wall bounds
       for (const side of [-1, 1]) {
-        const bx = doorOffsetX + side * 1.28;
+        const bx = doorOffsetX + side * 1.32;
         if (Math.abs(bx) > width * 0.5 - 0.38) continue;
         const rod = new THREE.Mesh(this._boxGeo(0.44, 0.05, 0.06), trimMat);
         rod.position.set(bx, plinthHeight + 1.48, frontFaceSign * (frontZ + 0.06));
@@ -4262,9 +4950,10 @@ uniform float uGrassSwayAmp;`
       crownStar.position.set(0, roofY + 0.62, frontFaceSign * frontZ * 0.62);
       crownStar.rotation.z = Math.PI * 0.25;
       grp.add(crownStar);
-    } else if (style === 'hq' || style === 'dept') {
+    } else if (style === 'hq' || style === 'dept' || style === 'dept_wing') {
       // Corporate skyscraper / Celadon Dept Store crown, blue/cyan neon trim & rooftop features
-      const isDept = style === 'dept';
+      const isDept = style === 'dept' || style === 'dept_wing';
+      const isWing = style === 'dept_wing';
       const accentGlow = this._stdMat(isDept ? 0xfacc15 : 0x38bdf8, {
         emissive: isDept ? 0xf59e0b : 0x0284c7,
         emissiveIntensity: 0.9,
@@ -4289,7 +4978,11 @@ uniform float uGrassSwayAmp;`
       roofDeck.castShadow = true;
       grp.add(roofDeck);
 
-      if (isDept) {
+      if (isWing) {
+        const wingSkylight = new THREE.Mesh(this._boxGeo(width * 0.54, 0.22, depth * 0.48), glassMat);
+        wingSkylight.position.y = roofY + 0.46;
+        grp.add(wingSkylight);
+      } else if (isDept) {
         // Storefront fascia sign spanning above the dual Celadon Dept doors
         const fasciaSign = new THREE.Mesh(this._boxGeo(width * 0.72, 0.36, 0.16), roofMat);
         fasciaSign.position.set(0, plinthHeight + 2.12, frontFaceSign * (frontZ + 0.08));
@@ -4443,7 +5136,7 @@ uniform float uGrassSwayAmp;`
       grp.add(finialOrb);
     }
 
-    if (hasNeonBand && style !== 'arcade' && style !== 'hq' && style !== 'dept' && style !== 'league') {
+    if (hasNeonBand && style !== 'arcade' && style !== 'hq' && style !== 'dept' && style !== 'dept_wing' && style !== 'league') {
       const neonMat = this._stdMat(0xfacc15, {
         emissive: 0xf59e0b,
         emissiveIntensity: 0.85,
@@ -4475,32 +5168,55 @@ uniform float uGrassSwayAmp;`
     });
     const accentMat = this._stdMat(0xfef3c7, { roughness: 0.7 });
 
-    const padGeo = this._boxGeo(1.58, 0.22, 1.04);
-    const outerGeo = this._boxGeo(1.42, 0.038, 0.9);
-    const trimGeo = this._boxGeo(1.28, 0.044, 0.76);
-    const innerGeo = this._boxGeo(1.16, 0.048, 0.64);
-    const cornerGeo = this._boxGeo(0.11, 0.052, 0.11);
-    const stripeGeo = this._boxGeo(0.86, 0.052, 0.045);
-    const arrowBarGeo = this._boxGeo(0.18, 0.054, 0.055);
-    const arrowTipGeo = this._boxGeo(0.12, 0.054, 0.12);
+    const padGeo = this._boxGeo(1.56, 0.30, 0.86);
+    const outerGeo = this._boxGeo(1.40, 0.036, 0.72);
+    const trimGeo = this._boxGeo(1.26, 0.042, 0.58);
+    const innerGeo = this._boxGeo(1.14, 0.046, 0.46);
+    const cornerGeo = this._boxGeo(0.11, 0.05, 0.11);
+    const stripeGeo = this._boxGeo(0.84, 0.05, 0.045);
+    const arrowBarGeo = this._boxGeo(0.16, 0.052, 0.055);
+    const arrowTipGeo = this._boxGeo(0.11, 0.052, 0.11);
 
     for (const d of this.doors) {
-      const y =
-        Math.max(
-          getEffectiveGroundHeight(d.x, d.z),
-          getEffectiveGroundHeight(d.x - 0.68, d.z - 0.68),
-          getEffectiveGroundHeight(d.x + 0.68, d.z - 0.68),
-          getEffectiveGroundHeight(d.x - 0.68, d.z + 0.55),
-          getEffectiveGroundHeight(d.x + 0.68, d.z + 0.55)
-        ) + 0.065;
+      const isNorth = (d.exitZ ?? d.z) < d.z;
+      const isDouble = d.doorId === 'ss_anne' || d.doorId === 'indigo_lobby';
+      const isBridgeAdj =
+        d.doorId === 'ss_anne' ||
+        d.doorId === 'seafoam_islands' ||
+        d.doorId === 'seafoam_islands_w';
+      const zShift =
+        d.kind !== 'cave' && d.kind !== 'ship' && d.doorId !== 'pokemon_tower'
+          ? isNorth
+            ? -0.06
+            : 0.06
+          : 0;
+      const mz = d.z + zShift;
+
+      let groundY = Math.max(
+        getEffectiveGroundHeight(d.x, mz),
+        getEffectiveGroundHeight(d.x - 0.65, mz - 0.42),
+        getEffectiveGroundHeight(d.x + 0.65, mz - 0.42),
+        getEffectiveGroundHeight(d.x - 0.65, mz + 0.42),
+        getEffectiveGroundHeight(d.x + 0.65, mz + 0.42)
+      );
+      if (isBridgeAdj) {
+        groundY = Math.max(
+          groundY,
+          getEffectiveGroundHeight(d.x, d.z + (isNorth ? -TILE_SIZE : TILE_SIZE))
+        );
+      }
+
       const matGrp = new THREE.Group();
-      matGrp.position.set(d.x, y, d.z);
-      if ((d.exitZ ?? d.z) < d.z) {
+      matGrp.position.set(d.x, groundY + 0.055, mz);
+      if (isNorth) {
         matGrp.rotation.y = Math.PI;
+      }
+      if (isDouble) {
+        matGrp.scale.set(1.55, 1, 1);
       }
 
       const stonePad = new THREE.Mesh(padGeo, stonePadMat);
-      stonePad.position.y = -0.11;
+      stonePad.position.y = -0.15;
       stonePad.receiveShadow = true;
       matGrp.add(stonePad);
 
@@ -4519,27 +5235,27 @@ uniform float uGrassSwayAmp;`
       inner.receiveShadow = true;
       matGrp.add(inner);
 
-      for (const cx of [-0.52, 0.52]) {
-        for (const cz of [-0.26, 0.26]) {
+      for (const cx of [-0.51, 0.51]) {
+        for (const cz of [-0.17, 0.17]) {
           const corner = new THREE.Mesh(cornerGeo, accentMat);
           corner.position.set(cx, 0.015, cz);
           matGrp.add(corner);
         }
       }
 
-      for (const sz of [-0.24, 0.24]) {
+      for (const sz of [-0.16, 0.16]) {
         const stripe = new THREE.Mesh(stripeGeo, borderMat);
         stripe.position.set(0, 0.015, sz);
         matGrp.add(stripe);
       }
 
       const arrowShaft = new THREE.Mesh(arrowBarGeo, accentMat);
-      arrowShaft.position.set(0, 0.016, 0.05);
+      arrowShaft.position.set(0, 0.016, 0.04);
       arrowShaft.rotation.y = Math.PI * 0.5;
       matGrp.add(arrowShaft);
 
       const arrowHead = new THREE.Mesh(arrowTipGeo, accentMat);
-      arrowHead.position.set(0, 0.016, -0.06);
+      arrowHead.position.set(0, 0.016, -0.05);
       arrowHead.rotation.y = Math.PI * 0.25;
       matGrp.add(arrowHead);
 
@@ -4624,26 +5340,25 @@ uniform float uGrassSwayAmp;`
         const h = hash2D(tx, tz, 71);
 
         if (code === TILE_CODES.TALL_GRASS) {
-          const g1x = x - 0.28;
-          const g1z = z - 0.22;
-          const g2x = x + 0.28;
-          const g2z = z + 0.24;
-          grassBuckets[ci].push(
-            {
-              x: g1x,
-              y: getEffectiveGroundHeight(g1x, g1z) - 0.04,
-              z: g1z,
-              rotY: h * Math.PI * 2,
-              scale: 0.96 + ((tx + tz) % 3) * 0.06,
-            },
-            {
-              x: g2x,
-              y: getEffectiveGroundHeight(g2x, g2z) - 0.04,
-              z: g2z,
-              rotY: (h + 0.37) * Math.PI * 2,
-              scale: 1.02 + ((tx * 3 + tz) % 3) * 0.06,
-            }
-          );
+          const tuftOffsets = [
+            [-0.31, -0.27, 0.0, 0.90],
+            [0.29, -0.25, 0.28, 1.02],
+            [-0.25, 0.29, 0.54, 0.98],
+            [0.30, 0.25, 0.81, 0.88],
+            [0.01, 0.02, 0.14, 1.08],
+          ];
+          for (let ti = 0; ti < tuftOffsets.length; ti++) {
+            const [ox, oz, rotOff, sBase] = tuftOffsets[ti];
+            const gx = x + ox;
+            const gz = z + oz;
+            grassBuckets[ci].push({
+              x: gx,
+              y: getEffectiveGroundHeight(gx, gz) - 0.04,
+              z: gz,
+              rotY: (h + rotOff) * Math.PI * 2,
+              scale: sBase + ((tx + tz + ti) % 3) * 0.05,
+            });
+          }
         } else if (code === TILE_CODES.TREE) {
           if (dWalk > 4) continue;
           const isPine =
@@ -5103,8 +5818,18 @@ uniform float uGrassSwayAmp;`
         : [];
 
     for (let i = 0; i < storyList.length; i++) {
-      const s = storyList[i];
-      if (!s || s.interiorId) continue;
+      const raw = storyList[i];
+      if (!raw || raw.interiorId) continue;
+      let s = raw;
+      if (raw.id === 'cerulean_cave_guard' && CERULEAN_CAVE_DOOR) {
+        s = {
+          ...raw,
+          x: CERULEAN_CAVE_DOOR.x - 1.65,
+          z: (CERULEAN_CAVE_DOOR.exitZ ?? CERULEAN_CAVE_DOOR.z + 1.4) + 0.05,
+          yaw: 0,
+          unlockedOffset: { dx: -0.05, dz: 0.25, yaw: Math.PI * 0.5 },
+        };
+      }
       const x = s.x ?? s.pos?.x ?? 0;
       const z = s.z ?? s.pos?.z ?? 0;
       const groundY = getEffectiveGroundHeight(x, z);

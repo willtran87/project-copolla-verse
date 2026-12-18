@@ -233,7 +233,7 @@ def _add_lower_snout(
     prev_tag = body.tag
     body.tag = tag
     eff_proj = proj * 0.72
-    z_top = cz - sz * 0.78
+    z_top = cz - sz * 0.89
     z_mid = z_top - depth_z * 0.42
     z_tip = z_top - depth_z * 0.62
     y_back = cy - ry * 0.06
@@ -1469,9 +1469,14 @@ def build_florajoe():
             "leaf",
         )
 
-    # 4 heavy grounded sturdy frog-dinosaur legs
-    for tag, lx, ly in (("leg_fl", 0.255, -0.17), ("leg_fr", -0.255, -0.17), ("leg_bl", 0.265, 0.35), ("leg_br", -0.265, 0.35)):
-        add_quad_leg(body, tag, lx, ly, 0.33, 0.122, 0.106, "teal_dk", "claw")
+    # 4 heavy grounded sturdy frog-dinosaur legs (hind legs shifted outward/lower to clear wide torso shell)
+    for tag, lx, ly, tz, rt, rb in (
+        ("leg_fl", 0.255, -0.17, 0.33, 0.122, 0.106),
+        ("leg_fr", -0.255, -0.17, 0.33, 0.122, 0.106),
+        ("leg_bl", 0.430, 0.35, 0.24, 0.100, 0.094),
+        ("leg_br", -0.430, 0.35, 0.24, 0.100, 0.094),
+    ):
+        add_quad_leg(body, tag, lx, ly, tz, rt, rb, "teal_dk", "claw")
 
     core.finalize(body, mat_pal, col, seed=202, jitter=0.028, shade_min=0.72)
 
@@ -1492,8 +1497,8 @@ def build_florajoe():
         ("Vine.R", "Bulb", (-0.21, 0.06, 0.58 + _dz), (-0.40, -0.24, 0.82 + _dz)),
         ("LegFL", "Root", (0.255, -0.17, 0.30 + _dz), (0.255, -0.17, 0.02 + _dz)),
         ("LegFR", "Root", (-0.255, -0.17, 0.30 + _dz), (-0.255, -0.17, 0.02 + _dz)),
-        ("LegBL", "Root", (0.265, 0.35, 0.30 + _dz), (0.265, 0.35, 0.02 + _dz)),
-        ("LegBR", "Root", (-0.265, 0.35, 0.30 + _dz), (-0.265, 0.35, 0.02 + _dz)),
+        ("LegBL", "Root", (0.430, 0.35, 0.23 + _dz), (0.430, 0.35, 0.02 + _dz)),
+        ("LegBR", "Root", (-0.430, 0.35, 0.23 + _dz), (-0.430, 0.35, 0.02 + _dz)),
     ]
     arm = core.build_armature_from_spec("Florajoe", bones, col)
     core.skin_by_tags(
@@ -2001,15 +2006,15 @@ def build_thundajoe():
             s_pts.append(((sx, sy, stripe_z + 0.005 * math.cos(a)), 0.026, 0.018))
         body.limb(s_pts, "brown", segs=6, cap_start="brown", cap_end="brown", smooth_path=False)
 
-    # Chubby orange arms hugging the tapered torso naturally with rounded brown forepaws
+    # Chubby orange arms angled outward in front of the golden belly, clear of the torso hull
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = tag
-        body.sphere((0.185 * side, -0.04, 0.56), 0.068, 0.064, 0.062, "orange", segs=8, rings=5)
+        body.sphere((0.195 * side, -0.04, 0.56), 0.066, 0.062, 0.060, "orange", segs=8, rings=5)
         body.limb(
             [
-                ((0.19 * side, -0.04, 0.56), 0.058, 0.058),
-                ((0.25 * side, -0.10, 0.50), 0.050, 0.050),
-                ((0.19 * side, -0.21, 0.44), 0.042, 0.042),
+                ((0.195 * side, -0.04, 0.56), 0.056, 0.056),
+                ((0.275 * side, -0.12, 0.50), 0.048, 0.048),
+                ((0.245 * side, -0.26, 0.45), 0.042, 0.042),
             ],
             "orange",
             segs=8,
@@ -2017,7 +2022,7 @@ def build_thundajoe():
             cap_end="brown",
             smooth_path=False,
         )
-        body.sphere((0.185 * side, -0.23, 0.43), 0.046, 0.052, 0.042, "brown", segs=8, rings=4)
+        body.sphere((0.248 * side, -0.285, 0.44), 0.045, 0.050, 0.042, "brown", segs=8, rings=4)
 
     # Plump orange haunches & big tan/brown paddle feet grounded cleanly at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
@@ -2064,8 +2069,8 @@ def build_thundajoe():
         ("Ear.R", "Head", (-0.094, 0.004, 0.94), (-0.28, 0.03, 1.18)),
         ("Tail", "Root", (0.0, 0.24, 0.26), (0.46, 0.28, 0.96)),
         ("BoltFx", "Tail", (0.45, 0.28, 0.86), (0.76, 0.14, 1.40)),
-        ("Arm.L", "Body", (0.19, -0.04, 0.56), (0.185, -0.23, 0.43)),
-        ("Arm.R", "Body", (-0.19, -0.04, 0.56), (-0.185, -0.23, 0.43)),
+        ("Arm.L", "Body", (0.195, -0.04, 0.56), (0.248, -0.285, 0.44)),
+        ("Arm.R", "Body", (-0.195, -0.04, 0.56), (-0.248, -0.285, 0.44)),
         ("Leg.L", "Root", (0.175, 0.0, 0.25), (0.185, -0.06, 0.03)),
         ("Leg.R", "Root", (-0.175, 0.0, 0.25), (-0.185, -0.06, 0.03)),
     ]
@@ -2311,20 +2316,28 @@ def build_titanojoe():
             fingers=3,
         )
 
-    # Sturdier muscular clawed tan-olive reptilian legs locked cleanly beneath shell at Z=0
+    # Sturdier muscular clawed tan-olive reptilian legs seated lower/outward below boulder rim at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
-        add_biped_leg(body, side, tag, 0.235, 0.36, 0.18, 0.172, 0.145, 0.128, "olive", "olive_dk", "claw", (0.198, 0.248, 0.088), 3)
+        add_biped_leg(body, side, tag, 0.320, 0.21, 0.11, 0.130, 0.118, 0.108, "olive", "olive_dk", "claw", (0.190, 0.240, 0.082), 3)
 
     core.finalize(body, mat_pal, col, seed=503, jitter=0.032, shade_min=0.72)
 
+    _min_z = min(v.co.z for o in col.objects if o.type == "MESH" for v in o.data.vertices)
+    _dz = max(0.0, -_min_z + 0.002)
+    if _dz > 0.0:
+        for o in col.objects:
+            if o.type == "MESH":
+                for v in o.data.vertices:
+                    v.co.z += _dz
+
     bones = [
-        ("Root", None, (0.0, 0.04, 0.32), (0.0, 0.04, 0.56)),
-        ("Body", "Root", (0.0, 0.06, 0.56), (0.0, 0.06, 1.04)),
-        ("Head", "Body", (0.0, -0.26, 0.72), (0.0, -0.35, 0.96)),
-        ("Arm.L", "Body", (0.41, -0.02, 0.65), (0.54, -0.27, 0.40)),
-        ("Arm.R", "Body", (-0.41, -0.02, 0.65), (-0.54, -0.27, 0.40)),
-        ("Leg.L", "Root", (0.235, 0.02, 0.34), (0.245, -0.03, 0.03)),
-        ("Leg.R", "Root", (-0.235, 0.02, 0.34), (-0.245, -0.03, 0.03)),
+        ("Root", None, (0.0, 0.04, 0.32 + _dz), (0.0, 0.04, 0.56 + _dz)),
+        ("Body", "Root", (0.0, 0.06, 0.56 + _dz), (0.0, 0.06, 1.04 + _dz)),
+        ("Head", "Body", (0.0, -0.26, 0.72 + _dz), (0.0, -0.35, 0.96 + _dz)),
+        ("Arm.L", "Body", (0.41, -0.02, 0.65 + _dz), (0.54, -0.27, 0.40 + _dz)),
+        ("Arm.R", "Body", (-0.41, -0.02, 0.65 + _dz), (-0.54, -0.27, 0.40 + _dz)),
+        ("Leg.L", "Root", (0.320, 0.02, 0.21 + _dz), (0.342, -0.03, 0.03 + _dz)),
+        ("Leg.R", "Root", (-0.320, 0.02, 0.21 + _dz), (-0.342, -0.03, 0.03 + _dz)),
     ]
     arm = core.build_armature_from_spec("Titanojoe", bones, col)
     core.skin_by_tags(
@@ -2459,13 +2472,13 @@ def build_galejoe():
     # Sleek crested raptor head: sculpted brow, compact hooked raptor beak strictly below chin, black eye-streaks & crest
     _add_sculpted_brow(body, head_c, head_r, face_s, "crest_red", arch_z=0.014, ridge_r=0.022, fwd=0.020, dip=0.012, flare_x=0.98)
     body.tag = "head"
-    body.sphere((0.0, -0.20, 0.90), 0.118, 0.120, 0.042, "cream", segs=10, rings=4)
+    body.sphere((0.0, -0.18, 0.875), 0.114, 0.112, 0.032, "cream", segs=10, rings=4)
     # Compact hooked triangular raptor beak strictly below Joe's chin/smile line
     body.limb(
         [
-            ((0.0, -0.37, 0.872), 0.050, 0.030),
-            ((0.0, -0.440, 0.862), 0.030, 0.022),
-            ((0.0, -0.480, 0.828), 0.006, 0.005),
+            ((0.0, -0.37, 0.850), 0.048, 0.022),
+            ((0.0, -0.440, 0.842), 0.028, 0.018),
+            ((0.0, -0.480, 0.808), 0.006, 0.005),
         ],
         "beak_yel",
         segs=6,
@@ -2476,8 +2489,8 @@ def build_galejoe():
     # Small lower mandible tucked under the hooked upper beak
     body.limb(
         [
-            ((0.0, -0.36, 0.848), 0.038, 0.014),
-            ((0.0, -0.420, 0.842), 0.022, 0.011),
+            ((0.0, -0.36, 0.832), 0.036, 0.012),
+            ((0.0, -0.420, 0.826), 0.020, 0.010),
         ],
         "beak_yel",
         segs=6,
@@ -2832,7 +2845,7 @@ def build_spectrajoe():
         body.cone((0.28 * side, -0.02, 0.66), (0.58 * side, 0.12, 1.07), 0.098, "gengar_deep", segs=5)
 
     # Crown spiky tuft (7 sharp swept spikes between ears) + sharper jagged dorsal spine crest
-    body.tag = "head"
+    body.tag = "body"
     for ox, oy, oz, tx, ty, tz, r, pk in (
         (0.0, 0.00, 0.74, 0.0, 0.14, 1.08, 0.092, "gengar_hi"),
         (0.080, 0.01, 0.73, 0.168, 0.15, 1.01, 0.076, "gengar_dk"),
@@ -2883,11 +2896,11 @@ def build_spectrajoe():
             fingers=3,
         )
 
-    # Seamless stubby wide Gengar haunches & legs merging smoothly from the plump body to grounded clawed feet
+    # Seamless stubby wide Gengar haunches & legs flared cleanly below/outside plump body base
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere((0.245 * side, 0.01, 0.23), 0.184, 0.178, 0.168, "gengar", segs=10, rings=5)
-        add_biped_leg(body, side, tag, 0.240, 0.23, 0.11, 0.168, 0.132, 0.110, "gengar", "gengar_dk", "claw", (0.165, 0.205, 0.062), 3)
+        body.sphere((0.320 * side, 0.01, 0.24), 0.145, 0.140, 0.105, "gengar", segs=10, rings=5)
+        add_biped_leg(body, side, tag, 0.365, 0.135, 0.075, 0.105, 0.102, 0.095, "gengar", "gengar_dk", "claw", (0.165, 0.205, 0.060), 3)
 
     # Short stubby pointed tail at rear flowing continuously from dorsal ridge
     body.tag = "tail"
@@ -2921,8 +2934,8 @@ def build_spectrajoe():
         ("Tail", "Root", (0.0, 0.26, 0.17 + _dz), (0.0, 0.51, 0.22 + _dz)),
         ("Arm.L", "Body", (0.41, 0.00, 0.42 + _dz), (0.48, -0.22, 0.36 + _dz)),
         ("Arm.R", "Body", (-0.41, 0.00, 0.42 + _dz), (-0.48, -0.22, 0.36 + _dz)),
-        ("Leg.L", "Root", (0.230, 0.0, 0.17 + _dz), (0.24, -0.05, 0.02 + _dz)),
-        ("Leg.R", "Root", (-0.230, 0.0, 0.17 + _dz), (-0.24, -0.05, 0.02 + _dz)),
+        ("Leg.L", "Root", (0.365, 0.0, 0.14 + _dz), (0.39, -0.05, 0.02 + _dz)),
+        ("Leg.R", "Root", (-0.365, 0.0, 0.14 + _dz), (-0.39, -0.05, 0.02 + _dz)),
     ]
     arm = core.build_armature_from_spec("Spectrajoe", bones, col)
     core.skin_by_tags(
@@ -3385,23 +3398,23 @@ def build_psyjoe():
     for side in (1, -1):
         _add_curved_blade(
             body,
-            Vector((0.036 * side, -0.222, 0.922)),
-            Vector((0.285 * side, -0.218, 0.895)),
-            Vector((0.585 * side, -0.145, 0.720)),
-            0.058,
-            0.094,
-            0.030,
+            Vector((0.036 * side, -0.222, 0.896)),
+            Vector((0.285 * side, -0.218, 0.872)),
+            Vector((0.585 * side, -0.145, 0.705)),
+            0.054,
+            0.090,
+            0.028,
             "gold_hi",
             "gold",
             up_hint=Vector((0, -1, 0)),
         )
         body.limb(
             [
-                ((0.040 * side, -0.224, 0.920), 0.019, 0.016),
-                ((0.165 * side, -0.232, 0.914), 0.032, 0.024),
-                ((0.325 * side, -0.205, 0.868), 0.030, 0.022),
-                ((0.480 * side, -0.168, 0.790), 0.018, 0.014),
-                ((0.590 * side, -0.140, 0.715), 0.007, 0.006),
+                ((0.040 * side, -0.224, 0.894), 0.018, 0.015),
+                ((0.165 * side, -0.232, 0.888), 0.030, 0.022),
+                ((0.325 * side, -0.205, 0.848), 0.028, 0.020),
+                ((0.480 * side, -0.168, 0.775), 0.018, 0.014),
+                ((0.590 * side, -0.140, 0.700), 0.007, 0.006),
             ],
             "gold_hi",
             segs=7,
@@ -3785,7 +3798,7 @@ def build_magmajoe():
     )
     add_faceted_ring(body, (0.0, -0.042, 0.795), (math.pi * 0.5, 0.0, 0.0), 0.142, 0.028, "shackle", segs=14, tube_segs=5)
     add_faceted_ring(body, (0.0, -0.042, 0.815), (math.pi * 0.5, 0.0, 0.0), 0.136, 0.012, "yellow", segs=14, tube_segs=4)
-    for r_ang in (0, 45, 90, 135, 180, 225, 270, 315):
+    for r_ang in (45, 90, 135, 180, 225, 270, 315):
         ra = math.radians(r_ang)
         rb = Vector((math.sin(ra) * 0.145, -0.04 - math.cos(ra) * 0.130, 0.76))
         rm = Vector((math.sin(ra) * 0.215, -0.04 - math.cos(ra) * 0.185, 0.825))

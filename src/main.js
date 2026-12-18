@@ -77,9 +77,85 @@ renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
+const OVERWORLD_BG_COLOR = 0x8fd3fe;
+const OVERWORLD_FOG_COLOR = 0xaadfff;
+const OVERWORLD_FOG_DENSITY = 0.0065;
+
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8fd3fe);
-scene.fog = new THREE.FogExp2(0xaadfff, 0.0065);
+scene.background = new THREE.Color(OVERWORLD_BG_COLOR);
+scene.fog = new THREE.FogExp2(OVERWORLD_FOG_COLOR, OVERWORLD_FOG_DENSITY);
+
+function applyOverworldSceneAtmosphere() {
+  if (scene.background?.isColor) {
+    scene.background.setHex(OVERWORLD_BG_COLOR);
+  } else {
+    scene.background = new THREE.Color(OVERWORLD_BG_COLOR);
+  }
+  if (scene.fog instanceof THREE.FogExp2) {
+    scene.fog.color.setHex(OVERWORLD_FOG_COLOR);
+    scene.fog.density = OVERWORLD_FOG_DENSITY;
+  } else {
+    scene.fog = new THREE.FogExp2(OVERWORLD_FOG_COLOR, OVERWORLD_FOG_DENSITY);
+  }
+}
+
+function resolveInteriorAtmosphere(roomInfo) {
+  const roomId = String(roomInfo?.roomId || roomInfo?.id || state.locationId || '').toLowerCase();
+  const complex = String(roomInfo?.complex || '').toLowerCase();
+  const tileset = String(roomInfo?.tileset || '').toUpperCase();
+  const theme = String(roomInfo?.theme?.name || roomInfo?.theme || '').toLowerCase();
+  const isDarkCave = Boolean(roomInfo?.isDarkCave);
+
+  if (complex === 'viridian_forest' || roomId === 'viridian_forest') {
+    return { bgColor: 0x132216, fogColor: 0x132216, fogDensity: 0.0085 };
+  }
+  if (complex === 'seafoam_islands' || roomId.startsWith('seafoam_islands')) {
+    return { bgColor: 0x152333, fogColor: 0x152333, fogDensity: 0.009 };
+  }
+  if (complex === 'pokemon_tower' || roomId.startsWith('pokemon_tower') || tileset === 'CEMETERY') {
+    return { bgColor: 0x171422, fogColor: 0x171422, fogDensity: 0.011 };
+  }
+  if (
+    isDarkCave ||
+    theme === 'cave' ||
+    theme === 'underground' ||
+    tileset === 'CAVERN' ||
+    tileset === 'UNDERGROUND' ||
+    complex === 'rocket_hideout' ||
+    complex === 'pokemon_mansion' ||
+    roomId.startsWith('rocket_hideout') ||
+    roomId.startsWith('pokemon_mansion') ||
+    roomId.startsWith('mt_moon') ||
+    roomId.startsWith('rock_tunnel') ||
+    roomId.startsWith('victory_road') ||
+    roomId.startsWith('cerulean_cave') ||
+    roomId.startsWith('digletts_cave') ||
+    roomId.startsWith('underground_') ||
+    roomId === 'power_plant'
+  ) {
+    return {
+      bgColor: 0x090d16,
+      fogColor: 0x090d16,
+      fogDensity: isDarkCave ? 0.014 : 0.009,
+    };
+  }
+  return { bgColor: 0x10141f, fogColor: 0x10141f, fogDensity: 0.0055 };
+}
+
+function applyInteriorSceneAtmosphere(roomInfo) {
+  const { bgColor, fogColor, fogDensity } = resolveInteriorAtmosphere(roomInfo);
+  if (scene.background?.isColor) {
+    scene.background.setHex(bgColor);
+  } else {
+    scene.background = new THREE.Color(bgColor);
+  }
+  if (scene.fog instanceof THREE.FogExp2) {
+    scene.fog.color.setHex(fogColor);
+    scene.fog.density = fogDensity;
+  } else {
+    scene.fog = new THREE.FogExp2(fogColor, fogDensity);
+  }
+}
 
 const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 240);
 
@@ -1085,6 +1161,7 @@ function applyOptions(nextOptions = {}, { persist = true } = {}) {
     audio.setSfxVolume?.(merged.sfxVol);
   }
   dialogueUI?.setSpeed?.(merged.textSpeed || 'mid');
+  battleUI?.setTextSpeed?.(merged.textSpeed || 'mid');
   battle?.setOptions?.(merged);
 
   if (persist) {
@@ -1459,6 +1536,7 @@ function enterOpening() {
   dialogueUI?.close();
   hud?.setDarkCaveMode?.(false);
   state.mode = 'OPENING';
+  applyOverworldSceneAtmosphere();
   setCameraFov(38);
   setSunShadowBounds(38);
   overworld?.setActive(false);
@@ -1476,6 +1554,7 @@ function enterProfIntro() {
   closeAllModals();
   hud?.setDarkCaveMode?.(false);
   state.mode = 'PROF_INTRO';
+  applyOverworldSceneAtmosphere();
   setCameraFov(38);
   setSunShadowBounds(38);
   openingIntro.hide();
@@ -1492,6 +1571,7 @@ function enterStarterSelect() {
   closeAllModals();
   hud?.setDarkCaveMode?.(false);
   state.mode = 'STARTER';
+  applyOverworldSceneAtmosphere();
   setCameraFov(38);
   setSunShadowBounds(38);
   openingIntro.hide();
@@ -1522,6 +1602,7 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
   interiors.setActive(true);
   syncInteriorsState();
   const roomInfo = interiors.enterRoom(targetRoom, spawnKeyOrPos, returnDoorId);
+  applyInteriorSceneAtmosphere(roomInfo);
   state.returnDoorId = roomInfo?.returnDoorId || interiors.getExitReturnDoorId?.() || returnDoorId || null;
   hud.zoneName = roomInfo?.label || interiors.getRoomLabel(targetRoom) || targetRoom;
   hud.interactionPrompt = null;
@@ -1575,6 +1656,7 @@ function enterOverworld() {
   state.locationId = 'overworld';
   state.interiorPos = null;
   state.returnDoorId = null;
+  applyOverworldSceneAtmosphere();
   setCameraFov(34);
   setSunShadowBounds(38);
   openingIntro?.hide();
@@ -2783,6 +2865,13 @@ function handleInteract(prompt) {
         `${badgeName} Status: ${earned ? 'EARNED!' : 'NOT YET EARNED'}`,
       ],
     });
+    return;
+  }
+
+  if (prompt.kind === 'heal_pad') {
+    healParty();
+    hud.setToast('Purified Sanctuary healed your Copollamons to full HP!');
+    hud.render(state);
     return;
   }
 
@@ -4156,6 +4245,7 @@ async function boot() {
     onSwitch: (idx) => battle?.switchCreature(idx),
     onRun: () => battle?.tryRun(),
     onShiftResponse: (idx) => battle?.respondShiftPrompt?.(idx),
+    onAdvance: (mode) => battle?.advanceDialogue?.(mode),
   });
 
   dialogueUI = new DialogueUI(uiRoot);
@@ -4692,6 +4782,7 @@ async function boot() {
         state.mode = 'BATTLE';
         state.activeWildRef = null;
         state.activeBattleMeta = { mode, trainer: null, isLegendary, staticId: null };
+        applyOverworldSceneAtmosphere();
         setCameraFov(38);
         setSunShadowBounds(22);
 
@@ -4707,6 +4798,7 @@ async function boot() {
           joedexCaught: state.joedexCaught,
           badges: state.badges,
           badgeCount: badgeCount(),
+          skipIntro: true,
           onStateUpdate: (bState) => {
             battleUI.show(bState, state.party, state.bag);
           },
@@ -5096,7 +5188,7 @@ async function boot() {
       triggerMtMoonFossilScene: (choice = 'helix') => {
         state.storyFlags.delete('mtmoon_fossil_taken');
         state.defeatedTrainers.delete('super_nerd_moon');
-        enterInterior('mt_moon', { x: 0.4, z: -3.5, yaw: Math.PI }, 'mt_moon');
+        enterInterior('mt_moon_b2f', 'default', 'mt_moon');
         syncInteriorsState();
         state.storyFlags.add('mtmoon_fossil_taken');
         return interiors.playMtMoonFossilTakeScene(choice, {
@@ -5134,9 +5226,9 @@ async function boot() {
       triggerFujiTowerInteract: () => {
         state.storyFlags.delete('fuji_saved');
         state.storyFlags.delete('has_poke_flute');
-        enterInterior('pokemon_tower', { x: 0, z: -4.2, yaw: Math.PI }, 'pokemon_tower');
+        enterInterior('pokemon_tower_7f', 'default', 'pokemon_tower');
         syncInteriorsState();
-        const fuji = interiors?.rooms?.get?.('pokemon_tower')?.entities?.find((e) => e.id === 'mr_fuji_joe');
+        const fuji = interiors?.rooms?.get?.('pokemon_tower_7f')?.entities?.find((e) => e.id === 'mr_fuji_joe');
         handleInteract({
           kind: 'story_npc',
           id: 'mr_fuji_joe',

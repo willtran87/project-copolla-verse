@@ -506,9 +506,10 @@ def _cat_whiskers(part, head_c, head_r, spread: float = 0.28, lift: float = 0.01
 
 
 def build_meowth(spec: dict):
-    # Rounder cat head, crisp whiskers (2 side pairs + 2 forehead), bold gold Koban coin on brow
-    head_c = (0.0, -0.02, 0.80)
-    head_r = (0.205, 0.175, 0.168)
+    # Compact feline proportions with big wide round cream head, prominent dark-brown ears,
+    # bold gold Koban forehead coin, crisp whisker bars, curled brown-tipped tail.
+    head_c = (0.0, -0.02, 0.66)
+    head_r = (0.242, 0.205, 0.195)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
         pal_extra={"coin_hi": "#f8e08a", "nail": "#f4ead2", "paw": "#8c6239"},
@@ -517,102 +518,93 @@ def build_meowth(spec: dict):
         sculpt_r=head_r,
         sculpt_main="main",
         sculpt_rim=None,
-        sculpt_scale=(0.72, 0.66),
+        sculpt_scale=(0.68, 0.64),
         sculpt_segs=14,
         sculpt_rings=8,
     )
-    # --- ears: broad rounded dark-backed cat ears with warm tan inner faces ---
+    # --- ears: prominent broad dark-brown cat ears with warm tan inner faces ---
     body.tag = "head"
     for side in (1, -1):
-        eb = V(0.125 * side, head_c[1] + 0.015, head_c[2] + head_r[2] * 0.72)
-        pyramid(body, eb, eb + V(0.065 * side, 0.015, 0.185), V(1, 0, 0), V(0, 1, 0), 0.088, 0.038, "inner", segs=7)
-        eb2 = eb + V(-0.004 * side, -0.028, 0.010)
-        pyramid(body, eb2, eb2 + V(0.052 * side, -0.004, 0.125), V(1, 0, 0), V(0, 1, 0), 0.058, 0.016, "dark", segs=7)
+        eb = V(0.145 * side, head_c[1] + 0.015, head_c[2] + head_r[2] * 0.68)
+        pyramid(body, eb, eb + V(0.085 * side, 0.015, 0.205), V(1, 0, 0), V(0, 1, 0), 0.105, 0.044, "dark", segs=7)
+        eb2 = eb + V(-0.004 * side, -0.032, 0.012)
+        pyramid(body, eb2, eb2 + V(0.068 * side, -0.004, 0.145), V(1, 0, 0), V(0, 1, 0), 0.070, 0.018, "inner", segs=7)
     # --- bold oval golden Koban coin on the forehead above Joe's face ---
-    p, n = sphere_dir(head_c, head_r, 58.0, 0.0, 0.004)
+    p, n = sphere_dir(head_c, head_r, 56.0, 0.0, 0.006)
     with mat_slot(body, "gloss"):
-        # Oval coin plate oriented with the brow normal
         u_ax = V(1, 0, 0)
         v_ax = u_ax.cross(n).normalized()
-        pts = [p + u_ax * (0.044 * math.cos(a)) + v_ax * (0.064 * math.sin(a)) for a in (2 * math.pi * i / 12 for i in range(12))]
-        body.plate(pts, n * 0.022, "coin", pal_back="coin")
-        for dz_bar in (-0.024, 0.0, 0.024):
-            bp = p + n * 0.022 + v_ax * dz_bar
-            body.limb([(bp - u_ax * 0.026, 0.006, 0.006), (bp + u_ax * 0.026, 0.006, 0.006)], "coin_hi", segs=5, cap_start="coin_hi", cap_end="coin_hi")
+        pts = [p + u_ax * (0.052 * math.cos(a)) + v_ax * (0.074 * math.sin(a)) for a in (2 * math.pi * i / 12 for i in range(12))]
+        body.plate(pts, n * 0.024, "coin", pal_back="coin")
+        for dz_bar in (-0.028, 0.0, 0.028):
+            bp = p + n * 0.024 + v_ax * dz_bar
+            body.limb([(bp - u_ax * 0.030, 0.007, 0.007), (bp + u_ax * 0.030, 0.007, 0.007)], "coin_hi", segs=5, cap_start="coin_hi", cap_end="coin_hi")
     # --- crisp side whiskers + 2 tall forehead whiskers ---
-    _cat_whiskers(body, head_c, head_r, spread=0.28, lift=0.015)
+    _cat_whiskers(body, head_c, head_r, spread=0.30, lift=0.018)
     for side in (1, -1):
-        wb = V(0.058 * side, head_c[1] - 0.04, head_c[2] + head_r[2] * 0.85)
-        wt = V(0.105 * side, head_c[1] - 0.06, head_c[2] + head_r[2] + 0.16)
-        body.limb([(wb, 0.008, 0.008), (wt, 0.003, 0.003)], "horn", segs=5, cap_start="horn", cap_end="horn")
+        wb = V(0.072 * side, head_c[1] - 0.04, head_c[2] + head_r[2] * 0.85)
+        wt = V(0.125 * side, head_c[1] - 0.06, head_c[2] + head_r[2] + 0.17)
+        body.limb([(wb, 0.009, 0.009), (wt, 0.004, 0.004)], "horn", segs=5, cap_start="horn", cap_end="horn")
 
-    # --- slim pear-shaped feline torso (integrated lighter belly) ---
+    # --- compact feline torso (less tall cylindrical body) ---
     body.tag = "body"
     segs = 12
     rows = [
-        (0.27, 0.02, 0.105, 0.095),
-        (0.36, 0.015, 0.150, 0.125),
-        (0.47, 0.005, 0.158, 0.130),
-        (0.58, -0.005, 0.128, 0.108),
-        (0.66, -0.01, 0.085, 0.080),
+        (0.21, 0.02, 0.105, 0.095),
+        (0.29, 0.015, 0.142, 0.120),
+        (0.38, 0.005, 0.146, 0.122),
+        (0.46, -0.005, 0.118, 0.102),
+        (0.52, -0.01, 0.088, 0.082),
     ]
 
     def torso_pal(k, i):
         return "hi" if (i in (0, 1, segs - 1) and k in (1, 2)) else "main"
 
     vloft(body, rows, segs, torso_pal, cap_start="main", cap_end="main")
-    neck_bridge(body, (0.0, -0.015, 0.62), 0.085, 0.078, head_c, (1, 1, 1), "main", head_r=head_r)
-    # haunch bulges
+    neck_bridge(body, (0.0, -0.015, 0.49), 0.088, 0.082, head_c, (1, 1, 1), "main", head_r=head_r)
     for side in (1, -1):
-        body.sphere(V(0.095 * side, 0.045, 0.30), 0.082, 0.085, 0.075, "main", segs=8, rings=5)
+        body.sphere(V(0.090 * side, 0.035, 0.24), 0.078, 0.080, 0.070, "main", segs=8, rings=5)
 
-    # --- thin legs with brown socks and brown arched paws ---
+    # --- compact legs with brown socks and brown arched paws ---
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
-        hx, hz = 0.095, 0.30
+        hx, hz = 0.090, 0.24
         hp = V(hx * side, 0.01, hz)
-        body.sphere(hp, 0.056, 0.058, 0.054, "main", segs=8, rings=5)
-        kn = V(hx * 1.08 * side, -0.03, 0.17)
+        body.sphere(hp, 0.054, 0.056, 0.052, "main", segs=8, rings=5)
+        kn = V(hx * 1.08 * side, -0.03, 0.135)
         an = V(hx * 1.12 * side, -0.02, 0.025)
-        body.limb([(hp, 0.050, 0.054), (kn, 0.040, 0.042), (an, 0.034, 0.036)], "main", segs=7, cap_start="main", cap_end="paw")
-        body.limb([(V(hx * 1.11 * side, -0.005, 0.14), 0.038, 0.040), (an, 0.037, 0.039)], "paw", segs=7, cap_start="paw", cap_end="paw")
-        arched_paw(body, hx * 1.12 * side, -0.050, 0.0, 0.105, 0.150, 0.052, "paw", pal_claw="nail", claw_count=3, claw_len=0.035, claw_r=0.010)
+        body.limb([(hp, 0.048, 0.052), (kn, 0.038, 0.040), (an, 0.034, 0.036)], "main", segs=7, cap_start="main", cap_end="paw")
+        body.limb([(V(hx * 1.11 * side, -0.005, 0.115), 0.037, 0.039), (an, 0.036, 0.038)], "paw", segs=7, cap_start="paw", cap_end="paw")
+        arched_paw(body, hx * 1.12 * side, -0.048, 0.0, 0.102, 0.145, 0.050, "paw", pal_claw="nail", claw_count=3, claw_len=0.034, claw_r=0.010)
 
     # --- arms: one playfully raised, one swinging forward ---
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = tag
-        sh = V(0.140 * side, 0.0, 0.575)
-        body.sphere(sh, 0.052, 0.052, 0.050, "main", segs=8, rings=5)
+        sh = V(0.135 * side, 0.0, 0.455)
+        body.sphere(sh, 0.048, 0.048, 0.046, "main", segs=8, rings=5)
         if side == 1:
-            el = V(0.265 * side, -0.05, 0.62)
-            hd = V(0.305 * side, -0.10, 0.80)
+            el = V(0.255 * side, -0.05, 0.495)
+            hd = V(0.300 * side, -0.10, 0.655)
             ft = V(0.0, 0.0, 1.0)
         else:
-            el = V(0.250 * side, -0.07, 0.49)
-            hd = V(0.285 * side, -0.20, 0.40)
+            el = V(0.240 * side, -0.07, 0.385)
+            hd = V(0.275 * side, -0.18, 0.310)
             ft = V(0.0, -0.6, -0.8)
-        catmull_tube(body, [sh, el, hd], [(0.040, 0.040), (0.034, 0.034), (0.034, 0.034)], segs=7, samples=2, pal_fn="main", cap_start="main", cap_end="main")
-        body.sphere(hd, 0.050, 0.050, 0.046, "main", segs=8, rings=5)
-        # three tiny toe-beans fingers
-        for dx in (-0.026, 0.0, 0.026):
-            fb = hd + V(dx, -0.02, 0.0) + (ft.normalized() * 0.035)
-            body.sphere(fb, 0.018, 0.018, 0.018, "main", segs=5, rings=3)
+        catmull_tube(body, [sh, el, hd], [(0.038, 0.038), (0.033, 0.033), (0.033, 0.033)], segs=7, samples=2, pal_fn="main", cap_start="main", cap_end="main")
+        body.sphere(hd, 0.048, 0.048, 0.044, "main", segs=8, rings=5)
+        for dx in (-0.024, 0.0, 0.024):
+            fb = hd + V(dx, -0.02, 0.0) + (ft.normalized() * 0.032)
+            body.sphere(fb, 0.017, 0.017, 0.017, "main", segs=5, rings=3)
 
-    # --- long S-curved tail ending in a dark-tipped curl ---
+    # --- curled brown-tipped tail ---
     body.tag = "tail"
-    pts = [V(0.0, 0.08, 0.29), V(0.0, 0.24, 0.27), V(0.0, 0.42, 0.34), V(0.0, 0.50, 0.52), V(0.0, 0.44, 0.70)]
-    cx, cz = 0.30, 0.78
-    for a_deg, r in ((10, 0.17), (60, 0.15), (110, 0.125), (165, 0.10), (225, 0.075), (290, 0.05), (350, 0.035)):
-        a = math.radians(a_deg)
-        pts.append(V(0.0, 0.44 - 0.14 + 0.14 * math.cos(a) * (r / 0.17) - 0.02, cz + 0.12 * math.sin(a) * (r / 0.17) + 0.0))
-    # replace curl with a cleaner spiral around a centre in the Y-Z plane
-    curl_c = V(0.0, 0.30, 0.80)
+    curl_c = V(0.06, 0.28, 0.64)
     spiral = []
-    for a_deg, r in ((0, 0.150), (55, 0.135), (110, 0.118), (170, 0.098), (235, 0.078), (300, 0.060), (360, 0.045), (420, 0.034)):
+    for a_deg, r in ((0, 0.145), (55, 0.130), (110, 0.112), (170, 0.094), (235, 0.075), (300, 0.058), (360, 0.044), (420, 0.032)):
         a = math.radians(a_deg)
-        spiral.append(curl_c + V(0.0, 0.150 * 0 + r * math.cos(a + math.pi), r * math.sin(a + math.pi) * -1.0))
-    tail_pts = [V(0.0, 0.08, 0.29), V(0.0, 0.24, 0.27), V(0.0, 0.42, 0.34), V(0.0, 0.50, 0.52), V(0.0, 0.46, 0.70)] + spiral
-    radii = [(0.045, 0.045), (0.040, 0.040), (0.036, 0.036), (0.032, 0.032), (0.030, 0.030)] + [(0.030 - 0.0012 * j, 0.030 - 0.0012 * j) for j in range(len(spiral))]
+        spiral.append(curl_c + V(0.04, r * math.cos(a + math.pi), r * math.sin(a + math.pi) * -1.0))
+    tail_pts = [V(0.0, 0.08, 0.24), V(0.02, 0.23, 0.22), V(0.05, 0.40, 0.28), V(0.07, 0.46, 0.44), V(0.08, 0.42, 0.56)] + spiral
+    radii = [(0.044, 0.044), (0.039, 0.039), (0.035, 0.035), (0.032, 0.032), (0.030, 0.030)] + [(0.030 - 0.0012 * j, 0.030 - 0.0012 * j) for j in range(len(spiral))]
     n_ctrl = len(tail_pts)
     catmull_tube(
         body,
@@ -620,20 +612,20 @@ def build_meowth(spec: dict):
         radii,
         segs=7,
         samples=2,
-        pal_fn=lambda k, _i: "paw" if k >= int(0.62 * (n_ctrl - 1) * 2) else "main",
+        pal_fn=lambda k, _i: "paw" if k >= int(0.58 * (n_ctrl - 1) * 2) else "main",
         cap_start="main",
         cap_end="paw",
     )
 
     bones = [
-        ("Root", None, (0.0, 0.02, 0.15), (0.0, 0.02, 0.32)),
-        ("Body", "Root", (0.0, 0.02, 0.32), (0.0, -0.015, 0.62)),
-        ("Head", "Body", (0.0, -0.015, 0.62), (0.0, head_c[1], head_c[2] + head_r[2])),
-        ("Tail", "Body", (0.0, 0.08, 0.29), (0.0, 0.46, 0.66)),
-        ("Arm.L", "Body", (0.14, 0.0, 0.575), (0.305, -0.10, 0.80)),
-        ("Arm.R", "Body", (-0.14, 0.0, 0.575), (-0.285, -0.20, 0.40)),
-        ("Leg.L", "Root", (0.095, 0.01, 0.30), (0.106, 0.0, 0.03)),
-        ("Leg.R", "Root", (-0.095, 0.01, 0.30), (-0.106, 0.0, 0.03)),
+        ("Root", None, (0.0, 0.02, 0.13), (0.0, 0.02, 0.26)),
+        ("Body", "Root", (0.0, 0.02, 0.26), (0.0, -0.015, 0.49)),
+        ("Head", "Body", (0.0, -0.015, 0.49), (0.0, head_c[1], head_c[2] + head_r[2])),
+        ("Tail", "Body", (0.0, 0.08, 0.24), (0.06, 0.42, 0.54)),
+        ("Arm.L", "Body", (0.135, 0.0, 0.455), (0.300, -0.10, 0.655)),
+        ("Arm.R", "Body", (-0.135, 0.0, 0.455), (-0.275, -0.18, 0.310)),
+        ("Leg.L", "Root", (0.090, 0.01, 0.24), (0.101, 0.0, 0.03)),
+        ("Leg.R", "Root", (-0.090, 0.01, 0.24), (-0.101, 0.0, 0.03)),
     ]
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=head_c)
 
@@ -642,9 +634,9 @@ def build_meowth(spec: dict):
 # #053 Persian
 # --------------------------------------------------------------------------------------
 def build_persian(spec: dict):
-    # Broader sleek muscular cream cougar chest, rounded dark-rimmed ears, bold red forehead gem
-    head_c = (0.0, -0.50, 0.69)
-    head_r = (0.155, 0.138, 0.134)
+    # Sleek muscular cream cougar silhouette, rounded dark-rimmed ears, bold red forehead gem
+    head_c = (0.0, -0.49, 0.68)
+    head_r = (0.156, 0.140, 0.135)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
         pal_extra={"nail": "#f3ead6", "tan": "#d8c096"},
@@ -658,29 +650,28 @@ def build_persian(spec: dict):
         sculpt_rings=8,
     )
     body.tag = "head"
-    # Rounded dark-rimmed cat ears with tan inner faces
+    # Rounded dark-rimmed cat ears firmly rooted in the head with tan inner faces
     for side in (1, -1):
-        eb = V(0.095 * side, head_c[1] + 0.015, head_c[2] + head_r[2] * 0.72)
-        pyramid(body, eb, eb + V(0.055 * side, 0.018, 0.145), V(1, 0, 0), V(0, 1, 0), 0.076, 0.038, "inner", segs=8)
-        eb2 = eb + V(-0.002 * side, -0.028, 0.008)
-        pyramid(body, eb2, eb2 + V(0.044 * side, 0.0, 0.100), V(1, 0, 0), V(0, 1, 0), 0.048, 0.016, "tan", segs=7)
+        ep = V(0.115 * side, head_c[1] + 0.018, head_c[2] + head_r[2] * 0.92)
+        body.sphere(ep, 0.072, 0.028, 0.078, "inner", segs=10, rings=5)
+        body.sphere(ep + V(-0.004 * side, -0.014, -0.008), 0.052, 0.024, 0.056, "tan", segs=9, rings=4)
     # Bold glossy red oval forehead gem
     p, n = sphere_dir(head_c, head_r, 60.0, 0.0, 0.005)
     with mat_slot(body, "gloss"):
         body.sphere(p + n * 0.008, 0.026, 0.018, 0.032, "gem", segs=8, rings=5)
     _cat_whiskers(body, head_c, head_r, spread=0.26, lift=0.0)
 
-    # --- broader sleek muscular cougar torso, deep broad chest tapering to a tucked waist ---
+    # --- sleek muscular cougar torso, smooth shoulders tapering to a tucked waist ---
     body.tag = "body"
     tz = 0.45
     rows = [
-        (-0.40, tz + 0.04, 0.115, 0.115),
-        (-0.28, tz + 0.02, 0.185, 0.175),
-        (-0.14, tz, 0.180, 0.172),
-        (0.04, tz, 0.148, 0.145),
-        (0.20, tz + 0.01, 0.148, 0.142),
-        (0.34, tz + 0.015, 0.172, 0.162),
-        (0.44, tz + 0.01, 0.110, 0.115),
+        (-0.39, tz + 0.04, 0.112, 0.115),
+        (-0.27, tz + 0.02, 0.172, 0.168),
+        (-0.13, tz, 0.168, 0.165),
+        (0.04, tz, 0.142, 0.142),
+        (0.20, tz + 0.01, 0.145, 0.140),
+        (0.34, tz + 0.015, 0.165, 0.158),
+        (0.44, tz + 0.01, 0.108, 0.112),
     ]
     segs = 12
 
@@ -688,25 +679,25 @@ def build_persian(spec: dict):
         return "tan" if i in (0, 1, segs - 1) else "main"
 
     yloft(body, rows, segs, torso_pal, cap_start="main", cap_end="main")
-    neck_bridge(body, (0.0, -0.35, tz + 0.07), 0.125, 0.118, head_c, (1, 1, 1), "main", head_r=head_r)
+    neck_bridge(body, (0.0, -0.35, tz + 0.07), 0.122, 0.115, head_c, (1, 1, 1), "main", head_r=head_r)
     with mat_slot(body, "matte"):
         for side in (1, -1):
-            body.sphere(V(0.145 * side, -0.24, tz + 0.01), 0.095, 0.125, 0.110, "main", segs=8, rings=5)  # broad shoulder
-            body.sphere(V(0.140 * side, 0.30, tz + 0.01), 0.100, 0.130, 0.118, "main", segs=8, rings=5)  # muscular haunch
+            body.sphere(V(0.118 * side, -0.24, tz + 0.01), 0.072, 0.108, 0.095, "main", segs=8, rings=5)  # sleek shoulder
+            body.sphere(V(0.124 * side, 0.30, tz + 0.01), 0.082, 0.115, 0.105, "main", segs=8, rings=5)  # muscular haunch
 
     # --- long graceful legs, wider athletic stance ---
     for tag, is_f, side, lx, ly in (
-        ("arm_l", True, 1, 0.135, -0.33),
-        ("arm_r", True, -1, 0.135, -0.22),
-        ("leg_l", False, 1, 0.130, 0.24),
-        ("leg_r", False, -1, 0.130, 0.34),
+        ("arm_l", True, 1, 0.122, -0.33),
+        ("arm_r", True, -1, 0.122, -0.22),
+        ("leg_l", False, 1, 0.122, 0.24),
+        ("leg_r", False, -1, 0.122, 0.34),
     ):
-        quad_leg(body, is_f, side, tag, lx, ly, tz - 0.02, 0.058, 0.032, "main", "main", pal_claw="nail", claw_count=3)
+        quad_leg(body, is_f, side, tag, lx, ly, tz - 0.02, 0.056, 0.031, "main", "main", pal_claw="nail", claw_count=3)
 
-    # --- long sweeping tail ending in a graceful spiral curl ---
+    # --- long sweeping tail ending in a graceful spiral curl slightly off-center ---
     body.tag = "tail"
-    base_pts = [V(0.0, 0.40, tz + 0.02), V(0.0, 0.58, tz - 0.04), V(0.0, 0.76, tz + 0.02), V(0.0, 0.90, tz + 0.15), V(0.0, 0.93, tz + 0.31)]
-    cc = V(0.0, 0.79, tz + 0.36)
+    base_pts = [V(0.0, 0.40, tz + 0.02), V(0.03, 0.58, tz - 0.04), V(0.07, 0.76, tz + 0.02), V(0.10, 0.90, tz + 0.15), V(0.11, 0.93, tz + 0.31)]
+    cc = V(0.11, 0.79, tz + 0.36)
     spiral = []
     for a_deg, r in ((0, 0.140), (60, 0.126), (120, 0.110), (180, 0.092), (240, 0.075), (300, 0.060), (360, 0.048)):
         a = math.radians(a_deg)
@@ -719,7 +710,7 @@ def build_persian(spec: dict):
         ("Root", None, (0.0, 0.02, 0.20), (0.0, 0.02, tz)),
         ("Body", "Root", (0.0, 0.02, tz), (0.0, -0.36, tz + 0.07)),
         ("Head", "Body", (0.0, -0.36, tz + 0.07), (0.0, head_c[1], head_c[2] + head_r[2])),
-        ("Tail", "Body", (0.0, 0.40, tz + 0.02), (0.0, 0.92, tz + 0.30)),
+        ("Tail", "Body", (0.0, 0.40, tz + 0.02), (0.11, 0.92, tz + 0.30)),
         ("Arm.L", "Root", (0.105, -0.28, tz - 0.02), (0.105, -0.32, 0.03)),
         ("Arm.R", "Root", (-0.105, -0.28, tz - 0.02), (-0.105, -0.26, 0.03)),
         ("Leg.L", "Root", (0.108, 0.29, tz - 0.02), (0.108, 0.26, 0.03)),
@@ -869,21 +860,21 @@ def build_golduck(spec: dict):
     p, n = sphere_dir(head_c, head_r, 62.0, 0.0, 0.005)
     with mat_slot(body, "gloss"):
         body.sphere(p + n * 0.008, 0.025, 0.018, 0.032, "gem", segs=8, rings=5)
-    # Stronger broader pale duck bill below the chin
-    bill_z = head_c[2] - head_r[2] * 0.72 - 0.036
-    duck_bill(body, (0.0, head_c[1] - 0.048, bill_z), 0.330, 0.092, 0.132, 0.024, 0.036, 0.045, "bill", pal_under="bill", n=10, taper_start=0.62, tip_w=0.0)
+    # Sleek pointed duck bill attached cleanly below Joe's chin (vm <= 0.80 clear, zero floating gap)
+    bill_z = head_c[2] - head_r[2] * 0.72
+    duck_bill(body, (0.0, head_c[1] - 0.025, bill_z), 0.295, 0.082, 0.096, 0.024, 0.030, 0.038, "bill", pal_under="bill", n=10, taper_start=0.45, tip_w=0.018)
     for side in (1, -1):
-        body.sphere(V(0.036 * side, head_c[1] - 0.125, bill_z + 0.032), 0.010, 0.015, 0.008, "dark", segs=5, rings=3)
+        body.sphere(V(0.034 * side, head_c[1] - 0.130, bill_z + 0.018), 0.009, 0.014, 0.007, "dark", segs=5, rings=3)
 
     # --- athletic V-tapered deep-blue kappa torso ---
     body.tag = "body"
     segs = 12
     rows = [
-        (0.38, 0.06, 0.145, 0.120),
-        (0.49, 0.045, 0.175, 0.138),
-        (0.62, 0.015, 0.185, 0.145),
-        (0.74, -0.025, 0.205, 0.148),
-        (0.83, -0.060, 0.135, 0.105),
+        (0.38, 0.06, 0.140, 0.118),
+        (0.49, 0.045, 0.165, 0.134),
+        (0.62, 0.015, 0.175, 0.140),
+        (0.74, -0.025, 0.195, 0.144),
+        (0.83, -0.060, 0.132, 0.102),
         (0.88, -0.085, 0.100, 0.085),
     ]
 
@@ -895,7 +886,7 @@ def build_golduck(spec: dict):
     for z0, cy, dz in ((0.80, 0.095, 0.08), (0.68, 0.125, 0.09), (0.56, 0.145, 0.085)):
         body.cone(V(0.0, cy, z0), V(0.0, cy + 0.080, z0 + dz), (0.034, 0.022), "dark", segs=5)
     for side in (1, -1):
-        body.sphere(V(0.205 * side, -0.03, 0.75), 0.072, 0.072, 0.068, "main", segs=8, rings=5)
+        body.sphere(V(0.185 * side, -0.03, 0.75), 0.068, 0.068, 0.065, "main", segs=8, rings=5)
 
     # --- muscular legs with broader webbed clawed feet ---
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
@@ -1042,9 +1033,89 @@ def build_venomoth(spec: dict):
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="winged", face_target=head_c, hover_z=0.18)
 
 
+def build_venonat(spec: dict):
+    # Soft fluffy purple fur-ball bug silhouette (shorter softer fur tufts, not sea-urchin spikes),
+    # cute stubby brown feet & front hands, twin sweeping cream antennae.
+    flush_c = (0.0, -0.01, 0.34)
+    flush_r = (0.275, 0.250, 0.255)
+    col, mat_pal, body, pal = setup_late_creature(
+        spec,
+        pal_extra={"fur_lt": "#7b5eb0", "tan": "#b89c86"},
+        face_mode="flush",
+        flush_c=flush_c,
+        flush_r=flush_r,
+        flush_scale=(0.80, 0.76),
+        flush_tag="body",
+        flush_protrude=0.012,
+    )
+    body.tag = "body"
+    with mat_slot(body, "matte"):
+        body.sphere((0.0, 0.01, 0.33), 0.290, 0.265, 0.265, "main", segs=16, rings=10)
+        # Soft shorter broader fur tufts around perimeter & crown (avoiding face front)
+        tufts = (
+            (0.0, 0.02, 0.59, 0.085, 0.075),
+            (0.14, 0.04, 0.54, 0.075, 0.070),
+            (-0.14, 0.04, 0.54, 0.075, 0.070),
+            (0.25, 0.02, 0.45, 0.075, 0.065),
+            (-0.25, 0.02, 0.45, 0.075, 0.065),
+            (0.28, 0.02, 0.33, 0.078, 0.065),
+            (-0.28, 0.02, 0.33, 0.078, 0.065),
+            (0.24, 0.02, 0.21, 0.072, 0.060),
+            (-0.24, 0.02, 0.21, 0.072, 0.060),
+            (0.12, 0.22, 0.42, 0.080, 0.070),
+            (-0.12, 0.22, 0.42, 0.080, 0.070),
+            (0.0, 0.25, 0.30, 0.082, 0.068),
+        )
+        for tx, ty, tz, r_base, h_tuft in tufts:
+            c = V(0.0, 0.01, 0.33)
+            p = V(tx, ty, tz)
+            d = (p - c).normalized()
+            body.cone(p - d * 0.03, p + d * h_tuft, r_base, "fur_lt", segs=6)
+
+    # Twin sweeping cream antennae with rounded paddle tips
+    body.tag = "body"
+    with mat_slot(body, "matte"):
+        for side in (1, -1):
+            a_pts = [
+                V(0.065 * side, -0.02, 0.56),
+                V(0.115 * side, 0.04, 0.69),
+                V(0.175 * side, 0.13, 0.80),
+            ]
+            catmull_tube(body, a_pts, [(0.016, 0.016), (0.014, 0.014), (0.012, 0.012)], segs=6, samples=2, pal_fn="hi", cap_start="hi", cap_end="hi")
+            body.sphere(a_pts[-1], 0.036, 0.046, 0.024, "hi", segs=8, rings=5)
+
+    # Cute stubby tan-brown front hands tucked on chest
+    for side, tag in ((1, "arm_l"), (-1, "arm_r")):
+        body.tag = tag
+        hc = V(0.175 * side, -0.225, 0.220)
+        with mat_slot(body, "matte"):
+            body.sphere(hc, 0.044, 0.046, 0.042, "tan", segs=8, rings=5)
+            for dx, dz in ((-0.022, 0.022), (0.0, 0.028), (0.022, 0.018)):
+                body.sphere(hc + V(dx * side, -0.025, dz - 0.01), 0.016, 0.018, 0.016, "tan", segs=5, rings=3)
+
+    # Cute stubby tan-brown oval feet planted at Z=0
+    for side, tag in ((1, "leg_l"), (-1, "leg_r")):
+        body.tag = tag
+        with mat_slot(body, "matte"):
+            body.sphere(V(0.135 * side, -0.035, 0.048), 0.072, 0.115, 0.048, "tan", segs=10, rings=5)
+
+    bones = [
+        ("Root", None, (0.0, 0.0, 0.14), (0.0, 0.0, 0.26)),
+        ("Body", "Root", (0.0, 0.0, 0.26), (0.0, -0.01, 0.54)),
+        ("Head", "Body", (0.0, -0.01, 0.54), (0.0, 0.08, 0.80)),
+        ("Tail", "Body", (0.0, 0.24, 0.22), (0.0, 0.30, 0.20)),
+        ("Arm.L", "Body", (0.14, -0.18, 0.22), (0.18, -0.24, 0.22)),
+        ("Arm.R", "Body", (-0.14, -0.18, 0.22), (-0.18, -0.24, 0.22)),
+        ("Leg.L", "Root", (0.135, -0.02, 0.10), (0.135, -0.04, 0.02)),
+        ("Leg.R", "Root", (-0.135, -0.02, 0.10), (-0.135, -0.04, 0.02)),
+    ]
+    finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=flush_c)
+
+
 CUSTOM_BUILDERS = {
     "parasjoe": build_paras,
     "parasectjoe": build_parasect,
+    "venonatjoe": build_venonat,
     "venomothjoe": build_venomoth,
     "meowthjoe": build_meowth,
     "persianjoe": build_persian,

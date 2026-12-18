@@ -1,0 +1,2357 @@
+import * as THREE from 'three';
+import {
+  getStdMat,
+  getEmissiveMat,
+  buildFacetedRockGeo,
+  sharedDungeonGeo,
+  mergePartGeometries,
+  getDungeonStyle,
+  getTallGrassTuftGeo,
+  getPineCrownGeo,
+  getOakCrownGeo,
+  getCrystalClusterGeo,
+  getPropGeometries,
+} from './dungeonStyles.js';
+import { DUNGEON_TILES, decodeDungeonTiles } from '../data/pokeredDungeonData.js';
+import { ITEMS } from '../data/items.js';
+
+export const DUNGEON_TILE_SIZE = 1.25;
+const S = DUNGEON_TILE_SIZE;
+
+const KEY_ITEM_PICKUPS = new Set([
+  'silph_scope',
+  'lift_key',
+  'secret_key',
+  'card_key',
+  'helix_fossil',
+  'dome_fossil',
+  'old_amber',
+  'gold_teeth',
+  'oaks_parcel',
+  'ss_ticket',
+  'poke_flute',
+  'town_map',
+  'bicycle',
+  'bike_voucher',
+]);
+
+function hash2D(tx, ty) {
+  let h = (tx * 374761393 + ty * 668265263) ^ 0x5bf03635;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+export function tileToLocal(spec, tx, ty) {
+  const halfW = (spec.w * S) * 0.5;
+  const halfD = (spec.h * S) * 0.5;
+  return {
+    x: (tx + 0.5) * S - halfW,
+    z: (ty + 0.5) * S - halfD,
+  };
+}
+
+export function localToTile(grid, lx, lz) {
+  const tx = Math.floor((lx + grid.halfW) / S);
+  const ty = Math.floor((lz + grid.halfD) / S);
+  return { tx, ty };
+}
+
+function tileAt(tiles, w, h, tx, ty) {
+  if (tx < 0 || ty < 0 || tx >= w || ty >= h) return DUNGEON_TILES.VOID;
+  return tiles[ty * w + tx];
+}
+
+function isWallOrVoid(t) {
+  return t === DUNGEON_TILES.VOID || t === DUNGEON_TILES.WALL;
+}
+
+function isWalkableBase(t) {
+  return (
+    t !== DUNGEON_TILES.VOID &&
+    t !== DUNGEON_TILES.WALL &&
+    t !== DUNGEON_TILES.PROP &&
+    t !== DUNGEON_TILES.WATER &&
+    t !== DUNGEON_TILES.CARD_DOOR
+  );
+}
+
+function sharedGeo(key, factory) {
+  return sharedDungeonGeo(key, factory);
+}
+
+function buildInstancedLayer(parent, geo, mat, transforms, colors = null, { castShadow = false, receiveShadow = true } = {}) {
+  if (!transforms.length) return null;
+  const mesh = new THREE.InstancedMesh(geo, mat, transforms.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const p = new THREE.Vector3();
+  const sc = new THREE.Vector3();
+  const c = new THREE.Color();
+
+  for (let i = 0; i < transforms.length; i++) {
+    const t = transforms[i];
+    p.set(t.x, t.y, t.z);
+    e.set(t.rx || 0, t.ry || 0, t.rz || 0);
+    q.setFromEuler(e);
+    sc.set(t.sx ?? 1, t.sy ?? 1, t.sz ?? 1);
+    m.compose(p, q, sc);
+    mesh.setMatrixAt(i, m);
+    if (colors) {
+      c.setHex(colors[i]);
+      mesh.setColorAt(i, c);
+    }
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  if (colors && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  parent.add(mesh);
+  return mesh;
+}
+
+function pickOpenAdjacentYaw(tiles, w, h, tx, ty, fallbackYaw = 0) {
+  // Yaw in Three.js (+Z = 0, +X = PI/2, -Z = PI, -X = -PI/2)
+  const dirs = [
+    [0, 1, 0],
+    [1, 0, Math.PI * 0.5],
+    [-1, 0, -Math.PI * 0.5],
+    [0, -1, Math.PI],
+  ];
+  for (const [dx, dy, yaw] of dirs) {
+    const nt = tileAt(tiles, w, h, tx + dx, ty + dy);
+    if (isWalkableBase(nt)) return yaw;
+  }
+  return fallbackYaw;
+}
+
+function findNearestWalkable(tiles, w, h, tx, ty, maxR = 2) {
+  const cur = tileAt(tiles, w, h, tx, ty);
+  if (isWalkableBase(cur)) return { x: tx, y: ty };
+  for (let r = 1; r <= maxR; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+        const nx = tx + dx;
+        const ny = ty + dy;
+        if (isWalkableBase(tileAt(tiles, w, h, nx, ny))) {
+          return { x: nx, y: ny };
+        }
+      }
+    }
+  }
+  return { x: tx, y: ty };
+}
+
+function findPushDestination(tiles, w, h, tx, ty) {
+  // Prefer pushing onto an adjacent floor/path tile or hole tile so boulders can always move 1 tile out of the way
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  for (const [dx, dy] of dirs) {
+    const nx = tx + dx;
+    const ny = ty + dy;
+    const nt = tileAt(tiles, w, h, nx, ny);
+    if (nt === DUNGEON_TILES.HOLE || isWalkableBase(nt)) {
+      return { x: nx, y: ny };
+    }
+  }
+  return { x: tx + 1, y: ty };
+}
+
+function getStairTarget(spec, tx, ty, tiles) {
+  // Local +Z is the open-approach side of the staircase:
+  // South (+Z, dy=+1) => yaw=0, East (+X, dx=+1) => yaw=+PI/2,
+  // West (-X, dx=-1) => yaw=-PI/2, North (-Z, dy=-1) => yaw=PI.
+  const dirs = [
+    [0, 1, 0],
+    [1, 0, Math.PI * 0.5],
+    [-1, 0, -Math.PI * 0.5],
+    [0, -1, Math.PI],
+  ];
+  let bestYaw = 0;
+  let bestScore = -1;
+  for (let i = 0; i < dirs.length; i++) {
+    const [dx, dy, yaw] = dirs[i];
+    const nt = tileAt(tiles, spec.w, spec.h, tx + dx, ty + dy);
+    if (!isWalkableBase(nt) || nt === DUNGEON_TILES.STAIR_UP || nt === DUNGEON_TILES.STAIR_DOWN) {
+      continue;
+    }
+    const opp = tileAt(tiles, spec.w, spec.h, tx - dx, ty - dy);
+    const oppClosed = isWallOrVoid(opp) || opp === DUNGEON_TILES.PROP ? 10 : 0;
+    const score = oppClosed + (dirs.length - i);
+    if (score > bestScore) {
+      bestScore = score;
+      bestYaw = yaw;
+    }
+  }
+  return bestYaw;
+}
+
+function buildStaircaseMesh(parentGroup, x, z, isUp, yaw, pal) {
+  const grp = new THREE.Group();
+  grp.position.set(x, 0, z);
+  grp.rotation.y = yaw;
+  parentGroup.add(grp);
+
+  const treadMat = getStdMat(pal.stair, { roughness: 0.72, metalness: 0.06, flatShading: true });
+  const riserMat = getStdMat(pal.wallCap, { roughness: 0.88, metalness: 0.04, flatShading: true });
+  const railMat = getStdMat(pal.curb ?? pal.wallCap, { roughness: 0.82, metalness: 0.08, flatShading: true });
+  const shaftMat = getStdMat(0x060911, { roughness: 0.98, metalness: 0.02, flatShading: true });
+
+  const steps = 4;
+  const stepD = (S * 0.78) / steps;
+
+  if (isUp) {
+    const amberEmissive = getEmissiveMat(0xf59e0b, 0xd97706, 0.5, { roughness: 0.3, flatShading: true });
+    for (let i = 0; i < steps; i++) {
+      const sz = S * 0.36 - (i + 0.5) * stepD;
+      const h = (i + 1) * 0.16;
+      const riser = new THREE.Mesh(
+        sharedGeo(`stUpRiser_${i}`, () => new THREE.BoxGeometry(S * 0.76, h, stepD * 0.96)),
+        riserMat
+      );
+      riser.position.set(0, h * 0.5, sz);
+      riser.castShadow = true;
+      riser.receiveShadow = true;
+      grp.add(riser);
+
+      const nosing = new THREE.Mesh(
+        sharedGeo('stUpNosing', () => new THREE.BoxGeometry(S * 0.78, 0.035, stepD * 1.02)),
+        treadMat
+      );
+      nosing.position.set(0, h + 0.004, sz);
+      nosing.castShadow = true;
+      nosing.receiveShadow = true;
+      grp.add(nosing);
+    }
+
+    // Side curbs + handrail caps
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(
+        sharedGeo('stUpCurb', () => new THREE.BoxGeometry(0.11, 0.66, S * 0.88)),
+        railMat
+      );
+      curb.position.set(side * (S * 0.43), 0.33, -0.02);
+      curb.castShadow = true;
+      curb.receiveShadow = true;
+      grp.add(curb);
+
+      const post = new THREE.Mesh(
+        sharedGeo('stUpPost', () => new THREE.BoxGeometry(0.14, 0.08, 0.14)),
+        amberEmissive
+      );
+      post.position.set(side * (S * 0.43), 0.68, -S * 0.36);
+      grp.add(post);
+    }
+
+    // Warm amber top landing trim & entry threshold trim
+    const topBar = new THREE.Mesh(
+      sharedGeo('stAmberTop', () => new THREE.BoxGeometry(S * 0.74, 0.045, 0.12)),
+      amberEmissive
+    );
+    topBar.position.set(0, 0.665, -S * 0.34);
+    grp.add(topBar);
+
+    const entryStrip = new THREE.Mesh(
+      sharedGeo('stEntryStrip', () => new THREE.BoxGeometry(S * 0.74, 0.024, 0.08)),
+      amberEmissive
+    );
+    entryStrip.position.set(0, 0.012, S * 0.42);
+    grp.add(entryStrip);
+  } else {
+    // Recessed dark stairwell shaft (no floor slab beneath STAIR_DOWN!)
+    const shaftFloor = new THREE.Mesh(
+      sharedGeo('stDnShaftBot', () => new THREE.BoxGeometry(S * 0.96, 0.06, S * 0.96)),
+      shaftMat
+    );
+    shaftFloor.position.set(0, -0.39, 0);
+    grp.add(shaftFloor);
+
+    const shaftBack = new THREE.Mesh(
+      sharedGeo('stDnShaftBack', () => new THREE.BoxGeometry(S * 0.96, 0.42, 0.08)),
+      shaftMat
+    );
+    shaftBack.position.set(0, -0.19, -S * 0.45);
+    grp.add(shaftBack);
+
+    for (const side of [-1, 1]) {
+      const shaftSide = new THREE.Mesh(
+        sharedGeo('stDnShaftSide', () => new THREE.BoxGeometry(0.08, 0.42, S * 0.96)),
+        shaftMat
+      );
+      shaftSide.position.set(side * (S * 0.45), -0.19, 0);
+      grp.add(shaftSide);
+    }
+
+    // Visible descending steps from +Z (approach) down toward -Z
+    for (let i = 0; i < steps; i++) {
+      const sz = S * 0.34 - (i + 0.5) * stepD;
+      const yTop = -0.055 - i * 0.075;
+      const stepBody = new THREE.Mesh(
+        sharedGeo('stDnStep', () => new THREE.BoxGeometry(S * 0.76, 0.09, stepD * 0.96)),
+        riserMat
+      );
+      stepBody.position.set(0, yTop - 0.045, sz);
+      stepBody.receiveShadow = true;
+      grp.add(stepBody);
+
+      const tread = new THREE.Mesh(
+        sharedGeo('stDnTread', () => new THREE.BoxGeometry(S * 0.76, 0.025, stepD * 0.98)),
+        treadMat
+      );
+      tread.position.set(0, yTop + 0.004, sz);
+      tread.receiveShadow = true;
+      grp.add(tread);
+    }
+
+    const cyanMat = getEmissiveMat(0x38bdf8, 0x0284c7, 0.55, { roughness: 0.28, flatShading: true });
+    const goldMat = getEmissiveMat(0xfacc15, 0xca8a04, 0.38, { roughness: 0.32, flatShading: true });
+
+    // Low side rails framing the descending pit
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(
+        sharedGeo('stDnCurb', () => new THREE.BoxGeometry(0.10, 0.16, S * 0.92)),
+        railMat
+      );
+      curb.position.set(side * (S * 0.43), 0.08, -0.02);
+      curb.castShadow = true;
+      curb.receiveShadow = true;
+      grp.add(curb);
+
+      const post = new THREE.Mesh(
+        sharedGeo('stDnPost', () => new THREE.BoxGeometry(0.13, 0.12, 0.13)),
+        goldMat
+      );
+      post.position.set(side * (S * 0.43), 0.16, S * 0.40);
+      grp.add(post);
+    }
+
+    // Crisp cyan & gold threshold trim facing the open walkable approach (+Z)
+    const cyanBar = new THREE.Mesh(
+      sharedGeo('stDnCyanBar', () => new THREE.BoxGeometry(S * 0.72, 0.032, 0.09)),
+      cyanMat
+    );
+    cyanBar.position.set(0, 0.014, S * 0.43);
+    grp.add(cyanBar);
+
+    const goldSub = new THREE.Mesh(
+      sharedGeo('stDnGoldSub', () => new THREE.BoxGeometry(S * 0.78, 0.018, 0.13)),
+      goldMat
+    );
+    goldSub.position.set(0, 0.006, S * 0.43);
+    grp.add(goldSub);
+  }
+}
+
+function isPlainOpenFloor(t) {
+  return t === DUNGEON_TILES.FLOOR || t === DUNGEON_TILES.PATH || t === DUNGEON_TILES.TALL_GRASS;
+}
+
+function isCabinDoorWarp(spec, roomId, warp) {
+  if (spec?.tileset !== 'SHIP' || !warp) return false;
+  const target = warp.warpTo || '';
+  if (/_rooms|captains_room|kitchen/.test(target)) return true;
+  if (/_rooms|captains_room|kitchen/.test(roomId || '')) return true;
+  return false;
+}
+
+function getPropFacingYaw(tiles, w, h, tx, ty, fallbackYaw = 0) {
+  const dirs = [
+    [0, 1, 0],
+    [1, 0, Math.PI * 0.5],
+    [-1, 0, -Math.PI * 0.5],
+    [0, -1, Math.PI],
+  ];
+  let bestYaw = fallbackYaw;
+  let bestScore = -1;
+  for (let i = 0; i < dirs.length; i++) {
+    const [dx, dy, yaw] = dirs[i];
+    const nt = tileAt(tiles, w, h, tx + dx, ty + dy);
+    if (!isWalkableBase(nt)) continue;
+    const opp = tileAt(tiles, w, h, tx - dx, ty - dy);
+    const oppSolid = isWallOrVoid(opp) || opp === DUNGEON_TILES.PROP ? 10 : 0;
+    const openBonus = isPlainOpenFloor(nt) ? 4 : 0;
+    const score = oppSolid + openBonus + (dirs.length - i);
+    if (score > bestScore) {
+      bestScore = score;
+      bestYaw = yaw;
+    }
+  }
+  return bestYaw;
+}
+
+function resolvePortalFacing(tiles, w, h, tx, ty) {
+  const nT = tileAt(tiles, w, h, tx, ty - 1);
+  const sT = tileAt(tiles, w, h, tx, ty + 1);
+  const wT = tileAt(tiles, w, h, tx - 1, ty);
+  const eT = tileAt(tiles, w, h, tx + 1, ty);
+  const nWall = ty === 0 || isWallOrVoid(nT);
+  const sWall = ty === h - 1 || isWallOrVoid(sT);
+  const wWall = tx === 0 || isWallOrVoid(wT);
+  const eWall = tx === w - 1 || isWallOrVoid(eT);
+
+  // Prefer facing directly inward from a map boundary toward plain walkable floor
+  if (ty === 0 && isPlainOpenFloor(sT)) return [0, 1];
+  if (ty === h - 1 && isPlainOpenFloor(nT)) return [0, -1];
+  if (tx === 0 && isPlainOpenFloor(eT)) return [1, 0];
+  if (tx === w - 1 && isPlainOpenFloor(wT)) return [-1, 0];
+  if (nWall && !sWall) return [0, 1];
+  if (sWall && !nWall) return [0, -1];
+  if (wWall && !eWall) return [1, 0];
+  if (eWall && !wWall) return [-1, 0];
+  if (ty === 0 && !sWall) return [0, 1];
+  if (ty === h - 1 && !nWall) return [0, -1];
+  if (tx === 0 && !eWall) return [1, 0];
+  if (tx === w - 1 && !wWall) return [-1, 0];
+  if (ty === 0) return [0, 1];
+  if (ty === h - 1) return [0, -1];
+  if (tx === 0) return [1, 0];
+  if (tx === w - 1) return [-1, 0];
+  return [0, 1];
+}
+
+function buildPortalArchway(parentGroup, spec, style, roomId, span) {
+  const { minX, maxX, minY, maxY, dx, dy, isElevator, isCabinDoor } = span;
+  const cx = ((minX + maxX) * 0.5 + 0.5) * S - (spec.w * S) * 0.5;
+  const cz = ((minY + maxY) * 0.5 + 0.5) * S - (spec.h * S) * 0.5;
+  const spanCount = dx === 0 ? maxX - minX + 1 : maxY - minY + 1;
+  const spanW = spanCount * S;
+
+  // Yaw aligns local +Z with the open approach direction (dx, dy)
+  let yaw = 0;
+  if (dy === 1) yaw = 0;
+  else if (dy === -1) yaw = Math.PI;
+  else if (dx === 1) yaw = Math.PI * 0.5;
+  else if (dx === -1) yaw = -Math.PI * 0.5;
+
+  const grp = new THREE.Group();
+  grp.position.set(cx, 0, cz);
+  grp.rotation.y = yaw;
+  parentGroup.add(grp);
+
+  const archZ = -S * 0.43;
+  const pillarHalfX = Math.max(0.46, spanW * 0.5 - 0.11);
+  const { tileset, complex, pal } = style;
+
+  if (tileset === 'FOREST') {
+    const postMat = getStdMat(0x5c2d0c, { roughness: 0.86, metalness: 0.03, flatShading: true });
+    const beamMat = getStdMat(0x78350f, { roughness: 0.84, metalness: 0.03, flatShading: true });
+    const mossMat = getStdMat(0x166534, { roughness: 0.82, metalness: 0.02, flatShading: true });
+    const signMat = getStdMat(0xfef3c7, { roughness: 0.74, metalness: 0.02, flatShading: true });
+
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(sharedGeo('archForestPost', () => new THREE.CylinderGeometry(0.14, 0.18, 2.35, 6)), postMat);
+      post.position.set(side * pillarHalfX, 1.175, archZ);
+      post.castShadow = true;
+      grp.add(post);
+
+      const collar = new THREE.Mesh(sharedGeo('archForestCollar', () => new THREE.CylinderGeometry(0.20, 0.20, 0.16, 6)), beamMat);
+      collar.position.set(side * pillarHalfX, 0.08, archZ);
+      grp.add(collar);
+
+      const brace = new THREE.Mesh(sharedGeo('archForestBrace', () => new THREE.BoxGeometry(0.11, 0.52, 0.11)), beamMat);
+      brace.position.set(side * (pillarHalfX - 0.22), 1.96, archZ);
+      brace.rotation.z = side * 0.72;
+      grp.add(brace);
+    }
+
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(pillarHalfX * 2 + 0.44, 0.24, 0.26), beamMat);
+    lintel.position.set(0, 2.28, archZ);
+    lintel.castShadow = true;
+    grp.add(lintel);
+
+    const roofCap = new THREE.Mesh(new THREE.BoxGeometry(pillarHalfX * 2 + 0.62, 0.14, 0.36), postMat);
+    roofCap.position.set(0, 2.45, archZ);
+    grp.add(roofCap);
+
+    for (const mx of [-pillarHalfX * 0.5, pillarHalfX * 0.45]) {
+      const moss = new THREE.Mesh(sharedGeo('archForestMoss', () => new THREE.BoxGeometry(0.62, 0.12, 0.24)), mossMat);
+      moss.position.set(mx, 2.54, archZ);
+      grp.add(moss);
+    }
+
+    const plaque = new THREE.Mesh(sharedGeo('archForestSign', () => new THREE.BoxGeometry(0.96, 0.24, 0.06)), signMat);
+    plaque.position.set(0, 2.28, archZ + 0.14);
+    grp.add(plaque);
+    return;
+  }
+
+  // Architectural / Cavern / Ship / Cemetery / Facility Portal Archway
+  const isCavern = tileset === 'CAVERN';
+  const isShip = tileset === 'SHIP';
+  const isCemetery = tileset === 'CEMETERY';
+  const pillarW = spanCount === 1 ? 0.18 : 0.24;
+  const pillarH = 2.24;
+  const pillarColor = isCavern ? pal.wall : isShip ? 0x5b321b : pal.baseboard ?? pal.wallCap;
+  const trimColor = isShip
+    ? 0xd97706
+    : isCemetery
+    ? 0xa78bfa
+    : complex === 'power_plant'
+    ? 0xf59e0b
+    : complex === 'rocket_hideout'
+    ? 0xdc2626
+    : complex === 'silph_co'
+    ? 0x22d3ee
+    : complex === 'pokemon_mansion'
+    ? 0x991b1b
+    : pal.accent ?? 0xf59e0b;
+
+  const pillarMat = getStdMat(pillarColor, { roughness: isShip ? 0.72 : 0.82, metalness: 0.08, flatShading: true });
+  const lintelMat = getStdMat(
+    isShip ? 0x3b1f0f : pal.wallCap ?? pal.cornice ?? 0x334155,
+    { roughness: 0.78, metalness: 0.1, flatShading: true }
+  );
+  const trimMat = getStdMat(trimColor, { roughness: isShip ? 0.36 : 0.45, metalness: isShip ? 0.46 : 0.22, flatShading: true });
+  const glowColor = isCavern
+    ? pal.accent ?? 0xf59e0b
+    : isShip
+    ? 0xfde047
+    : isCemetery
+    ? 0xc084fc
+    : complex === 'rocket_hideout'
+    ? 0xef4444
+    : complex === 'silph_co'
+    ? 0x22d3ee
+    : 0xfacc15;
+  const beaconMat = getEmissiveMat(glowColor, glowColor, 0.7, { roughness: 0.25, flatShading: true });
+  const portalVoidMat = getStdMat(0x060911, { roughness: 0.96, flatShading: true });
+  const totalW = pillarHalfX * 2 + pillarW + 0.16;
+
+  // South-edge cutaway doorway jamb bollards (~0.85m tall) so the 3/4 camera is never blocked
+  if (dy === -1) {
+    const sillMat = getStdMat(isShip ? 0x94a3b8 : 0x64748b, { roughness: 0.76, metalness: 0.08, flatShading: true });
+    const kickMat = getStdMat(isShip ? 0xeab308 : trimColor, { roughness: 0.42, metalness: 0.42, flatShading: true });
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.055, 0.24), sillMat);
+    sill.position.set(0, 0.025, archZ);
+    sill.receiveShadow = true;
+    grp.add(sill);
+
+    const kick = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.6, totalW - 0.32), 0.018, 0.06), kickMat);
+    kick.position.set(0, 0.056, archZ - 0.03);
+    grp.add(kick);
+
+    const bollardJambMat = isShip
+      ? getStdMat(0x6b3a20, { roughness: 0.7, metalness: 0.06, flatShading: true })
+      : pillarMat;
+    const bollardCapMat = isShip
+      ? getStdMat(0xf5ebd6, { roughness: 0.65, metalness: 0.12, flatShading: true })
+      : trimMat;
+
+    for (const side of [-1, 1]) {
+      const px = side * pillarHalfX;
+      const plinth = new THREE.Mesh(
+        sharedGeo(`cutPlinth_${pillarW}`, () => new THREE.BoxGeometry(pillarW + 0.08, 0.14, 0.26)),
+        lintelMat
+      );
+      plinth.position.set(px, 0.07, archZ);
+      plinth.castShadow = true;
+      grp.add(plinth);
+
+      if (isCavern) {
+        const cairn = new THREE.Mesh(
+          sharedGeo(`cutCavPil_${roomId}`, () => buildFacetedRockGeo(0.14, 0.19, 0.72, 6, 2, 0.12, 0.04, 23)),
+          pillarMat
+        );
+        cairn.position.set(px, 0.12, archZ);
+        cairn.castShadow = true;
+        grp.add(cairn);
+      } else {
+        const jamb = new THREE.Mesh(
+          sharedGeo(`cutJamb_${pillarW}`, () => new THREE.BoxGeometry(pillarW, 0.66, 0.22)),
+          bollardJambMat
+        );
+        jamb.position.set(px, 0.47, archZ);
+        jamb.castShadow = true;
+        grp.add(jamb);
+      }
+
+      const cap = new THREE.Mesh(
+        sharedGeo(`cutCap_${pillarW}`, () => new THREE.BoxGeometry(pillarW + 0.08, 0.08, 0.26)),
+        bollardCapMat
+      );
+      cap.position.set(px, 0.84, archZ);
+      cap.castShadow = true;
+      grp.add(cap);
+
+      const pip = new THREE.Mesh(
+        sharedGeo('cutPip', () => new THREE.BoxGeometry(0.10, 0.10, 0.06)),
+        isCabinDoor ? trimMat : beaconMat
+      );
+      pip.position.set(px, 0.60, archZ + 0.12);
+      grp.add(pip);
+    }
+    return;
+  }
+
+  // S.S. Anne framed mahogany cabin door with brass porthole trim (north/west/east walls)
+  if (isCabinDoor) {
+    const mahoganyMat = getStdMat(0x5b321b, { roughness: 0.72, metalness: 0.06, flatShading: true });
+    const leafMat = getStdMat(0x7c3f1d, { roughness: 0.66, metalness: 0.06, flatShading: true });
+    const insetMat = getStdMat(0x4a2511, { roughness: 0.76, metalness: 0.04, flatShading: true });
+    const brassMat = getStdMat(0xeab308, { roughness: 0.34, metalness: 0.55, flatShading: true });
+    const creamMat = getStdMat(0xf5ebd6, { roughness: 0.72, metalness: 0.05, flatShading: true });
+    const glassMat = getEmissiveMat(0x38bdf8, 0x0284c7, 0.35, { roughness: 0.18, metalness: 0.25 });
+
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.045, 0.24), brassMat);
+    sill.position.set(0, 0.022, archZ + 0.02);
+    grp.add(sill);
+
+    const leafW = Math.max(0.74, pillarHalfX * 2 - 0.12);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, 2.08, 0.09), leafMat);
+    leaf.position.set(0, 1.04, archZ - 0.04);
+    leaf.castShadow = true;
+    leaf.receiveShadow = true;
+    grp.add(leaf);
+
+    const lowerPanel = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.16, 0.68, 0.04), insetMat);
+    lowerPanel.position.set(0, 0.56, archZ + 0.01);
+    grp.add(lowerPanel);
+
+    const leafCount = spanCount >= 2 ? 2 : 1;
+    const portholeXs = leafCount === 2 ? [-leafW * 0.24, leafW * 0.24] : [0];
+    if (leafCount === 2) {
+      const stile = new THREE.Mesh(sharedGeo('cabinCenterStile', () => new THREE.BoxGeometry(0.08, 2.06, 0.12)), mahoganyMat);
+      stile.position.set(0, 1.04, archZ - 0.02);
+      grp.add(stile);
+    }
+
+    for (const px of portholeXs) {
+      const ring = new THREE.Mesh(
+        sharedGeo('cabinPortholeRing', () => new THREE.TorusGeometry(0.18, 0.038, 8, 16)),
+        brassMat
+      );
+      ring.position.set(px, 1.44, archZ + 0.025);
+      grp.add(ring);
+
+      const glass = new THREE.Mesh(
+        sharedGeo('cabinPortholeGlass', () => {
+          const g = new THREE.CylinderGeometry(0.155, 0.155, 0.04, 12);
+          g.rotateX(Math.PI * 0.5);
+          return g;
+        }),
+        glassMat
+      );
+      glass.position.set(px, 1.44, archZ + 0.015);
+      grp.add(glass);
+
+      const plaque = new THREE.Mesh(sharedGeo('cabinPlaque', () => new THREE.BoxGeometry(0.30, 0.075, 0.03)), brassMat);
+      plaque.position.set(px, 1.82, archZ + 0.02);
+      grp.add(plaque);
+    }
+
+    const knob = new THREE.Mesh(sharedGeo('cabinKnob', () => new THREE.SphereGeometry(0.052, 8, 6)), brassMat);
+    knob.position.set(leafCount === 2 ? 0.14 : leafW * 0.34, 0.96, archZ + 0.045);
+    grp.add(knob);
+
+    for (const side of [-1, 1]) {
+      const px = side * pillarHalfX;
+      const pil = new THREE.Mesh(sharedGeo(`archPil_${pillarW}`, () => new THREE.BoxGeometry(pillarW, pillarH, 0.26)), mahoganyMat);
+      pil.position.set(px, pillarH * 0.5, archZ);
+      pil.castShadow = true;
+      grp.add(pil);
+
+      const plinth = new THREE.Mesh(sharedGeo('archPlinth', () => new THREE.BoxGeometry(pillarW + 0.08, 0.2, 0.32)), lintelMat);
+      plinth.position.set(px, 0.1, archZ);
+      grp.add(plinth);
+
+      const cap = new THREE.Mesh(sharedGeo('archCap', () => new THREE.BoxGeometry(pillarW + 0.08, 0.14, 0.32)), brassMat);
+      cap.position.set(px, pillarH - 0.07, archZ);
+      grp.add(cap);
+    }
+
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.24, 0.30), mahoganyMat);
+    lintel.position.set(0, pillarH + 0.06, archZ);
+    lintel.castShadow = true;
+    grp.add(lintel);
+
+    const pediment = new THREE.Mesh(new THREE.BoxGeometry(totalW * 0.72, 0.12, 0.33), creamMat);
+    pediment.position.set(0, pillarH + 0.22, archZ);
+    grp.add(pediment);
+    return;
+  }
+
+  // Recessed dark threshold backing behind arch
+  const backPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(Math.max(0.7, pillarHalfX * 2 - pillarW * 0.5), pillarH - 0.12, 0.08),
+    portalVoidMat
+  );
+  backPanel.position.set(0, (pillarH - 0.12) * 0.5, archZ - 0.09);
+  grp.add(backPanel);
+
+  // Twin side pillars + capitals + glowing sconces
+  for (const side of [-1, 1]) {
+    const px = side * pillarHalfX;
+    const pilGeo = isCavern
+      ? sharedGeo(`archCavPil_${roomId}`, () => buildFacetedRockGeo(0.14, 0.19, pillarH, 6, 2, 0.12, 0.04, 19))
+      : sharedGeo(`archPil_${pillarW}`, () => new THREE.BoxGeometry(pillarW, pillarH, 0.26));
+    const pil = new THREE.Mesh(pilGeo, pillarMat);
+    pil.position.set(px, isCavern ? 0 : pillarH * 0.5, archZ);
+    pil.castShadow = true;
+    grp.add(pil);
+
+    const plinth = new THREE.Mesh(
+      sharedGeo('archPlinth', () => new THREE.BoxGeometry(pillarW + 0.08, 0.2, 0.32)),
+      lintelMat
+    );
+    plinth.position.set(px, 0.1, archZ);
+    grp.add(plinth);
+
+    const cap = new THREE.Mesh(
+      sharedGeo('archCap', () => new THREE.BoxGeometry(pillarW + 0.08, 0.14, 0.32)),
+      trimMat
+    );
+    cap.position.set(px, pillarH - 0.07, archZ);
+    grp.add(cap);
+
+    const sconce = new THREE.Mesh(
+      sharedGeo('archSconce', () => new THREE.BoxGeometry(0.12, 0.16, 0.10)),
+      beaconMat
+    );
+    sconce.position.set(px, 1.56, archZ + 0.14);
+    grp.add(sconce);
+  }
+
+  // Heavy top lintel + cornice pediment + glowing indicator/crest
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.26, 0.30), lintelMat);
+  lintel.position.set(0, pillarH + 0.06, archZ);
+  lintel.castShadow = true;
+  grp.add(lintel);
+
+  const pediment = new THREE.Mesh(new THREE.BoxGeometry(totalW * 0.68, 0.16, 0.34), trimMat);
+  pediment.position.set(0, pillarH + 0.24, archZ);
+  grp.add(pediment);
+
+  const signW = isElevator ? Math.min(0.85, totalW * 0.52) : Math.min(1.0, totalW * 0.58);
+  const beacon = new THREE.Mesh(new THREE.BoxGeometry(signW, 0.12, 0.06), beaconMat);
+  beacon.position.set(0, pillarH + 0.06, archZ + 0.16);
+  grp.add(beacon);
+
+  if (isElevator) {
+    // Elevator steel header & side panel button box
+    const panel = new THREE.Mesh(sharedGeo('elevBtnBox', () => new THREE.BoxGeometry(0.12, 0.28, 0.08)), lintelMat);
+    panel.position.set(pillarHalfX + 0.06, 1.1, archZ + 0.16);
+    grp.add(panel);
+  }
+}
+
+function buildWaterWhirlpool(parentGroup, x, z, style) {
+  const grp = new THREE.Group();
+  grp.position.set(x, -0.02, z);
+  parentGroup.add(grp);
+
+  const outerMat = getEmissiveMat(0xbae6fd, 0x38bdf8, 0.45, { roughness: 0.25, flatShading: true });
+  const midMat = getEmissiveMat(0x38bdf8, 0x0284c7, 0.55, { roughness: 0.22, flatShading: true });
+  const coreMat = getStdMat(0x082f49, { roughness: 0.3, metalness: 0.2, flatShading: true });
+
+  const outerRing = new THREE.Mesh(
+    sharedGeo('whirlOuter', () => new THREE.RingGeometry(0.36, 0.52, 14)),
+    outerMat
+  );
+  outerRing.rotation.x = -Math.PI * 0.5;
+  outerRing.position.y = 0.006;
+  grp.add(outerRing);
+
+  const midRing = new THREE.Mesh(
+    sharedGeo('whirlMid', () => new THREE.RingGeometry(0.18, 0.31, 12)),
+    midMat
+  );
+  midRing.rotation.x = -Math.PI * 0.5;
+  midRing.position.y = 0.003;
+  grp.add(midRing);
+
+  const core = new THREE.Mesh(
+    sharedGeo('whirlCore', () => new THREE.CylinderGeometry(0.17, 0.12, 0.03, 12)),
+    coreMat
+  );
+  core.position.y = -0.006;
+  grp.add(core);
+
+  // Swirling foam blades
+  for (let i = 0; i < 4; i++) {
+    const ang = (i * Math.PI) / 2;
+    const arm = new THREE.Mesh(sharedGeo('whirlArm', () => new THREE.BoxGeometry(0.28, 0.016, 0.07)), outerMat);
+    arm.position.set(Math.cos(ang) * 0.27, 0.012, Math.sin(ang) * 0.27);
+    arm.rotation.y = -ang + 0.55;
+    grp.add(arm);
+  }
+}
+
+function addMansionSwitchStatue(interiors, room, x, z, idx) {
+  const grp = new THREE.Group();
+  grp.position.set(x, 0, z);
+  room.group.add(grp);
+
+  const plinthMat = getStdMat(0x475569, { roughness: 0.82, flatShading: true });
+  const statueMat = getStdMat(0xc084fc, { roughness: 0.62, metalness: 0.08, flatShading: true });
+  const btnMat = getStdMat(0xef4444, { roughness: 0.5, metalness: 0.12, flatShading: true });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.44, 0.84), plinthMat);
+  base.position.y = 0.22;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  grp.add(base);
+
+  const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), statueMat);
+  torso.position.y = 0.82;
+  torso.scale.set(0.95, 1.35, 0.9);
+  torso.castShadow = true;
+  grp.add(torso);
+
+  const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 8), btnMat);
+  btn.rotation.x = Math.PI * 0.5;
+  btn.position.set(0, 0.28, 0.43);
+  grp.add(btn);
+
+  room.circles.push({ x, z, radius: 0.48 });
+  room.entities.push({
+    id: `${room.id}_switch_${idx}`,
+    kind: 'mansion_switch',
+    mesh: grp,
+    x,
+    z,
+    interactRadius: 2.1,
+    label: 'Press Secret Switch inside Statue',
+  });
+}
+
+function addFossilDisplayPair(room, hx, hz, dx, dz) {
+  const pedMat = getStdMat(0x57534e, { roughness: 0.86, flatShading: true });
+  const helixMat = getStdMat(0xd6d3d1, { roughness: 0.72, flatShading: true });
+  const domeMat = getStdMat(0xa8a29e, { roughness: 0.76, flatShading: true });
+
+  const makePedestal = (x, z, isHelix) => {
+    const grp = new THREE.Group();
+    grp.position.set(x, 0, z);
+    room.group.add(grp);
+    room._dynamicObjects.push(grp);
+
+    const ped = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.48, 0.76), pedMat);
+    ped.position.y = 0.24;
+    ped.castShadow = true;
+    ped.receiveShadow = true;
+    grp.add(ped);
+
+    const fos = new THREE.Mesh(
+      isHelix ? new THREE.DodecahedronGeometry(0.26, 0) : new THREE.OctahedronGeometry(0.26, 0),
+      isHelix ? helixMat : domeMat
+    );
+    fos.position.y = 0.68;
+    fos.scale.set(1.1, 0.75, 1.1);
+    fos.castShadow = true;
+    grp.add(fos);
+    return fos;
+  };
+
+  room.mtMoonHelixMesh = makePedestal(hx, hz, true);
+  room.mtMoonDomeMesh = makePedestal(dx, dz, false);
+}
+
+function populateCanonicalDungeonEntities(interiors, room, spec) {
+  const { tiles, w, h } = room.tileGrid;
+  const placeAt = (tx, ty) => {
+    const pt = findNearestWalkable(tiles, w, h, tx, ty, 3);
+    const l = tileToLocal(spec, pt.x, pt.y);
+    return { ...l, tx: pt.x, ty: pt.y, yaw: pickOpenAdjacentYaw(tiles, w, h, pt.x, pt.y, 0) };
+  };
+
+  // Canonical items from pokered objects
+  for (const item of spec.items || []) {
+    const p = tileToLocal(spec, item.x, item.y);
+    if (item.itemId === 'card_key') {
+      // Silph Co. 5F Card Key interacts via card_key_pickup
+      const grp = new THREE.Group();
+      grp.position.set(p.x, 0, p.z);
+      room.group.add(grp);
+      room._dynamicObjects.push(grp);
+
+      const taken = () => Boolean(interiors._silphCardKeyTaken || interiors._hasKeyItem('card_key'));
+      const badge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.08, 0.34),
+        getStdMat(0xf59e0b, { roughness: 0.45, metalness: 0.25, flatShading: true })
+      );
+      badge.position.y = 0.32;
+      grp.add(badge);
+      grp.visible = !taken();
+      interiors._dynamicSyncCallbacks.push(() => {
+        grp.visible = !taken();
+      });
+      room.entities.push({
+        id: 'silph_card_key',
+        kind: 'card_key_pickup',
+        mesh: grp,
+        x: p.x,
+        z: p.z,
+        interactRadius: 2.0,
+        checkVisible: () => !taken(),
+        label: 'Pick up Silph Card Key',
+      });
+      continue;
+    }
+
+    if (KEY_ITEM_PICKUPS.has(item.itemId)) {
+      const itemMeta = ITEMS[item.itemId];
+      const resolvedName = itemMeta?.name || item.itemId.replace(/_/g, ' ').toUpperCase();
+      const storyFlag =
+        item.itemId === 'secret_key'
+          ? 'has_secret_key'
+          : `${item.id}_taken`;
+      const isTaken = () =>
+        Boolean(interiors.state.storyFlags.has(storyFlag) || interiors._hasKeyItem(item.itemId));
+
+      const orbGrp = new THREE.Group();
+      orbGrp.position.set(p.x, 0, p.z);
+      orbGrp.visible = !isTaken();
+      room.group.add(orbGrp);
+      room._dynamicObjects.push(orbGrp);
+
+      const ring = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.38, 0.05, 10),
+        getStdMat(0xe2e8f0, { roughness: 0.5, flatShading: true })
+      );
+      ring.position.y = 0.025;
+      orbGrp.add(ring);
+      const orb = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.24, 0),
+        getStdMat(0xf59e0b, { roughness: 0.38, metalness: 0.25, flatShading: true })
+      );
+      orb.position.y = 0.36;
+      orb.castShadow = true;
+      orbGrp.add(orb);
+
+      interiors._dynamicSyncCallbacks.push(() => {
+        orbGrp.visible = !isTaken();
+      });
+
+      const npcData = {
+        id: item.id,
+        name: resolvedName,
+        storyFlag,
+        giftKeyItemId: item.itemId,
+        dialogueSuccess: [`{PLAYER} found the ${resolvedName}! Put it in the Key Items pocket!`],
+      };
+      room.entities.push({
+        id: item.id,
+        kind: 'story_npc',
+        mesh: orbGrp,
+        npc: npcData,
+        storyNpc: npcData,
+        x: p.x,
+        z: p.z,
+        interactRadius: 2.0,
+        label: `Pick up ${resolvedName}`,
+        checkVisible: () => !isTaken(),
+      });
+      continue;
+    }
+
+    interiors._addInteriorItemOrb(room, {
+      id: item.id,
+      storyFlag: item.id,
+      itemId: item.itemId,
+      qty: 1,
+      x: p.x,
+      z: p.z,
+    });
+  }
+
+  // Canonical Strength boulders
+  for (const b of spec.boulders || []) {
+    const start = tileToLocal(spec, b.x, b.y);
+    const destTile = findPushDestination(tiles, w, h, b.x, b.y);
+    const dest = tileToLocal(spec, destTile.x, destTile.y);
+    interiors._addStrengthBoulder(room, b.id, start.x, start.z, dest.x, dest.z, 0);
+  }
+
+  // Room-specific canonical story entities, bosses & trainers
+  switch (room.id) {
+    case 'viridian_forest': {
+      const p1 = placeAt(30, 33);
+      const p2 = placeAt(30, 19);
+      const p3 = placeAt(2, 18);
+      interiors._addTrainerById(room, 'bug_catcher_vf', { x: p1.x, z: p1.z, yaw: -Math.PI * 0.5 });
+      interiors._addTrainerById(room, 'vf_bug_2', { x: p2.x, z: p2.z, yaw: -Math.PI * 0.5 });
+      interiors._addTrainerById(room, 'vf_bug_3', { x: p3.x, z: p3.z, yaw: Math.PI * 0.5 });
+      break;
+    }
+    case 'mt_moon_b2f': {
+      const nerd = placeAt(12, 8);
+      const rocket = placeAt(11, 16);
+      const r2 = placeAt(15, 22);
+      const r3 = placeAt(29, 11);
+      const hPos = tileToLocal(spec, 13, 6);
+      const dPos = tileToLocal(spec, 12, 6);
+      interiors._addTrainerById(room, 'super_nerd_moon', { x: nerd.x, z: nerd.z, yaw: 0 });
+      interiors._addTrainerById(room, 'mtmoon_rocket', { x: rocket.x, z: rocket.z, yaw: 0 });
+      interiors._addNpcEntity(room, {
+        id: 'mt_moon_rocket_guard_a',
+        modelUrl: '/models/npcs/rocket_grunt.glb',
+        x: r2.x,
+        z: r2.z,
+        yaw: 0,
+        npc: {
+          id: 'mt_moon_rocket_guard_a',
+          name: 'Team Rocket Grunt',
+          dialogue: ['We are excavating rare Moon Stones down here! Back off!'],
+        },
+      });
+      interiors._addNpcEntity(room, {
+        id: 'mt_moon_rocket_guard_b',
+        modelUrl: '/models/npcs/rocket_grunt.glb',
+        x: r3.x,
+        z: r3.z,
+        yaw: Math.PI,
+        npc: {
+          id: 'mt_moon_rocket_guard_b',
+          name: 'Team Rocket Grunt',
+          dialogue: ['The boss wants every fossil in Mt. Moon shipped to Celadon!'],
+        },
+      });
+      addFossilDisplayPair(room, hPos.x, hPos.z, dPos.x, dPos.z);
+      const fossData = interiors._getStoryNpcData('mtmoon_fossils', {
+        id: 'mtmoon_fossils',
+        name: 'Mt. Moon Fossils',
+        kindType: 'fossil_choice',
+        storyFlag: 'mtmoon_fossil_taken',
+        options: [
+          { choice: 'helix', label: 'Helix Fossil' },
+          { choice: 'dome', label: 'Dome Fossil' },
+        ],
+        dialogue: ['Two ancient fossils rest atop Mt. Moon B2F. Choose one to take!'],
+      });
+      room.entities.push({
+        id: 'mtmoon_fossils',
+        kind: 'story_npc',
+        npc: fossData,
+        storyNpc: fossData,
+        x: (hPos.x + dPos.x) * 0.5,
+        z: hPos.z,
+        interactRadius: 2.2,
+        label: 'Inspect Ancient Fossils (Helix / Dome)',
+        checkVisible: () => !interiors.state.storyFlags.has('mtmoon_fossil_taken'),
+      });
+      break;
+    }
+    case 'ss_anne_2f': {
+      const rp = placeAt(36, 5);
+      interiors._addTrainerById(room, 'rival_ss_anne', { x: rp.x, z: rp.z, yaw: 0 });
+      break;
+    }
+    case 'ss_anne_captains_room': {
+      const cp = placeAt(4, 2);
+      const capData = interiors._getStoryNpcData('ss_anne_captain', {
+        id: 'ss_anne_captain',
+        name: "S.S. Anne Captain Joe",
+        modelUrl: '/models/npcs/sailor.glb',
+        storyFlag: 'got_hm01_cut',
+        giftKeyItemId: 'hm01_cut',
+        dialogue: [
+          'Urgh... Seasick again! Thanks for rubbing my back, {PLAYER}!',
+          'Please take HM01 CUT so you can slice down thorny trees across Kanto!',
+        ],
+      });
+      interiors._addStoryNpc(room, {
+        ...capData,
+        modelUrl: capData.modelUrl || '/models/npcs/sailor.glb',
+        x: cp.x,
+        z: cp.z,
+        yaw: 0,
+        label: "Talk to S.S. Anne Captain Joe",
+      });
+      break;
+    }
+    case 'rocket_hideout_b4f': {
+      const gp = placeAt(25, 3);
+      const g1 = placeAt(23, 12);
+      const g2 = placeAt(26, 12);
+      interiors._addTrainerById(room, 'hideout_giovanni', { x: gp.x, z: gp.z, yaw: 0 });
+      interiors._addTrainerById(room, 'hideout_grunt_1', { x: g1.x, z: g1.z, yaw: 0 });
+      interiors._addTrainerById(room, 'hideout_grunt_2', { x: g2.x, z: g2.z, yaw: 0 });
+      break;
+    }
+    case 'rocket_hideout_elevator': {
+      const ep = tileToLocal(spec, 1, 1);
+      room.entities.push({
+        id: 'rocket_hideout_elevator_panel',
+        kind: 'elevator_panel',
+        complex: 'rocket_hideout',
+        x: ep.x,
+        z: ep.z,
+        interactRadius: 2.3,
+        label: 'Operate Hideout Elevator Panel',
+      });
+      break;
+    }
+    case 'pokemon_tower_5f': {
+      const healer = placeAt(12, 8);
+      const c1 = placeAt(17, 7);
+      const c2 = placeAt(14, 3);
+      interiors._addNpcEntity(room, {
+        id: 'tower_healer_npc',
+        modelUrl: '/models/npcs/channeler.glb',
+        x: healer.x,
+        z: healer.z,
+        yaw: -Math.PI * 0.5,
+        npc: {
+          id: 'tower_healer_npc',
+          name: 'Channeler',
+          dialogue: [
+            'Step inside the purified protective zone beside me whenever your Copollamons need rest!',
+          ],
+        },
+      });
+      interiors._addTrainerById(room, 'tower_channeler', { x: c1.x, z: c1.z, yaw: -Math.PI * 0.5 });
+      interiors._addTrainerById(room, 'tower_channeler_2', { x: c2.x, z: c2.z, yaw: -Math.PI * 0.5 });
+      break;
+    }
+    case 'pokemon_tower_6f': {
+      const stair7f = room.warps.find((w) => w.warpTo === 'pokemon_tower_7f');
+      if (stair7f) {
+        stair7f.checkActive = () => interiors.isTowerMarowakCalmed();
+        const ghostTile = findNearestWalkable(tiles, w, h, stair7f.tx - 1, stair7f.ty, 2);
+        const gp = tileToLocal(spec, ghostTile.x, ghostTile.y);
+        const ghostMesh = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.45, 0),
+          getStdMat(0xa855f7, { roughness: 0.45, transparent: true, opacity: 0.85, flatShading: true })
+        );
+        ghostMesh.position.set(gp.x, 0.85, gp.z);
+        ghostMesh.visible = !interiors.isTowerMarowakCalmed();
+        room.group.add(ghostMesh);
+        room._dynamicObjects.push(ghostMesh);
+        const colRef = { x: gp.x, z: gp.z, radius: 0.58, checkVisible: () => !interiors.isTowerMarowakCalmed() };
+        room.circles.push(colRef);
+        interiors._dynamicSyncCallbacks.push(() => {
+          ghostMesh.visible = !interiors.isTowerMarowakCalmed();
+        });
+        room.entities.push({
+          id: 'tower_marowak',
+          kind: 'tower_marowak',
+          mesh: ghostMesh,
+          x: gp.x,
+          z: gp.z,
+          interactRadius: 2.3,
+          checkVisible: () => !interiors.isTowerMarowakCalmed(),
+          label: 'Approach Restless Spirit',
+        });
+      }
+      break;
+    }
+    case 'pokemon_tower_7f': {
+      const rp = placeAt(9, 11);
+      const fp = placeAt(10, 3);
+      interiors._addTrainerById(room, 'tower_rocket', { x: rp.x, z: rp.z, yaw: Math.PI * 0.5 });
+      const fuji = interiors._getStoryNpcData('mr_fuji_joe', {
+        id: 'mr_fuji_joe',
+        name: 'Mr. Fuji Joe',
+        modelUrl: '/models/npcs/mr_fuji.glb',
+        storyFlag: 'fuji_saved',
+        giftKeyItemId: 'poke_flute',
+      });
+      interiors._addStoryNpc(room, {
+        ...fuji,
+        modelUrl: fuji.modelUrl || '/models/npcs/mr_fuji.glb',
+        x: fp.x,
+        z: fp.z,
+        yaw: 0,
+        label: 'Rescue Mr. Fuji Joe',
+      });
+      break;
+    }
+    case 'silph_co_5f': {
+      const sp = placeAt(8, 16);
+      interiors._addTrainerById(room, 'silph_rocket', { x: sp.x, z: sp.z, yaw: Math.PI * 0.5 });
+      break;
+    }
+    case 'silph_co_7f': {
+      const lp = placeAt(1, 5);
+      const rv = placeAt(3, 7);
+      const laprasNpc = interiors._getStoryNpcData('silph_lapras_npc', {
+        id: 'silph_lapras_npc',
+        name: 'Silph Researcher Joe',
+        modelUrl: '/models/npcs/scientist.glb',
+        storyFlag: 'silph_lapras_gifted',
+        giftSpeciesId: 'laprasjoe',
+        giftLevel: 15,
+        dialogueSuccess: [
+          'Take good care of this Laprasjoe we kept safe from Team Rocket!',
+        ],
+      });
+      interiors._addStoryNpc(room, {
+        ...laprasNpc,
+        modelUrl: laprasNpc.modelUrl || '/models/npcs/scientist.glb',
+        x: lp.x,
+        z: lp.z,
+        yaw: 0,
+        label: 'Talk to Silph Researcher Joe',
+      });
+      interiors._addTrainerById(room, 'silph_rival', { x: rv.x, z: rv.z, yaw: Math.PI });
+      break;
+    }
+    case 'silph_co_11f': {
+      const gp = placeAt(6, 9);
+      const pp = placeAt(7, 5);
+      interiors._addTrainerById(room, 'silph_giovanni', { x: gp.x, z: gp.z, yaw: 0 });
+      const pres = interiors._getStoryNpcData('silph_president', {
+        id: 'silph_president',
+        name: 'Silph President Joe',
+        modelUrl: '/models/npcs/silph_president.glb',
+        storyFlag: 'silph_masterball',
+      });
+      interiors._addStoryNpc(room, {
+        ...pres,
+        modelUrl: pres.modelUrl || '/models/npcs/silph_president.glb',
+        x: pp.x,
+        z: pp.z,
+        yaw: 0,
+        label: 'Talk to Silph President Joe',
+      });
+      break;
+    }
+    case 'silph_co_elevator': {
+      const ep = tileToLocal(spec, 3, 0);
+      room.entities.push({
+        id: 'silph_co_elevator_panel',
+        kind: 'elevator_panel',
+        complex: 'silph_co',
+        x: ep.x,
+        z: ep.z,
+        interactRadius: 2.3,
+        label: 'Operate Silph Co. Elevator Panel',
+      });
+      break;
+    }
+    case 'pokemon_mansion': {
+      const sw = tileToLocal(spec, 2, 5);
+      addMansionSwitchStatue(interiors, room, sw.x, sw.z, 1);
+      break;
+    }
+    case 'pokemon_mansion_2f': {
+      const sw = tileToLocal(spec, 2, 11);
+      addMansionSwitchStatue(interiors, room, sw.x, sw.z, 2);
+      break;
+    }
+    case 'pokemon_mansion_3f': {
+      const sw = tileToLocal(spec, 10, 5);
+      addMansionSwitchStatue(interiors, room, sw.x, sw.z, 3);
+      break;
+    }
+    case 'pokemon_mansion_b1f': {
+      const sw = tileToLocal(spec, 18, 25);
+      addMansionSwitchStatue(interiors, room, sw.x, sw.z, 4);
+      const j = tileToLocal(spec, 16, 20);
+      const journalData = interiors._getStoryNpcData('mansion_journal', {
+        id: 'mansion_journal',
+        name: 'Research Journal',
+        storyFlag: 'has_secret_key',
+        giftKeyItemId: 'secret_key',
+      });
+      const book = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.08, 0.34),
+        getStdMat(0xdc2626, { roughness: 0.72, flatShading: true })
+      );
+      book.position.set(j.x, 0.06, j.z);
+      room.group.add(book);
+      room.entities.push({
+        id: 'mansion_journal',
+        kind: 'story_npc',
+        mesh: book,
+        npc: journalData,
+        storyNpc: journalData,
+        x: j.x,
+        z: j.z,
+        interactRadius: 2.0,
+        label: 'Read Secret Lab Journal',
+      });
+      break;
+    }
+    default:
+      break;
+  }
+
+  interiors._populateRoomStatics(room);
+}
+
+export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
+  const offsetX = idx * interiors._roomSpacingX;
+  const halfW = (spec.w * S) * 0.5;
+  const halfD = (spec.h * S) * 0.5;
+  const style = getDungeonStyle(spec, roomId);
+  const { pal, mats } = style;
+  const tiles = decodeDungeonTiles(roomId);
+
+  const grp = new THREE.Group();
+  grp.name = `Room_${roomId}`;
+  grp.position.set(offsetX, interiors._stageY, 0);
+  grp.visible = false;
+  interiors.group.add(grp);
+
+  // Under-floor bedrock apron positioned at y=-0.57 (top at y=-0.42)
+  // so recessed STAIR_DOWN and HOLE shafts drop cleanly below y=0 without burying steps!
+  const skirt = new THREE.Mesh(
+    new THREE.BoxGeometry(spec.w * S + 4, 0.3, spec.h * S + 4),
+    getStdMat(pal.skirt, { roughness: 0.95, metalness: 0.02, flatShading: true })
+  );
+  skirt.position.set(0, -0.57, 0);
+  skirt.receiveShadow = false;
+  grp.add(skirt);
+
+  // Map warp lookup for doorway/whirlpool visual coverage
+  const warpByCoord = new Map();
+  const warpCoordSet = new Set();
+  for (const w of spec.warps || []) {
+    const key = `${w.x},${w.y}`;
+    warpByCoord.set(key, w);
+    warpCoordSet.add(key);
+  }
+
+  const isRoyalCarpetTile = (cx, cy) =>
+    tileAt(tiles, spec.w, spec.h, cx, cy) === DUNGEON_TILES.DOOR &&
+    !warpCoordSet.has(`${cx},${cy}`);
+
+  // Batch instance transforms
+  const floorXforms = [];
+  const floorColors = [];
+  const pathXforms = [];
+  const pathCurbXforms = [];
+
+  // Wall layers
+  const wallEdgeXforms = [];
+  const wallBaseboardXforms = [];
+  const wallWainscotXforms = [];
+  const wallCorniceXforms = [];
+  const wallDeepXforms = [];
+  const cavernPlinthXforms = [];
+  const cavernSpireXforms = [];
+  const cavernAccentXforms = [];
+  const forestBedXforms = [];
+  const treeTrunkXforms = [];
+  const treePineXforms = [];
+  const treeOakXforms = [];
+
+  // Feature layers
+  const grassPadXforms = [];
+  const grassTuftXforms = [];
+  const waterXforms = [];
+  const waterCurbXforms = [];
+  const propPrimaryXforms = [];
+  const propSecondaryXforms = [];
+  const propCabinetXforms = [];
+  const propDividerXforms = [];
+  const propEmissiveXforms = [];
+  const holeShaftXforms = [];
+  const holeRimXforms = [];
+  const ledgeLipXforms = [];
+  const ledgeBodyXforms = [];
+  const doorMatXforms = [];
+  const carpetXforms = [];
+  const carpetTrimXforms = [];
+  const healBaseXforms = [];
+  const healGlowXforms = [];
+  const warpBaseXforms = [];
+  const warpRingXforms = [];
+  const stopBaseXforms = [];
+  const stopCoreXforms = [];
+  const spinBaseXforms = [];
+  const spinArrowXforms = [];
+
+  const portalTiles = [];
+  const emissivePropCoords = new Set();
+
+  const isForest = spec.tileset === 'FOREST';
+  const isCavern = spec.tileset === 'CAVERN';
+  const isTechFacility =
+    (spec.tileset === 'FACILITY' || spec.tileset === 'LOBBY' || spec.tileset === 'INTERIOR') &&
+    (spec.complex === 'silph_co' || spec.complex === 'rocket_hideout' || spec.complex === 'power_plant');
+
+  const cardinalDirs = [
+    [0, -1, 0],
+    [0, 1, Math.PI],
+    [-1, 0, -Math.PI * 0.5],
+    [1, 0, Math.PI * 0.5],
+  ];
+
+  for (let ty = 0; ty < spec.h; ty++) {
+    for (let tx = 0; tx < spec.w; tx++) {
+      const t = tiles[ty * spec.w + tx];
+      const { x, z } = tileToLocal(spec, tx, ty);
+      const jitter = hash2D(tx, ty);
+      const warpHere = warpByCoord.get(`${tx},${ty}`);
+
+      if (t === DUNGEON_TILES.VOID) continue;
+
+      if (t === DUNGEON_TILES.WALL) {
+        let adjOpen = false;
+        let nearOpen = false;
+        for (let oy = -2; oy <= 2 && !nearOpen; oy++) {
+          for (let ox = -2; ox <= 2; ox++) {
+            const nt = tileAt(tiles, spec.w, spec.h, tx + ox, ty + oy);
+            if (!isWallOrVoid(nt)) {
+              nearOpen = true;
+              if (Math.abs(ox) <= 1 && Math.abs(oy) <= 1) {
+                adjOpen = true;
+              }
+            }
+          }
+        }
+
+        if (isForest) {
+          // Dark mossy forest-bed canopy skirt + dense stylized pine/oak clusters (no tall wallDeep box!)
+          forestBedXforms.push({ x, y: -0.19, z });
+          const isInner = !nearOpen;
+          const hSc = isInner ? 1.06 + jitter * 0.28 : 0.88 + jitter * 0.30;
+          const yaw = jitter * Math.PI * 2;
+          const ox = (hash2D(tx + 3, ty) - 0.5) * 0.14;
+          const oz = (hash2D(tx, ty + 7) - 0.5) * 0.14;
+          treeTrunkXforms.push({ x: x + ox, y: 0.45 * hSc, z: z + oz, ry: yaw, sx: hSc, sy: hSc, sz: hSc });
+          if (Math.floor(jitter * 10) % 3 === 0) {
+            treeOakXforms.push({ x: x + ox, y: 0, z: z + oz, ry: yaw, sx: hSc, sy: hSc, sz: hSc });
+          } else {
+            treePineXforms.push({ x: x + ox, y: 0, z: z + oz, ry: yaw, sx: hSc, sy: hSc, sz: hSc });
+          }
+        } else if (isCavern) {
+          if (nearOpen) {
+            const cliffH = 1.65 + jitter * 0.72;
+            const yaw = Math.floor(jitter * 8) * (Math.PI * 0.25);
+            cavernPlinthXforms.push({ x, y: -0.17, z });
+            wallEdgeXforms.push({
+              x,
+              y: 0,
+              z,
+              ry: yaw,
+              sx: 1.05,
+              sy: cliffH,
+              sz: 1.05,
+            });
+            if (adjOpen && jitter > 0.42) {
+              const spireH = 0.55 + hash2D(tx + 11, ty + 5) * 0.55;
+              cavernSpireXforms.push({
+                x: x + (jitter - 0.5) * 0.16,
+                y: cliffH - 0.12,
+                z: z + (hash2D(tx, ty + 13) - 0.5) * 0.16,
+                ry: yaw + 0.4,
+                sx: 0.9,
+                sy: spireH,
+                sz: 0.9,
+              });
+            }
+            if (adjOpen && hash2D(tx * 3, ty * 7) > 0.68) {
+              cavernAccentXforms.push({
+                x: x + (jitter - 0.5) * 0.24,
+                y: cliffH * 0.62,
+                z: z + (hash2D(tx + 5, ty) - 0.5) * 0.24,
+                rx: (jitter - 0.5) * 0.5,
+                ry: jitter * Math.PI * 2,
+                rz: (hash2D(tx, ty + 3) - 0.5) * 0.5,
+                sx: 0.85 + jitter * 0.35,
+                sy: 0.85 + jitter * 0.45,
+                sz: 0.85 + jitter * 0.35,
+              });
+            }
+          } else {
+            wallDeepXforms.push({ x, y: 0.755, z });
+          }
+        } else {
+          // Architectural paneled walls (SHIP, FACILITY, LOBBY, CEMETERY, UNDERGROUND, INTERIOR)
+          if (nearOpen) {
+            wallEdgeXforms.push({ x, y: 0.865, z });
+            if (adjOpen) {
+              wallBaseboardXforms.push({ x, y: 0.11, z });
+              wallWainscotXforms.push({ x, y: 0.92, z });
+              wallCorniceXforms.push({ x, y: 2.13, z });
+            }
+          } else {
+            wallDeepXforms.push({ x, y: 0.87, z });
+          }
+        }
+        continue;
+      }
+
+      if (t === DUNGEON_TILES.WATER) {
+        waterXforms.push({ x, y: -0.23, z });
+        // Shoreline stone/timber curbs along edges bordering non-water, non-void tiles
+        for (const [dx, dy, edgeYaw] of cardinalDirs) {
+          const nt = tileAt(tiles, spec.w, spec.h, tx + dx, ty + dy);
+          if (nt !== DUNGEON_TILES.WATER && nt !== DUNGEON_TILES.VOID) {
+            waterCurbXforms.push({
+              x: x + dx * (S * 0.46),
+              y: 0.015,
+              z: z + dy * (S * 0.46),
+              ry: edgeYaw,
+            });
+          }
+        }
+        if (warpHere) {
+          buildWaterWhirlpool(grp, x, z, style);
+        }
+        continue;
+      }
+
+      if (t === DUNGEON_TILES.HOLE) {
+        // Skip base floor slab so HOLE opens cleanly to bedrock below!
+        holeShaftXforms.push({ x, y: -0.39, z });
+        for (const [dx, dy, edgeYaw] of cardinalDirs) {
+          holeRimXforms.push({
+            x: x + dx * (S * 0.42),
+            y: 0.035,
+            z: z + dy * (S * 0.42),
+            ry: edgeYaw,
+          });
+        }
+        continue;
+      }
+
+      if (t === DUNGEON_TILES.STAIR_DOWN) {
+        if (isCabinDoorWarp(spec, roomId, warpHere)) {
+          floorXforms.push({ x, y: -0.21, z });
+          floorColors.push((tx + ty) % 2 === 0 ? pal.floorTintA : pal.floorTintB);
+          doorMatXforms.push({ x, y: 0.014, z });
+          const [fdx, fdy] = resolvePortalFacing(tiles, spec.w, spec.h, tx, ty);
+          portalTiles.push({ tx, ty, dx: fdx, dy: fdy, isElevator: false, isCabinDoor: true });
+          continue;
+        }
+        // Skip solid base floor slab on STAIR_DOWN so recessed stairwell shaft & steps are never buried!
+        const yaw = getStairTarget(spec, tx, ty, tiles);
+        buildStaircaseMesh(grp, x, z, false, yaw, pal);
+        continue;
+      }
+
+      // Base walkable slab: distinct seamless PATH vs FLOOR layers (0.42m deep down to skirt at -0.42)
+      if (t === DUNGEON_TILES.PATH) {
+        pathXforms.push({ x, y: -0.208, z });
+        if (isForest || isCavern) {
+          for (const [dx, dy, edgeYaw] of cardinalDirs) {
+            const nt = tileAt(tiles, spec.w, spec.h, tx + dx, ty + dy);
+            if (nt === DUNGEON_TILES.FLOOR || nt === DUNGEON_TILES.TALL_GRASS) {
+              pathCurbXforms.push({
+                x: x + dx * (S * 0.46),
+                y: 0.006,
+                z: z + dy * (S * 0.46),
+                ry: edgeYaw,
+              });
+            }
+          }
+        }
+      } else {
+        floorXforms.push({ x, y: -0.21, z });
+        floorColors.push((tx + ty) % 2 === 0 ? pal.floorTintA : pal.floorTintB);
+      }
+
+      if (t === DUNGEON_TILES.TALL_GRASS) {
+        grassPadXforms.push({ x, y: 0.012, z });
+        grassTuftXforms.push({
+          x,
+          y: 0.01,
+          z,
+          ry: jitter * Math.PI * 2,
+          sx: 0.94 + jitter * 0.14,
+          sy: 0.88 + jitter * 0.28,
+          sz: 0.94 + jitter * 0.14,
+        });
+      } else if (t === DUNGEON_TILES.STAIR_UP) {
+        if (isCabinDoorWarp(spec, roomId, warpHere)) {
+          doorMatXforms.push({ x, y: 0.014, z });
+          const [fdx, fdy] = resolvePortalFacing(tiles, spec.w, spec.h, tx, ty);
+          portalTiles.push({ tx, ty, dx: fdx, dy: fdy, isElevator: false, isCabinDoor: true });
+        } else {
+          const yaw = getStairTarget(spec, tx, ty, tiles);
+          buildStaircaseMesh(grp, x, z, true, yaw, pal);
+        }
+      } else if (t === DUNGEON_TILES.WARP_PAD) {
+        warpBaseXforms.push({ x, y: 0.025, z });
+        warpRingXforms.push({ x, y: 0.055, z });
+      } else if (t === DUNGEON_TILES.DOOR) {
+        if (warpHere) {
+          doorMatXforms.push({ x, y: 0.014, z });
+          const [fdx, fdy] = resolvePortalFacing(tiles, spec.w, spec.h, tx, ty);
+          portalTiles.push({
+            tx,
+            ty,
+            dx: fdx,
+            dy: fdy,
+            isElevator: warpHere.kind === 'elevator' || warpHere.isElevatorTrigger,
+            isCabinDoor: isCabinDoorWarp(spec, roomId, warpHere),
+          });
+        } else {
+          // Non-warp DOOR tiles (e.g. Pokémon Mansion grand crimson carpet runner)
+          carpetXforms.push({ x, y: 0.014, z });
+          for (const [dx, dy, edgeYaw] of cardinalDirs) {
+            if (!isRoyalCarpetTile(tx + dx, ty + dy)) {
+              carpetTrimXforms.push({
+                x: x + dx * (S * 0.455),
+                y: 0.018,
+                z: z + dy * (S * 0.455),
+                ry: edgeYaw,
+              });
+            }
+          }
+        }
+      } else if (t === DUNGEON_TILES.HEAL_PAD) {
+        healBaseXforms.push({ x, y: 0.022, z });
+        healGlowXforms.push({ x, y: 0.048, z });
+      } else if (t === DUNGEON_TILES.SPIN_STOP) {
+        stopBaseXforms.push({ x, y: 0.022, z });
+        stopCoreXforms.push({ x, y: 0.046, z });
+      } else if (
+        t === DUNGEON_TILES.SPIN_UP ||
+        t === DUNGEON_TILES.SPIN_DOWN ||
+        t === DUNGEON_TILES.SPIN_LEFT ||
+        t === DUNGEON_TILES.SPIN_RIGHT
+      ) {
+        const yaw =
+          t === DUNGEON_TILES.SPIN_UP
+            ? Math.PI
+            : t === DUNGEON_TILES.SPIN_DOWN
+            ? 0
+            : t === DUNGEON_TILES.SPIN_LEFT
+            ? -Math.PI * 0.5
+            : Math.PI * 0.5;
+        spinBaseXforms.push({ x, y: 0.02, z });
+        spinArrowXforms.push({ x, y: 0.052, z, ry: yaw });
+      } else if (t === DUNGEON_TILES.LEDGE_DOWN) {
+        ledgeBodyXforms.push({ x, y: 0.08, z: z + S * 0.36 });
+        ledgeLipXforms.push({ x, y: 0.19, z: z + S * 0.39 });
+      } else if (t === DUNGEON_TILES.PROP) {
+        if (isTechFacility) {
+          const yaw = getPropFacingYaw(tiles, spec.w, spec.h, tx, ty, 0);
+          const nT = tileAt(tiles, spec.w, spec.h, tx, ty - 1);
+          const sT = tileAt(tiles, spec.w, spec.h, tx, ty + 1);
+          const wT = tileAt(tiles, spec.w, spec.h, tx - 1, ty);
+          const eT = tileAt(tiles, spec.w, spec.h, tx + 1, ty);
+          const neighbors = [nT, sT, wT, eT];
+          const onOuterBorder = tx === 0 || ty === 0 || tx === spec.w - 1 || ty === spec.h - 1;
+          const bordersWallOrVoid = neighbors.some(isWallOrVoid);
+          const propNeighborCount = neighbors.filter((nt) => nt === DUNGEON_TILES.PROP).length;
+          const hasOpenFront = neighbors.some(isWalkableBase);
+          const hasAdjEmissive =
+            emissivePropCoords.has(`${tx - 1},${ty}`) ||
+            emissivePropCoords.has(`${tx},${ty - 1}`);
+
+          if (spec.complex === 'power_plant') {
+            if (onOuterBorder || (bordersWallOrVoid && (!hasOpenFront || propNeighborCount <= 1))) {
+              propCabinetXforms.push({ x, y: 0, z, ry: yaw });
+            } else if (hasOpenFront && !onOuterBorder && hash2D(tx, ty) > 0.80 && !hasAdjEmissive) {
+              emissivePropCoords.add(`${tx},${ty}`);
+              propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
+              propEmissiveXforms.push({ x, y: 0, z, ry: yaw });
+            } else {
+              propSecondaryXforms.push({ x, y: 0, z, ry: yaw });
+            }
+          } else {
+            // silph_co & rocket_hideout: clean wall cabinetry / desk counters / frosted dividers, sparse terminals
+            if (onOuterBorder || (bordersWallOrVoid && !hasOpenFront)) {
+              propCabinetXforms.push({ x, y: 0, z, ry: yaw });
+            } else if (hasOpenFront && !onOuterBorder && hash2D(tx, ty) > 0.76 && !hasAdjEmissive) {
+              emissivePropCoords.add(`${tx},${ty}`);
+              propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
+              propEmissiveXforms.push({ x, y: 0, z, ry: yaw });
+            } else if (!bordersWallOrVoid && propNeighborCount >= 1 && (tx + ty) % 2 === 0) {
+              propDividerXforms.push({ x, y: 0, z, ry: yaw });
+            } else if (bordersWallOrVoid) {
+              propCabinetXforms.push({ x, y: 0, z, ry: yaw });
+            } else {
+              propSecondaryXforms.push({ x, y: 0, z, ry: yaw });
+            }
+          }
+        } else {
+          const orientClean =
+            spec.complex === 'pokemon_mansion' ||
+            spec.tileset === 'SHIP' ||
+            spec.tileset === 'CEMETERY';
+          const yaw = orientClean
+            ? getPropFacingYaw(tiles, spec.w, spec.h, tx, ty, 0)
+            : Math.floor(jitter * 4) * (Math.PI * 0.5);
+          if (jitter > 0.48) {
+            propSecondaryXforms.push({ x, y: 0, z, ry: yaw });
+          } else {
+            propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
+            propEmissiveXforms.push({ x, y: 0, z, ry: yaw });
+          }
+        }
+      }
+
+      // Check exit warps sitting on plain PATH / FLOOR tiles
+      if (warpHere && warpHere.kind === 'exit' && (t === DUNGEON_TILES.PATH || t === DUNGEON_TILES.FLOOR)) {
+        if (!isForest) {
+          doorMatXforms.push({ x, y: 0.014, z });
+        }
+        const [fdx, fdy] = resolvePortalFacing(tiles, spec.w, spec.h, tx, ty);
+        portalTiles.push({ tx, ty, dx: fdx, dy: fdy, isElevator: false, isCabinDoor: false });
+      }
+    }
+  }
+
+  // Group contiguous portal tiles sharing the same facing into clean framed archways
+  const portalUsed = new Set();
+  for (const pt of portalTiles) {
+    const key = `${pt.tx},${pt.ty}`;
+    if (portalUsed.has(key)) continue;
+    portalUsed.add(key);
+
+    let minX = pt.tx;
+    let maxX = pt.tx;
+    let minY = pt.ty;
+    let maxY = pt.ty;
+    const isElev = pt.isElevator;
+    const isCabin = Boolean(pt.isCabinDoor);
+
+    if (pt.dx === 0) {
+      // Horizontal span along X
+      let cur = pt.tx - 1;
+      while (portalTiles.some((o) => !portalUsed.has(`${o.tx},${o.ty}`) && o.ty === pt.ty && o.tx === cur && o.dx === pt.dx && o.dy === pt.dy && Boolean(o.isCabinDoor) === isCabin)) {
+        portalUsed.add(`${cur},${pt.ty}`);
+        minX = cur;
+        cur--;
+      }
+      cur = pt.tx + 1;
+      while (portalTiles.some((o) => !portalUsed.has(`${o.tx},${o.ty}`) && o.ty === pt.ty && o.tx === cur && o.dx === pt.dx && o.dy === pt.dy && Boolean(o.isCabinDoor) === isCabin)) {
+        portalUsed.add(`${cur},${pt.ty}`);
+        maxX = cur;
+        cur++;
+      }
+    } else {
+      // Vertical span along Y
+      let cur = pt.ty - 1;
+      while (portalTiles.some((o) => !portalUsed.has(`${o.tx},${o.ty}`) && o.tx === pt.tx && o.ty === cur && o.dx === pt.dx && o.dy === pt.dy && Boolean(o.isCabinDoor) === isCabin)) {
+        portalUsed.add(`${pt.tx},${cur}`);
+        minY = cur;
+        cur--;
+      }
+      cur = pt.ty + 1;
+      while (portalTiles.some((o) => !portalUsed.has(`${o.tx},${o.ty}`) && o.tx === pt.tx && o.ty === cur && o.dx === pt.dx && o.dy === pt.dy && Boolean(o.isCabinDoor) === isCabin)) {
+        portalUsed.add(`${pt.tx},${cur}`);
+        maxY = cur;
+        cur++;
+      }
+    }
+
+    buildPortalArchway(grp, spec, style, roomId, {
+      minX,
+      maxX,
+      minY,
+      maxY,
+      dx: pt.dx,
+      dy: pt.dy,
+      isElevator: isElev,
+      isCabinDoor: isCabin,
+    });
+  }
+
+  // Instantiate batched floor & path layers (zero 0.005 tile cracks!)
+  buildInstancedLayer(
+    grp,
+    sharedGeo('tileFloorSeamless', () => new THREE.BoxGeometry(S * 1.002, 0.42, S * 1.002)),
+    mats.floor,
+    floorXforms,
+    floorColors
+  );
+  buildInstancedLayer(
+    grp,
+    sharedGeo('tilePathSeamless', () => new THREE.BoxGeometry(S * 1.002, 0.424, S * 1.002)),
+    mats.path,
+    pathXforms
+  );
+  if (pathCurbXforms.length && mats.pathCurb) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('pathCurbStrip', () => new THREE.BoxGeometry(S * 1.04, 0.014, 0.11)),
+      mats.pathCurb,
+      pathCurbXforms
+    );
+  }
+
+  // Instantiate wall layers per tileset
+  if (isForest) {
+    if (forestBedXforms.length) {
+      buildInstancedLayer(
+        grp,
+        sharedGeo('forestBedTile', () => new THREE.BoxGeometry(S * 1.004, 0.46, S * 1.004)),
+        mats.forestBed,
+        forestBedXforms,
+        null,
+        { castShadow: false, receiveShadow: true }
+      );
+    }
+    if (treeTrunkXforms.length) {
+      buildInstancedLayer(
+        grp,
+        sharedGeo('treeTrunk', () => new THREE.CylinderGeometry(0.18, 0.25, 0.90, 6)),
+        getStdMat(pal.treeTrunk, { roughness: 0.88, flatShading: true }),
+        treeTrunkXforms,
+        null,
+        { castShadow: true, receiveShadow: true }
+      );
+    }
+    if (treePineXforms.length) {
+      buildInstancedLayer(
+        grp,
+        getPineCrownGeo(),
+        getStdMat(0xffffff, { roughness: 0.82, flatShading: true, vertexColors: true }),
+        treePineXforms,
+        null,
+        { castShadow: true, receiveShadow: true }
+      );
+    }
+    if (treeOakXforms.length) {
+      buildInstancedLayer(
+        grp,
+        getOakCrownGeo(),
+        getStdMat(0xffffff, { roughness: 0.84, flatShading: true, vertexColors: true }),
+        treeOakXforms,
+        null,
+        { castShadow: true, receiveShadow: true }
+      );
+    }
+  } else if (isCavern) {
+    if (cavernPlinthXforms.length) {
+      buildInstancedLayer(
+        grp,
+        sharedGeo('cavernPlinth', () => new THREE.BoxGeometry(S * 1.004, 0.50, S * 1.004)),
+        getStdMat(pal.curb, { roughness: 0.92, metalness: 0.02, flatShading: true }),
+        cavernPlinthXforms,
+        null,
+        { castShadow: false, receiveShadow: true }
+      );
+    }
+    if (wallEdgeXforms.length) {
+      buildInstancedLayer(
+        grp,
+        sharedGeo('cavernCliffGeo', () => buildFacetedRockGeo(0.56, 0.78, 1.0, 7, 2, 0.16, 0.07, 13)),
+        mats.wall,
+        wallEdgeXforms,
+        null,
+        { castShadow: true, receiveShadow: true }
+      );
+    }
+    if (cavernSpireXforms.length) {
+      buildInstancedLayer(
+        grp,
+        sharedGeo('cavernSpireGeo', () => buildFacetedRockGeo(0.10, 0.44, 1.0, 6, 1, 0.18, 0.06, 47)),
+        getStdMat(pal.wallCap, { roughness: 0.9, metalness: 0.03, flatShading: true }),
+        cavernSpireXforms,
+        null,
+        { castShadow: true, receiveShadow: true }
+      );
+    }
+    if (cavernAccentXforms.length) {
+      const accentMat = pal.accentEmissive
+        ? getEmissiveMat(pal.accent, pal.accentEmissive, 0.48, { roughness: 0.24, metalness: 0.12, flatShading: true })
+        : getStdMat(pal.accent, { roughness: 0.8, metalness: 0.06, flatShading: true });
+      const accentGeo =
+        style.biomeFeature === 'frost_crystal' ||
+        style.biomeFeature === 'amethyst_crystal' ||
+        style.biomeFeature === 'moonstone_crystal'
+          ? getCrystalClusterGeo()
+          : sharedGeo('cavernOutcrop', () => buildFacetedRockGeo(0.16, 0.34, 0.56, 6, 1, 0.15, 0.05, 83));
+      buildInstancedLayer(grp, accentGeo, accentMat, cavernAccentXforms, null, { castShadow: true, receiveShadow: false });
+    }
+    if (wallDeepXforms.length) {
+      buildInstancedLayer(
+        grp,
+        sharedGeo('wallDeep_rock', () => new THREE.BoxGeometry(S * 1.005, 2.35, S * 1.005)),
+        mats.wallDeep,
+        wallDeepXforms,
+        null,
+        { castShadow: false, receiveShadow: false }
+      );
+    }
+  } else {
+    // Paneled architectural walls with baseboards, wainscot trim strips & cornice caps
+    if (wallEdgeXforms.length) {
+      buildInstancedLayer(
+        grp,
+        sharedGeo('wallEdgePaneled', () => new THREE.BoxGeometry(S * 1.002, 2.57, S * 1.002)),
+        mats.wall,
+        wallEdgeXforms,
+        null,
+        { castShadow: true, receiveShadow: true }
+      );
+    }
+    if (wallBaseboardXforms.length) {
+      buildInstancedLayer(
+        grp,
+        sharedGeo('wallBaseboard', () => new THREE.BoxGeometry(S * 1.024, 0.22, S * 1.024)),
+        mats.baseboard,
+        wallBaseboardXforms,
+        null,
+        { castShadow: false, receiveShadow: true }
+      );
+      buildInstancedLayer(
+        grp,
+        sharedGeo('wallWainscot', () => new THREE.BoxGeometry(S * 1.020, 0.09, S * 1.020)),
+        mats.wainscot,
+        wallWainscotXforms,
+        null,
+        { castShadow: false, receiveShadow: true }
+      );
+      buildInstancedLayer(
+        grp,
+        sharedGeo('wallCorniceBevel', () => {
+          const lower = new THREE.BoxGeometry(S * 1.028, 0.08, S * 1.028);
+          const upper = new THREE.BoxGeometry(S * 1.048, 0.075, S * 1.048);
+          const merged = mergePartGeometries([
+            { geo: lower, pos: [0, -0.035, 0] },
+            { geo: upper, pos: [0, 0.04, 0] },
+          ]);
+          lower.dispose();
+          upper.dispose();
+          return merged;
+        }),
+        mats.cornice,
+        wallCorniceXforms,
+        null,
+        { castShadow: true, receiveShadow: true }
+      );
+    }
+    if (wallDeepXforms.length) {
+      buildInstancedLayer(
+        grp,
+        sharedGeo('wallDeep_arch', () => new THREE.BoxGeometry(S * 1.005, 2.58, S * 1.005)),
+        mats.wallDeep,
+        wallDeepXforms,
+        null,
+        { castShadow: false, receiveShadow: false }
+      );
+    }
+  }
+
+  // Stylized multi-blade tall grass tufts
+  if (grassPadXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('tallGrassPad', () => new THREE.BoxGeometry(S * 1.002, 0.024, S * 1.002)),
+      getStdMat(0x14532d, { roughness: 0.9, flatShading: true }),
+      grassPadXforms,
+      null,
+      { castShadow: false, receiveShadow: true }
+    );
+    buildInstancedLayer(
+      grp,
+      getTallGrassTuftGeo(S),
+      getStdMat(0xffffff, { roughness: 0.74, metalness: 0.02, flatShading: true, vertexColors: true }),
+      grassTuftXforms,
+      null,
+      { castShadow: false, receiveShadow: true }
+    );
+  }
+
+  // Rippled water + beveled stone/timber shoreline curbs
+  if (waterXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('waterTileSeamless', () => new THREE.BoxGeometry(S * 1.002, 0.38, S * 1.002)),
+      mats.water,
+      waterXforms
+    );
+  }
+  if (waterCurbXforms.length && mats.waterCurb) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('waterShoreCurb', () => new THREE.BoxGeometry(S * 1.04, 0.07, 0.11)),
+      mats.waterCurb,
+      waterCurbXforms,
+      null,
+      { castShadow: false, receiveShadow: true }
+    );
+  }
+
+  // Recessed HOLE shaft + beveled drop collar
+  if (holeShaftXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('holeShaftFloor', () => new THREE.BoxGeometry(S * 0.94, 0.06, S * 0.94)),
+      getStdMat(0x05070c, { roughness: 0.98, flatShading: true }),
+      holeShaftXforms
+    );
+    buildInstancedLayer(
+      grp,
+      sharedGeo('holeDropCollar', () => new THREE.BoxGeometry(S * 0.96, 0.09, 0.13)),
+      getStdMat(pal.curb ?? pal.wallCap, { roughness: 0.86, metalness: 0.08, flatShading: true }),
+      holeRimXforms,
+      null,
+      { castShadow: true, receiveShadow: true }
+    );
+  }
+
+  // Overhanging LEDGE_DOWN matching overworld ledges
+  if (ledgeBodyXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('ledgeUnder', () => new THREE.BoxGeometry(S * 1.002, 0.16, 0.24)),
+      getStdMat(0x451a03, { roughness: 0.92, flatShading: true }),
+      ledgeBodyXforms,
+      null,
+      { castShadow: true, receiveShadow: true }
+    );
+    buildInstancedLayer(
+      grp,
+      sharedGeo('ledgeOverhang', () => new THREE.BoxGeometry(S * 1.004, 0.08, 0.34)),
+      getStdMat(0x92400e, { roughness: 0.84, flatShading: true }),
+      ledgeLipXforms,
+      null,
+      { castShadow: true, receiveShadow: true }
+    );
+  }
+
+  // Tileset-appropriate detailed low-poly PROPs
+  if (
+    propPrimaryXforms.length ||
+    propSecondaryXforms.length ||
+    propCabinetXforms.length ||
+    propDividerXforms.length
+  ) {
+    const propInfo = getPropGeometries(style);
+    const propMat = getStdMat(0xffffff, {
+      roughness: 0.78,
+      metalness: 0.08,
+      flatShading: true,
+      ...(propInfo.primaryMatOpts || {}),
+    });
+    if (propPrimaryXforms.length) {
+      buildInstancedLayer(grp, propInfo.primaryGeo, propMat, propPrimaryXforms, null, { castShadow: true, receiveShadow: true });
+    }
+    if (propSecondaryXforms.length) {
+      buildInstancedLayer(
+        grp,
+        propInfo.secondaryGeo || propInfo.primaryGeo,
+        propMat,
+        propSecondaryXforms,
+        null,
+        { castShadow: true, receiveShadow: true }
+      );
+    }
+    if (propCabinetXforms.length && propInfo.wallCabinetGeo) {
+      buildInstancedLayer(grp, propInfo.wallCabinetGeo, propMat, propCabinetXforms, null, { castShadow: true, receiveShadow: true });
+    }
+    if (propDividerXforms.length && propInfo.dividerGeo) {
+      const dividerMat = propInfo.dividerMatOpts
+        ? getStdMat(0xffffff, { flatShading: true, ...propInfo.dividerMatOpts })
+        : propMat;
+      buildInstancedLayer(grp, propInfo.dividerGeo, dividerMat, propDividerXforms, null, { castShadow: true, receiveShadow: true });
+    }
+    if (propEmissiveXforms.length && propInfo.emissiveGeo) {
+      buildInstancedLayer(
+        grp,
+        propInfo.emissiveGeo,
+        getEmissiveMat(propInfo.emissiveColor, propInfo.emissiveColor, 0.75, { roughness: 0.2 }),
+        propEmissiveXforms,
+        null,
+        { castShadow: false, receiveShadow: false }
+      );
+    }
+  }
+
+  // Pokémon Red crimson & gold exit mats / royal carpet runners
+  if (doorMatXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('doorExitMat', () => new THREE.BoxGeometry(S * 0.90, 0.028, S * 0.90)),
+      mats.exitMat,
+      doorMatXforms
+    );
+  }
+  if (carpetXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('royalCarpetSeamless', () => new THREE.BoxGeometry(S * 1.002, 0.028, S * 1.002)),
+      mats.carpet || getStdMat(0xb91c1c, { roughness: 0.88, flatShading: true }),
+      carpetXforms
+    );
+    if (carpetTrimXforms.length) {
+      buildInstancedLayer(
+        grp,
+        sharedGeo('royalCarpetGoldTrim', () => new THREE.BoxGeometry(S * 1.01, 0.032, 0.09)),
+        mats.carpetTrim || getStdMat(0xeab308, { roughness: 0.42, metalness: 0.35, flatShading: true }),
+        carpetTrimXforms
+      );
+    }
+  }
+
+  // Purified HEAL_PAD (Pokemon Tower 5F)
+  if (healBaseXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('healPadBase', () => new THREE.CylinderGeometry(S * 0.45, S * 0.48, 0.044, 8)),
+      getStdMat(0xe2e8f0, { roughness: 0.55, metalness: 0.08, flatShading: true }),
+      healBaseXforms
+    );
+    buildInstancedLayer(
+      grp,
+      sharedGeo('healPadGlow', () => new THREE.CylinderGeometry(S * 0.34, S * 0.34, 0.024, 8)),
+      getEmissiveMat(0x10b981, 0x059669, 0.65, { roughness: 0.25, flatShading: true }),
+      healGlowXforms
+    );
+  }
+
+  // Glowing layered WARP_PAD teleporters
+  if (warpBaseXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('warpPadBase', () => new THREE.CylinderGeometry(S * 0.44, S * 0.48, 0.05, 8)),
+      getStdMat(0x1e293b, { roughness: 0.5, metalness: 0.35, flatShading: true }),
+      warpBaseXforms
+    );
+    buildInstancedLayer(
+      grp,
+      sharedGeo('warpPadGlow', () => new THREE.CylinderGeometry(S * 0.34, S * 0.36, 0.028, 8)),
+      getEmissiveMat(0xc084fc, 0x9333ea, 0.72, { roughness: 0.22, flatShading: true }),
+      warpRingXforms
+    );
+  }
+
+  // SPIN_STOP arrestor tiles
+  if (stopBaseXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('stopPadBase', () => new THREE.BoxGeometry(S * 0.90, 0.044, S * 0.90)),
+      getStdMat(0x1e293b, { roughness: 0.6, metalness: 0.25, flatShading: true }),
+      stopBaseXforms
+    );
+    buildInstancedLayer(
+      grp,
+      sharedGeo('stopPadCore', () => new THREE.CylinderGeometry(S * 0.32, S * 0.34, 0.026, 8)),
+      getEmissiveMat(0xfacc15, 0xca8a04, 0.42, { roughness: 0.35, flatShading: true }),
+      stopCoreXforms
+    );
+  }
+
+  // SPIN_* directional conveyor tiles
+  if (spinBaseXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('spinBasePlate', () => new THREE.BoxGeometry(S * 0.92, 0.04, S * 0.92)),
+      getStdMat(0x1e293b, { roughness: 0.58, metalness: 0.28, flatShading: true }),
+      spinBaseXforms
+    );
+    buildInstancedLayer(
+      grp,
+      sharedGeo('spinChevronGlow', () => {
+        const g = new THREE.ConeGeometry(0.32, 0.58, 3);
+        g.rotateX(Math.PI * 0.5);
+        return g;
+      }),
+      getEmissiveMat(0x38bdf8, 0x0284c7, 0.65, { roughness: 0.26, flatShading: true }),
+      spinArrowXforms
+    );
+  }
+
+  // Dynamic Pokemon Mansion Switch Gates (GATE_A / GATE_B)
+  const gateCoordsA = [];
+  const gateCoordsB = [];
+  for (let ty = 0; ty < spec.h; ty++) {
+    for (let tx = 0; tx < spec.w; tx++) {
+      const t = tiles[ty * spec.w + tx];
+      if (t === DUNGEON_TILES.GATE_A) gateCoordsA.push([tx, ty]);
+      else if (t === DUNGEON_TILES.GATE_B) gateCoordsB.push([tx, ty]);
+    }
+  }
+  const addDynamicGateGroup = (coords, frameHex, barHex, showWhenActive) => {
+    if (!coords.length) return;
+    const g = new THREE.Group();
+    const frameXforms = coords.map(([tx, ty]) => {
+      const p = tileToLocal(spec, tx, ty);
+      return { x: p.x, y: 0, z: p.z };
+    });
+    const gateFrameGeo = sharedGeo('mansionGateFrame', () => {
+      const post = new THREE.BoxGeometry(0.16, 1.9, 0.16);
+      const top = new THREE.BoxGeometry(S * 0.96, 0.16, 0.22);
+      const bot = new THREE.BoxGeometry(S * 0.96, 0.14, 0.22);
+      const merged = mergePartGeometries([
+        { geo: post, pos: [-S * 0.40, 0.95, 0] },
+        { geo: post, pos: [S * 0.40, 0.95, 0] },
+        { geo: top, pos: [0, 1.82, 0] },
+        { geo: bot, pos: [0, 0.07, 0] },
+      ]);
+      post.dispose();
+      top.dispose();
+      bot.dispose();
+      return merged;
+    });
+    const gateBarsGeo = sharedGeo('mansionGateBars', () => {
+      const bar = new THREE.BoxGeometry(S * 0.72, 0.10, 0.10);
+      const merged = mergePartGeometries([
+        { geo: bar, pos: [0, 0.52, 0] },
+        { geo: bar, pos: [0, 0.96, 0] },
+        { geo: bar, pos: [0, 1.40, 0] },
+      ]);
+      bar.dispose();
+      return merged;
+    });
+    buildInstancedLayer(
+      g,
+      gateFrameGeo,
+      getStdMat(frameHex, { roughness: 0.48, metalness: 0.35, flatShading: true }),
+      frameXforms,
+      null,
+      { castShadow: true, receiveShadow: true }
+    );
+    buildInstancedLayer(
+      g,
+      gateBarsGeo,
+      getEmissiveMat(barHex, barHex, 0.65, { roughness: 0.25, flatShading: true }),
+      frameXforms,
+      null,
+      { castShadow: false, receiveShadow: false }
+    );
+    grp.add(g);
+    const isVis = () => (showWhenActive ? Boolean(interiors._mansionSwitchState) : !interiors._mansionSwitchState);
+    g.visible = isVis();
+    interiors._dynamicSyncCallbacks.push(() => {
+      g.visible = isVis();
+    });
+    return g;
+  };
+
+  const dynObjs = [];
+  const gA = addDynamicGateGroup(gateCoordsA, 0x334155, 0xef4444, false);
+  const gB = addDynamicGateGroup(gateCoordsB, 0x334155, 0x3b82f6, true);
+  if (gA) dynObjs.push(gA);
+  if (gB) dynObjs.push(gB);
+
+  // Convert spawns & warps
+  const spawns = {};
+  for (const [key, sp] of Object.entries(spec.spawns || {})) {
+    const pt = tileToLocal(spec, sp.x, sp.y);
+    spawns[key] = {
+      x: pt.x,
+      z: pt.z,
+      yaw: pickOpenAdjacentYaw(tiles, spec.w, spec.h, sp.x, sp.y, Math.PI),
+    };
+  }
+
+  const warps = (spec.warps || []).map((w) => {
+    const pt = tileToLocal(spec, w.x, w.y);
+    return {
+      idx: w.idx,
+      x: pt.x,
+      z: pt.z,
+      tx: w.x,
+      ty: w.y,
+      radius: w.kind === 'exit' ? 0.58 : 0.48,
+      kind: w.kind,
+      exitToOverworld: w.exitToOverworld,
+      warpTo: w.warpTo,
+      spawnKey: w.spawnKey,
+      isElevatorTrigger: Boolean(w.isElevatorTrigger),
+    };
+  });
+
+  const room = {
+    id: roomId,
+    index: idx,
+    offsetX,
+    labelTemplate: spec.title || roomId.toUpperCase(),
+    halfW,
+    halfD,
+    theme: { name: spec.tileset },
+    isDungeon: true,
+    isDarkCave: Boolean(spec.isDarkCave),
+    group: grp,
+    boxes: [],
+    circles: [],
+    entities: [],
+    warps,
+    spinTiles: [],
+    stopTiles: [],
+    spawns,
+    _pendingModels: [],
+    _dynamicObjects: dynObjs,
+    tileGrid: {
+      w: spec.w,
+      h: spec.h,
+      tileSize: S,
+      tiles,
+      halfW,
+      halfD,
+      tileset: spec.tileset,
+      hasWildGrassOnly: Boolean(spec.hasWildGrassOnly),
+      complex: spec.complex,
+    },
+  };
+
+  // Silph Co. Card Key doors (dynamic security barriers + keycard readers)
+  const cardDoorTiles = [];
+  for (let ty = 0; ty < spec.h; ty++) {
+    for (let tx = 0; tx < spec.w; tx++) {
+      if (tiles[ty * spec.w + tx] === DUNGEON_TILES.CARD_DOOR) {
+        cardDoorTiles.push([tx, ty]);
+      }
+    }
+  }
+  if (cardDoorTiles.length) {
+    const doorGrp = new THREE.Group();
+    const xforms = cardDoorTiles.map(([tx, ty]) => {
+      const p = tileToLocal(spec, tx, ty);
+      return { x: p.x, y: 0, z: p.z };
+    });
+    const cardFrameGeo = sharedGeo('cardDoorFrame', () => {
+      const shutter = new THREE.BoxGeometry(S * 0.88, 1.88, S * 0.88);
+      const header = new THREE.BoxGeometry(S * 0.96, 0.2, S * 0.96);
+      const base = new THREE.BoxGeometry(S * 0.96, 0.14, S * 0.96);
+      const merged = mergePartGeometries([
+        { geo: base, pos: [0, 0.07, 0], color: 0x1e293b },
+        { geo: shutter, pos: [0, 0.98, 0], color: 0x991b1b },
+        { geo: header, pos: [0, 1.94, 0], color: 0x334155 },
+      ]);
+      shutter.dispose();
+      header.dispose();
+      base.dispose();
+      return merged;
+    });
+    const cardLockGeo = sharedGeo('cardDoorReader', () => {
+      const strip = new THREE.BoxGeometry(S * 0.72, 0.12, S * 0.94);
+      const merged = mergePartGeometries([
+        { geo: strip, pos: [0, 1.05, 0] },
+      ]);
+      strip.dispose();
+      return merged;
+    });
+
+    buildInstancedLayer(
+      doorGrp,
+      cardFrameGeo,
+      getStdMat(0xffffff, { roughness: 0.42, metalness: 0.35, flatShading: true, vertexColors: true }),
+      xforms,
+      null,
+      { castShadow: true, receiveShadow: true }
+    );
+    buildInstancedLayer(
+      doorGrp,
+      cardLockGeo,
+      getEmissiveMat(0xf59e0b, 0xef4444, 0.65, { roughness: 0.24, flatShading: true }),
+      xforms,
+      null,
+      { castShadow: false, receiveShadow: false }
+    );
+    grp.add(doorGrp);
+    dynObjs.push(doorGrp);
+
+    const isDoorOpen = () =>
+      Boolean(interiors._silphCardDoorOpen || interiors.state.storyFlags.has('silph_card_door_open'));
+    doorGrp.visible = !isDoorOpen();
+    interiors._dynamicSyncCallbacks.push(() => {
+      doorGrp.visible = !isDoorOpen();
+    });
+
+    cardDoorTiles.forEach(([tx, ty], i) => {
+      const p = tileToLocal(spec, tx, ty);
+      room.entities.push({
+        id: `${roomId}_card_door_${i}`,
+        kind: 'card_key_door',
+        mesh: doorGrp,
+        x: p.x,
+        z: p.z,
+        interactRadius: 2.1,
+        checkVisible: () => !isDoorOpen(),
+        label: 'Unlock Security Door',
+      });
+    });
+  }
+
+  interiors.rooms.set(roomId, room);
+  populateCanonicalDungeonEntities(interiors, room, spec);
+  return room;
+}

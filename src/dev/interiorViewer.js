@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { InteriorManager } from '../world/interiors.js';
+import { POKERED_DUNGEON_ORDER, POKERED_DUNGEONS } from '../data/pokeredDungeonData.js';
 import { VfxManager } from '../engine/vfx.js';
 import './interiorViewer.css';
 
@@ -60,6 +61,13 @@ const LIGHTING_PRESETS = {
   },
 };
 
+const DUNGEON_META = Object.fromEntries(
+  POKERED_DUNGEON_ORDER.map((id) => [
+    id,
+    { name: POKERED_DUNGEONS[id]?.title || id, cat: 'dungeons' },
+  ])
+);
+
 const ROOM_META = {
   bedroom_2f: { name: "Joe's Room 2F", cat: 'houses' },
   house_1f: { name: "Joe's House 1F", cat: 'houses' },
@@ -79,21 +87,7 @@ const ROOM_META = {
   indigo_league: { name: 'Indigo League Chamber', cat: 'gyms' },
   fighting_dojo: { name: 'Saffron Fighting Dojo', cat: 'gyms' },
   rival_house: { name: "Evil Joe's House", cat: 'houses' },
-  pokemon_tower: { name: 'Copollamon Tower', cat: 'dungeons' },
-  silph_co: { name: 'Silph Co. HQ', cat: 'dungeons' },
-  pokemon_mansion: { name: 'Copollamon Mansion', cat: 'dungeons' },
-  mt_moon: { name: 'Mt. Moon', cat: 'dungeons' },
-  digletts_cave: { name: "Diglettjoe's Cave", cat: 'dungeons' },
-  underground_5_6: { name: 'Underground Path (R5–R6)', cat: 'dungeons' },
-  underground_7_8: { name: 'Underground Path (R7–R8)', cat: 'dungeons' },
-  ss_anne: { name: 'S.S. Anne Cruise Ship', cat: 'dungeons' },
-  rocket_hideout: { name: 'Rocket Game Hideout', cat: 'dungeons' },
-  rock_tunnel: { name: 'Rock Tunnel', cat: 'dungeons' },
-  power_plant: { name: 'Kanto Power Plant', cat: 'dungeons' },
   safari_secret_house: { name: 'Safari Zone Secret House', cat: 'houses' },
-  seafoam_islands: { name: 'Seafoam Islands', cat: 'dungeons' },
-  victory_road: { name: 'Victory Road', cat: 'dungeons' },
-  cerulean_cave: { name: 'Cerulean Cave', cat: 'dungeons' },
   pewter_museum: { name: 'Pewter Museum of Science', cat: 'services' },
   bike_shop: { name: 'Miracle Cycle Bike Shop', cat: 'services' },
   vermilion_fan_club: { name: 'Copollamon Fan Club', cat: 'houses' },
@@ -106,8 +100,8 @@ const ROOM_META = {
   cinnabar_lab: { name: 'Cinnabar Research Lab', cat: 'services' },
   bills_cottage: { name: "Bill's Sea Cottage", cat: 'houses' },
   fuji_house: { name: "Mr. Fuji's Volunteer House", cat: 'houses' },
-  viridian_forest: { name: 'Viridian Forest', cat: 'dungeons' },
   cerulean_trashed_house: { name: 'Cerulean Trashed House', cat: 'houses' },
+  ...DUNGEON_META,
 };
 
 const CATEGORIES = [
@@ -321,7 +315,7 @@ class InteriorDevViewer {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#0f172a');
 
-    this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 240);
+    this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 450);
     this.camera.position.set(0, STAGE_Y + 12, 12);
 
     this.hemiLight = new THREE.HemisphereLight(0xeaf6ff, 0x334155, 1.15);
@@ -329,7 +323,7 @@ class InteriorDevViewer {
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 1;
-    this.sunLight.shadow.camera.far = 90;
+    this.sunLight.shadow.camera.far = 220;
     this.sunLight.shadow.bias = -0.0005;
     this.sunLight.shadow.normalBias = 0.03;
     this.scene.add(this.sunLight.target);
@@ -365,7 +359,7 @@ class InteriorDevViewer {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.minDistance = 2.0;
-    this.controls.maxDistance = 85;
+    this.controls.maxDistance = 180;
     this.controls.maxPolarAngle = Math.PI * 0.49;
 
     this._applyLightingPreset(this.lightingPreset);
@@ -548,6 +542,9 @@ class InteriorDevViewer {
         `
       )
       .join('');
+
+    const activeEl = this.els.list.querySelector('.mv-item.active');
+    activeEl?.scrollIntoView?.({ block: 'nearest' });
   }
 
   _stepRoom(delta) {
@@ -594,16 +591,18 @@ class InteriorDevViewer {
         this.interiors.trainer.root.visible = this.showTrainer;
       }
 
-      // Relocate directional sun & shadow frustum onto this room's offsetX
+      // Relocate directional sun & shadow frustum onto this room's offsetX (scaled for large dungeons)
       const sb = Math.max(14, (room.halfW || 6) + 5, (room.halfD || 6) + 5);
+      const lScale = Math.max(1, sb / 16);
       this.sunLight.target.position.set(room.offsetX, STAGE_Y, 0);
       this.sunLight.target.updateMatrixWorld();
-      this.sunLight.position.set(room.offsetX + 10, STAGE_Y + 18, 12);
-      this.fillLight.position.set(room.offsetX - 9, STAGE_Y + 10, -10);
+      this.sunLight.position.set(room.offsetX + 10 * lScale, STAGE_Y + 18 * lScale, 12 * lScale);
+      this.fillLight.position.set(room.offsetX - 9 * lScale, STAGE_Y + 10 * lScale, -10 * lScale);
       this.sunLight.shadow.camera.left = -sb;
       this.sunLight.shadow.camera.right = sb;
       this.sunLight.shadow.camera.top = sb;
       this.sunLight.shadow.camera.bottom = -sb;
+      this.sunLight.shadow.camera.far = Math.max(90, lScale * 75);
       this.sunLight.shadow.camera.updateProjectionMatrix();
 
       this._applyWireframe();
@@ -654,23 +653,33 @@ class InteriorDevViewer {
     if (!this.activeRoom || !this.controls) return;
 
     const room = this.activeRoom;
+    const hw = Math.max(4, room.halfW || 5);
+    const hd = Math.max(4, room.halfD || 5);
     const cx = room.offsetX;
-    const cy = STAGE_Y + 0.9;
+    const cy = STAGE_Y + 0.8;
     const cz = 0;
-    const span = Math.max(room.halfW || 5, room.halfD || 5);
-    const dist = Math.max(10, span * 2.15);
+
+    // Aspect- and FOV-aware camera distance so small interiors and huge 60m dungeons frame cleanly
+    const vFov = THREE.MathUtils.degToRad(this.camera.fov || 40);
+    const tanHalfV = Math.tan(vFov * 0.5);
+    const tanHalfH = tanHalfV * Math.max(0.65, this.camera.aspect || 1.5);
+    const fitWidth = (hw + 1.4) / tanHalfH;
+    const fitDepth = (hd + 1.4) / tanHalfV;
+    const span = Math.max(hw, hd);
+    const dist = Math.max(10.5, fitWidth * 0.88, fitDepth * 0.92, span * 1.75);
 
     this.controls.target.set(cx, cy, cz);
 
     if (preset === 'top') {
-      this.camera.position.set(cx, STAGE_Y + dist * 1.45, 0.01);
+      const topDist = Math.max(12, (hw + 1.2) / tanHalfH, (hd + 1.2) / tanHalfV);
+      this.camera.position.set(cx, STAGE_Y + topDist, 0.01);
     } else if (preset === 'front') {
-      this.camera.position.set(cx, STAGE_Y + Math.max(4.5, span * 0.65), dist * 1.12);
+      this.camera.position.set(cx, STAGE_Y + Math.max(4.5, dist * 0.34), dist * 1.05);
     } else if (preset === 'orbit') {
-      this.camera.position.set(cx + dist * 0.72, STAGE_Y + dist * 0.72, dist * 0.84);
+      this.camera.position.set(cx + dist * 0.64, STAGE_Y + dist * 0.68, dist * 0.76);
     } else {
-      // 'game' preset matching InteriorManager isometric pitch
-      this.camera.position.set(cx, STAGE_Y + dist * 0.82, dist * 0.9);
+      // 'game' preset matching InteriorManager isometric pitch while fitting full room/dungeon
+      this.camera.position.set(cx, STAGE_Y + dist * 0.76, dist * 0.72);
     }
     this.controls.update();
   }
@@ -741,7 +750,13 @@ class InteriorDevViewer {
     if (this.showWarps) {
       for (const w of room.warps || []) {
         const r = Math.max(0.45, w.radius || 0.75);
-        const color = w.teleporterTo ? 0xd946ef : 0x22c55e;
+        const color = w.teleporterTo
+          ? 0xd946ef
+          : w.exitToOverworld
+          ? 0xef4444
+          : w.warpTo
+          ? 0x22c55e
+          : 0xf59e0b;
         const disc = new THREE.Mesh(
           new THREE.CircleGeometry(r, 24),
           new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
@@ -812,7 +827,11 @@ class InteriorDevViewer {
           <span class="mv-k">Stage Offset X</span>
           <span class="mv-v">${room.offsetX.toFixed(1)}</span>
           <span class="mv-k">Flags</span>
-          <span class="mv-v">${room.isDungeon ? (room.isDarkCave ? 'Dark Cave' : 'Dungeon') : 'Indoor'}</span>
+          <span class="mv-v">${
+            room.isDungeon
+              ? `${room.isDarkCave ? 'Dark Cave' : 'Dungeon'}${room.tileGrid?.tileset ? ` · ${room.tileGrid.tileset}` : ''}`
+              : 'Handcrafted'
+          }</span>
           <span class="mv-k">Meshes / Tris</span>
           <span class="mv-v">${stats.meshes} / ${stats.triangles.toLocaleString()}</span>
           <span class="mv-k">Colliders</span>
@@ -841,7 +860,14 @@ class InteriorDevViewer {
               ? '<span class="mv-k">No warps registered</span>'
               : warps
                   .map((w, i) => {
-                    const target = w.exit ? 'Exit to Overworld' : w.warpTo ? `Warp → ${w.warpTo}` : w.teleporterTo ? `Teleporter → ${w.teleporterTo}` : `Warp #${i + 1}`;
+                    const tp = w.teleporterTo;
+                    const target = w.exitToOverworld
+                      ? `Exit → ${w.exitToOverworld}`
+                      : w.warpTo
+                      ? `Warp → ${w.warpTo}`
+                      : tp
+                      ? `Teleporter → (${Number(tp.x || 0).toFixed(1)}, ${Number(tp.z || 0).toFixed(1)})`
+                      : `Warp #${i + 1}`;
                     const canJump = Boolean(w.warpTo && this.interiors._roomRegistry.has(w.warpTo));
                     return `
                       <div class="iv-row-btn" data-focus-x="${escapeHtml(w.x)}" data-focus-z="${escapeHtml(w.z)}" title="Click to focus camera">
@@ -883,6 +909,7 @@ class InteriorDevViewer {
   _animate() {
     requestAnimationFrame(() => this._animate());
     const dt = Math.min(0.05, this.clock.getDelta());
+    const elapsed = this.clock.elapsedTime;
 
     if (this.showTrainer && this.interiors?.trainer?.update) {
       this.interiors.trainer.update(dt);
@@ -891,6 +918,15 @@ class InteriorDevViewer {
       for (const ent of this.activeRoom.entities) {
         if (ent.inst?.update && ent.inst.root?.visible !== false) {
           ent.inst.update(dt);
+        }
+      }
+    }
+    if (this.activeRoom && Array.isArray(this.interiors?._glowMeshes)) {
+      const rid = this.activeRoom.id;
+      for (let i = 0; i < this.interiors._glowMeshes.length; i++) {
+        const g = this.interiors._glowMeshes[i];
+        if (g.roomId === rid && g.mesh?.material) {
+          g.mesh.material.emissiveIntensity = 0.55 + Math.sin(elapsed * 3.0 + i) * 0.25;
         }
       }
     }

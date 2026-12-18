@@ -9,9 +9,11 @@ import {
   createForestFloorTexture,
   createCaveFloorTexture,
   createIndustrialFloorTexture,
+  createObsidianSlateWallTexture,
   getCavePalette,
   buildFacetedRockGeo,
   buildThemeRoomShell,
+  createWorldUvBoxGeo,
   createForestTrail,
   buildFacetedForestTree,
   buildFacetedTallGrassPatch,
@@ -27,6 +29,8 @@ import { getDungeonEncounterZone, getEncounterZoneById, rollPokeredEncounter } f
 import * as trainersMod from '../data/trainers.js';
 import { POKERED_INTERIOR_TRAINERS } from '../data/pokeredInteriorExtras.js';
 import { audio } from '../engine/audio.js';
+import { POKERED_DUNGEON_ORDER, POKERED_DUNGEONS, DUNGEON_TILES } from '../data/pokeredDungeonData.js';
+import { buildExactPokeredDungeon, tileToLocal, localToTile } from './dungeonBuilder.js';
 import { CutsceneRunner } from './cutsceneRunner.js';
 import {
   playLabOakArrival,
@@ -57,8 +61,9 @@ const TRAINERS = {
 };
 
 const STAGE_Y = 210;
-const ROOM_SPACING_X = 40;
+const ROOM_SPACING_X = 96;
 const PLAYER_RADIUS = 0.44;
+const DUNGEON_PLAYER_RADIUS = 0.36;
 
 const _boxGeoCache = new Map();
 function getBoxGeo(w, h, d) {
@@ -175,6 +180,8 @@ export class InteriorManager {
     this.group.visible = false;
     this.scene.add(this.group);
 
+    this._stageY = STAGE_Y;
+    this._roomSpacingX = ROOM_SPACING_X;
     this.rooms = new Map();
     this.active = false;
     this.activeRoomId = 'bedroom_2f';
@@ -190,6 +197,13 @@ export class InteriorManager {
     this.stepAccum = 0;
     this._spinSlide = null;
     this._spinCooldown = 0;
+    this._spawnWarpLock = null;
+    this._healPadActive = false;
+    this._elevatorOrigin = {
+      rocket_hideout: { roomId: 'rocket_hideout', spawnKey: 'warp_2' },
+      silph_co: { roomId: 'silph_co', spawnKey: 'warp_3' },
+    };
+    this._elevatorModalEl = null;
     this._trainerAlertPending = false;
     this._trainerApproach = null;
     this.currentPrompt = null;
@@ -744,10 +758,12 @@ export class InteriorManager {
   calmTowerMarowak() {
     this._marowakCalmed = true;
     this.state.storyFlags.add('marowak_calmed');
-    const tower = this.rooms.get('pokemon_tower');
-    if (tower) {
-      const ent = tower.entities.find((e) => e.kind === 'tower_marowak');
-      if (ent?.mesh) ent.mesh.visible = Boolean(this._marowakAscending);
+    for (const rid of ['pokemon_tower_6f', 'pokemon_tower']) {
+      const tower = this.rooms.get(rid);
+      if (tower) {
+        const ent = tower.entities.find((e) => e.kind === 'tower_marowak');
+        if (ent?.mesh) ent.mesh.visible = Boolean(this._marowakAscending);
+      }
     }
     this._refreshDynamicVisuals();
     audio.playHeal?.() ?? audio.playBadge?.();
@@ -761,10 +777,12 @@ export class InteriorManager {
     this._silphCardKeyTaken = true;
     this.state.keyItems.add('card_key');
     this.state.storyFlags.add('silph_card_key_taken');
-    const silph = this.rooms.get('silph_co');
-    if (silph) {
-      const ent = silph.entities.find((e) => e.kind === 'card_key_pickup');
-      if (ent?.mesh) ent.mesh.visible = false;
+    for (const rid of ['silph_co_5f', 'silph_co']) {
+      const silph = this.rooms.get(rid);
+      if (silph) {
+        const ent = silph.entities.find((e) => e.kind === 'card_key_pickup');
+        if (ent?.mesh) ent.mesh.visible = false;
+      }
     }
     this._refreshDynamicVisuals();
     audio.playCatchSuccess?.() ?? audio.playSelect?.();
@@ -830,6 +848,26 @@ export class InteriorManager {
   }
 
   enterRoom(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
+    // Redirect multi-entrance overworld doors to exact canonical dungeon floors
+    if (roomId === 'mt_moon' && returnDoorId === 'mt_moon_east') {
+      roomId = 'mt_moon_b1f';
+      spawnKeyOrPos = 'mt_moon_east';
+    } else if (roomId === 'victory_road' && returnDoorId === 'victory_road_n') {
+      roomId = 'victory_road_2f';
+      spawnKeyOrPos = 'victory_road_n';
+    }
+
+    const prevRoomId = this.activeRoomId;
+    if (roomId === 'rocket_hideout_elevator' && prevRoomId && prevRoomId !== 'rocket_hideout_elevator') {
+      const src = POKERED_DUNGEONS[prevRoomId];
+      const ew = src?.warps?.find((w) => w.isElevatorTrigger);
+      if (ew) this._elevatorOrigin.rocket_hideout = { roomId: prevRoomId, spawnKey: `warp_${ew.idx}` };
+    } else if (roomId === 'silph_co_elevator' && prevRoomId && prevRoomId !== 'silph_co_elevator') {
+      const src = POKERED_DUNGEONS[prevRoomId];
+      const ew = src?.warps?.find((w) => w.isElevatorTrigger);
+      if (ew) this._elevatorOrigin.silph_co = { roomId: prevRoomId, spawnKey: `warp_${ew.idx}` };
+    }
+
     const room = this.ensureRoomBuilt(roomId);
     if (!room) {
       console.warn(`[InteriorManager] Unknown roomId: ${roomId}`);
@@ -840,7 +878,6 @@ export class InteriorManager {
       };
     }
 
-    const prevRoomId = this.activeRoomId;
     if (prevRoomId !== roomId) {
       this.cutscene?.cancel?.();
     }
@@ -850,7 +887,7 @@ export class InteriorManager {
       this.currentReturnDoorId = returnDoorId;
     } else if (spawnKeyOrPos === 'keep' && prevRoomId === roomId && this.currentReturnDoorId) {
       // Preserve existing returnDoorId when resuming the same interior
-    } else {
+    } else if (!POKERED_DUNGEONS[roomId]) {
       this.currentReturnDoorId = roomId;
     }
 
@@ -866,8 +903,10 @@ export class InteriorManager {
     this._clearTrainerApproach();
     this._spinSlide = null;
     this._spinCooldown = 0.25;
+    this._spawnWarpLock = null;
+    this._healPadActive = false;
     this.stepAccum = 0;
-    this.warpCooldown = 0.65;
+    this.warpCooldown = 0.45;
     this.encounterCooldown = 0.65;
 
     let targetX;
@@ -879,17 +918,23 @@ export class InteriorManager {
       targetZ = this.trainerPos.z;
       targetYaw = this.trainerYaw;
     } else if (spawnKeyOrPos && typeof spawnKeyOrPos === 'object') {
-      const rawX = Number(spawnKeyOrPos.x);
-      const rawZ = Number(spawnKeyOrPos.z);
-      const isWorldCoord =
-        Number.isFinite(rawX) &&
-        Math.abs(rawX - room.offsetX) <= room.halfW + 1.0;
-      targetX = Number.isFinite(rawX)
-        ? isWorldCoord
-          ? rawX
-          : room.offsetX + rawX
-        : room.offsetX + (room.spawns.default?.x || 0);
-      targetZ = Number.isFinite(rawZ) ? rawZ : room.spawns.default?.z || 0;
+      if (Number.isFinite(spawnKeyOrPos.tx) && Number.isFinite(spawnKeyOrPos.ty) && room.tileGrid) {
+        const pt = tileToLocal(room.tileGrid, spawnKeyOrPos.tx, spawnKeyOrPos.ty);
+        targetX = room.offsetX + pt.x;
+        targetZ = pt.z;
+      } else {
+        const rawX = Number(spawnKeyOrPos.x);
+        const rawZ = Number(spawnKeyOrPos.z);
+        const isWorldCoord =
+          Number.isFinite(rawX) &&
+          Math.abs(rawX - room.offsetX) <= room.halfW + 1.0;
+        targetX = Number.isFinite(rawX)
+          ? isWorldCoord
+            ? rawX
+            : room.offsetX + rawX
+          : room.offsetX + (room.spawns.default?.x || 0);
+        targetZ = Number.isFinite(rawZ) ? rawZ : room.spawns.default?.z || 0;
+      }
       targetYaw = Number.isFinite(Number(spawnKeyOrPos.yaw))
         ? Number(spawnKeyOrPos.yaw)
         : room.spawns.default?.yaw ?? Math.PI;
@@ -908,6 +953,14 @@ export class InteriorManager {
     const resolved = this._resolveRoomCollisions(room, targetX, targetZ);
     this.trainerPos.set(resolved.x, STAGE_Y, resolved.z);
     this.trainerYaw = targetYaw;
+    if (room.tileGrid && spawnKeyOrPos !== 'keep') {
+      const lx = resolved.x - room.offsetX;
+      const lz = resolved.z;
+      const onWarp = room.warps.find((w) => Math.hypot(lx - w.x, lz - w.z) < (w.radius || 0.55) + 0.15);
+      if (onWarp) {
+        this._spawnWarpLock = { x: onWarp.x, z: onWarp.z };
+      }
+    }
 
     if (this.trainer) {
       this.trainer.root.position.copy(this.trainerPos);
@@ -923,15 +976,59 @@ export class InteriorManager {
 
     const label = this.getRoomLabel(roomId);
     this.callbacks.onZoneChange?.(label);
-    return { roomId, label, returnDoorId: this.currentReturnDoorId };
+    return {
+      roomId,
+      label,
+      returnDoorId: this.currentReturnDoorId,
+      theme: room.theme,
+      tileset: room.tileGrid?.tileset || null,
+      complex: room.tileGrid?.complex || null,
+      isDungeon: Boolean(room.isDungeon),
+      isDarkCave: Boolean(room.isDarkCave),
+    };
+  }
+
+  _getFramedCameraTarget(room, worldPos) {
+    const px = worldPos.x;
+    const py = worldPos.y;
+    const pz = worldPos.z;
+    if (!room) return { x: px, y: py, z: pz };
+
+    const fovRad = THREE.MathUtils.degToRad(Number.isFinite(this.camera?.fov) ? this.camera.fov : 34);
+    const aspect = Number.isFinite(this.camera?.aspect) && this.camera.aspect > 0 ? this.camera.aspect : 16 / 9;
+    const camDist = 17.28;
+    const viewHalfH = camDist * Math.tan(fovRad * 0.5);
+    const viewHalfW = viewHalfH * aspect;
+
+    const lx = px - room.offsetX;
+    const maxOffX = Math.max(0, room.halfW + 1.2 - viewHalfW);
+    let framedLx;
+    if (maxOffX <= 0.05) {
+      const maxBiasX = Math.min(0.85, room.halfW * 0.22);
+      framedLx = THREE.MathUtils.clamp(lx * 0.22, -maxBiasX, maxBiasX);
+    } else {
+      framedLx = THREE.MathUtils.clamp(lx, -maxOffX, maxOffX);
+    }
+
+    const minCamZ = -room.halfD + 5.6;
+    const maxCamZ = room.halfD - 4.1;
+    let framedLz;
+    if (minCamZ >= maxCamZ) {
+      const midZ = (minCamZ + maxCamZ) * 0.5;
+      const maxBiasZ = Math.min(0.95, room.halfD * 0.25);
+      framedLz = THREE.MathUtils.clamp(midZ + (pz - midZ) * 0.25, midZ - maxBiasZ, midZ + maxBiasZ);
+    } else {
+      framedLz = THREE.MathUtils.clamp(pz, minCamZ, maxCamZ);
+    }
+
+    return { x: room.offsetX + framedLx, y: py, z: framedLz };
   }
 
   _snapCamera() {
-    const px = this.trainerPos.x;
-    const py = this.trainerPos.y;
-    const pz = this.trainerPos.z;
-    this.camera.position.set(px, py + 15.0, pz + 9.2);
-    this.camera.lookAt(px, py + 0.5, pz - 0.2);
+    const room = this.rooms.get(this.activeRoomId);
+    const target = this._getFramedCameraTarget(room, this.trainerPos);
+    this.camera.position.set(target.x, target.y + 15.0, target.z + 9.2);
+    this.camera.lookAt(target.x, target.y + 0.5, target.z - 0.2);
   }
 
   _bindInput() {
@@ -1216,6 +1313,25 @@ export class InteriorManager {
       return;
     }
 
+    if (this.currentPrompt.kind === 'elevator_panel' && matchedEnt) {
+      const complex = matchedEnt.complex || 'silph_co';
+      if (complex === 'rocket_hideout' && !this._hasKeyItem('lift_key')) {
+        audio.playBump?.() ?? audio.playDialog?.();
+        this.callbacks.onInteract?.({
+          kind: 'npc',
+          id: 'elevator_locked',
+          npc: {
+            id: 'elevator_locked',
+            name: 'Hideout Elevator',
+            dialogue: ["It's locked! You need Team Rocket's LIFT KEY to operate this elevator!"],
+          },
+        });
+        return;
+      }
+      this._openElevatorPicker(complex);
+      return;
+    }
+
     if (this.callbacks.onInteract) {
       this.callbacks.onInteract(this.currentPrompt);
     } else if (this.currentPrompt.kind === 'trainer' && !this.currentPrompt.defeated) {
@@ -1223,8 +1339,131 @@ export class InteriorManager {
     }
   }
 
+  _openElevatorPicker(complex) {
+    if (this._elevatorModalEl) {
+      this._elevatorModalEl.remove();
+      this._elevatorModalEl = null;
+    }
+    const floors =
+      complex === 'rocket_hideout'
+        ? [
+            { label: 'B1F', roomId: 'rocket_hideout' },
+            { label: 'B2F', roomId: 'rocket_hideout_b2f' },
+            { label: 'B4F', roomId: 'rocket_hideout_b4f' },
+          ]
+        : [
+            { label: '1F', roomId: 'silph_co' },
+            { label: '2F', roomId: 'silph_co_2f' },
+            { label: '3F', roomId: 'silph_co_3f' },
+            { label: '4F', roomId: 'silph_co_4f' },
+            { label: '5F', roomId: 'silph_co_5f' },
+            { label: '6F', roomId: 'silph_co_6f' },
+            { label: '7F', roomId: 'silph_co_7f' },
+            { label: '8F', roomId: 'silph_co_8f' },
+            { label: '9F', roomId: 'silph_co_9f' },
+            { label: '10F', roomId: 'silph_co_10f' },
+            { label: '11F', roomId: 'silph_co_11f' },
+          ];
+
+    const overlay = document.createElement('div');
+    overlay.style.cssText =
+      'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;';
+    const card = document.createElement('div');
+    card.style.cssText =
+      'background:#0f172a;border:2px solid #94a3b8;border-radius:10px;padding:16px;min-width:220px;max-width:280px;color:#f8fafc;box-shadow:0 16px 40px rgba(0,0,0,0.45);';
+    const title = document.createElement('div');
+    title.textContent = complex === 'rocket_hideout' ? 'Hideout Elevator' : 'Silph Co. Elevator';
+    title.style.cssText = 'font-weight:700;font-size:15px;margin-bottom:10px;text-align:center;';
+    card.appendChild(title);
+
+    const grid = document.createElement('div');
+    grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;';
+
+    const close = () => {
+      window.removeEventListener('keydown', onKey);
+      overlay.remove();
+      this._elevatorModalEl = null;
+    };
+    const choose = (fl) => {
+      const spec = POKERED_DUNGEONS[fl.roomId];
+      const ew = spec?.warps?.find((w) => w.isElevatorTrigger);
+      const spawnKey = ew ? `warp_${ew.idx}` : 'default';
+      this._elevatorOrigin[complex] = { roomId: fl.roomId, spawnKey };
+      audio.playStairs?.() ?? audio.playSelect?.();
+      close();
+      this.callbacks.onRequestWarp?.({ toRoom: fl.roomId, spawnKey });
+    };
+
+    const currentOrigin = this._elevatorOrigin[complex]?.roomId;
+    for (const fl of floors) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isCur = fl.roomId === currentOrigin;
+      btn.textContent = fl.label;
+      btn.style.cssText = `padding:8px 6px;border-radius:6px;border:1px solid ${
+        isCur ? '#38bdf8' : '#475569'
+      };background:${isCur ? '#1e3a8a' : '#1e293b'};color:#f8fafc;font-weight:600;cursor:pointer;`;
+      btn.addEventListener('click', () => choose(fl));
+      grid.appendChild(btn);
+    }
+    card.appendChild(grid);
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.textContent = 'Cancel (Esc)';
+    cancelBtn.style.cssText =
+      'margin-top:10px;width:100%;padding:7px;border-radius:6px;border:1px solid #475569;background:#334155;color:#e2e8f0;cursor:pointer;';
+    cancelBtn.addEventListener('click', close);
+    card.appendChild(cancelBtn);
+
+    const onKey = (e) => {
+      if (e.code === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close();
+    });
+
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    this._elevatorModalEl = overlay;
+  }
+
+  _isDungeonTileSolid(t) {
+    if (
+      t === DUNGEON_TILES.VOID ||
+      t === DUNGEON_TILES.WALL ||
+      t === DUNGEON_TILES.PROP
+    ) {
+      return true;
+    }
+    if (t === DUNGEON_TILES.WATER) {
+      return !(this._hasKeyItem('hm03_surf') && this._hasBadge('soul_badge'));
+    }
+    if (t === DUNGEON_TILES.GATE_A) return !this._mansionSwitchState;
+    if (t === DUNGEON_TILES.GATE_B) return Boolean(this._mansionSwitchState);
+    if (t === DUNGEON_TILES.CARD_DOOR) {
+      return !(this._silphCardDoorOpen || this.state.storyFlags.has('silph_card_door_open'));
+    }
+    return false;
+  }
+
   _hasLineOfSight(room, ax, az, bx, bz) {
-    if (!room || !Array.isArray(room.boxes)) return true;
+    if (!room) return true;
+    if (room.tileGrid) {
+      const grid = room.tileGrid;
+      const dist = Math.hypot(bx - ax, bz - az);
+      const steps = Math.max(2, Math.ceil(dist / (grid.tileSize * 0.45)));
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const px = ax + (bx - ax) * t;
+        const pz = az + (bz - az) * t;
+        const { tx, ty } = localToTile(grid, px, pz);
+        if (tx < 0 || ty < 0 || tx >= grid.w || ty >= grid.h) return false;
+        if (this._isDungeonTileSolid(grid.tiles[ty * grid.w + tx])) return false;
+      }
+    }
+    if (!Array.isArray(room.boxes)) return true;
     const dx = bx - ax;
     const dz = bz - az;
     for (const box of room.boxes) {
@@ -1340,7 +1579,7 @@ export class InteriorManager {
           ent.z += (dz / dist) * step;
           ent.yaw = Math.atan2(dx, dz);
           if (ent.inst?.root) {
-            ent.inst.root.position.set(ent.x, 0, ent.z);
+            ent.inst.root.position.set(ent.x, ent.y ?? 0, ent.z);
             ent.inst.root.rotation.y = ent.yaw;
           }
           ent.inst?.play('Walk');
@@ -1449,25 +1688,91 @@ export class InteriorManager {
       }
 
       // Check Spin Tile trigger when walking on floor arrow tiles
-      if (
-        !this._trainerAlertPending &&
-        this._spinCooldown <= 0 &&
-        Array.isArray(room.spinTiles) &&
-        room.spinTiles.length > 0
-      ) {
+      if (!this._trainerAlertPending && this._spinCooldown <= 0) {
         const lx = this.trainerPos.x - room.offsetX;
         const lz = this.trainerPos.z;
-        for (const st of room.spinTiles) {
-          if (Math.hypot(lx - st.x, lz - st.z) < (st.radius || 0.62)) {
-            this.keys.clear();
-            this._spinSlide = {
-              targetX: st.destX,
-              targetZ: st.destZ,
-              speed: st.speed || 10.5,
+        if (room.tileGrid) {
+          const grid = room.tileGrid;
+          const { tx, ty } = localToTile(grid, lx, lz);
+          if (tx >= 0 && ty >= 0 && tx < grid.w && ty < grid.h) {
+            const tileVal = grid.tiles[ty * grid.w + tx];
+            const dirMap = {
+              [DUNGEON_TILES.SPIN_UP]: [0, -1],
+              [DUNGEON_TILES.SPIN_DOWN]: [0, 1],
+              [DUNGEON_TILES.SPIN_LEFT]: [-1, 0],
+              [DUNGEON_TILES.SPIN_RIGHT]: [1, 0],
             };
-            audio.playStairs?.() ?? audio.playSelect?.();
-            break;
+            const dir = dirMap[tileVal];
+            if (dir) {
+              const [dx, dy] = dir;
+              let cx = tx;
+              let cy = ty;
+              for (let step = 0; step < 30; step++) {
+                const nx = cx + dx;
+                const ny = cy + dy;
+                if (nx < 0 || ny < 0 || nx >= grid.w || ny >= grid.h) break;
+                const nt = grid.tiles[ny * grid.w + nx];
+                if (this._isDungeonTileSolid(nt)) break;
+                cx = nx;
+                cy = ny;
+                if (
+                  nt === DUNGEON_TILES.SPIN_STOP ||
+                  nt === DUNGEON_TILES.SPIN_UP ||
+                  nt === DUNGEON_TILES.SPIN_DOWN ||
+                  nt === DUNGEON_TILES.SPIN_LEFT ||
+                  nt === DUNGEON_TILES.SPIN_RIGHT
+                ) {
+                  break;
+                }
+              }
+              if (cx !== tx || cy !== ty) {
+                const dest = tileToLocal(grid, cx, cy);
+                this.keys.clear();
+                this._spinSlide = { targetX: dest.x, targetZ: dest.z, speed: 10.5 };
+                audio.playStairs?.() ?? audio.playSelect?.();
+              }
+            }
           }
+        } else if (Array.isArray(room.spinTiles) && room.spinTiles.length > 0) {
+          for (const st of room.spinTiles) {
+            if (Math.hypot(lx - st.x, lz - st.z) < (st.radius || 0.62)) {
+              this.keys.clear();
+              this._spinSlide = {
+                targetX: st.destX,
+                targetZ: st.destZ,
+                speed: st.speed || 10.5,
+              };
+              audio.playStairs?.() ?? audio.playSelect?.();
+              break;
+            }
+          }
+        }
+      }
+
+      // Check Pokemon Tower 5F Purified Heal Pad
+      if (room.tileGrid) {
+        const lx = this.trainerPos.x - room.offsetX;
+        const lz = this.trainerPos.z;
+        const { tx, ty } = localToTile(room.tileGrid, lx, lz);
+        const onHeal =
+          tx >= 0 &&
+          ty >= 0 &&
+          tx < room.tileGrid.w &&
+          ty < room.tileGrid.h &&
+          room.tileGrid.tiles[ty * room.tileGrid.w + tx] === DUNGEON_TILES.HEAL_PAD;
+        if (onHeal && !this._healPadActive) {
+          this._healPadActive = true;
+          audio.playHeal?.() ?? audio.playBadge?.();
+          this.vfx?.spawnBurst?.(
+            this._scratchVec3.set(this.trainerPos.x, this.trainerPos.y + 0.9, this.trainerPos.z),
+            'Psychic',
+            16,
+            2.4,
+            0.5
+          );
+          this.callbacks.onInteract?.({ kind: 'heal_pad', id: 'pokemon_tower_heal_pad' });
+        } else if (!onHeal) {
+          this._healPadActive = false;
         }
       }
     }
@@ -1505,8 +1810,18 @@ export class InteriorManager {
     ) {
       const lx = this.trainerPos.x - room.offsetX;
       const lz = this.trainerPos.z;
-      const onWarpPad = room.warps.some((w) => Math.hypot(lx - w.x, lz - w.z) < 1.65);
-      if (!onWarpPad) {
+      const onWarpPad = room.warps.some((w) => Math.hypot(lx - w.x, lz - w.z) < 1.35);
+      let grassPermitted = true;
+      if (room.tileGrid?.hasWildGrassOnly) {
+        const { tx, ty } = localToTile(room.tileGrid, lx, lz);
+        grassPermitted =
+          tx >= 0 &&
+          ty >= 0 &&
+          tx < room.tileGrid.w &&
+          ty < room.tileGrid.h &&
+          room.tileGrid.tiles[ty * room.tileGrid.w + tx] === DUNGEON_TILES.TALL_GRASS;
+      }
+      if (!onWarpPad && grassPermitted) {
         this.stepAccum += movedDist;
         if (this.stepAccum >= 4.8) {
           this.stepAccum = 0;
@@ -1562,12 +1877,27 @@ export class InteriorManager {
       }
     }
 
+    // Clear spawn warp anti-bounce lock once player steps away from arrival warp
+    if (this._spawnWarpLock) {
+      const lx = this.trainerPos.x - room.offsetX;
+      const lz = this.trainerPos.z;
+      if (Math.hypot(lx - this._spawnWarpLock.x, lz - this._spawnWarpLock.z) > 0.65) {
+        this._spawnWarpLock = null;
+      }
+    }
+
     // Check stair / teleporter / exit warps
     if (this.warpCooldown <= 0 && !this._trainerAlertPending && !this._spinSlide) {
       const lx = this.trainerPos.x - room.offsetX;
       const lz = this.trainerPos.z;
       for (const w of room.warps) {
         if (w.checkActive && !w.checkActive()) continue;
+        if (
+          this._spawnWarpLock &&
+          Math.hypot(w.x - this._spawnWarpLock.x, w.z - this._spawnWarpLock.z) < 0.75
+        ) {
+          continue;
+        }
         if (Math.hypot(lx - w.x, lz - w.z) < (w.radius || 0.78)) {
           if (w.requiresBadges && this.state.badgeCount < w.requiresBadges) {
             this.keys.clear();
@@ -1644,7 +1974,16 @@ export class InteriorManager {
           }
 
           if (w.warpTo) {
-            this.callbacks.onRequestWarp?.({ toRoom: w.warpTo, spawnKey: w.spawnKey || 'default' });
+            let nextRoom = w.warpTo;
+            let nextSpawn = w.spawnKey || 'default';
+            if (room.id === 'rocket_hideout_elevator' && this._elevatorOrigin.rocket_hideout) {
+              nextRoom = this._elevatorOrigin.rocket_hideout.roomId;
+              nextSpawn = this._elevatorOrigin.rocket_hideout.spawnKey || 'default';
+            } else if (room.id === 'silph_co_elevator' && this._elevatorOrigin.silph_co) {
+              nextRoom = this._elevatorOrigin.silph_co.roomId;
+              nextSpawn = this._elevatorOrigin.silph_co.spawnKey || 'default';
+            }
+            this.callbacks.onRequestWarp?.({ toRoom: nextRoom, spawnKey: nextSpawn });
             return;
           }
         }
@@ -1653,17 +1992,18 @@ export class InteriorManager {
 
     this._updateInteractionPrompt();
 
-    // Smooth fixed overhead Pokémon camera
+    // Smooth fixed overhead Pokémon camera framed cleanly for small & large rooms
+    const camTarget = this._getFramedCameraTarget(room, this.trainerPos);
     this._camDesiredPos.set(
-      this.trainerPos.x,
-      this.trainerPos.y + 15.0,
-      this.trainerPos.z + 9.2
+      camTarget.x,
+      camTarget.y + 15.0,
+      camTarget.z + 9.2
     );
     this.camera.position.lerp(this._camDesiredPos, Math.min(1, dt * 10));
     this.camera.lookAt(
-      this.trainerPos.x,
-      this.trainerPos.y + 0.5,
-      this.trainerPos.z - 0.2
+      camTarget.x,
+      camTarget.y + 0.5,
+      camTarget.z - 0.2
     );
   }
 
@@ -1903,23 +2243,65 @@ export class InteriorManager {
   }
 
   _resolveRoomCollisions(room, wx, wz) {
+    const r = room.tileGrid ? DUNGEON_PLAYER_RADIUS : PLAYER_RADIUS;
+    const edgePad = room.tileGrid ? 0.04 : 0.12;
     let lx = THREE.MathUtils.clamp(
       wx - room.offsetX,
-      -room.halfW + PLAYER_RADIUS + 0.12,
-      room.halfW - PLAYER_RADIUS - 0.12
+      -room.halfW + r + edgePad,
+      room.halfW - r - edgePad
     );
     let lz = THREE.MathUtils.clamp(
       wz,
-      -room.halfD + PLAYER_RADIUS + 0.18,
-      room.halfD - PLAYER_RADIUS - 0.08
+      -room.halfD + r + (room.tileGrid ? 0.04 : 0.18),
+      room.halfD - r - (room.tileGrid ? 0.04 : 0.08)
     );
+
+    // Tile-grid O(1) pushout against 3x3 neighborhood of solid pokered dungeon tiles
+    if (room.tileGrid) {
+      const grid = room.tileGrid;
+      const S = grid.tileSize;
+      const halfT = S * 0.5;
+      const { tx, ty } = localToTile(grid, lx, lz);
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const cx = tx + ox;
+          const cy = ty + oy;
+          let solid = false;
+          if (cx < 0 || cy < 0 || cx >= grid.w || cy >= grid.h) {
+            solid = true;
+          } else {
+            solid = this._isDungeonTileSolid(grid.tiles[cy * grid.w + cx]);
+          }
+          if (!solid) continue;
+          const bx = (cx + 0.5) * S - grid.halfW;
+          const bz = (cy + 0.5) * S - grid.halfD;
+          const closestX = THREE.MathUtils.clamp(lx, bx - halfT, bx + halfT);
+          const closestZ = THREE.MathUtils.clamp(lz, bz - halfT, bz + halfT);
+          const dx = lx - closestX;
+          const dz = lz - closestZ;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < r * r) {
+            const d = Math.sqrt(distSq);
+            if (d > 1e-5) {
+              lx += (dx / d) * (r - d);
+              lz += (dz / d) * (r - d);
+            } else {
+              const penX = halfT + r - Math.abs(lx - bx);
+              const penZ = halfT + r - Math.abs(lz - bz);
+              if (penX < penZ) lx = bx + (lx >= bx ? halfT + r : -(halfT + r));
+              else lz = bz + (lz >= bz ? halfT + r : -(halfT + r));
+            }
+          }
+        }
+      }
+    }
 
     // AABB box obstacles (furniture, counters, tables, shelves, dynamic barriers)
     for (const box of room.boxes) {
       if (box.checkActive && !box.checkActive()) continue;
       if (box.checkVisible && !box.checkVisible()) continue;
-      const expandW = box.hw + PLAYER_RADIUS;
-      const expandD = box.hd + PLAYER_RADIUS;
+      const expandW = box.hw + r;
+      const expandD = box.hd + r;
       const dx = lx - box.x;
       const dz = lz - box.z;
       if (Math.abs(dx) < expandW && Math.abs(dz) < expandD) {
@@ -1940,7 +2322,7 @@ export class InteriorManager {
       const dx = lx - c.x;
       const dz = lz - c.z;
       const d = Math.hypot(dx, dz);
-      const minD = c.radius + PLAYER_RADIUS;
+      const minD = c.radius + r;
       if (d < minD && d > 1e-4) {
         lx = c.x + (dx / d) * minD;
         lz = c.z + (dz / d) * minD;
@@ -1949,13 +2331,13 @@ export class InteriorManager {
 
     lx = THREE.MathUtils.clamp(
       lx,
-      -room.halfW + PLAYER_RADIUS + 0.12,
-      room.halfW - PLAYER_RADIUS - 0.12
+      -room.halfW + r + edgePad,
+      room.halfW - r - edgePad
     );
     lz = THREE.MathUtils.clamp(
       lz,
-      -room.halfD + PLAYER_RADIUS + 0.18,
-      room.halfD - PLAYER_RADIUS - 0.08
+      -room.halfD + r + (room.tileGrid ? 0.04 : 0.18),
+      room.halfD - r - (room.tileGrid ? 0.04 : 0.08)
     );
 
     return { x: room.offsetX + lx, z: lz };
@@ -2055,12 +2437,22 @@ export class InteriorManager {
       floorColor,
       wallColor,
       trimColor,
+      wallTex = null,
+      wallRoughness = null,
+      wallMetalness = null,
+      wallFlatShading = null,
+      trimRoughness = null,
+      trimMetalness = null,
+      trimFlatShading = null,
+      wainscotFillColor = null,
+      bevelCapColor = null,
       isDungeon = false,
       isDarkCave = false,
       northExitX = null,
       skipNorthWindows = false,
       northBreachX = null,
       northOpenRanges = [],
+      floorCutout = null,
     }
   ) {
     const offsetX = index * ROOM_SPACING_X;
@@ -2073,15 +2465,26 @@ export class InteriorManager {
     const { floorMat, wallMat, trimMat } = buildWallAndFloorMats(
       floorColor || 0xf8fafc,
       wallColor || 0xf1f5f9,
-      trimColor || 0x475569
+      trimColor || 0x475569,
+      {
+        wallTex,
+        ...(wallRoughness !== null ? { wallRoughness } : {}),
+        ...(wallMetalness !== null ? { wallMetalness } : {}),
+        ...(wallFlatShading !== null ? { wallFlatShading } : {}),
+        ...(trimRoughness !== null ? { trimRoughness } : {}),
+        ...(trimMetalness !== null ? { trimMetalness } : {}),
+        ...(trimFlatShading !== null ? { trimFlatShading } : {}),
+      }
     );
     let floorGeo;
+    let floorUvSpec = null;
     if (floorTex) {
       const repX = Math.max(2, Math.round(halfW));
       const repZ = Math.max(2, Math.round(halfD));
       floorMat.map = floorTex;
       floorMat.color.setHex(0xffffff);
       floorGeo = getFloorBoxGeo(halfW * 2, 0.08, halfD * 2, repX, repZ);
+      floorUvSpec = { halfW, halfD, repX, repZ };
     } else {
       floorGeo = getBoxGeo(halfW * 2, 0.08, halfD * 2);
     }
@@ -2099,6 +2502,10 @@ export class InteriorManager {
       skipNorthWindows,
       northBreachX,
       northOpenRanges,
+      floorCutout,
+      floorUvSpec,
+      wainscotFillColor,
+      bevelCapColor,
     });
 
     const room = {
@@ -2121,6 +2528,9 @@ export class InteriorManager {
       spawns: { default: { x: 0, z: halfD - 1.3, yaw: Math.PI } },
       _pendingModels: [],
       _dynamicObjects: [],
+      _floorMat: floorMat,
+      _floorUvSpec: floorUvSpec,
+      _floorCutout: floorCutout,
     };
     this.rooms.set(id, room);
     return room;
@@ -2291,19 +2701,29 @@ export class InteriorManager {
       return mesh;
     };
 
-    const matLocalZ = !isStairs && distToWall < 0.5 ? distToWall - 0.5 : 0;
+    const matLocalZ = isStairs
+      ? 0.34
+      : distToWall < 0.5
+      ? distToWall - 0.5
+      : distToWall > 0.66
+      ? -(distToWall - 0.56)
+      : 0;
+    const matDepthOuter = isStairs ? 0.54 : 0.92;
+    const matDepthInner = isStairs ? 0.42 : 0.76;
+    const matDepthFill = isStairs ? 0.3 : 0.62;
+    const stripeOff = isStairs ? 0.1 : 0.21;
 
     // Outer woven border
-    addLocalDecor(getBoxGeo(1.46, 0.024, 0.92), getStdMat(0xf8fafc, 0.85, 0.03), 0, 0.012, matLocalZ, {
+    addLocalDecor(getBoxGeo(1.46, 0.024, matDepthOuter), getStdMat(0xf8fafc, 0.85, 0.03), 0, 0.012, matLocalZ, {
       castShadow: false,
     });
     // Contrasting inner woven border
-    addLocalDecor(getBoxGeo(1.3, 0.03, 0.76), getStdMat(innerBorderColor, 0.85, 0.04), 0, 0.015, matLocalZ, {
+    addLocalDecor(getBoxGeo(1.3, 0.03, matDepthInner), getStdMat(innerBorderColor, 0.85, 0.04), 0, 0.015, matLocalZ, {
       castShadow: false,
     });
 
     const fill = new THREE.Mesh(
-      getBoxGeo(1.14, 0.036, 0.62),
+      getBoxGeo(1.14, 0.036, matDepthFill),
       getEmissiveMat(matColor, innerBorderColor, 0.28, {
         roughness: 0.78,
         metalness: 0.04,
@@ -2315,8 +2735,20 @@ export class InteriorManager {
     rootGrp.add(fill);
 
     const stripeMat = getStdMat(0xfef3c7, 0.82, 0.03);
-    for (const szOff of [-0.21, 0.21]) {
+    for (const szOff of [-stripeOff, stripeOff]) {
       addLocalDecor(getBoxGeo(0.78, 0.008, 0.045), stripeMat, 0, 0.038, matLocalZ + szOff, {
+        castShadow: false,
+      });
+    }
+
+    if (isStairs) {
+      // Subtle directional chevron on stair approach mat pointing toward the staircase (-Z)
+      addLocalDecor(getBoxGeo(0.16, 0.01, 0.045), stripeMat, -0.055, 0.04, matLocalZ - 0.01, {
+        rotY: 0.72,
+        castShadow: false,
+      });
+      addLocalDecor(getBoxGeo(0.16, 0.01, 0.045), stripeMat, 0.055, 0.04, matLocalZ - 0.01, {
+        rotY: -0.72,
         castShadow: false,
       });
     }
@@ -2335,10 +2767,12 @@ export class InteriorManager {
         castShadow: false,
       });
 
-      // Doorway threshold strip on the outward (-Z) side, clamped cleanly inside floor lip
-      const threshZ = -Math.min(0.56, Math.max(0.46, distToWall - 0.08));
-      addLocalDecor(getBoxGeo(1.66, 0.045, 0.16), getStdMat(0x94a3b8, 0.76, 0.06), 0, 0.022, threshZ);
-      addLocalDecor(getBoxGeo(1.56, 0.015, 0.06), getStdMat(0x475569, 0.75, 0.08), 0, 0.048, threshZ - 0.02, {
+      // Doorway threshold sill placed flush against the perimeter wall/lip (-distToWall)
+      const threshZ = -(distToWall - 0.08);
+      const stoneSillMat = getStdMat(0x94a3b8, 0.76, 0.06);
+      const kickplateMat = getStdMat(0xd97706, 0.45, 0.48);
+      addLocalDecor(getBoxGeo(1.78, 0.044, 0.26), stoneSillMat, 0, 0.022, threshZ, { castShadow: false });
+      addLocalDecor(getBoxGeo(1.54, 0.016, 0.055), kickplateMat, 0, 0.046, threshZ - 0.04, {
         castShadow: false,
       });
 
@@ -2347,7 +2781,23 @@ export class InteriorManager {
         buildSmashedWallBreach(rootGrp, 0, -distToWall, addLocalDecor);
       } else if (room.id === 'viridian_forest') {
         buildForestGateArchway(rootGrp, 0, 0, 'north', addLocalDecor);
-      } else if (resolvedFacing === 'north' && distToWall <= 1.25) {
+      } else if (resolvedFacing === 'south' && distToWall <= 1.25) {
+        // Low-profile cutaway south doorway frame: stepped threshold & flanking jamb bollards
+        // so exit doorways read clearly without blocking the camera view into the room.
+        const jambMat = getStdMat(0x78350f, 0.78, 0.04);
+        const capMat = getStdMat(0xfef3c7, 0.68, 0.08);
+        const plinthMat = getStdMat(0x475569, 0.78, 0.08);
+        addLocalDecor(getBoxGeo(2.04, 0.055, 0.22), plinthMat, 0, 0.018, threshZ - 0.02, { castShadow: false });
+        for (const side of [-1, 1]) {
+          const jx = side * 0.92;
+          addLocalDecor(getBoxGeo(0.24, 0.14, 0.26), plinthMat, jx, 0.07, threshZ - 0.01);
+          addLocalDecor(getBoxGeo(0.18, 0.66, 0.2), jambMat, jx, 0.47, threshZ - 0.01);
+          addLocalDecor(getBoxGeo(0.24, 0.08, 0.24), capMat, jx, 0.84, threshZ - 0.01);
+        }
+      } else if (
+        (resolvedFacing === 'north' || resolvedFacing === 'west' || resolvedFacing === 'east') &&
+        distToWall <= 1.25
+      ) {
         addLocalDecor(getBoxGeo(1.42, 2.08, 0.06), getStdMat(0x0f172a, 0.94, 0.02), 0, 1.04, -distToWall + 0.04, {
           castShadow: false,
         });
@@ -2356,8 +2806,8 @@ export class InteriorManager {
         }
         addLocalDecor(getBoxGeo(1.72, 0.18, 0.16), getStdMat(0x78350f, 0.78, 0.04), 0, 2.15, -distToWall + 0.08);
       }
-    } else {
-      // Multi-tread staircase inside local rotated group: 6 steps * 0.15m = 0.90m + flush landing pad
+    } else if (stairsUp) {
+      // Ascending multi-tread staircase inside local rotated group: 6 steps * 0.15m = 0.90m + flush landing pad
       const isStoneTheme = room.theme === 'cave' || room.theme === 'underground' || room.id === 'indigo_lobby';
       const riserMat = getStdMat(isStoneTheme ? 0x475569 : 0x78350f, 0.84, 0.04);
       const treadMat = getStdMat(isStoneTheme ? 0x94a3b8 : 0xb45309, 0.74, 0.05);
@@ -2366,24 +2816,29 @@ export class InteriorManager {
       const stepD = 0.15;
       const zStart = -0.02;
 
-      // Flush landing pad cleanly inside [-halfD + 0.14] / [±halfW - 0.14]
+      // Flush upper landing pad extending cleanly to wall portal (-distToWall + 0.02)
+      const landStart = -0.845;
+      const landEnd = !checkVisible && distToWall <= 1.45 && resolvedFacing !== 'south' ? -distToWall + 0.02 : -1.05;
+      const landDepth = Math.max(0.2, landStart - landEnd);
+      const landZ = (landStart + landEnd) * 0.5;
       addLocalDecor(
-        getBoxGeo(1.24, 0.035, 0.19),
-        getStdMat(stairsUp ? (isStoneTheme ? 0x64748b : 0x78350f) : 0x0f172a, 0.9, 0.03),
+        getBoxGeo(1.24, 0.05, landDepth),
+        getStdMat(isStoneTheme ? 0x64748b : 0x92400e, 0.82, 0.04),
         0,
-        stairsUp ? 0.48 : 0.018,
-        -0.955,
+        0.955,
+        landZ,
         { castShadow: false }
       );
+      addLocalDecor(getBoxGeo(1.14, 0.94, landDepth), riserMat, 0, 0.47, landZ);
 
       for (let s = 0; s < steps; s++) {
-        const tH = stairsUp ? 0.16 + s * 0.16 : 0.92 - s * 0.15;
+        const tH = 0.16 + s * 0.16;
         const stepZ = zStart - s * stepD;
         addLocalDecor(getBoxGeo(1.12, tH, stepD), riserMat, 0, tH * 0.5, stepZ);
         addLocalDecor(getBoxGeo(1.16, 0.045, stepD + 0.025), treadMat, 0, tH + 0.02, stepZ + 0.008);
       }
 
-      const slopeAngle = stairsUp ? 0.78 : -0.74;
+      const slopeAngle = 0.78;
       const midZ = zStart - ((steps - 1) * stepD) * 0.5;
       const midY = 0.56;
       const spanLen = steps * stepD + 0.14;
@@ -2397,8 +2852,8 @@ export class InteriorManager {
           rotX: slopeAngle,
         });
 
-        const lowY = stairsUp ? 0.16 : 0.92;
-        const highY = stairsUp ? 0.96 : 0.17;
+        const lowY = 0.16;
+        const highY = 0.96;
         for (const [nz, ny] of [
           [zStart + 0.08, lowY],
           [zStart - (steps - 1) * stepD - 0.08, highY],
@@ -2411,12 +2866,12 @@ export class InteriorManager {
         for (let b = 1; b <= 4; b++) {
           const frac = b / 5;
           const bz = zStart - frac * ((steps - 1) * stepD);
-          const baseTop = stairsUp ? 0.16 + frac * 0.8 : 0.92 - frac * 0.75;
+          const baseTop = 0.16 + frac * 0.8;
           addLocalDecor(getBoxGeo(0.045, 0.6, 0.045), treadMat, rx, baseTop + 0.3, bz);
         }
       }
 
-      // Frame wall-mounted stairwell exits with a recessed dark portal & archway (skip south cutaway edge)
+      // Frame wall-mounted ascending stairwell exits with a recessed dark portal & archway (skip south cutaway edge)
       if (!checkVisible && distToWall <= 1.45 && resolvedFacing !== 'south') {
         const archZ = -distToWall + 0.05;
         const archMat = getStdMat(isStoneTheme ? 0x475569 : 0x78350f, 0.84, 0.06);
@@ -2428,6 +2883,88 @@ export class InteriorManager {
           addLocalDecor(getBoxGeo(0.18, 2.18, 0.12), archMat, side * 0.72, 1.09, archZ + 0.02);
         }
         addLocalDecor(getBoxGeo(1.66, 0.22, 0.15), capMat, 0, 2.18, archZ + 0.03);
+      }
+    } else {
+      // Recessed descending staircase dropping cleanly below floor level (y = 0 -> -1.12)
+      const isStoneTheme = room.theme === 'cave' || room.theme === 'underground' || room.id === 'indigo_lobby';
+      const riserMat = getStdMat(isStoneTheme ? 0x334155 : 0x6b3210, 0.86, 0.04);
+      const treadMat = getStdMat(isStoneTheme ? 0x94a3b8 : 0xc07a38, 0.72, 0.04);
+      const nosingMat = getStdMat(isStoneTheme ? 0xcbd5e1 : 0xe9b872, 0.68, 0.04);
+      const railMat = getStdMat(isStoneTheme ? 0x475569 : 0x78350f, 0.74, 0.06);
+      const shaftMat = getStdMat(isStoneTheme ? 0x0f172a : 0x261409, 0.92, 0.02);
+
+      const steps = 6;
+      const stepD = 0.17;
+      const stepRise = 0.16;
+      const shaftBottom = -1.16;
+
+      // Sealed lower stairwell shaft enclosure so void never peeks through floor cutout
+      addLocalDecor(getBoxGeo(1.24, 0.08, 1.2), shaftMat, 0, shaftBottom, -0.57, { castShadow: false });
+      for (const side of [-1, 1]) {
+        addLocalDecor(getBoxGeo(0.06, 1.16, 1.2), shaftMat, side * 0.59, -0.58, -0.57, { castShadow: false });
+      }
+      addLocalDecor(getBoxGeo(1.24, 1.16, 0.06), shaftMat, 0, -0.58, -1.15, { castShadow: false });
+      // Upper floor-edge riser face at entrance (y = -0.08..0)
+      addLocalDecor(getBoxGeo(1.16, 0.12, 0.03), riserMat, 0, -0.06, -0.005, { castShadow: false });
+      // Flush timber threshold nosing right at top entrance
+      addLocalDecor(getBoxGeo(1.26, 0.03, 0.08), nosingMat, 0, 0.005, 0.02, { castShadow: false });
+
+      // Descending steps s = 0..5 from topY = -0.16 down to -0.96
+      for (let s = 0; s < steps; s++) {
+        const topY = -(s + 1) * stepRise;
+        const stepZ = -(s + 0.5) * stepD;
+        const riserTop = topY - 0.032;
+        const riserH = Math.max(0.04, riserTop - shaftBottom);
+        addLocalDecor(getBoxGeo(1.14, riserH, stepD), riserMat, 0, shaftBottom + riserH * 0.5, stepZ, {
+          castShadow: false,
+        });
+        addLocalDecor(getBoxGeo(1.14, 0.036, stepD + 0.015), treadMat, 0, topY - 0.018, stepZ + 0.004, {
+          castShadow: false,
+        });
+        addLocalDecor(getBoxGeo(1.14, 0.014, 0.026), nosingMat, 0, topY - 0.002, stepZ + stepD * 0.5 + 0.003, {
+          castShadow: false,
+        });
+      }
+
+      // Finished perimeter floor curbs framing the 3 non-entrance edges of the stairwell opening
+      addLocalDecor(getBoxGeo(1.3, 0.07, 0.07), railMat, 0, 0.035, -1.155, { castShadow: false });
+      for (const side of [-1, 1]) {
+        const rx = side * 0.61;
+        addLocalDecor(getBoxGeo(0.07, 0.07, 1.22), railMat, rx, 0.035, -0.58, { castShadow: false });
+
+        // Low waist-high safety balustrade keeping south view of the steps unobstructed
+        addLocalDecor(getBoxGeo(0.075, 0.055, 1.18), railMat, rx, 0.5, -0.58);
+        for (const pz of [-0.04, -1.14]) {
+          addLocalDecor(getBoxGeo(0.095, 0.52, 0.095), railMat, rx, 0.26, pz);
+          addLocalDecor(getSphereGeo(0.06), treadMat, rx, 0.555, pz);
+        }
+        for (let b = 1; b <= 3; b++) {
+          const bz = -0.04 - (b / 4) * 1.1;
+          addLocalDecor(getBoxGeo(0.042, 0.44, 0.042), treadMat, rx, 0.26, bz);
+        }
+      }
+
+      // Keep hidden Rocket Hideout stairwell flush with floor until switch is pressed
+      if (checkVisible && room._floorCutout && room._floorMat) {
+        const c = room._floorCutout;
+        const cw = c.x1 - c.x0;
+        const cd = c.z1 - c.z0;
+        const ccx = (c.x0 + c.x1) * 0.5;
+        const ccz = (c.z0 + c.z1) * 0.5;
+        const uvSpec = room._floorUvSpec;
+        const coverGeo = uvSpec
+          ? createWorldUvBoxGeo(cw, 0.08, cd, ccx, ccz, uvSpec.halfW, uvSpec.halfD, uvSpec.repX, uvSpec.repZ)
+          : getBoxGeo(cw, 0.08, cd);
+        const coverMesh = new THREE.Mesh(coverGeo, room._floorMat);
+        coverMesh.name = 'HiddenStairFloorCover';
+        coverMesh.position.set(ccx, -0.04, ccz);
+        coverMesh.receiveShadow = true;
+        coverMesh.visible = !checkVisible();
+        room.group.add(coverMesh);
+        room._dynamicObjects?.push(coverMesh);
+        this._dynamicSyncCallbacks.push(() => {
+          coverMesh.visible = !checkVisible();
+        });
       }
     }
 
@@ -2899,7 +3436,7 @@ export class InteriorManager {
     return ent;
   }
 
-  _addTrainerEntity(room, trainer, { x, z, yaw = 0, interactRadius = 2.6 }) {
+  _addTrainerEntity(room, trainer, { x, z, y = 0, yaw = 0, interactRadius = 2.6 }) {
     const alertSprite = createAlertSprite();
     alertSprite.position.set(0, 2.15, 0);
 
@@ -2915,6 +3452,7 @@ export class InteriorManager {
       obstacleRef,
       x,
       z,
+      y,
       yaw,
       sightRange: typeof trainer.sightRange === 'number' ? trainer.sightRange : 0,
       interactRadius,
@@ -2930,7 +3468,7 @@ export class InteriorManager {
       fallbackColor: 0xf43f5e,
     }).then((inst) => {
       ent.inst = inst;
-      inst.root.position.set(ent.x, 0, ent.z);
+      inst.root.position.set(ent.x, ent.y ?? 0, ent.z);
       inst.root.rotation.y = ent.yaw ?? 0;
       inst.play('Idle');
       inst.root.add(alertSprite);
@@ -3452,36 +3990,28 @@ export class InteriorManager {
     register('indigo_lobby', 14, (idx) => this._buildIndigoLobby(idx));
     register('indigo_league', 15, (idx) => this._buildIndigoLeague(idx));
     register('rival_house', 16, (idx) => this._buildRivalHouse(idx));
-    register('pokemon_tower', 17, (idx) => this._buildPokemonTower(idx));
-    register('silph_co', 18, (idx) => this._buildSilphCo(idx));
-    register('pokemon_mansion', 19, (idx) => this._buildPokemonMansion(idx));
-    register('mt_moon', 20, (idx) => this._buildMtMoon(idx));
-    register('digletts_cave', 21, (idx) => this._buildDiglettsCave(idx));
-    register('underground_5_6', 22, (idx) => this._buildUnderground56(idx));
-    register('underground_7_8', 23, (idx) => this._buildUnderground78(idx));
-    register('ss_anne', 24, (idx) => this._buildSSAnne(idx));
-    register('rocket_hideout', 25, (idx) => this._buildRocketHideout(idx));
-    register('rock_tunnel', 26, (idx) => this._buildRockTunnel(idx));
-    register('power_plant', 27, (idx) => this._buildPowerPlant(idx));
-    register('safari_secret_house', 28, (idx) => this._buildSafariSecretHouse(idx));
-    register('seafoam_islands', 29, (idx) => this._buildSeafoamIslands(idx));
-    register('victory_road', 30, (idx) => this._buildVictoryRoad(idx));
-    register('cerulean_cave', 31, (idx) => this._buildCeruleanCave(idx));
-    register('pewter_museum', 32, (idx) => this._buildPewterMuseum(idx));
-    register('bike_shop', 33, (idx) => this._buildBikeShop(idx));
-    register('vermilion_fan_club', 34, (idx) => this._buildVermilionFanClub(idx));
-    register('fighting_dojo', 35, (idx) => this._buildFightingDojo(idx));
-    register('celadon_dept', 36, (idx) => this._buildCeladonDept(idx));
-    register('celadon_mansion', 37, (idx) => this._buildCeladonMansion(idx));
-    register('route16_fly_house', 38, (idx) => this._buildRoute16FlyHouse(idx));
-    register('route2_aide_house', 39, (idx) => this._buildRoute2AideHouse(idx));
-    register('route5_daycare', 40, (idx) => this._buildRoute5Daycare(idx));
-    register('warden_house', 41, (idx) => this._buildWardenHouse(idx));
-    register('cinnabar_lab', 42, (idx) => this._buildCinnabarLab(idx));
-    register('bills_cottage', 43, (idx) => this._buildBillsCottage(idx));
-    register('fuji_house', 44, (idx) => this._buildFujiHouse(idx));
-    register('viridian_forest', 45, (idx) => this._buildViridianForest(idx));
-    register('cerulean_trashed_house', 46, (idx) => this._buildCeruleanTrashedHouse(idx));
+    register('safari_secret_house', 17, (idx) => this._buildSafariSecretHouse(idx));
+    register('pewter_museum', 18, (idx) => this._buildPewterMuseum(idx));
+    register('bike_shop', 19, (idx) => this._buildBikeShop(idx));
+    register('vermilion_fan_club', 20, (idx) => this._buildVermilionFanClub(idx));
+    register('fighting_dojo', 21, (idx) => this._buildFightingDojo(idx));
+    register('celadon_dept', 22, (idx) => this._buildCeladonDept(idx));
+    register('celadon_mansion', 23, (idx) => this._buildCeladonMansion(idx));
+    register('route16_fly_house', 24, (idx) => this._buildRoute16FlyHouse(idx));
+    register('route2_aide_house', 25, (idx) => this._buildRoute2AideHouse(idx));
+    register('route5_daycare', 26, (idx) => this._buildRoute5Daycare(idx));
+    register('warden_house', 27, (idx) => this._buildWardenHouse(idx));
+    register('cinnabar_lab', 28, (idx) => this._buildCinnabarLab(idx));
+    register('bills_cottage', 29, (idx) => this._buildBillsCottage(idx));
+    register('fuji_house', 30, (idx) => this._buildFujiHouse(idx));
+    register('cerulean_trashed_house', 31, (idx) => this._buildCeruleanTrashedHouse(idx));
+
+    let nextIdx = 32;
+    for (const dungeonId of POKERED_DUNGEON_ORDER) {
+      const spec = POKERED_DUNGEONS[dungeonId];
+      if (!spec) continue;
+      register(dungeonId, nextIdx++, (idx) => buildExactPokeredDungeon(this, dungeonId, idx, spec));
+    }
 
     return registry;
   }
@@ -3577,10 +4107,11 @@ export class InteriorManager {
       floorTex: createWoodFloorTexture('#d4a373', '#c6915f', '#8d5b32'),
       wallColor: 0xfef9ef,
       trimColor: 0xb45309,
+      floorCutout: { x0: 3.4, x1: 4.54, z0: -3.18, z1: -2.02 },
     });
     room.spawns = {
       default: { x: 0, z: 0.4, yaw: 0 },
-      stairs: { x: 2.2, z: -2.0, yaw: -Math.PI * 0.5 },
+      stairs: { x: 2.2, z: -2.6, yaw: -Math.PI * 0.5 },
     };
 
     // Center rug
@@ -3595,7 +4126,7 @@ export class InteriorManager {
       id: 'bedroom_pc',
       kind: 'bedroom_pc',
       x: -1.2,
-      z: -3.0,
+      z: -2.75,
       interactRadius: 2.1,
       label: "Check {PLAYER}'s PC",
     });
@@ -3606,7 +4137,7 @@ export class InteriorManager {
       id: 'bedroom_tv',
       kind: 'bedroom_tv',
       x: 1.1,
-      z: -2.9,
+      z: -2.85,
       interactRadius: 2.1,
       label: 'Check SNES & TV',
     });
@@ -3645,7 +4176,7 @@ export class InteriorManager {
     });
     room.spawns = {
       default: { x: 0, z: 2.4, yaw: Math.PI },
-      stairs: { x: 2.3, z: -2.3, yaw: -Math.PI * 0.5 },
+      stairs: { x: 2.4, z: -3.0, yaw: -Math.PI * 0.5 },
     };
 
     // Living rug + Detailed Dining table & chairs
@@ -3669,7 +4200,7 @@ export class InteriorManager {
     });
 
     // Stairs Up to 2F
-    this._addExitOrStairMat(room, 3.6, -3.0, {
+    this._addExitOrStairMat(room, 3.8, -3.0, {
       isStairs: true,
       stairsUp: true,
       warpTo: 'bedroom_2f',
@@ -3677,7 +4208,7 @@ export class InteriorManager {
     });
 
     // South Exit Mat to Copolla Town
-    this._addExitOrStairMat(room, 0, 3.8, {
+    this._addExitOrStairMat(room, 0, 3.74, {
       exitToOverworld: 'house_1f',
     });
   }
@@ -3700,7 +4231,7 @@ export class InteriorManager {
       id: 'lab_pc',
       kind: 'npc',
       x: -4.3,
-      z: -2.3,
+      z: -1.95,
       interactRadius: 2.2,
       label: 'Inspect Lab Research PC',
       npc: {
@@ -3850,7 +4381,7 @@ export class InteriorManager {
     room._pendingModels?.push(pRival);
 
     // South Exit Mat
-    this._addExitOrStairMat(room, 0, 5.1, {
+    this._addExitOrStairMat(room, 0, 5.14, {
       exitToOverworld: 'prof_lab',
     });
 
@@ -3983,7 +4514,7 @@ export class InteriorManager {
     });
 
     // South Exit Mat
-    this._addExitOrStairMat(room, 0, 4.5, {
+    this._addExitOrStairMat(room, 0, 4.54, {
       exitToOverworld: 'joe_center',
     });
 
@@ -4094,7 +4625,7 @@ export class InteriorManager {
     }
 
     // South Exit Mat
-    this._addExitOrStairMat(room, 0, 3.9, {
+    this._addExitOrStairMat(room, 0, 3.94, {
       exitToOverworld: 'joe_mart',
     });
 
@@ -4117,6 +4648,7 @@ export class InteriorManager {
       floorTex: createCheckeredFloorTexture('#991b1b', '#7f1d1d', 10),
       wallColor: 0x3b0764,
       trimColor: 0xfacc15,
+      floorCutout: { x0: 4.3, x1: 5.44, z0: -3.18, z1: -2.02 },
     });
     room.spawns = {
       default: { x: 0, z: 2.8, yaw: Math.PI },
@@ -4161,7 +4693,7 @@ export class InteriorManager {
       z: -4.1,
       interactRadius: 2.2,
     });
-    this._addTrainerById(room, 'corner_poster_grunt', { x: 4.3, z: -3.6, yaw: 0, interactRadius: 2.3 });
+    this._addTrainerById(room, 'corner_poster_grunt', { x: 4.3, z: -3.95, yaw: 0, interactRadius: 2.3 });
 
     // Hidden Secret Staircase to Rocket Hideout (revealed once poster switch pressed)
     this._addExitOrStairMat(room, 4.3, -2.6, {
@@ -4185,7 +4717,7 @@ export class InteriorManager {
     });
 
     // South Exit Mat
-    this._addExitOrStairMat(room, 0, 4.1, {
+    this._addExitOrStairMat(room, 0, 4.14, {
       exitToOverworld: 'joe_corner',
     });
 
@@ -4231,6 +4763,7 @@ export class InteriorManager {
         carpetBorder: 0xd6d3d1,
         podiumColor: 0x44403c,
         statueColor: 0x78716c,
+        stageAccent: 0xd97706,
         halfW: 5.8,
         halfD: 7.2,
         propStyle: 'pewter',
@@ -4250,6 +4783,7 @@ export class InteriorManager {
         carpetBorder: 0xe0f2fe,
         podiumColor: 0x0369a1,
         statueColor: 0x0ea5e9,
+        stageAccent: 0x38bdf8,
         halfW: 6.2,
         halfD: 7.4,
         propStyle: 'cerulean',
@@ -4269,6 +4803,7 @@ export class InteriorManager {
         carpetBorder: 0xfacc15,
         podiumColor: 0x78350f,
         statueColor: 0xf59e0b,
+        stageAccent: 0xfacc15,
         halfW: 6.2,
         halfD: 7.6,
         propStyle: 'vermilion',
@@ -4288,6 +4823,7 @@ export class InteriorManager {
         carpetBorder: 0xfef08a,
         podiumColor: 0x14532d,
         statueColor: 0x22c55e,
+        stageAccent: 0x4ade80,
         halfW: 6.2,
         halfD: 7.4,
         propStyle: 'celadon',
@@ -4307,6 +4843,7 @@ export class InteriorManager {
         carpetBorder: 0xf3e8ff,
         podiumColor: 0x581c87,
         statueColor: 0xa855f7,
+        stageAccent: 0xc084fc,
         halfW: 6.2,
         halfD: 7.4,
         propStyle: 'fuchsia',
@@ -4326,6 +4863,7 @@ export class InteriorManager {
         carpetBorder: 0xfdf4ff,
         podiumColor: 0x701a75,
         statueColor: 0xd946ef,
+        stageAccent: 0xf0abfc,
         halfW: 7.2,
         halfD: 7.2,
         propStyle: 'saffron',
@@ -4345,6 +4883,7 @@ export class InteriorManager {
         carpetBorder: 0xfed7aa,
         podiumColor: 0x9a3412,
         statueColor: 0xef4444,
+        stageAccent: 0xf97316,
         halfW: 5.6,
         halfD: 8.4,
         propStyle: 'cinnabar',
@@ -4358,12 +4897,13 @@ export class InteriorManager {
         fallbackLeader: 'Giovanni Joe',
         floorA: '#d6d3d1',
         floorB: '#a8a29e',
-        wallColor: 0x1c1917,
+        wallColor: 0x263042,
         trimColor: 0xeab308,
         carpetColor: 0x991b1b,
         carpetBorder: 0xfacc15,
-        podiumColor: 0x44403c,
+        podiumColor: 0x263042,
         statueColor: 0xeab308,
+        stageAccent: 0xeab308,
         halfW: 6.2,
         halfD: 7.8,
         propStyle: 'viridian',
@@ -4391,13 +4931,179 @@ export class InteriorManager {
     }
   }
 
+  _addGymBattleStage(room, x, z, w, d, cfg) {
+    const accent = cfg.stageAccent ?? cfg.trimColor ?? 0xfacc15;
+    const baseMat = getStdMat(cfg.podiumColor, { roughness: 0.72, metalness: 0.08, flatShading: true });
+    const upperColor = new THREE.Color(cfg.podiumColor).lerp(new THREE.Color(0xffffff), 0.14).getHex();
+    const upperMat = getStdMat(upperColor, { roughness: 0.68, metalness: 0.08, flatShading: true });
+    const trimMat = getStdMat(accent, { roughness: 0.42, metalness: 0.35, flatShading: true });
+    const stanchionPostMat = getStdMat(0xd4a017, { roughness: 0.36, metalness: 0.52, flatShading: true });
+    const plinthMat = getStdMat(0x1e293b, { roughness: 0.75, metalness: 0.15, flatShading: true });
+
+    // Tier 1 lower battle platform + type-colored perimeter trim strip
+    this._addDecor(room, getBoxGeo(w, 0.11, d), baseMat, x, 0.055, z);
+    this._addDecor(room, getBoxGeo(w + 0.08, 0.045, d + 0.08), trimMat, x, 0.09, z, { castShadow: false });
+
+    // Tier 2 upper leader dais + type-colored step trim & recessed center emblem pad
+    const w2 = Math.max(1.8, w - 0.68);
+    const d2 = Math.max(1.3, d - 0.56);
+    this._addDecor(room, getBoxGeo(w2, 0.11, d2), upperMat, x, 0.165, z);
+    this._addDecor(room, getBoxGeo(w2 + 0.06, 0.032, d2 + 0.06), trimMat, x, 0.198, z, { castShadow: false });
+    this._addDecor(room, getBoxGeo(w2 - 0.38, 0.012, d2 - 0.34), trimMat, x, 0.222, z, { castShadow: false });
+    this._addDecor(room, getBoxGeo(w2 - 0.52, 0.014, d2 - 0.48), baseMat, x, 0.224, z, { castShadow: false });
+
+    // Four corner stanchions seated on Tier 1 outer corners
+    const offX = w * 0.5 - 0.16;
+    const offZ = d * 0.5 - 0.16;
+    const orbGeo = getSphereGeo(0.066, 8, 6);
+    const orbMat = getEmissiveMat(accent, accent, 0.48, { roughness: 0.22, metalness: 0.2 });
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const cx = x + sx * offX;
+        const cz = z + sz * offZ;
+        this._addDecor(room, getBoxGeo(0.18, 0.06, 0.18), plinthMat, cx, 0.14, cz);
+        this._addDecor(room, getCylGeo(0.038, 0.048, 0.42, 8), stanchionPostMat, cx, 0.38, cz);
+        this._addDecor(room, getCylGeo(0.062, 0.052, 0.04, 8), trimMat, cx, 0.59, cz, { castShadow: false });
+        const orb = this._addDecor(room, orbGeo, orbMat, cx, 0.65, cz, { castShadow: false });
+        this._glowMeshes.push({ roomId: room.id, mesh: orb });
+      }
+    }
+  }
+
+  _addGymCrestBanner(room, x, wallZ, y, cfg, { scale = 1 } = {}) {
+    const accent = cfg.stageAccent ?? cfg.statueColor ?? 0xfacc15;
+    const frameMat = getStdMat(0x1e293b, { roughness: 0.6, metalness: 0.22, flatShading: true });
+    const goldMat = getStdMat(0xeab308, { roughness: 0.38, metalness: 0.48, flatShading: true });
+    const clothMat = getStdMat(cfg.carpetColor ?? 0x334155, { roughness: 0.86, metalness: 0.04, flatShading: true });
+    const borderMat = getStdMat(cfg.carpetBorder ?? 0xfef3c7, { roughness: 0.78, metalness: 0.08, flatShading: true });
+    const crestMat = getEmissiveMat(accent, accent, 0.38, { roughness: 0.25, metalness: 0.28, flatShading: true });
+
+    const s = scale;
+    const zBase = wallZ + 0.045;
+    // Outer frame + brushed-gold inner molding + banner field
+    this._addDecor(room, getBoxGeo(1.54 * s, 1.04 * s, 0.055), frameMat, x, y, zBase, { castShadow: false });
+    this._addDecor(room, getBoxGeo(1.42 * s, 0.92 * s, 0.04), goldMat, x, y, zBase + 0.014, { castShadow: false });
+    this._addDecor(room, getBoxGeo(1.28 * s, 0.78 * s, 0.03), clothMat, x, y, zBase + 0.025, { castShadow: false });
+    // Twin vertical accent trim bands
+    for (const side of [-1, 1]) {
+      this._addDecor(room, getBoxGeo(0.08 * s, 0.74 * s, 0.024), borderMat, x + side * 0.48 * s, y, zBase + 0.034, {
+        castShadow: false,
+      });
+    }
+    // Framed geometric Gym Crest medallion
+    this._addDecor(room, getCylGeo(0.24 * s, 0.24 * s, 0.028, 8), goldMat, x, y, zBase + 0.038, {
+      rotX: Math.PI * 0.5,
+      castShadow: false,
+    });
+    const emblem = this._addDecor(room, getCylGeo(0.16 * s, 0.16 * s, 0.034, 6), crestMat, x, y, zBase + 0.044, {
+      rotX: Math.PI * 0.5,
+      castShadow: false,
+    });
+    this._glowMeshes.push({ roomId: room.id, mesh: emblem });
+  }
+
+  _addPewterRockMonolith(room, x, z, w, d, seed, { twin = false } = {}) {
+    // Preserve exact collision box bounds
+    room.boxes.push({ x, z, hw: w * 0.5, hd: d * 0.5 });
+
+    const plinthDark = getStdMat(0x292524, { roughness: 0.88, metalness: 0.04, flatShading: true });
+    const plinthMid = getStdMat(0x44403c, { roughness: 0.84, metalness: 0.04, flatShading: true });
+    const rockMain = getStdMat(0x78716c, { roughness: 0.9, metalness: 0.03, flatShading: true });
+    const rockLight = getStdMat(0xa8a29e, { roughness: 0.86, metalness: 0.04, flatShading: true });
+    const amberFossilMat = getEmissiveMat(0xf59e0b, 0xb45309, 0.34, {
+      roughness: 0.32,
+      metalness: 0.22,
+      flatShading: true,
+    });
+
+    // Two-step beveled dark-stone plinth
+    this._addDecor(room, getBoxGeo(w - 0.04, 0.14, d - 0.04), plinthDark, x, 0.07, z);
+    this._addDecor(room, getBoxGeo(w - 0.22, 0.1, d - 0.22), plinthMid, x, 0.19, z);
+
+    const placeMonolithPeak = (mx, mz, radScale, hScale, pkSeed) => {
+      const rotY = ((pkSeed % 11) / 11) * Math.PI * 2;
+      const bodyGeo = buildFacetedRockGeo(0.4 * radScale, 0.62 * radScale, 1.02 * hScale, 7, 2, 0.16, 0.07, pkSeed);
+      const capGeo = buildFacetedRockGeo(0.2 * radScale, 0.41 * radScale, 0.44 * hScale, 6, 1, 0.15, 0.05, pkSeed + 19);
+      this._addDecor(room, bodyGeo, rockMain, mx, 0.22, mz, { rotY });
+      this._addDecor(room, capGeo, rockLight, mx, 0.22 + 0.92 * hScale, mz, { rotY: rotY + 0.85 });
+
+      // Embedded amber/gold fossil mineral shards
+      const crystalGeo = buildFacetedRockGeo(0.04, 0.11 * radScale, 0.32 * hScale, 5, 1, 0.12, 0.04, pkSeed + 37);
+      for (let c = 0; c < 3; c++) {
+        const ang = rotY + c * 2.1 + 0.35;
+        const dist = 0.36 * radScale;
+        const cx = mx + Math.cos(ang) * dist;
+        const cz = mz + Math.sin(ang) * dist;
+        const shard = this._addDecor(room, crystalGeo, amberFossilMat, cx, 0.32 + (c % 2) * 0.28, cz, {
+          rotX: Math.sin(ang) * 0.38,
+          rotY: ang,
+          rotZ: -Math.cos(ang) * 0.38,
+        });
+        this._glowMeshes.push({ roomId: room.id, mesh: shard });
+      }
+    };
+
+    if (twin) {
+      placeMonolithPeak(x - 0.3, z - 0.06, 0.82, 1.0, seed);
+      placeMonolithPeak(x + 0.32, z + 0.08, 0.72, 0.84, seed + 23);
+    } else {
+      placeMonolithPeak(x, z, 1.0, 1.08, seed);
+    }
+  }
+
+  _addViridianPaneledDivider(room, x, z, w, h, d, wallTex) {
+    // Preserve exact collision box bounds
+    room.boxes.push({ x, z, hw: w * 0.5, hd: d * 0.5 });
+
+    const wallMat = getStdMat(wallTex ? 0xffffff : 0x263042, {
+      roughness: 0.72,
+      metalness: 0.12,
+      flatShading: !wallTex,
+      ...(wallTex ? { map: wallTex } : {}),
+    });
+    const plinthMat = getStdMat(0x1b2333, { roughness: 0.78, metalness: 0.14, flatShading: true });
+    const bevelSlateMat = getStdMat(0x334155, { roughness: 0.54, metalness: 0.24, flatShading: true });
+    const goldMat = getStdMat(0xeab308, { roughness: 0.38, metalness: 0.48, flatShading: false });
+
+    // Dark obsidian-slate core wall
+    this._addDecor(room, getBoxGeo(w, h, d), wallMat, x, h * 0.5, z);
+    // Recessed dark-slate plinth & wainscot fill band
+    this._addDecor(room, getBoxGeo(w + 0.08, 0.18, d + 0.08), plinthMat, x, 0.09, z);
+    this._addDecor(room, getBoxGeo(w + 0.02, 0.54, d + 0.02), plinthMat, x, 0.45, z, { castShadow: false });
+    // Brushed-gold wainscoting chair rail & corner pilasters
+    this._addDecor(room, getBoxGeo(w + 0.07, 0.07, d + 0.07), goldMat, x, 0.74, z);
+    const stileCount = Math.max(1, Math.floor(w / 1.5));
+    for (let i = 0; i <= stileCount; i++) {
+      const sx = w > 1.6 ? x - w * 0.5 + (i / stileCount) * w : x + (i === 0 ? -w * 0.46 : w * 0.46);
+      this._addDecor(room, getBoxGeo(0.08, h, d + 0.04), goldMat, sx, h * 0.5, z, { castShadow: false });
+    }
+    // Bevel slate soffit + brushed-gold crown cornice cap
+    this._addDecor(room, getBoxGeo(w + 0.1, 0.1, d + 0.1), bevelSlateMat, x, h - 0.04, z);
+    this._addDecor(room, getBoxGeo(w + 0.14, 0.06, d + 0.14), goldMat, x, h + 0.04, z);
+  }
+
   _buildKantoGym(idx, cfg) {
     const halfW = cfg.halfW || 6.0;
     const halfD = cfg.halfD || 7.4;
+    const isViridian = cfg.propStyle === 'viridian';
+    const viridianWallTex = isViridian ? createObsidianSlateWallTexture() : null;
     const room = this._createRoomShell(cfg.id, idx, cfg.title, halfW, halfD, {
       floorTex: createCheckeredFloorTexture(cfg.floorA, cfg.floorB, 10),
       wallColor: cfg.wallColor,
       trimColor: cfg.trimColor,
+      ...(isViridian
+        ? {
+            wallTex: viridianWallTex,
+            wallRoughness: 0.72,
+            wallMetalness: 0.12,
+            wallFlatShading: false,
+            trimRoughness: 0.38,
+            trimMetalness: 0.48,
+            trimFlatShading: false,
+            wainscotFillColor: 0x1b2333,
+            bevelCapColor: 0x334155,
+          }
+        : {}),
     });
     room.spawns = {
       default: { x: 0, z: halfD - 1.9, yaw: Math.PI },
@@ -4444,20 +5150,21 @@ export class InteriorManager {
     };
 
     if (cfg.propStyle === 'pewter') {
-      // Pewter Gym: Rock pillars + East bypass lane around Jr. Trainer Liam Joe
+      // Pewter Gym: Faceted rock monoliths + East bypass lane around Jr. Trainer Liam Joe
       this._addRug(room, 0, 0.2, 2.2, 8.6, cfg.carpetColor, cfg.carpetBorder);
-      this._addBoxProp(room, 0, -4.8, 3.8, 0.24, 2.4, cfg.podiumColor, { collide: false });
-      for (const [rx, rz] of [
-        [-4.2, -1.8],
-        [4.2, -1.8],
-        [-4.2, 1.8],
-        [4.2, 1.8],
-      ]) {
-        this._addBoxProp(room, rx, rz, 1.4, 0.95, 1.4, 0x78716c);
-        this._addBoxProp(room, rx, rz, 1.0, 0.52, 1.0, 0xa8a29e, { collide: false, yOffset: 0.95 });
+      this._addGymBattleStage(room, 0, -4.8, 3.8, 2.4, cfg);
+      this._addGymCrestBanner(room, 0, -halfD, 1.72, cfg);
+      const rockSpots = [
+        [-4.2, -1.8, 17],
+        [4.2, -1.8, 31],
+        [-4.2, 1.8, 47],
+        [4.2, 1.8, 61],
+      ];
+      for (const [rx, rz, seed] of rockSpots) {
+        this._addPewterRockMonolith(room, rx, rz, 1.4, 1.4, seed);
       }
       // Central west rock divider forcing east bypass lane (x in [0.8, 3.4])
-      this._addBoxProp(room, -1.6, -0.3, 1.5, 0.9, 1.3, 0x57534e);
+      this._addPewterRockMonolith(room, -2.05, -0.3, 1.5, 1.3, 79, { twin: true });
 
       addGymEntranceNpcAndStatue(-2.2, 4.7, 2.2, 4.7);
       this._addTrainerById(room, cfg.jrId, { x: -1.6, z: 1.6, yaw: 0.2, interactRadius: 2.4 }, {
@@ -4465,14 +5172,15 @@ export class InteriorManager {
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -4.8, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -4.8, y: 0.22, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Pewter Gym Leader',
         modelUrl: '/models/npcs/brock_joe.glb',
       });
     } else if (cfg.propStyle === 'cerulean') {
       // Cerulean Gym: Solid indoor swimming pool basins + 3.2m central tile bridge
-      this._addBoxProp(room, 0, -5.0, 4.2, 0.24, 2.4, cfg.podiumColor, { collide: false });
+      this._addGymBattleStage(room, 0, -5.0, 3.2, 2.3, cfg);
+      this._addGymCrestBanner(room, 0, -halfD, 1.72, cfg);
       this._addBoxProp(room, 0, -0.2, 3.0, 0.08, 8.0, 0xe0f2fe, { collide: false });
 
       for (const sx of [-3.85, 3.85]) {
@@ -4483,6 +5191,16 @@ export class InteriorManager {
           yOffset: 0.2,
         });
         this._glowMeshes.push({ roomId: room.id, mesh: water });
+        // Crisp pool coping edge & chrome ladder rungs on inner pool rim
+        const innerX = sx > 0 ? sx - 2.18 : sx + 2.18;
+        this._addDecor(room, getBoxGeo(0.16, 0.08, 7.64), getStdMat(0xe0f2fe, 0.65), innerX, 0.26, -0.4, {
+          castShadow: false,
+        });
+        const ladderZ = -2.2;
+        for (const dz of [-0.22, 0.22]) {
+          this._addDecor(room, getCylGeo(0.035, 0.035, 0.56, 8), getStdMat(0xe2e8f0, 0.3, 0.72), innerX, 0.42, ladderZ + dz);
+        }
+        this._addDecor(room, getBoxGeo(0.06, 0.05, 0.48), getStdMat(0xe2e8f0, 0.3, 0.72), innerX, 0.66, ladderZ);
       }
 
       addGymEntranceNpcAndStatue(-2.6, 5.2, 2.6, 5.2);
@@ -4496,14 +5214,15 @@ export class InteriorManager {
         title: 'Swimmer',
         modelUrl: '/models/npcs/swimmer_joe.glb',
       });
-      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.0, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.0, y: 0.22, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Cerulean Gym Leader',
         modelUrl: '/models/npcs/misty_joe.glb',
       });
     } else if (cfg.propStyle === 'vermilion') {
       // Vermilion Gym: 15 Interactive Trash Cans (3x5 grid) + twin-switch electric barrier
-      this._addBoxProp(room, 0, -5.2, 4.0, 0.24, 2.4, cfg.podiumColor, { collide: false });
+      this._addGymBattleStage(room, 0, -5.2, 4.0, 2.4, cfg);
+      this._addGymCrestBanner(room, 0, -halfD, 1.72, cfg);
       for (const sx of [-4.8, 4.8]) {
         this._addBoxProp(room, sx, -5.0, 1.0, 1.7, 1.0, 0x475569);
         const coil = this._addBoxProp(room, sx, -5.0, 1.16, 0.28, 1.16, 0xfacc15, {
@@ -4551,15 +5270,16 @@ export class InteriorManager {
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.2, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.2, y: 0.22, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Vermilion Gym Leader',
         modelUrl: '/models/npcs/lt_surge_joe.glb',
       });
     } else if (cfg.propStyle === 'celadon') {
       // Celadon Gym: Greenhouse garden + interior Cuttable bushes blocking inner path
-      this._addRug(room, 0, 0.2, 2.2, 9.2, cfg.carpetColor, cfg.carpetBorder);
-      this._addBoxProp(room, 0, -5.0, 4.0, 0.24, 2.4, cfg.podiumColor, { collide: false });
+      this._addRug(room, 0, 0.2, 1.8, 9.2, cfg.carpetColor, cfg.carpetBorder);
+      this._addGymBattleStage(room, 0, -5.0, 4.0, 2.4, cfg);
+      this._addGymCrestBanner(room, 0, -halfD, 1.72, cfg);
 
       // Decorative flower planters in corners
       const bloomColors = [0xf472b6, 0xfacc15, 0xc084fc, 0xfb7185];
@@ -4597,14 +5317,15 @@ export class InteriorManager {
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/lass_joe.glb',
       });
-      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.0, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.0, y: 0.22, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Celadon Gym Leader',
         modelUrl: '/models/npcs/erika_joe.glb',
       });
     } else if (cfg.propStyle === 'fuchsia') {
       // Fuchsia Gym: Ninja Invisible Walls Maze with subtle floor-dot markers & 2.0m+ corridors
-      this._addBoxProp(room, 0, -1.5, 2.6, 0.16, 2.4, cfg.podiumColor, { collide: false });
+      this._addGymBattleStage(room, 0, -1.5, 2.6, 2.4, cfg);
+      this._addGymCrestBanner(room, 0, -halfD, 1.72, cfg);
 
       const invisWalls = [
         // South barrier: x in [-6.2, 2.8] at z = 3.2 (east gap [2.8, 6.2] is 3.4m wide)
@@ -4636,7 +5357,7 @@ export class InteriorManager {
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -1.5, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -1.5, y: 0.22, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Fuchsia Gym Leader',
         modelUrl: '/models/npcs/koga_joe.glb',
@@ -4652,7 +5373,8 @@ export class InteriorManager {
       for (const wz of [-2.4, 2.4]) {
         this._addBoxProp(room, 0, wz, 14.4, 2.2, 0.24, 0x4c1d95);
       }
-      this._addBoxProp(room, 0, -0.8, 2.6, 0.2, 1.8, cfg.podiumColor, { collide: false });
+      this._addGymBattleStage(room, 0, -0.8, 2.6, 1.8, cfg);
+      this._addGymCrestBanner(room, 0, -2.28, 1.48, cfg, { scale: 0.85 });
 
       // Deterministic solvable graph: S -> NW -> SE -> W -> NE -> E -> C (Sabrina), plus return pad C -> S
       // Chamber S (0, 4.8)
@@ -4687,7 +5409,7 @@ export class InteriorManager {
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -1.0, yaw: 0, interactRadius: 2.6 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -1.0, y: 0.22, yaw: 0, interactRadius: 2.6 }, {
         name: cfg.fallbackLeader,
         title: 'Saffron Gym Leader',
         modelUrl: '/models/npcs/sabrina_joe.glb',
@@ -4695,7 +5417,8 @@ export class InteriorManager {
     } else if (cfg.propStyle === 'cinnabar') {
       // Cinnabar Gym: 4 sequential locked barrier chambers + 3 Quiz Machines
       this._addRug(room, 0, 0.2, 2.2, 13.6, cfg.carpetColor, cfg.carpetBorder);
-      this._addBoxProp(room, 0, -6.0, 4.0, 0.24, 2.4, cfg.podiumColor, { collide: false });
+      this._addGymBattleStage(room, 0, -6.0, 4.0, 2.4, cfg);
+      this._addGymCrestBanner(room, 0, -halfD, 1.72, cfg);
 
       const barrierZs = [4.0, 0.4, -3.2];
       const quizDefs = [
@@ -4755,40 +5478,53 @@ export class InteriorManager {
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -6.0, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -6.0, y: 0.22, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Cinnabar Gym Leader',
         modelUrl: '/models/npcs/blaine_joe.glb',
       });
     } else if (cfg.propStyle === 'viridian') {
-      // Viridian Gym: Spin Tile Arrow Floor Maze leading to Giovanni Joe
-      this._addBoxProp(room, 0, -5.8, 4.4, 0.24, 2.4, cfg.podiumColor, { collide: false });
-      // Partition walls guiding into spin lanes
-      this._addBoxProp(room, 0, 3.6, 5.2, 1.4, 0.6, 0x292524);
-      this._addBoxProp(room, 0, 1.2, 1.4, 1.5, 1.4, 0x44403c);
-      this._addBoxProp(room, 0, -2.0, 1.4, 1.5, 1.4, 0x44403c);
-      this._addBoxProp(room, 0, -3.6, 4.8, 1.4, 0.6, 0x292524);
+      // Viridian Gym: Obsidian-slate & brushed-gold arena + Spin Tile Arrow Floor Maze leading to Giovanni Joe
+      this._addGymBattleStage(room, 0, -5.8, 3.8, 2.4, cfg);
+      this._addGymCrestBanner(room, 0, -halfD, 1.72, cfg);
+
+      // Subtle arena floor trim borders framing the spin corridors (non-colliding, below spin tiles)
+      const arenaGoldMat = getStdMat(0xd4a017, { roughness: 0.42, metalness: 0.4, flatShading: true });
+      const arenaCrimsonMat = getStdMat(0x7f1d1d, { roughness: 0.86, metalness: 0.05, flatShading: true });
+      for (const sx of [-5.88, 5.88]) {
+        this._addDecor(room, getBoxGeo(0.14, 0.01, 14.2), arenaGoldMat, sx, 0.005, 0, { castShadow: false });
+      }
+      for (const sz of [-7.1, 7.1]) {
+        this._addDecor(room, getBoxGeo(11.9, 0.01, 0.14), arenaGoldMat, 0, 0.005, sz, { castShadow: false });
+      }
+      this._addDecor(room, getBoxGeo(2.2, 0.01, 2.6), arenaCrimsonMat, 0, 0.005, 5.4, { castShadow: false });
+      this._addDecor(room, getBoxGeo(2.38, 0.008, 2.78), arenaGoldMat, 0, 0.004, 5.4, { castShadow: false });
+
+      // Partition walls guiding into spin lanes (all spin corridors have clear >= 0.44m player radius margin)
+      this._addViridianPaneledDivider(room, 0, 3.6, 5.6, 1.4, 0.6, viridianWallTex);
+      this._addViridianPaneledDivider(room, 0, 0.2, 1.4, 1.5, 1.2, viridianWallTex);
+      this._addViridianPaneledDivider(room, 0, -3.4, 4.8, 1.4, 0.6, viridianWallTex);
 
       // Solvable Spin Tile Arrow Maze:
-      // West lane: (-4.2, 2.6) North -> (-4.2, -1.4) -> (-2.8, -1.4) East -> (1.8, -1.4) -> (1.8, -2.7) North -> (1.8, -4.5) podium!
+      // West lane: (-4.2, 2.6) North -> (-4.2, -1.4) -> (-2.8, -1.4) East -> (3.4, -1.4) -> (3.4, -2.5) North -> (3.4, -4.6) podium!
       this._addSpinTile(room, -4.2, 2.6, 0, -1, -4.2, -1.4);
       this._addStopTile(room, -4.2, -1.4);
-      this._addSpinTile(room, -2.8, -1.4, 1, 0, 1.8, -1.4);
-      this._addStopTile(room, 1.8, -1.4);
-      this._addSpinTile(room, 1.8, -2.7, 0, -1, 1.8, -4.5);
-      this._addStopTile(room, 1.8, -4.5);
+      this._addSpinTile(room, -2.8, -1.4, 1, 0, 3.4, -1.4);
+      this._addStopTile(room, 3.4, -1.4);
+      this._addSpinTile(room, 3.4, -2.5, 0, -1, 3.4, -4.6);
+      this._addStopTile(room, 3.4, -4.6);
 
-      // East decoy loop: (4.2, 2.6) North -> (4.2, 0.2) -> (2.8, 0.2) West -> (-1.6, 0.2) -> (-1.6, 1.5) South -> (-1.6, 4.8)
-      this._addSpinTile(room, 4.2, 2.6, 0, -1, 4.2, 0.2);
-      this._addStopTile(room, 4.2, 0.2);
-      this._addSpinTile(room, 2.8, 0.2, -1, 0, -1.6, 0.2);
-      this._addStopTile(room, -1.6, 0.2);
-      this._addSpinTile(room, -1.6, 1.5, 0, 1, -1.6, 4.8);
-      this._addStopTile(room, -1.6, 4.8);
+      // East decoy loop: (4.4, 2.6) North -> (4.4, 1.4) -> (3.0, 1.4) West -> (-3.4, 1.4) -> (-3.4, 2.3) South -> (-3.4, 4.8)
+      this._addSpinTile(room, 4.4, 2.6, 0, -1, 4.4, 1.4);
+      this._addStopTile(room, 4.4, 1.4);
+      this._addSpinTile(room, 3.0, 1.4, -1, 0, -3.4, 1.4);
+      this._addStopTile(room, -3.4, 1.4);
+      this._addSpinTile(room, -3.4, 2.3, 0, 1, -3.4, 4.8);
+      this._addStopTile(room, -3.4, 4.8);
 
       // Return lane from North Podium back to South Entrance
-      this._addSpinTile(room, -4.6, -4.5, 0, 1, -4.6, 4.8, { color: 0xfacc15 });
-      this._addStopTile(room, -4.6, 4.8);
+      this._addSpinTile(room, -5.0, -4.5, 0, 1, -5.0, 4.8, { color: 0xfacc15 });
+      this._addStopTile(room, -5.0, 4.8);
 
       addGymEntranceNpcAndStatue(-2.1, 6.0, 2.1, 6.0);
       this._addTrainerById(room, cfg.jrId, { x: -2.2, z: -4.8, yaw: 0.4, interactRadius: 2.4 }, {
@@ -4796,7 +5532,7 @@ export class InteriorManager {
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.8, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.8, y: 0.22, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Viridian Gym Leader',
         modelUrl: '/models/npcs/giovanni_joe.glb',
@@ -4804,7 +5540,7 @@ export class InteriorManager {
     }
 
     // South Exit Mat
-    this._addExitOrStairMat(room, 0, halfD - 0.8, {
+    this._addExitOrStairMat(room, 0, halfD - 0.66, {
       exitToOverworld: cfg.id,
     });
   }
@@ -4882,7 +5618,7 @@ export class InteriorManager {
     });
 
     // South Exit Mat back to Indigo Plateau overworld
-    this._addExitOrStairMat(room, 0, 4.6, {
+    this._addExitOrStairMat(room, 0, 4.74, {
       exitToOverworld: 'indigo_lobby',
     });
 
@@ -4980,7 +5716,7 @@ export class InteriorManager {
     }
 
     // South Exit Mat back to Indigo Lobby
-    this._addExitOrStairMat(room, 0, 10.6, {
+    this._addExitOrStairMat(room, 0, 10.84, {
       warpTo: 'indigo_lobby',
       spawnKey: 'from_league',
     });
@@ -5043,7 +5779,7 @@ export class InteriorManager {
     });
     daisyEnt.storyNpc = daisyData;
 
-    this._addExitOrStairMat(room, 0, 3.8, {
+    this._addExitOrStairMat(room, 0, 3.74, {
       exitToOverworld: 'rival_house',
     });
   }
@@ -6162,7 +6898,7 @@ export class InteriorManager {
     });
     attEnt.storyNpc = attData;
 
-    this._addExitOrStairMat(room, 0, 4.6, { exitToOverworld: 'safari_secret_house' });
+    this._addExitOrStairMat(room, 0, 4.74, { exitToOverworld: 'safari_secret_house' });
   }
 
   _buildSeafoamIslands(idx) {
@@ -6382,12 +7118,38 @@ export class InteriorManager {
     });
     room.spawns = { default: { x: 0, z: 3.4, yaw: Math.PI } };
 
-    // Fossil exhibit cases
+    // Museum gallery runner rug
+    this._addRug(room, 0, 0.2, 2.4, 5.4, 0x991b1b, 0xfef3c7);
+
+    // Fossil exhibit cases (preserve exact 1.5 x 2.2 collision boxes)
     for (const sx of [-3.4, 3.4]) {
-      this._addBoxProp(room, sx, -0.4, 1.5, 0.95, 2.2, 0x78716c);
-      this._addBoxProp(room, sx, -0.4, 1.2, 0.65, 1.8, 0xbae6fd, { collide: false, yOffset: 0.95 });
+      room.boxes.push({ x: sx, z: -0.4, hw: 1.5 * 0.5, hd: 2.2 * 0.5 });
+      this._addDecor(room, getBoxGeo(1.54, 0.14, 2.24), getStdMat(0x57534e, 0.8), sx, 0.07, -0.4);
+      this._addDecor(room, getBoxGeo(1.46, 0.72, 2.16), getStdMat(0x78716c, 0.76), sx, 0.5, -0.4);
+      this._addDecor(room, getBoxGeo(1.56, 0.09, 2.26), getStdMat(0xa8a29e, 0.68), sx, 0.905, -0.4);
+      // Display specimen inside glass vitrine
+      this._addDecor(
+        room,
+        getCylGeo(0.24, 0.34, 0.26, 8),
+        getStdMat(sx < 0 ? 0xd97706 : 0x94a3b8, 0.62),
+        sx,
+        1.14,
+        -0.4
+      );
+      this._addDecor(
+        room,
+        getBoxGeo(1.22, 0.66, 1.82),
+        getGlassMat(0xbae6fd, 0x38bdf8, 0.16, { transparent: true, opacity: 0.42 }),
+        sx,
+        1.28,
+        -0.4,
+        { castShadow: false }
+      );
     }
-    this._addBoxProp(room, 0, -4.2, 1.6, 0.85, 0.9, 0x475569);
+    // Curator reception desk (preserve exact 1.6 x 0.9 box)
+    room.boxes.push({ x: 0, z: -4.2, hw: 1.6 * 0.5, hd: 0.9 * 0.5 });
+    this._addDecor(room, getBoxGeo(1.6, 0.82, 0.9), getStdMat(0x475569, 0.74), 0, 0.41, -4.2);
+    this._addDecor(room, getBoxGeo(1.68, 0.08, 0.98), getStdMat(0xe2e8f0, 0.55), 0, 0.86, -4.2);
 
     const sciData = this._getStoryNpcData('pewter_museum_scientist', {
       name: 'Pewter Museum Scientist',
@@ -6408,7 +7170,7 @@ export class InteriorManager {
     });
     sciEnt.storyNpc = sciData;
 
-    this._addExitOrStairMat(room, 0, 4.4, { exitToOverworld: 'pewter_museum' });
+    this._addExitOrStairMat(room, 0, 4.54, { exitToOverworld: 'pewter_museum' });
 
     // Museum Visitors
     this._addStoryNpc(room, {
@@ -6443,16 +7205,46 @@ export class InteriorManager {
     });
     room.spawns = { default: { x: 0, z: 2.8, yaw: Math.PI } };
 
-    // Display bicycles
+    // Showroom floor mat
+    this._addRug(room, 0, 0.5, 2.4, 3.4, 0xdc2626, 0xf8fafc);
+
+    // Display bicycles (preserve exact 1.2 x 0.55 collision boxes)
+    const wheelMat = getStdMat(0x1e293b, 0.75);
+    const chromeMat = getStdMat(0xcbd5e1, 0.3, 0.75);
+    const standMat = getStdMat(0x475569, 0.72);
     for (const [bx, bz, col] of [
       [-3.4, -0.6, 0xef4444],
       [-3.4, 1.6, 0x3b82f6],
       [3.4, -0.6, 0x22c55e],
       [3.4, 1.6, 0xfacc15],
     ]) {
-      this._addBoxProp(room, bx, bz, 1.2, 0.72, 0.55, col);
+      room.boxes.push({ x: bx, z: bz, hw: 1.2 * 0.5, hd: 0.55 * 0.5 });
+      const frameMat = getStdMat(col, 0.45, 0.25);
+      // Display plinth
+      this._addDecor(room, getBoxGeo(1.2, 0.08, 0.55), standMat, bx, 0.04, bz, { castShadow: false });
+      // Front & rear wheels
+      for (const wx of [-0.38, 0.38]) {
+        this._addDecor(room, getCylGeo(0.24, 0.24, 0.06, 12), wheelMat, bx + wx, 0.32, bz, {
+          rotX: Math.PI * 0.5,
+        });
+        this._addDecor(room, getCylGeo(0.14, 0.14, 0.07, 10), chromeMat, bx + wx, 0.32, bz, {
+          rotX: Math.PI * 0.5,
+          castShadow: false,
+        });
+      }
+      // Diamond bike frame, saddle & handlebars
+      this._addDecor(room, getBoxGeo(0.68, 0.07, 0.07), frameMat, bx, 0.54, bz);
+      this._addDecor(room, getCylGeo(0.035, 0.035, 0.46, 8), frameMat, bx - 0.16, 0.46, bz, { rotZ: 0.25 });
+      this._addDecor(room, getCylGeo(0.035, 0.035, 0.52, 8), frameMat, bx + 0.28, 0.52, bz, { rotZ: -0.22 });
+      this._addDecor(room, getBoxGeo(0.18, 0.06, 0.12), wheelMat, bx - 0.22, 0.69, bz);
+      this._addDecor(room, getBoxGeo(0.06, 0.05, 0.42), chromeMat, bx + 0.22, 0.78, bz);
     }
-    this._addBoxProp(room, 0, -2.1, 2.8, 0.88, 0.8, 0xdc2626);
+
+    // Bike Shop counter (preserve exact 2.8 x 0.8 box)
+    room.boxes.push({ x: 0, z: -2.1, hw: 2.8 * 0.5, hd: 0.8 * 0.5 });
+    this._addDecor(room, getBoxGeo(2.8, 0.84, 0.8), getStdMat(0xdc2626, 0.66), 0, 0.42, -2.1);
+    this._addDecor(room, getBoxGeo(2.9, 0.08, 0.9), getStdMat(0xf8fafc, 0.48), 0, 0.88, -2.1);
+    this._addDecor(room, getBoxGeo(0.42, 0.18, 0.3), getStdMat(0x334155, 0.55), 0.75, 1.01, -2.1);
 
     const ownerData = this._getStoryNpcData('bike_shop_owner', {
       name: 'Bike Shop Owner Joe',
@@ -6474,7 +7266,7 @@ export class InteriorManager {
     });
     ownerEnt.storyNpc = ownerData;
 
-    this._addExitOrStairMat(room, 0, 3.8, { exitToOverworld: 'bike_shop' });
+    this._addExitOrStairMat(room, 0, 3.94, { exitToOverworld: 'bike_shop' });
   }
 
   _buildVermilionFanClub(idx) {
@@ -6509,7 +7301,7 @@ export class InteriorManager {
     });
     chairEnt.storyNpc = chairData;
 
-    this._addExitOrStairMat(room, 0, 4.0, { exitToOverworld: 'vermilion_fan_club' });
+    this._addExitOrStairMat(room, 0, 4.14, { exitToOverworld: 'vermilion_fan_club' });
 
     // Fan Club Members
     this._addStoryNpc(room, {
@@ -6546,6 +7338,10 @@ export class InteriorManager {
 
     this._addRug(room, 0, 0.2, 3.0, 6.8, 0xb91c1c, 0xfde68a);
     this._addBoxProp(room, 0, -4.3, 4.4, 0.2, 2.0, 0x78350f, { collide: false });
+    // Framed North Wall Dojo Honor Banner
+    this._addDecor(room, getBoxGeo(2.2, 1.05, 0.06), getStdMat(0x78350f, 0.72), 0, 1.85, -5.94, { castShadow: false });
+    this._addDecor(room, getBoxGeo(1.9, 0.8, 0.04), getStdMat(0xfef3c7, 0.84), 0, 1.85, -5.91, { castShadow: false });
+    this._addDecor(room, getBoxGeo(0.24, 0.58, 0.04), getStdMat(0x991b1b, 0.75), 0, 1.85, -5.89, { castShadow: false });
 
     this._addTrainerById(room, 'karate_master', { x: 0, z: -1.2, yaw: 0, interactRadius: 2.6 });
     this._addTrainerById(room, 'dojo_blackbelt_1', { x: -2.6, z: 1.4, yaw: 0.4, interactRadius: 2.5 });
@@ -6607,7 +7403,7 @@ export class InteriorManager {
       room._pendingModels?.push(pBall);
     }
 
-    this._addExitOrStairMat(room, 0, 5.2, { exitToOverworld: 'fighting_dojo' });
+    this._addExitOrStairMat(room, 0, 5.34, { exitToOverworld: 'fighting_dojo' });
   }
 
   _buildCeladonDept(idx) {
@@ -6618,9 +7414,14 @@ export class InteriorManager {
     });
     room.spawns = { default: { x: 0, z: 3.8, yaw: Math.PI } };
 
-    // Shop counter & Clerk Joe
-    this._addBoxProp(room, -3.2, -1.8, 2.4, 0.9, 0.85, 0x2563eb);
-    this._addBoxProp(room, -3.2, -1.8, 2.5, 0.08, 0.92, 0xf8fafc, { collide: false, yOffset: 0.9 });
+    // Aisle runner rug
+    this._addRug(room, 0, 1.2, 2.4, 4.6, 0x0284c7, 0xe0f2fe);
+
+    // Shop counter & Clerk Joe (preserve exact 2.4 x 0.85 box)
+    room.boxes.push({ x: -3.2, z: -1.8, hw: 2.4 * 0.5, hd: 0.85 * 0.5 });
+    this._addDecor(room, getBoxGeo(2.4, 0.9, 0.85), getStdMat(0x2563eb, 0.66), -3.2, 0.45, -1.8);
+    this._addDecor(room, getBoxGeo(2.5, 0.08, 0.92), getStdMat(0xf8fafc, 0.48), -3.2, 0.94, -1.8);
+    this._addDecor(room, getBoxGeo(0.42, 0.18, 0.3), getStdMat(0x334155, 0.55), -2.55, 1.07, -1.8);
     this._addNpcEntity(room, {
       id: 'celadon_dept_clerk',
       kind: 'shop',
@@ -6632,11 +7433,24 @@ export class InteriorManager {
       interactRadius: 2.8,
     });
 
-    // Display shelves
-    this._addBoxProp(room, 2.8, 0.6, 2.2, 1.2, 0.85, 0x475569);
+    // Display shelves with merchandise (preserve exact 2.2 x 0.85 box)
+    room.boxes.push({ x: 2.8, z: 0.6, hw: 2.2 * 0.5, hd: 0.85 * 0.5 });
+    this._addDecor(room, getBoxGeo(2.2, 0.14, 0.85), getStdMat(0x475569, 0.72), 2.8, 0.07, 0.6);
+    this._addDecor(room, getBoxGeo(2.14, 1.15, 0.08), getStdMat(0x475569, 0.72), 2.8, 0.7, 0.6);
+    for (const sy of [0.42, 0.84, 1.24]) {
+      this._addDecor(room, getBoxGeo(2.16, 0.05, 0.8), getStdMat(0xe2e8f0, 0.65), 2.8, sy, 0.6);
+    }
+    const merchCols = [0xef4444, 0x3b82f6, 0xfacc15, 0x22c55e, 0xa855f7];
+    for (let s = 0; s < 5; s++) {
+      this._addDecor(room, getBoxGeo(0.24, 0.22, 0.22), getStdMat(merchCols[s], 0.55), 2.0 + s * 0.4, 0.55, 0.8);
+      this._addDecor(room, getCylGeo(0.08, 0.08, 0.24, 8), getStdMat(merchCols[(s + 2) % 5], 0.5), 2.0 + s * 0.4, 0.98, 0.8);
+    }
 
-    // Rooftop Vending Machine for Fresh Water
-    this._addBoxProp(room, 2.2, -4.0, 1.15, 1.85, 0.85, 0x0284c7);
+    // Rooftop Vending Machine for Fresh Water (preserve exact 1.15 x 0.85 box)
+    room.boxes.push({ x: 2.2, z: -4.0, hw: 1.15 * 0.5, hd: 0.85 * 0.5 });
+    this._addDecor(room, getBoxGeo(1.15, 1.85, 0.85), getStdMat(0x0284c7, 0.58), 2.2, 0.925, -4.0);
+    this._addDecor(room, getBoxGeo(1.22, 0.14, 0.92), getStdMat(0x0369a1, 0.62), 2.2, 1.88, -4.0);
+    this._addDecor(room, getBoxGeo(0.76, 0.24, 0.06), getStdMat(0x0f172a, 0.72), 2.2, 0.34, -3.57);
     const vendScr = this._addBoxProp(room, 2.2, -3.56, 0.82, 0.85, 0.04, 0x7dd3fc, {
       collide: false,
       emissive: 0x38bdf8,
@@ -6662,7 +7476,7 @@ export class InteriorManager {
       label: vendData.label || 'Buy Fresh Water (₽200)',
     });
 
-    this._addExitOrStairMat(room, 0, 4.8, { exitToOverworld: 'celadon_dept' });
+    this._addExitOrStairMat(room, 0, 4.94, { exitToOverworld: 'celadon_dept' });
 
     // Department Clerk & Rooftop Thirsty Girl
     this._addStoryNpc(room, {
@@ -6751,7 +7565,7 @@ export class InteriorManager {
     });
     room._pendingModels?.push(pEevee);
 
-    this._addExitOrStairMat(room, 0, 4.4, { exitToOverworld: 'celadon_mansion' });
+    this._addExitOrStairMat(room, 0, 4.54, { exitToOverworld: 'celadon_mansion' });
 
     // Game Freak Director & Tea Lady
     this._addStoryNpc(room, {
@@ -6797,6 +7611,7 @@ export class InteriorManager {
     });
     room.spawns = { default: { x: 0, z: 2.6, yaw: Math.PI } };
 
+    this._addRug(room, 0, 0.2, 2.8, 2.2, 0x0284c7, 0xe0f2fe);
     this._addBedProp(room, -3.1, -2.6, 0x38bdf8);
     this._addPottedPlant(room, 3.4, -3.2);
 
@@ -6819,7 +7634,7 @@ export class InteriorManager {
     });
     girlEnt.storyNpc = girlData;
 
-    this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'route16_fly_house' });
+    this._addExitOrStairMat(room, 0, 3.74, { exitToOverworld: 'route16_fly_house' });
   }
 
   _buildRoute2AideHouse(idx) {
@@ -6830,6 +7645,7 @@ export class InteriorManager {
     });
     room.spawns = { default: { x: 0, z: 2.6, yaw: Math.PI } };
 
+    this._addRug(room, 0, 0.2, 2.2, 2.8, 0xca8a04, 0xfef3c7);
     this._addComputerProp(room, -3.0, -3.2, 0xfacc15);
     this._addBookshelf(room, 3.0, -3.4, 1.6);
 
@@ -6853,7 +7669,7 @@ export class InteriorManager {
     });
     aideEnt.storyNpc = aideData;
 
-    this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'route2_aide_house' });
+    this._addExitOrStairMat(room, 0, 3.74, { exitToOverworld: 'route2_aide_house' });
   }
 
   _buildRoute5Daycare(idx) {
@@ -6879,7 +7695,7 @@ export class InteriorManager {
       interactRadius: 2.6,
     });
 
-    this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'route5_daycare' });
+    this._addExitOrStairMat(room, 0, 3.74, { exitToOverworld: 'route5_daycare' });
   }
 
   _buildWardenHouse(idx) {
@@ -6890,6 +7706,7 @@ export class InteriorManager {
     });
     room.spawns = { default: { x: 0, z: 2.6, yaw: Math.PI } };
 
+    this._addRug(room, 0, -0.2, 3.4, 2.4, 0xb45309, 0xfef3c7);
     this._addDiningSet(room, 0, -0.2, { hasRunner: true, tableW: 1.6, chairOffset: 1.15 });
     this._addBookshelf(room, -3.0, -3.6, 1.6);
 
@@ -6913,7 +7730,7 @@ export class InteriorManager {
     });
     wardenEnt.storyNpc = wardenData;
 
-    this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'warden_house' });
+    this._addExitOrStairMat(room, 0, 3.74, { exitToOverworld: 'warden_house' });
   }
 
   _buildCinnabarLab(idx) {
@@ -6926,7 +7743,12 @@ export class InteriorManager {
 
     this._addComputerProp(room, -3.6, -3.8, 0x38bdf8);
     this._addComputerProp(room, 3.6, -3.8, 0xf97316);
-    this._addBoxProp(room, 0, -2.0, 2.4, 0.85, 0.8, 0x475569);
+    // Detailed Lab Workbench (preserve exact 2.4 x 0.8 box)
+    room.boxes.push({ x: 0, z: -2.0, hw: 2.4 * 0.5, hd: 0.8 * 0.5 });
+    this._addDecor(room, getBoxGeo(2.4, 0.8, 0.8), getStdMat(0x475569, 0.68), 0, 0.4, -2.0);
+    this._addDecor(room, getBoxGeo(2.5, 0.08, 0.88), getStdMat(0xe2e8f0, 0.5), 0, 0.84, -2.0);
+    this._addDecor(room, getBoxGeo(0.54, 0.04, 0.36), getStdMat(0xfef3c7, 0.72), -0.55, 0.9, -2.0);
+    this._addDecor(room, getCylGeo(0.11, 0.14, 0.16, 8), getStdMat(0xd97706, 0.55), 0.55, 0.96, -2.0);
 
     const fossilSciData = this._getStoryNpcData('cinnabar_fossil_scientist', {
       name: 'Cinnabar Fossil Scientist',
@@ -6946,7 +7768,7 @@ export class InteriorManager {
     });
     sciEnt.storyNpc = fossilSciData;
 
-    this._addExitOrStairMat(room, 0, 4.4, { exitToOverworld: 'cinnabar_lab' });
+    this._addExitOrStairMat(room, 0, 4.54, { exitToOverworld: 'cinnabar_lab' });
 
     // Cinnabar Lab Scientists
     this._addStoryNpc(room, {
@@ -6981,13 +7803,17 @@ export class InteriorManager {
     });
     room.spawns = { default: { x: 0, z: 3.0, yaw: Math.PI } };
 
-    // Bill's Teleportation Capsules
+    this._addRug(room, 0, 0.6, 3.2, 2.8, 0x0284c7, 0xe0f2fe);
+
+    // Bill's Teleportation Capsules with metallic base rings & top caps
     for (const cx of [-3.0, 3.0]) {
+      this._addDecor(room, getCylGeo(0.72, 0.75, 0.16, 14), getStdMat(0x475569, 0.55, 0.35), cx, 0.08, -3.4);
       this._addCylProp(room, cx, -3.4, 0.65, 0.72, 1.9, 0x38bdf8, {
         collide: true,
         radius: 0.75,
         emissive: 0x0284c7,
       });
+      this._addDecor(room, getCylGeo(0.76, 0.72, 0.18, 14), getStdMat(0x334155, 0.5, 0.4), cx, 1.95, -3.4);
     }
     this._addComputerProp(room, 0, -4.0, 0x22d3ee);
 
@@ -7038,7 +7864,7 @@ export class InteriorManager {
     });
     billEnt.storyNpc = billData;
 
-    this._addExitOrStairMat(room, 0, 4.0, { exitToOverworld: 'bills_cottage' });
+    this._addExitOrStairMat(room, 0, 4.14, { exitToOverworld: 'bills_cottage' });
   }
 
   _buildFujiHouse(idx) {
@@ -7105,7 +7931,7 @@ export class InteriorManager {
       checkVisible: () => this.state.storyFlags.has('fuji_saved'),
     });
 
-    this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'fuji_house' });
+    this._addExitOrStairMat(room, 0, 3.74, { exitToOverworld: 'fuji_house' });
   }
 
   _buildViridianForest(idx) {
@@ -7203,11 +8029,11 @@ export class InteriorManager {
     room.spawns = {
       default: { x: 0, z: 2.6, yaw: Math.PI },
       cerulean_trashed_house: { x: 0, z: 2.6, yaw: Math.PI },
-      cerulean_trashed_back: { x: 0, z: -2.6, yaw: 0 },
+      cerulean_trashed_back: { x: 0, z: -2.5, yaw: 0 },
     };
 
-    this._addRug(room, 0, 0, 2.8, 2.4, 0x0369a1, 0xe0f2fe);
-    this._addDiningSet(room, -2.6, 0.2, { hasRunner: false, tableW: 1.4, chairOffset: 1.0 });
+    this._addRug(room, 0.35, 0, 2.3, 2.4, 0x0369a1, 0xe0f2fe);
+    this._addDiningSet(room, -2.85, 0.2, { hasRunner: false, tableW: 1.4, chairOffset: 0.95 });
 
     this._addNpcEntity(room, {
       id: 'cerulean_burgled_owner',
@@ -7228,8 +8054,8 @@ export class InteriorManager {
       interactRadius: 2.4,
     });
 
-    this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'cerulean_trashed_house' });
-    this._addExitOrStairMat(room, 0, -3.6, { exitToOverworld: 'cerulean_trashed_back' });
+    this._addExitOrStairMat(room, 0, 3.74, { exitToOverworld: 'cerulean_trashed_house' });
+    this._addExitOrStairMat(room, 0, -3.74, { exitToOverworld: 'cerulean_trashed_back' });
   }
 
   // ---------- Story Cutscene & Departure Wrappers ----------

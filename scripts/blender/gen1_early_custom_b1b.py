@@ -22,6 +22,7 @@ for _p in (SCRIPT_DIR, PARENT_DIR):
         sys.path.insert(0, _p)
 
 from blender import core  # noqa: E402
+from blender.gen1_early_custom_b2a import leaf_tube  # noqa: E402
 from blender.gen1_custom_late import (  # noqa: E402
     arched_paw,
     biped_leg,
@@ -343,12 +344,12 @@ def build_spearowjoe(spec: dict):
 # FEAROW  (#022) - long sinuous crane neck, ruffled cream plumage, crimson crest, long beak
 # ======================================================================================
 def build_fearowjoe(spec: dict):
-    head_c = (0.0, -0.27, 1.14)
-    head_r = (0.145, 0.140, 0.130)
-    col, mat_pal, body, pal = _setup(spec, {"leg": "#cb9ea7", "claw": "#f3ecdc", "beak": "#ead09a"}, head_c, head_r, (0.80, 0.76))
+    head_c = (0.0, -0.28, 1.14)
+    head_r = (0.140, 0.136, 0.126)
+    col, mat_pal, body, pal = _setup(spec, {"leg": "#cb9ea7", "claw": "#f3ecdc", "beak": "#e6c4b4"}, head_c, head_r, (0.80, 0.76))
     hx, hy, hz = head_c
 
-    # --- head: bold jagged red head comb + curved raptor beak below chin with zero clipping
+    # --- head: bold jagged red head comb + sleeker curved raptor beak below chin
     body.tag = "head"
     with mat_slot(body, "gloss"):
         for dx, ln, lean, w in (
@@ -361,15 +362,15 @@ def build_fearowjoe(spec: dict):
         ):
             b = Vector((dx * 0.65, hy + 0.02 + 0.03 * abs(dx), hz + head_r[2] * 0.75))
             d = Vector((dx * 1.1, 0.35 + lean, 0.95))
-            feather(body, b, d, ln, w, "crest", "dark", bend=(0.0, 0.08, 0.0), thick=0.030, up=Vector((1, 0, 0)))
-        # Curved raptor beak rooted cleanly below chin, jutting forward and curving down
-        b_root = Vector((0.0, hy - 0.055, hz - head_r[2] * 0.85))
-        b_mid = Vector((0.0, hy - 0.24, hz - head_r[2] * 1.05))
-        b_tip = Vector((0.0, hy - 0.38, hz - head_r[2] * 1.55))
+            feather(body, b, d, ln, w, "crest", "dark", bend=(0.0, 0.08, 0.0), thick=0.028, up=Vector((1, 0, 0)))
+        # Sleeker elongated raptor beak rooted cleanly below chin, jutting forward and hooking down
+        b_root = Vector((0.0, hy - 0.045, hz - head_r[2] * 0.78))
+        b_mid = Vector((0.0, hy - 0.25, hz - head_r[2] * 0.92))
+        b_tip = Vector((0.0, hy - 0.42, hz - head_r[2] * 1.46))
         catmull_tube(
             body,
             [b_root, b_mid, b_tip],
-            [(0.068, 0.055), (0.040, 0.036), (0.008, 0.010)],
+            [(0.052, 0.044), (0.030, 0.026), (0.005, 0.006)],
             segs=6,
             samples=2,
             pal_fn="beak",
@@ -377,68 +378,84 @@ def build_fearowjoe(spec: dict):
             cap_end="beak",
         )
 
-    # --- stockier raptor torso, cream chest integrated in loft
+    # --- sleeker rich-brown raptor torso (cream ruff sits at the neck/chest)
     body.tag = "body"
     hip_z, top_z = 0.44, 0.84
     torso = core.Sec(
         [
-            (0.32, 0.09, 0.13, 0.11, 0.13),
-            (0.44, 0.06, 0.205, 0.175, 0.195),
-            (0.60, 0.02, 0.220, 0.185, 0.205),
-            (0.74, -0.04, 0.165, 0.140, 0.150),
-            (top_z, -0.08, 0.105, 0.095, 0.105),
+            (0.33, 0.08, 0.12, 0.105, 0.125),
+            (0.45, 0.05, 0.185, 0.160, 0.180),
+            (0.60, 0.01, 0.198, 0.172, 0.190),
+            (0.74, -0.05, 0.150, 0.130, 0.142),
+            (top_z, -0.08, 0.092, 0.085, 0.095),
         ],
         pf=0.90,
         pb=1.0,
     )
     n = 14
-    zs = [0.32 + (top_z - 0.32) * k / 9 for k in range(10)]
-    _sec_torso(body, torso, n, zs, _belly_fn(zs, n, [(0.32, 0.0), (0.42, 0.58), (0.60, 0.74), (0.78, 0.56), (0.84, 0.32)], "hi", "main"), "main", "main")
+    zs = [0.33 + (top_z - 0.33) * k / 9 for k in range(10)]
+    _sec_torso(body, torso, n, zs, lambda k, i: "dark" if (k <= 2 and math.sin(-math.pi / 2 + 2.0 * math.pi * (i + 0.5) / n) < 0) else "main", "main", "main")
 
-    # --- S-curved crane neck, tucked into the base of the head
+    # --- sleeker S-curved crane neck, tucked into the base of the head
     catmull_tube(
         body,
-        [(0.0, -0.07, 0.78), (0.0, 0.00, 0.90), (0.0, -0.03, 1.00), (0.0, -0.14, 1.05), (0.0, -0.245, 1.07)],
-        [(0.102, 0.096), (0.084, 0.080), (0.072, 0.068), (0.068, 0.066), (0.068, 0.066)],
+        [(0.0, -0.07, 0.78), (0.0, 0.00, 0.90), (0.0, -0.04, 1.00), (0.0, -0.15, 1.06), (0.0, -0.255, 1.08)],
+        [(0.086, 0.082), (0.068, 0.066), (0.056, 0.054), (0.052, 0.050), (0.054, 0.052)],
         segs=9,
         samples=3,
-        pal_fn=lambda k, i: "hi" if (i in (0, 1, 8) and k % 2 == 0) else "main",
+        pal_fn="main",
         cap_start="main",
         cap_end="main",
     )
     # Sculpted jagged cream neck ruff plumage
-    fluffy_collar(body, (0.0, -0.075, 0.855), 0.125, 0.115, "hi", "wing", plumes=14, plume_len=0.175, flare=1.18, droop=-0.12)
-    fluffy_collar(body, (0.0, -0.035, 0.945), 0.092, 0.088, "hi", "hi", plumes=12, plume_len=0.14, flare=1.20, droop=-0.07)
+    fluffy_collar(body, (0.0, -0.075, 0.855), 0.125, 0.115, "hi", "wing", plumes=14, plume_len=0.185, flare=1.20, droop=-0.13)
+    fluffy_collar(body, (0.0, -0.035, 0.945), 0.088, 0.084, "hi", "hi", plumes=12, plume_len=0.145, flare=1.22, droop=-0.08)
 
-    # --- broader brown/cream-tipped raptor wings
+    # --- broader rich-brown wings with layered cream trailing feathers
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         feathered_wing(
             body, side, tag,
-            sh=(0.16, 0.05, 0.78), el=(0.36, 0.09, 0.98), wr=(0.58, 0.15, 1.18), tp=(0.80, 0.24, 1.32),
-            chord=(0.0, 1.0, -0.32),
-            pal_cov="main", pal_sec="dark", pal_pri="main", pal_under="dark", pal_edge="wing",
-            n_cov=8, n_sec=7, n_pri=8, cov_len=0.22, sec_len=0.42, pri_len=0.58, fw=0.112, thick=0.022,
+            sh=(0.15, 0.05, 0.78), el=(0.38, 0.09, 1.00), wr=(0.62, 0.16, 1.22), tp=(0.86, 0.26, 1.36),
+            chord=(0.0, 1.0, -0.34),
+            pal_cov="main", pal_sec="dark", pal_pri="main", pal_under="dark", pal_edge="hi",
+            n_cov=9, n_sec=8, n_pri=9, cov_len=0.25, sec_len=0.46, pri_len=0.64, fw=0.124, thick=0.022,
         )
 
     # --- fanned tail feathers
-    tail_fan(body, (0.0, 0.17, 0.48), 7, 36, 0.48, 0.092, 0.16, ["main", "wing", "main", "dark", "main", "wing", "main"])
+    tail_fan(body, (0.0, 0.16, 0.48), 7, 38, 0.50, 0.095, 0.16, ["main", "wing", "main", "dark", "main", "wing", "main"])
 
-    # --- sturdier muscular raptor legs (no thin stilts)
+    # --- sleeker feathered bird thighs tapering to slender raptor ankles & 3-toed talons
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
+        hip = Vector((0.105 * side, 0.02, 0.44))
+        hock = Vector((0.115 * side, 0.05, 0.24))
+        ank = Vector((0.110 * side, -0.02, 0.05))
         with mat_slot(body, "matte"):
-            body.sphere((0.115 * side, 0.02, 0.44), 0.095, 0.105, 0.110, "main", segs=8, rings=5)
-        biped_leg(body, side, tag, 0.115, 0.42, 0.068, 0.042, "leg", "leg", pal_claw="claw", claw_count=3, foot_size=(0.118, 0.19, 0.046))
+            body.limb(
+                [(hip, 0.086, 0.092), (hip.lerp(hock, 0.6), 0.064, 0.068), (hock, 0.038, 0.040)],
+                "main",
+                segs=8,
+                cap_start="main",
+                cap_end="main",
+            )
+            body.limb(
+                [(hock, 0.028, 0.028), (ank, 0.022, 0.024)],
+                "leg",
+                segs=7,
+                cap_start="leg",
+                cap_end="leg",
+            )
+            arched_paw(body, 0.110 * side, -0.075, 0.0, 0.095, 0.175, 0.042, "leg", pal_claw="claw", claw_count=3, claw_len=0.052, claw_r=0.014)
 
     bones = [
         ("Root", None, (0.0, 0.05, 0.22), (0.0, 0.05, hip_z)),
         ("Body", "Root", (0.0, 0.05, hip_z), (0.0, -0.08, top_z)),
         ("Head", "Body", (0.0, -0.08, top_z), (0.0, head_c[1], head_c[2] + head_r[2])),
-        ("Tail", "Body", (0.0, 0.17, 0.48), (0.0, 0.62, 0.38)),
-        ("Arm.L", "Body", (0.16, 0.05, 0.78), (0.80, 0.24, 1.32)),
-        ("Arm.R", "Body", (-0.16, 0.05, 0.78), (-0.80, 0.24, 1.32)),
-        ("Leg.L", "Root", (0.115, 0.0, hip_z), (0.115, -0.04, 0.02)),
-        ("Leg.R", "Root", (-0.115, 0.0, hip_z), (-0.115, -0.04, 0.02)),
+        ("Tail", "Body", (0.0, 0.16, 0.48), (0.0, 0.64, 0.38)),
+        ("Arm.L", "Body", (0.15, 0.05, 0.78), (0.86, 0.26, 1.36)),
+        ("Arm.R", "Body", (-0.15, 0.05, 0.78), (-0.86, 0.26, 1.36)),
+        ("Leg.L", "Root", (0.105, 0.02, hip_z), (0.110, -0.02, 0.02)),
+        ("Leg.R", "Root", (-0.105, 0.02, hip_z), (-0.110, -0.02, 0.02)),
     ]
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="winged", face_target=head_c)
 
@@ -692,106 +709,115 @@ def build_sandslashjoe(spec: dict):
 
 def _build_nido_kaiju(spec: dict, is_king: bool):
     head_c = (0.0, -0.10, 0.90)
-    head_r = (0.210, 0.190, 0.180)
-    col, mat_pal, body, pal = _setup(spec, {"belly": "#f3e5c5", "ear_in": "#3b6e6c" if is_king else "#3c5e7c"}, head_c, head_r, scale=(0.82, 0.76))
+    head_r = (0.215, 0.195, 0.185)
+    col, mat_pal, body, pal = _setup(spec, {"belly": "#f3e5c5", "belly_seam": "#cbb896", "ear_in": "#3b6e6c" if is_king else "#3c5e7c"}, head_c, head_r, scale=(0.82, 0.76))
     V = Vector
     body.tag = "body"
-    # Heavy armored kaiju silhouette: wider muscular hips, cleanly integrated cream chest/belly plates
-    zs = [0.22, 0.36, 0.52, 0.68, 0.80]
+    # Curvy heavy kaiju torso: plump rounded lower belly/hips, narrower waist, broad shoulders
+    # 8 vertical stations, n = 20 with cleanly integrated vertex-colored cream armor panels
+    zs = [0.22, 0.29, 0.36, 0.43, 0.50, 0.58, 0.68, 0.80]
     sec = core.Sec(
         [
             (0.22, 0.04, 0.29, 0.23, 0.24),
-            (0.36, 0.02, 0.38, 0.27, 0.28),
-            (0.52, 0.00, 0.33, 0.24, 0.25),
-            (0.68, -0.02, 0.26, 0.20, 0.21),
-            (0.80, -0.05, 0.16, 0.15, 0.16),
+            (0.36, 0.01, 0.38, 0.28, 0.29),
+            (0.50, 0.00, 0.31, 0.23, 0.25),
+            (0.65, -0.02, 0.28, 0.22, 0.22),
+            (0.80, -0.05, 0.17, 0.15, 0.16),
         ],
-        pf=0.92,
-        pb=1.08,
+        pf=0.88,
+        pb=1.10,
     )
-    n = 14
+    n = 20
+
+    def _nido_pal(k: int, i: int) -> str:
+        th = -math.pi / 2 + 2.0 * math.pi * (i + 0.5) / n
+        if math.sin(th) >= 0:
+            return "main"
+        ac = abs(math.cos(th))
+        if is_king:
+            # Nidoking: broad cream armored chest/belly front with subtle integrated horizontal tonal bands
+            bw = (0.62, 0.78, 0.78, 0.74, 0.80, 0.78, 0.45)[k]
+            if ac < bw:
+                return "belly_seam" if k in (1, 3) else "belly"
+            return "main"
+        # Nidoqueen: sculpted dual cream pectoral shields (k=4,5) + blue waist (k=3) + rounded cream belly (k=0,1,2)
+        if k in (4, 5):
+            if 0.18 <= ac < 0.76:
+                return "belly"
+            return "main"
+        if k in (0, 1, 2):
+            bw = (0.62, 0.78, 0.74)[k]
+            if ac < bw:
+                return "belly_seam" if k == 1 else "belly"
+        return "main"
+
     with mat_slot(body, "matte"):
         _sec_torso(
             body,
             sec,
             n,
             zs,
-            _belly_fn(
-                zs,
-                n,
-                [(0.22, 0.66), (0.36, 0.74), (0.52, 0.52 if not is_king else 0.72), (0.68, 0.64), (0.80, 0.44)],
-                "belly",
-                "main",
-            ),
-            cap_start="belly",
+            _nido_pal,
+            cap_start="main",
             cap_end="main",
         )
-        if not is_king:
-            # Nidoqueen's two cleanly integrated cream pectoral armor plates on upper chest
-            for side in (1, -1):
-                body.sphere((0.115 * side, -0.165, 0.62), 0.105, 0.048, 0.088, "belly", segs=8, rings=5)
-        # Spiked dorsal ridge along spine rooted firmly inside torso back
-        for pz, py, plen in ((0.76, 0.09, 0.20), (0.62, 0.13, 0.22), (0.48, 0.16, 0.22), (0.34, 0.18, 0.18)):
-            body.cone((0.0, py, pz), (0.0, py + plen, pz + 0.06), (0.048, 0.068), "dark" if is_king else "hi", segs=5, r_tip=0.010)
 
-    # Larger flaring winged kaiju ears + bold forehead horn
+        # Spiked dorsal ridge along spine rooted firmly inside torso back
+        for pz, py, plen in ((0.76, 0.09, 0.22), (0.62, 0.13, 0.24), (0.48, 0.16, 0.24), (0.34, 0.18, 0.20)):
+            body.cone((0.0, py, pz), (0.0, py + plen, pz + 0.06), (0.052, 0.072), "dark" if is_king else "hi", segs=5, r_tip=0.010)
+
+    # Bolder horned kaiju head + unified manifold cupped winged ears (zero inner/outer clipping)
     body.tag = "head"
     with mat_slot(body, "matte"):
         for side in (1, -1):
-            curved_blade(
+            leaf_tube(
                 body,
-                V((0.12 * side, -0.04, 0.96)),
-                V((0.28 * side, 0.03, 1.12)),
-                V((0.40 * side, 0.10, 1.24)),
-                0.125,
-                0.060,
-                0.045,
+                [
+                    V((0.12 * side, -0.04, 0.96)),
+                    V((0.29 * side, 0.03, 1.13)),
+                    V((0.43 * side, 0.10, 1.27)),
+                ],
+                [0.105, 0.145, 0.032],
+                [0.042, 0.038, 0.016],
                 "main",
                 "ear_in",
-                up_hint=V((0.0, -0.8, 0.6)),
+                trough=0.024,
+                hint=(0.0, -0.85, 0.35),
+                segs=10,
+                samples=3,
             )
-            curved_blade(
-                body,
-                V((0.13 * side, -0.06, 0.96)),
-                V((0.26 * side, 0.00, 1.10)),
-                V((0.36 * side, 0.06, 1.20)),
-                0.082,
-                0.038,
-                0.028,
-                "ear_in",
-                "ear_in",
-                up_hint=V((0.0, -0.8, 0.6)),
-            )
+            if is_king:
+                body.cone((0.32 * side, 0.07, 1.16), (0.42 * side, 0.11, 1.32), 0.028, "main", segs=4, r_tip=0.006)
         # Bold forward-swept forehead horn above Joe's face
         body.cone(
-            (0.0, -0.16, 1.05),
-            (0.0, -0.32, 1.26 if is_king else 1.18),
-            (0.058, 0.056),
+            (0.0, -0.15, 1.06),
+            (0.0, -0.35, 1.28 if is_king else 1.19),
+            (0.068, 0.064),
             "horn",
             segs=6,
             r_tip=0.010,
         )
 
-    # Powerful muscular arms + wider muscular kaiju thighs/hips + thick ridged dinosaur tail
+    # Powerful muscular arms + wider muscular kaiju thighs/hips + thicker ridged dinosaur tail
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = tag
         sh = V((0.27 * side, -0.02, 0.68))
-        el = V((0.41 * side, -0.08, 0.56))
-        wr = V((0.36 * side, -0.22, 0.48))
-        body.sphere(sh, 0.105, 0.100, 0.100, "main", segs=8, rings=5)
-        catmull_tube(body, [sh, el, wr], [(0.092, 0.086), (0.078, 0.074), (0.064, 0.060)], segs=7, samples=2, pal_fn="main", cap_start="main", cap_end="main")
-        arched_paw(body, wr.x, wr.y - 0.02, wr.z, 0.082, 0.100, 0.050, "main", pal_claw="horn", claw_count=3, claw_len=0.044, claw_r=0.014)
+        el = V((0.42 * side, -0.08, 0.56))
+        wr = V((0.37 * side, -0.22, 0.48))
+        body.sphere(sh, 0.112, 0.106, 0.106, "main", segs=8, rings=5)
+        catmull_tube(body, [sh, el, wr], [(0.098, 0.092), (0.084, 0.080), (0.068, 0.064)], segs=7, samples=2, pal_fn="main", cap_start="main", cap_end="main")
+        arched_paw(body, wr.x, wr.y - 0.02, wr.z, 0.086, 0.104, 0.052, "main", pal_claw="horn", claw_count=3, claw_len=0.046, claw_r=0.015)
 
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
-        body.sphere((0.245 * side, 0.02, 0.28), 0.180, 0.185, 0.170, "main", segs=9, rings=6)
-        biped_leg(body, side, tag, 0.245, 0.28, 0.140, 0.096, "main", "main", pal_claw="horn", claw_count=3, foot_size=(0.155, 0.24, 0.072))
+        body.sphere((0.24 * side, 0.015, 0.26), 0.125, 0.125, 0.125, "main", segs=9, rings=6)
+        biped_leg(body, side, tag, 0.24, 0.26, 0.112, 0.092, "main", "main", pal_claw="horn", claw_count=3, foot_size=(0.154, 0.23, 0.070))
 
     body.tag = "tail"
     catmull_tube(
         body,
-        [V((0.0, 0.20, 0.28)), V((0.0, 0.48, 0.22)), V((0.0, 0.76, 0.29)), V((0.0, 0.98, 0.46))],
-        [(0.180, 0.165), (0.140, 0.130), (0.092, 0.086), (0.032, 0.032)],
+        [V((0.0, 0.20, 0.28)), V((0.0, 0.48, 0.22)), V((0.0, 0.78, 0.30)), V((0.0, 1.02, 0.48))],
+        [(0.205, 0.190), (0.160, 0.148), (0.106, 0.098), (0.036, 0.036)],
         segs=8,
         samples=3,
         pal_fn=lambda k, i: "belly" if i in (0, 7) else ("dark" if k % 2 == 1 else "main"),
@@ -799,8 +825,8 @@ def _build_nido_kaiju(spec: dict, is_king: bool):
         cap_end="dark",
     )
     # Dorsal dinosaur tail ridge plates
-    for ty, tz, tr in ((0.44, 0.34, 0.045), (0.64, 0.34, 0.040), (0.82, 0.42, 0.032)):
-        body.cone((0.0, ty, tz), (0.0, ty + 0.06, tz + 0.10), (0.030, tr), "dark" if is_king else "hi", segs=4, r_tip=0.008)
+    for ty, tz, tr in ((0.44, 0.35, 0.052), (0.66, 0.36, 0.046), (0.85, 0.44, 0.036)):
+        body.cone((0.0, ty, tz), (0.0, ty + 0.06, tz + 0.12), (0.034, tr), "dark" if is_king else "hi", segs=4, r_tip=0.008)
 
     bones = [
         ("Root", None, (0.0, 0.04, 0.22), (0.0, 0.02, 0.34)),
@@ -809,8 +835,8 @@ def _build_nido_kaiju(spec: dict, is_king: bool):
         ("Tail", "Root", (0.0, 0.20, 0.28), (0.0, 0.98, 0.46)),
         ("Arm.L", "Body", (0.27, -0.02, 0.68), (0.36, -0.22, 0.48)),
         ("Arm.R", "Body", (-0.27, -0.02, 0.68), (-0.36, -0.22, 0.48)),
-        ("Leg.L", "Root", (0.245, 0.02, 0.28), (0.245, -0.08, 0.04)),
-        ("Leg.R", "Root", (-0.245, 0.02, 0.28), (-0.245, -0.08, 0.04)),
+        ("Leg.L", "Root", (0.24, 0.015, 0.26), (0.24, -0.06, 0.04)),
+        ("Leg.R", "Root", (-0.24, 0.015, 0.26), (-0.24, -0.06, 0.04)),
     ]
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=head_c)
 

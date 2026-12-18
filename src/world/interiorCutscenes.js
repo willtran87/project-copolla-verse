@@ -558,7 +558,7 @@ export async function playMtMoonFossilTakeScene(
   { showDialogue } = {}
 ) {
   if (!interiors?.cutscene) return;
-  const room = await ensureRoomReady(interiors, 'mt_moon');
+  const room = await ensureRoomReady(interiors, 'mt_moon_b2f');
   if (!room) return;
 
   interiors._mtMoonFossilSceneActive = true;
@@ -581,7 +581,9 @@ export async function playMtMoonFossilTakeScene(
   try {
     await interiors.cutscene.run(async (ctx) => {
       if (nerd) {
-        await ctx.walkActor(nerd, [{ x: 0.4, z: -3.5 }], {
+        const fx = nerd.x;
+        const fz = nerd.z - 1.25;
+        await ctx.walkActor(nerd, [{ x: fx, z: fz }], {
           speed: 4.3,
           maxTime: 3.5,
         });
@@ -601,13 +603,8 @@ export async function playMtMoonFossilTakeScene(
         await ctx.turnActor(nerd, 0, 0.14);
         await ctx.walkActor(
           nerd,
-          [
-            { x: 0.4, z: -0.2 },
-            { x: -0.2, z: 1.6 },
-            { x: -4.8, z: 1.6 },
-            { x: -4.8, z: 6.2 },
-          ],
-          { speed: 4.7, maxTime: 5.5 }
+          [{ x: nerd.x, z: nerd.z + 2.5 }],
+          { speed: 4.7, maxTime: 3.0 }
         );
         await ctx.vanishActor(nerd, {
           duration: 0.3,
@@ -659,26 +656,17 @@ export async function playIndoorTrainerDeparture(interiors, trainerId) {
 
       if (trainerId === 'rival_ss_anne') {
         await ctx.turnActor(ent, 0, 0.14);
-        const waypoints = [];
-        if (Math.abs(lx - ent.x) < 1.1 && lz > ent.z - 0.5) {
-          const dodgeX = Math.abs(lx - 1.1) < 0.7 ? -1.1 : 1.1;
-          waypoints.push(
-            { x: dodgeX, z: ent.z + 0.6 },
-            { x: dodgeX, z: Math.min(6.4, lz + 1.2) }
-          );
-        }
-        waypoints.push({ x: 0, z: 7.5 });
-        await ctx.walkActor(ent, waypoints, { speed: 4.6, maxTime: 4.5 });
+        const stairWarp = room.warps?.find((w) => w.warpTo === 'ss_anne');
+        const tx = stairWarp ? stairWarp.x : ent.x - 3.5;
+        const tz = stairWarp ? stairWarp.z : ent.z + 1.5;
+        await ctx.walkActor(ent, [{ x: tx, z: tz }], { speed: 4.6, maxTime: 3.5 });
         await ctx.vanishActor(ent, {
           duration: 0.25,
           vfxType: 'Normal',
           playSfx: 'door',
         });
       } else if (trainerId === 'silph_rival') {
-        const padZ = lz >= ent.z ? -6.8 : 7.2;
-        if (Math.abs(lz - padZ) > 1.2) {
-          await ctx.walkActor(ent, [{ x: 4.8, z: padZ }], { speed: 4.8, maxTime: 3.5 });
-        }
+        await ctx.wait(0.15);
         await ctx.vanishActor(ent, {
           duration: 0.55,
           vfxType: 'Psychic',
@@ -698,11 +686,8 @@ export async function playIndoorTrainerDeparture(interiors, trainerId) {
       } else if (trainerId === 'mtmoon_rocket') {
         await ctx.walkActor(
           ent,
-          [
-            { x: -4.2, z: 3.4 },
-            { x: -4.8, z: 6.2 },
-          ],
-          { speed: 4.7, maxTime: 3.5 }
+          [{ x: ent.x, z: ent.z + 2.5 }],
+          { speed: 4.7, maxTime: 2.5 }
         );
         await ctx.vanishActor(ent, {
           duration: 0.35,
@@ -904,7 +889,7 @@ export async function playTowerMarowakAscend(interiors) {
     interiors?.calmTowerMarowak?.();
     return;
   }
-  const room = await ensureRoomReady(interiors, 'pokemon_tower');
+  const room = await ensureRoomReady(interiors, 'pokemon_tower_6f');
   const ghost = findRoomEntity(room, 'tower_marowak');
   if (!room || !ghost?.mesh) {
     interiors.calmTowerMarowak?.();

@@ -154,7 +154,8 @@ export function getGlassMat(color, emissive = 0x000000, emissiveIntensity = 0.25
   });
 }
 
-export function buildWallAndFloorMats(floorColor, wallColor, trimColor) {
+export function buildWallAndFloorMats(floorColor, wallColor, trimColor, opts = {}) {
+  const wallTex = opts.wallTex ?? null;
   return {
     floorMat: new THREE.MeshStandardMaterial({
       color: floorColor,
@@ -162,9 +163,92 @@ export function buildWallAndFloorMats(floorColor, wallColor, trimColor) {
       metalness: 0.03,
       flatShading: true,
     }),
-    wallMat: getStdMat(wallColor, { roughness: 0.82, metalness: 0.02, flatShading: true }),
-    trimMat: getStdMat(trimColor, { roughness: 0.74, metalness: 0.04, flatShading: true }),
+    wallMat: getStdMat(wallTex ? 0xffffff : wallColor, {
+      roughness: opts.wallRoughness ?? 0.82,
+      metalness: opts.wallMetalness ?? 0.02,
+      flatShading: opts.wallFlatShading ?? (wallTex ? false : true),
+      ...(wallTex ? { map: wallTex } : {}),
+    }),
+    trimMat: getStdMat(trimColor, {
+      roughness: opts.trimRoughness ?? 0.74,
+      metalness: opts.trimMetalness ?? 0.04,
+      flatShading: opts.trimFlatShading ?? true,
+    }),
   };
+}
+
+/**
+ * Rich obsidian-slate paneled wall texture with beveled ashlar blocks & mortar seams.
+ */
+export function createObsidianSlateWallTexture(
+  baseHex = '#263042',
+  panelHex = '#313f56',
+  altHex = '#2b374c',
+  seamHex = '#18202c'
+) {
+  return getMemoizedProceduralTexture(
+    `createObsidianSlateWallTexture:${baseHex}|${panelHex}|${altHex}|${seamHex}`,
+    () => {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const rng = makeSeededRng(909);
+
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, size, size);
+
+      const cols = 8;
+      const rows = 2;
+      const cw = size / cols;
+      const ch = size / rows;
+
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * (cw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const sx = c * cw + offset + 2;
+          const sy = r * ch + 4;
+          const sw = cw - 4;
+          const sh = ch - 8;
+          ctx.fillStyle = (r + c) % 2 === 0 ? panelHex : altHex;
+          roundedRectPath(ctx, sx, sy, sw, sh, 3);
+          ctx.fill();
+
+          // Subtle top-left bevel highlight & bottom-right shadow seam
+          ctx.strokeStyle = 'rgba(186, 204, 230, 0.18)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(sx + 3, sy + sh - 3);
+          ctx.lineTo(sx + 3, sy + 3);
+          ctx.lineTo(sx + sw - 3, sy + 3);
+          ctx.stroke();
+
+          ctx.strokeStyle = seamHex;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(sx + sw - 2, sy + 4);
+          ctx.lineTo(sx + sw - 2, sy + sh - 2);
+          ctx.lineTo(sx + 4, sy + sh - 2);
+          ctx.stroke();
+        }
+      }
+
+      for (let i = 0; i < 72; i++) {
+        const px = rng() * size;
+        const py = rng() * size;
+        ctx.fillStyle = rng() > 0.5 ? 'rgba(226, 232, 240, 0.08)' : 'rgba(15, 23, 42, 0.14)';
+        drawWrapped(size, (ox, oy) => {
+          ctx.fillRect(px + ox, py + oy, 1.8, 1.8);
+        });
+      }
+      return canvas;
+    },
+    (tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+    }
+  );
 }
 
 /**
@@ -943,8 +1027,22 @@ function buildInteriorArchitecturalPerimeter(
   wallColor,
   wallMat,
   trimMat,
-  { northExitX = null, skipNorthWindows = false, northBreachX = null } = {}
+  {
+    northExitX = null,
+    skipNorthWindows = false,
+    northBreachX = null,
+    wainscotFillColor = null,
+    bevelCapColor = null,
+  } = {}
 ) {
+  const wainscotMat =
+    wainscotFillColor !== null
+      ? getStdMat(wainscotFillColor, { roughness: 0.68, metalness: 0.14, flatShading: true })
+      : null;
+  const bevelSoffitMat =
+    bevelCapColor !== null
+      ? getStdMat(bevelCapColor, { roughness: 0.54, metalness: 0.24, flatShading: true })
+      : null;
   const breachRanges = [];
   if (typeof northBreachX === 'number') {
     breachRanges.push([northBreachX - 0.85, northBreachX + 0.85]);
@@ -958,7 +1056,8 @@ function buildInteriorArchitecturalPerimeter(
     exitXs.push(northBreachX);
   }
 
-  // North wall (split cleanly around any breach cutout)
+  // North wall (split cleanly around any breach cutout or north doorway exit)
+  const sortedExits = [...new Set(exitXs)].sort((a, b) => a - b);
   if (breachRanges.length > 0) {
     const [bx0, bx1] = breachRanges[0];
     const leftMin = -halfW - wallThick;
@@ -977,13 +1076,51 @@ function buildInteriorArchitecturalPerimeter(
     addWallMesh(grp, getBoxGeo(rw, 0.18, wallThick + 0.06), trimMat, bx1 + rw * 0.5, 0.09, wallZ);
     addWallMesh(grp, getBoxGeo(Math.max(0.1, bx0 - (-halfW)), 0.07, 0.045), trimMat, (-halfW + bx0) * 0.5, 0.92, -halfD + 0.015);
     addWallMesh(grp, getBoxGeo(Math.max(0.1, halfW - bx1), 0.07, 0.045), trimMat, (bx1 + halfW) * 0.5, 0.92, -halfD + 0.015);
+  } else if (sortedExits.length > 0) {
+    const wallZ = -halfD - wallThick * 0.5;
+    addWallMesh(grp, getBoxGeo(halfW * 2 + wallThick * 2, wallH, wallThick), wallMat, 0, wallH * 0.5, wallZ);
+    // Split interior baseboard & chair-rail cleanly around north doorway frames
+    let cursor = -halfW;
+    for (const ex of sortedExits) {
+      const gx0 = Math.max(-halfW, ex - 0.78);
+      const gx1 = Math.min(halfW, ex + 0.78);
+      const segW = gx0 - cursor;
+      if (segW > 0.1) {
+        const cx = (cursor + gx0) * 0.5;
+        if (wainscotMat) {
+          addWallMesh(grp, getBoxGeo(segW, 0.72, 0.02), wainscotMat, cx, 0.54, -halfD + 0.006, { castShadow: false });
+        }
+        addWallMesh(grp, getBoxGeo(segW, 0.18, 0.06), trimMat, cx, 0.09, -halfD + 0.02);
+        addWallMesh(grp, getBoxGeo(segW, 0.07, 0.045), trimMat, cx, 0.92, -halfD + 0.015);
+      }
+      cursor = Math.max(cursor, gx1);
+    }
+    const tailW = halfW - cursor;
+    if (tailW > 0.1) {
+      const cx = (cursor + halfW) * 0.5;
+      if (wainscotMat) {
+        addWallMesh(grp, getBoxGeo(tailW, 0.72, 0.02), wainscotMat, cx, 0.54, -halfD + 0.006, { castShadow: false });
+      }
+      addWallMesh(grp, getBoxGeo(tailW, 0.18, 0.06), trimMat, cx, 0.09, -halfD + 0.02);
+      addWallMesh(grp, getBoxGeo(tailW, 0.07, 0.045), trimMat, cx, 0.92, -halfD + 0.015);
+    }
   } else {
     addWallMesh(grp, getBoxGeo(halfW * 2 + wallThick * 2, wallH, wallThick), wallMat, 0, wallH * 0.5, -halfD - wallThick * 0.5);
+    if (wainscotMat) {
+      addWallMesh(grp, getBoxGeo(halfW * 2, 0.72, 0.02), wainscotMat, 0, 0.54, -halfD + 0.006, { castShadow: false });
+    }
     addWallMesh(grp, getBoxGeo(halfW * 2 + wallThick * 2, 0.18, wallThick + 0.06), trimMat, 0, 0.09, -halfD - wallThick * 0.5);
     addWallMesh(grp, getBoxGeo(halfW * 2 + 0.04, 0.07, 0.045), trimMat, 0, 0.92, -halfD + 0.015);
   }
 
-  addWallMesh(grp, getBoxGeo(halfW * 2 + wallThick * 2 + 0.04, 0.12, wallThick + 0.08), trimMat, 0, wallH - 0.06, -halfD - wallThick * 0.5 + 0.02);
+  addWallMesh(
+    grp,
+    getBoxGeo(halfW * 2 + wallThick * 2 + 0.04, 0.12, wallThick + 0.08),
+    bevelSoffitMat || trimMat,
+    0,
+    wallH - 0.06,
+    -halfD - wallThick * 0.5 + 0.02
+  );
   addWallMesh(grp, getBoxGeo(halfW * 2 + wallThick * 2 + 0.08, 0.06, wallThick + 0.12), trimMat, 0, wallH + 0.03, -halfD - wallThick * 0.5 + 0.02);
 
   // Wainscot vertical stiles along North wall (skipping doorway/breach)
@@ -997,9 +1134,19 @@ function buildInteriorArchitecturalPerimeter(
   // West & East walls
   for (const side of [-1, 1]) {
     addWallMesh(grp, getBoxGeo(wallThick, wallH, halfD * 2), wallMat, side * (halfW + wallThick * 0.5), wallH * 0.5, 0);
+    if (wainscotMat) {
+      addWallMesh(grp, getBoxGeo(0.02, 0.72, halfD * 2), wainscotMat, side * (halfW - 0.006), 0.54, 0, { castShadow: false });
+    }
     addWallMesh(grp, getBoxGeo(wallThick + 0.06, 0.18, halfD * 2), trimMat, side * (halfW + wallThick * 0.5), 0.09, 0);
     addWallMesh(grp, getBoxGeo(0.045, 0.07, halfD * 2), trimMat, side * (halfW - 0.015), 0.92, 0);
-    addWallMesh(grp, getBoxGeo(wallThick + 0.08, 0.12, halfD * 2 + 0.04), trimMat, side * (halfW + wallThick * 0.5 - 0.02), wallH - 0.06, 0);
+    addWallMesh(
+      grp,
+      getBoxGeo(wallThick + 0.08, 0.12, halfD * 2 + 0.04),
+      bevelSoffitMat || trimMat,
+      side * (halfW + wallThick * 0.5 - 0.02),
+      wallH - 0.06,
+      0
+    );
     addWallMesh(grp, getBoxGeo(wallThick + 0.12, 0.06, halfD * 2 + 0.08), trimMat, side * (halfW + wallThick * 0.5 - 0.02), wallH + 0.03, 0);
 
     const sStileCount = Math.max(3, Math.floor(halfD));
@@ -1048,6 +1195,61 @@ function buildInteriorArchitecturalPerimeter(
 }
 
 /**
+ * Builds an axis-aligned box geometry with top-face UVs aligned to continuous room floor coordinates.
+ */
+export function createWorldUvBoxGeo(w, h, d, cx, cz, halfW, halfD, repX, repZ) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const pos = geo.attributes.position;
+  const nrm = geo.attributes.normal;
+  const uv = geo.attributes.uv;
+  const spanW = Math.max(1e-4, halfW * 2);
+  const spanD = Math.max(1e-4, halfD * 2);
+  for (let i = 0; i < pos.count; i++) {
+    if (nrm.getY(i) > 0.5) {
+      const wx = cx + pos.getX(i);
+      const wz = cz + pos.getZ(i);
+      const u = ((wx + halfW) / spanW) * repX;
+      const v = (1 - (wz + halfD) / spanD) * repZ;
+      uv.setXY(i, u, v);
+    } else {
+      uv.setXY(i, uv.getX(i) * repX * (w / spanW), uv.getY(i) * repZ * (d / spanD));
+    }
+  }
+  return geo;
+}
+
+function addSlabWithCutout(grp, bx0, bx1, bz0, bz1, h, yCenter, mat, cutout, uvSpec = null, receiveShadow = false) {
+  const cx0 = Math.max(bx0, Math.min(bx1, cutout.x0));
+  const cx1 = Math.max(cx0, Math.min(bx1, cutout.x1));
+  const cz0 = Math.max(bz0, Math.min(bz1, cutout.z0));
+  const cz1 = Math.max(cz0, Math.min(bz1, cutout.z1));
+
+  // Partition into up to 4 non-overlapping slabs around [cx0, cx1] x [cz0, cz1]:
+  // West full-depth, East full-depth, North middle-span, South middle-span
+  const rects = [
+    [bx0, cx0, bz0, bz1],
+    [cx1, bx1, bz0, bz1],
+    [cx0, cx1, bz0, cz0],
+    [cx0, cx1, cz1, bz1],
+  ];
+
+  for (const [rx0, rx1, rz0, rz1] of rects) {
+    const rw = rx1 - rx0;
+    const rd = rz1 - rz0;
+    if (rw <= 1e-4 || rd <= 1e-4) continue;
+    const rcx = (rx0 + rx1) * 0.5;
+    const rcz = (rz0 + rz1) * 0.5;
+    const geo = uvSpec
+      ? createWorldUvBoxGeo(rw, h, rd, rcx, rcz, uvSpec.halfW, uvSpec.halfD, uvSpec.repX, uvSpec.repZ)
+      : getBoxGeo(rw, h, rd);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(rcx, yCenter, rcz);
+    mesh.receiveShadow = receiveShadow;
+    grp.add(mesh);
+  }
+}
+
+/**
  * Builds the theme-appropriate perimeter walls, trim, floor, and plinth for a room shell.
  */
 export function buildThemeRoomShell(
@@ -1065,6 +1267,10 @@ export function buildThemeRoomShell(
     skipNorthWindows = false,
     northBreachX = null,
     northOpenRanges = [],
+    floorCutout = null,
+    floorUvSpec = null,
+    wainscotFillColor = null,
+    bevelCapColor = null,
   }
 ) {
   const theme = inferInteriorTheme(id);
@@ -1072,18 +1278,37 @@ export function buildThemeRoomShell(
   const wallThick = 0.28;
 
   // Dark void plinth beneath room
-  const basePlinth = new THREE.Mesh(
-    getBoxGeo(halfW * 2 + 0.8, 0.4, halfD * 2 + 0.8),
-    getStdMat(0x0f172a, 0.95, 0.02)
-  );
-  basePlinth.position.y = -0.22;
-  grp.add(basePlinth);
+  const plinthMat = getStdMat(0x0f172a, 0.95, 0.02);
+  if (floorCutout) {
+    addSlabWithCutout(
+      grp,
+      -(halfW + 0.4),
+      halfW + 0.4,
+      -(halfD + 0.4),
+      halfD + 0.4,
+      0.4,
+      -0.22,
+      plinthMat,
+      floorCutout
+    );
+  } else {
+    const basePlinth = new THREE.Mesh(
+      getBoxGeo(halfW * 2 + 0.8, 0.4, halfD * 2 + 0.8),
+      plinthMat
+    );
+    basePlinth.position.y = -0.22;
+    grp.add(basePlinth);
+  }
 
   // Playable Floor
-  const floor = new THREE.Mesh(floorGeo, floorMat);
-  floor.position.y = -0.04;
-  floor.receiveShadow = true;
-  grp.add(floor);
+  if (floorCutout) {
+    addSlabWithCutout(grp, -halfW, halfW, -halfD, halfD, 0.08, -0.04, floorMat, floorCutout, floorUvSpec, true);
+  } else {
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.position.y = -0.04;
+    floor.receiveShadow = true;
+    grp.add(floor);
+  }
 
   if (theme === 'cave') {
     buildCaveRoomPerimeter(grp, id, halfW, halfD, wallH, wallThick);
@@ -1096,6 +1321,8 @@ export function buildThemeRoomShell(
       northExitX,
       skipNorthWindows,
       northBreachX,
+      wainscotFillColor,
+      bevelCapColor,
     });
   }
 

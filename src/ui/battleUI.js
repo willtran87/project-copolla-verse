@@ -2,6 +2,7 @@ import { TYPE_COLORS, STATUS_INFO, getTypeEffectiveness } from '../data/types.js
 import { ITEMS, ITEM_LIST } from '../data/items.js';
 import * as creaturesMod from '../data/creatures.js';
 import { audio } from '../engine/audio.js';
+import { getTextSpeedConfig, calcHpDrainMs } from '../battle/battlePacing.js';
 
 function getDisplayName(creature) {
   if (!creature) return '';
@@ -183,7 +184,7 @@ function ensureBattleUiStyles() {
     .battle-ui .hp-fill {
       height: 100%;
       background: #2ea44f;
-      transition: width 0.25s ease;
+      transition: none;
     }
     .battle-ui .hp-fill.hp-mid,
     .battle-ui .hp-mini-fill.hp-mid {
@@ -231,7 +232,7 @@ function ensureBattleUiStyles() {
     .battle-ui .xp-mini-fill {
       height: 100%;
       background: #2563eb;
-      transition: width 0.25s ease;
+      transition: width 0.78s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .battle-ui .pkred-party-balls {
       display: flex;
@@ -433,6 +434,21 @@ function ensureBattleUiStyles() {
       justify-content: center;
       padding: 4px 6px;
       min-width: 0;
+    }
+    .battle-ui .pkred-left-pane.is-advanceable {
+      cursor: pointer;
+    }
+    .battle-ui .pkred-log-caret {
+      display: inline-block;
+      margin-left: 6px;
+      color: #cc2929;
+      font-size: 14px;
+      vertical-align: middle;
+      animation: pkredCaretBlink 0.75s steps(2, start) infinite;
+    }
+    @keyframes pkredCaretBlink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
     }
     .battle-ui .pkred-right-pane {
       border-left: 3px solid #181818;
@@ -920,6 +936,18 @@ export class BattleUI {
     this.pendingMedicineId = null;
     this.shiftPicking = false;
     this.focusedMoveIdx = 0;
+    this.textSpeed = 'mid';
+
+    this._logFullText = '';
+    this._logCharIdx = 0;
+    this._logIsTyping = false;
+    this._logTimer = null;
+    this._logShowCaret = false;
+
+    this._hpAnim = {
+      enemy: { key: null, cur: 0, target: 0, max: 1, raf: null },
+      player: { key: null, cur: 0, target: 0, max: 1, raf: null },
+    };
 
     this._lastHitTs = 0;
     this._activePopups = { enemy: null, player: null };
@@ -936,8 +964,21 @@ export class BattleUI {
     this._patchCache = {};
 
     this._onKeyDown = (e) => {
-      if (e.code !== 'Escape') return;
       if (this.el.classList.contains('hidden')) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (this.lastState?.busy && !this.lastState?.shiftPrompt) {
+        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
+          if (e.repeat) return;
+          e.preventDefault();
+          e.stopPropagation();
+          this._handleAdvanceInput();
+        }
+        return;
+      }
+
+      if (e.code !== 'Escape') return;
       if (this.lastState?.busy) return;
       if (this.subMenu === 'bag' && this.pendingMedicineId) {
         e.preventDefault();
@@ -970,6 +1011,14 @@ export class BattleUI {
   }
 
   hide() {
+    this._stopTypewriter();
+    this._stopAllHpAnims();
+    this._logFullText = '';
+    this._logCharIdx = 0;
+    this._logShowCaret = false;
+    this._hpAnim.enemy.key = null;
+    this._hpAnim.player.key = null;
+
     this.el.classList.add('hidden');
     this.el.classList.remove('is-blackout-fade', 'is-blackout-full');
     this.subMenu = 'root';
@@ -994,6 +1043,193 @@ export class BattleUI {
         clearTimeout(this._hitShakeTimers[k]);
         this._hitShakeTimers[k] = null;
       }
+    }
+  }
+
+  setTextSpeed(speed = 'mid') {
+    this.textSpeed = speed || 'mid';
+  }
+
+  _stopTypewriter() {
+    if (this._logTimer !== null) {
+      clearInterval(this._logTimer);
+      this._logTimer = null;
+    }
+    this._logIsTyping = false;
+  }
+
+  _renderLogNode() {
+    const pane = this.el.querySelector('.pkred-left-pane');
+    if (pane) {
+      pane.classList.toggle('is-advanceable', Boolean(this.lastState?.busy && !this.lastState?.shiftPrompt));
+    }
+    const node = this.el.querySelector('[data-role="battle-log"]');
+    if (!node) return;
+    const shown = this._logFullText.slice(0, this._logCharIdx);
+    node.textContent = shown;
+    if (!this._logIsTyping && this._logShowCaret) {
+      const caret = document.createElement('span');
+      caret.className = 'pkred-log-caret';
+      caret.setAttribute('aria-hidden', 'true');
+      caret.textContent = '▼';
+      node.appendChild(caret);
+    }
+  }
+
+  _updateBattleLog(fullText, { animate = false, showCaret = false, forceDomSync = false } = {}) {
+    const text = String(fullText ?? '');
+    this._logShowCaret = Boolean(showCaret);
+
+    if (text === this._logFullText) {
+      if (forceDomSync || !this._logIsTyping) {
+        this._renderLogNode();
+      }
+      return;
+    }
+
+    this._stopTypewriter();
+    this._logFullText = text;
+
+    if (!animate || text.length === 0) {
+      this._logCharIdx = text.length;
+      this._logIsTyping = false;
+      this._renderLogNode();
+      return;
+    }
+
+    this._logCharIdx = Math.min(1, text.length);
+    this._logIsTyping = this._logCharIdx < text.length;
+    this._renderLogNode();
+
+    if (this._logIsTyping) {
+      const charMs = Math.max(5, getTextSpeedConfig(this.textSpeed).charMs);
+      this._logTimer = setInterval(() => {
+        this._logCharIdx = Math.min(this._logFullText.length, this._logCharIdx + 1);
+        if (this._logCharIdx >= this._logFullText.length) {
+          this._stopTypewriter();
+        }
+        this._renderLogNode();
+      }, charMs);
+    }
+  }
+
+  finishTypewriter() {
+    this._stopTypewriter();
+    this._logCharIdx = this._logFullText.length;
+    this._logIsTyping = false;
+    this._renderLogNode();
+  }
+
+  _handleAdvanceInput() {
+    if (this._logIsTyping) {
+      this.finishTypewriter();
+      this.handlers.onAdvance?.('finishText');
+    } else {
+      this.handlers.onAdvance?.('advance');
+    }
+  }
+
+  _creatureHpKey(c) {
+    return `${c?.uid || ''}:${c?.speciesId || c?.id || ''}:${c?.maxHp || 0}`;
+  }
+
+  _stopHpAnim(side) {
+    const slot = this._hpAnim?.[side];
+    if (!slot) return;
+    if (slot.raf !== null) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(slot.raf);
+      } else {
+        clearTimeout(slot.raf);
+      }
+      slot.raf = null;
+    }
+  }
+
+  _stopAllHpAnims() {
+    this._stopHpAnim('enemy');
+    this._stopHpAnim('player');
+  }
+
+  _getDisplayedHp(side, creature) {
+    const slot = this._hpAnim?.[side];
+    const key = this._creatureHpKey(creature);
+    const max = Math.max(1, Number(creature?.maxHp) || 1);
+    const actual = Math.max(0, Math.min(max, Number(creature?.hp) || 0));
+    if (!slot || slot.key !== key) {
+      return { hp: actual, max, pct: Math.max(0, Math.min(100, Math.round((actual / max) * 100))) };
+    }
+    const cur = Math.max(0, Math.min(max, slot.cur));
+    return {
+      hp: Math.round(cur),
+      max,
+      pct: Math.max(0, Math.min(100, (cur / max) * 100)),
+    };
+  }
+
+  _applyHpDom(side, curHp, maxHp) {
+    const max = Math.max(1, Number(maxHp) || 1);
+    const clamped = Math.max(0, Math.min(max, Number(curHp) || 0));
+    const pct = Math.max(0, Math.min(100, (clamped / max) * 100));
+    const fillEl = this.el.querySelector(`[data-role="${side}-hp-fill"]`);
+    if (fillEl) {
+      const cls = `hp-fill ${this._hpClass(Math.round(pct))}`;
+      if (fillEl.className !== cls) fillEl.className = cls;
+      const w = `${pct.toFixed(2)}%`;
+      if (fillEl.style.width !== w) fillEl.style.width = w;
+    }
+    this._patchText(`[data-role="${side}-hp-val"]`, `${Math.round(clamped)}/ ${max}`);
+  }
+
+  _syncHpDisplay(side, creature, { forceDom = false } = {}) {
+    const slot = this._hpAnim?.[side];
+    if (!slot || !creature) return;
+    const key = this._creatureHpKey(creature);
+    const max = Math.max(1, Number(creature.maxHp) || 1);
+    const target = Math.max(0, Math.min(max, Number(creature.hp) || 0));
+
+    if (slot.key !== key) {
+      this._stopHpAnim(side);
+      slot.key = key;
+      slot.cur = target;
+      slot.target = target;
+      slot.max = max;
+      this._applyHpDom(side, target, max);
+      return;
+    }
+
+    if (slot.target !== target) {
+      this._stopHpAnim(side);
+      const from = slot.cur;
+      slot.target = target;
+      slot.max = max;
+      const duration = calcHpDrainMs(target - from, max, this.textSpeed);
+      if (duration <= 0) {
+        slot.cur = target;
+        this._applyHpDom(side, target, max);
+        return;
+      }
+      const startAt = typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+      const step = (ts) => {
+        const now = typeof ts === 'number' ? ts : (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+        const t = Math.min(1, Math.max(0, (now - startAt) / duration));
+        slot.cur = from + (target - from) * t;
+        this._applyHpDom(side, slot.cur, max);
+        if (t < 1 && slot.key === key && slot.target === target) {
+          slot.raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(step) : setTimeout(() => step(), 16);
+        } else {
+          slot.cur = target;
+          slot.raf = null;
+          this._applyHpDom(side, target, max);
+        }
+      };
+      this._applyHpDom(side, from, max);
+      slot.raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(step) : setTimeout(() => step(), 16);
+      return;
+    }
+
+    if (forceDom) {
+      this._applyHpDom(side, slot.cur, max);
     }
   }
 
@@ -1419,29 +1655,15 @@ export class BattleUI {
     const enemyStatusHtml = this._renderStatusPill(opp);
     this._patchHtml('enemyStatusHtml', '[data-role="enemy-status"]', enemyStatusHtml, true);
     this._patchText('[data-role="enemy-level"]', `:L${opp.level}`);
-    const enemyHpFill = this.el.querySelector('[data-role="enemy-hp-fill"]');
-    if (enemyHpFill) {
-      const cls = `hp-fill ${this._hpClass(oppPct)}`;
-      if (enemyHpFill.className !== cls) enemyHpFill.className = cls;
-      const w = `${oppPct}%`;
-      if (enemyHpFill.style.width !== w) enemyHpFill.style.width = w;
-    }
+    this._syncHpDisplay('enemy', opp);
     this._patchHtml('enemyTypesHtml', '[data-role="enemy-types"]', this._renderTypePills(opp));
-    this._patchText('[data-role="enemy-hp-val"]', `${opp.hp}/ ${opp.maxHp}`);
     this._patchHtml('enemyVolatilesHtml', '[data-role="enemy-volatiles-host"]', this._renderVolatileBadges(state.enemyVolatiles), true);
 
     const playerStatusHtml = this._renderStatusPill(player);
     this._patchHtml('playerStatusHtml', '[data-role="player-status"]', playerStatusHtml, true);
     this._patchText('[data-role="player-level"]', `:L${player.level}`);
-    const playerHpFill = this.el.querySelector('[data-role="player-hp-fill"]');
-    if (playerHpFill) {
-      const cls = `hp-fill ${this._hpClass(playerPct)}`;
-      if (playerHpFill.className !== cls) playerHpFill.className = cls;
-      const w = `${playerPct}%`;
-      if (playerHpFill.style.width !== w) playerHpFill.style.width = w;
-    }
+    this._syncHpDisplay('player', player);
     this._patchHtml('playerStagesHtml', '[data-role="player-stages"]', stageBadges);
-    this._patchText('[data-role="player-hp-val"]', `${player.hp}/ ${player.maxHp}`);
     const xpFill = this.el.querySelector('[data-role="player-xp-fill"]');
     if (xpFill) {
       const xw = `${xpPct}%`;
@@ -1534,7 +1756,10 @@ export class BattleUI {
       (bag.master_joeball ?? 0) +
       (bag.safari_joeball ?? 0);
     const defaultPrompt = `What will ${playerNameUpper} do?`;
-    this._patchText('[data-role="battle-log"]', log || defaultPrompt);
+    this._updateBattleLog(log || defaultPrompt, {
+      animate: Boolean(busy && log),
+      showCaret: Boolean(busy && log),
+    });
 
     const fightBtn = this.el.querySelector('#btn-battle-fight');
     if (fightBtn && fightBtn.disabled !== Boolean(busy)) fightBtn.disabled = Boolean(busy);
@@ -1557,6 +1782,7 @@ export class BattleUI {
     const opp = state.opponent || state.wild;
     if (!opp) return;
 
+    if (state.textSpeed) this.textSpeed = state.textSpeed;
     this.lastState = state;
     this.lastParty = party;
     const bag = this._normalizeBag(bagOrBalls);
@@ -1954,6 +2180,9 @@ export class BattleUI {
     const enemyVolatilesHtml = this._renderVolatileBadges(state.enemyVolatiles);
     const playerVolatilesHtml = this._renderVolatileBadges(state.playerVolatiles);
 
+    const oppDisp = this._getDisplayedHp('enemy', opp);
+    const playerDisp = this._getDisplayedHp('player', player);
+
     this.el.innerHTML = `
       <div data-role="impact-flash-host" style="display:${impactFlashHtml ? 'contents' : 'none'}">${impactFlashHtml}</div>
       <div class="pkred-hud-top">
@@ -1969,11 +2198,11 @@ export class BattleUI {
           </div>
           <div class="pkred-hp-bar-row">
             <span class="pkred-hp-tag">HP:</span>
-            <div class="hp-track"><div class="hp-fill ${this._hpClass(oppPct)}" data-role="enemy-hp-fill" style="width:${oppPct}%"></div></div>
+            <div class="hp-track"><div class="hp-fill ${this._hpClass(Math.round(oppDisp.pct))}" data-role="enemy-hp-fill" style="width:${oppDisp.pct.toFixed(2)}%"></div></div>
           </div>
           <div class="pkred-hp-numbers">
             <div class="type-row" data-role="enemy-types">${enemyTypesHtml}</div>
-            <span class="pkred-hp-val" data-role="enemy-hp-val">${opp.hp}/ ${opp.maxHp}</span>
+            <span class="pkred-hp-val" data-role="enemy-hp-val">${oppDisp.hp}/ ${oppDisp.max}</span>
           </div>
           <div data-role="enemy-volatiles-host" style="display:${enemyVolatilesHtml ? 'contents' : 'none'}">${enemyVolatilesHtml}</div>
         </div>
@@ -1995,11 +2224,11 @@ export class BattleUI {
             </div>
             <div class="pkred-hp-bar-row">
               <span class="pkred-hp-tag">HP:</span>
-              <div class="hp-track"><div class="hp-fill ${this._hpClass(playerPct)}" data-role="player-hp-fill" style="width:${playerPct}%"></div></div>
+              <div class="hp-track"><div class="hp-fill ${this._hpClass(Math.round(playerDisp.pct))}" data-role="player-hp-fill" style="width:${playerDisp.pct.toFixed(2)}%"></div></div>
             </div>
             <div class="pkred-hp-numbers">
               <div class="stage-row" data-role="player-stages">${stageBadges}</div>
-              <span class="pkred-hp-val" data-role="player-hp-val">${player.hp}/ ${player.maxHp}</span>
+              <span class="pkred-hp-val" data-role="player-hp-val">${playerDisp.hp}/ ${playerDisp.max}</span>
             </div>
             <div class="pkred-exp-row">
               <span class="pkred-exp-tag">EXP</span>
@@ -2014,6 +2243,23 @@ export class BattleUI {
         </div>
       </div>
     `;
+
+    this._syncHpDisplay('enemy', opp, { forceDom: true });
+    this._syncHpDisplay('player', player, { forceDom: true });
+    if (!shiftPrompt && this.subMenu === 'root') {
+      const rootLog = log || `What will ${playerNameUpper} do?`;
+      this._updateBattleLog(rootLog, {
+        animate: Boolean(busy && log),
+        showCaret: Boolean(busy && log),
+        forceDomSync: true,
+      });
+    }
+
+    this.el.querySelector('.pkred-left-pane')?.addEventListener('click', () => {
+      if (this.lastState?.busy && !this.lastState?.shiftPrompt) {
+        this._handleAdvanceInput();
+      }
+    });
 
     this._domStructureKey = structureKey;
     this._patchCache = {

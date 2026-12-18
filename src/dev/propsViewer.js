@@ -142,8 +142,10 @@ function computeDiagnostics(inst, rawEntry) {
   scaledBox.getSize(scaledSize);
 
   const rawSize = new THREE.Vector3();
-  if (rawEntry?.scene) {
-    new THREE.Box3().setFromObject(rawEntry.scene).getSize(rawSize);
+  if (rawEntry?.rawSize) {
+    rawSize.copy(rawEntry.rawSize);
+  } else if (rawEntry?.gltf?.scene) {
+    new THREE.Box3().setFromObject(rawEntry.gltf.scene).getSize(rawSize);
   } else {
     rawSize.copy(scaledSize);
   }
@@ -331,8 +333,8 @@ class PropsViewerApp {
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 0.2;
-    this.keyLight.shadow.camera.far = 36;
-    const sb = 6.5;
+    this.keyLight.shadow.camera.far = 42;
+    const sb = 8.5;
     this.keyLight.shadow.camera.left = -sb;
     this.keyLight.shadow.camera.right = sb;
     this.keyLight.shadow.camera.top = sb;
@@ -349,7 +351,7 @@ class PropsViewerApp {
     this.scene.add(this.gridHelper);
 
     const shadowPlane = new THREE.Mesh(
-      new THREE.CircleGeometry(6.5, 48),
+      new THREE.CircleGeometry(8.5, 48),
       new THREE.ShadowMaterial({ opacity: 0.32 })
     );
     shadowPlane.rotation.x = -Math.PI / 2;

@@ -5,6 +5,7 @@ import { PROP_MODELS } from '../data/propsCatalog.js';
 import { BESPOKE_SIGNATURE_KEYS } from '../battle/bespokeVfx.js';
 import { POKERED_MUSIC_DATA } from '../data/pokeredMusicData.js';
 import { POKERED_MAP_RECTS, POKERED_W, POKERED_H } from '../data/pokeredWorldGrid.js';
+import { POKERED_DUNGEON_ORDER } from '../data/pokeredDungeonData.js';
 import './devIndex.css';
 
 const APP_ROOT_PATH = window.location.pathname.replace(
@@ -25,7 +26,7 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-const INTERIOR_COUNT = 47;
+const INTERIOR_COUNT = 32 + POKERED_DUNGEON_ORDER.length;
 const NPC_MODEL_COUNT = 41;
 const TRACK_COUNT = Object.keys(POKERED_MUSIC_DATA).length + 2;
 const townCount = POKERED_MAP_RECTS.filter((m) => !m.id.startsWith('route_')).length;

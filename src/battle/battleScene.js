@@ -10,6 +10,7 @@ import { BattleVfxController } from './battleVfx.js';
 import { BattleArenaEnvironment } from './battleArenaEnv.js';
 import { chooseEnemyMove, chooseTrainerItem } from './trainerAI.js';
 import { animateSkillTrajectory, getSkillChoreography } from './skillChoreography.js';
+import { getTextSpeedConfig, calcTypewriterMs, calcHpDrainMs } from './battlePacing.js';
 
 if (VFX_COLORS) {
   if (!VFX_COLORS.Bug) VFX_COLORS.Bug = [0x84cc16, 0xd9f99d];
@@ -326,6 +327,7 @@ export class BattleScene {
 
     this.active = false;
     this.busy = false;
+    this._activeMsgWait = null;
     this.mode = 'wild'; // 'wild' | 'trainer' | 'legendary'
     this.trainer = null;
     this.enemyTeam = [];
@@ -707,19 +709,108 @@ export class BattleScene {
   }
 
   _textSpeedMult() {
-    const spd = this.options?.textSpeed || 'mid';
-    if (spd === 'slow') return 1.35;
-    if (spd === 'fast') return 0.55;
-    return 1.0;
+    return getTextSpeedConfig(this.options?.textSpeed || 'mid').holdMult;
   }
 
   _wait(ms, isAnim = false) {
     const animOff = this.options?.battleAnims === false;
-    const scaled =
-      isAnim && animOff
+    const cfg = getTextSpeedConfig(this.options?.textSpeed || 'mid');
+    const scaled = isAnim
+      ? animOff
         ? Math.min(ms, Math.max(20, Math.round(ms * 0.22)))
-        : Math.round(ms * this._textSpeedMult());
+        : Math.round(ms * cfg.animMult)
+      : Math.round(ms * this._textSpeedMult());
     return new Promise((r) => setTimeout(r, scaled));
+  }
+
+  _clearActiveMsgWait() {
+    const w = this._activeMsgWait;
+    if (!w) return;
+    this._activeMsgWait = null;
+    if (w.timer) {
+      clearTimeout(w.timer);
+      w.timer = null;
+    }
+    w.resolve?.();
+  }
+
+  advanceDialogue(mode = 'advance') {
+    const w = this._activeMsgWait;
+    if (!w) return false;
+    const elapsed = Date.now() - w.startAt;
+    if (mode === 'finishText') {
+      w.textFinished = true;
+      if (w.timer) {
+        clearTimeout(w.timer);
+        w.timer = null;
+      }
+      const remaining = Math.max(180, Math.min(w.totalMs - elapsed, Math.round(w.holdMs * 0.65)));
+      w.timer = setTimeout(() => {
+        if (this._activeMsgWait === w) {
+          this._activeMsgWait = null;
+        }
+        w.timer = null;
+        w.resolve();
+      }, remaining);
+      return true;
+    }
+    if (elapsed < 120) return false;
+    this._activeMsgWait = null;
+    if (w.timer) {
+      clearTimeout(w.timer);
+      w.timer = null;
+    }
+    w.resolve();
+    return true;
+  }
+
+  _waitMessage(typeMs, holdMs) {
+    this._clearActiveMsgWait();
+    const totalMs = Math.max(120, Math.round((Number(typeMs) || 0) + (Number(holdMs) || 0)));
+    return new Promise((resolve) => {
+      const waitObj = {
+        startAt: Date.now(),
+        holdMs: Math.max(0, Number(holdMs) || 0),
+        totalMs,
+        textFinished: false,
+        timer: null,
+        resolve,
+      };
+      this._activeMsgWait = waitObj;
+      waitObj.timer = setTimeout(() => {
+        if (this._activeMsgWait === waitObj) {
+          this._activeMsgWait = null;
+        }
+        waitObj.timer = null;
+        resolve();
+      }, totalMs);
+    });
+  }
+
+  async _say(text, holdMs = 850, extra = {}) {
+    if (!this.active) return;
+    this._emitUI(text, extra);
+    const speed = this.options?.textSpeed || 'mid';
+    const typeMs = calcTypewriterMs(text, speed);
+    const scaledHold = Math.round(holdMs * this._textSpeedMult());
+    await this._waitMessage(typeMs, scaledHold);
+  }
+
+  async _waitHpDrain(hpDelta, maxHp, settleMs = 200) {
+    if (!this.active) return;
+    const speed = this.options?.textSpeed || 'mid';
+    const drainMs = calcHpDrainMs(hpDelta, maxHp, speed);
+    if (drainMs <= 0) return;
+    await this._waitRealMs(drainMs);
+    if (!this.active) return;
+    if (settleMs > 0) {
+      await this._wait(settleMs);
+    }
+  }
+
+  async _waitTurnBeat(ms = 380) {
+    if (!this.active || ms <= 0) return;
+    await this._wait(ms);
   }
 
   _formatDialogueText(text) {
@@ -784,6 +875,7 @@ export class BattleScene {
     joedexCaught = null,
     badgeCount = 0,
     badges = [],
+    skipIntro = false,
     onStateUpdate,
   }) {
     if (options) this.setOptions(options);
@@ -995,8 +1087,11 @@ export class BattleScene {
       if (this.playerModel?.root) this.playerModel.root.visible = false;
       if (this.wildModel?.root) this.wildModel.root.visible = false;
       this.busy = true;
-      this._emitUI(`${this.trainerDisplayName} wants to fight!`);
       this._playTrainerIntroSequence(wildLabel);
+    } else if (!skipIntro) {
+      if (this.playerModel?.root) this.playerModel.root.visible = false;
+      this.busy = true;
+      this._playWildIntroSequence(wildLabel);
     } else {
       audio.playCreatureCry?.(this.wildCreature.speciesId);
       const isLegendary =
@@ -1016,8 +1111,43 @@ export class BattleScene {
     }
   }
 
+  async _playWildIntroSequence(wildLabel) {
+    const animOff = this.options?.battleAnims === false;
+    audio.playCreatureCry?.(this.wildCreature.speciesId);
+    const isLegendary =
+      this.mode === 'legendary' || Boolean(SPECIES[this.wildCreature.speciesId]?.isLegendary);
+    this.wildModel?.triggerJuice?.('sendout');
+    this.battleVfx?.playSendOut(
+      _tmpVecA.set(WILD_POS.x, WILD_POS.y + 0.7, WILD_POS.z),
+      this.wildCreature.type,
+      { isLegendary, animOff }
+    );
+    const openMsg =
+      this.mode === 'legendary'
+        ? `A wild ${wildLabel} appeared!`
+        : this.mode === 'static'
+        ? `${wildLabel} attacked!`
+        : `A wild ${wildLabel} appeared!`;
+    await this._say(openMsg, 950);
+    if (!this.active || this.mode === 'trainer') return;
+
+    if (this.playerModel?.root) this.playerModel.root.visible = true;
+    this.playerModel?.triggerJuice?.('sendout');
+    audio.playCreatureCry?.(this.playerCreature.speciesId);
+    this.battleVfx?.playSendOut(
+      _tmpVecA.set(PLAYER_POS.x, PLAYER_POS.y + 0.7, PLAYER_POS.z),
+      this.playerCreature.type,
+      { isLegendary: Boolean(SPECIES[this.playerCreature.speciesId]?.isLegendary), animOff }
+    );
+    await this._say(`Go! ${getDisplayName(this.playerCreature)}!`, 850);
+    if (!this.active) return;
+
+    this.busy = false;
+    this._emitUI(`What will ${getDisplayName(this.playerCreature)} do?`);
+  }
+
   async _playTrainerIntroSequence(wildLabel) {
-    await this._wait(780);
+    await this._say(`${this.trainerDisplayName} wants to fight!`, 950);
     if (!this.active || this.mode !== 'trainer') return;
     const animOff = this.options?.battleAnims === false;
 
@@ -1030,8 +1160,7 @@ export class BattleScene {
       this.wildCreature.type,
       { isLegendary: Boolean(SPECIES[this.wildCreature.speciesId]?.isLegendary), animOff }
     );
-    this._emitUI(`${this.trainerDisplayName} sent out ${wildLabel}!`);
-    await this._wait(820);
+    await this._say(`${this.trainerDisplayName} sent out ${wildLabel}!`, 1050);
     if (!this.active) return;
 
     if (this.playerModel?.root) this.playerModel.root.visible = true;
@@ -1042,8 +1171,7 @@ export class BattleScene {
       this.playerCreature.type,
       { isLegendary: Boolean(SPECIES[this.playerCreature.speciesId]?.isLegendary), animOff }
     );
-    this._emitUI(`Go! ${getDisplayName(this.playerCreature)}!`);
-    await this._wait(750);
+    await this._say(`Go! ${getDisplayName(this.playerCreature)}!`, 900);
     if (!this.active) return;
 
     this.trainerNpcModel?.play?.('Idle');
@@ -1055,6 +1183,7 @@ export class BattleScene {
     this.active = val;
     this.group.visible = val;
     if (!val) {
+      this._clearActiveMsgWait();
       audio.setLowHpAlarm?.(false);
       if (this._shiftResolve) this.respondShiftPrompt(null);
       clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
@@ -1375,6 +1504,7 @@ export class BattleScene {
       payDayCoins: this.payDayCoins,
       busy: this.busy,
       log: logText,
+      textSpeed: this.options?.textSpeed || 'mid',
       ...extra,
     });
   }
@@ -1504,12 +1634,16 @@ export class BattleScene {
         return;
       }
 
+      await this._waitTurnBeat(400);
+      if (!this.active) return;
       const enemyRes = await this._enemyTurn();
       if (enemyRes === 'ended' || !this.active) return;
     } else {
       const enemyRes = await this._enemyTurn();
       if (enemyRes === 'ended' || !this.active) return;
 
+      await this._waitTurnBeat(400);
+      if (!this.active) return;
       const pRes = await this._runPlayerAction(move, isContinuation);
       if (pRes === 'ended' || !this.active) return;
       if (this.wildCreature.hp <= 0) {
@@ -1522,9 +1656,13 @@ export class BattleScene {
       }
     }
 
+    await this._waitTurnBeat(260);
+    if (!this.active) return;
     const endOutcome = await this._applyEndOfTurnStatus();
     if (endOutcome === 'ended' || !this.active) return;
 
+    await this._waitTurnBeat(200);
+    if (!this.active) return;
     this._setHeroCamera();
     this.busy = false;
     this._emitUI(`What will ${getDisplayName(this.playerCreature)} do?`);
@@ -1563,10 +1701,12 @@ export class BattleScene {
     const trainerDisplay = this.trainerDisplayName || this.trainer?.name || 'Trainer';
     const notes = [];
 
+    let healedAmt = 0;
     if (item.heal) {
       const before = enemy.hp;
       enemy.hp = Math.min(enemy.maxHp, enemy.hp + item.heal);
-      notes.push(`restored ${enemy.hp - before} HP`);
+      healedAmt = Math.max(0, enemy.hp - before);
+      notes.push(`restored ${healedAmt} HP`);
     }
     if (item.curesStatus) {
       if (enemy.status) {
@@ -1589,10 +1729,10 @@ export class BattleScene {
       _tmpVecA,
       { style: 'Heal', animOff: this.options?.battleAnims === false }
     );
-    this._emitUI(
-      `${trainerDisplay} used ${item.name || 'an item'} on ${prefix}${enemyName}! (${notes.join(', ') || 'recovered'})`
-    );
-    await this._wait(820);
+    await Promise.all([
+      this._say(`${trainerDisplay} used ${item.name || 'an item'} on ${prefix}${enemyName}!`, 850),
+      healedAmt > 0 ? this._waitHpDrain(healedAmt, enemy.maxHp, 150) : Promise.resolve(),
+    ]);
     return true;
   }
 
@@ -1682,16 +1822,14 @@ export class BattleScene {
 
     if (vol.recharge) {
       vol.recharge = false;
-      this._emitUI(`${prefix}${cName} must recharge!`);
-      await this._wait(700);
+      await this._say(`${prefix}${cName} must recharge!`, 850);
       return false;
     }
 
     if (vol.flinched) {
       vol.flinched = false;
       audio.playStatus?.();
-      this._emitUI(`${prefix}${cName} flinched and couldn't move!`);
-      await this._wait(700);
+      await this._say(`${prefix}${cName} flinched and couldn't move!`, 850);
       return false;
     }
 
@@ -1700,43 +1838,36 @@ export class BattleScene {
       if (creature.statusTurns <= 0) {
         creature.status = null;
         creature.statusTurns = 0;
-        this._emitUI(`${prefix}${cName} woke up!`);
-        await this._wait(650);
+        await this._say(`${prefix}${cName} woke up!`, 850);
         // Authentic Gen 1 rule: waking up consumes that turn
         return false;
       }
-      this._emitUI(`${prefix}${cName} is fast asleep!`);
-      await this._wait(700);
+      await this._say(`${prefix}${cName} is fast asleep!`, 850);
       return false;
     } else if (creature.status === 'freeze') {
       creature.statusTurns = (creature.statusTurns || 0) + 1;
       if (creature.statusTurns >= 4 && Math.random() < 0.1) {
         creature.status = null;
         creature.statusTurns = 0;
-        this._emitUI(`${prefix}${cName} thawed out!`);
-        await this._wait(650);
+        await this._say(`${prefix}${cName} thawed out!`, 850);
       } else {
         audio.playStatus?.();
-        this._emitUI(`${prefix}${cName} is frozen solid!`);
-        await this._wait(700);
+        await this._say(`${prefix}${cName} is frozen solid!`, 850);
         return false;
       }
     } else if (creature.status === 'paralyze' && Math.random() < 0.25) {
       audio.playStatus?.();
-      this._emitUI(`${prefix}${cName} is paralyzed! It can't move!`);
-      await this._wait(700);
+      await this._say(`${prefix}${cName} is paralyzed! It can't move!`, 850);
       return false;
     }
 
     if (vol.confused > 0) {
       vol.confused -= 1;
       if (vol.confused <= 0) {
-        this._emitUI(`${prefix}${cName} snapped out of its confusion!`);
-        await this._wait(650);
+        await this._say(`${prefix}${cName} snapped out of its confusion!`, 850);
         return true;
       }
-      this._emitUI(`${prefix}${cName} is confused!`);
-      await this._wait(520);
+      await this._say(`${prefix}${cName} is confused!`, 700);
       if (Math.random() < 0.5) {
         const effAtk = this._effectiveAtk(creature);
         const effDef = Math.max(1, this._effectiveDef(creature));
@@ -1745,22 +1876,26 @@ export class BattleScene {
           1,
           Math.floor(Math.floor((levelTerm * 40 * effAtk) / effDef) / 50) + 2
         );
+        const hpBefore = creature.hp;
         creature.hp = Math.max(0, creature.hp - selfDmg);
+        const hpLost = Math.max(0, hpBefore - creature.hp);
         model?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
         model?.triggerJuice?.('hit');
         model?.flash(0xfacc15, 180);
         audio.playHit?.();
-        this._emitUI(`${prefix}${cName} hurt itself in its confusion! (-${selfDmg} HP)`, {
-          hitEvent: {
-            target: isPlayer ? 'player' : 'enemy',
-            dmg: selfDmg,
-            crit: false,
-            eff: 1,
-            moveType: 'Psychic',
-            ts: Date.now(),
-          },
-        });
-        await this._wait(700);
+        await Promise.all([
+          this._say(`${prefix}${cName} hurt itself in its confusion!`, 850, {
+            hitEvent: {
+              target: isPlayer ? 'player' : 'enemy',
+              dmg: selfDmg,
+              crit: false,
+              eff: 1,
+              moveType: 'Psychic',
+              ts: Date.now(),
+            },
+          }),
+          this._waitHpDrain(hpLost, creature.maxHp, 160),
+        ]);
         model?.play('Idle');
         return false;
       }
@@ -1807,7 +1942,9 @@ export class BattleScene {
         } else {
           dot = Math.max(1, Math.floor(creature.maxHp / 16));
         }
+        const hpBefore = creature.hp;
         creature.hp = Math.max(0, creature.hp - dot);
+        const hpLost = Math.max(0, hpBefore - creature.hp);
         const flashCol = creature.status === 'burn' ? 0xf97316 : 0xa855f7;
         model?.flash(flashCol, 180);
         if (model) {
@@ -1819,12 +1956,15 @@ export class BattleScene {
           });
         }
         audio.playStatus?.();
-        this._emitUI(
-          `${prefix}${getDisplayName(creature)} was hurt by its ${
-            creature.status === 'burn' ? 'burn' : isToxic ? 'bad poison' : 'poison'
-          }! (-${dot} HP)`
-        );
-        await this._wait(680);
+        await Promise.all([
+          this._say(
+            `${prefix}${getDisplayName(creature)} was hurt by its ${
+              creature.status === 'burn' ? 'burn' : isToxic ? 'bad poison' : 'poison'
+            }!`,
+            750
+          ),
+          this._waitHpDrain(hpLost, creature.maxHp, 160),
+        ]);
 
         if (creature.hp <= 0) {
           if (isEnemy) await this._handleEnemyFainted();
@@ -1835,7 +1975,9 @@ export class BattleScene {
 
       if (vol.leechSeed && opp && opp.hp > 0) {
         const drain = Math.max(1, Math.floor(creature.maxHp / 16));
+        const hpBefore = creature.hp;
         creature.hp = Math.max(0, creature.hp - drain);
+        const hpLost = Math.max(0, hpBefore - creature.hp);
         opp.hp = Math.min(opp.maxHp, opp.hp + drain);
         model?.flash(0x22c55e, 180);
         oppModel?.flash(0x4ade80, 150);
@@ -1852,10 +1994,13 @@ export class BattleScene {
           );
         }
         audio.playStatus?.();
-        this._emitUI(
-          `${prefix}${getDisplayName(creature)}'s health is sapped by Leech Seed! (-${drain} HP)`
-        );
-        await this._wait(680);
+        await Promise.all([
+          this._say(
+            `${prefix}${getDisplayName(creature)}'s health is sapped by Leech Seed!`,
+            750
+          ),
+          this._waitHpDrain(hpLost, creature.maxHp, 160),
+        ]);
 
         if (creature.hp <= 0) {
           if (isEnemy) await this._handleEnemyFainted();
@@ -1867,13 +2012,18 @@ export class BattleScene {
       if (vol.trappedTurns > 0) {
         vol.trappedTurns -= 1;
         const trapDot = Math.max(1, Math.floor(creature.maxHp / 16));
+        const hpBefore = creature.hp;
         creature.hp = Math.max(0, creature.hp - trapDot);
+        const hpLost = Math.max(0, hpBefore - creature.hp);
         model?.flash(0xf59e0b, 160);
         audio.playStatus?.();
-        this._emitUI(
-          `${prefix}${getDisplayName(creature)} is hurt by ${vol.trappedMoveName || 'the trap'}! (-${trapDot} HP)`
-        );
-        await this._wait(620);
+        await Promise.all([
+          this._say(
+            `${prefix}${getDisplayName(creature)} is hurt by ${vol.trappedMoveName || 'the trap'}!`,
+            750
+          ),
+          this._waitHpDrain(hpLost, creature.maxHp, 160),
+        ]);
 
         if (creature.hp <= 0) {
           if (isEnemy) await this._handleEnemyFainted();
@@ -1887,22 +2037,19 @@ export class BattleScene {
       if (s.vol.reflect > 0) {
         s.vol.reflect -= 1;
         if (s.vol.reflect === 0) {
-          this._emitUI(`${s.sideLabel}'s Reflect wore off!`);
-          await this._wait(520);
+          await this._say(`${s.sideLabel}'s Reflect wore off!`, 750);
         }
       }
       if (s.vol.lightScreen > 0) {
         s.vol.lightScreen -= 1;
         if (s.vol.lightScreen === 0) {
-          this._emitUI(`${s.sideLabel}'s Light Screen wore off!`);
-          await this._wait(520);
+          await this._say(`${s.sideLabel}'s Light Screen wore off!`, 750);
         }
       }
       if (s.vol.mist > 0) {
         s.vol.mist -= 1;
         if (s.vol.mist === 0) {
-          this._emitUI(`${s.sideLabel}'s Mist faded!`);
-          await this._wait(480);
+          await this._say(`${s.sideLabel}'s Mist faded!`, 750);
         }
       }
       if (s.vol.disabledTurns > 0) {
@@ -1911,8 +2058,7 @@ export class BattleScene {
           const dIdx = s.vol.disabledMoveIndex;
           const dName = s.creature?.moves?.[dIdx]?.name || 'Its move';
           s.vol.disabledMoveIndex = null;
-          this._emitUI(`${s.prefix}${getDisplayName(s.creature)}'s ${dName} is no longer disabled!`);
-          await this._wait(480);
+          await this._say(`${s.prefix}${getDisplayName(s.creature)}'s ${dName} is no longer disabled!`, 750);
         }
       }
     }
@@ -2038,9 +2184,12 @@ export class BattleScene {
       this.camTargetLook.set(1.0, ARENA_ORIGIN.y + 0.9, -1.1);
     }
 
+    const speed = this.options?.textSpeed || 'mid';
+    const moveAnnounce = `${atkPrefix}${atkName} used ${move.name}!`;
+
     // Metronome
     if (mid === 'metronome' || mname === 'metronome') {
-      this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
+      this._emitUI(moveAnnounce);
       atkModel?.play(choreo.clip, { loop: THREE.LoopOnce, clampWhenFinished: false, timeScale: choreo.timeScale });
       atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
       this.battleVfx?.playStatusMove('metronome', fromPos, fromPos, {
@@ -2048,23 +2197,22 @@ export class BattleScene {
         move,
         animOff,
       });
-      await this._wait(260, true);
+      await this._waitMessage(calcTypewriterMs(moveAnnounce, speed), 240);
+      if (!this.active) return 'ended';
       if (metaDepth >= 2) {
-        this._emitUI('But it failed!');
-        await this._wait(620);
+        await this._say('But it failed!', 850);
         atkModel?.play('Idle');
         return 'ok';
       }
       const pool = getMetronomePool();
       const picked = pool[Math.floor(Math.random() * pool.length)];
       if (!picked) {
-        this._emitUI('But it failed!');
-        await this._wait(620);
+        await this._say('But it failed!', 850);
         atkModel?.play('Idle');
         return 'ok';
       }
-      this._emitUI(`${atkPrefix}${atkName} waggled a finger!`);
-      await this._wait(480);
+      await this._say(`${atkPrefix}${atkName} waggled a finger!`, 800);
+      if (!this.active) return 'ended';
       return await this._performAttack(
         attacker,
         defender,
@@ -2079,7 +2227,7 @@ export class BattleScene {
 
     // Mirror Move
     if (mid === 'mirror_move' || mname === 'mirrormove') {
-      this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
+      this._emitUI(moveAnnounce);
       atkModel?.play(choreo.clip, { loop: THREE.LoopOnce, clampWhenFinished: false, timeScale: choreo.timeScale });
       atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
       this.battleVfx?.playStatusMove('mirrormove', fromPos, toPos, {
@@ -2087,7 +2235,8 @@ export class BattleScene {
         move,
         animOff,
       });
-      await this._wait(360, true);
+      await this._waitMessage(calcTypewriterMs(moveAnnounce, speed), 300);
+      if (!this.active) return 'ended';
       const foeLast = defVol.lastMoveUsed;
       if (
         metaDepth >= 2 ||
@@ -2095,8 +2244,7 @@ export class BattleScene {
         String(foeLast.id || '').toLowerCase() === 'mirror_move' ||
         String(foeLast.id || '').toLowerCase() === 'metronome'
       ) {
-        this._emitUI('But it failed!');
-        await this._wait(620);
+        await this._say('But it failed!', 850);
         atkModel?.play('Idle');
         return 'ok';
       }
@@ -2122,8 +2270,7 @@ export class BattleScene {
         atkVol.bideDamage = 0;
         atkVol.bideMove = move;
         this.battleVfx?.playChargeEffect(move, fromPos, toPos, { animOff });
-        this._emitUI(`${atkPrefix}${atkName} is storing energy!`);
-        await this._wait(700);
+        await this._say(`${atkPrefix}${atkName} is storing energy!`, 900);
         atkModel?.play('Idle');
         return 'ok';
       }
@@ -2131,8 +2278,7 @@ export class BattleScene {
         atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         atkVol.bideTurns -= 1;
         this.battleVfx?.playChargeEffect(move, fromPos, toPos, { animOff });
-        this._emitUI(`${atkPrefix}${atkName} is storing energy!`);
-        await this._wait(680);
+        await this._say(`${atkPrefix}${atkName} is storing energy!`, 850);
         atkModel?.play('Idle');
         return 'ok';
       }
@@ -2141,14 +2287,18 @@ export class BattleScene {
       atkVol.bideTurns = 0;
       atkVol.bideDamage = 0;
       atkVol.bideMove = null;
+      const unleashMsg = `${atkPrefix}${atkName} unleashed energy!`;
+      await this._say(unleashMsg, 450);
+      if (!this.active) return 'ended';
       if (stored <= 0) {
-        this._emitUI(`${atkPrefix}${atkName} unleashed energy! But it failed!`);
-        await this._wait(680);
+        await this._say('But it failed!', 850);
         atkModel?.play('Idle');
         return 'ok';
       }
       const bideDmg = stored * 2;
+      const hpBefore = defender.hp;
       const hitRes = this._applyDamageToTarget(defender, defVol, bideDmg, 'Normal');
+      const hpLost = Math.max(0, hpBefore - defender.hp);
       this._playDefHitReaction(defModel, choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 150);
       this.battleVfx?.playMoveImpact(move, toPos, {
@@ -2161,12 +2311,7 @@ export class BattleScene {
         animOff,
       });
       audio.playHit();
-      const subMsg = hitRes.hitSubstitute
-        ? hitRes.subBroke
-          ? ' The substitute faded!'
-          : ` The substitute took damage for ${defName}!`
-        : '';
-      this._emitUI(`${atkPrefix}${atkName} unleashed energy! (-${bideDmg} HP)${subMsg}`, {
+      this._emitUI(unleashMsg, {
         hitEvent: {
           target: isPlayerAttack ? 'enemy' : 'player',
           dmg: bideDmg,
@@ -2176,7 +2321,15 @@ export class BattleScene {
           ts: Date.now(),
         },
       });
-      await this._wait(700);
+      await this._waitHpDrain(hpLost, defender.maxHp, 200);
+      if (hitRes.hitSubstitute) {
+        await this._say(
+          hitRes.subBroke
+            ? 'The substitute faded!'
+            : `The substitute took damage for ${defName}!`,
+          800
+        );
+      }
       atkModel?.play('Idle');
       defModel?.play('Idle');
       return 'ok';
@@ -2227,8 +2380,7 @@ export class BattleScene {
       }
       fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos);
       this.battleVfx?.playChargeEffect(move, fromPos, toPos, { animOff });
-      this._emitUI(chargeMsg);
-      await this._wait(720);
+      await this._say(chargeMsg, 950);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2253,7 +2405,9 @@ export class BattleScene {
       }
     }
 
-    this._emitUI(`${atkPrefix}${atkName} used ${move.name}!`);
+    this._emitUI(moveAnnounce);
+    await this._waitMessage(calcTypewriterMs(moveAnnounce, speed), 140);
+    if (!this.active) return 'ended';
     atkModel?.play(choreo.clip, {
       loop: THREE.LoopOnce,
       clampWhenFinished: false,
@@ -2262,7 +2416,8 @@ export class BattleScene {
     atkModel?.triggerJuice?.(choreo.windupJuice, choreo.windupOpts);
     this._triggerSkillCameraAccent(move, 'windup', animOff);
     this.battleVfx?.playMoveWindup(move, fromPos, toPos, { animOff });
-    await this._wait(220, true);
+    await this._wait(300, true);
+    if (!this.active) return 'ended';
     fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos);
 
     const isExplode = Boolean(
@@ -2324,10 +2479,18 @@ export class BattleScene {
 
     // Semi-invulnerable miss check (Fly / Dig)
     if (defVol.semiInvuln && !isSelfMove) {
+      const hpBefore = attacker.hp;
       if (isExplode) attacker.hp = 0;
       if (isJumpCrash) attacker.hp = Math.max(0, attacker.hp - 1);
-      this._emitUI(`${atkPrefix}${atkName} used ${move.name}, but it missed!`);
-      await this._wait(650);
+      await this._say(`${atkPrefix}${atkName}'s attack missed!`, 850);
+      if (isJumpCrash && attacker.hp < hpBefore) {
+        await Promise.all([
+          this._say(`${atkPrefix}${atkName} kept going and crashed!`, 750),
+          this._waitHpDrain(hpBefore - attacker.hp, attacker.maxHp, 150),
+        ]);
+      } else if (isExplode && hpBefore > 0) {
+        await this._waitHpDrain(hpBefore, attacker.maxHp, 150);
+      }
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2338,14 +2501,29 @@ export class BattleScene {
       const netAcc =
         (rawAcc * accStageMult(attacker.accStage)) / accStageMult(defender.evaStage);
       if (Math.random() * 100 >= netAcc) {
-        let missExtra = '';
+        const hpBefore = attacker.hp;
         if (isExplode) attacker.hp = 0;
         if (isJumpCrash) {
           attacker.hp = Math.max(0, attacker.hp - 1);
-          missExtra = ` ${atkPrefix}${atkName} kept going and crashed! (-1 HP)`;
         }
-        this._emitUI(`${atkPrefix}${atkName} used ${move.name}, but it missed!${missExtra}`);
-        await this._wait(650);
+        await this._say(`${atkPrefix}${atkName}'s attack missed!`, 850);
+        if (isJumpCrash && attacker.hp < hpBefore) {
+          await Promise.all([
+            this._say(`${atkPrefix}${atkName} kept going and crashed!`, 750, {
+              hitEvent: {
+                target: isPlayerAttack ? 'player' : 'enemy',
+                dmg: hpBefore - attacker.hp,
+                crit: false,
+                eff: 1,
+                moveType: move.type || 'Fighting',
+                ts: Date.now(),
+              },
+            }),
+            this._waitHpDrain(hpBefore - attacker.hp, attacker.maxHp, 150),
+          ]);
+        } else if (isExplode && hpBefore > 0) {
+          await this._waitHpDrain(hpBefore, attacker.maxHp, 150);
+        }
         atkModel?.play('Idle');
         return 'ok';
       }
@@ -2355,8 +2533,8 @@ export class BattleScene {
     if (mid === 'splash' || mname === 'splash') {
       atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
       this.battleVfx?.playStatusMove('splash', fromPos, fromPos, { style: 'Water', move, animOff });
-      this._emitUI('But nothing happened!');
-      await this._wait(650);
+      await this._wait(320, true);
+      await this._say('But nothing happened!', 850);
       atkModel?.play('Idle', { keepJuice: true });
       return 'ok';
     }
@@ -2369,16 +2547,20 @@ export class BattleScene {
         animOff,
       });
       if (attacker.hp >= attacker.maxHp) {
-        this._emitUI(`${atkPrefix}${atkName}'s HP is already full!`);
+        await this._say(`${atkPrefix}${atkName}'s HP is already full!`, 850);
       } else {
+        const hpBefore = attacker.hp;
         attacker.hp = attacker.maxHp;
+        const healedAmt = Math.max(0, attacker.hp - hpBefore);
         attacker.status = 'sleep';
         attacker.statusTurns = 2;
         atkVol.toxicCounter = 0;
         audio.playHeal?.();
-        this._emitUI(`${atkPrefix}${atkName} went to sleep and became healthy!`);
+        await Promise.all([
+          this._say(`${atkPrefix}${atkName} went to sleep and became healthy!`, 900),
+          this._waitHpDrain(healedAmt, attacker.maxHp, 160),
+        ]);
       }
-      await this._wait(760);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2395,8 +2577,8 @@ export class BattleScene {
       atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
       this.battleVfx?.playStatusMove('haze', fromPos, toPos, { style: 'Ice', move, animOff });
       audio.playStatus?.();
-      this._emitUI('All stat changes and effects were eliminated!');
-      await this._wait(740);
+      await this._wait(320, true);
+      await this._say('All stat changes and effects were eliminated!', 900);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2443,8 +2625,8 @@ export class BattleScene {
         animOff,
       });
       audio.playStatus?.();
-      this._emitUI(`${atkPrefix}${atkName} transformed into ${defName}!`);
-      await this._wait(760);
+      await this._wait(340, true);
+      await this._say(`${atkPrefix}${atkName} transformed into ${defName}!`, 900);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2469,9 +2651,9 @@ export class BattleScene {
         move,
         animOff,
       });
+      await this._wait(340, true);
       if (this.mode === 'trainer') {
-        this._emitUI('But it failed!');
-        await this._wait(680);
+        await this._say('But it failed!', 850);
         atkModel?.play('Idle');
         return 'ok';
       }
@@ -2483,8 +2665,7 @@ export class BattleScene {
         statusKind === 'teleport'
           ? `${atkPrefix}${atkName} teleported away!`
           : `${defPrefix}${defName} was blown away!`;
-      this._emitUI(fleeMsg);
-      await this._wait(680);
+      await this._say(fleeMsg, 850);
       atkModel?.play('Idle');
       await this._endBattleEarly('ran');
       return 'ended';
@@ -2501,17 +2682,17 @@ export class BattleScene {
         move,
         animOff,
       });
+      await this._wait(340, true);
       if (defVol.disabledTurns > 0 || candidates.length === 0) {
-        this._emitUI('But it failed!');
+        await this._say('But it failed!', 850);
       } else {
         const pick = candidates[Math.floor(Math.random() * candidates.length)];
         defVol.disabledMoveIndex = pick.idx;
         defVol.disabledTurns = 2 + Math.floor(Math.random() * 4);
         audio.playStatus?.();
         this._playDefHitReaction(defModel, choreo.hitJuice, false);
-        this._emitUI(`${defPrefix}${defName}'s ${pick.m.name} was disabled!`);
+        await this._say(`${defPrefix}${defName}'s ${pick.m.name} was disabled!`, 850);
       }
-      await this._wait(720);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2519,9 +2700,9 @@ export class BattleScene {
     if (mid === 'substitute' || mname === 'substitute') {
       const cost = Math.floor(attacker.maxHp / 4);
       if (atkVol.substituteHp > 0) {
-        this._emitUI(`${atkPrefix}${atkName} already has a substitute!`);
+        await this._say(`${atkPrefix}${atkName} already has a substitute!`, 850);
       } else if (cost <= 0 || attacker.hp <= cost) {
-        this._emitUI('Not enough HP to make a substitute!');
+        await this._say('Not enough HP to make a substitute!', 850);
       } else {
         attacker.hp -= cost;
         atkVol.substituteHp = cost + 1;
@@ -2532,24 +2713,26 @@ export class BattleScene {
           move,
           animOff,
         });
-        this._emitUI(`${atkPrefix}${atkName} made a substitute!`);
+        await Promise.all([
+          this._say(`${atkPrefix}${atkName} made a substitute!`, 850),
+          this._waitHpDrain(cost, attacker.maxHp, 160),
+        ]);
       }
-      await this._wait(720);
       atkModel?.play('Idle');
       return 'ok';
     }
 
     if (mid === 'mist' || mname === 'mist') {
       if (atkVol.mist > 0) {
-        this._emitUI('But it failed!');
+        await this._say('But it failed!', 850);
       } else {
         atkVol.mist = 5;
         audio.playStatus?.();
         atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         this.battleVfx?.playStatusMove('mist', fromPos, fromPos, { style: 'Ice', move, animOff });
-        this._emitUI(`${atkPrefix}${atkName} is shrouded in Mist!`);
+        await this._wait(320, true);
+        await this._say(`${atkPrefix}${atkName} is shrouded in Mist!`, 850);
       }
-      await this._wait(700);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2566,8 +2749,8 @@ export class BattleScene {
         move,
         animOff,
       });
-      this._emitUI(`${atkPrefix}${atkName} converted its type to ${dTypes.join('/')}!`);
-      await this._wait(700);
+      await this._wait(320, true);
+      await this._say(`${atkPrefix}${atkName} converted its type to ${dTypes.join('/')}!`, 850);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2579,10 +2762,11 @@ export class BattleScene {
         move,
         animOff,
       });
+      await this._wait(340, true);
       const foeLast = defVol.lastMoveUsed;
       const foeKey = String(foeLast?.id || foeLast?.name || '').toLowerCase();
       if (!foeLast || foeKey === 'mimic' || foeKey === 'struggle') {
-        this._emitUI('But it failed!');
+        await this._say('But it failed!', 850);
       } else {
         if (!atkVol.transformBackup) {
           atkVol.transformBackup = {
@@ -2611,9 +2795,8 @@ export class BattleScene {
           return m;
         });
         audio.playStatus?.();
-        this._emitUI(`${atkPrefix}${atkName} learned ${foeLast.name}!`);
+        await this._say(`${atkPrefix}${atkName} learned ${foeLast.name}!`, 900);
       }
-      await this._wait(720);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2653,16 +2836,20 @@ export class BattleScene {
             ? 'recover'
             : 'heal';
         if (attacker.hp >= attacker.maxHp) {
-          this._emitUI(`${atkPrefix}${atkName}'s HP is already full!`);
+          await this._say(`${atkPrefix}${atkName}'s HP is already full!`, 850);
         } else {
+          const hpBefore = attacker.hp;
           const healAmt = Math.max(1, Math.round(attacker.maxHp * (move.selfHeal || 0.5)));
           attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
+          const healedActual = Math.max(0, attacker.hp - hpBefore);
           audio.playHeal?.();
           atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
           this.battleVfx?.playStatusMove(healKind, fromPos, fromPos, { style: move.vfx || move.type || 'Heal', move, animOff });
-          this._emitUI(`${atkPrefix}${atkName} regained health! (+${healAmt} HP)`);
+          await Promise.all([
+            this._say(`${atkPrefix}${atkName} regained health!`, 850),
+            this._waitHpDrain(healedActual, attacker.maxHp, 160),
+          ]);
         }
-        await this._wait(760);
         atkModel.play('Idle');
         return 'ok';
       }
@@ -2670,7 +2857,7 @@ export class BattleScene {
       if (move.screen === 'reflect' || move.screen === 'lightScreen') {
         const label = move.screen === 'reflect' ? 'Reflect' : 'Light Screen';
         if (atkVol[move.screen] > 0) {
-          this._emitUI(`But it failed! ${label} is already active!`);
+          await this._say(`But it failed! ${label} is already active!`, 850);
         } else {
           atkVol[move.screen] = 5;
           atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
@@ -2679,16 +2866,16 @@ export class BattleScene {
             move,
             animOff,
           });
-          this._emitUI(`${atkPrefix}${atkName} put up a ${label} for 5 turns!`);
+          await this._wait(320, true);
+          await this._say(`${atkPrefix}${atkName} put up a ${label}!`, 850);
         }
-        await this._wait(740);
         atkModel.play('Idle');
         return 'ok';
       }
 
       if (move.focusEnergy) {
         if (atkVol.focusEnergy) {
-          this._emitUI(`But it failed! ${atkName} is already pumped!`);
+          await this._say(`But it failed! ${atkName} is already pumped!`, 850);
         } else {
           atkVol.focusEnergy = true;
           atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
@@ -2697,9 +2884,9 @@ export class BattleScene {
             move,
             animOff,
           });
-          this._emitUI(`${atkPrefix}${atkName} is getting pumped! (4× Crit Rate!)`);
+          await this._wait(320, true);
+          await this._say(`${atkPrefix}${atkName} is getting pumped!`, 850);
         }
-        await this._wait(740);
         atkModel.play('Idle');
         return 'ok';
       }
@@ -2711,18 +2898,17 @@ export class BattleScene {
           move,
           animOff,
         });
-        await this._wait(260, true);
+        await this._wait(340, true);
         const defTypes = this._getEntityTypes(defender);
         if (defTypes.includes('Grass')) {
-          this._emitUI(`It doesn't affect ${defPrefix}${defName}!`);
+          await this._say(`It doesn't affect ${defPrefix}${defName}!`, 850);
         } else if (defVol.leechSeed || defVol.substituteHp > 0) {
-          this._emitUI(`${defPrefix}${defName} ${defVol.leechSeed ? 'is already seeded' : 'was unaffected'}!`);
+          await this._say(`${defPrefix}${defName} ${defVol.leechSeed ? 'is already seeded' : 'was unaffected'}!`, 850);
         } else {
           defVol.leechSeed = true;
           this._playDefHitReaction(defModel, choreo.hitJuice, false);
-          this._emitUI(`${defPrefix}${defName} was seeded!`);
+          await this._say(`${defPrefix}${defName} was seeded!`, 850);
         }
-        await this._wait(720);
         atkModel.play('Idle');
         return 'ok';
       }
@@ -2734,17 +2920,16 @@ export class BattleScene {
           move,
           animOff,
         });
-        await this._wait(260, true);
+        await this._wait(340, true);
         if (defVol.confused > 0 || defVol.substituteHp > 0) {
-          this._emitUI(`${defPrefix}${defName} ${defVol.confused > 0 ? 'is already confused!' : 'was unaffected!'}`);
+          await this._say(`${defPrefix}${defName} ${defVol.confused > 0 ? 'is already confused!' : 'was unaffected!'}`, 850);
         } else if (Math.random() <= move.confuseChance) {
           defVol.confused = 2 + Math.floor(Math.random() * 4);
           this._playDefHitReaction(defModel, choreo.hitJuice, false);
-          this._emitUI(`${defPrefix}${defName} became confused!`);
+          await this._say(`${defPrefix}${defName} became confused!`, 850);
         } else {
-          this._emitUI('But it failed!');
+          await this._say('But it failed!', 850);
         }
-        await this._wait(720);
         atkModel.play('Idle');
         return 'ok';
       }
@@ -2771,9 +2956,9 @@ export class BattleScene {
             notes.push(`${label} won't go any higher!`);
           }
         }
+        await this._wait(320, true);
         if (anyRose) audio.playStatUp?.();
-        this._emitUI(`${atkPrefix}${atkName}'s ${notes.join(' ')}`);
-        await this._wait(780);
+        await this._say(`${atkPrefix}${atkName}'s ${notes.join(' ')}`, 850);
         atkModel.play('Idle');
         return 'ok';
       }
@@ -2788,13 +2973,12 @@ export class BattleScene {
           move,
           animOff,
         });
-        await this._wait(240, true);
+        await this._wait(340, true);
         const dropMsg = this._applyTargetStatDrops(defender, statDrops, defPrefix, defName, defVol);
         if (dropMsg && defVol.substituteHp <= 0) {
           this._playDefHitReaction(defModel, choreo.hitJuice, false);
         }
-        this._emitUI(dropMsg || 'But nothing happened!');
-        await this._wait(740);
+        await this._say(dropMsg || 'But nothing happened!', 850);
         atkModel.play('Idle');
         return 'ok';
       }
@@ -2806,16 +2990,17 @@ export class BattleScene {
           move,
           animOff,
         });
-        await this._wait(280, true);
+        await this._wait(340, true);
         const isToxicMove = Boolean(move.badlyPoison || mid === 'toxic' || mid === 'tm_toxic');
         const defTypes = this._getEntityTypes(defender);
         if (move.statusEffect === 'poison' && defTypes.includes('Poison')) {
-          this._emitUI(`It doesn't affect ${defPrefix}${defName}!`);
+          await this._say(`It doesn't affect ${defPrefix}${defName}!`, 850);
         } else if (defender.status || defVol.substituteHp > 0) {
-          this._emitUI(
+          await this._say(
             defender.status
               ? `${defPrefix}${defName} already has a status condition!`
-              : 'But it failed!'
+              : 'But it failed!',
+            850
           );
         } else if (Math.random() <= (move.statusChance ?? 1.0)) {
           this._inflictStatus(defender, defModel, move.statusEffect);
@@ -2824,11 +3009,10 @@ export class BattleScene {
             defVol.toxicCounter = 1;
           }
           const verb = isToxicMove ? STATUS_VERB.toxic : STATUS_VERB[move.statusEffect] || move.statusEffect;
-          this._emitUI(`${defPrefix}${defName} was ${verb}!`);
+          await this._say(`${defPrefix}${defName} was ${verb}!`, 850);
         } else {
-          this._emitUI(`But it failed!`);
+          await this._say('But it failed!', 850);
         }
-        await this._wait(720);
         atkModel.play('Idle');
         return 'ok';
       }
@@ -2840,8 +3024,8 @@ export class BattleScene {
         move,
         animOff,
       });
-      this._emitUI(`${atkPrefix}${atkName}'s ${move.name} took effect!`);
-      await this._wait(700);
+      await this._wait(320, true);
+      await this._say(`${atkPrefix}${atkName}'s ${move.name} took effect!`, 850);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2896,17 +3080,20 @@ export class BattleScene {
     if (eff === 0 && mid !== 'counter') {
       const targetKey = isPlayerAttack ? 'enemy' : 'player';
       const defLabel = isPlayerAttack ? `${defPrefix}${defName}` : defName;
+      const hpBefore = attacker.hp;
       if (isExplode) attacker.hp = 0;
       if (isJumpCrash) attacker.hp = Math.max(0, attacker.hp - 1);
       audio.playStatus?.();
-      this._emitUI(
-        `${atkPrefix}${atkName} used ${move.name}! It doesn't affect ${defLabel}!`,
-        {
-          hitEvent: { target: targetKey, dmg: 0, crit: false, eff: 0, moveType: move.type, ts: Date.now() },
-        }
-      );
+      this._emitUI(moveAnnounce, {
+        hitEvent: { target: targetKey, dmg: 0, crit: false, eff: 0, moveType: move.type, ts: Date.now() },
+      });
       await restorePositions();
-      await this._wait(720);
+      await this._say(`It doesn't affect ${defLabel}...`, 850);
+      if (isExplode && hpBefore > 0) {
+        await this._waitHpDrain(hpBefore, attacker.maxHp, 150);
+      } else if (isJumpCrash && attacker.hp < hpBefore) {
+        await this._waitHpDrain(hpBefore - attacker.hp, attacker.maxHp, 150);
+      }
       atkModel.play('Idle');
       return 'ok';
     }
@@ -2915,21 +3102,21 @@ export class BattleScene {
     if (isOhko) {
       if (this._effectiveSpd(attacker) < this._effectiveSpd(defender)) {
         await restorePositions();
-        this._emitUI('But it failed!');
-        await this._wait(680);
+        await this._say('But it failed!', 850);
         atkModel.play('Idle');
         return 'ok';
       }
       const ohkoAcc = (30 * accStageMult(attacker.accStage)) / accStageMult(defender.evaStage);
       if (Math.random() * 100 >= ohkoAcc) {
         await restorePositions();
-        this._emitUI(`${atkPrefix}${atkName} used ${move.name}, but it missed!`);
-        await this._wait(650);
+        await this._say(`${atkPrefix}${atkName}'s attack missed!`, 850);
         atkModel.play('Idle');
         return 'ok';
       }
+      const hpBefore = defender.hp;
       const ohkoDmg = defender.hp;
       const hitRes = this._applyDamageToTarget(defender, defVol, ohkoDmg, move.type);
+      const hpLost = Math.max(0, hpBefore - defender.hp);
       this._playDefHitReaction(defModel, choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 180);
       this.battleVfx?.playMoveImpact(move, toPos, {
@@ -2943,12 +3130,7 @@ export class BattleScene {
       });
       this._triggerSkillCameraAccent(move, 'impact', animOff);
       audio.playCrit?.() ?? audio.playSuperEffective();
-      const subMsg = hitRes.hitSubstitute
-        ? hitRes.subBroke
-          ? ' The substitute faded!'
-          : ` The substitute took damage for ${defName}!`
-        : ' One-hit KO!';
-      this._emitUI(`${atkPrefix}${atkName} used ${move.name}! (-${ohkoDmg} HP)${subMsg}`, {
+      this._emitUI(moveAnnounce, {
         hitEvent: {
           target: isPlayerAttack ? 'enemy' : 'player',
           dmg: ohkoDmg,
@@ -2958,10 +3140,17 @@ export class BattleScene {
           ts: Date.now() + 99,
         },
       });
-      await restorePositions();
-      await this._wait(760);
+      await Promise.all([restorePositions(), this._waitHpDrain(hpLost, defender.maxHp, 200)]);
       atkModel.play('Idle');
       defModel.play('Idle');
+      if (hitRes.hitSubstitute) {
+        await this._say(
+          hitRes.subBroke ? 'The substitute faded!' : `The substitute took damage for ${defName}!`,
+          800
+        );
+      } else {
+        await this._say("It's a one-hit KO!", 900);
+      }
       return 'ok';
     }
 
@@ -2972,7 +3161,9 @@ export class BattleScene {
         (atkVol.lastDamageType === 'Normal' || atkVol.lastDamageType === 'Fighting')
       ) {
         const counterDmg = atkVol.lastDamageTaken * 2;
+        const hpBefore = defender.hp;
         const hitRes = this._applyDamageToTarget(defender, defVol, counterDmg, 'Fighting');
+        const hpLost = Math.max(0, hpBefore - defender.hp);
         this._playDefHitReaction(defModel, choreo.hitJuice);
         defModel?.flash(0xffffff, animOff ? 70 : 150);
         this.battleVfx?.playMoveImpact(move, toPos, {
@@ -2985,12 +3176,7 @@ export class BattleScene {
           animOff,
         });
         audio.playHit();
-        const subMsg = hitRes.hitSubstitute
-          ? hitRes.subBroke
-            ? ' The substitute faded!'
-            : ` The substitute took damage for ${defName}!`
-          : '';
-        this._emitUI(`${atkPrefix}${atkName} used ${move.name}! (-${counterDmg} HP)${subMsg}`, {
+        this._emitUI(moveAnnounce, {
           hitEvent: {
             target: isPlayerAttack ? 'enemy' : 'player',
             dmg: counterDmg,
@@ -3000,15 +3186,19 @@ export class BattleScene {
             ts: Date.now() + 99,
           },
         });
-        await restorePositions();
-        await this._wait(700);
+        await Promise.all([restorePositions(), this._waitHpDrain(hpLost, defender.maxHp, 200)]);
         atkModel.play('Idle');
         defModel.play('Idle');
+        if (hitRes.hitSubstitute) {
+          await this._say(
+            hitRes.subBroke ? 'The substitute faded!' : `The substitute took damage for ${defName}!`,
+            800
+          );
+        }
         return 'ok';
       }
       await restorePositions();
-      this._emitUI('But it failed!');
-      await this._wait(680);
+      await this._say('But it failed!', 850);
       atkModel.play('Idle');
       return 'ok';
     }
@@ -3016,8 +3206,7 @@ export class BattleScene {
     // Dream Eater requires sleeping target
     if ((mid === 'dream_eater' || mname === 'dreameater') && defender.status !== 'sleep') {
       await restorePositions();
-      this._emitUI('But it failed!');
-      await this._wait(680);
+      await this._say('But it failed!', 850);
       atkModel.play('Idle');
       return 'ok';
     }
@@ -3042,7 +3231,9 @@ export class BattleScene {
     }
 
     if (fixedDmg !== null) {
+      const hpBefore = defender.hp;
       const hitRes = this._applyDamageToTarget(defender, defVol, fixedDmg, move.type);
+      const hpLost = Math.max(0, hpBefore - defender.hp);
       this._playDefHitReaction(defModel, choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 150);
       this.battleVfx?.playMoveImpact(move, toPos, {
@@ -3056,12 +3247,7 @@ export class BattleScene {
       });
       this._triggerSkillCameraAccent(move, 'impact', animOff);
       audio.playHit();
-      const subMsg = hitRes.hitSubstitute
-        ? hitRes.subBroke
-          ? ' The substitute faded!'
-          : ` The substitute took damage for ${defName}!`
-        : '';
-      this._emitUI(`${atkPrefix}${atkName} used ${move.name}! (-${fixedDmg} HP)${subMsg}`, {
+      this._emitUI(moveAnnounce, {
         hitEvent: {
           target: isPlayerAttack ? 'enemy' : 'player',
           dmg: fixedDmg,
@@ -3071,10 +3257,15 @@ export class BattleScene {
           ts: Date.now() + 99,
         },
       });
-      await restorePositions();
-      await this._wait(700);
+      await Promise.all([restorePositions(), this._waitHpDrain(hpLost, defender.maxHp, 200)]);
       atkModel.play('Idle');
       defModel.play('Idle');
+      if (hitRes.hitSubstitute) {
+        await this._say(
+          hitRes.subBroke ? 'The substitute faded!' : `The substitute took damage for ${defName}!`,
+          800
+        );
+      }
       return 'ok';
     }
 
@@ -3092,7 +3283,8 @@ export class BattleScene {
     let totalDmg = 0;
     let actualHits = 0;
     let anyCrit = false;
-    let subMsg = '';
+    let lastHitRes = null;
+    let lastHitLoss = 0;
 
     for (let h = 0; h < plannedHits; h++) {
       if (defender.hp <= 0) break;
@@ -3135,12 +3327,9 @@ export class BattleScene {
       const randRoll = (217 + Math.floor(Math.random() * 39)) / 255;
       dmg = Math.max(1, Math.floor(dmg * randRoll));
 
-      const hitRes = this._applyDamageToTarget(defender, defVol, dmg, move.type);
-      if (hitRes.hitSubstitute) {
-        subMsg = hitRes.subBroke
-          ? ' The substitute faded!'
-          : ` The substitute took damage for ${defName}!`;
-      }
+      const hitHpBefore = defender.hp;
+      lastHitRes = this._applyDamageToTarget(defender, defVol, dmg, move.type);
+      lastHitLoss = Math.max(0, hitHpBefore - defender.hp);
       totalDmg += dmg;
       actualHits += 1;
 
@@ -3182,46 +3371,82 @@ export class BattleScene {
         audio.playHit();
       }
 
+      this._emitUI(moveAnnounce, {
+        hitEvent: {
+          target: isPlayerAttack ? 'enemy' : 'player',
+          dmg,
+          crit: isCrit,
+          eff,
+          moveType: move.type,
+          ts: Date.now() + 99 + h,
+        },
+      });
+
       if (plannedHits > 1 && h < plannedHits - 1 && defender.hp > 0) {
-        this._emitUI(`${atkPrefix}${atkName} used ${move.name}! Hit ${actualHits}! (-${dmg} HP)`, {
-          hitEvent: {
-            target: isPlayerAttack ? 'enemy' : 'player',
-            dmg,
-            crit: isCrit,
-            eff,
-            moveType: move.type,
-            ts: Date.now() + h,
-          },
-        });
-        await this._wait(220, true);
+        const perHitWait = Math.max(360, calcHpDrainMs(lastHitLoss, defender.maxHp, speed));
+        await this._waitRealMs(perHitWait);
+        if (!this.active) return 'ended';
       }
     }
 
-    await restorePositions();
+    await Promise.all([
+      restorePositions(),
+      this._waitHpDrain(lastHitLoss, defender.maxHp, 220),
+    ]);
+    if (!this.active) return 'ended';
+    atkModel?.play('Idle', { keepJuice: true });
+    defModel?.play('Idle', { keepJuice: true });
 
     // Selfdestruct / Explosion: user faints right after the strike
     if (isExplode) {
+      const atkHpBefore = attacker.hp;
       attacker.hp = 0;
+      if (atkHpBefore > 0) {
+        this._emitUI(moveAnnounce);
+        await this._waitHpDrain(atkHpBefore, attacker.maxHp, 150);
+        if (!this.active) return 'ended';
+      }
     }
 
-    let extraMsg = subMsg;
+    let anyFollowUp = false;
+
+    if (lastHitRes?.hitSubstitute) {
+      anyFollowUp = true;
+      await this._say(
+        lastHitRes.subBroke
+          ? 'The substitute faded!'
+          : `The substitute took damage for ${defName}!`,
+        800
+      );
+      if (!this.active) return 'ended';
+    }
     if (plannedHits > 1) {
-      extraMsg += ` Hit ${actualHits} time${actualHits === 1 ? '' : 's'}!`;
+      anyFollowUp = true;
+      await this._say(`Hit ${actualHits} time${actualHits === 1 ? '' : 's'}!`, 750);
+      if (!this.active) return 'ended';
     }
     if (anyCrit) {
-      extraMsg += ' A critical hit!';
+      anyFollowUp = true;
+      await this._say('A critical hit!', 850);
+      if (!this.active) return 'ended';
     }
     if (eff > 1.05) {
-      extraMsg += " It's super effective!";
+      anyFollowUp = true;
+      await this._say("It's super effective!", 850);
+      if (!this.active) return 'ended';
     } else if (eff < 0.95) {
-      extraMsg += " It's not very effective...";
+      anyFollowUp = true;
+      await this._say("It's not very effective...", 850);
+      if (!this.active) return 'ended';
     }
 
     // Fire-type damaging moves thaw a frozen defender immediately
     if (move.type === 'Fire' && defender.hp > 0 && defender.status === 'freeze') {
       defender.status = null;
       defender.statusTurns = 0;
-      extraMsg += ` ${defPrefix}${defName} was thawed out!`;
+      anyFollowUp = true;
+      await this._say(`${defPrefix}${defName} was thawed out!`, 800);
+      if (!this.active) return 'ended';
     }
 
     // Drain effect
@@ -3229,14 +3454,20 @@ export class BattleScene {
       const healAmt = Math.max(1, Math.round(totalDmg * move.drain));
       const before = attacker.hp;
       attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
-      if (attacker.hp > before) {
+      const healed = attacker.hp - before;
+      if (healed > 0) {
+        anyFollowUp = true;
         audio.playHeal?.();
         this.battleVfx?.playStatusMove('drain', toPos, fromPos, {
           style: move.vfx || move.type || 'Grass',
           move,
           animOff,
         });
-        extraMsg += ` Absorbed +${attacker.hp - before} HP!`;
+        await Promise.all([
+          this._say(`Sucked health from ${defPrefix}${defName}!`, 750),
+          this._waitHpDrain(healed, attacker.maxHp, 160),
+        ]);
+        if (!this.active) return 'ended';
       }
     }
 
@@ -3244,16 +3475,34 @@ export class BattleScene {
     if (move.payDay) {
       const bonus = Math.max(5, (attacker.level || 5) * 5);
       this.payDayCoins += bonus;
-      extraMsg += ` Coins scattered everywhere! (+₽${bonus})`;
+      anyFollowUp = true;
+      await this._say(`Coins scattered everywhere! (+₽${bonus})`, 750);
+      if (!this.active) return 'ended';
     }
 
     // Recoil damage
     if (move.recoil && totalDmg > 0 && attacker.hp > 0) {
       const recoilDmg = Math.max(1, Math.round(totalDmg * move.recoil));
+      const before = attacker.hp;
       attacker.hp = Math.max(0, attacker.hp - recoilDmg);
+      const recoilLost = before - attacker.hp;
       atkModel?.triggerJuice?.('hit');
       atkModel?.flash(0xf97316, 150);
-      extraMsg += ` ${atkPrefix}${atkName} was hit with recoil! (-${recoilDmg} HP)`;
+      anyFollowUp = true;
+      await Promise.all([
+        this._say(`${atkPrefix}${atkName} is hit with recoil!`, 750, {
+          hitEvent: {
+            target: isPlayerAttack ? 'player' : 'enemy',
+            dmg: recoilDmg,
+            crit: false,
+            eff: 1,
+            moveType: move.type,
+            ts: Date.now() + 199,
+          },
+        }),
+        this._waitHpDrain(recoilLost, attacker.maxHp, 160),
+      ]);
+      if (!this.active) return 'ended';
     }
 
     // Binding / Trapping moves (Wrap, Bind, Fire Spin, Clamp)
@@ -3267,25 +3516,35 @@ export class BattleScene {
     if (isTrapMove && defender.hp > 0 && defVol.substituteHp <= 0 && defVol.trappedTurns <= 0) {
       defVol.trappedTurns = 2 + Math.floor(Math.random() * 4);
       defVol.trappedMoveName = move.name;
-      extraMsg += ` ${defPrefix}${defName} was trapped by ${move.name}!`;
+      anyFollowUp = true;
+      await this._say(`${defPrefix}${defName} was trapped by ${move.name}!`, 750);
+      if (!this.active) return 'ended';
     }
 
     // Secondary status, confusion, flinch, stat drops on living defender (blocked by Substitute)
     if (defender.hp > 0 && defVol.substituteHp <= 0) {
       if (move.statusEffect && !defender.status && Math.random() < (move.statusChance ?? 0.15)) {
         this._inflictStatus(defender, defModel, move.statusEffect);
-        extraMsg += ` ${defPrefix}${defName} was ${STATUS_VERB[move.statusEffect]}!`;
+        anyFollowUp = true;
+        await this._say(`${defPrefix}${defName} was ${STATUS_VERB[move.statusEffect]}!`, 850);
+        if (!this.active) return 'ended';
       }
       if (move.confuseChance && defVol.confused <= 0 && Math.random() < move.confuseChance) {
         defVol.confused = 2 + Math.floor(Math.random() * 4);
-        extraMsg += ` ${defPrefix}${defName} became confused!`;
+        anyFollowUp = true;
+        await this._say(`${defPrefix}${defName} became confused!`, 800);
+        if (!this.active) return 'ended';
       }
       if (move.flinchChance && Math.random() < move.flinchChance) {
         defVol.flinched = true;
       }
       if (move.targetStatDrop && Math.random() <= (move.statDropChance ?? 1.0)) {
         const dropMsg = this._applyTargetStatDrops(defender, move.targetStatDrop, defPrefix, defName, defVol);
-        if (dropMsg) extraMsg += ` ${dropMsg}`;
+        if (dropMsg) {
+          anyFollowUp = true;
+          await this._say(dropMsg, 800);
+          if (!this.active) return 'ended';
+        }
       }
     }
 
@@ -3294,7 +3553,9 @@ export class BattleScene {
       atkVol.rampageMove = null;
       if (atkVol.confused <= 0) {
         atkVol.confused = 2 + Math.floor(Math.random() * 4);
-        extraMsg += ` ${atkPrefix}${atkName} became confused due to fatigue!`;
+        anyFollowUp = true;
+        await this._say(`${atkPrefix}${atkName} became confused due to fatigue!`, 850);
+        if (!this.active) return 'ended';
       }
     }
 
@@ -3303,20 +3564,9 @@ export class BattleScene {
       atkVol.recharge = true;
     }
 
-    const hitEvent = {
-      target: isPlayerAttack ? 'enemy' : 'player',
-      dmg: totalDmg,
-      crit: anyCrit,
-      eff,
-      moveType: move.type,
-      ts: Date.now() + 99,
-    };
-    this._emitUI(`${atkPrefix}${atkName} used ${move.name}! (-${totalDmg} HP)${extraMsg}`, {
-      hitEvent,
-    });
-    await this._wait(700);
-    atkModel?.play('Idle', { keepJuice: true });
-    defModel?.play('Idle', { keepJuice: true });
+    if (!anyFollowUp) {
+      await this._wait(220);
+    }
     return 'ok';
   }
 
@@ -3483,7 +3733,7 @@ export class BattleScene {
       this.battleVfx?.playCaptureWobble(_tmpVecA.set(groundOrbPos.x, groundOrbPos.y + 0.25, groundOrbPos.z), w, {
         animOff,
       });
-      await this._wait(780, true);
+      await this._wait(920, true);
     }
 
     const wildName = getDisplayName(this.wildCreature);
@@ -3511,10 +3761,10 @@ export class BattleScene {
       }
 
       this.playerModel?.triggerJuice?.('victory');
-      this._emitUI(
-        `Gotcha! ${wildName} (with Joe's face) was caught! ${xpSummary}`
+      await this._say(
+        `Gotcha! ${wildName} (with Joe's face) was caught! ${xpSummary}`,
+        1650
       );
-      await this._wait(1450);
       this.busy = false;
       this.callbacks.onBattleEnd?.({
         outcome: 'caught',
@@ -3537,14 +3787,13 @@ export class BattleScene {
         'Shoot! It was so close too!',
         'Gah! It was so close!',
       ];
-      this._emitUI(escapeTexts[Math.min(3, Math.max(0, wobbles))]);
       this.joeballModel.play('Open', { loop: THREE.LoopOnce });
       this.wildModel.root.visible = true;
       this.wildModel.root.scale.setScalar(1);
       this.battleVfx?.playCaptureBreakout(_tmpVecA.set(WILD_POS.x, WILD_POS.y + 0.65, WILD_POS.z), {
         animOff,
       });
-      await this._wait(450, true);
+      await this._say(escapeTexts[Math.min(3, Math.max(0, wobbles))], 900);
       this.group.remove(this.joeballModel.root);
       this.joeballModel.dispose?.();
       this.joeballModel = null;
@@ -3605,8 +3854,7 @@ export class BattleScene {
     clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
     clearCreatureVolatiles(this.enemyVolatiles, this.wildCreature);
     audio.playRun ? audio.playRun() : audio.playSelect();
-    this._emitUI(message);
-    await this._wait(550);
+    await this._say(message, 850);
     this.busy = false;
     this.callbacks.onBattleEnd?.({
       outcome: 'ran',
@@ -3709,8 +3957,7 @@ export class BattleScene {
     if (item.escapeWild) {
       this._playBattleItemPop(itemId, PLAYER_POS);
       audio.playSelect?.();
-      this._emitUI(`Used ${item.name}! The wild foe was distracted by the decoy!`);
-      await this._wait(700);
+      await this._say(`Used ${item.name}! The wild foe was distracted by the decoy!`, 850);
       await this._finishWildEscape('Got away safely!');
       return;
     }
@@ -3723,8 +3970,7 @@ export class BattleScene {
         animOff: this.options?.battleAnims === false,
       });
       this._playBattleItemPop(itemId, PLAYER_POS);
-      this._emitUI(`Used ${item.name} on ${targetName}: ${notes.join(', ')}!`);
-      await this._wait(780);
+      await this._say(`Used ${item.name} on ${targetName}: ${notes.join(', ')}!`, 850);
       const statEnemyRes = await this._enemyTurn();
       if (statEnemyRes === 'ended') return;
       if (this.playerCreature.hp > 0) {
@@ -3736,15 +3982,20 @@ export class BattleScene {
       }
       return;
     }
+    let healedHpAmt = 0;
     if (item.revive) {
       target.hp = Math.max(1, Math.round(target.maxHp * item.revive));
       target.status = null;
       target.statusTurns = 0;
+      healedHpAmt = target.hp;
       notes.push(`revived with ${target.hp} HP`);
     } else if (item.fullRestore) {
       const before = target.hp;
       target.hp = target.maxHp;
-      if (target.hp > before) notes.push(`restored ${target.hp - before} HP`);
+      if (target.hp > before) {
+        healedHpAmt = target.hp - before;
+        notes.push(`restored ${healedHpAmt} HP`);
+      }
       if (target.status) {
         target.status = null;
         target.statusTurns = 0;
@@ -3758,6 +4009,7 @@ export class BattleScene {
     if (!item.fullRestore && item.heal) {
       const before = target.hp;
       target.hp = Math.min(target.maxHp, target.hp + item.heal);
+      healedHpAmt = Math.max(healedHpAmt, target.hp - before);
       notes.push(`restored ${target.hp - before} HP`);
     }
     if (!item.fullRestore && item.curesStatus) {
@@ -3814,8 +4066,12 @@ export class BattleScene {
       });
       this._playBattleItemPop(itemId, PLAYER_POS);
     }
-    this._emitUI(`Used ${item.name} on ${targetName}: ${notes.join(', ')}!`);
-    await this._wait(780);
+    await Promise.all([
+      this._say(`Used ${item.name} on ${targetName}: ${notes.join(', ')}!`, 850),
+      target === this.playerCreature && healedHpAmt > 0
+        ? this._waitHpDrain(healedHpAmt, target.maxHp, 150)
+        : Promise.resolve(),
+    ]);
 
     const enemyRes = await this._enemyTurn();
     if (enemyRes === 'ended') return;
@@ -3846,8 +4102,7 @@ export class BattleScene {
     await this._spawnPlayerModel(next.speciesId);
     this._setHeroCamera();
     audio.playCreatureCry?.(next.speciesId);
-    this._emitUI(`Go! ${getDisplayName(next)}!`);
-    await this._wait(650);
+    await this._say(`Go! ${getDisplayName(next)}!`, 850);
     return true;
   }
 
@@ -3905,8 +4160,7 @@ export class BattleScene {
       clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
       clearCreatureVolatiles(this.enemyVolatiles, this.wildCreature);
       audio.playRun ? audio.playRun() : audio.playSelect();
-      this._emitUI('Got away safely!');
-      await this._wait(550);
+      await this._say('Got away safely!', 850);
       this.busy = false;
       this.callbacks.onBattleEnd?.({
         outcome: 'ran',
@@ -3922,8 +4176,7 @@ export class BattleScene {
       });
     } else {
       audio.playCatchFail?.();
-      this._emitUI("Can't escape!");
-      await this._wait(680);
+      await this._say("Can't escape!", 850);
       const enemyRes = await this._enemyTurn();
       if (enemyRes === 'ended') return;
       if (this.playerCreature.hp > 0) {
@@ -3992,15 +4245,15 @@ export class BattleScene {
     const { results } = this._distributeBattleXp(enemy, isTrainer);
     for (const entry of results) {
       audio.playExpTick?.();
-      this._emitUI(
-        `${entry.name} gained ${entry.gain} EXP. Points!${entry.tradedTag}`
+      await this._say(
+        `${entry.name} gained ${entry.gain} EXP. Points!${entry.tradedTag}`,
+        1050
       );
-      await this._wait(760);
 
       if (entry.leveledUp) {
         audio.playLevelUp?.();
         const d = entry.statDeltas || {};
-        this._emitUI(`${entry.name} grew to level ${entry.level}!`, {
+        await this._say(`${entry.name} grew to level ${entry.level}!`, 2100, {
           levelUpBox: {
             name: entry.name,
             level: entry.level,
@@ -4015,7 +4268,6 @@ export class BattleScene {
             deltas: { ...d },
           },
         });
-        await this._wait(1400);
         this._emitUI(`${entry.name} grew to level ${entry.level}!`, { levelUpBox: null });
       }
     }
@@ -4055,7 +4307,7 @@ export class BattleScene {
     return { leveledUp, statDeltas, canEvolveTo, pendingMoves };
   }
 
-  async _animateFaintDrop(model, speciesId, durationMs = 520) {
+  async _animateFaintDrop(model, speciesId, durationMs = 680) {
     audio.playFaint?.();
     const animOff = this.options?.battleAnims === false;
     const faintPos = _tmpVecA.copy(model?.root?.position || WILD_POS);
@@ -4118,8 +4370,7 @@ export class BattleScene {
       audio.setLowHpAlarm?.(false);
       await this._animateFaintDrop(this.playerModel, this.playerCreature?.speciesId);
       clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
-      this._emitUI(`${getDisplayName(this.playerCreature)} fainted!`);
-      await this._wait(750);
+      await this._say(`${getDisplayName(this.playerCreature)} fainted!`, 1050);
     }
 
     const isTrainer = this.mode === 'trainer';
@@ -4132,10 +4383,9 @@ export class BattleScene {
       audio.playMusic?.('victory');
       this.playerModel?.triggerJuice?.('victory');
       const wildLabel = this.mode === 'legendary' ? `Legendary ${wildName}` : `Wild ${wildName}`;
-      this._emitUI(`${wildLabel} fainted!`);
-      await this._wait(750);
+      await this._say(`${wildLabel} fainted!`, 1050);
       await this._presentBattleXp(this.wildCreature, false);
-      await this._wait(950);
+      await this._wait(750);
 
       clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
       const rewardMoney = Math.round(25 + this.wildCreature.level * 5);
@@ -4156,8 +4406,7 @@ export class BattleScene {
     }
 
     // Trainer battle fainted foe message + EXP distribution
-    this._emitUI(`Enemy ${wildName} fainted!`);
-    await this._wait(750);
+    await this._say(`Enemy ${wildName} fainted!`, 1050);
     await this._presentBattleXp(this.wildCreature, true);
 
     if (this.playerCreature && this.playerCreature.hp <= 0) {
@@ -4196,8 +4445,7 @@ export class BattleScene {
           await this._swapPlayerCreature(chosenIdx);
         }
       } else {
-        this._emitUI(`${trainerDisplay} is about to use ${nextName}!`);
-        await this._wait(700);
+        await this._say(`${trainerDisplay} is about to use ${nextName}!`, 900);
       }
 
       this.enemyIndex += 1;
@@ -4210,9 +4458,6 @@ export class BattleScene {
           : []
       );
       this.trainerNpcModel?.play('Challenge', { loop: THREE.LoopOnce });
-      this._emitUI(
-        `${trainerDisplay} sent out ${nextName} (Lv.${this.wildCreature.level})!`
-      );
       await this._spawnWildModel(this.wildCreature.speciesId);
       this._setHeroCamera();
       audio.playCreatureCry?.(this.wildCreature.speciesId);
@@ -4225,7 +4470,10 @@ export class BattleScene {
         }
       );
       this._syncPersistentEffects();
-      await this._wait(850);
+      await this._say(
+        `${trainerDisplay} sent out ${nextName} (Lv.${this.wildCreature.level})!`,
+        1000
+      );
       this.trainerNpcModel?.play('Idle');
       this._setHeroCamera();
       this.busy = false;
@@ -4250,25 +4498,21 @@ export class BattleScene {
     audio.playMusic?.(winTrack);
     this.playerModel?.triggerJuice?.('victory');
 
-    this._emitUI(`${this.playerName} defeated ${trainerDisplay}!`);
     await this._slideTrainerNpcForward();
-    await this._wait(680);
+    await this._say(`${this.playerName} defeated ${trainerDisplay}!`, 950);
 
     const rawQuote = Array.isArray(this.trainer?.dialogueAfter) ? this.trainer.dialogueAfter[0] : null;
     const quote = rawQuote ? this._formatDialogueText(rawQuote) : '';
     if (quote) {
-      this._emitUI(quote);
-      await this._wait(1350);
+      await this._say(quote, 1600);
     }
 
-    this._emitUI(`${this.playerName} got ₽${rewardMoney} for winning!`);
-    await this._wait(950);
+    await this._say(`${this.playerName} got ₽${rewardMoney} for winning!`, 1100);
 
     if (badge) {
       const badgeName = trainersMod.BADGES?.[badge]?.name || badge;
       audio.playBadge?.();
-      this._emitUI(`${this.playerName} received the ${badgeName}!`);
-      await this._wait(1500);
+      await this._say(`${this.playerName} received the ${badgeName}!`, 1750);
     }
 
     this.busy = false;
@@ -4293,14 +4537,10 @@ export class BattleScene {
     await this._animateFaintDrop(this.playerModel, this.playerCreature?.speciesId);
     clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
 
-    this._emitUI(`${getDisplayName(this.playerCreature)} fainted!`);
-    await this._wait(850);
+    await this._say(`${getDisplayName(this.playerCreature)} fainted!`, 1050);
 
     const nextIdx = this.party.findIndex((c) => c.hp > 0);
     if (nextIdx >= 0) {
-      this._emitUI(`Go! ${getDisplayName(this.party[nextIdx])}!`, {
-        mustSwitch: false,
-      });
       await this.switchCreature(nextIdx, true);
       return;
     }
@@ -4311,8 +4551,7 @@ export class BattleScene {
     if (this.trainer?.id === 'rival_lab') {
       // Special Oak's Lab Rival 1 case (core.asm L1136-1149): do NOT black out!
       await this._slideTrainerNpcForward();
-      this._emitUI('Yeah! Am I great or what?');
-      await this._wait(1100);
+      await this._say('Yeah! Am I great or what?', 1250);
       this.busy = false;
       this.callbacks.onBattleEnd?.({
         outcome: 'blackout',
@@ -4330,17 +4569,15 @@ export class BattleScene {
     }
 
     audio.stopMusic?.();
-    this._emitUI(`${this.playerName} is out of usable Copollamons!`, {
+    await this._say(`${this.playerName} is out of usable Copollamons!`, 1250, {
       blackoutFade: true,
     });
-    await this._wait(1050);
 
     audio.playBlackout?.();
-    this._emitUI(`${this.playerName} blacked out!`, {
+    await this._say(`${this.playerName} blacked out!`, 1400, {
       blackoutFade: true,
       blackoutFull: true,
     });
-    await this._wait(1150);
 
     this.busy = false;
     this.callbacks.onBattleEnd?.({

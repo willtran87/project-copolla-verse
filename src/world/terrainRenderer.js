@@ -96,15 +96,15 @@ function createGrassTexture() {
 function createDirtTexture() {
   return createSeamlessCanvasTexture((ctx, size) => {
     const rng = makeSeededRng(202);
-    ctx.fillStyle = '#d9be83';
+    ctx.fillStyle = '#d4ac66';
     ctx.fillRect(0, 0, size, size);
 
-    // Subtle compacted path warmth variation
-    for (let i = 0; i < 56; i++) {
+    // Richer compacted earth warmth variation
+    for (let i = 0; i < 64; i++) {
       const x = rng() * size;
       const y = rng() * size;
       const r = 14 + rng() * 26;
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(229, 205, 148, 0.45)' : 'rgba(196, 165, 108, 0.36)';
+      ctx.fillStyle = rng() > 0.45 ? 'rgba(232, 200, 136, 0.52)' : 'rgba(176, 136, 76, 0.44)';
       drawWrapped(size, (ox, oy) => {
         ctx.beginPath();
         ctx.ellipse(x + ox, y + oy, r, r * 0.72, 0.3, 0, Math.PI * 2);
@@ -112,24 +112,24 @@ function createDirtTexture() {
       });
     }
 
-    // Delicate pebble grain
-    for (let i = 0; i < 150; i++) {
+    // Crisp pebble grain
+    for (let i = 0; i < 165; i++) {
       const x = rng() * size;
       const y = rng() * size;
       const rx = 1.1 + rng() * 2.1;
       const ry = 0.8 + rng() * 1.4;
       const rot = rng() * Math.PI;
-      const dark = rng() > 0.4;
+      const dark = rng() > 0.38;
       drawWrapped(size, (ox, oy) => {
         ctx.save();
         ctx.translate(x + ox, y + oy);
         ctx.rotate(rot);
-        ctx.fillStyle = dark ? '#b7975c' : '#c9ab72';
+        ctx.fillStyle = dark ? '#9e7840' : '#c49b5d';
         ctx.beginPath();
         ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
         if (rx > 2.0) {
-          ctx.fillStyle = 'rgba(242, 224, 178, 0.55)';
+          ctx.fillStyle = 'rgba(246, 226, 176, 0.62)';
           ctx.beginPath();
           ctx.ellipse(-rx * 0.25, -ry * 0.25, rx * 0.4, ry * 0.35, 0, 0, Math.PI * 2);
           ctx.fill();
@@ -158,8 +158,8 @@ function roundedRectPath(ctx, x, y, w, h, r) {
 function createFlagstoneTexture() {
   return createSeamlessCanvasTexture((ctx, size) => {
     const rng = makeSeededRng(303);
-    // Grout base
-    ctx.fillStyle = '#bfb6a1';
+    // Crisp recessed mortar grout
+    ctx.fillStyle = '#928a7b';
     ctx.fillRect(0, 0, size, size);
 
     // 2x2 running-bond town flagstones (aligned per tile)
@@ -167,9 +167,9 @@ function createFlagstoneTexture() {
     const cols = 2;
     const cellW = size / cols;
     const cellH = size / rows;
-    const gap = 5;
+    const gap = 6;
 
-    const shades = ['#e4ddd0', '#e8e2d6', '#dfd7c8', '#e5dfd2'];
+    const shades = ['#ece7dc', '#f1ede3', '#e4ded0', '#eae4d8'];
     for (let r = 0; r < rows; r++) {
       const offsetX = r % 2 === 1 ? cellW * 0.5 : 0;
       for (let c = -1; c <= cols; c++) {
@@ -184,16 +184,16 @@ function createFlagstoneTexture() {
         ctx.fill();
 
         // Crisp top-left highlight & bottom-right bevel
-        ctx.strokeStyle = '#f1ece2';
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#faf7f0';
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
         ctx.moveTo(sx + 8, sy + sh - 8);
         ctx.lineTo(sx + 8, sy + 8);
         ctx.lineTo(sx + sw - 8, sy + 8);
         ctx.stroke();
 
-        ctx.strokeStyle = '#cfc7b5';
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#bfb6a4';
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
         ctx.moveTo(sx + sw - 6, sy + 10);
         ctx.lineTo(sx + sw - 6, sy + sh - 6);
@@ -206,7 +206,7 @@ function createFlagstoneTexture() {
     for (let i = 0; i < 90; i++) {
       const x = rng() * size;
       const y = rng() * size;
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(191, 182, 161, 0.28)' : 'rgba(255, 252, 245, 0.32)';
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(146, 138, 123, 0.24)' : 'rgba(255, 253, 248, 0.36)';
       drawWrapped(size, (ox, oy) => {
         ctx.fillRect(x + ox, y + oy, 2, 2);
       });
@@ -263,15 +263,15 @@ function createRockPathTexture() {
 function createTurfTexture() {
   return createSeamlessCanvasTexture((ctx, size) => {
     const rng = makeSeededRng(505);
-    ctx.fillStyle = '#267231';
+    ctx.fillStyle = '#1c5a25';
     ctx.fillRect(0, 0, size, size);
 
     // Deep dappled emerald foliage pockets
-    for (let i = 0; i < 72; i++) {
+    for (let i = 0; i < 84; i++) {
       const x = rng() * size;
       const y = rng() * size;
-      const r = 10 + rng() * 18;
-      ctx.fillStyle = rng() > 0.45 ? 'rgba(27, 89, 36, 0.58)' : 'rgba(54, 138, 60, 0.46)';
+      const r = 9 + rng() * 18;
+      ctx.fillStyle = rng() > 0.45 ? 'rgba(17, 64, 24, 0.62)' : 'rgba(42, 118, 48, 0.48)';
       drawWrapped(size, (ox, oy) => {
         ctx.beginPath();
         ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
@@ -279,25 +279,29 @@ function createTurfTexture() {
       });
     }
 
-    // Lush emerald grass clusters
-    for (let i = 0; i < 115; i++) {
+    // Dense 5-blade tall wild grass tufts
+    for (let i = 0; i < 145; i++) {
       const x = rng() * size;
       const y = rng() * size;
-      const h = 5 + rng() * 5.5;
-      const highlight = rng() > 0.42;
+      const h = 5.5 + rng() * 6.0;
+      const highlight = rng() > 0.38;
       drawWrapped(size, (ox, oy) => {
         const px = x + ox;
         const py = y + oy;
-        ctx.strokeStyle = highlight ? '#3c9445' : '#1a5423';
-        ctx.lineWidth = 1.65;
+        ctx.strokeStyle = highlight ? '#3aa145' : '#14441b';
+        ctx.lineWidth = 1.75;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(px, py);
-        ctx.lineTo(px - 2.6, py - h * 0.82);
+        ctx.lineTo(px - 3.6, py - h * 0.68);
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - 1.8, py - h * 0.92);
         ctx.moveTo(px, py);
         ctx.lineTo(px + 0.2, py - h);
         ctx.moveTo(px, py);
-        ctx.lineTo(px + 2.8, py - h * 0.78);
+        ctx.lineTo(px + 2.0, py - h * 0.88);
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + 3.8, py - h * 0.64);
         ctx.stroke();
       });
     }
@@ -476,11 +480,25 @@ export function buildPokeredTerrainMesh({
     }
   }
 
-  // Visual-only path promotion (never modifies pokeredWorldGrid collision data)
+  // Visual-only path & pier promotion (never modifies pokeredWorldGrid collision data)
   const visualCode = new Uint8Array(POKERED_W * POKERED_H);
   for (let tz = 0; tz < POKERED_H; tz++) {
     for (let tx = 0; tx < POKERED_W; tx++) {
       visualCode[tz * POKERED_W + tx] = getPokeredTile(tx, tz);
+    }
+  }
+  for (let tz = 1; tz < POKERED_H - 1; tz++) {
+    for (let tx = 1; tx < POKERED_W - 1; tx++) {
+      const idx = tz * POKERED_W + tx;
+      const c = visualCode[idx];
+      const n = getPokeredTile(tx, tz - 1);
+      const s = getPokeredTile(tx, tz + 1);
+      if (
+        (c === TILE_CODES.FENCE && (n === TILE_CODES.DOOR || n === TILE_CODES.BRIDGE) && s === TILE_CODES.BRIDGE) ||
+        (c === TILE_CODES.DOOR && n === TILE_CODES.BRIDGE && s === TILE_CODES.FENCE)
+      ) {
+        visualCode[idx] = TILE_CODES.BRIDGE;
+      }
     }
   }
 
@@ -672,7 +690,7 @@ export function buildPokeredTerrainMesh({
   const mat = new THREE.MeshLambertMaterial({
     flatShading: true,
   });
-  mat.customProgramCacheKey = () => 'pokered-tile-terrain-v1';
+  mat.customProgramCacheKey = () => 'pokered-tile-terrain-v2';
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -769,7 +787,8 @@ bool pokeredIsGrassSide(float c) {
 
 bool pokeredIsCurbSide(float c) {
   return c == TC_GROUND || c == TC_FENCE || c == TC_FLOWER || c == TC_TALL_GRASS ||
-         c == TC_CUT_TREE || c == TC_LEDGE_DOWN || c == TC_LEDGE_LEFT || c == TC_LEDGE_RIGHT;
+         c == TC_CUT_TREE || c == TC_LEDGE_DOWN || c == TC_LEDGE_LEFT || c == TC_LEDGE_RIGHT ||
+         c == TC_WATER;
 }
 
 bool pokeredIsStructure(float c) {
@@ -780,6 +799,7 @@ vec3 pokeredComputeGrassCol(
   vec2 ti,
   vec2 uvOrg,
   float tileRand,
+  float isTown,
   float isIndigo,
   float isHighland,
   float isForest,
@@ -789,16 +809,23 @@ vec3 pokeredComputeGrassCol(
 ) {
   vec3 grassTexCol = texture2D(uGrassTex, uvOrg).rgb;
   float checker = mod(ti.x + ti.y, 2.0);
-  vec3 grassCol = grassTexCol * (0.975 + 0.05 * tileRand) * (checker > 0.5 ? 1.018 : 0.982);
+  vec3 grassCol = grassTexCol * (0.975 + 0.05 * tileRand);
   if (isIndigo > 0.5) {
-    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.54, 0.59, 0.52)), 0.52);
+    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.54, 0.59, 0.52)), 0.52) * (checker > 0.5 ? 1.018 : 0.982);
   } else if (isHighland > 0.5) {
-    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.56, 0.62, 0.47)), 0.42);
+    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.56, 0.62, 0.47)), 0.42) * (checker > 0.5 ? 1.018 : 0.982);
   } else if (isForest > 0.5) {
-    grassCol *= vec3(0.86, 0.94, 0.85);
+    grassCol *= vec3(0.84, 0.93, 0.82) * (checker > 0.5 ? 1.018 : 0.982);
   } else if (isCinnabar > 0.5) {
     vec3 sandCol = hasSand ? preSandCol : texture2D(uSandTex, uvOrg).rgb;
     grassCol = mix(grassCol, sandCol * 0.92, 0.22);
+  } else if (isTown > 0.5) {
+    // Crisp manicured city lawn with subtle mowed turf striping
+    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.45, 0.78, 0.34)), 0.30);
+    grassCol *= (checker > 0.5 ? 1.045 : 0.955);
+  } else {
+    // Natural walkable route meadow grass (warmer sage-meadow contrast vs town lawns & tall grass)
+    grassCol *= vec3(0.92, 0.96, 0.84) * (checker > 0.5 ? 1.015 : 0.985);
   }
   return grassCol;
 }`
@@ -869,44 +896,60 @@ vec3 pokeredComputeGrassCol(
     vec3 slateCol = pokeredSrgbToLin(vec3(71.0 / 255.0, 85.0 / 255.0, 105.0 / 255.0));
     float rockLum = dot(rockTexCol, vec3(0.333));
     col = slateCol * (0.82 + 0.38 * rockLum) * (0.95 + 0.1 * tileRand);
+    float cliffWet = 0.0;
+    if (cN == TC_WATER) cliffWet = max(cliffWet, 1.0 - smoothstep(0.0, 0.26, dN));
+    if (cS == TC_WATER) cliffWet = max(cliffWet, 1.0 - smoothstep(0.0, 0.26, dS));
+    if (cW == TC_WATER) cliffWet = max(cliffWet, 1.0 - smoothstep(0.0, 0.26, dW));
+    if (cE == TC_WATER) cliffWet = max(cliffWet, 1.0 - smoothstep(0.0, 0.26, dE));
+    col *= mix(1.0, 0.68, cliffWet);
   } else if (code == TC_BUILDING) {
     vec3 foundCol = pokeredSrgbToLin(vec3(86.0 / 255.0, 98.0 / 255.0, 112.0 / 255.0));
     vec3 trimCol = pokeredSrgbToLin(vec3(66.0 / 255.0, 76.0 / 255.0, 88.0 / 255.0));
     float minEdge = min(min(dN, dS), min(dW, dE));
     col = mix(trimCol, foundCol, smoothstep(0.04, 0.11, minEdge));
   } else if (code == TC_TALL_GRASS) {
-    // Deep lush dappled emerald turf with crisp contoured border ring
+    // Deep lush dappled emerald turf with 5-tuft contact shadows & crisp contoured border ring
     vec3 turfTexCol = texture2D(uTurfTex, uvOrg).rgb;
-    col = turfTexCol * (0.95 + 0.08 * tileRand);
-    vec3 edgeDark = pokeredSrgbToLin(vec3(0.08, 0.28, 0.11));
-    vec3 edgeLight = pokeredSrgbToLin(vec3(0.20, 0.52, 0.23));
+    col = turfTexCol * (0.88 + 0.10 * tileRand);
+    float tuftDist = min(
+      length(tf - vec2(0.50, 0.50)),
+      min(
+        min(length(tf - vec2(0.28, 0.31)), length(tf - vec2(0.70, 0.33))),
+        min(length(tf - vec2(0.33, 0.70)), length(tf - vec2(0.71, 0.67)))
+      )
+    );
+    float tuftAO = 1.0 - smoothstep(0.06, 0.23, tuftDist);
+    col *= mix(1.0, 0.68, tuftAO);
+
+    vec3 edgeDark = pokeredSrgbToLin(vec3(0.04, 0.18, 0.07));
+    vec3 edgeLight = pokeredSrgbToLin(vec3(0.26, 0.64, 0.28));
 
     float rim = 0.0;
     float innerRim = 0.0;
 
     if (cN != TC_TALL_GRASS && cN != TC_TREE && cN != TC_CLIFF && cN != TC_BUILDING) {
-      float w = 0.105 + 0.025 * sin(tf.x * 25.1327 + sN.b * 6.283) + 0.012 * cos(tf.x * 50.265);
+      float w = 0.115 + 0.025 * sin(tf.x * 25.1327 + sN.b * 6.283) + 0.012 * cos(tf.x * 50.265);
       rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dN));
       innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dN));
     }
     if (cS != TC_TALL_GRASS && cS != TC_TREE && cS != TC_CLIFF && cS != TC_BUILDING) {
-      float w = 0.105 + 0.025 * sin(tf.x * 25.1327 + sS.b * 6.283) + 0.012 * cos(tf.x * 50.265);
+      float w = 0.115 + 0.025 * sin(tf.x * 25.1327 + sS.b * 6.283) + 0.012 * cos(tf.x * 50.265);
       rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dS));
       innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dS));
     }
     if (cW != TC_TALL_GRASS && cW != TC_TREE && cW != TC_CLIFF && cW != TC_BUILDING) {
-      float w = 0.105 + 0.025 * sin(tf.y * 25.1327 + sW.b * 6.283) + 0.012 * cos(tf.y * 50.265);
+      float w = 0.115 + 0.025 * sin(tf.y * 25.1327 + sW.b * 6.283) + 0.012 * cos(tf.y * 50.265);
       rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dW));
       innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dW));
     }
     if (cE != TC_TALL_GRASS && cE != TC_TREE && cE != TC_CLIFF && cE != TC_BUILDING) {
-      float w = 0.105 + 0.025 * sin(tf.y * 25.1327 + sE.b * 6.283) + 0.012 * cos(tf.y * 50.265);
+      float w = 0.115 + 0.025 * sin(tf.y * 25.1327 + sE.b * 6.283) + 0.012 * cos(tf.y * 50.265);
       rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dE));
       innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dE));
     }
 
-    col = mix(col, edgeLight, innerRim * 0.72);
-    col = mix(col, edgeDark, rim * 0.94);
+    col = mix(col, edgeLight, innerRim * 0.74);
+    col = mix(col, edgeDark, rim * 0.96);
   } else if (pokeredIsPathLike(code)) {
     bool townStone = (isTown > 0.5 || code == TC_GATE_PASS);
     bool highlandStone = (!townStone && isHighland > 0.5);
@@ -923,19 +966,19 @@ vec3 pokeredComputeGrassCol(
       if (pokeredIsCurbSide(cW) && dW < minCurbD) { minCurbD = dW; jointCoord = tf.y; }
       if (pokeredIsCurbSide(cE) && dE < minCurbD) { minCurbD = dE; jointCoord = tf.y; }
 
-      if (minCurbD < 0.13) {
-        vec3 curbTop = pokeredSrgbToLin(vec3(0.88, 0.84, 0.77));
-        vec3 curbOuter = pokeredSrgbToLin(vec3(0.50, 0.46, 0.39));
-        vec3 curbGrout = pokeredSrgbToLin(vec3(0.71, 0.67, 0.59));
+      if (minCurbD < 0.14) {
+        vec3 curbTop = pokeredSrgbToLin(vec3(0.92, 0.89, 0.83));
+        vec3 curbOuter = pokeredSrgbToLin(vec3(0.34, 0.31, 0.27));
+        vec3 curbGrout = pokeredSrgbToLin(vec3(0.68, 0.64, 0.56));
         float joint = 1.0 - smoothstep(0.0, 0.035, abs(fract(jointCoord * 2.0) - 0.5));
-        vec3 curbTone = mix(curbTop, curbGrout, joint * 0.68);
+        vec3 curbTone = mix(curbTop, curbGrout, joint * 0.72);
 
-        if (minCurbD < 0.028) {
+        if (minCurbD < 0.032) {
           col = curbOuter;
-        } else if (minCurbD < 0.102) {
+        } else if (minCurbD < 0.112) {
           col = curbTone;
         } else {
-          col = mix(curbGrout, col, smoothstep(0.102, 0.13, minCurbD));
+          col = mix(curbGrout, col, smoothstep(0.112, 0.14, minCurbD));
         }
       }
     } else if (highlandStone) {
@@ -984,9 +1027,9 @@ vec3 pokeredComputeGrassCol(
         trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.004, w + 0.062, dE));
       }
 
-      col *= mix(1.0, 0.80, trailShadow * (1.0 - grassOverlap));
+      col *= mix(1.0, 0.68, trailShadow * (1.0 - grassOverlap));
       if (grassOverlap > 0.001) {
-        vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
+        vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isTown, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
         col = mix(col, grassCol * 0.94, grassOverlap);
       }
     }
@@ -995,7 +1038,7 @@ vec3 pokeredComputeGrassCol(
       vec3 rockTexCol = texture2D(uRockPathTex, uvOrg).rgb;
       col = mix(pokeredSrgbToLin(vec3(0.28, 0.33, 0.41)), rockTexCol * 0.78, 0.5);
     } else {
-      vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
+      vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isTown, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
       col = mix(pokeredSrgbToLin(vec3(0.42, 0.25, 0.14)), grassCol * 0.82, 0.38);
     }
   } else if (code == TC_FLOWER) {
@@ -1009,10 +1052,10 @@ vec3 pokeredComputeGrassCol(
                                : pokeredSrgbToLin(vec3(0.42, 0.68, 0.98));
       col = dFl < 0.045 ? pokeredSrgbToLin(vec3(1.0, 0.95, 0.55)) : petal;
     } else {
-      col = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0)) * 0.98;
+      col = pokeredComputeGrassCol(ti, uvOrg, tileRand, isTown, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0)) * 0.98;
     }
   } else if (code == TC_CUT_TREE) {
-    vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
+    vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isTown, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
     float rCut = length(tf - vec2(0.5));
     col = mix(grassCol * 0.78, grassCol, smoothstep(0.24, 0.44, rCut));
   } else {
@@ -1047,16 +1090,25 @@ vec3 pokeredComputeGrassCol(
         inlandBlend = max(inlandBlend, 1.0 - smoothstep(w - 0.03, w + 0.04, dE));
       }
       if (inlandBlend > 0.001) {
-        vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, true, sandTexCol);
+        vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isTown, isIndigo, isHighland, isForest, isCinnabar, true, sandTexCol);
         col = mix(beachCol, grassCol, inlandBlend * 0.85);
       } else {
         col = beachCol;
       }
     } else {
-      col = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
+      col = pokeredComputeGrassCol(ti, uvOrg, tileRand, isTown, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
       if (code == TC_FENCE && isTown > 0.5) {
         col *= 1.02;
       }
+    }
+    // Crisp curb shadow where town lawn borders flagstone PATH
+    if (isTown > 0.5 && (code == TC_GROUND || code == TC_FENCE || code == TC_FLOWER)) {
+      float curbAO = 0.0;
+      if (pokeredIsPathLike(cN)) curbAO = max(curbAO, 1.0 - smoothstep(0.0, 0.12, dN));
+      if (pokeredIsPathLike(cS)) curbAO = max(curbAO, 1.0 - smoothstep(0.0, 0.12, dS));
+      if (pokeredIsPathLike(cW)) curbAO = max(curbAO, 1.0 - smoothstep(0.0, 0.12, dW));
+      if (pokeredIsPathLike(cE)) curbAO = max(curbAO, 1.0 - smoothstep(0.0, 0.12, dE));
+      col *= mix(1.0, 0.78, curbAO);
     }
   }
 
@@ -1311,8 +1363,8 @@ vec3 waterSrgbToLin(vec3 c) {
   waterCol = mix(waterCol, cDeep, smoothstep(3.6, 7.8, d));
 
   // Crisp #ddf6ff coastal seafoam right along the wet-sand waterline + delicate outer ripple
-  float shoreContact = smoothstep(0.64, 0.78, dr) * (1.0 - smoothstep(0.96, 1.16, dr));
-  float outerRipple = smoothstep(1.22, 1.32, dr) * (1.0 - smoothstep(1.36, 1.50, dr)) * 0.45;
+  float shoreContact = smoothstep(0.62, 0.76, dr) * (1.0 - smoothstep(0.95, 1.15, dr));
+  float outerRipple = smoothstep(1.20, 1.30, dr) * (1.0 - smoothstep(1.36, 1.50, dr)) * 0.48;
   float foamMask = clamp(shoreContact + outerRipple, 0.0, 1.0);
 
   waterCol = mix(waterCol, cFoam, foamMask);

@@ -78,8 +78,8 @@ const REGION_BUILDING_PALETTES = {
     roofs: [0xa63228, 0x8d2920],
   },
   IndigoPlateau: {
-    walls: [0xe6e9ee, 0xdce0e7],
-    roofs: [0xa16207, 0x8a5306],
+    walls: [0xe2e8f0, 0xdce2ec],
+    roofs: [0x4f46e5, 0x4338ca],
   },
 };
 
@@ -87,6 +87,18 @@ const DEFAULT_BUILDING_PALETTE = {
   walls: [0xf7f4ec, 0xf1f5f9, 0xebeef2],
   roofs: [0x2d7a53, 0xc8372d, 0x4b5b6e, 0xb8651f],
 };
+
+function createUnitUrnGeo(mergeGeoParts) {
+  const base = new THREE.CylinderGeometry(0.18, 0.24, 0.14, 8);
+  base.translate(0, 0.07, 0);
+  const stem = new THREE.CylinderGeometry(0.10, 0.15, 0.16, 8);
+  stem.translate(0, 0.22, 0);
+  const bowl = new THREE.CylinderGeometry(0.26, 0.14, 0.22, 8);
+  bowl.translate(0, 0.41, 0);
+  const rim = new THREE.CylinderGeometry(0.29, 0.27, 0.06, 8);
+  rim.translate(0, 0.55, 0);
+  return mergeGeoParts([base, stem, bowl, rim]);
+}
 
 /**
  * Creates a unit 1x1x1 tapered hipped roof prism centered at XZ with y in [0..1].
@@ -225,6 +237,13 @@ export function buildUnclaimedTownBuildings({
     return unitBoxGeo;
   });
 
+  const urnGeo = cachedGeo('bldg:stoneUrn', () => {
+    if (typeof mergeGeoParts === 'function') {
+      return createUnitUrnGeo(mergeGeoParts);
+    }
+    return unitBoxGeo;
+  });
+
   const makeBuckets = () => Array.from({ length: 16 }, () => []);
   const plinthBuckets = makeBuckets();
   const wallBuckets = makeBuckets();
@@ -233,6 +252,10 @@ export function buildUnclaimedTownBuildings({
   const winFrameBuckets = makeBuckets();
   const winGlassBuckets = makeBuckets();
   const doorBuckets = makeBuckets();
+  const shutterBuckets = makeBuckets();
+  const goldBuckets = makeBuckets();
+  const urnBuckets = makeBuckets();
+  const flameBuckets = makeBuckets();
 
   const doorLookupSet =
     functionalDoorSet == null
@@ -241,16 +264,16 @@ export function buildUnclaimedTownBuildings({
       ? functionalDoorSet
       : new Set(functionalDoorSet);
 
-  const isDoorAt = (bx, bz) => {
-    if (doorLookupSet) {
-      return doorLookupSet.has(`${bx},${bz}`) || doorLookupSet.has(bz * POKERED_W + bx);
-    }
-    return getPokeredTile(bx, bz) === TILE_CODES.DOOR;
+  const isFunctionalDoorAt = (bx, bz) => {
+    if (!doorLookupSet) return getPokeredTile(bx, bz) === TILE_CODES.DOOR;
+    return doorLookupSet.has(`${bx},${bz}`) || doorLookupSet.has(bz * POKERED_W + bx);
   };
 
-  const pushWindow = (ci, { x, y, z, rotY = 0, w, h, frameDepth = 0.09 }) => {
+  const pushWindow = (ci, { x, y, z, rotY = 0, w, h, frameDepth = 0.09, shutterColor = null }) => {
     const nx = Math.sin(rotY);
     const nz = Math.cos(rotY);
+    const tx = Math.cos(rotY);
+    const tz = -Math.sin(rotY);
     winFrameBuckets[ci].push({
       x: x + nx * 0.025,
       y,
@@ -281,6 +304,24 @@ export function buildUnclaimedTownBuildings({
       sy: Math.max(0.18, h * 0.77),
       sz: 0.024,
     });
+    // Louvered shutters flanking town windows
+    if (typeof shutterColor === 'number') {
+      const shW = Math.max(0.12, w * 0.28);
+      const shH = h * 0.94;
+      const shOff = w * 0.5 + shW * 0.5 + 0.025;
+      for (const side of [-1, 1]) {
+        shutterBuckets[ci].push({
+          x: x + nx * 0.02 + tx * (side * shOff),
+          y: y + h * 0.03,
+          z: z + nz * 0.02 + tz * (side * shOff),
+          rotY,
+          sx: shW,
+          sy: shH,
+          sz: 0.04,
+          color: shutterColor,
+        });
+      }
+    }
   };
 
   for (let tz = 0; tz < POKERED_H; tz++) {
@@ -329,14 +370,14 @@ export function buildUnclaimedTownBuildings({
       const tilesD = maxZ - tz + 1;
       const w = tilesW * TILE_SIZE - 0.12;
 
-      // Determine true functional doorway BEFORE sizing building depth so embedded DOOR tiles are never buried
+      // Determine doorway BEFORE sizing building depth so embedded DOOR tiles are never buried
       let hasDoor = false;
       let embeddedDoor = false;
       let doorX = cx;
       if (tilesW >= 2 && tilesD >= 2) {
         const halfMargin = Math.max(0, w * 0.5 - 0.65);
         for (let bx = tx; bx <= maxX; bx++) {
-          if (isDoorAt(bx, maxZ)) {
+          if (getPokeredTile(bx, maxZ) === TILE_CODES.DOOR) {
             const dw = tileToWorld(bx, maxZ);
             doorX = Math.max(cx - halfMargin, Math.min(cx + halfMargin, dw.x));
             hasDoor = true;
@@ -346,7 +387,7 @@ export function buildUnclaimedTownBuildings({
         }
         if (!embeddedDoor && maxZ + 1 < POKERED_H) {
           for (let bx = tx; bx <= maxX; bx++) {
-            if (isDoorAt(bx, maxZ + 1)) {
+            if (isFunctionalDoorAt(bx, maxZ + 1)) {
               const dw = tileToWorld(bx, maxZ + 1);
               doorX = Math.max(cx - halfMargin, Math.min(cx + halfMargin, dw.x));
               hasDoor = true;
@@ -360,7 +401,7 @@ export function buildUnclaimedTownBuildings({
       let d;
       if (hasDoor && embeddedDoor) {
         const northEdge = c0.z - TILE_SIZE * 0.5 + 0.08;
-        const southEdge = c1.z - 0.30;
+        const southEdge = c1.z - 0.46;
         d = Math.max(0.8, southEdge - northEdge);
         cz = (northEdge + southEdge) * 0.5;
       } else {
@@ -374,6 +415,12 @@ export function buildUnclaimedTownBuildings({
       const mapInfo = getPokeredMapAt
         ? getPokeredMapAt(Math.floor((tx + maxX) * 0.5), Math.floor((tz + maxZ) * 0.5))
         : null;
+      const isPlateau =
+        (mapInfo &&
+          (mapInfo.tileset === 'PLATEAU' ||
+            mapInfo.key === 'IndigoPlateau' ||
+            mapInfo.key === 'Route23')) ||
+        (tx < 24 && tz < 30);
       const palette =
         (mapInfo && REGION_BUILDING_PALETTES[mapInfo.key]) || DEFAULT_BUILDING_PALETTE;
       const wallColor = palette.walls[seed % palette.walls.length];
@@ -383,6 +430,292 @@ export function buildUnclaimedTownBuildings({
       const plinthLowerH = 0.11;
       const plinthUpperH = 0.13;
       const plinthH = plinthLowerH + plinthUpperH;
+
+      // Monumental pale-stone League terraces, colonnade wings & carved urn pedestals on Indigo Plateau / Route 23
+      if (isPlateau) {
+        const pushLeagueUrn = (ux, uy, uz, withFlame = true) => {
+          plinthBuckets[ci].push({
+            x: ux,
+            y: uy,
+            z: uz,
+            sx: 0.58,
+            sy: 0.12,
+            sz: 0.58,
+            color: 0xcbd5e1,
+          });
+          goldBuckets[ci].push({
+            x: ux,
+            y: uy + 0.12,
+            z: uz,
+            sx: 0.62,
+            sy: 0.05,
+            sz: 0.62,
+          });
+          urnBuckets[ci].push({
+            x: ux,
+            y: uy + 0.17,
+            z: uz,
+            sx: 1.0,
+            sy: 1.0,
+            sz: 1.0,
+          });
+          if (withFlame) {
+            flameBuckets[ci].push({
+              x: ux,
+              y: uy + 0.72,
+              z: uz,
+              sx: 0.24,
+              sy: 0.24,
+              sz: 0.24,
+            });
+          }
+        };
+
+        if (tilesW < 2 || tilesD < 2) {
+          const pedH = tilesW === 1 && tilesD === 1 ? 1.02 : 1.12;
+          const pedY = baseY + 0.26;
+          plinthBuckets[ci].push({
+            x: cx,
+            y: baseY,
+            z: cz,
+            sx: w + 0.18,
+            sy: 0.12,
+            sz: d + 0.18,
+            color: 0x64748b,
+          });
+          plinthBuckets[ci].push({
+            x: cx,
+            y: baseY + 0.12,
+            z: cz,
+            sx: w + 0.1,
+            sy: 0.14,
+            sz: d + 0.1,
+            color: 0x94a3b8,
+          });
+          wallBuckets[ci].push({
+            x: cx,
+            y: pedY,
+            z: cz,
+            sx: w,
+            sy: pedH,
+            sz: d,
+            color: 0xe2e8f0,
+          });
+          plinthBuckets[ci].push({
+            x: cx,
+            y: pedY + pedH * 0.55,
+            z: cz,
+            sx: w + 0.05,
+            sy: 0.1,
+            sz: d + 0.05,
+            color: 0x4338ca,
+          });
+          plinthBuckets[ci].push({
+            x: cx,
+            y: pedY + pedH,
+            z: cz,
+            sx: w + 0.14,
+            sy: 0.1,
+            sz: d + 0.14,
+            color: 0xcbd5e1,
+          });
+          goldBuckets[ci].push({
+            x: cx,
+            y: pedY + pedH + 0.1,
+            z: cz,
+            sx: w + 0.18,
+            sy: 0.06,
+            sz: d + 0.18,
+          });
+          const topY = pedY + pedH + 0.16;
+          if (tilesW === 1 && tilesD === 1) {
+            pushLeagueUrn(cx, topY, cz, true);
+          } else if (tilesW <= 2 && tilesD <= 2) {
+            pushLeagueUrn(cx, topY, cz, true);
+          } else if (tilesW >= tilesD) {
+            const endOff = Math.max(0.35, w * 0.5 - 0.45);
+            pushLeagueUrn(cx - endOff, topY, cz, false);
+            pushLeagueUrn(cx + endOff, topY, cz, false);
+          } else {
+            const endOff = Math.max(0.35, d * 0.5 - 0.45);
+            pushLeagueUrn(cx, topY, cz - endOff, false);
+            pushLeagueUrn(cx, topY, cz + endOff, false);
+          }
+          continue;
+        }
+
+        // Multi-tile Plateau wings: monumental pale-stone League terraces / colonnade wings
+        const isPlazaWing = tz < 28 && tx < 24;
+        const wingH = isPlazaWing ? (tz <= 12 ? 2.65 : 2.1) : 1.75;
+        const stepH = 0.28;
+        plinthBuckets[ci].push({
+          x: cx,
+          y: baseY,
+          z: cz,
+          sx: w + 0.24,
+          sy: 0.14,
+          sz: d + 0.24,
+          color: 0x64748b,
+        });
+        plinthBuckets[ci].push({
+          x: cx,
+          y: baseY + 0.14,
+          z: cz,
+          sx: w + 0.14,
+          sy: 0.14,
+          sz: d + 0.14,
+          color: 0x94a3b8,
+        });
+
+        const bodyY = baseY + stepH;
+        wallBuckets[ci].push({
+          x: cx,
+          y: bodyY,
+          z: cz,
+          sx: w,
+          sy: wingH,
+          sz: d,
+          color: 0xe2e8f0,
+        });
+        // Royal indigo frieze band + gold belt courses
+        plinthBuckets[ci].push({
+          x: cx,
+          y: bodyY + wingH - 0.34,
+          z: cz,
+          sx: w + 0.06,
+          sy: 0.22,
+          sz: d + 0.06,
+          color: 0x4338ca,
+        });
+        goldBuckets[ci].push({
+          x: cx,
+          y: bodyY + wingH - 0.38,
+          z: cz,
+          sx: w + 0.1,
+          sy: 0.05,
+          sz: d + 0.1,
+        });
+        goldBuckets[ci].push({
+          x: cx,
+          y: bodyY + wingH - 0.12,
+          z: cz,
+          sx: w + 0.16,
+          sy: 0.07,
+          sz: d + 0.16,
+        });
+
+        // Engaged pale-stone colonnade pilasters with gold capitals along front & back
+        const colCount = Math.max(2, Math.min(6, Math.floor(w / 1.45) + 1));
+        const usableSpan = Math.max(0.6, w - 0.44);
+        for (let i = 0; i < colCount; i++) {
+          const px =
+            colCount === 1
+              ? cx
+              : cx + (-0.5 + i / (colCount - 1)) * usableSpan;
+          for (const szSide of [-1, 1]) {
+            const pz = cz + szSide * (d * 0.5 + 0.01);
+            plinthBuckets[ci].push({
+              x: px,
+              y: bodyY,
+              z: pz,
+              sx: 0.28,
+              sy: 0.16,
+              sz: 0.24,
+              color: 0xcbd5e1,
+            });
+            plinthBuckets[ci].push({
+              x: px,
+              y: bodyY + 0.16,
+              z: pz,
+              sx: 0.22,
+              sy: wingH - 0.34,
+              sz: 0.18,
+              color: 0xf1f5f9,
+            });
+            goldBuckets[ci].push({
+              x: px,
+              y: bodyY + wingH - 0.18,
+              z: pz,
+              sx: 0.3,
+              sy: 0.09,
+              sz: 0.24,
+            });
+          }
+        }
+
+        // Gold-trimmed parapet & recessed flat stone terrace deck (NO cottage roof!)
+        const deckY = bodyY + wingH;
+        plinthBuckets[ci].push({
+          x: cx,
+          y: deckY,
+          z: cz,
+          sx: w + 0.24,
+          sy: 0.12,
+          sz: d + 0.24,
+          color: 0xcbd5e1,
+        });
+        plinthBuckets[ci].push({
+          x: cx,
+          y: deckY + 0.12,
+          z: cz,
+          sx: w - 0.16,
+          sy: 0.18,
+          sz: d - 0.16,
+          color: 0x94a3b8,
+        });
+        // Parapet front/back/side rails with gold coping
+        const paraH = 0.28;
+        for (const szSide of [-1, 1]) {
+          plinthBuckets[ci].push({
+            x: cx,
+            y: deckY + 0.12,
+            z: cz + szSide * (d * 0.5 - 0.05),
+            sx: w + 0.14,
+            sy: paraH,
+            sz: 0.16,
+            color: 0xdce2ec,
+          });
+          goldBuckets[ci].push({
+            x: cx,
+            y: deckY + 0.12 + paraH,
+            z: cz + szSide * (d * 0.5 - 0.05),
+            sx: w + 0.18,
+            sy: 0.06,
+            sz: 0.2,
+          });
+        }
+        for (const sxSide of [-1, 1]) {
+          plinthBuckets[ci].push({
+            x: cx + sxSide * (w * 0.5 - 0.05),
+            y: deckY + 0.12,
+            z: cz,
+            sx: 0.16,
+            sy: paraH,
+            sz: d + 0.14,
+            color: 0xdce2ec,
+          });
+          goldBuckets[ci].push({
+            x: cx + sxSide * (w * 0.5 - 0.05),
+            y: deckY + 0.12 + paraH,
+            z: cz,
+            sx: 0.2,
+            sy: 0.06,
+            sz: d + 0.18,
+          });
+        }
+
+        // Corner parapet urns / lit League braziers
+        const cornerUrnY = deckY + 0.12 + paraH + 0.06;
+        for (const sxSide of [-1, 1]) {
+          const ux = cx + sxSide * (w * 0.5 - 0.16);
+          const uz = cz + (d * 0.5 - 0.14);
+          pushLeagueUrn(ux, cornerUrnY, uz, isPlazaWing);
+          if (tilesD >= 3 || isPlazaWing) {
+            pushLeagueUrn(ux, cornerUrnY, cz - (d * 0.5 - 0.14), false);
+          }
+        }
+        continue;
+      }
 
       // Thin 1xN / Nx1 perimeter slivers: coherent 1.18m low-poly cut-stone town/garden walls
       if (tilesW < 2 || tilesD < 2) {
@@ -546,30 +879,39 @@ export function buildUnclaimedTownBuildings({
           : tilesW >= 2 && tilesD >= 2
           ? 1.85
           : 1.5;
-      const roofH = Math.min(1.22, Math.max(0.48, Math.min(w, d) * 0.32));
+      const roofH = Math.min(1.26, Math.max(0.52, Math.min(w, d) * 0.34));
 
-      // 1. Stepped stone foundation plinth
+      // 1. Stepped stone foundation plinth + crisp base molding cap
       plinthBuckets[ci].push({
         x: cx,
         y: baseY,
         z: cz,
-        sx: w + 0.2,
+        sx: w + 0.22,
         sy: plinthLowerH,
-        sz: d + 0.2,
+        sz: d + 0.22,
         color: 0x64748b,
       });
       plinthBuckets[ci].push({
         x: cx,
         y: baseY + plinthLowerH,
         z: cz,
-        sx: w + 0.1,
+        sx: w + 0.12,
         sy: plinthUpperH,
-        sz: d + 0.1,
+        sz: d + 0.12,
         color: 0x788496,
       });
-
-      // 2. Region-coherent stucco wall body
       const wallY = baseY + plinthH;
+      plinthBuckets[ci].push({
+        x: cx,
+        y: wallY - 0.025,
+        z: cz,
+        sx: w + 0.15,
+        sy: 0.05,
+        sz: d + 0.15,
+        color: 0x94a3b8,
+      });
+
+      // 2. Region-coherent stucco wall body + corner pilasters
       wallBuckets[ci].push({
         x: cx,
         y: wallY,
@@ -579,43 +921,57 @@ export function buildUnclaimedTownBuildings({
         sz: d,
         color: wallColor,
       });
+      for (const sxCorner of [-1, 1]) {
+        for (const szCorner of [-1, 1]) {
+          plinthBuckets[ci].push({
+            x: cx + sxCorner * (w * 0.5 - 0.05),
+            y: wallY,
+            z: cz + szCorner * (d * 0.5 - 0.05),
+            sx: 0.2,
+            sy: wallH,
+            sz: 0.2,
+            color: 0xdbe2ea,
+          });
+        }
+      }
 
-      // 3. Under-eave fascia & cornice trim band (+ mid-story band on tall buildings)
+      // 3. Under-eave fascia, overhanging soffit cornice & horizontal belt courses
       const roofBaseY = wallY + wallH;
       trimBuckets[ci].push({
         x: cx,
         y: roofBaseY - 0.11,
         z: cz,
-        sx: w + 0.16,
+        sx: w + 0.2,
         sy: 0.08,
-        sz: d + 0.16,
+        sz: d + 0.2,
       });
       trimBuckets[ci].push({
         x: cx,
         y: roofBaseY - 0.03,
         z: cz,
-        sx: w + 0.26,
-        sy: 0.05,
-        sz: d + 0.26,
+        sx: w + 0.36,
+        sy: 0.06,
+        sz: d + 0.36,
       });
-      if (wallH >= 2.45) {
-        trimBuckets[ci].push({
+      if (wallH >= 1.85) {
+        plinthBuckets[ci].push({
           x: cx,
-          y: wallY + 1.24,
+          y: wallY + (wallH >= 2.45 ? 1.24 : wallH * 0.48),
           z: cz,
-          sx: w + 0.08,
+          sx: w + 0.1,
           sy: 0.06,
-          sz: d + 0.08,
+          sz: d + 0.1,
+          color: 0xcbd5e1,
         });
       }
 
-      // 4. Pitched hipped roof + ridge beam (+ chimney on larger homes)
-      const roofW = w + 0.34;
-      const roofD = d + 0.34;
+      // 4. Overhanging pitched hipped roof + ridge beam + finials + roof vents/skylights
+      const roofW = w + 0.46;
+      const roofD = d + 0.46;
       const rotateRoof = w < d;
       roofBuckets[ci].push({
         x: cx,
-        y: roofBaseY + 0.01,
+        y: roofBaseY + 0.015,
         z: cz,
         rotY: rotateRoof ? Math.PI * 0.5 : 0,
         sx: rotateRoof ? roofD : roofW,
@@ -625,40 +981,81 @@ export function buildUnclaimedTownBuildings({
       });
 
       const ridgeSpan = (rotateRoof ? roofD : roofW) * 0.58;
-      const ridgeCross = Math.max(0.14, (rotateRoof ? roofW : roofD) * 0.11);
+      const ridgeCross = Math.max(0.15, (rotateRoof ? roofW : roofD) * 0.11);
       trimBuckets[ci].push({
         x: cx,
         y: roofBaseY + roofH - 0.01,
         z: cz,
         sx: rotateRoof ? ridgeCross : ridgeSpan,
-        sy: 0.08,
+        sy: 0.09,
         sz: rotateRoof ? ridgeSpan : ridgeCross,
       });
-
-      if (tilesW >= 3 && tilesD >= 2 && seed % 3 !== 0) {
-        const chX = cx + (seed % 2 === 0 ? 1 : -1) * (w * 0.26);
-        const chZ = cz - d * 0.18;
-        const chY = roofBaseY + roofH * 0.45;
-        plinthBuckets[ci].push({
-          x: chX,
-          y: chY,
-          z: chZ,
-          sx: 0.34,
-          sy: roofH * 0.72,
-          sz: 0.34,
-          color: 0x64748b,
-        });
+      for (const side of [-1, 1]) {
+        const finOff = side * (ridgeSpan * 0.48);
         trimBuckets[ci].push({
-          x: chX,
-          y: chY + roofH * 0.72,
-          z: chZ,
-          sx: 0.42,
-          sy: 0.07,
-          sz: 0.42,
+          x: cx + (rotateRoof ? 0 : finOff),
+          y: roofBaseY + roofH + 0.06,
+          z: cz + (rotateRoof ? finOff : 0),
+          sx: 0.12,
+          sy: 0.12,
+          sz: 0.12,
         });
       }
 
-      // 5. Front doorway (ONLY when row maxZ or maxZ + 1 has an actual DOOR tile)
+      if (tilesW >= 3 && tilesD >= 2) {
+        if (seed % 3 !== 0) {
+          // Architectural roof vent / skylight cupola on front slope
+          const ventX = cx + (seed % 2 === 0 ? 1 : -1) * (w * 0.22);
+          const ventZ = cz + d * 0.18;
+          const ventY = roofBaseY + roofH * 0.48;
+          trimBuckets[ci].push({
+            x: ventX,
+            y: ventY,
+            z: ventZ,
+            sx: 0.52,
+            sy: 0.24,
+            sz: 0.42,
+          });
+          winGlassBuckets[ci].push({
+            x: ventX,
+            y: ventY + 0.06,
+            z: ventZ + 0.215,
+            sx: 0.36,
+            sy: 0.14,
+            sz: 0.03,
+          });
+          roofBuckets[ci].push({
+            x: ventX,
+            y: ventY + 0.24,
+            z: ventZ,
+            sx: 0.62,
+            sy: 0.18,
+            sz: 0.5,
+            color: roofColor,
+          });
+        } else {
+          // Louvered architectural ridge vent cap
+          trimBuckets[ci].push({
+            x: cx,
+            y: roofBaseY + roofH + 0.05,
+            z: cz,
+            sx: 0.48,
+            sy: 0.16,
+            sz: 0.48,
+          });
+          plinthBuckets[ci].push({
+            x: cx,
+            y: roofBaseY + roofH + 0.16,
+            z: cz,
+            sx: 0.56,
+            sy: 0.06,
+            sz: 0.56,
+            color: 0xcbd5e1,
+          });
+        }
+      }
+
+      // 5. Front doorway (when row maxZ has a DOOR tile or maxZ + 1 has a functional DOOR)
       const southWallZ = cz + d * 0.5;
       if (hasDoor) {
         // Stone threshold step
@@ -722,33 +1119,21 @@ export function buildUnclaimedTownBuildings({
         });
       }
 
-      // 6. Framed recessed mullioned windows on south facade (+ side walls)
+      // 6. Framed recessed mullioned windows + shutters on south facade (+ side walls)
       const isTwoStory = wallH >= 2.45;
       const winY1 = wallY + (isTwoStory ? 0.56 : wallH * (!hasDoor ? 0.40 : 0.36));
       const winH1 = isTwoStory ? 0.56 : Math.min(!hasDoor ? 0.72 : 0.66, wallH * (!hasDoor ? 0.44 : 0.42));
-      const winW1 = !hasDoor ? 0.58 : tilesW >= 2 ? 0.54 : 0.46;
-
-      if (!hasDoor) {
-        // Subtle base molding band on non-enterable town buildings to unify plinth-to-wall transition
-        plinthBuckets[ci].push({
-          x: cx,
-          y: wallY - 0.02,
-          z: cz,
-          sx: w + 0.12,
-          sy: 0.05,
-          sz: d + 0.12,
-          color: 0x94a3b8,
-        });
-      }
+      const winW1 = !hasDoor ? 0.56 : tilesW >= 2 ? 0.52 : 0.44;
+      const useShutterColor = tilesW >= 3 ? roofColor : null;
 
       const frontCols = Math.max(1, Math.min(4, tilesW));
-      const usableW = Math.max(0.5, w - 0.56);
+      const usableW = Math.max(0.5, w - 0.68);
       for (let i = 0; i < frontCols; i++) {
         const wx =
           frontCols === 1
             ? cx
             : cx + (-0.5 + (i + 0.5) / frontCols) * usableW;
-        if (!hasDoor || Math.abs(wx - doorX) >= 0.74) {
+        if (!hasDoor || Math.abs(wx - doorX) >= 0.78) {
           pushWindow(ci, {
             x: wx,
             y: winY1,
@@ -756,6 +1141,7 @@ export function buildUnclaimedTownBuildings({
             rotY: 0,
             w: tilesW === 2 && hasDoor ? 0.44 : winW1,
             h: winH1,
+            shutterColor: useShutterColor,
           });
         }
         if (isTwoStory) {
@@ -766,14 +1152,15 @@ export function buildUnclaimedTownBuildings({
             rotY: 0,
             w: winW1,
             h: 0.52,
+            shutterColor: useShutterColor,
           });
         }
       }
 
       if (tilesW >= 3 || tilesD >= 3 || !hasDoor) {
         const sideCols = tilesD >= 3 ? 2 : 1;
-        const usableD = Math.max(0.5, d - 0.64);
-        const sideWinW = tilesD >= 2 ? (!hasDoor ? 0.54 : 0.52) : 0.42;
+        const usableD = Math.max(0.5, d - 0.72);
+        const sideWinW = tilesD >= 2 ? (!hasDoor ? 0.52 : 0.5) : 0.42;
         for (const side of [-1, 1]) {
           const sxPos = cx + side * (w * 0.5);
           const rotY = side * Math.PI * 0.5;
@@ -789,6 +1176,7 @@ export function buildUnclaimedTownBuildings({
               rotY,
               w: sideWinW,
               h: winH1,
+              shutterColor: tilesD >= 3 ? roofColor : null,
             });
             if (isTwoStory) {
               pushWindow(ci, {
@@ -798,6 +1186,7 @@ export function buildUnclaimedTownBuildings({
                 rotY,
                 w: sideWinW,
                 h: 0.52,
+                shutterColor: tilesD >= 3 ? roofColor : null,
               });
             }
           }
@@ -821,19 +1210,25 @@ export function buildUnclaimedTownBuildings({
   emitChunkedBatches(
     trimBuckets,
     unitBoxGeo,
-    stdMat(0x26303d, { flatShading: true, roughness: 0.72 }),
+    stdMat(0x1e293b, { flatShading: true, roughness: 0.72 }),
     { castShadow: true, receiveShadow: true }
   );
   emitChunkedBatches(
     roofBuckets,
     hippedRoofGeo,
-    stdMat(0xffffff, { flatShading: true, roughness: 0.74 }),
+    stdMat(0xffffff, { flatShading: true, roughness: 0.72 }),
     { castShadow: true, receiveShadow: true }
+  );
+  emitChunkedBatches(
+    shutterBuckets,
+    unitBoxGeo,
+    stdMat(0xffffff, { flatShading: true, roughness: 0.74 }),
+    { castShadow: false, receiveShadow: true }
   );
   emitChunkedBatches(
     winFrameBuckets,
     winFrameGeo,
-    stdMat(0x26303d, { flatShading: true, roughness: 0.72 }),
+    stdMat(0x1e293b, { flatShading: true, roughness: 0.72 }),
     { castShadow: false, receiveShadow: true }
   );
   emitChunkedBatches(
@@ -841,8 +1236,8 @@ export function buildUnclaimedTownBuildings({
     unitBoxGeo,
     stdMat(0x7dd3fc, {
       emissive: 0x0284c7,
-      emissiveIntensity: 0.28,
-      roughness: 0.18,
+      emissiveIntensity: 0.26,
+      roughness: 0.22,
       metalness: 0.25,
     }),
     { castShadow: false, receiveShadow: false }
@@ -852,6 +1247,33 @@ export function buildUnclaimedTownBuildings({
     unitBoxGeo,
     stdMat(0x7c3f1d, { flatShading: true, roughness: 0.74 }),
     { castShadow: false, receiveShadow: true }
+  );
+  emitChunkedBatches(
+    goldBuckets,
+    unitBoxGeo,
+    stdMat(0xfacc15, {
+      emissive: 0xd97706,
+      emissiveIntensity: 0.25,
+      roughness: 0.32,
+      metalness: 0.55,
+    }),
+    { castShadow: false, receiveShadow: true }
+  );
+  emitChunkedBatches(
+    urnBuckets,
+    urnGeo,
+    stdMat(0x94a3b8, { flatShading: true, roughness: 0.82 }),
+    { castShadow: true, receiveShadow: true }
+  );
+  emitChunkedBatches(
+    flameBuckets,
+    unitBoxGeo,
+    stdMat(0xfef08a, {
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    }),
+    { castShadow: false, receiveShadow: false }
   );
 }
 
@@ -874,8 +1296,8 @@ export function buildDetailedGateArches({
   const stoneMat = stdMat(0x64748b, { flatShading: true, roughness: 0.86 });
   const capStoneMat = stdMat(0x94a3b8, { flatShading: true, roughness: 0.82 });
   const wallMat = stdMat(0xc8372d, { flatShading: true, roughness: 0.78 });
-  const trimMat = stdMat(0x26303d, { flatShading: true, roughness: 0.72 });
-  const roofMat = stdMat(0x1e293b, { flatShading: true, roughness: 0.68 });
+  const trimMat = stdMat(0x1e293b, { flatShading: true, roughness: 0.72 });
+  const roofMat = stdMat(0x1e293b, { flatShading: true, roughness: 0.70 });
   const roofTileMat = stdMat(0x334155, { flatShading: true, roughness: 0.72 });
   const goldMat = stdMat(0xfacc15, {
     emissive: 0xd97706,

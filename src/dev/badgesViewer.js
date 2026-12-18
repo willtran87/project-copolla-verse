@@ -526,7 +526,8 @@ class BadgesViewerApp {
     const scaledSize = new THREE.Vector3();
     scaledBox.getSize(scaledSize);
     const rawSize = new THREE.Vector3();
-    if (rawEntry?.scene) new THREE.Box3().setFromObject(rawEntry.scene).getSize(rawSize);
+    if (rawEntry?.rawSize) rawSize.copy(rawEntry.rawSize);
+    else if (rawEntry?.gltf?.scene) new THREE.Box3().setFromObject(rawEntry.gltf.scene).getSize(rawSize);
     else rawSize.copy(scaledSize);
 
     this.currentDiagnostics = {

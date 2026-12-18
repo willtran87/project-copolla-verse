@@ -114,7 +114,7 @@ SPECS: list[dict] = [
         "cowl_main": "main",
         "cowl_accent": "hi",
         "palette": {
-            "main": "#e06c28",
+            "main": "#e87d32",
             "dark": "#1e1e26",
             "hi": "#f6ecd4",
             "cream": "#f6ecd4",
@@ -139,7 +139,7 @@ SPECS: list[dict] = [
         "cowl_accent": "cream",
         "cowl_extra": 0.028,
         "palette": {
-            "main": "#e06c28",
+            "main": "#e87d32",
             "dark": "#1e1e26",
             "hi": "#f6ecd4",
             "cream": "#f6ecd4",
@@ -547,7 +547,7 @@ SPECS: list[dict] = [
         "features": ["ears_round", "hippo_jaw", "belly_plates", "shellder_tail"],
         "preview": True,
         "target_z": 0.52,
-        "ortho_scale": 1.68,
+        "ortho_scale": 1.90,
     },
 ]
 

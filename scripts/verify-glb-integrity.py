@@ -368,8 +368,17 @@ def check_bilateral_front_parity(verts, cols, tris) -> str | None:
 
 REQUIRED_ANIMATIONS = ("Idle", "Walk", "Attack", "Hit")
 GROUND_CLIP_MIN_Y = -0.025
-SELF_CLIP_DEPTH_THRESH = 0.12
+SELF_CLIP_DEPTH_THRESH = 0.075
 SELF_CLIP_MIN_VERTS = 8
+
+# Legitimate multi-head / separate-canopy species with flush face on Body plus Head bone geometry.
+BALLOON_HEAD_BONE_SPLIT_EXEMPT: set[str] = {
+    "kangaskhanjoe.glb",
+    "weezingjoe.glb",
+    "oddishjoe.glb",
+    "gloomjoe.glb",
+    "vileplumejoe.glb",
+}
 _FX_BONE_PREFIXES = ("fx", "flame", "gas", "vine")
 # Species whose shell/pod geometry intentionally encloses an inner head/twin pod at rest.
 SELF_CLIP_EXEMPT: set[str] = {
@@ -377,6 +386,183 @@ SELF_CLIP_EXEMPT: set[str] = {
     "cloysterjoe.glb",
     "weezingjoe.glb",
 }
+
+# Species with intentionally floating FX (Gas/Orb) or tail-tip-anchored Flame plumes.
+DISTAL_LIMB_CLIP_EXEMPT: set[str] = {
+    "dugtriojoe.glb",  # Arm.L/R are side mole heads rising from the shared dirt mound
+}
+
+FX_ATTACHMENT_EXEMPT: set[str] = {
+    "gastlyjoe.glb",
+    "koffingjoe.glb",
+    "weezingjoe.glb",
+    "omnijoe.glb",
+    "moltresjoe.glb",
+}
+_FX_SKIP_PREFIXES = ("gas", "orbcore", "orbring", "flame")
+FX_TOUCH_DIST = 0.035
+FX_MAX_ROT_DEG = 5.0
+FX_MAX_PIVOT_DIST = 0.14
+
+
+def _quat_mul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    )
+
+
+def _quat_rot(q, v):
+    qx, qy, qz, qw = q
+    vx, vy, vz = v
+    tx = 2.0 * (qy * vz - qz * vy)
+    ty = 2.0 * (qz * vx - qx * vz)
+    tz = 2.0 * (qx * vy - qy * vx)
+    return (
+        vx + qw * tx + qy * tz - qz * ty,
+        vy + qw * ty + qz * tx - qx * tz,
+        vz + qw * tz + qx * ty - qy * tx,
+    )
+
+
+def _node_world_positions(gltf: dict) -> dict[int, tuple[float, float, float]]:
+    nodes = gltf.get("nodes", [])
+    parents: dict[int, int] = {}
+    for i, nd in enumerate(nodes):
+        for ch in nd.get("children", []):
+            parents[ch] = i
+    cache: dict[int, tuple] = {}
+
+    def _get_trs(i: int):
+        if i in cache:
+            return cache[i]
+        nd = nodes[i]
+        t = tuple(nd.get("translation", (0.0, 0.0, 0.0)))
+        r = tuple(nd.get("rotation", (0.0, 0.0, 0.0, 1.0)))
+        s = tuple(nd.get("scale", (1.0, 1.0, 1.0)))
+        if i in parents:
+            pt, pr, ps = _get_trs(parents[i])
+            st = (t[0] * ps[0], t[1] * ps[1], t[2] * ps[2])
+            rt = _quat_rot(pr, st)
+            res = ((pt[0] + rt[0], pt[1] + rt[1], pt[2] + rt[2]), _quat_mul(pr, r), (ps[0] * s[0], ps[1] * s[1], ps[2] * s[2]))
+        else:
+            res = (t, r, s)
+        cache[i] = res
+        return res
+
+    return {i: _get_trs(i)[0] for i in range(len(nodes))}
+
+
+def check_animated_fx_attachment(gltf: dict, blob: bytes, fname: str = "") -> str | None:
+    """Fail if an animated Fx* bone rotates > 5 deg around a pivot > 0.14m from attached body vertices."""
+    if fname in FX_ATTACHMENT_EXEMPT:
+        return None
+    skins = gltf.get("skins", [])
+    if not skins or not skins[0].get("joints"):
+        return None
+    joints = skins[0]["joints"]
+    nodes = gltf.get("nodes", [])
+    jnames = [nodes[ni].get("name", f"j{i}") for i, ni in enumerate(joints)]
+
+    fx_joints: dict[int, int] = {}
+    for ji, nm in enumerate(jnames):
+        low = nm.lower()
+        if low.startswith(_FX_SKIP_PREFIXES):
+            continue
+        if low.startswith("fx"):
+            fx_joints[ji] = joints[ji]
+    if not fx_joints:
+        return None
+
+    # Compute max rotation angle (deg) from rest pose for each Fx* joint across all clips.
+    fx_max_deg: dict[int, float] = {ji: 0.0 for ji in fx_joints}
+    ni_to_ji = {ni: ji for ji, ni in fx_joints.items()}
+    for anim in gltf.get("animations", []):
+        samps = anim.get("samplers", [])
+        for ch in anim.get("channels", []):
+            tgt = ch.get("target", {})
+            ni = tgt.get("node")
+            if ni not in ni_to_ji or tgt.get("path") != "rotation":
+                continue
+            ji = ni_to_ji[ni]
+            q0 = tuple(nodes[ni].get("rotation", (0.0, 0.0, 0.0, 1.0)))
+            out = read_accessor(gltf, blob, samps[ch["sampler"]]["output"])
+            for q in out:
+                dot = min(1.0, abs(q[0] * q0[0] + q[1] * q0[1] + q[2] * q0[2] + q[3] * q0[3]))
+                deg = math.degrees(2.0 * math.acos(dot))
+                if deg > fx_max_deg[ji]:
+                    fx_max_deg[ji] = deg
+
+    active_fx = {ji for ji, deg in fx_max_deg.items() if deg > FX_MAX_ROT_DEG}
+    if not active_fx:
+        return None
+
+    # Spatial hash of non-FX body vertices for fast rest-pose proximity queries.
+    cell = FX_TOUCH_DIST
+    t2 = FX_TOUCH_DIST * FX_TOUCH_DIST
+    non_fx_grid: dict[tuple[int, int, int], list[tuple[float, float, float]]] = defaultdict(list)
+    fx_verts: dict[int, list[tuple[float, float, float]]] = {ji: [] for ji in active_fx}
+
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            attrs = prim.get("attributes", {})
+            if "POSITION" not in attrs or "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
+                continue
+            pos = read_accessor(gltf, blob, attrs["POSITION"])
+            jnts = read_accessor(gltf, blob, attrs["JOINTS_0"])
+            wgts = read_accessor(gltf, blob, attrs["WEIGHTS_0"])
+            for vi in range(len(pos)):
+                w, j, p = wgts[vi], jnts[vi], pos[vi]
+                assigned_fx = False
+                for k in range(4):
+                    if j[k] in active_fx and w[k] >= 0.25:
+                        fx_verts[j[k]].append(p)
+                        assigned_fx = True
+                if not assigned_fx:
+                    best_k = max(range(4), key=lambda k: w[k])
+                    dj = j[best_k] if w[best_k] >= 0.25 else -1
+                    if dj >= 0 and not jnames[dj].lower().startswith(("fx", "gas", "orb", "flame")):
+                        key = (int(math.floor(p[0] / cell)), int(math.floor(p[1] / cell)), int(math.floor(p[2] / cell)))
+                        non_fx_grid[key].append(p)
+
+    wps = _node_world_positions(gltf)
+    for ji in sorted(active_fx):
+        head = wps[joints[ji]]
+        max_pivot_dist = 0.0
+        touch_count = 0
+        for p in fx_verts[ji]:
+            cx = int(math.floor(p[0] / cell))
+            cy = int(math.floor(p[1] / cell))
+            cz = int(math.floor(p[2] / cell))
+            near = False
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for dz in (-1, 0, 1):
+                        for q in non_fx_grid.get((cx + dx, cy + dy, cz + dz), ()):
+                            if (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 <= t2:
+                                near = True
+                                break
+                        if near:
+                            break
+                    if near:
+                        break
+                if near:
+                    break
+            if near:
+                touch_count += 1
+                dh = math.sqrt((p[0] - head[0]) ** 2 + (p[1] - head[1]) ** 2 + (p[2] - head[2]) ** 2)
+                if dh > max_pivot_dist:
+                    max_pivot_dist = dh
+        if touch_count > 0 and max_pivot_dist > FX_MAX_PIVOT_DIST:
+            return (
+                f"detached animated FX rig: {jnames[ji]} rotates {fx_max_deg[ji]:.1f} deg "
+                f"around pivot {max_pivot_dist:.3f}m from {touch_count} attached vertices"
+            )
+    return None
 
 
 def check_ground_clipping(verts) -> str | None:
@@ -498,8 +684,55 @@ def _min_dist_to_tri_records(p: tuple[float, float, float], tri_records: list) -
     return math.sqrt(best_d2)
 
 
+def check_balloon_head_bone_split(gltf: dict, blob: bytes, fname: str = "") -> str | None:
+    """Catch single-body flush-face-on-Body creatures with unexempted Head bone geometry."""
+    if fname in BALLOON_HEAD_BONE_SPLIT_EXEMPT:
+        return None
+    skins = gltf.get("skins", [])
+    if not skins or not skins[0].get("joints"):
+        return None
+    nodes = gltf.get("nodes", [])
+    jnames = [nodes[j].get("name", f"j{i}") for i, j in enumerate(skins[0]["joints"])]
+    face_mats = {
+        mi
+        for mi, mat in enumerate(gltf.get("materials", []))
+        if "baseColorTexture" in mat.get("pbrMetallicRoughness", {})
+    }
+
+    face_on_body = False
+    head_geom_verts = 0
+    for node in nodes:
+        if "mesh" not in node:
+            continue
+        for prim in gltf["meshes"][node["mesh"]].get("primitives", []):
+            attrs = prim.get("attributes", {})
+            if "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
+                continue
+            jnts = read_accessor(gltf, blob, attrs["JOINTS_0"])
+            wgts = read_accessor(gltf, blob, attrs["WEIGHTS_0"])
+            is_face = prim.get("material") in face_mats
+            uv = read_accessor(gltf, blob, attrs["TEXCOORD_0"]) if (is_face and "TEXCOORD_0" in attrs) else None
+            for vi, (js, ws) in enumerate(zip(jnts, wgts)):
+                best_k = 0
+                if ws[1] > ws[best_k]: best_k = 1
+                if ws[2] > ws[best_k]: best_k = 2
+                if ws[3] > ws[best_k]: best_k = 3
+                bname = jnames[js[best_k]].lower()
+                if is_face:
+                    if uv is not None and uv[vi][0] < 0.08 and uv[vi][1] > 0.92:
+                        continue
+                    if bname == "body":
+                        face_on_body = True
+                elif bname == "head":
+                    head_geom_verts += 1
+
+    if face_on_body and head_geom_verts > 0:
+        return f"balloon head-bone split: flush face on Body with {head_geom_verts} unexempted Head bone verts"
+    return None
+
+
 def check_severe_self_clipping(gltf: dict, blob: bytes) -> str | None:
-    """Detect egregious interpenetration (> 0.12 m) between non-adjacent bone groups."""
+    """Detect egregious interpenetration (> 0.075 m) between non-adjacent bone groups."""
     skins = gltf.get("skins", [])
     if not skins or not skins[0].get("joints"):
         return None
@@ -618,6 +851,119 @@ def check_severe_self_clipping(gltf: dict, blob: bytes) -> str | None:
     return None
 
 
+def check_distal_limb_body_clipping(gltf: dict, blob: bytes, fname: str = "") -> str | None:
+    """Catch distal limb segments (arm/leg/wing/tail) deeply clipping inside the torso/body mesh."""
+    if fname in DISTAL_LIMB_CLIP_EXEMPT:
+        return None
+    skins = gltf.get("skins", [])
+    if not skins or not skins[0].get("joints"):
+        return None
+    joints = skins[0]["joints"]
+    nodes = gltf.get("nodes", [])
+    jnames = [nodes[ni].get("name", f"j{i}") for i, ni in enumerate(joints)]
+
+    limb_kws = ("arm", "leg", "wing", "tail")
+    body_kws = ("root", "torso", "body", "spine", "chest", "head", "pelvis", "abdomen", "core")
+
+    limb_bones: set[int] = set()
+    body_bones: set[int] = set()
+    for ji, nm in enumerate(jnames):
+        low = nm.lower()
+        if low.startswith(_FX_BONE_PREFIXES):
+            continue
+        if any(k in low for k in limb_kws):
+            limb_bones.add(ji)
+        elif any(k in low for k in body_kws):
+            body_bones.add(ji)
+
+    if not limb_bones or not body_bones:
+        return None
+
+    node_pos = _node_world_positions(gltf)
+    body_tris: list = []
+    limb_verts: dict[int, set[tuple[float, float, float]]] = defaultdict(set)
+
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            attrs = prim.get("attributes", {})
+            if "POSITION" not in attrs or "JOINTS_0" not in attrs or "WEIGHTS_0" not in attrs:
+                continue
+            pos = read_accessor(gltf, blob, attrs["POSITION"])
+            jnts = read_accessor(gltf, blob, attrs["JOINTS_0"])
+            wgts = read_accessor(gltf, blob, attrs["WEIGHTS_0"])
+            idx = read_accessor(gltf, blob, prim["indices"]) if "indices" in prim else list(range(len(pos)))
+
+            is_body_vert = [False] * len(pos)
+            for vi in range(len(pos)):
+                js = jnts[vi]
+                ws = wgts[vi]
+                body_w = 0.0
+                max_limb_w = 0.0
+                for k in range(4):
+                    ji = js[k]
+                    w = ws[k]
+                    if ji in body_bones:
+                        body_w += w
+                    if ji in limb_bones and w > max_limb_w:
+                        max_limb_w = w
+                    if ji in limb_bones and w > 0.50:
+                        pt = pos[vi]
+                        limb_verts[ji].add((round(pt[0], 4), round(pt[1], 4), round(pt[2], 4)))
+                if body_w > 0.50 and max_limb_w <= 0.35:
+                    is_body_vert[vi] = True
+
+            for t in range(0, len(idx), 3):
+                a_i, b_i, c_i = idx[t], idx[t + 1], idx[t + 2]
+                if is_body_vert[a_i] and is_body_vert[b_i] and is_body_vert[c_i]:
+                    pa, pb, pc = pos[a_i], pos[b_i], pos[c_i]
+                    tmin = (min(pa[0], pb[0], pc[0]), min(pa[1], pb[1], pc[1]), min(pa[2], pb[2], pc[2]))
+                    tmax = (max(pa[0], pb[0], pc[0]), max(pa[1], pb[1], pc[1]), max(pa[2], pb[2], pc[2]))
+                    body_tris.append((pa, pb, pc, tmin, tmax))
+
+    if not body_tris:
+        return None
+
+    b1 = (min(t[3][0] for t in body_tris), min(t[3][1] for t in body_tris), min(t[3][2] for t in body_tris))
+    b2 = (max(t[4][0] for t in body_tris), max(t[4][1] for t in body_tris), max(t[4][2] for t in body_tris))
+
+    for ji in sorted(limb_bones):
+        vs = limb_verts.get(ji)
+        if not vs or len(vs) < 4:
+            continue
+        origin = node_pos.get(joints[ji], (0.0, 0.0, 0.0))
+        far_pt = None
+        limb_reach = 0.0
+        for p in vs:
+            dx, dy, dz = p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]
+            d = math.sqrt(dx * dx + dy * dy + dz * dz)
+            if d > limb_reach:
+                limb_reach = d
+                far_pt = p
+        if limb_reach < 0.08 or far_pt is None:
+            continue
+        ux = (far_pt[0] - origin[0]) / limb_reach
+        uy = (far_pt[1] - origin[1]) / limb_reach
+        uz = (far_pt[2] - origin[2]) / limb_reach
+
+        deep_verts = 0
+        max_depth = 0.0
+        for p in vs:
+            proj = (p[0] - origin[0]) * ux + (p[1] - origin[1]) * uy + (p[2] - origin[2]) * uz
+            if proj <= 0.50 * limb_reach:
+                continue
+            if p[0] <= b1[0] or p[0] >= b2[0] or p[1] <= b1[1] or p[1] >= b2[1] or p[2] <= b1[2] or p[2] >= b2[2]:
+                continue
+            if _is_inside_tri_mesh(p, body_tris):
+                d = _min_dist_to_tri_records(p, body_tris)
+                if d > 0.035:
+                    deep_verts += 1
+                    if d > max_depth:
+                        max_depth = d
+        if deep_verts >= 4:
+            return f"distal limb-body clipping: {jnames[ji]} inside body ({deep_verts} verts > 0.035m, max={max_depth:.3f}m)"
+    return None
+
+
 def main() -> int:
     paths = sys.argv[1:] or sorted(glob.glob(os.path.join("public", "models", "creatures", "*.glb")))
     preload_glbs(paths)
@@ -648,6 +994,15 @@ def main() -> int:
             clip_err = check_severe_self_clipping(gltf, blob)
             if clip_err:
                 reasons.append(clip_err)
+        fx_err = check_animated_fx_attachment(gltf, blob, fname)
+        if fx_err:
+            reasons.append(fx_err)
+        split_err = check_balloon_head_bone_split(gltf, blob, fname)
+        if split_err:
+            reasons.append(split_err)
+        distal_err = check_distal_limb_body_clipping(gltf, blob, fname)
+        if distal_err:
+            reasons.append(distal_err)
         if reasons:
             failures.append((fname, reasons))
 
@@ -657,7 +1012,7 @@ def main() -> int:
             print(f"  {fname}: {'; '.join(reasons)}")
         return 1
 
-    print(f"OK: {len(paths)}/{len(paths)} GLB files passed all integrity checks (floating, symmetry, grounding, animation, self-clipping).")
+    print(f"OK: {len(paths)}/{len(paths)} GLB files passed all integrity checks (floating, symmetry, grounding, animation, self-clipping, fx-attachment).")
     return 0
 
 

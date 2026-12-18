@@ -117,13 +117,13 @@ export function buildDetailedCliffs({
     buildFacetedRockGeo(0.46, 0.56, 1.0, 6, 1, 0.08, 0.03, 47)
   );
 
-  const lowlandBasePalette = [0x334155, 0x3b495e, 0x475569];
-  const lowlandMidPalette = [0x475569, 0x526075, 0x5b6a80];
-  const lowlandCapPalette = [0x4b7f44, 0x43743d, 0x558a4d];
+  const lowlandBasePalette = [0x293548, 0x334155, 0x3d4c63];
+  const lowlandMidPalette = [0x475569, 0x526177, 0x5c6d84];
+  const lowlandCapPalette = [0x4d8b44, 0x457d3d, 0x58984e];
 
-  const highlandBasePalette = [0x334155, 0x475569, 0x3e4c5e];
-  const highlandMidPalette = [0x475569, 0x64748b, 0x566478];
-  const highlandCapPalette = [0x94a3b8, 0xcbd5e1, 0xb0becf];
+  const highlandBasePalette = [0x273244, 0x334155, 0x3a4759];
+  const highlandMidPalette = [0x475569, 0x607087, 0x526074];
+  const highlandCapPalette = [0xa1b0c4, 0xcbd5e1, 0xb5c3d4];
 
   const pushCliffTile = (entry) => {
     const { tx, tz, x, z, baseY, h, mapKey, isHighland, rotY } = entry;
@@ -367,15 +367,38 @@ export function buildDetailedBridges({
 
   for (let tz = 0; tz < POKERED_H; tz++) {
     for (let tx = 0; tx < POKERED_W; tx++) {
-      if (getPokeredTile(tx, tz) !== TILE_CODES.BRIDGE) continue;
+      const tileC = getPokeredTile(tx, tz);
+      const isPierSpan =
+        tz > 0 &&
+        tz < POKERED_H - 1 &&
+        ((tileC === TILE_CODES.FENCE &&
+          (getPokeredTile(tx, tz - 1) === TILE_CODES.DOOR || getPokeredTile(tx, tz - 1) === TILE_CODES.BRIDGE) &&
+          getPokeredTile(tx, tz + 1) === TILE_CODES.BRIDGE) ||
+          (tileC === TILE_CODES.DOOR &&
+            getPokeredTile(tx, tz - 1) === TILE_CODES.BRIDGE &&
+            getPokeredTile(tx, tz + 1) === TILE_CODES.FENCE));
+      if (tileC !== TILE_CODES.BRIDGE && !isPierSpan) continue;
       const { x, z } = tileToWorld(tx, tz);
       const ci = getChunkIndex(tx, tz);
       const deckY = 0.42;
 
-      const bW = getPokeredTile(tx - 1, tz) === TILE_CODES.BRIDGE;
-      const bE = getPokeredTile(tx + 1, tz) === TILE_CODES.BRIDGE;
-      const bN = getPokeredTile(tx, tz - 1) === TILE_CODES.BRIDGE;
-      const bS = getPokeredTile(tx, tz + 1) === TILE_CODES.BRIDGE;
+      const isBridgeOrSpan = (bx, bz) => {
+        const bc = getPokeredTile(bx, bz);
+        if (bc === TILE_CODES.BRIDGE) return true;
+        if (bz <= 0 || bz >= POKERED_H - 1) return false;
+        return (
+          (bc === TILE_CODES.FENCE &&
+            (getPokeredTile(bx, bz - 1) === TILE_CODES.DOOR || getPokeredTile(bx, bz - 1) === TILE_CODES.BRIDGE) &&
+            getPokeredTile(bx, bz + 1) === TILE_CODES.BRIDGE) ||
+          (bc === TILE_CODES.DOOR &&
+            getPokeredTile(bx, bz - 1) === TILE_CODES.BRIDGE &&
+            getPokeredTile(bx, bz + 1) === TILE_CODES.FENCE)
+        );
+      };
+      const bW = isBridgeOrSpan(tx - 1, tz);
+      const bE = isBridgeOrSpan(tx + 1, tz);
+      const bN = isBridgeOrSpan(tx, tz - 1);
+      const bS = isBridgeOrSpan(tx, tz + 1);
       const isEW = (bE || bW) && !(bN || bS);
       const deckRotY = isEW ? Math.PI * 0.5 : 0;
 
@@ -573,7 +596,13 @@ export function buildDetailedLedges({
       grp.add(endStone);
     }
 
-    // Overhanging sunlit grass / highland stone turf lip
+    // Overhanging sunlit grass / highland stone turf lip + crisp directional undercut shadow
+    const dropShadowMat = stdMat(isRock ? 0x182230 : 0x1e1109, { flatShading: true, roughness: 0.94 });
+    const dropShadow = new THREE.Mesh(boxGeo(w + 0.14, 0.06, 0.24), dropShadowMat);
+    dropShadow.position.set(0, 0.415, 0.43);
+    dropShadow.receiveShadow = true;
+    grp.add(dropShadow);
+
     const capMesh = new THREE.Mesh(boxGeo(w + 0.18, 0.095, 0.92), lipMat);
     capMesh.position.set(0, 0.485, 0.08);
     capMesh.castShadow = highQuality;
@@ -587,7 +616,7 @@ export function buildDetailedLedges({
     grp.add(backLip);
 
     // Bright jump-direction edge trim bar
-    const jumpTrim = new THREE.Mesh(boxGeo(w + 0.16, 0.058, 0.105), trimMat);
+    const jumpTrim = new THREE.Mesh(boxGeo(w + 0.16, 0.062, 0.115), trimMat);
     jumpTrim.position.set(0, 0.468, 0.515);
     grp.add(jumpTrim);
 
@@ -649,6 +678,7 @@ export function buildDetailedFences({
   const makeBuckets = () => Array.from({ length: 16 }, () => []);
 
   const whitePostBuckets = makeBuckets();
+  const whiteCollarBuckets = makeBuckets();
   const whiteRailBuckets = makeBuckets();
   const whitePicketBuckets = makeBuckets();
 
@@ -656,15 +686,21 @@ export function buildDetailedFences({
   const woodCollarBuckets = makeBuckets();
   const woodRailBuckets = makeBuckets();
 
+  const dockPostBuckets = makeBuckets();
+  const dockCapBuckets = makeBuckets();
+  const dockRailBuckets = makeBuckets();
+
   const whiteWoodMat = stdMat(0xf8fafc, { flatShading: true, roughness: 0.72 });
+  const whiteCollarMat = stdMat(0x475569, { flatShading: true, roughness: 0.88 });
   const woodPostMat = stdMat(0x78350f, { flatShading: true, roughness: 0.88 });
   const woodCollarMat = stdMat(0x3f200d, { flatShading: true, roughness: 0.86 });
   const woodRailMat = stdMat(0x92400e, { flatShading: true, roughness: 0.84 });
+  const dockPostMat = stdMat(0x1e3a8a, { flatShading: true, roughness: 0.72 });
+  const dockCapMat = stdMat(0xfacc15, { flatShading: true, roughness: 0.35, metalness: 0.5 });
+  const dockRailMat = stdMat(0xd97706, { flatShading: true, roughness: 0.78 });
 
   // Town white picket fence geometries
   const whitePostGeo = cachedGeo('env:fence:whitePost', () => {
-    const plinth = new THREE.BoxGeometry(0.19, 0.08, 0.19);
-    plinth.translate(0, 0.04, 0);
     const shaft = new THREE.BoxGeometry(0.15, 0.7, 0.15);
     shaft.translate(0, 0.42, 0);
     const brim = new THREE.BoxGeometry(0.2, 0.045, 0.2);
@@ -672,7 +708,13 @@ export function buildDetailedFences({
     const cap = new THREE.ConeGeometry(0.13, 0.11, 4);
     cap.rotateY(Math.PI * 0.25);
     cap.translate(0, 0.84, 0);
-    return merge([plinth, shaft, brim, cap]);
+    return merge([shaft, brim, cap]);
+  });
+
+  const whiteCollarGeo = cachedGeo('env:fence:whiteCollar', () => {
+    const plinth = new THREE.BoxGeometry(0.22, 0.09, 0.22);
+    plinth.translate(0, 0.045, 0);
+    return plinth;
   });
 
   // Unit-length (1.0 along X) white rail scaled by sx
@@ -721,11 +763,28 @@ export function buildDetailedFences({
     return g;
   });
 
-  const emitSpan = (ci, isTown, cx, baseY, cz, rotY, spanLen, pA, pB) => {
+  const dockPostGeo = cachedGeo('env:fence:dockPost', () => {
+    const shaft = new THREE.CylinderGeometry(0.085, 0.105, 0.68, 6);
+    shaft.rotateY(Math.PI / 6);
+    shaft.translate(0, 0.34, 0);
+    return shaft;
+  });
+
+  const dockCapGeo = cachedGeo('env:fence:dockCap', () => {
+    const brim = new THREE.CylinderGeometry(0.115, 0.115, 0.06, 6);
+    brim.rotateY(Math.PI / 6);
+    brim.translate(0, 0.70, 0);
+    const knob = new THREE.SphereGeometry(0.07, 6, 5);
+    knob.translate(0, 0.77, 0);
+    return merge([brim, knob]);
+  });
+
+  const emitSpan = (ci, fenceKind, cx, baseY, cz, rotY, spanLen, pA, pB) => {
     const cosR = Math.cos(rotY);
     const sinR = Math.sin(rotY);
-    const railHeights = isTown ? [0.24, 0.56] : [0.30, 0.64];
-    const railBuckets = isTown ? whiteRailBuckets : woodRailBuckets;
+    const railHeights = fenceKind === 'town' ? [0.24, 0.56] : fenceKind === 'dock' ? [0.28, 0.56] : [0.30, 0.64];
+    const railBuckets =
+      fenceKind === 'town' ? whiteRailBuckets : fenceKind === 'dock' ? dockRailBuckets : woodRailBuckets;
 
     for (const ry of railHeights) {
       railBuckets[ci].push({
@@ -739,7 +798,7 @@ export function buildDetailedFences({
       });
     }
 
-    if (isTown) {
+    if (fenceKind === 'town') {
       // Evenly distribute pickets along span between post clearance margins
       const innerStart = pA + 0.19;
       const innerEnd = pB - 0.19;
@@ -766,24 +825,35 @@ export function buildDetailedFences({
       if (getPokeredTile(tx, tz) !== TILE_CODES.FENCE) continue;
 
       const { x, z } = tileToWorld(tx, tz);
-      const baseY = getEffectiveGroundHeight(x, z) - 0.03;
       const ci = getChunkIndex(tx, tz);
       const mapKey = getPokeredMapAt(tx, tz)?.key || '';
       const isTown = hasMapKey(TOWN_MAP_KEYS, mapKey);
-
-      const postBuckets = isTown ? whitePostBuckets : woodPostBuckets;
 
       const nE = getPokeredTile(tx + 1, tz) === TILE_CODES.FENCE;
       const nW = getPokeredTile(tx - 1, tz) === TILE_CODES.FENCE;
       const nN = getPokeredTile(tx, tz - 1) === TILE_CODES.FENCE;
       const nS = getPokeredTile(tx, tz + 1) === TILE_CODES.FENCE;
 
+      const cN = getPokeredTile(tx, tz - 1);
+      const cS = getPokeredTile(tx, tz + 1);
+      const isDockRail =
+        (cN === TILE_CODES.DOOR || cN === TILE_CODES.BRIDGE) && cS === TILE_CODES.BRIDGE;
+      const fenceKind = isDockRail ? 'dock' : isTown ? 'town' : 'wood';
+      const baseY = isDockRail ? 0.42 : getEffectiveGroundHeight(x, z) - 0.03;
+
+      const postBuckets =
+        fenceKind === 'dock' ? dockPostBuckets : fenceKind === 'town' ? whitePostBuckets : woodPostBuckets;
+
       const hasH = nE || nW;
       const hasV = nN || nS;
 
       const pushPost = (px, pz, rotY = 0) => {
         postBuckets[ci].push({ x: px, y: baseY, z: pz, rotY, scale: 1 });
-        if (!isTown) {
+        if (fenceKind === 'dock') {
+          dockCapBuckets[ci].push({ x: px, y: baseY, z: pz, rotY, scale: 1 });
+        } else if (fenceKind === 'town') {
+          whiteCollarBuckets[ci].push({ x: px, y: baseY, z: pz, rotY, scale: 1 });
+        } else {
           woodCollarBuckets[ci].push({ x: px, y: baseY, z: pz, rotY, scale: 1 });
         }
       };
@@ -792,7 +862,7 @@ export function buildDetailedFences({
         // Isolated single-tile fence segment (e.g. Pallet Town house fence/mailbox)
         pushPost(x - 0.48, z, 0);
         pushPost(x + 0.48, z, 0);
-        emitSpan(ci, isTown, x, baseY, z, 0, 1.06, -0.48, 0.48);
+        emitSpan(ci, fenceKind, x, baseY, z, 0, 1.06, -0.48, 0.48);
         continue;
       }
 
@@ -800,18 +870,18 @@ export function buildDetailedFences({
         // Corner or T-junction: central corner post plus arms in connected directions
         pushPost(x, z, 0);
         if (nW) {
-          emitSpan(ci, isTown, x - 0.35, baseY, z, 0, 0.72, -0.35, 0.35);
+          emitSpan(ci, fenceKind, x - 0.35, baseY, z, 0, 0.72, -0.35, 0.35);
         }
         if (nE) {
           pushPost(x + TILE_SIZE * 0.5, z, 0);
-          emitSpan(ci, isTown, x + 0.35, baseY, z, 0, 0.72, -0.35, 0.35);
+          emitSpan(ci, fenceKind, x + 0.35, baseY, z, 0, 0.72, -0.35, 0.35);
         }
         if (nN) {
-          emitSpan(ci, isTown, x, baseY, z - 0.35, Math.PI * 0.5, 0.72, -0.35, 0.35);
+          emitSpan(ci, fenceKind, x, baseY, z - 0.35, Math.PI * 0.5, 0.72, -0.35, 0.35);
         }
         if (nS) {
           pushPost(x, z + TILE_SIZE * 0.5, Math.PI * 0.5);
-          emitSpan(ci, isTown, x, baseY, z + 0.35, Math.PI * 0.5, 0.72, -0.35, 0.35);
+          emitSpan(ci, fenceKind, x, baseY, z + 0.35, Math.PI * 0.5, 0.72, -0.35, 0.35);
         }
       } else if (hasH) {
         const minX = nW ? -TILE_SIZE * 0.5 : -0.54;
@@ -822,7 +892,7 @@ export function buildDetailedFences({
 
         const spanLen = maxX - minX;
         const midOff = (minX + maxX) * 0.5;
-        emitSpan(ci, isTown, x + midOff, baseY, z, 0, spanLen, -spanLen * 0.5, spanLen * 0.5);
+        emitSpan(ci, fenceKind, x + midOff, baseY, z, 0, spanLen, -spanLen * 0.5, spanLen * 0.5);
       } else {
         // Pure vertical run
         const minZ = nN ? -TILE_SIZE * 0.5 : -0.54;
@@ -835,7 +905,7 @@ export function buildDetailedFences({
         const midOff = (minZ + maxZ) * 0.5;
         emitSpan(
           ci,
-          isTown,
+          fenceKind,
           x,
           baseY,
           z + midOff,
@@ -849,12 +919,17 @@ export function buildDetailedFences({
   }
 
   emitChunkedBatches(whitePostBuckets, whitePostGeo, whiteWoodMat, { castShadow: true, receiveShadow: true });
+  emitChunkedBatches(whiteCollarBuckets, whiteCollarGeo, whiteCollarMat, { castShadow: false, receiveShadow: true });
   emitChunkedBatches(whiteRailBuckets, whiteRailGeo, whiteWoodMat, { castShadow: true, receiveShadow: true });
   emitChunkedBatches(whitePicketBuckets, picketGeo, whiteWoodMat, { castShadow: true, receiveShadow: true });
 
   emitChunkedBatches(woodPostBuckets, woodPostGeo, woodPostMat, { castShadow: true, receiveShadow: true });
   emitChunkedBatches(woodCollarBuckets, woodCollarGeo, woodCollarMat, { castShadow: true, receiveShadow: true });
   emitChunkedBatches(woodRailBuckets, woodRailGeo, woodRailMat, { castShadow: true, receiveShadow: true });
+
+  emitChunkedBatches(dockPostBuckets, dockPostGeo, dockPostMat, { castShadow: true, receiveShadow: true });
+  emitChunkedBatches(dockCapBuckets, dockCapGeo, dockCapMat, { castShadow: true, receiveShadow: true });
+  emitChunkedBatches(dockRailBuckets, woodRailGeo, dockRailMat, { castShadow: true, receiveShadow: true });
 }
 
 /**

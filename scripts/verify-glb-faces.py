@@ -142,8 +142,8 @@ def audit_glb_faces(path: str) -> dict | None:
                         for w0, w1, w2 in ((1 / 3, 1 / 3, 1 / 3), (0.75, 0.125, 0.125), (0.125, 0.75, 0.125), (0.125, 0.125, 0.75)):
                             um = w0 * u0[0] + w1 * u1[0] + w2 * u2[0]
                             vm = w0 * u0[1] + w1 * u1[1] + w2 * u2[1]
-                            # Readable expression band: eyes (0.50), cheeks/nose (0.63), mouth (0.73).
-                            if not (0.24 <= um <= 0.76 and 0.46 <= vm <= 0.77):
+                            # Readable expression band: eyes (0.50), cheeks/nose (0.63), mouth/chin (0.73..0.80).
+                            if not (0.24 <= um <= 0.76 and 0.46 <= vm <= 0.80):
                                 continue
                             if fname in _ALLOWED_CENTER_SNOUT and 0.40 <= um <= 0.60 and 0.61 <= vm <= 0.72:
                                 continue
