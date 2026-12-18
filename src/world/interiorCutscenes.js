@@ -61,6 +61,125 @@ function findRoomEntity(room, id) {
   return room.entities.find((e) => e.id === id || e.trainer?.id === id) || null;
 }
 
+async function ensureRoomReady(interiors, roomId) {
+  if (!interiors || !roomId) return null;
+  if (typeof interiors.waitForRoomModels === 'function') {
+    return await interiors.waitForRoomModels(roomId);
+  }
+  return interiors.rooms?.get(roomId) || null;
+}
+
+/**
+ * Prof. Joe Oak arrives in his lab with the player, greets the waiting Rival,
+ * and invites the player to choose one of the 3 starter Copollamons.
+ */
+export async function playLabOakArrival(
+  interiors,
+  { showDialogue, playerName, rivalName } = {}
+) {
+  if (!interiors?.cutscene) return;
+  const room = await ensureRoomReady(interiors, 'prof_lab');
+  if (!room) return;
+
+  const prof = findRoomEntity(room, 'prof_copolla');
+  const rival = interiors._rivalLabEntity;
+  const pName = playerName || interiors.state?.playerName;
+  const rName = rivalName || interiors.state?.rivalName;
+  const stageY = interiors.trainerPos?.y || DEFAULT_STAGE_Y;
+  const playerActor = createPlayerWorldActor(interiors);
+
+  interiors._labOakArriving = true;
+  interiors.keys?.clear?.();
+  interiors.trainer?.play?.('Idle');
+
+  if (prof) {
+    prof.x = 0;
+    prof.z = 3.4;
+    prof.yaw = Math.PI;
+    if (prof.inst?.root) {
+      prof.inst.root.position.set(0, 0, 3.4);
+      prof.inst.root.rotation.y = Math.PI;
+      prof.inst.root.scale.set(1, 1, 1);
+      prof.inst.root.visible = true;
+    }
+    syncEntityObstacle(prof);
+  }
+
+  if (interiors.trainerPos) {
+    interiors.trainerPos.set(room.offsetX + 0, stageY, 4.4);
+  }
+  interiors.trainerYaw = Math.PI;
+  if (interiors.trainer?.root) {
+    interiors.trainer.root.position.set(room.offsetX + 0, stageY, 4.4);
+    interiors.trainer.root.rotation.y = Math.PI;
+  }
+
+  if (rival?.inst?.root && !interiors.state?.labRivalDone) {
+    rival.inst.root.visible = true;
+    rival.inst.root.scale.set(1, 1, 1);
+  }
+
+  try {
+    await interiors.cutscene.run(async (ctx) => {
+      const walkSpecs = [
+        {
+          actor: playerActor,
+          waypoints: [{ x: room.offsetX + 0, z: -1.6 }],
+          opts: { speed: 4.0, maxTime: 4.5, getGroundY: () => stageY },
+        },
+      ];
+      if (prof) {
+        walkSpecs.unshift({
+          actor: prof,
+          waypoints: [{ x: 0, z: -3.8 }],
+          opts: { speed: 4.0, maxTime: 4.5 },
+        });
+      }
+      await ctx.walkParallel(walkSpecs);
+
+      if (prof) {
+        await ctx.turnActor(prof, 0, 0.16);
+        syncEntityObstacle(prof);
+      }
+      await ctx.turnActor(playerActor, Math.PI, 0.14);
+      if (rival) {
+        await ctx.faceTarget(rival, 0, -3.8, 0.16);
+      }
+
+      await ctx.dialogue(showDialogue, {
+        speaker: formatText('{RIVAL}', pName, rName),
+        lines: formatLines(["{RIVAL}: Gramps! I'm fed up with waiting!"], pName, rName),
+      });
+
+      await ctx.dialogue(showDialogue, {
+        speaker: 'PROF. JOE',
+        lines: formatLines(
+          [
+            "PROF. JOE: {RIVAL}? Let me think... Oh, that's right, I told you to come! Just wait! Here, {PLAYER}! There are 3 Copollamons here—choose one!",
+          ],
+          pName,
+          rName
+        ),
+      });
+    });
+  } finally {
+    if (prof) {
+      prof.x = 0;
+      prof.z = -3.8;
+      prof.yaw = 0;
+      if (prof.inst?.root) {
+        prof.inst.root.position.set(0, 0, -3.8);
+        prof.inst.root.rotation.y = 0;
+        prof.inst.root.visible = true;
+      }
+      syncEntityObstacle(prof);
+    }
+    interiors.state?.storyFlags?.add('oak_lab_escort_done');
+    interiors._labOakArriving = false;
+    refreshAfterCutscene(interiors);
+  }
+}
+
 /**
  * Rival walks up to Prof. Joe's table, takes the counter-starter Joeball,
  * introduces his new partner, and moves into position on the center runner.
@@ -71,7 +190,7 @@ export async function playLabStarterRivalPick(
   { showDialogue, rivalName, playerName } = {}
 ) {
   if (!interiors?.cutscene) return;
-  const room = interiors.rooms?.get('prof_lab');
+  const room = await ensureRoomReady(interiors, 'prof_lab');
   const rival = interiors._rivalLabEntity;
   const ball = (interiors._starterBalls || []).find((b) => b.speciesId === rivalStarterId);
   if (!room || !rival) return;
@@ -157,7 +276,7 @@ export async function playLabRivalApproach(interiors, { onStartBattle } = {}) {
     onStartBattle?.();
     return;
   }
-  const room = interiors.rooms?.get('prof_lab');
+  const room = await ensureRoomReady(interiors, 'prof_lab');
   const rival = interiors._rivalLabEntity;
   if (!room || !rival || !interiors.trainer) {
     onStartBattle?.();
@@ -218,7 +337,7 @@ export async function playLabRivalApproach(interiors, { onStartBattle } = {}) {
  */
 export async function playLabRivalExit(interiors) {
   if (!interiors?.cutscene) return;
-  const room = interiors.rooms?.get('prof_lab');
+  const room = await ensureRoomReady(interiors, 'prof_lab');
   const rival = interiors._rivalLabEntity;
   if (!room || !rival) {
     if (interiors.state) interiors.state.labRivalDone = true;
@@ -278,7 +397,7 @@ export async function playLabParcelRivalScene(
   { showDialogue, playerName, rivalName } = {}
 ) {
   if (!interiors?.cutscene) return;
-  const room = interiors.rooms?.get('prof_lab');
+  const room = await ensureRoomReady(interiors, 'prof_lab');
   if (!room) return;
 
   const pName = playerName || interiors.state?.playerName;
@@ -352,12 +471,177 @@ export async function playLabParcelRivalScene(
 }
 
 /**
+ * Viridian Joe-Mart arrival scene: Clerk Joe spots the player from Pallet Town,
+ * waves them up to the counter, and hands over Prof. Joe's Parcel.
+ */
+export async function playViridianMartParcelScene(
+  interiors,
+  { showDialogue, playerName, onGiveParcel } = {}
+) {
+  if (!interiors?.cutscene) {
+    onGiveParcel?.();
+    return;
+  }
+  const room = await ensureRoomReady(interiors, 'joe_mart');
+  if (!room) {
+    onGiveParcel?.();
+    return;
+  }
+
+  const clerk = findRoomEntity(room, 'mart_clerk');
+  const pName = playerName || interiors.state?.playerName;
+  const stageY = interiors.trainerPos?.y || DEFAULT_STAGE_Y;
+  const playerActor = createPlayerWorldActor(interiors);
+
+  interiors.keys?.clear?.();
+  interiors.trainer?.play?.('Idle');
+
+  await interiors.cutscene.run(async (ctx) => {
+    if (clerk) {
+      const { lx, lz } = getPlayerLocalPos(interiors, room);
+      await Promise.all([
+        ctx.showExclamation(clerk, 0.55),
+        ctx.faceTarget(clerk, lx, lz, 0.18),
+      ]);
+    }
+
+    await ctx.dialogue(showDialogue, {
+      speaker: 'CLERK JOE',
+      lines: formatLines(['Hey! You came from Pallet Town? Wait right there!'], pName),
+    });
+
+    const targetLocalX = clerk ? Math.max(-1.1, clerk.x + 2.3) : -1.1;
+    const targetLocalZ = clerk ? clerk.z : -1.5;
+    await ctx.walkActor(
+      playerActor,
+      [
+        { x: room.offsetX + targetLocalX, z: 0.4 },
+        { x: room.offsetX + targetLocalX, z: targetLocalZ },
+      ],
+      { speed: 4.2, maxTime: 4.0, getGroundY: () => stageY }
+    );
+
+    if (clerk) {
+      await Promise.all([
+        ctx.faceTarget(playerActor, room.offsetX + clerk.x, clerk.z, 0.16),
+        ctx.faceTarget(clerk, targetLocalX, targetLocalZ, 0.16),
+      ]);
+    } else {
+      await ctx.turnActor(playerActor, -Math.PI * 0.5, 0.16);
+    }
+
+    if (!ctx.isCancelled) {
+      onGiveParcel?.();
+    }
+
+    await ctx.dialogue(showDialogue, {
+      speaker: 'CLERK JOE',
+      lines: formatLines(
+        [
+          "You know Prof. Joe Oak, right? His order came in. Will you take PROF. JOE'S PARCEL to him?",
+        ],
+        pName
+      ),
+    });
+  });
+
+  refreshAfterCutscene(interiors);
+}
+
+/**
+ * Mt. Moon fossil claim scene: after the player picks Helix or Dome,
+ * Super Nerd Miguel Joe claims the remaining fossil and walks out of the cave.
+ */
+export async function playMtMoonFossilTakeScene(
+  interiors,
+  chosenChoice,
+  { showDialogue } = {}
+) {
+  if (!interiors?.cutscene) return;
+  const room = await ensureRoomReady(interiors, 'mt_moon');
+  if (!room) return;
+
+  interiors._mtMoonFossilSceneActive = true;
+  if (chosenChoice === 'helix') {
+    if (room.mtMoonHelixMesh) room.mtMoonHelixMesh.visible = false;
+  } else {
+    if (room.mtMoonDomeMesh) room.mtMoonDomeMesh.visible = false;
+  }
+
+  const nerd = findRoomEntity(room, 'super_nerd_moon');
+  if (nerd) {
+    nerd.departed = false;
+    nerd.departing = true;
+    if (nerd.inst?.root) {
+      nerd.inst.root.visible = true;
+      nerd.inst.root.scale.set(1, 1, 1);
+    }
+  }
+
+  try {
+    await interiors.cutscene.run(async (ctx) => {
+      if (nerd) {
+        await ctx.walkActor(nerd, [{ x: 0.4, z: -3.5 }], {
+          speed: 4.3,
+          maxTime: 3.5,
+        });
+        await ctx.turnActor(nerd, Math.PI, 0.16);
+        syncEntityObstacle(nerd);
+      }
+
+      await ctx.dialogue(showDialogue, {
+        speaker: 'SUPER NERD MIGUEL JOE',
+        lines: ['All right! Then this Fossil is mine!'],
+      });
+
+      if (room.mtMoonHelixMesh) room.mtMoonHelixMesh.visible = false;
+      if (room.mtMoonDomeMesh) room.mtMoonDomeMesh.visible = false;
+
+      if (nerd) {
+        await ctx.turnActor(nerd, 0, 0.14);
+        await ctx.walkActor(
+          nerd,
+          [
+            { x: 0.4, z: -0.2 },
+            { x: -0.2, z: 1.6 },
+            { x: -4.8, z: 1.6 },
+            { x: -4.8, z: 6.2 },
+          ],
+          { speed: 4.7, maxTime: 5.5 }
+        );
+        await ctx.vanishActor(nerd, {
+          duration: 0.3,
+          vfxType: 'Normal',
+          playSfx: 'door',
+        });
+      }
+    });
+  } finally {
+    if (room.mtMoonHelixMesh) room.mtMoonHelixMesh.visible = false;
+    if (room.mtMoonDomeMesh) room.mtMoonDomeMesh.visible = false;
+    if (nerd) {
+      nerd.defeated = true;
+      nerd.departed = true;
+      nerd.departing = false;
+      if (nerd.inst?.root) {
+        nerd.inst.root.visible = false;
+        nerd.inst.root.scale.set(1, 1, 1);
+      }
+      syncEntityObstacle(nerd);
+    }
+    interiors.state?.storyFlags?.add('mtmoon_fossil_taken');
+    interiors._mtMoonFossilSceneActive = false;
+    refreshAfterCutscene(interiors);
+  }
+}
+
+/**
  * Animates an indoor defeated trainer's canonical departure (walk to exit,
  * teleporter warp, or dramatic Dark-vanish) and hides cleared grunts.
  */
 export async function playIndoorTrainerDeparture(interiors, trainerId) {
   if (!interiors?.cutscene || !trainerId) return;
-  const room = interiors.rooms?.get(interiors.activeRoomId);
+  const room = await ensureRoomReady(interiors, interiors.activeRoomId);
   const ent = findRoomEntity(room, trainerId);
   if (!room || !ent) return;
 
@@ -425,6 +709,30 @@ export async function playIndoorTrainerDeparture(interiors, trainerId) {
           vfxType: 'Normal',
           playSfx: 'door',
         });
+      } else if (trainerId === 'corner_poster_grunt') {
+        await ctx.turnActor(ent, 0, 0.14);
+        const waypoints = [];
+        if (Math.abs(lx - ent.x) < 1.1 && lz > ent.z - 0.5 && lz < 1.5) {
+          const dodgeX = lx >= ent.x ? 3.5 : 5.0;
+          waypoints.push(
+            { x: dodgeX, z: ent.z + 0.6 },
+            { x: dodgeX, z: Math.min(1.5, lz + 1.1) }
+          );
+        }
+        waypoints.push({ x: 4.3, z: 1.5 }, { x: 0, z: 4.1 });
+        await ctx.walkActor(ent, waypoints, { speed: 4.6, maxTime: 4.5 });
+        await ctx.vanishActor(ent, {
+          duration: 0.3,
+          vfxType: 'Normal',
+          playSfx: 'door',
+        });
+      } else if (trainerId === 'tower_rocket') {
+        await ctx.wait(0.1);
+        await ctx.vanishActor(ent, {
+          duration: 0.55,
+          vfxType: 'Dark',
+          playSfx: 'warp',
+        });
       } else {
         await ctx.vanishActor(ent, {
           duration: 0.45,
@@ -475,7 +783,7 @@ export async function playBillTransformation(
   { showDialogue, playerName, onAward } = {}
 ) {
   if (!interiors?.cutscene) return;
-  const room = interiors.rooms?.get('bills_cottage');
+  const room = await ensureRoomReady(interiors, 'bills_cottage');
   if (!room) return;
 
   const pName = playerName || interiors.state?.playerName;
@@ -596,7 +904,7 @@ export async function playTowerMarowakAscend(interiors) {
     interiors?.calmTowerMarowak?.();
     return;
   }
-  const room = interiors.rooms?.get('pokemon_tower');
+  const room = await ensureRoomReady(interiors, 'pokemon_tower');
   const ghost = findRoomEntity(room, 'tower_marowak');
   if (!room || !ghost?.mesh) {
     interiors.calmTowerMarowak?.();
@@ -648,7 +956,7 @@ export async function playChampionOakEntrance(
     onEnterHallOfFame?.();
     return;
   }
-  const room = interiors.rooms?.get('indigo_league');
+  const room = await ensureRoomReady(interiors, 'indigo_league');
   if (!room || !interiors.trainer) {
     onEnterHallOfFame?.();
     return;
@@ -658,13 +966,14 @@ export async function playChampionOakEntrance(
   const rName = rivalName || interiors.state?.rivalName;
   const stageY = interiors.trainerPos?.y || DEFAULT_STAGE_Y;
   const playerActor = createPlayerWorldActor(interiors);
+  const rivalEnt = findRoomEntity(room, 'champion_rival');
 
   let wasCancelled = false;
   await interiors.cutscene.run(async (ctx) => {
     const oak = await ctx.spawnTempActor(room.group, '/models/npcs/prof_copolla.glb', {
       x: 0,
       y: 0,
-      z: -3.6,
+      z: -5.6,
       yaw: Math.PI,
       targetHeight: 1.6,
       fallbackColor: 0x38bdf8,
@@ -673,18 +982,13 @@ export async function playChampionOakEntrance(
     interiors.cutscene.setCameraTarget?.({
       x: room.offsetX,
       y: stageY,
-      z: -6.2,
+      z: -7.2,
     });
 
-    await ctx.walkActor(
-      oak,
-      [
-        { x: -1.1, z: -4.6 },
-        { x: -1.1, z: -6.75 },
-        { x: -1.4, z: -7.2 },
-      ],
-      { speed: 4.4, maxTime: 4.5 }
-    );
+    await ctx.walkActor(oak, [{ x: -1.35, z: -7.6 }], {
+      speed: 4.4,
+      maxTime: 3.5,
+    });
 
     const { lx, lz } = getPlayerLocalPos(interiors, room);
     await Promise.all([
@@ -695,7 +999,7 @@ export async function playChampionOakEntrance(
     interiors.cutscene.setCameraTarget?.({
       x: room.offsetX,
       y: stageY,
-      z: -8.0,
+      z: -8.4,
     });
 
     await ctx.dialogue(showDialogue, {
@@ -714,15 +1018,24 @@ export async function playChampionOakEntrance(
       lines: formatLines(["{RIVAL}: Tch... Next time I won't lose!"], pName, rName),
     });
 
+    if (rivalEnt) {
+      await ctx.walkActor(rivalEnt, [{ x: 1.8, z: -9.2 }], {
+        speed: 3.6,
+        maxTime: 2.5,
+      });
+      await ctx.turnActor(rivalEnt, 0, 0.14);
+      syncEntityObstacle(rivalEnt);
+    }
+
     await ctx.walkParallel([
       {
         actor: oak,
-        waypoints: [{ x: -1.1, z: -9.2 }],
+        waypoints: [{ x: -0.8, z: -10.0 }],
         opts: { speed: 3.6, maxTime: 3.5 },
       },
       {
         actor: playerActor,
-        waypoints: [{ x: room.offsetX + 0.9, z: -9.2 }],
+        waypoints: [{ x: room.offsetX + 0, z: -10.0 }],
         opts: { speed: 3.6, maxTime: 3.5, getGroundY: () => stageY },
       },
     ]);

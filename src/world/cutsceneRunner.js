@@ -375,6 +375,23 @@ export class CutsceneRunner {
         });
       },
 
+      isOffScreen(worldPos, camera, margin = 0.16) {
+        if (!camera) return true;
+        camera.updateMatrixWorld?.();
+        const p = new THREE.Vector3(
+          worldPos?.x ?? 0,
+          worldPos?.y ?? 0,
+          worldPos?.z ?? 0
+        );
+        p.project(camera);
+        return Boolean(
+          Math.abs(p.x) > 1 + margin ||
+            Math.abs(p.y) > 1 + margin ||
+            p.z > 1 ||
+            p.z < -1
+        );
+      },
+
       walkActor(
         actor,
         waypoints,
@@ -386,6 +403,9 @@ export class CutsceneRunner {
           maxTime = 6.0,
           getGroundY,
           faceWaypoints = true,
+          stopWhenOffScreenCamera = null,
+          offScreenMargin = 0.16,
+          minOffScreenDist = 6.0,
         } = {}
       ) {
         if (!actor) return Promise.resolve();
@@ -401,12 +421,18 @@ export class CutsceneRunner {
         const moveSpeed = Math.max(0.05, Number(speed) || 4.4);
         const minStopDist = Math.max(0.005, Number(stopDist) || 0.08);
         const timeLimit = Math.max(0.05, Number(maxTime) || 6.0);
+        const parsedMargin = Number(offScreenMargin);
+        const margin = Number.isFinite(parsedMargin) ? parsedMargin : 0.16;
+        const parsedMinDist = Number(minOffScreenDist);
+        const minOffDist = Number.isFinite(parsedMinDist) ? Math.max(0, parsedMinDist) : 6.0;
 
         let { x: curX, y: curY, z: curZ } = getActorPos(actor);
         let curYaw = getActorYaw(actor);
         let targetYaw = curYaw;
         let wpIndex = 0;
         let elapsedTime = 0;
+        let walkedDist = 0;
+        let offScreenTime = 0;
 
         if (anim) actor.inst?.play?.(anim);
 
@@ -428,6 +454,7 @@ export class CutsceneRunner {
               if (dist <= minStopDist || budget >= dist) {
                 curX = wp.x;
                 curZ = wp.z;
+                walkedDist += dist;
                 budget -= dist;
                 wpIndex += 1;
                 if (budget <= 1e-6) break;
@@ -435,6 +462,7 @@ export class CutsceneRunner {
                 const inv = 1 / dist;
                 curX += dx * inv * budget;
                 curZ += dz * inv * budget;
+                walkedDist += budget;
                 budget = 0;
                 break;
               }
@@ -455,6 +483,29 @@ export class CutsceneRunner {
             if (actor.inst) {
               actor.inst.update?.(dt);
               updatedInsts?.add(actor.inst);
+            }
+
+            if (stopWhenOffScreenCamera && walkedDist >= minOffDist) {
+              const root = actor.inst?.root;
+              let actorWorldPos;
+              if (root && typeof root.getWorldPosition === 'function') {
+                root.updateMatrixWorld?.(true);
+                actorWorldPos = new THREE.Vector3();
+                root.getWorldPosition(actorWorldPos);
+              } else {
+                actorWorldPos = { x: curX, y: curY, z: curZ };
+              }
+              if (ctx.isOffScreen(actorWorldPos, stopWhenOffScreenCamera, margin)) {
+                offScreenTime += dt;
+              } else {
+                offScreenTime = 0;
+              }
+              if (offScreenTime >= 0.18) {
+                if (endAnim) actor.inst?.play?.(endAnim);
+                return true;
+              }
+            } else {
+              offScreenTime = 0;
             }
 
             if (wpIndex >= pts.length || elapsedTime >= timeLimit) {

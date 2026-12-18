@@ -709,6 +709,10 @@ export const KANTO_LANDMARKS = [
   makeLandmark('cerulean_mart', 'mart', 'Cerulean Joe-Mart', 'joe_mart_cerulean'),
   makeLandmark('cerulean_gym', 'gym', 'Cerulean Gym', 'cerulean_gym'),
   makeLandmark('bike_shop', 'shop', 'Miracle Cycle Bike Shop', 'bike_shop'),
+  {
+    ...makeLandmark('cerulean_trashed_house', 'house', 'Burgled House', 'cerulean_trashed_house'),
+    backDoorId: 'cerulean_trashed_back',
+  },
   makeLandmark('bills_cottage', 'house', "Bill's Sea Cottage", 'bills_cottage'),
   makeLandmark('cerulean_cave_ent', 'cave', 'Cerulean Cave', 'cerulean_cave'),
 

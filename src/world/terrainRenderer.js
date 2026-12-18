@@ -95,15 +95,15 @@ function createGrassTexture() {
 function createDirtTexture() {
   return createSeamlessCanvasTexture((ctx, size) => {
     const rng = makeSeededRng(202);
-    ctx.fillStyle = '#e6d8ae';
+    ctx.fillStyle = '#d9be83';
     ctx.fillRect(0, 0, size, size);
 
     // Subtle compacted path warmth variation
-    for (let i = 0; i < 52; i++) {
+    for (let i = 0; i < 56; i++) {
       const x = rng() * size;
       const y = rng() * size;
       const r = 14 + rng() * 26;
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(238, 226, 188, 0.45)' : 'rgba(218, 202, 156, 0.38)';
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(229, 205, 148, 0.45)' : 'rgba(196, 165, 108, 0.36)';
       drawWrapped(size, (ox, oy) => {
         ctx.beginPath();
         ctx.ellipse(x + ox, y + oy, r, r * 0.72, 0.3, 0, Math.PI * 2);
@@ -123,12 +123,12 @@ function createDirtTexture() {
         ctx.save();
         ctx.translate(x + ox, y + oy);
         ctx.rotate(rot);
-        ctx.fillStyle = dark ? '#cab888' : '#d8c89b';
+        ctx.fillStyle = dark ? '#b7975c' : '#c9ab72';
         ctx.beginPath();
         ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
         if (rx > 2.0) {
-          ctx.fillStyle = 'rgba(248, 240, 215, 0.55)';
+          ctx.fillStyle = 'rgba(242, 224, 178, 0.55)';
           ctx.beginPath();
           ctx.ellipse(-rx * 0.25, -ry * 0.25, rx * 0.4, ry * 0.35, 0, 0, Math.PI * 2);
           ctx.fill();
@@ -262,15 +262,15 @@ function createRockPathTexture() {
 function createTurfTexture() {
   return createSeamlessCanvasTexture((ctx, size) => {
     const rng = makeSeededRng(505);
-    ctx.fillStyle = '#338a3c';
+    ctx.fillStyle = '#267231';
     ctx.fillRect(0, 0, size, size);
 
     // Deep dappled emerald foliage pockets
-    for (let i = 0; i < 68; i++) {
+    for (let i = 0; i < 72; i++) {
       const x = rng() * size;
       const y = rng() * size;
       const r = 10 + rng() * 18;
-      ctx.fillStyle = rng() > 0.45 ? 'rgba(38, 112, 49, 0.56)' : 'rgba(69, 158, 72, 0.46)';
+      ctx.fillStyle = rng() > 0.45 ? 'rgba(27, 89, 36, 0.58)' : 'rgba(54, 138, 60, 0.46)';
       drawWrapped(size, (ox, oy) => {
         ctx.beginPath();
         ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
@@ -279,7 +279,7 @@ function createTurfTexture() {
     }
 
     // Lush emerald grass clusters
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 115; i++) {
       const x = rng() * size;
       const y = rng() * size;
       const h = 5 + rng() * 5.5;
@@ -287,7 +287,7 @@ function createTurfTexture() {
       drawWrapped(size, (ox, oy) => {
         const px = x + ox;
         const py = y + oy;
-        ctx.strokeStyle = highlight ? '#459e48' : '#267031';
+        ctx.strokeStyle = highlight ? '#3c9445' : '#1a5423';
         ctx.lineWidth = 1.65;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -348,6 +348,7 @@ export function buildPokeredTerrainMesh({
   roads = [],
   worldToTile = null,
   hash2D,
+  functionalDoorSet = null,
 }) {
   const worldW = POKERED_W * TILE_SIZE; // 476
   const worldH = POKERED_H * TILE_SIZE; // 504
@@ -439,10 +440,14 @@ export function buildPokeredTerrainMesh({
     }
   };
 
-  // Every town door opens onto a clean stone threshold tile
-  for (let tz = 0; tz < POKERED_H - 1; tz++) {
+  // Every functional town door opens onto a clean stone threshold tile
+  for (let tz = 0; tz < POKERED_H; tz++) {
     for (let tx = 0; tx < POKERED_W; tx++) {
-      if (visualCode[tz * POKERED_W + tx] === TILE_CODES.DOOR) {
+      const code = visualCode[tz * POKERED_W + tx];
+      const isFunctionalDoor = functionalDoorSet
+        ? functionalDoorSet.has(`${tx},${tz}`)
+        : code === TILE_CODES.DOOR;
+      if (isFunctionalDoor) {
         const key = getPokeredMapAt ? getPokeredMapAt(tx, tz)?.key || '' : '';
         const isTown = TOWN_MAP_KEYS?.has
           ? TOWN_MAP_KEYS.has(key)
@@ -451,6 +456,9 @@ export function buildPokeredTerrainMesh({
           : false;
         if (isTown) {
           promotePath(tx, tz + 1);
+          if (tz > 0 && visualCode[(tz - 1) * POKERED_W + tx] === TILE_CODES.GROUND) {
+            promotePath(tx, tz - 1);
+          }
         }
       }
     }
@@ -529,13 +537,18 @@ export function buildPokeredTerrainMesh({
           getPokeredTile(tx, tz + 1) === TILE_CODES.WATER;
       }
 
+      const hasFunctionalDoor = functionalDoorSet
+        ? functionalDoorSet.has(`${tx},${tz}`)
+        : code === TILE_CODES.DOOR;
+
       const mask =
         (isTown ? 1 : 0) |
         (isHighland ? 2 : 0) |
         (isCinnabar ? 4 : 0) |
         (isForest ? 8 : 0) |
         (nearWaterSand ? 16 : 0) |
-        (isIndigo ? 32 : 0);
+        (isIndigo ? 32 : 0) |
+        (hasFunctionalDoor ? 64 : 0);
 
       const byteIdx = (tz * POKERED_W + tx) * 4;
       tileBytes[byteIdx] = code & 255;
@@ -672,7 +685,7 @@ bool pokeredIsCurbSide(float c) {
 }
 
 bool pokeredIsStructure(float c) {
-  return c == TC_BUILDING || c == TC_CLIFF || c == TC_TREE;
+  return c == TC_BUILDING || c == TC_CLIFF || c == TC_TREE || c == TC_FENCE;
 }
 
 vec3 pokeredComputeGrassCol(
@@ -728,6 +741,7 @@ vec3 pokeredComputeGrassCol(
   float isForest = pokeredMaskBit(sC, 8.0);
   float nearWaterSand = pokeredMaskBit(sC, 16.0);
   float isIndigo = pokeredMaskBit(sC, 32.0);
+  float hasFunctionalDoor = pokeredMaskBit(sC, 64.0);
   float tileRand = sC.b;
 
   vec2 uvOrg = tileCoord * 0.5;
@@ -773,38 +787,38 @@ vec3 pokeredComputeGrassCol(
     float minEdge = min(min(dN, dS), min(dW, dE));
     col = mix(trimCol, foundCol, smoothstep(0.04, 0.11, minEdge));
   } else if (code == TC_TALL_GRASS) {
-    // Deep lush dappled emerald turf with crisp contoured border
+    // Deep lush dappled emerald turf with crisp contoured border ring
     vec3 turfTexCol = texture2D(uTurfTex, uvOrg).rgb;
-    col = turfTexCol * (0.96 + 0.08 * tileRand);
-    vec3 edgeDark = pokeredSrgbToLin(vec3(0.11, 0.36, 0.15));
-    vec3 edgeLight = pokeredSrgbToLin(vec3(0.27, 0.62, 0.28));
+    col = turfTexCol * (0.95 + 0.08 * tileRand);
+    vec3 edgeDark = pokeredSrgbToLin(vec3(0.08, 0.28, 0.11));
+    vec3 edgeLight = pokeredSrgbToLin(vec3(0.20, 0.52, 0.23));
 
     float rim = 0.0;
     float innerRim = 0.0;
 
     if (cN != TC_TALL_GRASS && cN != TC_TREE && cN != TC_CLIFF && cN != TC_BUILDING) {
-      float w = 0.085 + 0.026 * sin(tf.x * 25.1327 + sN.b * 6.283) + 0.012 * cos(tf.x * 50.265);
+      float w = 0.105 + 0.025 * sin(tf.x * 25.1327 + sN.b * 6.283) + 0.012 * cos(tf.x * 50.265);
       rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dN));
       innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dN));
     }
     if (cS != TC_TALL_GRASS && cS != TC_TREE && cS != TC_CLIFF && cS != TC_BUILDING) {
-      float w = 0.085 + 0.026 * sin(tf.x * 25.1327 + sS.b * 6.283) + 0.012 * cos(tf.x * 50.265);
+      float w = 0.105 + 0.025 * sin(tf.x * 25.1327 + sS.b * 6.283) + 0.012 * cos(tf.x * 50.265);
       rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dS));
       innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dS));
     }
     if (cW != TC_TALL_GRASS && cW != TC_TREE && cW != TC_CLIFF && cW != TC_BUILDING) {
-      float w = 0.085 + 0.026 * sin(tf.y * 25.1327 + sW.b * 6.283) + 0.012 * cos(tf.y * 50.265);
+      float w = 0.105 + 0.025 * sin(tf.y * 25.1327 + sW.b * 6.283) + 0.012 * cos(tf.y * 50.265);
       rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dW));
       innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dW));
     }
     if (cE != TC_TALL_GRASS && cE != TC_TREE && cE != TC_CLIFF && cE != TC_BUILDING) {
-      float w = 0.085 + 0.026 * sin(tf.y * 25.1327 + sE.b * 6.283) + 0.012 * cos(tf.y * 50.265);
+      float w = 0.105 + 0.025 * sin(tf.y * 25.1327 + sE.b * 6.283) + 0.012 * cos(tf.y * 50.265);
       rim = max(rim, 1.0 - smoothstep(w * 0.55 - 0.012, w * 0.55 + 0.01, dE));
       innerRim = max(innerRim, 1.0 - smoothstep(w - 0.012, w + 0.01, dE));
     }
 
     col = mix(col, edgeLight, innerRim * 0.72);
-    col = mix(col, edgeDark, rim * 0.92);
+    col = mix(col, edgeDark, rim * 0.94);
   } else if (pokeredIsPathLike(code)) {
     bool townStone = (isTown > 0.5 || code == TC_GATE_PASS);
     bool highlandStone = (!townStone && isHighland > 0.5);
@@ -812,16 +826,6 @@ vec3 pokeredComputeGrassCol(
     if (townStone) {
       vec3 flagTexCol = texture2D(uFlagstoneTex, uvTile).rgb;
       col = flagTexCol * (0.98 + 0.04 * tileRand);
-      if (code == TC_DOOR) {
-        vec3 matCol = pokeredSrgbToLin(vec3(0.79, 0.61, 0.41));
-        vec3 matTrim = pokeredSrgbToLin(vec3(0.56, 0.40, 0.25));
-        float dx = abs(tf.x - 0.5);
-        float dz = abs(tf.y - 0.5);
-        float boxDist = max(dx * 1.15, dz * 1.45);
-        if (boxDist < 0.36) {
-          col = boxDist > 0.29 ? matTrim : matCol;
-        }
-      }
 
       // Clean stone curb border where town PATH/DOOR/GATE_PASS borders grass/fence/etc.
       float minCurbD = 1.0;
@@ -831,19 +835,19 @@ vec3 pokeredComputeGrassCol(
       if (pokeredIsCurbSide(cW) && dW < minCurbD) { minCurbD = dW; jointCoord = tf.y; }
       if (pokeredIsCurbSide(cE) && dE < minCurbD) { minCurbD = dE; jointCoord = tf.y; }
 
-      if (minCurbD < 0.125) {
-        vec3 curbTop = pokeredSrgbToLin(vec3(0.84, 0.80, 0.74));
-        vec3 curbOuter = pokeredSrgbToLin(vec3(0.58, 0.54, 0.47));
-        vec3 curbGrout = pokeredSrgbToLin(vec3(0.75, 0.71, 0.63));
+      if (minCurbD < 0.13) {
+        vec3 curbTop = pokeredSrgbToLin(vec3(0.88, 0.84, 0.77));
+        vec3 curbOuter = pokeredSrgbToLin(vec3(0.50, 0.46, 0.39));
+        vec3 curbGrout = pokeredSrgbToLin(vec3(0.71, 0.67, 0.59));
         float joint = 1.0 - smoothstep(0.0, 0.035, abs(fract(jointCoord * 2.0) - 0.5));
-        vec3 curbTone = mix(curbTop, curbGrout, joint * 0.65);
+        vec3 curbTone = mix(curbTop, curbGrout, joint * 0.68);
 
-        if (minCurbD < 0.025) {
+        if (minCurbD < 0.028) {
           col = curbOuter;
-        } else if (minCurbD < 0.098) {
+        } else if (minCurbD < 0.102) {
           col = curbTone;
         } else {
-          col = mix(curbGrout, col, smoothstep(0.098, 0.125, minCurbD));
+          col = mix(curbGrout, col, smoothstep(0.102, 0.13, minCurbD));
         }
       }
     } else if (highlandStone) {
@@ -854,36 +858,48 @@ vec3 pokeredComputeGrassCol(
       col = dirtTexCol * (0.98 + 0.04 * tileRand);
     }
 
+    // Recessed threshold doormat ONLY on functional DOOR tiles
+    if (code == TC_DOOR && hasFunctionalDoor > 0.5) {
+      vec3 matCol = pokeredSrgbToLin(vec3(0.79, 0.61, 0.41));
+      vec3 matTrim = pokeredSrgbToLin(vec3(0.56, 0.40, 0.25));
+      float dx = abs(tf.x - 0.5);
+      float dz = abs(tf.y - 0.5);
+      float boxDist = max(dx * 1.15, dz * 1.45);
+      if (boxDist < 0.36) {
+        col = boxDist > 0.29 ? matTrim : matCol;
+      }
+    }
+
     // Scalloped grass-tuft interlock where dirt/rock trail borders GROUND
     if (!townStone) {
       float grassOverlap = 0.0;
       float trailShadow = 0.0;
 
       if (pokeredIsGrassSide(cN) && pokeredMaskBit(sN, 16.0) < 0.5) {
-        float w = 0.07 + 0.045 * sin(tf.x * 18.8495 + sN.b * 6.283) + 0.022 * cos(tf.x * 37.699 + tileRand * 6.283);
+        float w = 0.075 + 0.045 * sin(tf.x * 18.8495 + sN.b * 6.283) + 0.022 * cos(tf.x * 37.699 + tileRand * 6.283);
         grassOverlap = max(grassOverlap, 1.0 - smoothstep(w - 0.015, w + 0.008, dN));
-        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.005, w + 0.042, dN));
+        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.004, w + 0.062, dN));
       }
       if (pokeredIsGrassSide(cS) && pokeredMaskBit(sS, 16.0) < 0.5) {
-        float w = 0.07 + 0.045 * sin(tf.x * 18.8495 + sS.b * 6.283) + 0.022 * cos(tf.x * 37.699 + tileRand * 6.283);
+        float w = 0.075 + 0.045 * sin(tf.x * 18.8495 + sS.b * 6.283) + 0.022 * cos(tf.x * 37.699 + tileRand * 6.283);
         grassOverlap = max(grassOverlap, 1.0 - smoothstep(w - 0.015, w + 0.008, dS));
-        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.005, w + 0.042, dS));
+        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.004, w + 0.062, dS));
       }
       if (pokeredIsGrassSide(cW) && pokeredMaskBit(sW, 16.0) < 0.5) {
-        float w = 0.07 + 0.045 * sin(tf.y * 18.8495 + sW.b * 6.283) + 0.022 * cos(tf.y * 37.699 + tileRand * 6.283);
+        float w = 0.075 + 0.045 * sin(tf.y * 18.8495 + sW.b * 6.283) + 0.022 * cos(tf.y * 37.699 + tileRand * 6.283);
         grassOverlap = max(grassOverlap, 1.0 - smoothstep(w - 0.015, w + 0.008, dW));
-        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.005, w + 0.042, dW));
+        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.004, w + 0.062, dW));
       }
       if (pokeredIsGrassSide(cE) && pokeredMaskBit(sE, 16.0) < 0.5) {
-        float w = 0.07 + 0.045 * sin(tf.y * 18.8495 + sE.b * 6.283) + 0.022 * cos(tf.y * 37.699 + tileRand * 6.283);
+        float w = 0.075 + 0.045 * sin(tf.y * 18.8495 + sE.b * 6.283) + 0.022 * cos(tf.y * 37.699 + tileRand * 6.283);
         grassOverlap = max(grassOverlap, 1.0 - smoothstep(w - 0.015, w + 0.008, dE));
-        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.005, w + 0.042, dE));
+        trailShadow = max(trailShadow, 1.0 - smoothstep(w + 0.004, w + 0.062, dE));
       }
 
-      col *= mix(1.0, 0.87, trailShadow * (1.0 - grassOverlap));
+      col *= mix(1.0, 0.80, trailShadow * (1.0 - grassOverlap));
       if (grassOverlap > 0.001) {
         vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
-        col = mix(col, grassCol * 0.96, grassOverlap);
+        col = mix(col, grassCol * 0.94, grassOverlap);
       }
     }
   } else if (code == TC_LEDGE_DOWN || code == TC_LEDGE_LEFT || code == TC_LEDGE_RIGHT) {
@@ -918,11 +934,11 @@ vec3 pokeredComputeGrassCol(
       vec3 beachCol = sandTexCol * (0.98 + 0.04 * tileRand);
       // Wet sand rim along water edge
       float wetEdge = 0.0;
-      if (cN == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.20, dN));
-      if (cS == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.20, dS));
-      if (cW == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.20, dW));
-      if (cE == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.20, dE));
-      beachCol = mix(beachCol, pokeredSrgbToLin(vec3(0.76, 0.65, 0.44)), wetEdge * 0.42);
+      if (cN == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.24, dN));
+      if (cS == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.24, dS));
+      if (cW == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.24, dW));
+      if (cE == TC_WATER) wetEdge = max(wetEdge, 1.0 - smoothstep(0.0, 0.24, dE));
+      beachCol = mix(beachCol, pokeredSrgbToLin(vec3(0.74, 0.62, 0.41)), wetEdge * 0.46);
 
       // Gentle scalloped grass blend toward inland non-sand GROUND
       float inlandBlend = 0.0;
@@ -956,8 +972,8 @@ vec3 pokeredComputeGrassCol(
     }
   }
 
-  // Subtle grounded contact AO next to BUILDING, CLIFF, TREE
-  if (code == TC_GROUND || pokeredIsPathLike(code) || code == TC_FLOWER || code == TC_FENCE) {
+  // Subtle grounded contact AO on walkable tiles next to BUILDING, CLIFF, TREE, FENCE
+  if (code == TC_GROUND || pokeredIsPathLike(code) || code == TC_FLOWER || code == TC_BRIDGE) {
     float ao = 0.0;
     if (pokeredIsStructure(cN)) ao = max(ao, 1.0 - smoothstep(0.0, 0.18, dN));
     if (pokeredIsStructure(cS)) ao = max(ao, 1.0 - smoothstep(0.0, 0.18, dS));
@@ -1177,11 +1193,11 @@ vec3 waterSrgbToLin(vec3 c) {
   vec2 clampedTC = clamp(tileCoord, vec2(0.5), gridSize - 0.5);
   float outDist = length(tileCoord - clampedTC);
   float d = texture2D(uWaterDist, clampedTC / gridSize).r * (255.0 / 16.0) + outDist;
-  if (d < 0.15) discard;
+  if (d < 0.25) discard;
 
   // Stylized coastal scallop ripple on seafoam edge
-  float ripple = 0.14 * sin(tileCoord.x * 2.8 + tileCoord.y * 2.1)
-               + 0.08 * cos(tileCoord.x * 5.2 - tileCoord.y * 4.7);
+  float ripple = 0.11 * sin(tileCoord.x * 2.8 + tileCoord.y * 2.1)
+               + 0.06 * cos(tileCoord.x * 5.2 - tileCoord.y * 4.7);
   float dr = d + ripple;
 
   vec3 cFoam = waterSrgbToLin(vec3(221.0 / 255.0, 246.0 / 255.0, 255.0 / 255.0)); // #ddf6ff
@@ -1190,19 +1206,20 @@ vec3 waterSrgbToLin(vec3 c) {
   vec3 cDeep = waterSrgbToLin(vec3(3.0 / 255.0, 105.0 / 255.0, 161.0 / 255.0)); // #0369a1
 
   // Depth gradient: shallow -> mid -> deep
-  vec3 waterCol = mix(cShallow, cMid, smoothstep(1.75, 4.0, d));
-  waterCol = mix(waterCol, cDeep, smoothstep(4.0, 8.2, d));
+  vec3 waterCol = mix(cShallow, cMid, smoothstep(1.45, 3.6, d));
+  waterCol = mix(waterCol, cDeep, smoothstep(3.6, 7.8, d));
 
-  // Crisp #ddf6ff coastal seafoam within 1-1.5 tiles of land
-  float foamBand = 1.0 - smoothstep(1.18, 1.48, dr);
-  float secondaryFoam = (1.0 - smoothstep(1.62, 1.82, dr)) * smoothstep(1.48, 1.60, dr) * 0.65;
-  float foamMask = clamp(foamBand + secondaryFoam, 0.0, 1.0);
+  // Crisp #ddf6ff coastal seafoam right along the wet-sand waterline + delicate outer ripple
+  float shoreContact = smoothstep(0.64, 0.78, dr) * (1.0 - smoothstep(0.96, 1.16, dr));
+  float outerRipple = smoothstep(1.22, 1.32, dr) * (1.0 - smoothstep(1.36, 1.50, dr)) * 0.45;
+  float foamMask = clamp(shoreContact + outerRipple, 0.0, 1.0);
 
   waterCol = mix(waterCol, cFoam, foamMask);
 
   diffuseColor.rgb *= waterCol;
-  diffuseColor.a = mix(0.92, 0.98, smoothstep(1.2, 4.5, d));
-  diffuseColor.a = max(diffuseColor.a, foamMask * 0.97);
+  float shoreFade = smoothstep(0.55, 0.74, d);
+  float baseAlpha = mix(0.68, 0.97, smoothstep(0.85, 3.6, d));
+  diffuseColor.a = max(baseAlpha, foamMask * 0.94) * shoreFade;
 }`
       );
   };

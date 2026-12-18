@@ -294,8 +294,8 @@ def ortho_frame(tangent: Vector, up_hint: Vector = Vector((0, 0, 1))):
     t = tangent.normalized()
     if abs(t.dot(up_hint.normalized())) > 0.96:
         up_hint = Vector((1, 0, 0))
-    u = t.cross(up_hint).normalized()
-    v = u.cross(t).normalized()
+    u = up_hint.cross(t).normalized()
+    v = t.cross(u).normalized()
     return u, v
 
 
@@ -585,13 +585,18 @@ class Part:
         up_v = Vector(up).normalized()
         side_v = Vector(side).normalized()
 
-        # Oriented palm loft along forward axis
+        # Oriented right-handed palm loft along forward axis so both L/R palms wind outward
+        palm_u = up_v.cross(fwd)
+        if palm_u.length < 1e-5:
+            palm_u = Vector((1.0, 0.0, 0.0)).cross(fwd)
+        palm_u.normalize()
+        palm_v = fwd.cross(palm_u).normalized()
         palm_spec = [
             (w, radius * 0.72, radius * 0.56),
             (w + fwd * (radius * 0.55), radius * 1.04, radius * 0.70),
             (w + fwd * (radius * 1.08), radius * 0.94, radius * 0.56),
         ]
-        palm_rings = [axis_ring(pos, side_v, up_v, rx, ry, 6) for pos, rx, ry in palm_spec]
+        palm_rings = [axis_ring(pos, palm_u, palm_v, rx, ry, 6) for pos, rx, ry in palm_spec]
         self.loft(palm_rings, pal_hand, closed=True, cap_start=pal_hand, cap_end=pal_hand)
 
         f_count = max(1, int(fingers))
@@ -683,6 +688,49 @@ class Part:
 # --------------------------------------------------------------------------------------
 # Finalize mesh + materials
 # --------------------------------------------------------------------------------------
+def _ensure_outward_shells(bm: bmesh.types.BMesh) -> None:
+    """Recalculate normals per connected face island and flip any inside-out 3D shell outward."""
+    bm.faces.ensure_lookup_table()
+    visited = set()
+    islands = []
+    for start in bm.faces:
+        if start in visited:
+            continue
+        stack = [start]
+        visited.add(start)
+        island = []
+        while stack:
+            f = stack.pop()
+            island.append(f)
+            for e in f.edges:
+                for nb in e.link_faces:
+                    if nb not in visited:
+                        visited.add(nb)
+                        stack.append(nb)
+        islands.append(island)
+
+    for island in islands:
+        if len(island) < 3:
+            continue
+        bmesh.ops.recalc_face_normals(bm, faces=island)
+        bm.normal_update()
+        verts_in_island = {loop.vert for f in island for loop in f.loops}
+        if not verts_in_island:
+            continue
+        ctr = sum((v.co for v in verts_in_island), Vector((0.0, 0.0, 0.0))) / len(verts_in_island)
+        if all(len(f.loops) == 3 for f in island):
+            vol6 = sum(
+                (f.loops[0].vert.co - ctr).dot((f.loops[1].vert.co - ctr).cross(f.loops[2].vert.co - ctr))
+                for f in island
+            )
+        else:
+            vol6 = 2.0 * sum(f.calc_area() * f.normal.dot(f.calc_center_median() - ctr) for f in island)
+        edges_in_island = {e for f in island for e in f.edges}
+        bnd = sum(1 for e in edges_in_island if len(e.link_faces) == 1)
+        if (bnd == 0 and vol6 < -1e-9) or (bnd > 0 and len(island) >= 4 and vol6 < -1e-7):
+            bmesh.ops.reverse_faces(bm, faces=island)
+
+
 def finalize(
     part: Part,
     mat: bpy.types.Material | list[bpy.types.Material],
@@ -702,6 +750,7 @@ def finalize(
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0002)
     bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.00005)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    _ensure_outward_shells(bm)
     bm.normal_update()
 
     # Compute per-vertex geometric crevice AO and Z range before splitting edges
@@ -747,6 +796,7 @@ def finalize(
             bmesh.ops.split_edges(bm, edges=sharp_edges)
 
     bmesh.ops.triangulate(bm, faces=bm.faces)
+    _ensure_outward_shells(bm)
     for f in bm.faces:
         f.smooth = not faceted
     bm.normal_update()
@@ -1134,16 +1184,31 @@ def _load_image_rgba(path: str):
 
 
 def _save_png(arr: np.ndarray, path: str) -> None:
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    import time
+
+    out_abs = os.path.abspath(path)
+    out_dir = os.path.dirname(out_abs)
+    os.makedirs(out_dir, exist_ok=True)
     h, w = arr.shape[:2]
     rgba = np.ones((h, w, 4), dtype=np.float32)
     rgba[:, :, :3] = np.clip(arr, 0.0, 1.0)
+    tmp_abs = os.path.join(out_dir, f"_tmp_save_{os.getpid()}_{os.path.basename(out_abs)}")
     im = bpy.data.images.new("preview_tmp", width=w, height=h, alpha=False)
-    im.pixels.foreach_set(rgba[::-1].ravel())
-    im.filepath_raw = os.path.abspath(path)
-    im.file_format = "PNG"
-    im.save()
-    bpy.data.images.remove(im)
+    try:
+        im.pixels.foreach_set(rgba[::-1].ravel())
+        im.filepath_raw = tmp_abs
+        im.file_format = "PNG"
+        im.save()
+    finally:
+        bpy.data.images.remove(im)
+    for attempt in range(6):
+        try:
+            os.replace(tmp_abs, out_abs)
+            return
+        except OSError:
+            if attempt == 5:
+                raise
+            time.sleep(0.15 * (attempt + 1))
 
 
 def render_preview_sheet(

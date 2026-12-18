@@ -117,7 +117,7 @@ const SIGNATURE_SPECS = {
   eggbomb: { archetype: 'projectile', signature: 'eggbomb', isContact: false },
   spikecannon: { archetype: 'projectile', signature: 'spikecannon', isContact: false },
   sludge: { archetype: 'projectile', signature: 'sludge', isContact: false },
-  sludgebomb: { archetype: 'projectile', signature: 'sludge', isContact: false },
+  sludgebomb: { archetype: 'projectile', signature: 'sludgebomb', isContact: false },
   acid: { archetype: 'projectile', signature: 'acid', isContact: false },
   poisonsting: { archetype: 'projectile', signature: 'poisonsting', isContact: false },
   bubble: { archetype: 'projectile', signature: 'bubble', isContact: false },
@@ -775,12 +775,26 @@ export class BattleVfxController {
 
   /** Beat 0 (2-turn charge turn: Fly, Dig, Solar Beam, Skull Bash, Razor Wind, Sky Attack, Bide). */
   playChargeEffect(move, fromPos, toPos, { animOff = false } = {}) {
-    this.bespoke?.playBespoke('charge', move, fromPos, toPos || fromPos, { animOff });
+    const bespokeRes = this.bespoke?.playBespoke('charge', move, fromPos, toPos || fromPos, { animOff });
     if (!this.vfx) return;
     const { ground, center } = this._splitPos(fromPos, true);
     const info = this.classifyMove(move);
     const pal = getPalette(info.style);
     const sig = info.signature;
+    const durScale = animOff ? 0.34 : 1.0;
+
+    if (bespokeRes?.handled) {
+      if (sig === 'dig') {
+        this._shake(animOff ? 0.04 : 0.1, 0.22 * durScale);
+      } else {
+        this.vfx.spawnLightFlash(ground, pal[0], {
+          intensity: 1.7,
+          distance: 5.5,
+          duration: 0.22 * durScale,
+        });
+      }
+      return;
+    }
 
     if (sig === 'solarbeam') {
       this.vfx.spawnAuraPillar(ground, {
@@ -904,13 +918,54 @@ export class BattleVfxController {
     this._lastMoveFromPos = from.clone();
     this._lastMoveToPos = to.clone();
 
-    this.bespoke?.playBespoke('windup', move, from, to, { animOff });
+    const bespokeRes = this.bespoke?.playBespoke('windup', move, from, to, { animOff });
     if (!this.vfx) return;
 
     const { ground, center } = this._splitPos(from, true);
     const info = this.classifyMove(move);
     const pal = getPalette(info.style);
     const sig = info.signature;
+    const durScale = animOff ? 0.34 : 1.0;
+
+    if (bespokeRes?.handled) {
+      const windupLayer =
+        info.style === 'Rock' ||
+        info.style === 'Ground' ||
+        info.style === 'Ice' ||
+        info.archetype === 'heavy_strike'
+          ? 'shard'
+          : 'spark';
+      this.vfx.spawnParticles({
+        origin: center,
+        style: info.style,
+        colors: pal,
+        count: animOff ? 3 : 6,
+        speed: 1.8,
+        spread: 0.65,
+        swirl: 3.4,
+        gravity: windupLayer === 'shard' ? 1.5 : -0.4,
+        life: 0.22 * durScale,
+        size: windupLayer === 'shard' ? 0.36 : 0.22,
+        sizeEnd: 0.04,
+        radius: 0.55,
+        layer: windupLayer,
+        hdrBoost: 1.0,
+      });
+      if (info.archetype === 'explosion') {
+        this._pulseLight(0xff551a, 0.24, 0.36 * durScale);
+        this._shake(animOff ? 0.06 : 0.14, 0.24 * durScale);
+      } else if (sig === 'thunder') {
+        this._pulseLight(0xfacc15, 0.26, 0.38 * durScale);
+      } else if (sig === 'earthquake' || sig === 'fissure') {
+        this._shake(animOff ? 0.05 : 0.1, 0.2 * durScale);
+      }
+      this.vfx.spawnLightFlash(ground, pal[0], {
+        intensity: 1.4 * Math.min(1.2, info.intensity),
+        distance: 5.0,
+        duration: 0.18 * durScale,
+      });
+      return;
+    }
 
     if (info.archetype === 'explosion') {
       this._pulseLight(0xff551a, 0.38, animOff ? 0.18 : 0.45);
@@ -1034,18 +1089,23 @@ export class BattleVfxController {
     const durScale = animOff ? 0.3 : 1.0;
 
     const bespokeRes = this.bespoke?.playBespoke('travel', move, from, to, { animOff });
-    // Bespoke handles its own 3D travel mesh for almost every signature move;
-    // keep complementary travel beams/shards/cracks ONLY for moves whose bespoke mesh spawns at impact.
-    const keepComplementaryTravel =
-      sig === 'icebeam' || sig === 'blizzard' || sig === 'earthquake' || sig === 'fissure';
-    if (bespokeRes?.handled && !keepComplementaryTravel) {
+    if (bespokeRes?.handled) {
       if (this.vfx) {
         if (sig === 'thunder') {
-          this._pulseLight(0xfacc15, 0.32, 0.36 * durScale);
-        } else if (sig === 'flamethrower' || sig === 'solarbeam' || sig === 'aurorabeam' || sig === 'psybeam') {
-          this.vfx.spawnLightFlash(from, pal[0], {
-            intensity: 4.2,
-            distance: 6.5,
+          this._pulseLight(0xfacc15, 0.26, 0.34 * durScale);
+        } else if (sig === 'earthquake' || sig === 'fissure') {
+          this._shake(animOff ? 0.06 : 0.16, 0.28 * durScale);
+        } else if (
+          sig === 'flamethrower' ||
+          sig === 'solarbeam' ||
+          sig === 'hyperbeam' ||
+          sig === 'aurorabeam' ||
+          sig === 'psybeam'
+        ) {
+          const { ground: fromGround } = this._splitPos(from, true);
+          this.vfx.spawnLightFlash(fromGround, pal[0], {
+            intensity: 1.8,
+            distance: 5.5,
             duration: 0.18 * durScale,
           });
         }
@@ -1645,12 +1705,95 @@ export class BattleVfxController {
     if (!this.vfx) return;
 
     if (bespokeRes?.handled) {
-      this.vfx.spawnLightFlash(center, pal[0], {
-        intensity: 3.4 * Math.min(1.2, impactScale),
-        distance: 7.0,
-        duration: 0.22 * durScale,
+      const impactCount = animOff
+        ? 5
+        : Math.min(14, Math.max(8, Math.round(10 * Math.min(1.4, effScale * critScale))));
+      const isShardStyle =
+        info.style === 'Rock' ||
+        info.style === 'Ground' ||
+        info.style === 'Ice' ||
+        info.archetype === 'heavy_strike' ||
+        info.archetype === 'earth' ||
+        (info.isContact && info.archetype !== 'slash' && info.style !== 'Electric');
+      const isSmokeStyle =
+        info.style === 'Fire' ||
+        info.archetype === 'explosion' ||
+        info.style === 'Poison' ||
+        sig === 'smog';
+      const impactLayer = crit
+        ? 'spark'
+        : isSmokeStyle
+          ? 'smoke'
+          : isShardStyle
+            ? 'shard'
+            : 'spark';
+      const tiltNorm =
+        crit
+          ? new THREE.Vector3(atkDir.z, 0.75, -atkDir.x).normalize()
+          : info.isContact
+            ? atkDir
+            : null;
+
+      this.vfx.spawnShockwave(isShardStyle && info.archetype === 'earth' ? ground : center, {
+        style: info.style,
+        color: crit ? 0xfacc15 : pal[0],
+        secondaryColor: pal[1],
+        startRadius: 0.2,
+        endRadius: Math.min(2.6, 1.85 * Math.min(1.4, impactScale)),
+        duration: 0.36 * durScale,
+        normal: tiltNorm,
+        opacity: 0.72,
+        thickness: 0.26,
+        hdrBoost: 1.0,
       });
-    } else if (isExplode || info.archetype === 'explosion') {
+
+      this.vfx.spawnParticles({
+        origin: impactLayer === 'shard' && info.archetype === 'earth' ? ground : center,
+        style: info.style,
+        colors: crit ? [0xfef08a, 0xef4444, pal[0]] : pal,
+        count: impactCount,
+        speed: impactLayer === 'smoke' ? 2.4 : 4.4 * Math.min(1.3, impactScale),
+        spread: 1.15,
+        upward: impactLayer === 'shard' ? 2.0 : 1.0,
+        gravity: impactLayer === 'shard' ? 6.5 : impactLayer === 'smoke' ? -0.7 : 1.4,
+        life: (impactLayer === 'smoke' ? 0.52 : 0.42) * durScale,
+        size: impactLayer === 'shard' ? 0.48 : impactLayer === 'smoke' ? 0.34 : 0.24,
+        sizeEnd: impactLayer === 'smoke' ? 0.66 : 0.04,
+        layer: impactLayer,
+        hdrBoost: 1.0,
+      });
+
+      this.vfx.spawnLightFlash(ground, pal[0], {
+        intensity: 1.8 * Math.min(1.2, impactScale),
+        distance: 6.0,
+        duration: 0.2 * durScale,
+      });
+      if (isOhko) {
+        this._shake(animOff ? 0.12 : 0.34, 0.42 * durScale);
+        this._cameraPulse(-4.8, 0.32 * durScale);
+      } else if (crit) {
+        this._shake(animOff ? 0.08 : 0.2, 0.26 * durScale);
+        this._cameraPulse(-3.4, 0.22 * durScale);
+      } else if (isSuper && hitIndex === 0) {
+        this._pulseLight(pal[0], 0.18, 0.28 * durScale);
+        this._shake(animOff ? 0.05 : 0.14, 0.22 * durScale);
+      } else if (
+        info.archetype === 'explosion' ||
+        sig === 'fireblast' ||
+        sig === 'solarbeam' ||
+        sig === 'hyperbeam' ||
+        sig === 'earthquake' ||
+        sig === 'fissure' ||
+        sig === 'thunder'
+      ) {
+        this._shake(animOff ? 0.08 : 0.24 * Math.min(1.2, impactScale), 0.3 * durScale);
+      } else {
+        this._shake(animOff ? 0.04 : 0.12 * Math.min(1.2, impactScale), 0.2 * durScale);
+      }
+      return;
+    }
+
+    if (isExplode || info.archetype === 'explosion') {
       this.vfx.spawnDome(center, {
         style: 'Fire',
         color: 0xffb703,
@@ -2223,7 +2366,8 @@ export class BattleVfxController {
       conversion: { id: 'conversion', name: 'Conversion', type: 'Normal' },
       flash: { id: 'flash', name: 'Flash', type: 'Normal' },
     };
-    const statusMove = move || KIND_TO_MOVE[kind] || null;
+    const statusMove =
+      move || KIND_TO_MOVE[kind] || (BESPOKE_SIGNATURE_KEYS.has(cleanMoveKey(kind)) ? kind : null);
     const bespokeRes = statusMove
       ? this.bespoke?.playBespoke('status', statusMove, fromVec, resolvedToPos, {
           style: effStyle,
@@ -2236,22 +2380,56 @@ export class BattleVfxController {
     if (!this.vfx) return;
 
     if (bespokeRes?.handled) {
+      const key = cleanMoveKey(statusMove);
+      const isSelfTarget =
+        statusMove?.target === 'self' ||
+        kind === 'statUp' ||
+        kind === 'heal' ||
+        kind === 'reflect' ||
+        kind === 'lightScreen' ||
+        kind === 'lightscreen' ||
+        kind === 'focusEnergy' ||
+        kind === 'substitute' ||
+        kind === 'transform' ||
+        kind === 'mist' ||
+        kind === 'metronome' ||
+        kind === 'rest';
+      const targetSplit = isSelfTarget ? fromSplit : toSplit;
+
+      this.vfx.spawnParticles({
+        origin: targetSplit.center,
+        style: effStyle,
+        colors: pal,
+        count: animOff ? 3 : 6,
+        speed: 2.0,
+        spread: 0.75,
+        swirl: 4.2,
+        upward: 1.2,
+        gravity: -0.4,
+        life: 0.42 * durScale,
+        size: 0.22,
+        sizeEnd: 0.04,
+        radius: 0.52,
+        layer: 'spark',
+        hdrBoost: 1.0,
+      });
+
       if (kind === 'splash') {
         this.vfx.spawnShockwave(fromSplit.ground, {
           style: 'Water',
           color: 0x38bdf8,
           secondaryColor: 0xe0f2fe,
           startRadius: 0.16,
-          endRadius: 1.45,
-          duration: 0.36 * durScale,
-          hdrBoost: 1.2,
+          endRadius: 1.35,
+          duration: 0.32 * durScale,
+          opacity: 0.72,
+          hdrBoost: 1.0,
         });
       } else {
-        const key = cleanMoveKey(statusMove);
-        this.vfx.spawnLightFlash(kind === 'statUp' ? fromSplit.center : toSplit.center, pal[0], {
-          intensity: key === 'flash' ? 6.0 : 2.8,
-          distance: key === 'flash' ? 9.5 : 6.0,
-          duration: 0.24 * durScale,
+        this.vfx.spawnLightFlash(targetSplit.ground, pal[0], {
+          intensity: key === 'flash' ? 2.6 : 1.4,
+          distance: key === 'flash' ? 7.0 : 5.0,
+          duration: 0.2 * durScale,
         });
       }
       return;

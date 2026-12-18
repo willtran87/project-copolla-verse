@@ -222,7 +222,7 @@ SPECS: list[dict] = [
         "cowl_main": "main",
         "cowl_accent": "dark",
         "preview": True,
-        "target_z": 0.46,
+        "target_z": 0.34,
         "ortho_scale": 1.56,
     },
     {

@@ -43,4 +43,13 @@ for (const scriptPath of scripts) {
   }
 }
 
-console.log('\nAll Blender models built and exported successfully.');
+const qaRes = spawnSync('python', [path.join(ROOT, 'scripts', 'verify-glb-normals.py')], {
+  cwd: ROOT,
+  stdio: 'inherit',
+});
+if (qaRes.status !== 0) {
+  console.error(`GLB outward-normal QA failed with code ${qaRes.status}`);
+  process.exit(qaRes.status ?? 1);
+}
+
+console.log('\nAll Blender models built, exported, and passed outward-normal QA.');

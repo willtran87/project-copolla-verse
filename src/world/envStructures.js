@@ -16,6 +16,13 @@ function localHash2D(ix, iz, seed = 0) {
   return h - Math.floor(h);
 }
 
+function hasMapKey(collection, key) {
+  if (!collection || !key) return false;
+  if (typeof collection.has === 'function') return collection.has(key);
+  if (Array.isArray(collection)) return collection.includes(key);
+  return false;
+}
+
 /**
  * Perturbs a cylinder/frustum geometry deterministically using quantized vertex positions
  * so seam vertices share identical displacements (zero cracks) before converting to
@@ -60,6 +67,7 @@ function buildFacetedRockGeo(rTop, rBot, height, radialSegs, heightSegs, jitterR
  */
 export function buildDetailedCliffs({
   cliffTiles = null,
+  excludeCliffSet = null,
   POKERED_W,
   POKERED_H,
   TILE_SIZE,
@@ -76,6 +84,18 @@ export function buildDetailedCliffs({
   cachedGeo,
   stdMat,
 }) {
+  const safeHash = typeof hash2D === 'function' ? hash2D : localHash2D;
+  const isExcludedCliff = (tx, tz) => {
+    if (!excludeCliffSet) return false;
+    const key = `${tx},${tz}`;
+    if (typeof excludeCliffSet.has === 'function') return excludeCliffSet.has(key);
+    if (Array.isArray(excludeCliffSet)) return excludeCliffSet.includes(key);
+    return false;
+  };
+  const safeIdx = (val, len) => {
+    const n = Number.isFinite(val) ? val : 0.5;
+    return Math.max(0, Math.min(len - 1, Math.floor(n * len)));
+  };
   const makeBuckets = () => Array.from({ length: 16 }, () => []);
   const baseBuckets = makeBuckets();
   const midBuckets = makeBuckets();
@@ -105,14 +125,15 @@ export function buildDetailedCliffs({
   const highlandCapPalette = [0x94a3b8, 0xcbd5e1, 0xb0becf];
 
   const pushCliffTile = (entry) => {
-    const { tx, tz, x, z, baseY, h1, h2, h, mapKey, isHighland, rotY } = entry;
+    const { tx, tz, x, z, baseY, h, mapKey, isHighland, rotY } = entry;
     const ci = getChunkIndex(tx, tz);
-    const h2Rand = hash2D(tx, tz, 73);
-    const h3Rand = hash2D(tx, tz, 79);
+    const hSafe = Number.isFinite(h) ? h : safeHash(tx, tz, 71);
+    const h2Rand = safeHash(tx, tz, 73);
+    const h3Rand = safeHash(tx, tz, 79);
 
-    const palIdx = Math.floor(h * 3) % 3;
-    const midIdx = Math.floor(h2Rand * 3) % 3;
-    const capIdx = Math.floor(h3Rand * 3) % 3;
+    const palIdx = safeIdx(hSafe, 3);
+    const midIdx = safeIdx(h2Rand, 3);
+    const capIdx = safeIdx(h3Rand, 3);
 
     const baseColor = isHighland ? highlandBasePalette[palIdx] : lowlandBasePalette[palIdx];
     const midColor = isHighland ? highlandMidPalette[midIdx] : lowlandMidPalette[midIdx];
@@ -125,7 +146,7 @@ export function buildDetailedCliffs({
     const midFootprint = TILE_SIZE * (1.24 + h2Rand * 0.08);
     const capFootprint = TILE_SIZE * (1.14 + h3Rand * 0.08);
 
-    const baseAngle = rotY ?? Math.floor(h * 8) * (Math.PI * 0.25);
+    const baseAngle = typeof rotY === 'number' ? rotY : Math.floor(hSafe * 8) * (Math.PI * 0.25);
     const midAngle = baseAngle + (h2Rand - 0.5) * 0.75 + 0.35;
     const capAngle = midAngle + (h3Rand - 0.5) * 0.65;
 
@@ -134,7 +155,7 @@ export function buildDetailedCliffs({
     const capH = 0.22 + h3Rand * 0.1;
 
     // Smooth ridge plateau heights so adjacent cliffs merge instead of spiky columns
-    const smoothH1 = 1.18 + h * 0.24;
+    const smoothH1 = 1.18 + hSafe * 0.24;
     const smoothH2 = 0.62 + h2Rand * 0.2;
 
     baseBuckets[ci].push({
@@ -174,29 +195,33 @@ export function buildDetailedCliffs({
   if (Array.isArray(cliffTiles)) {
     for (let i = 0; i < cliffTiles.length; i++) {
       const t = cliffTiles[i];
-      if (!t) continue;
+      if (!t || typeof t.tx !== 'number' || typeof t.tz !== 'number') continue;
+      if (isExcludedCliff(t.tx, t.tz)) continue;
       if (typeof t.dWalk === 'number' && t.dWalk > 4) continue;
+      const worldPos =
+        typeof t.x === 'number' && typeof t.z === 'number'
+          ? { x: t.x, z: t.z }
+          : tileToWorld
+          ? tileToWorld(t.tx, t.tz)
+          : null;
+      if (!worldPos) continue;
       const mapKey = t.mapKey ?? getPokeredMapAt?.(t.tx, t.tz)?.key ?? '';
       const isHighland =
         typeof t.isHighland === 'boolean'
           ? t.isHighland
-          : Boolean(HIGHLAND_MAP_KEYS?.has(mapKey));
-      const h = typeof t.h === 'number' ? t.h : hash2D(t.tx, t.tz, 71);
+          : hasMapKey(HIGHLAND_MAP_KEYS, mapKey);
+      const h = typeof t.h === 'number' ? t.h : safeHash(t.tx, t.tz, 71);
       const baseY =
         typeof t.baseY === 'number'
           ? t.baseY
-          : (getTerrainHeight ? getTerrainHeight(t.x, t.z) : 0.72) - 0.14;
-      const h1 = typeof t.h1 === 'number' ? t.h1 : 1.05 + h * 0.45;
-      const h2 = typeof t.h2 === 'number' ? t.h2 : 0.65 + hash2D(t.tx, t.tz, 73) * 0.35;
+          : (getTerrainHeight ? getTerrainHeight(worldPos.x, worldPos.z) : 0.72) - 0.14;
 
       pushCliffTile({
         tx: t.tx,
         tz: t.tz,
-        x: t.x,
-        z: t.z,
+        x: worldPos.x,
+        z: worldPos.z,
         baseY,
-        h1,
-        h2,
         h,
         mapKey,
         isHighland,
@@ -207,18 +232,16 @@ export function buildDetailedCliffs({
     for (let tz = 0; tz < POKERED_H; tz++) {
       for (let tx = 0; tx < POKERED_W; tx++) {
         if (getPokeredTile(tx, tz) !== TILE_CODES.CLIFF) continue;
+        if (isExcludedCliff(tx, tz)) continue;
         if (dist && dist[tz * POKERED_W + tx] > 4) continue;
 
         const { x, z } = tileToWorld(tx, tz);
-        const h = hash2D(tx, tz, 71);
-        const h2Rand = hash2D(tx, tz, 73);
-        const baseY = getTerrainHeight(x, z) - 0.14;
-        const h1 = 1.05 + h * 0.45;
-        const h2 = 0.65 + h2Rand * 0.35;
+        const h = safeHash(tx, tz, 71);
+        const baseY = (getTerrainHeight ? getTerrainHeight(x, z) : 0.72) - 0.14;
         const mapKey = getPokeredMapAt?.(tx, tz)?.key || '';
-        const isHighland = Boolean(HIGHLAND_MAP_KEYS?.has(mapKey));
+        const isHighland = hasMapKey(HIGHLAND_MAP_KEYS, mapKey);
 
-        pushCliffTile({ tx, tz, x, z, baseY, h1, h2, h, mapKey, isHighland });
+        pushCliffTile({ tx, tz, x, z, baseY, h, mapKey, isHighland });
       }
     }
   }
@@ -246,6 +269,7 @@ export function buildDetailedBridges({
   stdMat,
   mergeGeoParts,
 }) {
+  const safeHash = typeof hash2D === 'function' ? hash2D : localHash2D;
   const merge = mergeGeoParts || defaultMergeGeoParts;
 
   const subDeckMat = stdMat(0x5c3721, { flatShading: true, roughness: 0.9 });
@@ -254,8 +278,8 @@ export function buildDetailedBridges({
   const postMat = stdMat(0x6d3b17, { flatShading: true, roughness: 0.86 });
   const capMat = stdMat(0x4a2810, { flatShading: true, roughness: 0.82 });
   const railMat = stdMat(0x8c5220, { flatShading: true, roughness: 0.82 });
-  const pilingMat = stdMat(0x4a2c16, { flatShading: true, roughness: 0.94 });
-  const bandMat = stdMat(0x334155, { flatShading: true, roughness: 0.65, metalness: 0.35 });
+  const pilingMat = stdMat(0x4a2c16, { flatShading: true, roughness: 0.9 });
+  const bandMat = stdMat(0x334155, { flatShading: true, roughness: 0.74, metalness: 0.25 });
 
   // Sub-deck stringer base sitting below the plank gaps (creates dark recessed plank grooves)
   const subDeckGeo = boxGeo(TILE_SIZE + 0.02, 0.11, TILE_SIZE + 0.02);
@@ -461,12 +485,20 @@ export function buildDetailedLedges({
     return g;
   });
 
-  // Small chamfered directional chevron stud pointing in +Z (jump direction)
+  // Crisp dark backing pad under each directional chevron for high camera contrast
+  const chevronBaseGeo = cachedGeo('env:ledge:chevronBase', () => {
+    const pad = new THREE.CylinderGeometry(0.155, 0.175, 0.026, 4);
+    pad.rotateY(Math.PI * 0.25);
+    pad.scale(1.32, 1.0, 1.15);
+    return pad;
+  });
+
+  // Crisp chamfered directional chevron stud pointing in +Z (jump direction)
   const chevronGeo = cachedGeo('env:ledge:chevron', () => {
-    const tip = new THREE.ConeGeometry(0.115, 0.17, 4);
+    const tip = new THREE.ConeGeometry(0.145, 0.22, 4);
     tip.rotateY(Math.PI * 0.25);
     tip.rotateX(Math.PI * 0.5);
-    tip.scale(1.25, 0.32, 1.0);
+    tip.scale(1.28, 0.38, 1.0);
     return tip;
   });
 
@@ -474,21 +506,23 @@ export function buildDetailedLedges({
     const grp = new THREE.Group();
     const baseY = getEffectiveGroundHeight(ledge.x, ledge.z);
     const mapInfo = typeof ledge.tx === 'number' ? getPokeredMapAt(ledge.tx, ledge.tz) : null;
-    const isRock = HIGHLAND_MAP_KEYS.has(mapInfo?.key || '');
+    const isRock = hasMapKey(HIGHLAND_MAP_KEYS, mapInfo?.key || '');
 
     const baseColor = isRock ? 0x334155 : 0x3b2314;
     const bodyColor = isRock ? 0x475569 : 0x6b3e24;
     const strataColor = isRock ? 0x64748b : 0x855233;
-    const lipColor = isRock ? 0x94a3b8 : 0x6ec255;
+    const lipColor = isRock ? 0x94a3b8 : 0x67ba50;
     const trimColor = isRock ? 0xe2e8f0 : 0x84cc16;
-    const chevronColor = isRock ? 0xf8fafc : 0xbef264;
+    const chevronBaseColor = isRock ? 0x1e293b : 0x2f5e1e;
+    const chevronColor = isRock ? 0xf8fafc : 0xd9f99d;
 
     const baseMat = stdMat(baseColor, { flatShading: true, roughness: 0.9 });
     const bodyMat = stdMat(bodyColor, { flatShading: true, roughness: 0.88 });
     const strataMat = stdMat(strataColor, { flatShading: true, roughness: 0.86 });
     const lipMat = stdMat(lipColor, { flatShading: true, roughness: 0.82 });
-    const trimMat = stdMat(trimColor, { flatShading: true, roughness: 0.68 });
-    const chevronMat = stdMat(chevronColor, { flatShading: true, roughness: 0.55 });
+    const trimMat = stdMat(trimColor, { flatShading: true, roughness: 0.74 });
+    const chevronBaseMat = stdMat(chevronBaseColor, { flatShading: true, roughness: 0.86 });
+    const chevronMat = stdMat(chevronColor, { flatShading: true, roughness: 0.72 });
 
     const w = ledge.halfWidth * 2;
 
@@ -551,16 +585,19 @@ export function buildDetailedLedges({
     grp.add(backLip);
 
     // Bright jump-direction edge trim bar
-    const jumpTrim = new THREE.Mesh(boxGeo(w + 0.12, 0.045, 0.09), trimMat);
-    jumpTrim.position.set(0, 0.455, 0.51);
+    const jumpTrim = new THREE.Mesh(boxGeo(w + 0.16, 0.058, 0.105), trimMat);
+    jumpTrim.position.set(0, 0.468, 0.515);
     grp.add(jumpTrim);
 
     // Directional chevron studs along front lip pointing in jump direction (+Z)
-    const chevCount = Math.max(1, Math.floor(w / 1.4));
+    const chevCount = Math.max(1, Math.round(w / 1.25));
     for (let ci = 0; ci < chevCount; ci++) {
       const cx = chevCount === 1 ? 0 : -w * 0.36 + (ci / (chevCount - 1)) * (w * 0.72);
+      const pad = new THREE.Mesh(chevronBaseGeo, chevronBaseMat);
+      pad.position.set(cx, 0.54, 0.36);
+      grp.add(pad);
       const chev = new THREE.Mesh(chevronGeo, chevronMat);
-      chev.position.set(cx, 0.535, 0.44);
+      chev.position.set(cx, 0.562, 0.38);
       grp.add(chev);
     }
 
@@ -590,6 +627,7 @@ export function buildDetailedFences({
   stdMat,
   mergeGeoParts,
 }) {
+  const safeHash = typeof hash2D === 'function' ? hash2D : localHash2D;
   const merge = mergeGeoParts || defaultMergeGeoParts;
   const makeBuckets = () => Array.from({ length: 16 }, () => []);
 
@@ -714,7 +752,7 @@ export function buildDetailedFences({
       const baseY = getEffectiveGroundHeight(x, z) - 0.03;
       const ci = getChunkIndex(tx, tz);
       const mapKey = getPokeredMapAt(tx, tz)?.key || '';
-      const isTown = TOWN_MAP_KEYS.has(mapKey);
+      const isTown = hasMapKey(TOWN_MAP_KEYS, mapKey);
 
       const postBuckets = isTown ? whitePostBuckets : woodPostBuckets;
 
@@ -824,6 +862,7 @@ export function buildGroundAccents({
   stdMat,
   mergeGeoParts,
 }) {
+  const safeHash = typeof hash2D === 'function' ? hash2D : localHash2D;
   const merge = mergeGeoParts || defaultMergeGeoParts;
   const makeBuckets = () => Array.from({ length: 16 }, () => []);
 
@@ -889,8 +928,8 @@ export function buildGroundAccents({
       if (nearWater) continue;
 
       const mapKey = getPokeredMapAt(tx, tz)?.key || '';
-      const isTown = TOWN_MAP_KEYS.has(mapKey);
-      const isHighland = HIGHLAND_MAP_KEYS.has(mapKey);
+      const isTown = hasMapKey(TOWN_MAP_KEYS, mapKey);
+      const isHighland = hasMapKey(HIGHLAND_MAP_KEYS, mapKey);
 
       const nearPath =
         cW === TILE_CODES.PATH ||
@@ -912,15 +951,15 @@ export function buildGroundAccents({
 
       const { x, z } = tileToWorld(tx, tz);
       const ci = getChunkIndex(tx, tz);
-      const hA = hash2D(tx, tz, 83);
-      const hB = hash2D(tx, tz, 89);
+      const hA = safeHash(tx, tz, 83);
+      const hB = safeHash(tx, tz, 89);
 
       // 1) Sparse 3-blade meadow grass tufts (~every 4th qualifying GROUND tile)
       //    In towns, exclude plaza/door-adjacent ground (only allow next to FENCE or TALL_GRASS)
       const allowTownTuft = !isTown || nearFence || nearTallGrass;
       if (!isHighland && allowTownTuft && hA < 0.25) {
-        const ox = (hash2D(tx, tz, 91) - 0.5) * TILE_SIZE * 0.55;
-        const oz = (hash2D(tx, tz, 97) - 0.5) * TILE_SIZE * 0.55;
+        const ox = (safeHash(tx, tz, 91) - 0.5) * TILE_SIZE * 0.55;
+        const oz = (safeHash(tx, tz, 97) - 0.5) * TILE_SIZE * 0.55;
         const wx = x + ox;
         const wz = z + oz;
         tuftBuckets[ci].push({
@@ -944,8 +983,8 @@ export function buildGroundAccents({
         if (cN === TILE_CODES.PATH) dirZ -= 1;
 
         const edgeShift = TILE_SIZE * 0.34;
-        const jitterX = (hash2D(tx, tz, 101) - 0.5) * 0.32;
-        const jitterZ = (hash2D(tx, tz, 103) - 0.5) * 0.32;
+        const jitterX = (safeHash(tx, tz, 101) - 0.5) * 0.32;
+        const jitterZ = (safeHash(tx, tz, 103) - 0.5) * 0.32;
         const px = x + dirX * edgeShift + jitterX;
         const pz = z + dirZ * edgeShift + jitterZ;
 

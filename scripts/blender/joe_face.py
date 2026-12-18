@@ -757,3 +757,53 @@ def build_flush_face_plate(
         return SKIN_TEXEL
 
     return part, uv_fn
+
+
+def build_sculpted_head_with_face(
+    body_part: Part,
+    name: str,
+    center: tuple[float, float, float],
+    radii_xyz: tuple[float, float, float],
+    pal_main: str,
+    pal_rim: str | None = None,
+    face_scale: tuple[float, float] = (0.76, 0.72),
+    tag: str = "head",
+    segs: int = 12,
+    rings: int = 8,
+    rim_width: float = 0.015,
+    protrude: float = 0.008,
+    mat_kind: str = "matte",
+):
+    """Build a crisp low-poly Pokémon-shaped cranium on `body_part` with a flush curved Joe face plate.
+
+    Avoids the tall human-skull silhouette so wide dino/dragon heads, round mouse/turtle skulls,
+    and sleek animal heads carry Joe's crisp upright face seamlessly on their natural cranium.
+    """
+    cx, cy, cz = float(center[0]), float(center[1]), float(center[2])
+    rx = max(1e-4, float(radii_xyz[0]))
+    ry = max(1e-4, float(radii_xyz[1]))
+    rz = max(1e-4, float(radii_xyz[2]))
+
+    prev_tag = body_part.tag
+    prev_flag = body_part.flag
+    prev_kind = body_part.mat_kind
+    body_part.tag = tag
+    body_part.flag = 0
+    body_part.mat_kind = mat_kind
+    body_part.sphere((cx, cy, cz), rx, ry, rz, pal_main, segs=segs, rings=rings)
+    body_part.mat_kind = prev_kind
+    body_part.tag = prev_tag
+    body_part.flag = prev_flag
+
+    return build_flush_face_plate(
+        name,
+        (cx, cy, cz),
+        (rx, ry, rz),
+        face_scale=face_scale,
+        bone_tag=tag,
+        rim_part=body_part if pal_rim else None,
+        rim_pal=pal_rim,
+        rim_width=rim_width,
+        protrude=protrude,
+    )
+

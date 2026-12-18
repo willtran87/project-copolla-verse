@@ -191,6 +191,16 @@ const HEAVY_IMPACT_CAM_MOVES = new Set([
   'crabhammer',
 ]);
 
+const DIRECT_PHYSICAL_HIT_JUICES = new Set([
+  'hit',
+  'hit_heavy',
+  'hit_flinch',
+  'hit_crush',
+  'hit_slash_reel',
+  'hit_bite_recoil',
+  'hit_pierce_jolt',
+]);
+
 const STRUGGLE_MOVE = {
   id: 'struggle',
   name: 'Struggle',
@@ -1150,6 +1160,19 @@ export class BattleScene {
     }
   }
 
+  /** Play defender hit reaction without letting the generic Hit clip fight specialized hit juices. */
+  _playDefHitReaction(defModel, hitJuice, allowHitClip = true) {
+    if (!defModel) return;
+    const resolved = hitJuice || 'hit';
+    const useHitClip = allowHitClip && DIRECT_PHYSICAL_HIT_JUICES.has(resolved);
+    if (useHitClip) {
+      defModel.play?.('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
+    } else {
+      defModel.play?.('Idle', { keepJuice: true });
+    }
+    defModel.triggerJuice?.(resolved);
+  }
+
   pulseArenaLight(colorHex = 0xffffff, dipAmount = 0.45, duration = 0.35) {
     if (!this.active) return;
     this._lightPulse = {
@@ -2004,7 +2027,7 @@ export class BattleScene {
         atkModel?.play('Idle');
         return 'ok';
       }
-      atkModel?.triggerJuice?.('heavy_slam', { intensity: 1.25 });
+      atkModel?.triggerJuice?.(choreo.castJuice || 'heavy_slam', { intensity: 1.25, ...choreo.castOpts });
       const stored = Math.max(0, atkVol.bideDamage || 0);
       atkVol.bideTurns = 0;
       atkVol.bideDamage = 0;
@@ -2017,8 +2040,7 @@ export class BattleScene {
       }
       const bideDmg = stored * 2;
       const hitRes = this._applyDamageToTarget(defender, defVol, bideDmg, 'Normal');
-      defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      defModel?.triggerJuice?.(choreo.hitJuice);
+      this._playDefHitReaction(defModel, choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 150);
       this.battleVfx?.playMoveImpact(move, toPos, {
         eff: 1,
@@ -2130,7 +2152,7 @@ export class BattleScene {
     atkModel?.triggerJuice?.(choreo.windupJuice, choreo.windupOpts);
     this._triggerSkillCameraAccent(move, 'windup', animOff);
     this.battleVfx?.playMoveWindup(move, fromPos, toPos, { animOff });
-    await this._wait(240, true);
+    await this._wait(270, true);
 
     const isExplode = Boolean(
       move.explode ||
@@ -2220,11 +2242,11 @@ export class BattleScene {
 
     // Specific Gen 1 special / support moves
     if (mid === 'splash' || mname === 'splash') {
-      atkModel?.triggerJuice?.('splash_flop', choreo.statusOpts);
+      atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
       this.battleVfx?.playStatusMove('splash', fromPos, fromPos, { style: 'Water', move, animOff });
       this._emitUI('But nothing happened!');
       await this._wait(650);
-      atkModel?.play('Idle');
+      atkModel?.play('Idle', { keepJuice: true });
       return 'ok';
     }
 
@@ -2343,6 +2365,9 @@ export class BattleScene {
         return 'ok';
       }
       audio.playRun ? audio.playRun() : audio.playSelect();
+      if (statusKind !== 'teleport') {
+        this._playDefHitReaction(defModel, choreo.hitJuice, false);
+      }
       const fleeMsg =
         statusKind === 'teleport'
           ? `${atkPrefix}${atkName} teleported away!`
@@ -2372,7 +2397,7 @@ export class BattleScene {
         defVol.disabledMoveIndex = pick.idx;
         defVol.disabledTurns = 2 + Math.floor(Math.random() * 4);
         audio.playStatus?.();
-        defModel?.triggerJuice?.(choreo.hitJuice);
+        this._playDefHitReaction(defModel, choreo.hitJuice, false);
         this._emitUI(`${defPrefix}${defName}'s ${pick.m.name} was disabled!`);
       }
       await this._wait(720);
@@ -2583,7 +2608,7 @@ export class BattleScene {
           this._emitUI(`${defPrefix}${defName} ${defVol.leechSeed ? 'is already seeded' : 'was unaffected'}!`);
         } else {
           defVol.leechSeed = true;
-          defModel?.triggerJuice?.(choreo.hitJuice);
+          this._playDefHitReaction(defModel, choreo.hitJuice, false);
           this._emitUI(`${defPrefix}${defName} was seeded!`);
         }
         await this._wait(720);
@@ -2603,7 +2628,7 @@ export class BattleScene {
           this._emitUI(`${defPrefix}${defName} ${defVol.confused > 0 ? 'is already confused!' : 'was unaffected!'}`);
         } else if (Math.random() <= move.confuseChance) {
           defVol.confused = 2 + Math.floor(Math.random() * 4);
-          defModel?.triggerJuice?.(choreo.hitJuice);
+          this._playDefHitReaction(defModel, choreo.hitJuice, false);
           this._emitUI(`${defPrefix}${defName} became confused!`);
         } else {
           this._emitUI('But it failed!');
@@ -2655,7 +2680,7 @@ export class BattleScene {
         await this._wait(240, true);
         const dropMsg = this._applyTargetStatDrops(defender, statDrops, defPrefix, defName, defVol);
         if (dropMsg && defVol.substituteHp <= 0) {
-          defModel?.triggerJuice?.(choreo.hitJuice);
+          this._playDefHitReaction(defModel, choreo.hitJuice, false);
         }
         this._emitUI(dropMsg || 'But nothing happened!');
         await this._wait(740);
@@ -2683,7 +2708,7 @@ export class BattleScene {
           );
         } else if (Math.random() <= (move.statusChance ?? 1.0)) {
           this._inflictStatus(defender, defModel, move.statusEffect);
-          defModel?.triggerJuice?.(choreo.hitJuice);
+          this._playDefHitReaction(defModel, choreo.hitJuice, false);
           if (isToxicMove) {
             defVol.toxicCounter = 1;
           }
@@ -2722,10 +2747,19 @@ export class BattleScene {
       if (shouldTravel) {
         await animateSkillTrajectory(atkModel, defModel, atkBasePos, defBasePos, travelStyle, 'return', animOff);
       }
-      if (atkModel?.root && atkBasePos) atkModel.root.position.copy(atkBasePos);
-      if (defModel?.root && defBasePos) defModel.root.position.copy(defBasePos);
+      if (atkModel?.root && atkBasePos) {
+        atkModel.root.position.copy(atkBasePos);
+        faceTargetYaw(atkModel.root, atkBasePos, defBasePos);
+      }
+      if (defModel?.root && defBasePos) {
+        defModel.root.position.copy(defBasePos);
+        faceTargetYaw(defModel.root, defBasePos, atkBasePos);
+      }
     };
 
+    if (choreo.castJuice) {
+      atkModel?.triggerJuice?.(choreo.castJuice, choreo.castOpts);
+    }
     const travelMs = Number(this.battleVfx?.playMoveTravel(move, fromPos, toPos, { animOff })) || 0;
     const travelPromise = this._waitRealMs(travelMs > 0 ? Math.min(1800, travelMs) : animOff ? 80 : 280);
     if (shouldTravel) {
@@ -2778,8 +2812,7 @@ export class BattleScene {
       }
       const ohkoDmg = defender.hp;
       const hitRes = this._applyDamageToTarget(defender, defVol, ohkoDmg, move.type);
-      defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      defModel?.triggerJuice?.(choreo.hitJuice);
+      this._playDefHitReaction(defModel, choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 180);
       this.battleVfx?.playMoveImpact(move, toPos, {
         eff: 2,
@@ -2822,8 +2855,7 @@ export class BattleScene {
       ) {
         const counterDmg = atkVol.lastDamageTaken * 2;
         const hitRes = this._applyDamageToTarget(defender, defVol, counterDmg, 'Fighting');
-        defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-        defModel?.triggerJuice?.(choreo.hitJuice);
+        this._playDefHitReaction(defModel, choreo.hitJuice);
         defModel?.flash(0xffffff, animOff ? 70 : 150);
         this.battleVfx?.playMoveImpact(move, toPos, {
           eff: 1,
@@ -2893,8 +2925,7 @@ export class BattleScene {
 
     if (fixedDmg !== null) {
       const hitRes = this._applyDamageToTarget(defender, defVol, fixedDmg, move.type);
-      defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      defModel?.triggerJuice?.(choreo.hitJuice);
+      this._playDefHitReaction(defModel, choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 150);
       this.battleVfx?.playMoveImpact(move, toPos, {
         eff,
@@ -2996,13 +3027,14 @@ export class BattleScene {
       actualHits += 1;
 
       if (h > 0) {
-        atkModel?.triggerJuice?.(choreo.windupJuice, {
-          ...choreo.windupOpts,
+        const hitJuiceKey = choreo.castJuice || choreo.windupJuice;
+        const hitJuiceOpts = choreo.castJuice ? choreo.castOpts : choreo.windupOpts;
+        atkModel?.triggerJuice?.(hitJuiceKey, {
+          ...hitJuiceOpts,
           duration: animOff ? 0.08 : 0.19,
         });
       }
-      defModel?.play('Hit', { loop: THREE.LoopOnce, clampWhenFinished: false });
-      defModel?.triggerJuice?.(choreo.hitJuice);
+      this._playDefHitReaction(defModel, choreo.hitJuice);
       defModel?.flash(0xffffff, animOff ? 70 : 150);
       this.battleVfx?.playMoveImpact(move, toPos, {
         eff,
@@ -3165,8 +3197,8 @@ export class BattleScene {
       hitEvent,
     });
     await this._wait(700);
-    atkModel.play('Idle');
-    defModel.play('Idle');
+    atkModel?.play('Idle', { keepJuice: true });
+    defModel?.play('Idle', { keepJuice: true });
     return 'ok';
   }
 

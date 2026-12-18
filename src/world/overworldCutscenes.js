@@ -150,7 +150,7 @@ export async function playOverworldTrainerDeparture(overworld, trainerId) {
       const dirX = len > 1e-4 ? (rawDir.x || 0) / len : 0;
       const dirZ = len > 1e-4 ? (rawDir.z || 0) / len : -1;
 
-      const walkDist = 12;
+      const walkDist = 24;
       const waypoints = [];
       let baseX = t.x;
       let baseZ = t.z;
@@ -187,7 +187,9 @@ export async function playOverworldTrainerDeparture(overworld, trainerId) {
         speed: 4.8,
         anim: 'Walk',
         endAnim: 'Idle',
-        maxTime: 4.8,
+        maxTime: 7.0,
+        stopWhenOffScreenCamera: overworld.camera,
+        offScreenMargin: 0.18,
       });
       await ctx.wait(0.15);
     } finally {
@@ -223,7 +225,8 @@ export async function playSSAnneDeparture(overworld, { showDialogue } = {}) {
 
   return overworld.cutscene.run(async (ctx) => {
     try {
-      ctx.setCameraTarget(ship.position);
+      const staticTarget = ship.position.clone();
+      ctx.setCameraTarget(staticTarget);
 
       overworld.vfx?.spawnBurst?.(
         ship.position.clone().add(new THREE.Vector3(1.6, 5.9, 0)),
@@ -247,10 +250,10 @@ export async function playSSAnneDeparture(overworld, { showDialogue } = {}) {
 
       let nextBurstProgress = 0.06;
       await ctx.moveGroup(ship, {
-        dx: 24,
+        dx: 34,
         dy: 0,
         dz: 0,
-        duration: 3.4,
+        duration: 4.0,
         bobAmp: 0.09,
         onTick: (progress, pos) => {
           const p = pos || ship.position;
@@ -366,6 +369,129 @@ export async function playSnorlaxLeave(overworld, staticId) {
       if (s.inst?.root) s.inst.root.visible = false;
       overworld.defeatedStatics?.add?.(s.id);
       if (s.aliasId) overworld.defeatedStatics?.add?.(s.aliasId);
+      overworld._promptKey = '';
+      overworld.currentPrompt = null;
+      overworld._updateInteractionPrompt?.();
+    }
+  });
+}
+
+/**
+ * Pewter City East Exit escort cutscene: Pewter Guide Joe stops a player
+ * without the Boulder Badge from entering Route 3, walks them west toward
+ * Pewter City plaza, and reminds them to challenge Brock Joe at Pewter Gym.
+ */
+export async function playPewterGuideEscort(overworld, { showDialogue } = {}) {
+  if (!overworld?.trainer || !overworld?.trainerPos || !overworld?.cutscene) return;
+
+  const player = createPlayerActor(overworld);
+  const st = Array.isArray(overworld.storyEntities)
+    ? overworld.storyEntities.find((ent) => ent.data?.id === 'pewter_guide')
+    : null;
+
+  overworld.keys?.clear?.();
+  overworld._clearTrainerApproach?.();
+
+  if (!st) {
+    return overworld.cutscene.run(async (ctx) => {
+      await Promise.all([
+        ctx.showExclamation(player, 0.55),
+        ctx.turnActor(player, Math.PI * 0.5, 0.18),
+      ]);
+      await ctx.dialogue(showDialogue, {
+        speaker: 'Pewter Guide Joe',
+        lines: [
+          'Wait, rookie! Going past Pewter City into Route 3 without beating Brock Joe?!',
+          'Pewter Gym is led by Brock Joe! Earn the Boulder Badge before heading east onto Route 3!',
+        ],
+      });
+      const nudgeX = player.x - 3.0;
+      const nudgeZ = THREE.MathUtils.clamp(player.z, -153.0, -150.5);
+      await ctx.walkActor(
+        player,
+        [{ x: nudgeX, y: getGroundY(overworld, nudgeX, nudgeZ, player.y), z: nudgeZ }],
+        { speed: 4.0, anim: 'Walk', endAnim: 'Idle', maxTime: 2.5 }
+      );
+    });
+  }
+
+  const origX = typeof st.origX === 'number' ? st.origX : st.x;
+  const origZ = typeof st.origZ === 'number' ? st.origZ : st.z;
+  const origYaw = typeof st.origYaw === 'number' ? st.origYaw : (st.yaw ?? -Math.PI * 0.5);
+
+  return overworld.cutscene.run(async (ctx) => {
+    try {
+      if (st.inst?.root) st.inst.root.visible = true;
+
+      await Promise.all([
+        ctx.showExclamation(player, 0.55),
+        ctx.faceTarget(player, st.x, st.z, 0.18),
+        ctx.faceTarget(st, player.x, player.z, 0.18),
+      ]);
+      await ctx.wait(0.15);
+
+      await ctx.dialogue(showDialogue, {
+        speaker: st.data?.name || 'Pewter Guide Joe',
+        lines: [
+          'Wait, rookie! Going past Pewter City into Route 3 without beating Brock Joe?!',
+          "Follow me—I'll show you the way to Pewter Gym!",
+        ],
+      });
+
+      const startX = player.x;
+      const walkZ = THREE.MathUtils.clamp(player.z, -153.0, -150.5);
+      const playerDestX = startX - 5.5;
+      const guideDestX = playerDestX - 1.8;
+      const playerDestY = getGroundY(overworld, playerDestX, walkZ, player.y);
+      const guideDestY = getGroundY(overworld, guideDestX, walkZ, st.baseY ?? 0);
+
+      await ctx.walkParallel([
+        {
+          actor: st,
+          waypoints: [{ x: guideDestX, y: guideDestY, z: walkZ }],
+          opts: { speed: 4.4, anim: 'Walk', endAnim: 'Idle', maxTime: 4.5 },
+        },
+        {
+          actor: player,
+          waypoints: [{ x: playerDestX, y: playerDestY, z: walkZ }],
+          opts: { speed: 4.2, anim: 'Walk', endAnim: 'Idle', maxTime: 4.5 },
+        },
+      ]);
+
+      await Promise.all([
+        ctx.faceTarget(st, player.x, player.z, 0.18),
+        ctx.faceTarget(player, st.x, st.z, 0.18),
+      ]);
+
+      await ctx.dialogue(showDialogue, {
+        speaker: st.data?.name || 'Pewter Guide Joe',
+        lines: [
+          'Pewter Gym is led by Brock Joe! Earn the Boulder Badge before heading east onto Route 3!',
+        ],
+      });
+
+      const origY = getGroundY(overworld, origX, origZ, st.baseY ?? 0);
+      await ctx.turnActor(st, Math.PI * 0.5, 0.16);
+      await ctx.walkActor(
+        st,
+        [{ x: origX, y: origY, z: origZ }],
+        { speed: 4.0, anim: 'Walk', endAnim: 'Idle', maxTime: 4.5 }
+      );
+      await ctx.turnActor(st, origYaw, 0.2);
+    } finally {
+      const groundY = getGroundY(overworld, origX, origZ, st.baseY ?? 0);
+      st.x = origX;
+      st.z = origZ;
+      st.baseY = groundY;
+      st.yaw = origYaw;
+      if (st.inst?.root) {
+        st.inst.root.position.set(origX, groundY, origZ);
+        st.inst.root.rotation.y = origYaw;
+      }
+      if (st.obstacleRef) {
+        st.obstacleRef.x = origX;
+        st.obstacleRef.z = origZ;
+      }
       overworld._promptKey = '';
       overworld.currentPrompt = null;
       overworld._updateInteractionPrompt?.();

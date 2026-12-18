@@ -29,3 +29,10 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, and permane
   - [`evidence_title_icons.png`](evidence_title_icons.png) — 12 Title & Iconic Copollamons
   - [`evidence_early_dex.png`](evidence_early_dex.png) — 60 Early-Dex Copollamons (`#002`–`#080`)
   - [`evidence_late_dex.png`](evidence_late_dex.png) — 60 Late-Dex Copollamons (`#081`–`#151`)
+
+## QA & Calibration Summary (All 151 Species)
+
+- **GLB Rig & Mesh Audit (`public/models/creatures/*.glb`)**: `151/151` valid glTF2 binary GLBs (`0` failures), `0` NaN/Inf vertices, `0` zero-weight vertices, `100%` skinned primitives (`5–13` bones), `4/4` active NLA clips (`Idle`, `Walk`, `Attack`, `Hit`) with non-zero actuation, low-poly triangle range `492` (`diglettjoe`) – `7352` (`arcaninejoe`) with median `2252` (`poliwrathjoe`), `151/151` previews in `models/previews/*.png`, and `0` leftover temp files.
+- **Scale & Camera Safety**: `targetHeight` in `src/data/creatures.js`, `src/data/gen1DexExtra.js`, and `dev/models/manifest.json` is 100% synced across `[0.52, 2.38]`, with `72/72` evolution edges strictly monotonic across `56` chains and safe battle framing via `_setHeroCamera()` in `src/battle/battleScene.js`.
+- **Rebuilding Sheets**: Run `python scripts/build_dev_atlas.py` to regenerate all atlas sheets, comparison showcases, and `scale_lineup.png`.
+

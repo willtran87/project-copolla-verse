@@ -5,7 +5,7 @@ Outputs:
   - public/models/npcs/<id>.glb
   - models/previews/npcs_sheet.png
 
-NPCs (~1.58-1.66 m, grounded at Z = 0, facing -Y, 3 NLA clips: Idle, Talk, Challenge):
+NPCs (~1.58-1.66 m, grounded at Z = 0, facing -Y, 4 NLA clips: Idle, Walk, Talk, Challenge):
   1. prof_copolla       (flared lab coat, notched lapels, tie, pen pocket, clear eyeglasses, loafers)
   2. rival              (layered swept spiky hair, upturned collar, silver pendant, fingerless gloves, cuffed boots)
   3. gym_leader_flora   (multi-petal flower hat, scalloped botanical cape with gold brooch, ruffled tunic, vine boots)
@@ -132,6 +132,37 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
         },
     )
 
+    def _periodic_gauss(p: float, center: float, width: float) -> float:
+        d = ((p - center + 0.5) % 1.0) - 0.5
+        return math.exp(-(d * d) / (2.0 * width * width))
+
+    def _periodic_interp(p: float, knots: list[tuple[float, float]]) -> float:
+        p = p % 1.0
+        n = len(knots)
+        for i in range(n):
+            p0, v0 = knots[i]
+            p1, v1 = knots[(i + 1) % n]
+            span = (p1 - p0) % 1.0
+            if span <= 1e-6:
+                continue
+            d = (p - p0) % 1.0
+            if d <= span:
+                u = d / span
+                s = u * u * (3.0 - 2.0 * u)
+                return v0 + (v1 - v0) * s
+        return knots[0][1]
+
+    def _walk_leg(p: float) -> tuple[float, float, float]:
+        # p=0.00 heel-strike, p=0.25 mid-stance, p=0.50 toe-off, p=0.66 mid-swing
+        thigh = -20.5 * math.cos(2 * math.pi * p) + 2.8 * math.sin(2 * math.pi * p)
+        knee = 3.0 + 7.5 * _periodic_gauss(p, 0.14, 0.08) + 36.0 * _periodic_gauss(p, 0.66, 0.14)
+        world_pitch = _periodic_interp(
+            p,
+            [(0.00, -11.0), (0.10, 0.0), (0.34, 0.0), (0.50, 22.0), (0.68, 7.5), (0.86, -4.0)],
+        )
+        foot_local = max(-38.0, min(28.0, world_pitch - (thigh + knee)))
+        return thigh, knee, foot_local
+
     def idle(t):
         s = math.sin(2 * math.pi * t)
         c = math.cos(2 * math.pi * t)
@@ -154,6 +185,32 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
                 "Foot.R": [((1, 0, 0), -2.5)],
             },
             (0.006 * c, 0.0, -0.002 * (1.0 - s2)),
+        )
+
+    def walk(t):
+        s = math.sin(2 * math.pi * t)
+        c = math.cos(2 * math.pi * t)
+        c2 = math.cos(4 * math.pi * t)
+        th_l, kn_l, ft_l = _walk_leg(t)
+        th_r, kn_r, ft_r = _walk_leg((t + 0.5) % 1.0)
+        return (
+            {
+                "Hips": [((0, 0, 1), -5.0 * c), ((0, 1, 0), -3.2 * s)],
+                "Spine": [((0, 0, 1), 4.6 * c), ((0, 1, 0), 2.8 * s)],
+                "Chest": [((1, 0, 0), 3.2), ((0, 0, 1), 5.0 * c)],
+                "Head": [((0, 0, 1), -4.2 * c), ((1, 0, 0), -2.2)],
+                "Leg.L": [((1, 0, 0), th_l)],
+                "Shin.L": [((1, 0, 0), kn_l)],
+                "Foot.L": [((1, 0, 0), ft_l)],
+                "Leg.R": [((1, 0, 0), th_r)],
+                "Shin.R": [((1, 0, 0), kn_r)],
+                "Foot.R": [((1, 0, 0), ft_r)],
+                "Arm.L": [((1, 0, 0), 17.5 * c - 2.0), ((0, 1, 0), -2.5)],
+                "Forearm.L": [((1, 0, 0), -16.5 + 8.5 * math.cos(2 * math.pi * t - 0.35))],
+                "Arm.R": [((1, 0, 0), -17.5 * c - 2.0), ((0, 1, 0), 2.5)],
+                "Forearm.R": [((1, 0, 0), -16.5 - 8.5 * math.cos(2 * math.pi * t - 0.35))],
+            },
+            (0.015 * s, 0.0, (-0.007 - 0.016 * c2) * hs),
         )
 
     def talk(t):
@@ -209,7 +266,7 @@ def build_humanoid_rig_and_clips(name: str, col, height_scale: float = 1.0):
     scene = bpy.context.scene
     scene.render.fps = core.FPS
     clips = []
-    for cname, secs, fn in [("Idle", 2.4, idle), ("Talk", 1.4, talk), ("Challenge", 1.1, challenge)]:
+    for cname, secs, fn in [("Idle", 2.4, idle), ("Walk", 0.80, walk), ("Talk", 1.4, talk), ("Challenge", 1.1, challenge)]:
         act, frames = core.bake_clip(arm, cname, secs, fn, root_bone="Hips")
         clips.append((cname, act, frames))
 

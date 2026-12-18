@@ -212,6 +212,7 @@ export function buildUnclaimedTownBuildings({
   cachedGeo,
   stdMat,
   mergeGeoParts,
+  functionalDoorSet = null,
 }) {
   const unitBoxGeo = cachedGeo('bldg:unitBox', () => {
     const g = new THREE.BoxGeometry(1, 1, 1);
@@ -237,6 +238,20 @@ export function buildUnclaimedTownBuildings({
   const winGlassBuckets = makeBuckets();
   const doorBuckets = makeBuckets();
 
+  const doorLookupSet =
+    functionalDoorSet == null
+      ? null
+      : typeof functionalDoorSet.has === 'function'
+      ? functionalDoorSet
+      : new Set(functionalDoorSet);
+
+  const isDoorAt = (bx, bz) => {
+    if (doorLookupSet) {
+      return doorLookupSet.has(`${bx},${bz}`) || doorLookupSet.has(bz * POKERED_W + bx);
+    }
+    return getPokeredTile(bx, bz) === TILE_CODES.DOOR;
+  };
+
   const pushWindow = (ci, { x, y, z, rotY = 0, w, h, frameDepth = 0.09 }) => {
     const nx = Math.sin(rotY);
     const nz = Math.cos(rotY);
@@ -248,6 +263,17 @@ export function buildUnclaimedTownBuildings({
       sx: w,
       sy: h,
       sz: frameDepth,
+    });
+    // Subtle light stone trim sill beneath the mullioned window frame
+    plinthBuckets[ci].push({
+      x: x + nx * 0.036,
+      y: y - 0.008,
+      z: z + nz * 0.036,
+      rotY,
+      sx: w * 1.14,
+      sy: Math.max(0.055, h * 0.11),
+      sz: frameDepth * 1.45,
+      color: 0xcbd5e1,
     });
     // Glass sits recessed inside the hollow frame opening, behind mullions
     winGlassBuckets[ci].push({
@@ -294,12 +320,8 @@ export function buildUnclaimedTownBuildings({
         maxZ++;
       }
 
-      let southHasDoor = false;
       for (let bz = tz; bz <= maxZ; bz++) {
         for (let bx = tx; bx <= maxX; bx++) {
-          if (bz === maxZ && getPokeredTile(bx, bz) === TILE_CODES.DOOR) {
-            southHasDoor = true;
-          }
           coveredBuilding[bz * POKERED_W + bx] = 1;
         }
       }
@@ -307,11 +329,48 @@ export function buildUnclaimedTownBuildings({
       const c0 = tileToWorld(tx, tz);
       const c1 = tileToWorld(maxX, maxZ);
       const cx = (c0.x + c1.x) * 0.5;
-      const cz = (c0.z + c1.z) * 0.5 - (southHasDoor ? 0.12 : 0);
       const tilesW = maxX - tx + 1;
       const tilesD = maxZ - tz + 1;
       const w = tilesW * TILE_SIZE - 0.12;
-      const d = tilesD * TILE_SIZE - (southHasDoor ? 0.34 : 0.12);
+
+      // Determine true functional doorway BEFORE sizing building depth so embedded DOOR tiles are never buried
+      let hasDoor = false;
+      let embeddedDoor = false;
+      let doorX = cx;
+      if (tilesW >= 2 && tilesD >= 2) {
+        const halfMargin = Math.max(0, w * 0.5 - 0.65);
+        for (let bx = tx; bx <= maxX; bx++) {
+          if (isDoorAt(bx, maxZ)) {
+            const dw = tileToWorld(bx, maxZ);
+            doorX = Math.max(cx - halfMargin, Math.min(cx + halfMargin, dw.x));
+            hasDoor = true;
+            embeddedDoor = true;
+            break;
+          }
+        }
+        if (!embeddedDoor && maxZ + 1 < POKERED_H) {
+          for (let bx = tx; bx <= maxX; bx++) {
+            if (isDoorAt(bx, maxZ + 1)) {
+              const dw = tileToWorld(bx, maxZ + 1);
+              doorX = Math.max(cx - halfMargin, Math.min(cx + halfMargin, dw.x));
+              hasDoor = true;
+              break;
+            }
+          }
+        }
+      }
+
+      let cz;
+      let d;
+      if (hasDoor && embeddedDoor) {
+        const northEdge = c0.z - TILE_SIZE * 0.5 + 0.08;
+        const southEdge = c1.z - 0.30;
+        d = Math.max(0.8, southEdge - northEdge);
+        cz = (northEdge + southEdge) * 0.5;
+      } else {
+        cz = (c0.z + c1.z) * 0.5;
+        d = tilesD * TILE_SIZE - 0.12;
+      }
       const baseY = getEffectiveGroundHeight(cx, cz) - 0.04;
       const ci = getChunkIndex(tx, tz);
       const seed = (tx * 31 + tz * 17) >>> 0;
@@ -329,44 +388,158 @@ export function buildUnclaimedTownBuildings({
       const plinthUpperH = 0.13;
       const plinthH = plinthLowerH + plinthUpperH;
 
-      // Thin 1xN / Nx1 perimeter walls, pillars & gatehouse wings: render as stone parapet walls (no pitched house roof/windows/doors)
+      // Thin 1xN / Nx1 perimeter slivers: coherent 1.18m low-poly cut-stone town/garden walls
       if (tilesW < 2 || tilesD < 2) {
-        const parapetH = 1.85;
+        const stoneWallH = 0.74;
+        const wallFootH = 0.12;
+        const wallPlinthH = 0.14;
+        const wallPlinthCapH = 0.04;
+        const wallBaseH = wallFootH + wallPlinthH + wallPlinthCapH; // 0.30m
+        const copingLowerH = 0.06;
+        const copingUpperH = 0.08; // total height = 0.30 + 0.74 + 0.14 = 1.18m
+        const warmAshlar =
+          mapInfo && (mapInfo.key === 'PewterCity' || mapInfo.key === 'IndigoPlateau')
+            ? 0xc4cbd6
+            : mapInfo && mapInfo.key === 'CinnabarIsland'
+            ? 0xc2b8b2
+            : 0xd6d0c4;
+        const ashlarMid =
+          mapInfo && (mapInfo.key === 'PewterCity' || mapInfo.key === 'IndigoPlateau')
+            ? 0x9aa4b2
+            : 0xa69f93;
+
+        // Stepped stone footing & plinth
         plinthBuckets[ci].push({
           x: cx,
           y: baseY,
           z: cz,
           sx: w + 0.18,
-          sy: plinthLowerH,
+          sy: wallFootH,
           sz: d + 0.18,
           color: 0x64748b,
         });
         plinthBuckets[ci].push({
           x: cx,
-          y: baseY + plinthLowerH,
+          y: baseY + wallFootH,
           z: cz,
-          sx: w + 0.08,
-          sy: plinthUpperH,
-          sz: d + 0.08,
-          color: 0x788496,
+          sx: w + 0.1,
+          sy: wallPlinthH,
+          sz: d + 0.1,
+          color: 0x7c899c,
         });
+        plinthBuckets[ci].push({
+          x: cx,
+          y: baseY + wallFootH + wallPlinthH,
+          z: cz,
+          sx: w + 0.13,
+          sy: wallPlinthCapH,
+          sz: d + 0.13,
+          color: 0x94a3b8,
+        });
+
+        // Warm cut-stone ashlar body + mid-course mortar/reveal band
+        const bodyY = baseY + wallBaseH;
         wallBuckets[ci].push({
           x: cx,
-          y: baseY + plinthH,
+          y: bodyY,
           z: cz,
           sx: w,
-          sy: parapetH,
+          sy: stoneWallH,
           sz: d,
-          color: wallColor,
+          color: warmAshlar,
         });
-        trimBuckets[ci].push({
+        plinthBuckets[ci].push({
           x: cx,
-          y: baseY + plinthH + parapetH - 0.06,
+          y: bodyY + stoneWallH * 0.46,
           z: cz,
-          sx: w + 0.16,
-          sy: 0.12,
-          sz: d + 0.16,
+          sx: w + 0.03,
+          sy: 0.045,
+          sz: d + 0.03,
+          color: ashlarMid,
         });
+
+        // Overhanging beveled stone coping cap (top at baseY + 1.18m)
+        const copingY = bodyY + stoneWallH;
+        plinthBuckets[ci].push({
+          x: cx,
+          y: copingY,
+          z: cz,
+          sx: w + 0.14,
+          sy: copingLowerH,
+          sz: d + 0.14,
+          color: 0x94a3b8,
+        });
+        plinthBuckets[ci].push({
+          x: cx,
+          y: copingY + copingLowerH,
+          z: cz,
+          sx: w + 0.06,
+          sy: copingUpperH,
+          sz: d + 0.06,
+          color: 0xcbd5e1,
+        });
+
+        // Clean corner/end pilaster joints
+        const pushStonePilaster = (px, pz, pw, pd) => {
+          plinthBuckets[ci].push({
+            x: px,
+            y: baseY + wallFootH,
+            z: pz,
+            sx: pw + 0.08,
+            sy: wallPlinthH + wallPlinthCapH,
+            sz: pd + 0.08,
+            color: 0x7c899c,
+          });
+          wallBuckets[ci].push({
+            x: px,
+            y: bodyY,
+            z: pz,
+            sx: pw,
+            sy: stoneWallH + copingLowerH,
+            sz: pd,
+            color: warmAshlar,
+          });
+          plinthBuckets[ci].push({
+            x: px,
+            y: copingY + copingLowerH,
+            z: pz,
+            sx: pw + 0.09,
+            sy: 0.06,
+            sz: pd + 0.09,
+            color: 0x94a3b8,
+          });
+          plinthBuckets[ci].push({
+            x: px,
+            y: copingY + copingLowerH + 0.06,
+            z: pz,
+            sx: pw + 0.02,
+            sy: 0.05,
+            sz: pd + 0.02,
+            color: 0xcbd5e1,
+          });
+        };
+
+        if (tilesW === 1 && tilesD === 1) {
+          pushStonePilaster(cx, cz, w * 0.78, d * 0.78);
+        } else if (tilesW > 1) {
+          const pw = 0.34;
+          const pd = d + 0.08;
+          const endOff = w * 0.5 - pw * 0.5;
+          pushStonePilaster(cx - endOff, cz, pw, pd);
+          pushStonePilaster(cx + endOff, cz, pw, pd);
+          if (tilesW >= 4) {
+            pushStonePilaster(cx, cz, pw, pd);
+          }
+        } else {
+          const pw = w + 0.08;
+          const pd = 0.34;
+          const endOff = d * 0.5 - pd * 0.5;
+          pushStonePilaster(cx, cz - endOff, pw, pd);
+          pushStonePilaster(cx, cz + endOff, pw, pd);
+          if (tilesD >= 4) {
+            pushStonePilaster(cx, cz, pw, pd);
+          }
+        }
         continue;
       }
       const wallH =
@@ -489,43 +662,7 @@ export function buildUnclaimedTownBuildings({
         });
       }
 
-      // 5. Front doorway (when >= 2x2 and row maxZ has DOOR or south row maxZ + 1 is walkable)
-      let hasDoor = false;
-      let doorX = cx;
-      if (tilesW >= 2 && tilesD >= 2) {
-        let embeddedDoor = false;
-        for (let bx = tx; bx <= maxX; bx++) {
-          if (getPokeredTile(bx, maxZ) === TILE_CODES.DOOR) {
-            const dw = tileToWorld(bx, maxZ);
-            const halfMargin = Math.max(0, w * 0.5 - 0.65);
-            doorX = Math.max(cx - halfMargin, Math.min(cx + halfMargin, dw.x));
-            hasDoor = true;
-            embeddedDoor = true;
-            break;
-          }
-        }
-        if (maxZ + 1 < POKERED_H) {
-          for (let bx = tx; bx <= maxX; bx++) {
-            const sc = getPokeredTile(bx, maxZ + 1);
-            if (
-              sc === TILE_CODES.PATH ||
-              sc === TILE_CODES.GROUND ||
-              sc === TILE_CODES.DOOR ||
-              sc === TILE_CODES.FLOWER ||
-              sc === TILE_CODES.GATE_PASS
-            ) {
-              hasDoor = true;
-              if (!embeddedDoor && sc === TILE_CODES.DOOR) {
-                const dw = tileToWorld(bx, maxZ + 1);
-                const halfMargin = Math.max(0, w * 0.5 - 0.65);
-                doorX = Math.max(cx - halfMargin, Math.min(cx + halfMargin, dw.x));
-                break;
-              }
-            }
-          }
-        }
-      }
-
+      // 5. Front doorway (ONLY when row maxZ or maxZ + 1 has an actual DOOR tile)
       const southWallZ = cz + d * 0.5;
       if (hasDoor) {
         // Stone threshold step
@@ -589,11 +726,24 @@ export function buildUnclaimedTownBuildings({
         });
       }
 
-      // 6. Framed recessed windows on south facade (+ side walls if tilesW >= 3 or tilesD >= 3)
+      // 6. Framed recessed mullioned windows on south facade (+ side walls)
       const isTwoStory = wallH >= 2.45;
-      const winY1 = wallY + (isTwoStory ? 0.56 : wallH * 0.36);
-      const winH1 = isTwoStory ? 0.56 : Math.min(0.66, wallH * 0.42);
-      const winW1 = tilesW >= 2 ? 0.54 : 0.46;
+      const winY1 = wallY + (isTwoStory ? 0.56 : wallH * (!hasDoor ? 0.40 : 0.36));
+      const winH1 = isTwoStory ? 0.56 : Math.min(!hasDoor ? 0.72 : 0.66, wallH * (!hasDoor ? 0.44 : 0.42));
+      const winW1 = !hasDoor ? 0.58 : tilesW >= 2 ? 0.54 : 0.46;
+
+      if (!hasDoor) {
+        // Subtle base molding band on non-enterable town buildings to unify plinth-to-wall transition
+        plinthBuckets[ci].push({
+          x: cx,
+          y: wallY - 0.02,
+          z: cz,
+          sx: w + 0.12,
+          sy: 0.05,
+          sz: d + 0.12,
+          color: 0x94a3b8,
+        });
+      }
 
       const frontCols = Math.max(1, Math.min(4, tilesW));
       const usableW = Math.max(0.5, w - 0.56);
@@ -624,10 +774,10 @@ export function buildUnclaimedTownBuildings({
         }
       }
 
-      if (tilesW >= 3 || tilesD >= 3) {
+      if (tilesW >= 3 || tilesD >= 3 || !hasDoor) {
         const sideCols = tilesD >= 3 ? 2 : 1;
         const usableD = Math.max(0.5, d - 0.64);
-        const sideWinW = tilesD >= 2 ? 0.52 : 0.42;
+        const sideWinW = tilesD >= 2 ? (!hasDoor ? 0.54 : 0.52) : 0.42;
         for (const side of [-1, 1]) {
           const sxPos = cx + side * (w * 0.5);
           const rotY = side * Math.PI * 0.5;
@@ -663,7 +813,7 @@ export function buildUnclaimedTownBuildings({
   emitChunkedBatches(
     plinthBuckets,
     unitBoxGeo,
-    stdMat(0xffffff, { flatShading: true, roughness: 0.9 }),
+    stdMat(0xffffff, { flatShading: true, roughness: 0.85 }),
     { castShadow: false, receiveShadow: true }
   );
   emitChunkedBatches(
@@ -681,7 +831,7 @@ export function buildUnclaimedTownBuildings({
   emitChunkedBatches(
     roofBuckets,
     hippedRoofGeo,
-    stdMat(0xffffff, { flatShading: true, roughness: 0.68 }),
+    stdMat(0xffffff, { flatShading: true, roughness: 0.74 }),
     { castShadow: true, receiveShadow: true }
   );
   emitChunkedBatches(
@@ -704,7 +854,7 @@ export function buildUnclaimedTownBuildings({
   emitChunkedBatches(
     doorBuckets,
     unitBoxGeo,
-    stdMat(0x7c3f1d, { flatShading: true, roughness: 0.68 }),
+    stdMat(0x7c3f1d, { flatShading: true, roughness: 0.74 }),
     { castShadow: false, receiveShadow: true }
   );
 }

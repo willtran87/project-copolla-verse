@@ -6,10 +6,13 @@ import * as trainersMod from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
 import { CutsceneRunner } from './cutsceneRunner.js';
 import {
+  playLabOakArrival,
   playLabStarterRivalPick,
   playLabRivalApproach,
   playLabRivalExit,
   playLabParcelRivalScene,
+  playViridianMartParcelScene,
+  playMtMoonFossilTakeScene,
   playIndoorTrainerDeparture,
   playBillTransformation,
   playTowerMarowakAscend,
@@ -256,6 +259,8 @@ export class InteriorManager {
     this._rivalLabEntity = null;
     this._rivalBallPicked = false;
     this._rivalLabDeparting = false;
+    this._labOakArriving = false;
+    this._mtMoonFossilSceneActive = false;
     this._billTransforming = false;
     this._billHumanRevealed = false;
     this._marowakAscending = false;
@@ -346,6 +351,12 @@ export class InteriorManager {
       if (
         ent.trainer.clearedByTrainer &&
         this.state.defeatedTrainers.has(ent.trainer.clearedByTrainer)
+      ) {
+        return true;
+      }
+      if (
+        ent.trainer.clearedByFlag &&
+        this.state.storyFlags.has(ent.trainer.clearedByFlag)
       ) {
         return true;
       }
@@ -497,8 +508,10 @@ export class InteriorManager {
         ent.defeated = this.state.defeatedTrainers.has(ent.trainer.id);
         if (resetUndefeated && !ent.defeated && !ent.departing) {
           const cleared =
-            ent.trainer.clearedByTrainer &&
-            this.state.defeatedTrainers.has(ent.trainer.clearedByTrainer);
+            (ent.trainer.clearedByTrainer &&
+              this.state.defeatedTrainers.has(ent.trainer.clearedByTrainer)) ||
+            (ent.trainer.clearedByFlag &&
+              this.state.storyFlags.has(ent.trainer.clearedByFlag));
           if (!cleared) {
             ent.departed = false;
           }
@@ -545,6 +558,12 @@ export class InteriorManager {
         const taken = this.state.storyFlags.has('got_gold_teeth') || this._hasKeyItem('gold_teeth');
         if (ent.mesh) ent.mesh.visible = !taken;
       }
+    }
+    if (room.mtMoonHelixMesh || room.mtMoonDomeMesh) {
+      const fossilsTaken =
+        this.state.storyFlags.has('mtmoon_fossil_taken') && !this._mtMoonFossilSceneActive;
+      if (room.mtMoonHelixMesh) room.mtMoonHelixMesh.visible = !fossilsTaken;
+      if (room.mtMoonDomeMesh) room.mtMoonDomeMesh.visible = !fossilsTaken;
     }
   }
 
@@ -809,6 +828,14 @@ export class InteriorManager {
 
   getRoom(roomId = this.activeRoomId) {
     return this.ensureRoomBuilt(roomId);
+  }
+
+  async waitForRoomModels(roomId = this.activeRoomId) {
+    const room = this.ensureRoomBuilt(roomId);
+    if (room?._pendingModels?.length) {
+      await Promise.allSettled(room._pendingModels);
+    }
+    return room;
   }
 
   getRoomLabel(roomId = this.activeRoomId) {
@@ -2797,10 +2824,7 @@ export class InteriorManager {
   _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true, gymId = null, guide = null, checkVisible = null }) {
     let obstacleRef = null;
     if (collide) {
-      obstacleRef = { x, z, radius: 0.52 };
-      if (checkVisible) {
-        obstacleRef.checkVisible = checkVisible;
-      }
+      obstacleRef = { x, z, radius: 0.52, ...(checkVisible ? { checkVisible } : {}) };
       room.circles.push(obstacleRef);
     }
     const ent = { id, kind, npc, inst: null, x, z, yaw, interactRadius, label, gymId, guide, obstacleRef, checkVisible };
@@ -3593,6 +3617,12 @@ export class InteriorManager {
       yaw: 0,
       label: 'Talk to Prof. Joe',
       interactRadius: 2.8,
+      checkVisible: () =>
+        Boolean(
+          this.state.hasStarter ||
+            this.state.storyFlags.has('oak_lab_escort_done') ||
+            this._labOakArriving
+        ),
     });
 
     // Detailed Starter Table with 3 interactive 3D Joeballs (preserve exact 2.8 x 1.15 collision box)
@@ -3956,6 +3986,7 @@ export class InteriorManager {
       z: -4.1,
       interactRadius: 2.2,
     });
+    this._addTrainerById(room, 'corner_poster_grunt', { x: 4.3, z: -3.6, yaw: 0, interactRadius: 2.3 });
 
     // Hidden Secret Staircase to Rocket Hideout (revealed once poster switch pressed)
     this._addExitOrStairMat(room, 4.3, -2.6, {
@@ -4913,6 +4944,13 @@ export class InteriorManager {
       checkVisible: () => !this.isTowerMarowakCalmed(),
     });
 
+    this._addTrainerById(
+      room,
+      'tower_rocket',
+      { x: 0, z: -3.9, yaw: 0, interactRadius: 2.4 },
+      { sightRange: 4.5, encounterMusic: 'meetEvilTrainer', modelUrl: '/models/npcs/trainer_scout.glb' }
+    );
+
     // Mr. Fuji Joe rescued at the top altar
     const fujiData = this._getStoryNpcData('mr_fuji_joe', {
       name: 'Mr. Fuji Joe',
@@ -5204,8 +5242,17 @@ export class InteriorManager {
 
     // Ancient Fossil Pedestal
     this._addBoxProp(room, 0.4, -4.8, 1.4, 0.85, 1.0, 0x78716c);
-    this._addBoxProp(room, 0.05, -4.8, 0.38, 0.25, 0.38, 0xd6d3d1, { collide: false, yOffset: 0.85 });
-    this._addBoxProp(room, 0.75, -4.8, 0.38, 0.25, 0.38, 0xa8a29e, { collide: false, yOffset: 0.85 });
+    const helixMesh = this._addBoxProp(room, 0.05, -4.8, 0.38, 0.25, 0.38, 0xd6d3d1, { collide: false, yOffset: 0.85 });
+    const domeMesh = this._addBoxProp(room, 0.75, -4.8, 0.38, 0.25, 0.38, 0xa8a29e, { collide: false, yOffset: 0.85 });
+    room.mtMoonHelixMesh = helixMesh;
+    room.mtMoonDomeMesh = domeMesh;
+    const syncMtMoonFossils = () => {
+      const taken = this.state.storyFlags.has('mtmoon_fossil_taken') && !this._mtMoonFossilSceneActive;
+      if (helixMesh) helixMesh.visible = !taken;
+      if (domeMesh) domeMesh.visible = !taken;
+    };
+    syncMtMoonFossils();
+    this._dynamicSyncCallbacks.push(syncMtMoonFossils);
     const fossilData = this._getStoryNpcData('mtmoon_fossils', {
       name: 'Mt. Moon Fossils',
       kindType: 'fossil_choice',
@@ -6360,6 +6407,10 @@ export class InteriorManager {
     }
   }
 
+  playLabOakArrival(opts) {
+    return playLabOakArrival(this, opts);
+  }
+
   playLabStarterRivalPick(rivalStarterId, opts) {
     return playLabStarterRivalPick(this, rivalStarterId, opts);
   }
@@ -6374,6 +6425,14 @@ export class InteriorManager {
 
   playLabParcelRivalScene(opts) {
     return playLabParcelRivalScene(this, opts);
+  }
+
+  playViridianMartParcelScene(opts) {
+    return playViridianMartParcelScene(this, opts);
+  }
+
+  playMtMoonFossilTakeScene(chosenChoice, opts) {
+    return playMtMoonFossilTakeScene(this, chosenChoice, opts);
   }
 
   playIndoorTrainerDeparture(trainerId) {

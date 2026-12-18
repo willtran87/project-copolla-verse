@@ -343,59 +343,63 @@ def build_lab_building() -> dict:
     parts = make_parts("Lab")
     pw, pt, pg, pl = parts["wall"], parts["trim"], parts["glass"], parts["glow"]
 
-    # 1. Stepped stone plinth & compact front steps (within 0.45m of front wall at Y=-2.30)
+    door_x = -0.53  # pokered 6-tile Lab (-0.70m / 8.26m = -0.0847 of 6.20m width)
+
+    # 1. Stepped stone plinth & flush threshold steps at door_x (within plinth bounds)
     pw.box((0.0, 0.0, 0.12), 6.20, 5.00, 0.24, "stone_dk")
     pw.box((0.0, 0.0, 0.30), 5.98, 4.78, 0.14, "stone")
-    pw.box((0.0, -2.53, 0.09), 2.10, 0.44, 0.18, "stone_dk")
-    pw.box((0.0, -2.42, 0.22), 1.92, 0.30, 0.14, "stone_hi")
+    pw.box((door_x, -2.40, 0.09), 1.84, 0.24, 0.18, "stone_dk")
+    pw.box((door_x, -2.34, 0.22), 1.68, 0.18, 0.14, "stone_hi")
 
-    # Foundation vents along front & sides
-    for vx in (-2.05, -1.45, 1.45, 2.05):
-        pt.box((vx, -2.40, 0.22), 0.42, 0.06, 0.16, "metal_dk")
+    # Foundation vents along front wings & sides
+    for vx in (-2.28, -1.78, 0.96, 1.62, 2.28):
+        pt.box((vx, -2.40, 0.22), 0.38, 0.06, 0.16, "metal_dk")
     for vy in (-1.35, 0.0, 1.35):
         for sx in (-3.00, 3.00):
             pt.box((sx, vy, 0.22), 0.06, 0.42, 0.16, "metal_dk")
 
-    # 2. Main lab walls with real recessed front vestibule alcove & beveled corner pilasters
+    # 2. Main lab walls with recessed front vestibule alcove at door_x & corner pilasters
     pw.box((0.0, 0.11, 1.72), 5.82, 4.44, 2.74, "wall")
-    pw.box((-1.86, -2.19, 1.72), 2.10, 0.22, 2.74, "wall")
-    pw.box((1.86, -2.19, 1.72), 2.10, 0.22, 2.74, "wall")
-    pw.box((0.0, -2.19, 2.72), 1.70, 0.22, 0.74, "wall")
+    # Left front wing [-2.91, door_x - 0.85 = -1.38] (w = 1.53, cx = -2.145)
+    # Right front wing [door_x + 0.85 = 0.32, 2.91] (w = 2.59, cx = 1.615)
+    pw.box((-2.145, -2.19, 1.72), 1.53, 0.22, 2.74, "wall")
+    pw.box((1.615, -2.19, 1.72), 2.59, 0.22, 2.74, "wall")
+    pw.box((door_x, -2.19, 2.72), 1.78, 0.22, 0.74, "wall")
     # Horizontal architectural wainscot band (sides, rear, & front wings)
     pw.box((0.0, 0.11, 0.86), 5.88, 4.50, 0.12, "wall_dk")
-    pw.box((-1.86, -2.20, 0.86), 2.14, 0.24, 0.12, "wall_dk")
-    pw.box((1.86, -2.20, 0.86), 2.14, 0.24, 0.12, "wall_dk")
+    pw.box((-2.155, -2.20, 0.86), 1.55, 0.24, 0.12, "wall_dk")
+    pw.box((1.625, -2.20, 0.86), 2.61, 0.24, 0.12, "wall_dk")
     # Corner pilasters (fluted/chamfered corners)
     for sx in (-2.86, 2.86):
         for sy in (-2.24, 2.28):
             pw.box((sx, sy, 1.74), 0.34, 0.34, 2.78, "wall_dk")
             pw.box((sx, sy, 0.48), 0.40, 0.40, 0.22, "stone_hi")
             pt.box((sx, sy, 3.04), 0.38, 0.38, 0.16, "teal")
-    # Entrance flanking pilasters
-    for sx in (-1.04, 1.04):
-        pw.box((sx, -2.28, 1.62), 0.26, 0.20, 2.52, "wall_dk")
-        pt.box((sx, -2.28, 2.84), 0.30, 0.24, 0.14, "teal")
+    # Entrance flanking pilasters at door_x +- 0.96
+    for sx in (door_x - 0.96, door_x + 0.96):
+        pw.box((sx, -2.28, 1.62), 0.22, 0.20, 2.52, "wall_dk")
+        pt.box((sx, -2.28, 2.84), 0.26, 0.24, 0.14, "teal")
 
-    # 3. Recessed glass automatic entry vestibule + awning & support brackets
-    # Outer portal surround (hollow 3-sided frame around real recessed alcove)
-    pt.box((-0.86, -2.29, 1.38), 0.16, 0.18, 2.16, "teal_dk")
-    pt.box((0.86, -2.29, 1.38), 0.16, 0.18, 2.16, "teal_dk")
-    pt.box((0.0, -2.29, 2.40), 1.88, 0.18, 0.18, "teal_dk")
+    # 3. Recessed glass automatic entry vestibule at door_x + awning & support brackets
+    pt.box((door_x - 0.80, -2.29, 1.38), 0.14, 0.18, 2.16, "teal_dk")
+    pt.box((door_x + 0.80, -2.29, 1.38), 0.14, 0.18, 2.16, "teal_dk")
+    pt.box((door_x, -2.29, 2.40), 1.78, 0.18, 0.18, "teal_dk")
     # Recessed dark interior backdrop behind glass doors
-    pt.box((0.0, -2.13, 1.34), 1.62, 0.06, 2.02, "metal_dk")
+    pt.box((door_x, -2.13, 1.34), 1.50, 0.06, 2.02, "metal_dk")
     # Recessed sliding double glass doors
-    for sx in (-0.39, 0.39):
-        pg.box((sx, -2.20, 1.24), 0.72, 0.07, 1.80, "glass")
-        pt.box((sx + (-0.20 if sx < 0 else 0.20), -2.24, 1.18), 0.04, 0.04, 0.36, "metal")
-    pt.box((0.0, -2.19, 1.24), 0.06, 0.09, 1.84, "metal")
-    pt.box((0.0, -2.26, 0.36), 1.72, 0.20, 0.06, "metal")
+    for dx in (-0.36, 0.36):
+        sx = door_x + dx
+        pg.box((sx, -2.20, 1.24), 0.66, 0.07, 1.80, "glass")
+        pt.box((sx + (-0.18 if dx < 0 else 0.18), -2.24, 1.18), 0.04, 0.04, 0.36, "metal")
+    pt.box((door_x, -2.19, 1.24), 0.06, 0.09, 1.84, "metal")
+    pt.box((door_x, -2.22, 0.36), 1.58, 0.14, 0.06, "metal")
     # Glowing interior entry transom
-    pl.box((0.0, -2.20, 2.22), 1.54, 0.06, 0.22, "cyan_glow")
+    pl.box((door_x, -2.20, 2.22), 1.44, 0.06, 0.22, "cyan_glow")
     # Projecting sloped vestibule awning & diagonal steel brackets
-    pt.box((0.0, -2.50, 2.45), 2.28, 0.56, 0.12, "teal", rot_euler=(0.14, 0.0, 0.0))
-    pt.box((0.0, -2.52, 2.51), 2.32, 0.58, 0.05, "teal_hi", rot_euler=(0.14, 0.0, 0.0))
-    for sx in (-0.96, 0.96):
-        _limb(pt, 
+    pt.box((door_x, -2.50, 2.45), 2.10, 0.56, 0.12, "teal", rot_euler=(0.14, 0.0, 0.0))
+    pt.box((door_x, -2.52, 2.51), 2.14, 0.58, 0.05, "teal_hi", rot_euler=(0.14, 0.0, 0.0))
+    for sx in (door_x - 0.88, door_x + 0.88):
+        _limb(pt,
             [((sx, -2.30, 2.12), 0.035), ((sx, -2.68, 2.42), 0.035)],
             "metal",
             segs=6,
@@ -403,12 +407,13 @@ def build_lab_building() -> dict:
             cap_end="metal",
         )
 
-    # 4. Framed mullioned multi-pane windows with exterior sills & glowing transoms
-    for sx in (-1.98, 1.98):
+    # 4. Framed mullioned multi-pane windows rebalanced around asymmetric door_x
+    # 1 window on left wing [-2.69, -1.60], 2 windows on wider right wing [0.54, 2.69]
+    for wx, ww in ((-2.145, 0.86), (1.10, 0.82), (2.13, 0.82)):
         add_framed_window(
             pw, pt, pg, pl,
-            center=(sx, -2.29, 1.66),
-            width=1.12,
+            center=(wx, -2.29, 1.66),
+            width=ww,
             height=1.10,
             normal_axis="Y",
             normal_sign=-1.0,
@@ -498,13 +503,13 @@ def build_lab_building() -> dict:
         pt.box((-2.94, sy, 3.54), 0.24, 0.62, 0.09, "teal_hi")
         pt.box((2.94, sy, 3.54), 0.24, 0.62, 0.09, "teal_hi")
 
-    # 7. Glowing Copolla Lab crest sign above the entrance
-    pt.box((0.0, -2.40, 2.98), 2.38, 0.20, 0.58, "teal_dk")
-    pt.box((0.0, -2.44, 2.98), 2.24, 0.14, 0.44, "metal_dk")
-    pl.box((0.0, -2.48, 2.98), 2.02, 0.08, 0.30, "cyan_glow")
+    # 7. Glowing Copolla Lab crest sign aligned above the entrance
+    pt.box((door_x, -2.40, 2.98), 2.18, 0.20, 0.58, "teal_dk")
+    pt.box((door_x, -2.44, 2.98), 2.04, 0.14, 0.44, "metal_dk")
+    pl.box((door_x, -2.48, 2.98), 1.84, 0.08, 0.30, "cyan_glow")
     # Sculpted crest emblem centered on sign
-    pt.octa((0.0, -2.53, 2.98), 0.22, 0.08, 0.22, "gold")
-    pl.octa((0.0, -2.56, 2.98), 0.11, 0.06, 0.11, "warm_glow")
+    pt.octa((door_x, -2.53, 2.98), 0.22, 0.08, 0.22, "gold")
+    pl.octa((door_x, -2.56, 2.98), 0.11, 0.06, 0.11, "warm_glow")
 
     # 8. Ribbed geodesic glass observatory dome with metal ribs & collar
     dcx, dcy = -0.35, 0.18
@@ -605,22 +610,24 @@ def build_joecenter() -> dict:
     parts = make_parts("JoeCenter")
     pw, pt, pg, pl = parts["wall"], parts["trim"], parts["glass"], parts["glow"]
 
-    # 1. Stepped plinth & compact front porch steps (Y=-2.74 max)
+    door_x = -0.80  # pokered 4-tile Center (-0.70m / 5.46m = -0.1282 of 6.20m width)
+
+    # 1. Stepped plinth & flush entrance threshold step at door_x
     pw.box((0.0, 0.0, 0.12), 6.20, 5.00, 0.24, "stone_dk")
     pw.box((0.0, 0.0, 0.30), 5.96, 4.76, 0.14, "stone")
-    pw.box((0.0, -2.52, 0.09), 2.30, 0.44, 0.18, "stone_dk")
-    pw.box((0.0, -2.41, 0.22), 2.08, 0.30, 0.14, "stone_hi")
+    pw.box((door_x, -2.40, 0.09), 1.96, 0.24, 0.18, "stone_dk")
+    pw.box((door_x, -2.32, 0.22), 1.78, 0.18, 0.14, "stone_hi")
 
-    # 2. Chamfered main clinic body with real recessed entry vestibule
+    # 2. Chamfered main clinic body with recessed entry vestibule shifted to door_x
     def clinic_ring(z: float, grow: float = 0.0):
-        hw, hd, ch = 2.90 + grow, 2.26 + grow, 0.36
+        hw, hd, ch = 2.90 + grow, 2.26 + grow, 0.28
         cy = 0.04
         return [
             Vector((-hw + ch, cy - hd, z)),
-            Vector((-0.82 - grow * 0.5, cy - hd, z)),
-            Vector((-0.82 - grow * 0.5, cy - hd + 0.22, z)),
-            Vector((0.82 + grow * 0.5, cy - hd + 0.22, z)),
-            Vector((0.82 + grow * 0.5, cy - hd, z)),
+            Vector((door_x - 0.70 - grow * 0.5, cy - hd, z)),
+            Vector((door_x - 0.70 - grow * 0.5, cy - hd + 0.22, z)),
+            Vector((door_x + 0.70 + grow * 0.5, cy - hd + 0.22, z)),
+            Vector((door_x + 0.70 + grow * 0.5, cy - hd, z)),
             Vector((hw - ch, cy - hd, z)),
             Vector((hw, cy - hd + ch, z)),
             Vector((hw, cy + hd - ch, z)),
@@ -632,35 +639,41 @@ def build_joecenter() -> dict:
 
     pw.loft([clinic_ring(0.35), clinic_ring(2.74)], "wall", cap_start="wall_shade", cap_end="wall")
     # Header above recessed entrance
-    pw.box((0.0, -2.12, 2.52), 1.70, 0.22, 0.44, "wall")
+    pw.box((door_x, -2.12, 2.52), 1.48, 0.22, 0.44, "wall")
     # Wainscot lower stone band
     pw.loft([clinic_ring(0.36, grow=0.04), clinic_ring(0.80, grow=0.04)], "wall_shade", cap_start="stone_dk", cap_end="stone")
 
-    # 3. Twin red/white columns & recessed automatic sliding glass doors
-    for sx in (-1.00, 1.00):
-        pw.box((sx, -2.28, 0.48), 0.40, 0.40, 0.26, "stone_hi")
-        pt.cone((sx, -2.28, 0.58), (sx, -2.28, 2.48), 0.16, "red", segs=10, r_tip=0.15)
-        pw.cone((sx, -2.28, 1.48), (sx, -2.28, 1.66), 0.175, "wall", segs=10, r_tip=0.175)
-        pw.box((sx, -2.28, 2.54), 0.42, 0.42, 0.16, "wall")
+    # 3. Twin red/white columns & recessed automatic sliding glass doors at door_x
+    for sx in (door_x - 0.84, door_x + 0.84):
+        pw.box((sx, -2.28, 0.48), 0.32, 0.34, 0.26, "stone_hi")
+        pt.cone((sx, -2.28, 0.58), (sx, -2.28, 2.48), 0.14, "red", segs=10, r_tip=0.13)
+        pw.cone((sx, -2.28, 1.48), (sx, -2.28, 1.66), 0.155, "wall", segs=10, r_tip=0.155)
+        pw.box((sx, -2.28, 2.54), 0.34, 0.36, 0.16, "wall")
 
     # Entry portico arch header & recessed sliding glass doors (hollow frame)
-    pt.box((0.0, -2.26, 2.42), 2.10, 0.34, 0.22, "red")
-    pt.box((-0.78, -2.20, 1.36), 0.14, 0.16, 1.98, "red_dk")
-    pt.box((0.78, -2.20, 1.36), 0.14, 0.16, 1.98, "red_dk")
-    pt.box((0.0, -2.20, 2.29), 1.70, 0.16, 0.16, "red_dk")
-    pt.box((0.0, -2.02, 1.32), 1.48, 0.06, 1.86, "red_dk")
-    for sx in (-0.35, 0.35):
-        pg.box((sx, -2.12, 1.22), 0.66, 0.08, 1.68, "glass")
-        pw.box((sx + (-0.18 if sx < 0 else 0.18), -2.17, 1.16), 0.04, 0.04, 0.36, "wall")
-    pw.box((0.0, -2.11, 1.22), 0.06, 0.09, 1.72, "wall")
-    pl.box((0.0, -2.12, 2.14), 1.38, 0.06, 0.18, "warm_glow")
+    pt.box((door_x, -2.26, 2.42), 1.88, 0.34, 0.22, "red")
+    pt.box((door_x - 0.66, -2.20, 1.36), 0.12, 0.16, 1.98, "red_dk")
+    pt.box((door_x + 0.66, -2.20, 1.36), 0.12, 0.16, 1.98, "red_dk")
+    pt.box((door_x, -2.20, 2.29), 1.48, 0.16, 0.16, "red_dk")
+    pt.box((door_x, -2.02, 1.32), 1.28, 0.06, 1.86, "red_dk")
+    for dx in (-0.30, 0.30):
+        sx = door_x + dx
+        pg.box((sx, -2.12, 1.22), 0.56, 0.08, 1.68, "glass")
+        pw.box((sx + (-0.15 if dx < 0 else 0.15), -2.17, 1.16), 0.04, 0.04, 0.36, "wall")
+    pw.box((door_x, -2.11, 1.22), 0.05, 0.09, 1.72, "wall")
+    pl.box((door_x, -2.12, 2.14), 1.18, 0.06, 0.18, "warm_glow")
 
-    # 4. Framed panoramic clinic windows with warm interior light & flower planter boxes
-    for sx in (-2.00, 2.00):
+    # 4. Framed panoramic clinic windows rebalanced cleanly around door_x (1 left, 2 right)
+    front_win_specs = [
+        (-2.21, 0.64, 0, (-0.16, 0.16)),
+        (0.86, 0.86, 1, (-0.24, 0.0, 0.24)),
+        (1.96, 0.86, 1, (-0.24, 0.0, 0.24)),
+    ]
+    for wx, ww, mx, flower_offsets in front_win_specs:
         add_framed_window(
             pw, pt, pg, pl,
-            center=(sx, -2.22, 1.64),
-            width=1.16,
+            center=(wx, -2.22, 1.64),
+            width=ww,
             height=1.08,
             normal_axis="Y",
             normal_sign=-1.0,
@@ -668,15 +681,15 @@ def build_joecenter() -> dict:
             pal_sill="stone_hi",
             pal_glass="glass",
             pal_glow="warm_glow",
-            mullions_x=1,
+            mullions_x=mx,
             mullions_z=1,
         )
         # Flower planter box beneath window
-        pw.box((sx, -2.36, 0.84), 1.12, 0.28, 0.24, "stone")
-        pt.box((sx, -2.36, 0.96), 1.16, 0.32, 0.06, "wood")
-        for fx in (-0.32, 0.0, 0.32):
-            pt.sphere((sx + fx, -2.36, 1.04), 0.14, 0.12, 0.11, "leaf", segs=6, rings=3)
-            pl.octa((sx + fx, -2.38, 1.13), 0.055, 0.055, 0.05, "flower" if fx != 0.0 else "gold")
+        pw.box((wx, -2.36, 0.84), ww - 0.02, 0.28, 0.24, "stone")
+        pt.box((wx, -2.36, 0.96), ww + 0.02, 0.32, 0.06, "wood")
+        for fx in flower_offsets:
+            pt.sphere((wx + fx, -2.36, 1.04), 0.13, 0.11, 0.11, "leaf", segs=6, rings=3)
+            pl.octa((wx + fx, -2.38, 1.13), 0.052, 0.052, 0.05, "flower" if fx != 0.0 else "gold")
 
     # Side panoramic windows
     for sx, sign in ((-2.90, -1.0), (2.90, 1.0)):
@@ -731,23 +744,23 @@ def build_joecenter() -> dict:
     pg.box((0.0, 0.56, 4.46), 1.20, 0.70, 0.14, "glass")
     pt.box((0.0, 0.56, 4.53), 0.10, 0.72, 0.06, "red")
 
-    # 6. Framed roof pediment + bold sculpted 3D multi-part glowing heart/Joeball medallion
+    # 6. Framed roof pediment + sculpted 3D glowing heart medallion aligned to door_x
     ped_pts = [
-        Vector((-1.05, -2.54, 2.86)),
-        Vector((1.05, -2.54, 2.86)),
-        Vector((0.78, -2.54, 3.82)),
-        Vector((0.0, -2.54, 4.14)),
-        Vector((-0.78, -2.54, 3.82)),
+        Vector((door_x - 0.94, -2.54, 2.86)),
+        Vector((door_x + 0.94, -2.54, 2.86)),
+        Vector((door_x + 0.70, -2.54, 3.82)),
+        Vector((door_x, -2.54, 4.14)),
+        Vector((door_x - 0.70, -2.54, 3.82)),
     ]
-    pw.plate(ped_pts, Vector((0.0, 0.75, 0.0)), "wall", pal_back="wall_shade")
+    pw.plate(ped_pts, Vector((0.0, 0.85, 0.0)), "wall", pal_back="wall_shade")
     # Pediment outer trim arch
-    _limb(pt, 
+    _limb(pt,
         [
-            ((-1.08, -2.56, 2.88), 0.065),
-            ((-0.80, -2.56, 3.84), 0.065),
-            ((0.0, -2.56, 4.17), 0.075),
-            ((0.80, -2.56, 3.84), 0.065),
-            ((1.08, -2.56, 2.88), 0.065),
+            ((door_x - 0.97, -2.56, 2.88), 0.065),
+            ((door_x - 0.72, -2.56, 3.84), 0.065),
+            ((door_x, -2.56, 4.17), 0.075),
+            ((door_x + 0.72, -2.56, 3.84), 0.065),
+            ((door_x + 0.97, -2.56, 2.88), 0.065),
         ],
         "red",
         segs=6,
@@ -755,9 +768,9 @@ def build_joecenter() -> dict:
         cap_end="red_dk",
     )
     # Recessed gold-rimmed clinic medallion housing + plump 3D glowing heart
-    pt.cone((0.0, -2.54, 3.44), (0.0, -2.63, 3.44), 0.56, "gold", segs=12, up_hint=Vector((0, 0, 1)), r_tip=0.50)
-    pt.cone((0.0, -2.61, 3.44), (0.0, -2.66, 3.44), 0.43, "wall", segs=12, up_hint=Vector((0, 0, 1)), r_tip=0.41)
-    add_sculpted_heart(pl, (0.0, -2.72, 3.42), scale=0.33, depth=0.14, pal="heart")
+    pt.cone((door_x, -2.54, 3.44), (door_x, -2.63, 3.44), 0.54, "gold", segs=12, up_hint=Vector((0, 0, 1)), r_tip=0.48)
+    pt.cone((door_x, -2.61, 3.44), (door_x, -2.66, 3.44), 0.41, "wall", segs=12, up_hint=Vector((0, 0, 1)), r_tip=0.39)
+    add_sculpted_heart(pl, (door_x, -2.72, 3.42), scale=0.31, depth=0.14, pal="heart")
 
     # 7. Rooftop beacon finial (~4.76m max height, cleanly in front of skylight)
     pw.cone((0.0, -0.48, 4.32), (0.0, -0.48, 4.48), 0.28, "gold", segs=8, r_tip=0.18)
@@ -794,56 +807,74 @@ def build_joemart() -> dict:
     parts = make_parts("JoeMart")
     pw, pt, pg, pl = parts["wall"], parts["trim"], parts["glass"], parts["glow"]
 
-    # 1. Stepped stone base & compact entrance step (Y=-2.32 max)
+    door_x = -0.65  # pokered 4-tile Mart (-0.70m / 5.46m = -0.1282 of 5.00m width)
+
+    # 1. Stepped stone base & flush threshold step at door_x
     pw.box((0.0, 0.0, 0.10), 5.00, 4.20, 0.20, "stone_dk")
     pw.box((0.0, 0.0, 0.25), 4.82, 4.02, 0.12, "stone")
-    pw.box((0.0, -2.14, 0.08), 1.85, 0.36, 0.16, "stone_dk")
-    pw.box((0.0, -2.04, 0.18), 1.68, 0.26, 0.12, "stone_hi")
+    pw.box((door_x, -2.02, 0.08), 1.66, 0.20, 0.16, "stone_dk")
+    pw.box((door_x, -1.96, 0.18), 1.50, 0.16, 0.12, "stone_hi")
 
-    # 2. Main retail shop body with recessed front door & storefront display bays
+    # 2. Main retail shop body with recessed front door at door_x & asymmetric storefront bays
     pw.box((0.0, 0.14, 1.42), 4.64, 3.62, 2.24, "wall")
-    # Front wall apron below windows, top lintel above doors/windows, & vertical piers
-    pw.box((-1.52, -1.76, 0.50), 1.56, 0.22, 0.40, "wall")
-    pw.box((1.52, -1.76, 0.50), 1.56, 0.22, 0.40, "wall")
+    # Left apron [-2.16, -1.44] (cx = -1.805, w = 0.72), Right apron [0.15, 2.16] (cx = 1.155, w = 2.02)
+    pw.box((-1.805, -1.76, 0.50), 0.72, 0.22, 0.40, "wall")
+    pw.box((1.155, -1.76, 0.50), 2.02, 0.22, 0.40, "wall")
     pw.box((0.0, -1.76, 2.24), 4.64, 0.22, 0.60, "wall")
-    for px, pw_x in ((-2.20, 0.24), (-0.84, 0.24), (0.84, 0.24), (2.20, 0.24)):
+    # Vertical structural piers framing left window, entrance bay, and expanded right storefront
+    for px, pw_x in ((-2.20, 0.24), (-1.36, 0.20), (0.06, 0.20), (2.20, 0.24)):
         pw.box((px, -1.76, 1.34), pw_x, 0.22, 1.48, "wall")
     for sx in (-2.28, 2.28):
         for sy in (-1.84, 1.92):
             pw.box((sx, sy, 1.44), 0.26, 0.26, 2.26, "wall_dk")
             pt.box((sx, sy, 2.48), 0.30, 0.30, 0.12, "blue")
 
-    # 3. Recessed double glass entry doors with threshold mat (hollow frame)
-    pt.box((-0.72, -1.87, 1.28), 0.12, 0.16, 1.96, "blue_dk")
-    pt.box((0.72, -1.87, 1.28), 0.12, 0.16, 1.96, "blue_dk")
-    pt.box((0.0, -1.87, 2.20), 1.56, 0.16, 0.14, "blue_dk")
-    pt.box((0.0, -1.69, 1.24), 1.36, 0.06, 1.84, "navy")
-    for sx in (-0.32, 0.32):
-        pg.box((sx, -1.79, 1.16), 0.58, 0.07, 1.60, "glass")
-        pw.box((sx + (-0.16 if sx < 0 else 0.16), -1.84, 1.12), 0.04, 0.05, 0.42, "metal")
-    pw.box((0.0, -1.78, 1.16), 0.05, 0.08, 1.64, "wall")
-    pl.box((0.0, -1.79, 2.04), 1.26, 0.06, 0.18, "warm_glow")
-    # Threshold mat tucked cleanly inside entrance bay
-    pt.box((0.0, -1.92, 0.26), 1.24, 0.30, 0.04, "navy")
+    # 3. Recessed double glass entry doors at door_x with flush interior threshold mat
+    pt.box((door_x - 0.62, -1.87, 1.28), 0.11, 0.16, 1.96, "blue_dk")
+    pt.box((door_x + 0.62, -1.87, 1.28), 0.11, 0.16, 1.96, "blue_dk")
+    pt.box((door_x, -1.87, 2.20), 1.38, 0.16, 0.14, "blue_dk")
+    pt.box((door_x, -1.69, 1.24), 1.18, 0.06, 1.84, "navy")
+    for dx in (-0.27, 0.27):
+        sx = door_x + dx
+        pg.box((sx, -1.79, 1.16), 0.50, 0.07, 1.60, "glass")
+        pw.box((sx + (-0.14 if dx < 0 else 0.14), -1.84, 1.12), 0.04, 0.05, 0.42, "metal")
+    pw.box((door_x, -1.78, 1.16), 0.05, 0.08, 1.64, "wall")
+    pl.box((door_x, -1.79, 2.04), 1.10, 0.06, 0.18, "warm_glow")
+    # Threshold mat tucked flush inside recessed entrance bay (never protruding past front wall)
+    pt.box((door_x, -1.80, 0.26), 1.12, 0.16, 0.04, "navy")
 
-    # 4. Wide storefront display windows with frames, sills & visible shelf silhouettes inside
-    for sx in (-1.52, 1.52):
-        # Recessed dark interior display box + stylized shelf silhouettes inside bay
-        pt.box((sx, -1.70, 1.32), 1.06, 0.08, 1.12, "navy")
-        for sz in (0.94, 1.28, 1.60):
-            pw.box((sx, -1.78, sz), 0.96, 0.08, 0.04, "stone_hi")
-            for bx, pk in ((-0.28, "blue_hi"), (0.0, "crate"), (0.28, "wall")):
-                pt.box((sx + bx, -1.79, sz + 0.09), 0.18, 0.06, 0.14, pk)
-        # Outer storefront frame & projecting sill
-        pt.box((sx - 0.56, -1.88, 1.32), 0.07, 0.14, 1.22, "blue")
-        pt.box((sx + 0.56, -1.88, 1.32), 0.07, 0.14, 1.22, "blue")
-        pt.box((sx, -1.89, 1.90), 1.26, 0.16, 0.08, "blue")
-        pw.box((sx, -1.92, 0.69), 1.34, 0.22, 0.09, "stone_hi")
-        pt.box((sx, -1.88, 1.32), 0.04, 0.10, 1.14, "blue")
-        # Reflective upper skylight glass panes & subtle side glass highlights
-        pg.box((sx, -1.84, 1.77), 1.04, 0.04, 0.20, "glass")
-        pg.box((sx - 0.42, -1.84, 1.24), 0.18, 0.04, 0.92, "glass")
-        pg.box((sx + 0.42, -1.84, 1.24), 0.18, 0.04, 0.92, "glass")
+    # 4. Storefront display windows: compact left bay + expanded right MART display window
+    # Left display window (cx = -1.805, inner w = 0.56)
+    lx = -1.805
+    pt.box((lx, -1.70, 1.32), 0.54, 0.08, 1.12, "navy")
+    for sz in (0.94, 1.28, 1.60):
+        pw.box((lx, -1.78, sz), 0.48, 0.08, 0.04, "stone_hi")
+        for bx, pk in ((-0.12, "blue_hi"), (0.12, "crate")):
+            pt.box((lx + bx, -1.79, sz + 0.09), 0.14, 0.06, 0.14, pk)
+    pt.box((lx - 0.28, -1.88, 1.32), 0.06, 0.14, 1.22, "blue")
+    pt.box((lx + 0.28, -1.88, 1.32), 0.06, 0.14, 1.22, "blue")
+    pt.box((lx, -1.89, 1.90), 0.64, 0.16, 0.08, "blue")
+    pw.box((lx, -1.92, 0.69), 0.68, 0.22, 0.09, "stone_hi")
+    pg.box((lx, -1.84, 1.77), 0.50, 0.04, 0.20, "glass")
+    pg.box((lx - 0.16, -1.84, 1.24), 0.16, 0.04, 0.92, "glass")
+    pg.box((lx + 0.16, -1.84, 1.24), 0.16, 0.04, 0.92, "glass")
+
+    # Expanded right-hand storefront window & MART merchandise display (cx = +1.155, w = 1.76)
+    rx = 1.155
+    pt.box((rx, -1.70, 1.32), 1.66, 0.08, 1.12, "navy")
+    for sz in (0.94, 1.28, 1.60):
+        pw.box((rx, -1.78, sz), 1.56, 0.08, 0.04, "stone_hi")
+        for bx, pk in ((-0.58, "blue_hi"), (-0.29, "crate"), (0.0, "wall"), (0.29, "blue_hi"), (0.58, "crate")):
+            pt.box((rx + bx, -1.79, sz + 0.09), 0.17, 0.06, 0.14, pk)
+    pt.box((rx - 0.86, -1.88, 1.32), 0.07, 0.14, 1.22, "blue")
+    pt.box((rx + 0.86, -1.88, 1.32), 0.07, 0.14, 1.22, "blue")
+    pt.box((rx, -1.89, 1.90), 1.84, 0.16, 0.08, "blue")
+    pw.box((rx, -1.92, 0.69), 1.90, 0.22, 0.09, "stone_hi")
+    for mx in (-0.29, 0.29):
+        pt.box((rx + mx, -1.88, 1.32), 0.04, 0.10, 1.14, "blue")
+    pg.box((rx, -1.84, 1.77), 1.64, 0.04, 0.20, "glass")
+    pg.box((rx - 0.68, -1.84, 1.24), 0.24, 0.04, 0.92, "glass")
+    pg.box((rx + 0.68, -1.84, 1.24), 0.24, 0.04, 0.92, "glass")
 
     # Side store windows (rear-half of sides so front/mid has room for vending machine & crates)
     for sx, sign in ((-2.33, -1.0), (2.33, 1.0)):
@@ -862,15 +893,14 @@ def build_joemart() -> dict:
             mullions_z=0,
         )
 
-    # 5. Sculpted curved/scalloped blue-and-white striped awning with iron side brackets
-    n_stripes = 7
-    aw_w = 4.20
+    # 5. Sculpted curved/scalloped blue-and-white striped entrance awning centered at door_x
+    n_stripes = 5
+    aw_w = 1.75
     sw = aw_w / n_stripes
     for i in range(n_stripes):
-        sx = -aw_w * 0.5 + sw * (i + 0.5)
+        sx = door_x - aw_w * 0.5 + sw * (i + 0.5)
         pk = "blue" if i % 2 == 0 else "wall"
         target_part = pt if i % 2 == 0 else pw
-        # Curved 2-segment awning slope + rounded scalloped valance lobe
         rings = [
             [
                 Vector((sx - sw * 0.495, -1.88, 2.36)),
@@ -892,7 +922,6 @@ def build_joemart() -> dict:
             ],
         ]
         target_part.loft(rings, pk, cap_start=pk, cap_end=pk)
-        # Scalloped front valance drop
         target_part.loft(
             [
                 core.ellipse_ring(sx, -2.32, 1.99, sw * 0.44, 0.048, 8),
@@ -903,9 +932,9 @@ def build_joemart() -> dict:
             cap_end=pk,
         )
 
-    # Iron side brackets supporting awning
-    for sx in (-2.04, 2.04):
-        _limb(pt, 
+    # Iron side brackets supporting entrance awning (mounted on door piers at -1.36 and +0.06)
+    for sx in (door_x - 0.72, door_x + 0.72):
+        _limb(pt,
             [((sx, -1.90, 1.76), 0.032), ((sx, -2.28, 2.03), 0.032)],
             "navy",
             segs=6,
@@ -950,17 +979,18 @@ def build_joemart() -> dict:
     pt.box((2.36, -1.14, 0.36), 0.34, 0.36, 0.34, "crate_dk", rot_euler=(0.0, 0.0, 0.18))
     pt.box((2.36, -0.70, 0.78), 0.32, 0.32, 0.34, "crate", rot_euler=(0.0, 0.0, -0.14))
 
-    # 9. Bold framed glowing MART emblem signboard mounted above the awning
-    pt.box((0.0, -1.96, 2.98), 2.58, 0.22, 0.68, "blue_dk")
-    pw.box((0.0, -2.00, 2.98), 2.44, 0.16, 0.54, "wall")
-    pl.box((0.0, -2.04, 2.98), 2.26, 0.10, 0.40, "cyan_glow")
-    # Sculpted 3D MART crest badge centered on signboard (crisp M + Joeball + chevrons)
-    for mx in (-0.86, -0.58):
+    # 9. Bold framed glowing MART emblem signboard spanning entrance & right storefront display
+    sign_cx = 0.15
+    pt.box((sign_cx, -1.96, 2.98), 2.92, 0.22, 0.68, "blue_dk")
+    pw.box((sign_cx, -2.00, 2.98), 2.78, 0.16, 0.54, "wall")
+    pl.box((sign_cx, -2.04, 2.98), 2.60, 0.10, 0.40, "cyan_glow")
+    # Sculpted 3D MART crest badge (M + Joeball + glowing chevrons)
+    for mx in (sign_cx - 0.96, sign_cx - 0.68):
         pt.box((mx, -2.16, 2.98), 0.075, 0.08, 0.28, "blue_dk")
-    _limb(pt, [((-0.86, -2.16, 3.10), 0.036), ((-0.72, -2.16, 2.95), 0.036), ((-0.58, -2.16, 3.10), 0.036)], "blue_dk", segs=4, cap_start="blue_dk", cap_end="blue_dk")
+    _limb(pt, [((sign_cx - 0.96, -2.16, 3.10), 0.036), ((sign_cx - 0.82, -2.16, 2.95), 0.036), ((sign_cx - 0.68, -2.16, 3.10), 0.036)], "blue_dk", segs=4, cap_start="blue_dk", cap_end="blue_dk")
     add_joeball_crest(
         pt, pl,
-        center=(0.0, -2.08, 2.98),
+        center=(sign_cx - 0.10, -2.08, 2.98),
         radius=0.20,
         depth=0.10,
         pal_top="blue",
@@ -969,8 +999,8 @@ def build_joemart() -> dict:
         pal_glow="warm_glow",
     )
     # Glowing indicator chevrons on right half of sign
-    for dx in (0.56, 0.84):
-        pl.octa((dx, -2.10, 2.98), 0.10, 0.06, 0.15, "warm_glow")
+    for dx in (0.48, 0.78, 1.08):
+        pl.octa((sign_cx + dx, -2.10, 2.98), 0.10, 0.06, 0.15, "warm_glow")
 
     finalize_parts(parts, mats, col, seed_base=420)
     return {"id": "joemart", "target_z": 1.98, "ortho_scale": 6.8}
