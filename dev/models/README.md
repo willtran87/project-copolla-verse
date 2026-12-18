@@ -4,14 +4,14 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, Draco/WebP 
 
 ## Runtime Asset Corpus (`public/models/`)
 
-- **`371` Verified Draco-Compressed GLBs (`16.22 MiB` total, `1,307` Draco primitives, `0` verification errors)**:
-  - **`creatures/`** (`151` GLBs, `10.09 MiB`) — All `#001`–`#151` Copollamons with bound rigs, `Idle`/`Walk`/`Attack`/`Hit` clips, `14-bit` quantized positions, `10-bit` normals & vertex colors, `12-bit` UVs, and lossless `uint8` `JOINTS_0`/`WEIGHTS_0`.
-  - **`npcs/`** (`40` GLBs, `4.19 MiB`) — Trainers, Town NPCs, Gym Leaders, Elite Four, and Rivals.
-  - **`items/`** (`135` GLBs + `135` `192×192` PNG icons, `1.74 MiB` GLBs) — Joeballs, Medicine, Vitamins, Battle Items, Evolution Stones, TMs/HMs, and Key Items.
-  - **`props/`** (`35` GLBs, `0.30 MiB`) — Buildings, trees, tall grass, kiosks, S.S. Anne, Bicycle, Surf Mount, boulders, and shrines.
-  - **`badges/`** (`8` GLBs + `8` PNG icons, `0.05 MiB` GLBs) — Sculpted Kanto Gym Badges.
+- **`405` Verified Draco-Compressed GLBs (`18.02 MiB` GLBs, `18.74 MiB` total `public/models/`, `1,418` Draco primitives, `0` verification errors)**:
+  - **`creatures/`** (`151` GLBs, `9.76 MiB`) — All `#001`–`#151` Copollamons with bound rigs, `Idle`/`Walk`/`Attack`/`Hit` clips, `14-bit` quantized positions, `10-bit` normals & vertex colors, `12-bit` UVs, and lossless `uint8` `JOINTS_0`/`WEIGHTS_0`.
+  - **`npcs/`** (`56` GLBs, `5.88 MiB`) — Trainers, Town NPCs, Gym Leaders, Elite Four, and Rivals.
+  - **`items/`** (`135` GLBs + `135` `192×192` WebP icons, `1.74 MiB` GLBs / `0.60 MiB` icons) — Joeballs, Medicine, Vitamins, Battle Items, Evolution Stones, TMs/HMs, and Key Items.
+  - **`props/`** (`53` GLBs, `0.47 MiB`) — Buildings, trees, tall grass, kiosks, S.S. Anne, Bicycle, Surf Mount, boulders, and shrines.
+  - **`badges/`** (`8` GLBs + `8` WebP icons, `0.05 MiB` GLBs / `0.03 MiB` icons) — Sculpted Kanto Gym Badges.
   - **Root (`public/models/`)** — `trainer.glb` & `joeball.glb` (`0.12 MiB` combined).
-- **`shared/`** — `2` external shared Joe-face WebP textures (`joe_face_512.webp`, `joe_face_1024.webp`; `47.1 KiB` total, replacing `27.44 MiB` of duplicate embedded PNGs with `0` embedded PNGs left in GLBs).
+- **`shared/`** — `2` external shared Joe-face WebP textures (`joe_face_512.webp`, `joe_face_1024.webp`; `47.1 KiB` total, replacing duplicate embedded PNGs with `0` embedded Joe PNGs left in GLBs via Draco-safe `bufferView` remapping in `scripts/optimize-glbs.mjs`).
 - **Phase-1 Opening/Title Preload Set (`10` GLBs = `0.57 MiB` / `585 KB`)** — `trainer.glb`, `joeball.glb`, `spectrajoe.glb`, `nidojoe.glb`, `bulbajoe.glb`, `pyrojoe.glb`, `aquajoe.glb`, `voltajoe.glb`, `tree_oak.glb`, `tall_grass.glb`.
 
 ## `dev/models/` Reference & Evidence Library
@@ -41,7 +41,7 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, Draco/WebP 
 
 ## QA & Calibration Summary (All 151 Species)
 
-- **GLB Integrity & Draco Audit (`scripts/verify-glb-integrity.py`, `scripts/compress-glbs-draco.mjs --verify`)**: `151/151` creature GLBs (`371/371` total corpus GLBs) valid (`0` failures), `0` NaN/Inf floats, `0` zero-weight vertices, `100%` bound skins (`5–13` bones) with lossless `uint8` `JOINTS_0`/`WEIGHTS_0`, `4/4` active NLA clips (`Idle`, `Walk`, `Attack`, `Hit`), `0` decoded bone/primitive defects across `1,307` Draco primitives, and rendered PNG previews stored in `models/previews/*.png`.
+- **GLB Integrity & Draco Audit (`scripts/verify-glb-integrity.py`, `scripts/optimize-glbs.mjs --verify`, `scripts/compress-glbs-draco.mjs --verify`)**: `151/151` creature GLBs (`405/405` total corpus GLBs) valid (`0` failures), `0` NaN/Inf floats, `0` zero-weight vertices, `100%` bound skins (`5–13` bones) with lossless `uint8` `JOINTS_0`/`WEIGHTS_0`, `4/4` active NLA clips (`Idle`, `Walk`, `Attack`, `Hit`), `0` decoded bone/primitive defects across `1,418` Draco primitives, and rendered PNG previews stored in `models/previews/*.png`.
 - **Inverted-Normal Audit (`scripts/verify-glb-normals.py`)**: `OK: 151/151 GLB files have 0 inverted shells.`
 - **Face-Clipping & Bone-Mismatch Audit (`scripts/verify-glb-faces.py`)**: `OK: 151/151 GLB files have 0 face clipping or bone-mismatch defects.`
 - **Scale & Battle Camera Safety**: `targetHeight` in [creatures.js](../../src/data/creatures.js), [gen1DexExtra.js](../../src/data/gen1DexExtra.js), and [manifest.json](manifest.json) is synced across `[0.52, 2.38]`, with `72/72` evolution edges strictly monotonic across `54` root chains and clean battle framing via `_setHeroCamera()` (`_baseFov = 38`, `giantExtra = maxH - 1.65`) in [battleScene.js](../../src/battle/battleScene.js).

@@ -106,8 +106,7 @@ function copyDevViewerAssetsPlugin() {
     async closeBundle() {
       const distDir = path.resolve(__dirname, 'dist');
       const isNonTempPng = (name) => name.endsWith('.png') && !name.startsWith('_tmp_');
-      const isNonTempViewerImg = (name) =>
-        (name.endsWith('.png') || name.endsWith('.webp')) && !name.startsWith('_tmp_');
+      const isNonTempViewerImg = (name) => name.endsWith('.webp') && !name.startsWith('_tmp_');
       await Promise.all([
         copyFilesMatching(
           path.resolve(__dirname, 'dev/models'),
@@ -147,7 +146,18 @@ const UI_OVERLAY_PATHS = new Set([
   '/src/ui/catchModalUI.js',
   '/src/ui/moveLearnUI.js',
   '/src/ui/storyModals.js',
+  '/src/ui/nameRaterUI.js',
+  '/src/ui/safariZoneUI.js',
+  '/src/ui/prizeCornerUI.js',
 ]);
+
+const POKERED_INTERIOR_DATA_PATHS = [
+  'pokeredDungeonData','pokeredInteriorData','pokeredParityData','pokeredAllTrainers','propsCatalog',
+].map((n) => '/src/data/' + n + '.js');
+
+const INTERIORS_ENGINE_PATHS = [
+  'interiors','dungeonBuilder','dungeonStyles','dungeonBiomeProps','pokeredInteriorBuilder','pokeredParityBuilder','interiorStyles','interiorHeroProps','interiorCutscenes','wallDetailBuilder','wallTextures',
+].map((n) => '/src/world/' + n + '.js');
 
 export default defineConfig({
   base: './',
@@ -189,7 +199,8 @@ export default defineConfig({
             normalized.endsWith('/src/engine/audio.js') ||
             normalized.endsWith('/src/engine/assetLoader.js') ||
             normalized.endsWith('/src/engine/mergeStaticMeshes.js') ||
-            normalized.endsWith('/src/engine/vfx.js')
+            normalized.endsWith('/src/engine/vfx.js') ||
+            normalized.endsWith('/src/battle/battlePacing.js')
           ) {
             return 'core-engine';
           }
@@ -198,6 +209,16 @@ export default defineConfig({
           }
           if (normalized.endsWith('/src/data/pokeredMusicData.js')) {
             return 'pokered-music';
+          }
+          if (POKERED_INTERIOR_DATA_PATHS.some((p) => normalized.endsWith(p))) {
+            return 'pokered-interior-data';
+          }
+          if (
+            normalized.endsWith('/src/data/pokeredWorldGrid.js') ||
+            normalized.endsWith('/src/data/kantoMapData.js') ||
+            normalized.endsWith('/src/data/kantoEncounters.js')
+          ) {
+            return 'pokered-kanto-map';
           }
           if (normalized.includes('/src/data/')) {
             return 'pokered-world-data';
@@ -210,6 +231,9 @@ export default defineConfig({
           }
           if (normalized.includes('/src/battle/')) {
             return 'battle-engine';
+          }
+          if (INTERIORS_ENGINE_PATHS.some((p) => normalized.endsWith(p))) {
+            return 'interiors-engine';
           }
           if (normalized.includes('/src/world/')) {
             return 'world-engine';

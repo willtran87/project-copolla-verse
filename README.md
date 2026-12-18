@@ -11,11 +11,11 @@ A full 3D Three.js + Blender recreation of **Pokémon Red** (built to `pret/poke
 
 - **3D Kanto Overworld**: Full `340×360` tile grid ([pokeredWorldGrid.js](src/data/pokeredWorldGrid.js)) covering `36` towns, cities, and routes (`Pallet Town` to `Indigo Plateau`), including coastal water with shoreline foam, jumpable one-way ledges, HMM-gated trees/boulders/Surf, animated S.S. Anne departure, live `KANTO MAP` radar minimap, and Town Map Fly fast-travel.
 - **91 Interiors & Dungeons**: Seamless 3D interiors across `32` buildings/gyms + `59` compiled dungeon rooms ([pokeredDungeonData.js](src/data/pokeredDungeonData.js)) — Player's House, Prof. Joe's Lab, Joe-Centers, Joe-Marts, all 8 Kanto Gyms (including Vermilion's trash-can lock puzzle & Saffron warp tiles), Viridian Forest, Mt. Moon, Rock Tunnel, Rocket Hideout, Copollamon Tower, Silph Co., Power Plant, Seafoam Islands, Victory Road, Cerulean Cave, and Indigo League Hall of Fame.
-- **Complete 151-Species Roster & 3D Asset Library**: `371` Draco-compressed glTF 2.0 `.glb` models (`16.22 MiB` total):
-  - `151` Copollamons (`#001 Bulbajoe` – `#151 Mewjoe`, `10.09 MiB`) with calibrated battle scales (`[0.52, 2.38]`) and `Idle`/`Walk`/`Attack`/`Hit` clips.
-  - `40` NPC/Gym Leader/Elite Four/Rival rigs + player `trainer.glb` (`4.19 MiB` NPCs).
-  - `135` 3D item props + `192×192` PNG icons (`1.74 MiB`).
-  - `35` world/interior architectural & foliage props (`0.30 MiB`), `8` sculpted metallic Gym Badges (`0.05 MiB`), plus `joeball.glb`.
+- **Complete 151-Species Roster & 3D Asset Library**: `405` Draco-compressed glTF 2.0 `.glb` models (`18.02 MiB` GLBs, `18.74 MiB` total `public/models/`):
+  - `151` Copollamons (`#001 Bulbajoe` – `#151 Mewjoe`, `9.76 MiB`) with calibrated battle scales (`[0.52, 2.38]`) and `Idle`/`Walk`/`Attack`/`Hit` clips.
+  - `56` NPC/Gym Leader/Elite Four/Rival rigs + player `trainer.glb` (`5.88 MiB` NPCs).
+  - `135` 3D item props (`1.74 MiB`) + `135` `192×192` WebP icons (`0.60 MiB`).
+  - `53` world/interior architectural & foliage props (`0.47 MiB`), `8` sculpted metallic Gym Badges (`0.05 MiB`) + `8` WebP icons (`0.03 MiB`), plus `joeball.glb`.
 - **1:1 Gen-1 Battle Engine & 176 Bespoke Move VFX**: Turn-based combat with Gen-1 accuracy/crit/STAB/status formulas, trainer AI ([trainerAI.js](src/battle/trainerAI.js)), catching, XP/evolution, move learning, `10` biome battle arenas ([battleArenaEnv.js](src/battle/battleArenaEnv.js)), and `176` signature 3D move VFX & choreography profiles ([bespokeVfx.js](src/battle/bespokeVfx.js), [skillChoreography.js](src/battle/skillChoreography.js)).
 - **Game Boy Chiptune Audio Synthesizer**: Web Audio API dual-pulse/wave/noise synthesizer ([audio.js](src/engine/audio.js)) playing `42` `pokered` music tracks, all `151` species cries, and battle/overworld SFX with idle scheduler pausing when muted and automatic node cleanup.
 - **Pokered Opening, Prof. Intro & Joe Name Selection**: Original `GAME JOE / THE COPOLLA VERSE` splash, `Spectrajoe` vs `Nidojoe` opening duel, cycling Title Screen showcase, Prof. Joe intro, starter table selection, and local save persistence ([saveSystem.js](src/engine/saveSystem.js)).
@@ -42,17 +42,17 @@ A full 3D Three.js + Blender recreation of **Pokémon Red** (built to `pret/poke
 COPOLLAMON includes a multi-layered asset, bundle, CPU, and GPU optimization pipeline:
 
 - **Draco Mesh Compression & Shared WebP Textures**:
-  - `371` GLBs compressed with `KHR_draco_mesh_compression` (`14-bit` position, `10-bit` normal & vertex color, `12-bit` UV, and lossless `uint8` `JOINTS_0`/`WEIGHTS_0`) decoded off-main-thread via self-hosted WebAssembly Web Workers (`public/draco/`).
-  - Duplicate embedded `512×512` and `1024×1024` Joe-face PNGs (`27.44 MiB` across models) consolidated into 2 shared WebP textures ([joe_face_512.webp](public/models/shared/joe_face_512.webp) & [joe_face_1024.webp](public/models/shared/joe_face_1024.webp), `47.1 KiB` total, `0` embedded PNGs remaining).
+  - `405` GLBs (`1,418` Draco primitives) compressed with `KHR_draco_mesh_compression` (`14-bit` position, `10-bit` normal & vertex color, `12-bit` UV, and lossless `uint8` `JOINTS_0`/`WEIGHTS_0`) decoded off-main-thread via self-hosted WebAssembly Web Workers (`public/draco/`).
+  - Duplicate embedded `512×512` and `1024×1024` Joe-face PNGs stripped via Draco-safe `bufferView` remapping ([optimize-glbs.mjs](scripts/optimize-glbs.mjs)) into 2 shared WebP textures ([joe_face_512.webp](public/models/shared/joe_face_512.webp) & [joe_face_1024.webp](public/models/shared/joe_face_1024.webp), `47.1 KiB` total, `0` embedded PNGs remaining), plus all `135` item & `8` badge icons converted from PNG (`4.56 MiB`) to RGBA WebP (`0.63 MiB`, `-86.3%`).
   - Deduplicated at runtime via normalized-URL & `ImageBitmap` cache fast-path with 16×16 FNV-1a fallback, `anisotropy = 4`, trilinear mipmapping, `THREE.Cache`, and a `32`-species LRU cache with active instance ref-counting ([assetLoader.js](src/engine/assetLoader.js)).
 - **Two-Phase Progressive Boot & On-Demand Chunk Splitting**:
-  - **Phase 1**: Downloads only `10` Opening/Title GLBs (`585 KB` / `0.57 MiB`) before starting the `GAME JOE` Opening Intro.
-  - **Phase 2 (`prepareWorld()`)**: Dynamically imports `world-engine` (`407 KB`) and `battle-engine` (`259 KB`) in parallel with `8` early-game NPCs + core creatures/props while the intro plays; distant Kanto entities (`> 85` units) stream lazily on proximity inside `Overworld._updateVisibilityCulling()`.
-  - `vite.config.js` isolates `three-vendor`, `core-engine`, `pokered-gen1`, `pokered-music`, `pokered-world-data`, `world-engine`, `battle-engine`, plus zero-preload lazy chunks for `battle-vfx-data` (`250 KB`), `ui-overlays` (`162 KB`), and `joedex-overlay` (`21 KB`), deferring `1,098+ KB` of JS off initial page load.
+  - **Phase 1**: Downloads only `10` Opening/Title GLBs before starting the `GAME JOE` Opening Intro; `dist/index.html` preloads only `core-engine`, `three-vendor`, `pokered-music`, `pokered-gen1`, `pokered-kanto-map` (`161 kB`), and `pokered-world-data` (`399 kB`).
+  - **Phase 2 (`prepareWorld()`)**: Dynamically imports `world-engine` (`245 kB`), `interiors-engine` (`479 kB` + `pokered-interior-data` `359 kB`), and `battle-engine` (`270 kB`, with `battlePacing.js` in `core-engine` so `battle-engine` stays off boot preload!) in parallel with `8` early-game NPCs + core creatures/props while the intro plays; distant Kanto entities (`> 85` units) stream lazily on proximity inside `Overworld._updateVisibilityCulling()`.
+  - Every app chunk stays `< 500 kB` with zero circular warnings (`battle-vfx-data` `250 kB`, `ui-overlays` `196 kB`, and `joedex-overlay` `23 kB` load strictly on demand); `copyDevViewerAssetsPlugin()` copies only `.webp` + `manifest.json` into `dist/dev/` (`9.19 MiB` vs `45.74 MiB` with PNG sheets).
 - **GPU Draw-Call Collapse, Shaders & Spatial Indexing**:
   - `6×6` frustum-culled terrain & non-empty water chunks ([terrainRenderer.js](src/world/terrainRenderer.js)) with tile-branch-gated fragment texture fetches, early inland `discard`, and `anisotropy = 4`.
-  - GPU vertex-shader tall-grass sway (`onBeforeCompile` uniforms `uGrassTime` / `uGrassSwayAmp`), static geometry bucket merging ([mergeStaticMeshes.js](src/engine/mergeStaticMeshes.js)), distance-culled buildings/props, frozen static transform matrices (`matrixAutoUpdate = false`), and `8`-unit spatial hash grids for collision, ledges, and trainer line-of-sight ([overworld.js](src/world/overworld.js)).
-  - Lazy on-demand interior construction (`ensureRoomBuilt`) with memoized procedural floor textures ([interiors.js](src/world/interiors.js)), `PCFShadowMap` with dynamic shadow frustum (`38` overworld / `22` battle & interior) & quality-scaled `2048`/`1024` shadow maps, incremental in-place `BattleUI` DOM patching, HUD section dirty checks, and compositor-only CSS animations.
+  - Cached `MeshLambertMaterial` factories across overworld architecture, interiors, dungeons, and architectural wall details ([interiorStyles.js](src/world/interiorStyles.js), [dungeonStyles.js](src/world/dungeonStyles.js), [wallDetailBuilder.js](src/world/wallDetailBuilder.js), [wallTextures.js](src/world/wallTextures.js)), trimmed interior/dungeon static shadow casters (`108 → 66`), GPU vertex-shader tall-grass sway, static geometry bucket merging ([mergeStaticMeshes.js](src/engine/mergeStaticMeshes.js)), frozen static transform matrices (`matrixAutoUpdate = false`), and `8`-unit spatial hash grids ([overworld.js](src/world/overworld.js)).
+  - Lazy on-demand interior construction (`ensureRoomBuilt`) with memoized procedural floor/wall textures ([interiors.js](src/world/interiors.js)), `PCFShadowMap` with dynamic shadow frustum (`38` overworld / `22` battle & interior) & quality-scaled `2048`/`1024` shadow maps, incremental in-place `BattleUI` DOM patching, HUD section dirty checks, and compositor-only CSS animations.
 
 ---
 
@@ -89,10 +89,10 @@ project-copolla-verse/
 │   ├── draco/                  # Self-hosted Three.js r172 Draco WASM decoder
 │   └── models/
 │       ├── creatures/          # 151 Draco GLBs (bulbajoe .. mewjoe)
-│       ├── npcs/               # 40 Draco NPC/Leader/Rival GLBs
-│       ├── items/              # 135 Draco item GLBs + 135 PNG icons
-│       ├── props/              # 35 Draco prop GLBs
-│       ├── badges/             # 8 Draco badge GLBs + 8 PNG icons
+│       ├── npcs/               # 56 Draco NPC/Leader/Rival GLBs
+│       ├── items/              # 135 Draco item GLBs + 135 WebP icons
+│       ├── props/              # 53 Draco prop GLBs
+│       ├── badges/             # 8 Draco badge GLBs + 8 WebP icons
 │       ├── shared/             # Shared WebP Joe face textures (512 & 1024)
 │       ├── trainer.glb
 │       └── joeball.glb
@@ -126,7 +126,7 @@ npm run preview
 ### Asset & Integrity Scripts
 
 - **GLB Attribute Packing & External WebP Extraction**: `node scripts/optimize-glbs.mjs`
-- **Draco GLB Compression & Decode Verification (all `371` GLBs)**:
+- **Draco GLB Compression & Decode Verification (all `405` GLBs)**:
   - `node scripts/compress-glbs-draco.mjs`
   - `node scripts/compress-glbs-draco.mjs --verify`
   - `node scripts/decode-glb-draco.mjs`

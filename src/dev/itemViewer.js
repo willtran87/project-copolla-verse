@@ -101,7 +101,7 @@ const BADGE_ENTRIES = BADGE_LIST.map((b) => ({
   color: b.color || '#a8a29e',
   desc: b.desc || `Gym Badge awarded at ${b.gym || 'a Kanto Gym'}.`,
   modelUrl: b.modelUrl || `/models/badges/${b.id}.glb`,
-  iconUrl: b.iconUrl || `/models/badges/icons/${b.id}.png`,
+  iconUrl: b.iconUrl || `/models/badges/icons/${b.id}.webp`,
 }));
 
 // Every previewable model: items first, then the Gym Badges.

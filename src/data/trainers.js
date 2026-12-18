@@ -64,7 +64,7 @@ export const BADGES = {
     desc: 'Awarded for defeating Gym Leader Brock Joe at Pewter Gym. Boosts Attack.',
     tmReward: 'tm34_bide',
     modelUrl: '/models/badges/boulder_badge.glb',
-    iconUrl: '/models/badges/icons/boulder_badge.png',
+    iconUrl: '/models/badges/icons/boulder_badge.webp',
   },
   cascade_badge: {
     id: 'cascade_badge',
@@ -76,7 +76,7 @@ export const BADGES = {
     desc: 'Awarded for defeating Gym Leader Misty Joe at Cerulean Gym. Commands Copollamons up to Lv. 30.',
     tmReward: 'tm11_bubble_beam',
     modelUrl: '/models/badges/cascade_badge.glb',
-    iconUrl: '/models/badges/icons/cascade_badge.png',
+    iconUrl: '/models/badges/icons/cascade_badge.webp',
   },
   thunder_badge: {
     id: 'thunder_badge',
@@ -88,7 +88,7 @@ export const BADGES = {
     desc: 'Awarded for defeating Gym Leader Lt. Surge Joe at Vermilion Gym. Boosts Speed and unlocks Fly.',
     tmReward: 'tm24_thunderbolt',
     modelUrl: '/models/badges/thunder_badge.glb',
-    iconUrl: '/models/badges/icons/thunder_badge.png',
+    iconUrl: '/models/badges/icons/thunder_badge.webp',
   },
   rainbow_badge: {
     id: 'rainbow_badge',
@@ -100,7 +100,7 @@ export const BADGES = {
     desc: 'Awarded for defeating Gym Leader Erika Joe at Celadon Gym. Commands Copollamons up to Lv. 50.',
     tmReward: 'tm21_mega_drain',
     modelUrl: '/models/badges/rainbow_badge.glb',
-    iconUrl: '/models/badges/icons/rainbow_badge.png',
+    iconUrl: '/models/badges/icons/rainbow_badge.webp',
   },
   soul_badge: {
     id: 'soul_badge',
@@ -112,7 +112,7 @@ export const BADGES = {
     desc: 'Awarded for defeating Gym Leader Koga Joe at Fuchsia Gym. Boosts Defense and unlocks Surf.',
     tmReward: 'tm06_toxic',
     modelUrl: '/models/badges/soul_badge.glb',
-    iconUrl: '/models/badges/icons/soul_badge.png',
+    iconUrl: '/models/badges/icons/soul_badge.webp',
   },
   marsh_badge: {
     id: 'marsh_badge',
@@ -124,7 +124,7 @@ export const BADGES = {
     desc: 'Awarded for defeating Gym Leader Sabrina Joe at Saffron Gym. Commands Copollamons up to Lv. 70.',
     tmReward: 'tm46_psywave',
     modelUrl: '/models/badges/marsh_badge.glb',
-    iconUrl: '/models/badges/icons/marsh_badge.png',
+    iconUrl: '/models/badges/icons/marsh_badge.webp',
   },
   volcano_badge: {
     id: 'volcano_badge',
@@ -136,7 +136,7 @@ export const BADGES = {
     desc: 'Awarded for defeating Gym Leader Blaine Joe at Cinnabar Gym. Boosts Special power.',
     tmReward: 'tm38_fire_blast',
     modelUrl: '/models/badges/volcano_badge.glb',
-    iconUrl: '/models/badges/icons/volcano_badge.png',
+    iconUrl: '/models/badges/icons/volcano_badge.webp',
   },
   earth_badge: {
     id: 'earth_badge',
@@ -148,7 +148,7 @@ export const BADGES = {
     desc: 'Awarded for defeating Gym Leader Giovanni Joe at Viridian Gym. Unlocks the Indigo League!',
     tmReward: 'tm27_fissure',
     modelUrl: '/models/badges/earth_badge.glb',
-    iconUrl: '/models/badges/icons/earth_badge.png',
+    iconUrl: '/models/badges/icons/earth_badge.webp',
   },
 };
 
@@ -1025,6 +1025,64 @@ export const TRAINERS = {
     ],
     dialogueAfter: [
       'Whoa, you actually beat me! All right, I’ll meet you north in Cerulean City—smell ya later!',
+    ],
+  },
+  rival_r22_late: {
+    id: 'rival_r22_late',
+    name: '{RIVAL}',
+    title: 'Rival',
+    zone: 'Route 22 · Pre-League',
+    ...mapEntityPos('Route22', 8, 7),
+    yaw: 0,
+    sightRange: 5,
+    requiresBadges: 8,
+    encounterMusic: 'meetRival',
+    usesRivalStarter: true,
+    despawnsOnDefeat: true,
+    departMode: 'walk_off',
+    departDir: { x: -1, z: 0 },
+    modelUrl: '/models/npcs/rival.glb',
+    rewardMoney: 3445,
+    party: [
+      { speciesId: 'galejoe', level: 47 },
+      { speciesId: 'rhyhornjoe', level: 45 },
+      { speciesId: 'growlithejoe', level: 45 },
+      { speciesId: 'exeggcutejoe', level: 47 },
+      { speciesId: 'psyjoe', level: 50 },
+      { speciesId: 'hydrojoe', level: 53 },
+    ],
+    partyByRivalStarter: {
+      aquajoe: [
+        { speciesId: 'galejoe', level: 47 },
+        { speciesId: 'rhyhornjoe', level: 45 },
+        { speciesId: 'growlithejoe', level: 45 },
+        { speciesId: 'exeggcutejoe', level: 47 },
+        { speciesId: 'psyjoe', level: 50 },
+        { speciesId: 'hydrojoe', level: 53 },
+      ],
+      bulbajoe: [
+        { speciesId: 'galejoe', level: 47 },
+        { speciesId: 'rhyhornjoe', level: 45 },
+        { speciesId: 'gyaradosjoe', level: 45 },
+        { speciesId: 'growlithejoe', level: 47 },
+        { speciesId: 'psyjoe', level: 50 },
+        { speciesId: 'florajoe', level: 53 },
+      ],
+      pyrojoe: [
+        { speciesId: 'galejoe', level: 47 },
+        { speciesId: 'rhyhornjoe', level: 45 },
+        { speciesId: 'exeggcutejoe', level: 45 },
+        { speciesId: 'gyaradosjoe', level: 47 },
+        { speciesId: 'psyjoe', level: 50 },
+        { speciesId: 'blazojoe', level: 53 },
+      ],
+    },
+    dialogueBefore: [
+      'Hey {PLAYER}! Going to the Copollamon League? So you finally got all 8 Badges, huh?',
+      'Well, I’ve been training nonstop too! Let’s test our full teams right here on Route 22 before Victory Road!',
+    ],
+    dialogueAfter: [
+      'What?! Even with my full squad, you still beat me?! Fine—head into Victory Road! I’ll see you at Indigo Plateau!',
     ],
   },
   rival_cerulean: {
@@ -1974,7 +2032,7 @@ export const TRAINERS = {
     despawnsOnDefeat: true,
     departMode: 'walk_off',
     departDir: { x: 0, z: 1 },
-    tmReward: 'tm04_pay_day',
+    tmReward: 'tm28_dig',
     encounterMusic: 'meetEvilTrainer',
     modelUrl: '/models/npcs/rocket_grunt.glb',
     rewardMoney: 595,
@@ -1983,10 +2041,10 @@ export const TRAINERS = {
       { speciesId: 'drowzeejoe', level: 17 },
     ],
     dialogueBefore: [
-      "What? You're no Cerulean cop! Fine—Team Rocket broke through this wall, so prepare to battle!",
+      "What? You're no Cerulean cop! Team Rocket burrowed right through that wall and swiped TM28 DIG—prepare to battle!",
     ],
     dialogueAfter: [
-      "Okay, okay! I'm ditching the looted TM and bailing out of Cerulean!",
+      "Okay, okay! Take back the stolen TM28 DIG—I'm bailing out of Cerulean!",
     ],
   },
   nugget_bridge_rocket: {
@@ -2324,16 +2382,128 @@ export const STORY_NPCS = [
     ],
   },
   {
-    id: 'route23_badge_guard',
-    name: 'League Badge Guard',
+    id: 'route23_guard_boulder',
+    name: 'Boulder Badge Guard',
     modelUrl: '/models/npcs/gate_guard.glb',
-    ...mapPt('Route22', 7, 6),
+    ...mapPt('Route23', 7, 136),
     yaw: 0,
-    requiresBadges: 8,
-    unlockedOffset: { dx: -2.2, dz: 0, yaw: Math.PI * 0.5 },
-    label: 'Talk to Route 23 Badge Guard',
+    requiresBadgeId: 'boulder_badge',
+    unlockedOffset: { dx: -1.4, dz: 0, yaw: Math.PI * 0.5 },
+    label: 'Talk to Boulder Badge Guard',
     dialogue: [
-      'You may pass only if you hold all 8 Kanto Gym Badges! Come back once you have defeated every Gym Leader!',
+      'Halt! You may pass only if you have the BOULDER BADGE from Pewter Gym!',
+    ],
+    dialogueDone: [
+      'Boulder Badge verified! You may proceed north along Route 23!',
+    ],
+  },
+  {
+    id: 'route23_guard_cascade',
+    name: 'Cascade Badge Guard',
+    modelUrl: '/models/npcs/gate_guard.glb',
+    ...mapPt('Route23', 14, 129),
+    yaw: 0,
+    requiresBadgeId: 'cascade_badge',
+    unlockedOffset: { dx: 1.4, dz: 0, yaw: -Math.PI * 0.5 },
+    label: 'Talk to Cascade Badge Guard',
+    dialogue: [
+      'Halt! Only trainers bearing Cerulean Gym’s CASCADE BADGE may pass this checkpoint!',
+    ],
+    dialogueDone: [
+      'Cascade Badge verified! Keep climbing Route 23!',
+    ],
+  },
+  {
+    id: 'route23_guard_thunder',
+    name: 'Thunder Badge Guard',
+    modelUrl: '/models/npcs/gate_guard.glb',
+    ...mapPt('Route23', 8, 121),
+    yaw: 0,
+    requiresBadgeId: 'thunder_badge',
+    unlockedOffset: { dx: 1.4, dz: 0, yaw: -Math.PI * 0.5 },
+    label: 'Talk to Thunder Badge Guard',
+    dialogue: [
+      'Halt! Only trainers holding Vermilion Gym’s THUNDER BADGE may pass this gate!',
+    ],
+    dialogueDone: [
+      'Thunder Badge verified! Press onward north!',
+    ],
+  },
+  {
+    id: 'route23_guard_rainbow',
+    name: 'Rainbow Badge Guard',
+    modelUrl: '/models/npcs/gate_guard.glb',
+    ...mapPt('Route23', 12, 105),
+    yaw: 0,
+    requiresBadgeId: 'rainbow_badge',
+    unlockedOffset: { dx: -2.8, dz: 0, yaw: Math.PI * 0.5 },
+    label: 'Talk to Rainbow Badge Guard',
+    dialogue: [
+      'Halt! This Route 23 checkpoint requires Celadon Gym’s RAINBOW BADGE!',
+    ],
+    dialogueDone: [
+      'Rainbow Badge verified! You are halfway through the Route 23 badge gauntlet!',
+    ],
+  },
+  {
+    id: 'route23_guard_soul',
+    name: 'Soul Badge Guard',
+    modelUrl: '/models/npcs/gate_guard.glb',
+    ...mapPt('Route23', 13, 69),
+    yaw: 0,
+    requiresBadgeId: 'soul_badge',
+    unlockedOffset: { dx: -2.8, dz: 0, yaw: Math.PI * 0.5 },
+    label: 'Talk to Soul Badge Guard',
+    dialogue: [
+      'Halt! Only trainers bearing Fuchsia Gym’s SOUL BADGE may pass!',
+    ],
+    dialogueDone: [
+      'Soul Badge verified! Only a few checkpoints remain!',
+    ],
+  },
+  {
+    id: 'route23_guard_marsh',
+    name: 'Marsh Badge Guard',
+    modelUrl: '/models/npcs/gate_guard.glb',
+    ...mapPt('Route23', 12, 53),
+    yaw: 0,
+    requiresBadgeId: 'marsh_badge',
+    unlockedOffset: { dx: 1.4, dz: 0, yaw: -Math.PI * 0.5 },
+    label: 'Talk to Marsh Badge Guard',
+    dialogue: [
+      'Stop! You may pass this checkpoint only if you hold Saffron Gym’s MARSH BADGE!',
+    ],
+    dialogueDone: [
+      'Marsh Badge verified! Victory Road is drawing near!',
+    ],
+  },
+  {
+    id: 'route23_guard_volcano',
+    name: 'Volcano Badge Guard',
+    modelUrl: '/models/npcs/gate_guard.glb',
+    ...mapPt('Route23', 4, 39),
+    yaw: 0,
+    requiresBadgeId: 'volcano_badge',
+    unlockedOffset: { dx: -2.8, dz: 0, yaw: Math.PI * 0.5 },
+    label: 'Talk to Volcano Badge Guard',
+    dialogue: [
+      'Halt! Present Cinnabar Gym’s VOLCANO BADGE to advance toward Victory Road!',
+    ],
+    dialogueDone: [
+      'Volcano Badge verified! One final badge check lies just ahead!',
+    ],
+  },
+  {
+    id: 'route23_guard_earth',
+    name: 'Earth Badge Guard',
+    modelUrl: '/models/npcs/gate_guard.glb',
+    ...mapPt('Route23', 4, 33),
+    yaw: 0,
+    requiresBadgeId: 'earth_badge',
+    unlockedOffset: { dx: -2.8, dz: 0, yaw: Math.PI * 0.5 },
+    label: 'Talk to Earth Badge Guard',
+    dialogue: [
+      'Final Checkpoint! Only trainers bearing Viridian Gym’s EARTH BADGE may enter Victory Road!',
     ],
     dialogueDone: [
       'All 8 Kanto Gym Badges verified! Victory Road and Indigo Plateau lie ahead—good luck, Challenger!',
@@ -2551,7 +2721,7 @@ export const STORY_NPCS = [
       'A chilled Celadon Dept. Store rooftop vending machine! Clank! Bought a crisp FRESH WATER for ₽200!',
     ],
   },
-  ...POKERED_TOWN_NPCS,
+  ...POKERED_TOWN_NPCS.filter((n) => !n.id?.startsWith('route23_')),
 ];
 
 export const GYM_GUIDES = {

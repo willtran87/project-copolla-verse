@@ -20,6 +20,8 @@ import {
 } from '../data/pokeredAllTrainers.js';
 import { buildFacetedStrengthBoulder } from './interiorStyles.js';
 import { instantiateModel } from '../engine/assetLoader.js';
+import { getWallThemeConfig, getWallSurfaceMaterial } from './wallTextures.js';
+import { decorateArchitecturalWalls } from './wallDetailBuilder.js';
 import { HERO_URLS, placeGlbInstances } from './interiorHeroProps.js';
 
 // S.S. Anne cabins / crew quarters that get real ship_bunk.glb bunks
@@ -231,7 +233,7 @@ function buildStaircaseMesh(parentGroup, x, z, isUp, yaw, pal) {
         riserMat
       );
       riser.position.set(0, h * 0.5, sz);
-      riser.castShadow = true;
+      riser.castShadow = false;
       riser.receiveShadow = true;
       grp.add(riser);
 
@@ -240,7 +242,7 @@ function buildStaircaseMesh(parentGroup, x, z, isUp, yaw, pal) {
         treadMat
       );
       nosing.position.set(0, h + 0.004, sz);
-      nosing.castShadow = true;
+      nosing.castShadow = false;
       nosing.receiveShadow = true;
       grp.add(nosing);
     }
@@ -252,7 +254,7 @@ function buildStaircaseMesh(parentGroup, x, z, isUp, yaw, pal) {
         railMat
       );
       curb.position.set(side * (S * 0.43), 0.33, -0.02);
-      curb.castShadow = true;
+      curb.castShadow = false;
       curb.receiveShadow = true;
       grp.add(curb);
 
@@ -334,7 +336,7 @@ function buildStaircaseMesh(parentGroup, x, z, isUp, yaw, pal) {
         railMat
       );
       curb.position.set(side * (S * 0.43), 0.08, -0.02);
-      curb.castShadow = true;
+      curb.castShadow = false;
       curb.receiveShadow = true;
       grp.add(curb);
 
@@ -565,7 +567,7 @@ function buildPortalArchway(parentGroup, spec, style, roomId, span) {
         lintelMat
       );
       plinth.position.set(px, 0.07, archZ);
-      plinth.castShadow = true;
+      plinth.castShadow = false;
       grp.add(plinth);
 
       if (isCavern) {
@@ -574,7 +576,7 @@ function buildPortalArchway(parentGroup, spec, style, roomId, span) {
           pillarMat
         );
         cairn.position.set(px, 0.12, archZ);
-        cairn.castShadow = true;
+        cairn.castShadow = false;
         grp.add(cairn);
       } else {
         const jamb = new THREE.Mesh(
@@ -582,7 +584,7 @@ function buildPortalArchway(parentGroup, spec, style, roomId, span) {
           bollardJambMat
         );
         jamb.position.set(px, 0.47, archZ);
-        jamb.castShadow = true;
+        jamb.castShadow = false;
         grp.add(jamb);
       }
 
@@ -591,7 +593,7 @@ function buildPortalArchway(parentGroup, spec, style, roomId, span) {
         bollardCapMat
       );
       cap.position.set(px, 0.84, archZ);
-      cap.castShadow = true;
+      cap.castShadow = false;
       grp.add(cap);
 
       const pip = new THREE.Mesh(
@@ -846,7 +848,7 @@ function addMansionSwitchStatue(interiors, room, x, z, idx) {
   grp.add(base);
   const base2 = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.22, 8), plinthMat);
   base2.position.y = 0.33;
-  base2.castShadow = true;
+  base2.castShadow = false;
   base2.receiveShadow = true;
   grp.add(base2);
 
@@ -901,7 +903,7 @@ function addFossilDisplayPair(interiors, room, hx, hz, dx, dz) {
     for (const [rt, rb, h, y, mat] of tiers) {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 8), mat);
       m.position.y = y;
-      m.castShadow = true;
+      m.castShadow = false;
       m.receiveShadow = true;
       grp.add(m);
     }
@@ -916,7 +918,7 @@ function addFossilDisplayPair(interiors, room, hx, hz, dx, dz) {
     );
     fos.position.y = 0.2;
     fos.scale.set(1.1, 0.75, 1.1);
-    fos.castShadow = true;
+    fos.castShadow = false;
     fosGrp.add(fos);
     attachGlb(interiors, room, fosGrp, isHelix ? '/models/items/helix_fossil.glb' : '/models/items/dome_fossil.glb', {
       targetHeight: 0.4,
@@ -954,7 +956,7 @@ function addPowerPlantVoltorbTraps(interiors, room, spec) {
       getStdMat(0xef4444, { roughness: 0.32, metalness: 0.15, flatShading: true })
     );
     topShell.position.y = 0.32;
-    topShell.castShadow = true;
+    topShell.castShadow = false;
     orbGrp.add(topShell);
 
     const botShell = new THREE.Mesh(
@@ -962,7 +964,7 @@ function addPowerPlantVoltorbTraps(interiors, room, spec) {
       getStdMat(0xf8fafc, { roughness: 0.35, metalness: 0.1, flatShading: true })
     );
     botShell.position.y = 0.32;
-    botShell.castShadow = true;
+    botShell.castShadow = false;
     orbGrp.add(botShell);
 
     const band = new THREE.Mesh(
@@ -1135,7 +1137,7 @@ function buildVictoryRoadPuzzle(interiors, room, spec, cfg) {
       rock.scale.set(sc * (S / 1.25), ht * 0.62, sc * (S / 1.25));
       rock.position.set(ox * S, ht * 0.4, oz * S);
       rock.rotation.y = i * 0.9;
-      rock.castShadow = true;
+      rock.castShadow = false;
       rock.receiveShadow = true;
       gate.add(rock);
     });
@@ -1301,7 +1303,7 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
         getStdMat(0xf59e0b, { roughness: 0.38, metalness: 0.25, flatShading: true })
       );
       orb.position.y = 0.36;
-      orb.castShadow = true;
+      orb.castShadow = false;
       orbGrp.add(orb);
       // Real key-item model hovering above the slim ring plinth (procedural gem is the fallback)
       attachGlb(interiors, room, orbGrp, `/models/items/${item.itemId}.glb`, {
@@ -1736,6 +1738,20 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
   const { pal } = style;
   const mats = style.tileset === 'CAVERN' ? getTintedCavernMats(style) : style.mats;
   const tiles = decodeDungeonTiles(roomId);
+
+  // Architectural wall theme (procedural textured walls + wall-detail fixtures).
+  // Cavern cliffs / ice spires and Forest trees are left untouched.
+  const wallTheme = getWallThemeConfig(roomId, spec.tileset, spec.complex);
+  const wallTextured = !wallTheme.skip && spec.tileset !== 'FOREST' && spec.tileset !== 'CAVERN' && roomId !== 'vermilion_dock';
+  const wallMats = wallTextured
+    ? {
+        wall: getWallSurfaceMaterial(wallTheme.textureStyle, wallTheme.wallColor, { repeat: [1, 2] }),
+        wallDeep: getStdMat(wallTheme.wallDeepColor, { roughness: 0.94, metalness: 0.02, flatShading: true }),
+        baseboard: getStdMat(wallTheme.baseboardColor, { roughness: 0.78, metalness: 0.06, flatShading: true }),
+        wainscot: getStdMat(wallTheme.wainscotColor, { roughness: 0.8, metalness: 0.04, flatShading: true }),
+        cornice: getStdMat(wallTheme.corniceColor, { roughness: 0.76, metalness: 0.08, flatShading: true }),
+      }
+    : mats;
 
   const grp = new THREE.Group();
   grp.name = `Room_${roomId}`;
@@ -2334,7 +2350,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
         style.biomeFeature === 'moonstone_crystal'
           ? getCrystalClusterGeo()
           : sharedGeo('cavernOutcrop', () => buildFacetedRockGeo(0.16, 0.34, 0.56, 6, 1, 0.15, 0.05, 83));
-      buildInstancedLayer(grp, accentGeo, accentMat, cavernAccentXforms, null, { castShadow: true, receiveShadow: false });
+      buildInstancedLayer(grp, accentGeo, accentMat, cavernAccentXforms, null, { castShadow: false, receiveShadow: false });
     }
     if (wallDeepXforms.length) {
       buildInstancedLayer(
@@ -2352,7 +2368,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
       buildInstancedLayer(
         grp,
         sharedGeo('wallEdgePaneled', () => new THREE.BoxGeometry(S * 1.002, 2.57, S * 1.002)),
-        mats.wall,
+        wallMats.wall,
         wallEdgeXforms,
         null,
         { castShadow: true, receiveShadow: true }
@@ -2362,7 +2378,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
       buildInstancedLayer(
         grp,
         sharedGeo('wallBaseboard', () => new THREE.BoxGeometry(S * 1.024, 0.22, S * 1.024)),
-        mats.baseboard,
+        wallMats.baseboard,
         wallBaseboardXforms,
         null,
         { castShadow: false, receiveShadow: true }
@@ -2370,7 +2386,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
       buildInstancedLayer(
         grp,
         sharedGeo('wallWainscot', () => new THREE.BoxGeometry(S * 1.020, 0.09, S * 1.020)),
-        mats.wainscot,
+        wallMats.wainscot,
         wallWainscotXforms,
         null,
         { castShadow: false, receiveShadow: true }
@@ -2388,21 +2404,39 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
           upper.dispose();
           return merged;
         }),
-        mats.cornice,
+        wallMats.cornice,
         wallCorniceXforms,
         null,
-        { castShadow: true, receiveShadow: true }
+        { castShadow: false, receiveShadow: true }
       );
     }
     if (wallDeepXforms.length) {
       buildInstancedLayer(
         grp,
         sharedGeo('wallDeep_arch', () => new THREE.BoxGeometry(S * 1.005, 2.58, S * 1.005)),
-        mats.wallDeep,
+        wallMats.wallDeep,
         wallDeepXforms,
         null,
         { castShadow: false, receiveShadow: false }
       );
+    }
+    if (wallTextured) {
+      // wallDeep_arch box: y 0.87, h 2.58 -> top 2.16; plate (h 0.024) rests flush on it at 2.172
+      decorateArchitecturalWalls(grp, {
+        roomId,
+        spec,
+        tiles,
+        tileSize: S,
+        halfW,
+        halfD,
+        theme: wallTheme,
+        warps: spec.warps || [],
+        bgEvents: spec.bgEvents || [],
+        tileIds: DUNGEON_TILES,
+        wallHeight: 2.57,
+        topY: 2.13,
+        wallTopY: 0.87 + 2.58 * 0.5 + 0.012,
+      });
     }
   }
 
@@ -2460,7 +2494,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
       getStdMat(pal.curb ?? pal.wallCap, { roughness: 0.86, metalness: 0.08, flatShading: true }),
       holeRimXforms,
       null,
-      { castShadow: true, receiveShadow: true }
+      { castShadow: false, receiveShadow: true }
     );
   }
 
@@ -2472,7 +2506,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
       getStdMat(0x451a03, { roughness: 0.92, flatShading: true }),
       ledgeBodyXforms,
       null,
-      { castShadow: true, receiveShadow: true }
+      { castShadow: false, receiveShadow: true }
     );
     buildInstancedLayer(
       grp,
@@ -2480,7 +2514,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
       getStdMat(0x92400e, { roughness: 0.84, flatShading: true }),
       ledgeLipXforms,
       null,
-      { castShadow: true, receiveShadow: true }
+      { castShadow: false, receiveShadow: true }
     );
   }
 

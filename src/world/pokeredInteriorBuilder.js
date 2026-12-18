@@ -10,6 +10,8 @@ import { TRAINERS, NPCS, GYM_GUIDES } from '../data/trainers.js';
 import { POKERED_ALL_INTERIOR_TRAINERS } from '../data/pokeredAllTrainers.js';
 import { POKERED_IN_GAME_TRADES } from '../data/pokeredTrades.js';
 import { instantiateModel } from '../engine/assetLoader.js';
+import { getWallThemeConfig, getWallSurfaceMaterial } from './wallTextures.js';
+import { decorateArchitecturalWalls } from './wallDetailBuilder.js';
 import { HERO_URLS, getHeroLayout, placeHeroLayout, placeGlbInstances, attachRoomGlb } from './interiorHeroProps.js';
 
 export const INTERIOR_TILE_SIZE = 1.25;
@@ -779,20 +781,20 @@ function buildStaircaseMesh(parentGroup, x, z, isUp, yaw, pal) {
       const h = (i + 1) * 0.16;
       const riser = new THREE.Mesh(sharedGeo(`stUpR_${i}`, () => new THREE.BoxGeometry(S * 0.76, h, stepD * 0.96)), riserMat);
       riser.position.set(0, h * 0.5, sz);
-      riser.castShadow = true;
+      riser.castShadow = false;
       riser.receiveShadow = true;
       grp.add(riser);
 
       const nosing = new THREE.Mesh(sharedGeo('stUpNos', () => new THREE.BoxGeometry(S * 0.78, 0.035, stepD * 1.02)), treadMat);
       nosing.position.set(0, h + 0.004, sz);
-      nosing.castShadow = true;
+      nosing.castShadow = false;
       nosing.receiveShadow = true;
       grp.add(nosing);
     }
     for (const side of [-1, 1]) {
       const curb = new THREE.Mesh(sharedGeo('stUpCurb', () => new THREE.BoxGeometry(0.11, 0.66, S * 0.88)), railMat);
       curb.position.set(side * (S * 0.43), 0.33, -0.02);
-      curb.castShadow = true;
+      curb.castShadow = false;
       grp.add(curb);
       const post = new THREE.Mesh(sharedGeo('stUpPost', () => new THREE.BoxGeometry(0.14, 0.08, 0.14)), amberTrim);
       post.position.set(side * (S * 0.43), 0.68, -S * 0.36);
@@ -873,7 +875,7 @@ function buildPortalArchway(parentGroup, spec, style, span) {
     for (const side of [-1, 1]) {
       const bollard = new THREE.Mesh(new THREE.BoxGeometry(pillarW, 0.76, 0.22), pillarMat);
       bollard.position.set(side * pillarHalfX, 0.38, archZ);
-      bollard.castShadow = true;
+      bollard.castShadow = false;
       grp.add(bollard);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(pillarW + 0.06, 0.10, 0.28), trimMat);
       cap.position.set(side * pillarHalfX, 0.80, archZ);
@@ -959,7 +961,7 @@ function addDecorativeTv(group, x, z, withSnes = false) {
 
   const tv = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.58, 0.44), bodyMat);
   tv.position.set(x, 0.77, z - 0.05);
-  tv.castShadow = true;
+  tv.castShadow = false;
   group.add(tv);
 
   const screen = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.42, 0.04), scrMat);
@@ -986,7 +988,7 @@ function addGymStatueMesh(parentGroup, x, z, accentColor) {
 
   const base = new THREE.Mesh(sharedGeo('gymStBase', () => new THREE.CylinderGeometry(0.46, 0.52, 0.28, 8)), plinthMat);
   base.position.set(x, 0.14, z);
-  base.castShadow = true;
+  base.castShadow = false;
   group.add(base);
 
   const col = new THREE.Mesh(sharedGeo('gymStCol', () => new THREE.CylinderGeometry(0.28, 0.32, 0.92, 8)), plinthMat);
@@ -996,7 +998,7 @@ function addGymStatueMesh(parentGroup, x, z, accentColor) {
 
   const head = new THREE.Mesh(sharedGeo('gymStOrb', () => new THREE.DodecahedronGeometry(0.28, 0)), crestMat);
   head.position.set(x, 1.42, z);
-  head.castShadow = true;
+  head.castShadow = false;
   group.add(head);
 
   const plaque = new THREE.Mesh(sharedGeo('gymStPlaque', () => new THREE.BoxGeometry(0.36, 0.24, 0.06)), goldMat);
@@ -1010,7 +1012,7 @@ function addTeleportCapsule(group, x, z) {
   const glassMat = getStdMat(0x7dd3fc, { roughness: 0.22, metalness: 0.1, transparent: true, opacity: 0.72, flatShading: true });
   const base = new THREE.Mesh(sharedGeo('capBase', () => new THREE.CylinderGeometry(0.52, 0.56, 0.18, 10)), baseMat);
   base.position.set(x, 0.09, z);
-  base.castShadow = true;
+  base.castShadow = false;
   group.add(base);
   const tube = new THREE.Mesh(sharedGeo('capTube', () => new THREE.CylinderGeometry(0.44, 0.44, 1.56, 10)), glassMat);
   tube.position.set(x, 0.96, z);
@@ -1834,7 +1836,7 @@ function populateExactInteriorEntities(interiors, room, spec, tiles, style, spec
         x: vp.x,
         z: vp.z + S * 0.6,
         interactRadius: 2.3,
-        label: vendData.label || 'Buy Fresh Water (₽200)',
+        label: 'Use Rooftop Vending Machine',
       });
       const gp = placeAt(5, 5);
       interiors._addStoryNpc(room, {
@@ -1844,14 +1846,9 @@ function populateExactInteriorEntities(interiors, room, spec, tiles, style, spec
         x: gp.x,
         z: gp.z,
         yaw: 0,
-        requiresKeyItemId: 'fresh_water',
-        storyFlag: 'celadon_dept_thirsty_girl',
-        giftItemId: 'tm01_lotus_whip',
-        giftQty: 1,
+        kindType: 'rooftop_thirsty_girl',
         label: 'Talk to Thirsty Rooftop Girl',
-        dialogue: ['I’m so thirsty... If you had a crisp FRESH WATER from the vending machine, I’d trade you my TM01 Solar Beam!'],
-        dialogueSuccess: ['Oh! A crisp FRESH WATER?! Thank you, {PLAYER}—here is TM01 SOLAR BEAM as promised!'],
-        dialogueDone: ['Thanks for the Fresh Water, {PLAYER}!'],
+        dialogue: ['I’m so thirsty... If you buy a Fresh Water, Soda Pop, or Lemonade from the vending machine, I’ll trade you a rare TM for it!'],
       });
       break;
     }
@@ -2554,6 +2551,19 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
   const { pal, mats } = style;
   const tiles = new Uint8Array(decodeInteriorTiles(roomId));
 
+  // Architectural wall theme (procedural textured walls + wall-detail fixtures)
+  const wallTheme = getWallThemeConfig(roomId, spec.tileset, spec.complex);
+  const wallTextured = !wallTheme.skip;
+  const wallMats = wallTextured
+    ? {
+        wall: getWallSurfaceMaterial(wallTheme.textureStyle, wallTheme.wallColor, { repeat: [1, 2] }),
+        wallDeep: getStdMat(wallTheme.wallDeepColor, { roughness: 0.94, metalness: 0.02, flatShading: true }),
+        baseboard: getStdMat(wallTheme.baseboardColor, { roughness: 0.78, metalness: 0.06, flatShading: true }),
+        wainscot: getStdMat(wallTheme.wainscotColor, { roughness: 0.8, metalness: 0.04, flatShading: true }),
+        cornice: getStdMat(wallTheme.corniceColor, { roughness: 0.76, metalness: 0.08, flatShading: true }),
+      }
+    : mats;
+
   // Replace Vermilion GATE_A in tileGrid with FLOOR so _isDungeonTileSolid doesn't tie it to mansionSwitchState
   const gateATiles = [];
   if (roomId === 'vermilion_gym') {
@@ -2873,11 +2883,29 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
   // Batched InstancedMesh Layers
   buildInstancedLayer(grp, sharedGeo('tileFloor', () => new THREE.BoxGeometry(S * 1.002, 0.42, S * 1.002)), mats.floor, floorXforms, floorColors);
   buildInstancedLayer(grp, sharedGeo('tilePath', () => new THREE.BoxGeometry(S * 1.002, 0.424, S * 1.002)), mats.path, pathXforms);
-  buildInstancedLayer(grp, sharedGeo('wallEdge', () => new THREE.BoxGeometry(S * 1.002, 2.47, S * 1.002)), mats.wall, wallEdgeXforms, null, { castShadow: true });
-  buildInstancedLayer(grp, sharedGeo('wallBase', () => new THREE.BoxGeometry(S * 1.022, 0.20, S * 1.022)), mats.baseboard, wallBaseboardXforms);
-  buildInstancedLayer(grp, sharedGeo('wallWain', () => new THREE.BoxGeometry(S * 1.018, 0.08, S * 1.018)), mats.wainscot, wallWainscotXforms);
-  buildInstancedLayer(grp, sharedGeo('wallCornice', () => new THREE.BoxGeometry(S * 1.036, 0.12, S * 1.036)), mats.cornice, wallCorniceXforms, null, { castShadow: true });
-  buildInstancedLayer(grp, sharedGeo('wallDeep', () => new THREE.BoxGeometry(S * 1.004, 2.48, S * 1.004)), mats.wallDeep, wallDeepXforms, null, { receiveShadow: false });
+  buildInstancedLayer(grp, sharedGeo('wallEdge', () => new THREE.BoxGeometry(S * 1.002, 2.47, S * 1.002)), wallMats.wall, wallEdgeXforms, null, { castShadow: true });
+  buildInstancedLayer(grp, sharedGeo('wallBase', () => new THREE.BoxGeometry(S * 1.022, 0.20, S * 1.022)), wallMats.baseboard, wallBaseboardXforms);
+  buildInstancedLayer(grp, sharedGeo('wallWain', () => new THREE.BoxGeometry(S * 1.018, 0.08, S * 1.018)), wallMats.wainscot, wallWainscotXforms);
+  buildInstancedLayer(grp, sharedGeo('wallCornice', () => new THREE.BoxGeometry(S * 1.036, 0.12, S * 1.036)), wallMats.cornice, wallCorniceXforms, null, { castShadow: true });
+  buildInstancedLayer(grp, sharedGeo('wallDeep', () => new THREE.BoxGeometry(S * 1.004, 2.48, S * 1.004)), wallMats.wallDeep, wallDeepXforms, null, { receiveShadow: false });
+  if (wallTextured) {
+    // wallDeep box: y 0.82, h 2.48 -> top 2.06; plate (h 0.024) rests flush on it at 2.072
+    decorateArchitecturalWalls(grp, {
+      roomId,
+      spec,
+      tiles,
+      tileSize: S,
+      halfW,
+      halfD,
+      theme: wallTheme,
+      warps: spec.warps || [],
+      bgEvents: spec.bgEvents || [],
+      tileIds: INTERIOR_TILES,
+      wallHeight: 2.47,
+      topY: 2.04,
+      wallTopY: 0.82 + 2.48 * 0.5 + 0.012,
+    });
+  }
 
   buildInstancedLayer(grp, sharedGeo('waterTile', () => new THREE.BoxGeometry(S * 1.002, 0.38, S * 1.002)), mats.water, waterXforms);
   buildInstancedLayer(grp, sharedGeo('waterCurb', () => new THREE.BoxGeometry(S * 1.04, 0.07, 0.11)), mats.waterCurb, waterCurbXforms);

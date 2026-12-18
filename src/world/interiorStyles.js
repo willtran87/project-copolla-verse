@@ -74,7 +74,7 @@ function getMemoizedProceduralTexture(key, buildCanvas, configureTex) {
 }
 
 /**
- * Cached PBR MeshStandardMaterial factory unified with overworld & Blender GLBs.
+ * Cached MeshLambertMaterial factory (roughness/metalness args only drive the flatShading default).
  * Supports `(color, roughness, metalness, opts)` or `(color, opts)`.
  */
 export function getStdMat(color, roughnessOrOpts = 0.78, metalness = 0.04, extraOpts = {}) {
@@ -95,8 +95,6 @@ export function getStdMat(color, roughnessOrOpts = 0.78, metalness = 0.04, extra
 
   const key = [
     color,
-    Number(roughness).toFixed(3),
-    Number(metal).toFixed(3),
     flatShading ? 1 : 0,
     emissive,
     Number(emissiveIntensity).toFixed(3),
@@ -109,10 +107,8 @@ export function getStdMat(color, roughnessOrOpts = 0.78, metalness = 0.04, extra
 
   let mat = _stdMatCache.get(key);
   if (!mat) {
-    mat = new THREE.MeshStandardMaterial({
+    mat = new THREE.MeshLambertMaterial({
       color,
-      roughness,
-      metalness: metal,
       flatShading,
       emissive,
       emissiveIntensity,
@@ -157,12 +153,7 @@ export function getGlassMat(color, emissive = 0x000000, emissiveIntensity = 0.25
 export function buildWallAndFloorMats(floorColor, wallColor, trimColor, opts = {}) {
   const wallTex = opts.wallTex ?? null;
   return {
-    floorMat: new THREE.MeshStandardMaterial({
-      color: floorColor,
-      roughness: 0.86,
-      metalness: 0.03,
-      flatShading: true,
-    }),
+    floorMat: getStdMat(floorColor, { flatShading: true }),
     wallMat: getStdMat(wallTex ? 0xffffff : wallColor, {
       roughness: opts.wallRoughness ?? 0.82,
       metalness: opts.wallMetalness ?? 0.02,

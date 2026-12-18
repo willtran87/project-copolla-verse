@@ -15,6 +15,8 @@ import { PARITY_TILES, decodeParityTiles } from '../data/pokeredParityData.js';
 import { POKERED_IN_GAME_TRADES } from '../data/pokeredTrades.js';
 import { ITEMS } from '../data/items.js';
 import { instantiateModel } from '../engine/assetLoader.js';
+import { getWallThemeConfig, getWallSurfaceMaterial } from './wallTextures.js';
+import { decorateArchitecturalWalls } from './wallDetailBuilder.js';
 import { HERO_URLS, getHeroLayout, placeHeroLayout, placeGlbInstances } from './interiorHeroProps.js';
 
 const S = INTERIOR_TILE_SIZE;
@@ -636,7 +638,7 @@ function buildPickupTruckMesh(parentGroup, x, z) {
       const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 10), tireMat);
       tire.rotation.x = Math.PI * 0.5;
       tire.position.set(wx, 0.22, wz);
-      tire.castShadow = true;
+      tire.castShadow = false;
       grp.add(tire);
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 8), hubMat);
       hub.rotation.x = Math.PI * 0.5;
@@ -796,20 +798,20 @@ function buildStaircaseMesh(parentGroup, x, z, isUp, yaw, pal) {
       const h = (i + 1) * 0.16;
       const riser = new THREE.Mesh(sharedGeo(`stUpR_${i}`, () => new THREE.BoxGeometry(S * 0.76, h, stepD * 0.96)), riserMat);
       riser.position.set(0, h * 0.5, sz);
-      riser.castShadow = true;
+      riser.castShadow = false;
       riser.receiveShadow = true;
       grp.add(riser);
 
       const nosing = new THREE.Mesh(sharedGeo('stUpNos', () => new THREE.BoxGeometry(S * 0.78, 0.035, stepD * 1.02)), treadMat);
       nosing.position.set(0, h + 0.004, sz);
-      nosing.castShadow = true;
+      nosing.castShadow = false;
       nosing.receiveShadow = true;
       grp.add(nosing);
     }
     for (const side of [-1, 1]) {
       const curb = new THREE.Mesh(sharedGeo('stUpCurb', () => new THREE.BoxGeometry(0.11, 0.66, S * 0.88)), railMat);
       curb.position.set(side * (S * 0.43), 0.33, -0.02);
-      curb.castShadow = true;
+      curb.castShadow = false;
       grp.add(curb);
       const post = new THREE.Mesh(sharedGeo('stUpPost', () => new THREE.BoxGeometry(0.14, 0.08, 0.14)), amberTrim);
       post.position.set(side * (S * 0.43), 0.68, -S * 0.36);
@@ -912,7 +914,7 @@ function buildPortalArchway(parentGroup, spec, style, span) {
     for (const side of [-1, 1]) {
       const bollard = new THREE.Mesh(new THREE.BoxGeometry(pillarW, 0.76, 0.22), pillarMat);
       bollard.position.set(side * pillarHalfX, 0.38, archZ);
-      bollard.castShadow = true;
+      bollard.castShadow = false;
       grp.add(bollard);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(pillarW + 0.06, 0.10, 0.28), trimMat);
       cap.position.set(side * pillarHalfX, 0.80, archZ);
@@ -1423,7 +1425,7 @@ function populateParityEntities(interiors, room, spec, tiles) {
         getStdMat(0xf59e0b, { roughness: 0.38, metalness: 0.25, flatShading: true })
       );
       orb.position.y = 0.36;
-      orb.castShadow = true;
+      orb.castShadow = false;
       orbGrp.add(orb);
 
       interiors._dynamicSyncCallbacks.push(() => {
@@ -1625,7 +1627,7 @@ function populateParityEntities(interiors, room, spec, tiles) {
     cable.rotation.set(Math.PI, 0, 0);
     parts.push(cable);
     for (const m of parts) {
-      m.castShadow = true;
+      m.castShadow = false;
       m.receiveShadow = true;
       term.add(m);
     }
@@ -1717,6 +1719,21 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
   const style = getParityStyle(spec, roomId);
   const { pal, mats } = style;
   const tiles = new Uint8Array(decodeParityTiles(roomId));
+
+  // Architectural wall theme (procedural textured walls + wall-detail fixtures).
+  // Forest trees, Cavern cliffs/spires and the Vermilion dock seawall are left untouched.
+  const wallTheme = getWallThemeConfig(roomId, spec.tileset, spec.complex);
+  const wallTextured =
+    !wallTheme.skip && spec.tileset !== 'FOREST' && spec.tileset !== 'CAVERN' && spec.tileset !== 'SHIP_PORT' && roomId !== 'vermilion_dock';
+  const wallMats = wallTextured
+    ? {
+        wall: getWallSurfaceMaterial(wallTheme.textureStyle, wallTheme.wallColor, { repeat: [1, 2] }),
+        wallDeep: getStdMat(wallTheme.wallDeepColor, { roughness: 0.94, metalness: 0.02, flatShading: true }),
+        baseboard: getStdMat(wallTheme.baseboardColor, { roughness: 0.78, metalness: 0.06, flatShading: true }),
+        wainscot: getStdMat(wallTheme.wainscotColor, { roughness: 0.8, metalness: 0.04, flatShading: true }),
+        cornice: getStdMat(wallTheme.corniceColor, { roughness: 0.76, metalness: 0.08, flatShading: true }),
+      }
+    : mats;
 
   const grp = new THREE.Group();
   grp.name = `Room_${roomId}`;
@@ -2075,13 +2092,31 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
   } else if (isShipPort) {
     buildInstancedLayer(grp, sharedGeo('seawall', () => new THREE.BoxGeometry(S * 1.002, 0.72, S * 1.002)), mats.wall, wallEdgeXforms, null, { castShadow: true });
     buildInstancedLayer(grp, sharedGeo('seawallCap', () => new THREE.BoxGeometry(S * 1.03, 0.10, S * 1.03)), mats.cornice, wallCorniceXforms);
-    buildInstancedLayer(grp, getPierBollardGeo(), getStdMat(0xffffff, { roughness: 0.65, metalness: 0.18, flatShading: true, vertexColors: true }), bollardXforms, null, { castShadow: true });
+    buildInstancedLayer(grp, getPierBollardGeo(), getStdMat(0xffffff, { roughness: 0.65, metalness: 0.18, flatShading: true, vertexColors: true }), bollardXforms, null, { castShadow: false });
   } else {
-    buildInstancedLayer(grp, sharedGeo('wallEdge', () => new THREE.BoxGeometry(S * 1.002, 2.47, S * 1.002)), mats.wall, wallEdgeXforms, null, { castShadow: true });
-    buildInstancedLayer(grp, sharedGeo('wallBase', () => new THREE.BoxGeometry(S * 1.022, 0.20, S * 1.022)), mats.baseboard, wallBaseboardXforms);
-    buildInstancedLayer(grp, sharedGeo('wallWain', () => new THREE.BoxGeometry(S * 1.018, 0.08, S * 1.018)), mats.wainscot, wallWainscotXforms);
-    buildInstancedLayer(grp, sharedGeo('wallCornice', () => new THREE.BoxGeometry(S * 1.036, 0.12, S * 1.036)), mats.cornice, wallCorniceXforms, null, { castShadow: true });
-    buildInstancedLayer(grp, sharedGeo('wallDeep', () => new THREE.BoxGeometry(S * 1.004, 2.48, S * 1.004)), mats.wallDeep, wallDeepXforms, null, { receiveShadow: false });
+    buildInstancedLayer(grp, sharedGeo('wallEdge', () => new THREE.BoxGeometry(S * 1.002, 2.47, S * 1.002)), wallMats.wall, wallEdgeXforms, null, { castShadow: true });
+    buildInstancedLayer(grp, sharedGeo('wallBase', () => new THREE.BoxGeometry(S * 1.022, 0.20, S * 1.022)), wallMats.baseboard, wallBaseboardXforms);
+    buildInstancedLayer(grp, sharedGeo('wallWain', () => new THREE.BoxGeometry(S * 1.018, 0.08, S * 1.018)), wallMats.wainscot, wallWainscotXforms);
+    buildInstancedLayer(grp, sharedGeo('wallCornice', () => new THREE.BoxGeometry(S * 1.036, 0.12, S * 1.036)), wallMats.cornice, wallCorniceXforms, null, { castShadow: false });
+    buildInstancedLayer(grp, sharedGeo('wallDeep', () => new THREE.BoxGeometry(S * 1.004, 2.48, S * 1.004)), wallMats.wallDeep, wallDeepXforms, null, { receiveShadow: false });
+    if (wallTextured) {
+      // wallDeep box: y 0.82, h 2.48 -> top 2.06; plate (h 0.024) rests flush on it at 2.072
+      decorateArchitecturalWalls(grp, {
+        roomId,
+        spec,
+        tiles,
+        tileSize: S,
+        halfW,
+        halfD,
+        theme: wallTheme,
+        warps: spec.warps || [],
+        bgEvents: spec.bgEvents || [],
+        tileIds: PARITY_TILES,
+        wallHeight: 2.47,
+        topY: 2.04,
+        wallTopY: 0.82 + 2.48 * 0.5 + 0.012,
+      });
+    }
   }
 
   if (grassPadXforms.length) {
@@ -2092,16 +2127,16 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
   buildInstancedLayer(grp, sharedGeo('waterTile', () => new THREE.BoxGeometry(S * 1.002, 0.38, S * 1.002)), mats.water, waterXforms);
   buildInstancedLayer(grp, sharedGeo('waterCurb', () => new THREE.BoxGeometry(S * 1.04, 0.07, 0.11)), mats.waterCurb, waterCurbXforms);
 
-  buildInstancedLayer(grp, sharedGeo('ledgeUnder', () => new THREE.BoxGeometry(S * 1.002, 0.16, 0.24)), getStdMat(0x451a03, { roughness: 0.9, flatShading: true }), ledgeBodyXforms, null, { castShadow: true });
-  buildInstancedLayer(grp, sharedGeo('ledgeLip', () => new THREE.BoxGeometry(S * 1.004, 0.08, 0.34)), getStdMat(0x92400e, { roughness: 0.84, flatShading: true }), ledgeLipXforms, null, { castShadow: true });
+  buildInstancedLayer(grp, sharedGeo('ledgeUnder', () => new THREE.BoxGeometry(S * 1.002, 0.16, 0.24)), getStdMat(0x451a03, { roughness: 0.9, flatShading: true }), ledgeBodyXforms, null, { castShadow: false });
+  buildInstancedLayer(grp, sharedGeo('ledgeLip', () => new THREE.BoxGeometry(S * 1.004, 0.08, 0.34)), getStdMat(0x92400e, { roughness: 0.84, flatShading: true }), ledgeLipXforms, null, { castShadow: false });
 
   const vColMat = getStdMat(0xffffff, { roughness: 0.78, metalness: 0.05, flatShading: true, vertexColors: true });
   buildInstancedLayer(grp, getCounterGeo(pal), vColMat, counterXforms, null, { castShadow: true });
   buildInstancedLayer(grp, getTableGeo(pal), vColMat, tableXforms, null, { castShadow: true });
   buildInstancedLayer(grp, getShelfGeo(pal), vColMat, shelfXforms, null, { castShadow: true });
-  buildInstancedLayer(grp, getPlantGeo(pal.accent), vColMat, plantXforms, null, { castShadow: true });
-  const terminalLayer = buildInstancedLayer(grp, getTerminalGeo(pal), vColMat, terminalXforms, null, { castShadow: true });
-  buildInstancedLayer(grp, getBinocularGeo(), vColMat, binocularXforms, null, { castShadow: true });
+  buildInstancedLayer(grp, getPlantGeo(pal.accent), vColMat, plantXforms, null, { castShadow: false });
+  const terminalLayer = buildInstancedLayer(grp, getTerminalGeo(pal), vColMat, terminalXforms, null, { castShadow: false });
+  buildInstancedLayer(grp, getBinocularGeo(), vColMat, binocularXforms, null, { castShadow: false });
   // Console props -> real pc_terminal.glb (procedural console is the load-failure fallback)
   if (terminalXforms.length) {
     const pcPlacements = terminalXforms.map((t) => ({ x: t.x, z: t.z, yaw: t.ry || 0 }));

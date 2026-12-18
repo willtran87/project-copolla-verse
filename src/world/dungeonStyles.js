@@ -85,7 +85,8 @@ function createProceduralTex(key, drawFn, fallbackHex = 0x808080) {
 }
 
 /**
- * Cached PBR MeshStandardMaterial helper matching terrainRenderer.js & interiorStyles.js.
+ * Cached MeshLambertMaterial helper matching terrainRenderer.js & interiorStyles.js.
+ * roughness/metalness args are accepted for API compat; they only drive the flatShading default.
  */
 export function getStdMat(color, roughnessOrOpts = 0.78, metalness = 0.04, extraOpts = {}) {
   const isObj = typeof roughnessOrOpts === 'object' && roughnessOrOpts !== null;
@@ -106,8 +107,6 @@ export function getStdMat(color, roughnessOrOpts = 0.78, metalness = 0.04, extra
 
   const key = [
     color,
-    Number(roughness).toFixed(3),
-    Number(metal).toFixed(3),
     flatShading ? 1 : 0,
     emissive,
     Number(emissiveIntensity).toFixed(3),
@@ -121,10 +120,8 @@ export function getStdMat(color, roughnessOrOpts = 0.78, metalness = 0.04, extra
 
   let mat = _stdMatCache.get(key);
   if (!mat) {
-    mat = new THREE.MeshStandardMaterial({
+    mat = new THREE.MeshLambertMaterial({
       color,
-      roughness,
-      metalness: metal,
       flatShading,
       emissive,
       emissiveIntensity,

@@ -2,7 +2,8 @@
 /**
  * Idempotent GLB asset optimizer and verifier for `public/models/**\/*.glb`.
  *
- * Optimizations (100% native THREE.GLTFLoader compatible, zero Draco/Meshopt):
+ * Optimizations (100% native THREE.GLTFLoader compatible; Draco-safe: KHR_draco_mesh_compression
+ * primitives keep their compressed payload untouched and their bufferView is remapped on re-pack):
  *  1. Replace embedded Joe-face PNGs with external shared WebP URIs (`public/models/shared/`).
  *  2. Quantize FLOAT VEC4 WEIGHTS_0 -> normalized UNSIGNED_BYTE (4 B/v, exact sum = 255).
  *  3. Strip all-white FLOAT VEC3 COLOR_0 (within 1e-4) or quantize -> normalized UNSIGNED_SHORT (8 B/v, 4-byte aligned).
@@ -377,7 +378,7 @@ async function optimizeGlbFile(filePath, stats) {
       const sharedName = SHARED_IMAGE_HASHES[sha1Prefix];
       if (sharedName) {
         delete img.bufferView;
-        delete img.mimeType;
+        img.mimeType = 'image/webp';
         img.uri = makeSharedUri(sharedName);
         stats.imagesExternalized++;
       }
@@ -385,7 +386,7 @@ async function optimizeGlbFile(filePath, stats) {
       const m = img.uri.match(SHARED_URI_RE);
       if (m) {
         delete img.bufferView;
-        delete img.mimeType;
+        img.mimeType = 'image/webp';
         img.uri = makeSharedUri(m[1]);
       }
     }
@@ -695,6 +696,11 @@ async function optimizeGlbFile(filePath, stats) {
 
   // 7. Clean Binary Re-Assembly: drop unreferenced accessors & bufferViews, pack 4-byte aligned
   const usedAccSet = new Set();
+  const usedBvSet = new Set();
+  const markBvDraco = (prim) => {
+    const d = prim.extensions?.KHR_draco_mesh_compression;
+    if (d && d.bufferView !== undefined && d.bufferView !== null) usedBvSet.add(d.bufferView);
+  };
   const markAcc = (i) => {
     if (i !== undefined && i !== null) usedAccSet.add(i);
   };
@@ -702,6 +708,7 @@ async function optimizeGlbFile(filePath, stats) {
     for (const prim of mesh.primitives || []) {
       markAcc(prim.indices);
       for (const ai of Object.values(prim.attributes || {})) markAcc(ai);
+      markBvDraco(prim);
       for (const target of prim.targets || []) {
         for (const ai of Object.values(target || {})) markAcc(ai);
       }
@@ -756,7 +763,6 @@ async function optimizeGlbFile(filePath, stats) {
   }
 
   // Collect referenced bufferViews in deterministic order
-  const usedBvSet = new Set();
   const markBv = (i) => {
     if (i !== undefined && i !== null) usedBvSet.add(i);
   };
@@ -812,6 +818,12 @@ async function optimizeGlbFile(filePath, stats) {
   }
   for (const img of json.images || []) {
     if (img.bufferView !== undefined) img.bufferView = bvRemap.get(img.bufferView);
+  }
+  for (const mesh of json.meshes || []) {
+    for (const prim of mesh.primitives || []) {
+      const d = prim.extensions?.KHR_draco_mesh_compression;
+      if (d && d.bufferView !== undefined) d.bufferView = bvRemap.get(d.bufferView);
+    }
   }
 
   const finalBin = alignBuffer4(Buffer.concat(binChunks, binCursor));
@@ -907,6 +919,18 @@ function verifyGlbFile(filePath) {
 
   for (let i = 0; i < (json.images || []).length; i++) {
     const img = json.images[i];
+    if (img.bufferView !== undefined) {
+      const ibv = bufferViews[img.bufferView];
+      if (!ibv) {
+        errors.push(`${filePath}: images[${i}] references missing bufferView ${img.bufferView}`);
+      } else {
+        const s = ibv.byteOffset ?? 0;
+        const h = crypto.createHash('sha1').update(bin.subarray(s, s + ibv.byteLength)).digest('hex').slice(0, 12);
+        if (SHARED_IMAGE_HASHES[h]) {
+          errors.push(`${filePath}: images[${i}] is an embedded Joe-face PNG (${h}); expected external shared WebP`);
+        }
+      }
+    }
     if (img.uri && !img.uri.startsWith('data:') && !img.uri.startsWith('blob:')) {
       const resolved = path.resolve(path.dirname(filePath), decodeURIComponent(img.uri));
       if (!fs.existsSync(resolved)) {
@@ -917,6 +941,15 @@ function verifyGlbFile(filePath) {
 
   for (const mesh of json.meshes || []) {
     for (const prim of mesh.primitives || []) {
+      const draco = prim.extensions?.KHR_draco_mesh_compression;
+      if (draco) {
+        const dbv = bufferViews[draco.bufferView];
+        if (draco.bufferView === undefined || !dbv) {
+          errors.push(`${filePath}: KHR_draco_mesh_compression references missing bufferView ${draco.bufferView}`);
+        } else if ((dbv.byteOffset ?? 0) + dbv.byteLength > bin.length) {
+          errors.push(`${filePath}: KHR_draco_mesh_compression bufferView ${draco.bufferView} out of BIN bounds`);
+        }
+      }
       const posIdx = prim.attributes?.POSITION;
       if (posIdx === undefined) continue;
       const posAcc = accessors[posIdx];
@@ -956,7 +989,7 @@ function verifyGlbFile(filePath) {
       }
 
       const wIdx = prim.attributes?.WEIGHTS_0;
-      if (wIdx !== undefined && accessors[wIdx]?.componentType === COMP.UNSIGNED_BYTE && accessors[wIdx]?.normalized) {
+      if (wIdx !== undefined && !draco && accessors[wIdx]?.componentType === COMP.UNSIGNED_BYTE && accessors[wIdx]?.normalized && accessors[wIdx]?.bufferView !== undefined) {
         const wAcc = accessors[wIdx];
         const bv = bufferViews[wAcc.bufferView];
         const { stride } = getAccessorMetrics(wAcc, bv);

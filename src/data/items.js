@@ -8,7 +8,7 @@ export const ITEMS = {
     color: '#ef4444',
     desc: 'A standard capture orb with Joe’s calm seal. Reliable for wild Copollamons.',
     modelUrl: '/models/items/joeball.glb',
-    iconUrl: '/models/items/icons/joeball.png',
+    iconUrl: '/models/items/icons/joeball.webp',
   },
   great_joeball: {
     id: 'great_joeball',
@@ -19,7 +19,7 @@ export const ITEMS = {
     color: '#3b82f6',
     desc: 'A high-performance blue Joeball with a 1.6× catch multiplier.',
     modelUrl: '/models/items/great_joeball.glb',
-    iconUrl: '/models/items/icons/great_joeball.png',
+    iconUrl: '/models/items/icons/great_joeball.webp',
   },
   ultra_joeball: {
     id: 'ultra_joeball',
@@ -30,7 +30,7 @@ export const ITEMS = {
     color: '#eab308',
     desc: 'An elite gold-banded Joeball with a 2.3× catch multiplier for tough foes.',
     modelUrl: '/models/items/ultra_joeball.glb',
-    iconUrl: '/models/items/icons/ultra_joeball.png',
+    iconUrl: '/models/items/icons/ultra_joeball.webp',
   },
   master_joeball: {
     id: 'master_joeball',
@@ -42,7 +42,7 @@ export const ITEMS = {
     notForSale: true,
     desc: 'The ultimate cosmic Joeball. Captures any wild Copollamon without fail.',
     modelUrl: '/models/items/master_joeball.glb',
-    iconUrl: '/models/items/icons/master_joeball.png',
+    iconUrl: '/models/items/icons/master_joeball.webp',
   },
   potion: {
     id: 'potion',
@@ -53,7 +53,7 @@ export const ITEMS = {
     color: '#38bdf8',
     desc: 'A soothing meadow spray that restores 28 HP to one Copollamon.',
     modelUrl: '/models/items/potion.glb',
-    iconUrl: '/models/items/icons/potion.png',
+    iconUrl: '/models/items/icons/potion.webp',
   },
   super_potion: {
     id: 'super_potion',
@@ -64,7 +64,7 @@ export const ITEMS = {
     color: '#f43f5e',
     desc: 'An extra-strength tonic that restores 68 HP to one Copollamon.',
     modelUrl: '/models/items/super_potion.glb',
-    iconUrl: '/models/items/icons/super_potion.png',
+    iconUrl: '/models/items/icons/super_potion.webp',
   },
   hyper_potion: {
     id: 'hyper_potion',
@@ -75,7 +75,7 @@ export const ITEMS = {
     color: '#ec4899',
     desc: 'A potent restorative spray that restores 120 HP to one Copollamon.',
     modelUrl: '/models/items/hyper_potion.glb',
-    iconUrl: '/models/items/icons/hyper_potion.png',
+    iconUrl: '/models/items/icons/hyper_potion.webp',
   },
   max_potion: {
     id: 'max_potion',
@@ -86,7 +86,7 @@ export const ITEMS = {
     color: '#db2777',
     desc: 'A supreme restorative spray that completely restores a Copollamon’s HP.',
     modelUrl: '/models/items/max_potion.glb',
-    iconUrl: '/models/items/icons/max_potion.png',
+    iconUrl: '/models/items/icons/max_potion.webp',
   },
   full_restore: {
     id: 'full_restore',
@@ -99,7 +99,7 @@ export const ITEMS = {
     color: '#10b981',
     desc: 'Fully restores HP and cures all status conditions of one Copollamon.',
     modelUrl: '/models/items/full_restore.glb',
-    iconUrl: '/models/items/icons/full_restore.png',
+    iconUrl: '/models/items/icons/full_restore.webp',
   },
   antidote: {
     id: 'antidote',
@@ -110,7 +110,7 @@ export const ITEMS = {
     color: '#a855f7',
     desc: 'An herbal remedy that cures Poison on one Copollamon.',
     modelUrl: '/models/items/antidote.glb',
-    iconUrl: '/models/items/icons/antidote.png',
+    iconUrl: '/models/items/icons/antidote.webp',
   },
   paralyze_heal: {
     id: 'paralyze_heal',
@@ -121,7 +121,7 @@ export const ITEMS = {
     color: '#eab308',
     desc: 'A tingling tonic that cures Paralysis on one Copollamon.',
     modelUrl: '/models/items/paralyze_heal.glb',
-    iconUrl: '/models/items/icons/paralyze_heal.png',
+    iconUrl: '/models/items/icons/paralyze_heal.webp',
   },
   burn_heal: {
     id: 'burn_heal',
@@ -132,7 +132,7 @@ export const ITEMS = {
     color: '#fb923c',
     desc: 'A cooling mist that cures a Burn on one Copollamon.',
     modelUrl: '/models/items/burn_heal.glb',
-    iconUrl: '/models/items/icons/burn_heal.png',
+    iconUrl: '/models/items/icons/burn_heal.webp',
   },
   awakening: {
     id: 'awakening',
@@ -143,7 +143,7 @@ export const ITEMS = {
     color: '#60a5fa',
     desc: 'A crisp aromatic spray that wakes a sleeping Copollamon.',
     modelUrl: '/models/items/awakening.glb',
-    iconUrl: '/models/items/icons/awakening.png',
+    iconUrl: '/models/items/icons/awakening.webp',
   },
   full_heal: {
     id: 'full_heal',
@@ -154,7 +154,7 @@ export const ITEMS = {
     color: '#c084fc',
     desc: 'Cures all status conditions (Burn, Paralysis, Poison, Freeze, Sleep).',
     modelUrl: '/models/items/full_heal.glb',
-    iconUrl: '/models/items/icons/full_heal.png',
+    iconUrl: '/models/items/icons/full_heal.webp',
   },
   ether: {
     id: 'ether',
@@ -165,7 +165,7 @@ export const ITEMS = {
     color: '#8b5cf6',
     desc: 'Restores 10 PP to the moves of one Copollamon.',
     modelUrl: '/models/items/ether.glb',
-    iconUrl: '/models/items/icons/ether.png',
+    iconUrl: '/models/items/icons/ether.webp',
   },
   revive: {
     id: 'revive',
@@ -176,7 +176,7 @@ export const ITEMS = {
     color: '#facc15',
     desc: 'Revives a fainted Copollamon and restores 50% of its max HP.',
     modelUrl: '/models/items/revive.glb',
-    iconUrl: '/models/items/icons/revive.png',
+    iconUrl: '/models/items/icons/revive.webp',
   },
   repel: {
     id: 'repel',
@@ -187,7 +187,7 @@ export const ITEMS = {
     color: '#14b8a6',
     desc: 'Keeps weaker wild Copollamons away for 60 tall-grass steps.',
     modelUrl: '/models/items/repel.glb',
-    iconUrl: '/models/items/icons/repel.png',
+    iconUrl: '/models/items/icons/repel.webp',
   },
   super_repel: {
     id: 'super_repel',
@@ -198,7 +198,7 @@ export const ITEMS = {
     color: '#0d9488',
     desc: 'Prevents weak wild Copollamons from appearing for 200 tall-grass steps.',
     modelUrl: '/models/items/super_repel.glb',
-    iconUrl: '/models/items/icons/super_repel.png',
+    iconUrl: '/models/items/icons/super_repel.webp',
   },
   max_repel: {
     id: 'max_repel',
@@ -209,7 +209,7 @@ export const ITEMS = {
     color: '#0f766e',
     desc: 'Prevents weak wild Copollamons from appearing for 250 tall-grass steps.',
     modelUrl: '/models/items/max_repel.glb',
-    iconUrl: '/models/items/icons/max_repel.png',
+    iconUrl: '/models/items/icons/max_repel.webp',
   },
   rare_candy: {
     id: 'rare_candy',
@@ -221,7 +221,7 @@ export const ITEMS = {
     color: '#38bdf8',
     desc: 'A concentrated energy sweet that raises one Copollamon’s level by 1.',
     modelUrl: '/models/items/rare_candy.glb',
-    iconUrl: '/models/items/icons/rare_candy.png',
+    iconUrl: '/models/items/icons/rare_candy.webp',
   },
   escape_rope: {
     id: 'escape_rope',
@@ -232,7 +232,7 @@ export const ITEMS = {
     color: '#d97706',
     desc: 'A sturdy braided rope that fast-travels you straight back to Pallet Town.',
     modelUrl: '/models/items/escape_rope.glb',
-    iconUrl: '/models/items/icons/escape_rope.png',
+    iconUrl: '/models/items/icons/escape_rope.webp',
   },
   joe_nugget: {
     id: 'joe_nugget',
@@ -244,7 +244,7 @@ export const ITEMS = {
     color: '#fbbf24',
     desc: 'A solid gold nugget stamped with Joe’s calm profile. Sell it at Joe-Mart for ₽2,500!',
     modelUrl: '/models/items/joe_nugget.glb',
-    iconUrl: '/models/items/icons/joe_nugget.png',
+    iconUrl: '/models/items/icons/joe_nugget.webp',
   },
   tm01_lotus_whip: {
     id: 'tm01_lotus_whip',
@@ -256,7 +256,7 @@ export const ITEMS = {
     color: '#22c55e',
     desc: 'Teaches Solar Beam (Grass · 78 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm01_lotus_whip.glb',
-    iconUrl: '/models/items/icons/tm01_lotus_whip.png',
+    iconUrl: '/models/items/icons/tm01_lotus_whip.webp',
   },
   tm02_volt_surge: {
     id: 'tm02_volt_surge',
@@ -268,7 +268,7 @@ export const ITEMS = {
     color: '#eab308',
     desc: 'Teaches Thunderbolt (Electric · 80 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm02_volt_surge.glb',
-    iconUrl: '/models/items/icons/tm02_volt_surge.png',
+    iconUrl: '/models/items/icons/tm02_volt_surge.webp',
   },
   tm03_draco_pulse: {
     id: 'tm03_draco_pulse',
@@ -280,7 +280,7 @@ export const ITEMS = {
     color: '#6366f1',
     desc: 'Teaches Dragon Rage (Dragon · 86 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm03_draco_pulse.glb',
-    iconUrl: '/models/items/icons/tm03_draco_pulse.png',
+    iconUrl: '/models/items/icons/tm03_draco_pulse.webp',
   },
   tm04_pay_day: {
     id: 'tm04_pay_day',
@@ -292,7 +292,7 @@ export const ITEMS = {
     color: '#f59e0b',
     desc: 'Teaches Pay Day (Normal · 45 PWR Physical, earns bonus coins) to Copollamons.',
     modelUrl: '/models/items/tm04_pay_day.glb',
-    iconUrl: '/models/items/icons/tm04_pay_day.png',
+    iconUrl: '/models/items/icons/tm04_pay_day.webp',
   },
   tm05_hyper_beam: {
     id: 'tm05_hyper_beam',
@@ -304,7 +304,7 @@ export const ITEMS = {
     color: '#e11d48',
     desc: 'Teaches Hyper Beam (Normal · 135 PWR Special, recharges next turn) to Copollamons.',
     modelUrl: '/models/items/tm05_hyper_beam.glb',
-    iconUrl: '/models/items/icons/tm05_hyper_beam.png',
+    iconUrl: '/models/items/icons/tm05_hyper_beam.webp',
   },
   tm34_bide: {
     id: 'tm34_bide',
@@ -316,7 +316,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Bide (Normal · 65 PWR Physical) — Pewter Gym reward.',
     modelUrl: '/models/items/tm34_bide.glb',
-    iconUrl: '/models/items/icons/tm34_bide.png',
+    iconUrl: '/models/items/icons/tm34_bide.webp',
   },
   tm11_bubble_beam: {
     id: 'tm11_bubble_beam',
@@ -328,7 +328,7 @@ export const ITEMS = {
     color: '#0ea5e9',
     desc: 'Teaches Bubble Beam (Water · 65 PWR Special, may lower Speed) — Cerulean Gym reward.',
     modelUrl: '/models/items/tm11_bubble_beam.glb',
-    iconUrl: '/models/items/icons/tm11_bubble_beam.png',
+    iconUrl: '/models/items/icons/tm11_bubble_beam.webp',
   },
   tm24_thunderbolt: {
     id: 'tm24_thunderbolt',
@@ -340,7 +340,7 @@ export const ITEMS = {
     color: '#eab308',
     desc: 'Teaches Thunderbolt (Electric · 90 PWR Special, may paralyze) — Vermilion Gym reward.',
     modelUrl: '/models/items/tm24_thunderbolt.glb',
-    iconUrl: '/models/items/icons/tm24_thunderbolt.png',
+    iconUrl: '/models/items/icons/tm24_thunderbolt.webp',
   },
   tm21_mega_drain: {
     id: 'tm21_mega_drain',
@@ -352,7 +352,7 @@ export const ITEMS = {
     color: '#22c55e',
     desc: 'Teaches Mega Drain (Grass · 65 PWR Special, restores 50% HP) — Celadon Gym reward.',
     modelUrl: '/models/items/tm21_mega_drain.glb',
-    iconUrl: '/models/items/icons/tm21_mega_drain.png',
+    iconUrl: '/models/items/icons/tm21_mega_drain.webp',
   },
   tm06_toxic: {
     id: 'tm06_toxic',
@@ -364,7 +364,7 @@ export const ITEMS = {
     color: '#a21caf',
     desc: 'Teaches Toxic (Poison · Status, badly poisons the target) — Fuchsia Gym reward.',
     modelUrl: '/models/items/tm06_toxic.glb',
-    iconUrl: '/models/items/icons/tm06_toxic.png',
+    iconUrl: '/models/items/icons/tm06_toxic.webp',
   },
   tm46_psywave: {
     id: 'tm46_psywave',
@@ -376,7 +376,7 @@ export const ITEMS = {
     color: '#ec4899',
     desc: 'Teaches Psywave (Psychic · 75 PWR Special) — Saffron Gym reward.',
     modelUrl: '/models/items/tm46_psywave.glb',
-    iconUrl: '/models/items/icons/tm46_psywave.png',
+    iconUrl: '/models/items/icons/tm46_psywave.webp',
   },
   tm38_fire_blast: {
     id: 'tm38_fire_blast',
@@ -388,7 +388,7 @@ export const ITEMS = {
     color: '#f97316',
     desc: 'Teaches Fire Blast (Fire · 110 PWR Special, may burn) — Cinnabar Gym reward.',
     modelUrl: '/models/items/tm38_fire_blast.glb',
-    iconUrl: '/models/items/icons/tm38_fire_blast.png',
+    iconUrl: '/models/items/icons/tm38_fire_blast.webp',
   },
   tm27_fissure: {
     id: 'tm27_fissure',
@@ -400,7 +400,7 @@ export const ITEMS = {
     color: '#b45309',
     desc: 'Teaches Fissure (Ground · 115 PWR Physical) — Viridian Gym reward.',
     modelUrl: '/models/items/tm27_fissure.glb',
-    iconUrl: '/models/items/icons/tm27_fissure.png',
+    iconUrl: '/models/items/icons/tm27_fissure.webp',
   },
   fire_stone: {
     id: 'fire_stone',
@@ -411,7 +411,7 @@ export const ITEMS = {
     icon: '🔥',
     desc: 'A peculiar stone that makes certain Fire-type species of Copollamon evolve.',
     modelUrl: '/models/items/fire_stone.glb',
-    iconUrl: '/models/items/icons/fire_stone.png',
+    iconUrl: '/models/items/icons/fire_stone.webp',
   },
   water_stone: {
     id: 'water_stone',
@@ -422,7 +422,7 @@ export const ITEMS = {
     icon: '💧',
     desc: 'A peculiar stone that makes certain Water-type species of Copollamon evolve.',
     modelUrl: '/models/items/water_stone.glb',
-    iconUrl: '/models/items/icons/water_stone.png',
+    iconUrl: '/models/items/icons/water_stone.webp',
   },
   thunder_stone: {
     id: 'thunder_stone',
@@ -433,7 +433,7 @@ export const ITEMS = {
     icon: '⚡',
     desc: 'A peculiar stone that makes certain Electric-type species of Copollamon evolve.',
     modelUrl: '/models/items/thunder_stone.glb',
-    iconUrl: '/models/items/icons/thunder_stone.png',
+    iconUrl: '/models/items/icons/thunder_stone.webp',
   },
   leaf_stone: {
     id: 'leaf_stone',
@@ -444,7 +444,7 @@ export const ITEMS = {
     icon: '🍃',
     desc: 'A peculiar stone that makes certain Grass-type species of Copollamon evolve.',
     modelUrl: '/models/items/leaf_stone.glb',
-    iconUrl: '/models/items/icons/leaf_stone.png',
+    iconUrl: '/models/items/icons/leaf_stone.webp',
   },
   moon_stone: {
     id: 'moon_stone',
@@ -455,7 +455,7 @@ export const ITEMS = {
     icon: '🌙',
     desc: 'A peculiar stone that makes certain nocturnal Copollamon species evolve.',
     modelUrl: '/models/items/moon_stone.glb',
-    iconUrl: '/models/items/icons/moon_stone.png',
+    iconUrl: '/models/items/icons/moon_stone.webp',
   },
   joe_link_cable: {
     id: 'joe_link_cable',
@@ -466,7 +466,7 @@ export const ITEMS = {
     icon: '🔌',
     desc: 'A specialized Kanto link cable that triggers trade evolutions for Kadabrajoe, Machokejoe, Gravelerjoe, and Haunterjoe.',
     modelUrl: '/models/items/joe_link_cable.glb',
-    iconUrl: '/models/items/icons/joe_link_cable.png',
+    iconUrl: '/models/items/icons/joe_link_cable.webp',
   },
   town_map: {
     id: 'town_map',
@@ -478,7 +478,7 @@ export const ITEMS = {
     icon: '🗺️',
     desc: 'A high-tech map of the Kanto region showing every town, route, wild habitat, and Fly target.',
     modelUrl: '/models/items/town_map.glb',
-    iconUrl: '/models/items/icons/town_map.png',
+    iconUrl: '/models/items/icons/town_map.webp',
   },
   oaks_parcel: {
     id: 'oaks_parcel',
@@ -490,7 +490,7 @@ export const ITEMS = {
     icon: '📦',
     desc: 'A custom Joeball prototype parcel addressed to Prof. Joe in Pallet Town.',
     modelUrl: '/models/items/oaks_parcel.glb',
-    iconUrl: '/models/items/icons/oaks_parcel.png',
+    iconUrl: '/models/items/icons/oaks_parcel.webp',
   },
   ss_ticket: {
     id: 'ss_ticket',
@@ -502,7 +502,7 @@ export const ITEMS = {
     icon: '🎫',
     desc: 'A luxury boarding pass for the S.S. Anne anchored in Vermilion Harbor. Gifted by Bill Joe.',
     modelUrl: '/models/items/ss_ticket.glb',
-    iconUrl: '/models/items/icons/ss_ticket.png',
+    iconUrl: '/models/items/icons/ss_ticket.webp',
   },
   silph_scope: {
     id: 'silph_scope',
@@ -514,7 +514,7 @@ export const ITEMS = {
     icon: '🔭',
     desc: 'High-tech optics from Silph Co. that identify spectral Copollamon in Copollamon Tower.',
     modelUrl: '/models/items/silph_scope.glb',
-    iconUrl: '/models/items/icons/silph_scope.png',
+    iconUrl: '/models/items/icons/silph_scope.webp',
   },
   poke_flute: {
     id: 'poke_flute',
@@ -526,7 +526,7 @@ export const ITEMS = {
     icon: '🪈',
     desc: 'A sweet-sounding flute gifted by Mr. Fuji Joe whose melody awakens sleeping Snorlaxjoe.',
     modelUrl: '/models/items/poke_flute.glb',
-    iconUrl: '/models/items/icons/poke_flute.png',
+    iconUrl: '/models/items/icons/poke_flute.webp',
   },
   secret_key: {
     id: 'secret_key',
@@ -538,7 +538,7 @@ export const ITEMS = {
     icon: '🗝️',
     desc: 'The hidden key that unlocks Blaine Joe’s Cinnabar Island Gym.',
     modelUrl: '/models/items/secret_key.glb',
-    iconUrl: '/models/items/icons/secret_key.png',
+    iconUrl: '/models/items/icons/secret_key.webp',
   },
   hm01_cut: {
     id: 'hm01_cut',
@@ -552,7 +552,7 @@ export const ITEMS = {
     icon: '🌿',
     desc: 'Hidden Machine 01. Clears small thorny bushes blocking Kanto paths once you hold the Cascade Badge.',
     modelUrl: '/models/items/hm01_cut.glb',
-    iconUrl: '/models/items/icons/hm01_cut.png',
+    iconUrl: '/models/items/icons/hm01_cut.webp',
   },
   hm02_fly: {
     id: 'hm02_fly',
@@ -566,7 +566,7 @@ export const ITEMS = {
     icon: '🦅',
     desc: 'Hidden Machine 02. Enables Town Map fast-travel between visited Kanto towns with the Thunder Badge.',
     modelUrl: '/models/items/hm02_fly.glb',
-    iconUrl: '/models/items/icons/hm02_fly.png',
+    iconUrl: '/models/items/icons/hm02_fly.webp',
   },
   hm03_surf: {
     id: 'hm03_surf',
@@ -580,7 +580,7 @@ export const ITEMS = {
     icon: '🌊',
     desc: 'Hidden Machine 03. Lets you ride across Kanto sea routes and rivers once you hold the Soul Badge.',
     modelUrl: '/models/items/hm03_surf.glb',
-    iconUrl: '/models/items/icons/hm03_surf.png',
+    iconUrl: '/models/items/icons/hm03_surf.webp',
   },
   hm04_strength: {
     id: 'hm04_strength',
@@ -594,7 +594,7 @@ export const ITEMS = {
     icon: '🪨',
     desc: 'Hidden Machine 04. Grants power to push heavy cavern boulders once you hold the Rainbow Badge.',
     modelUrl: '/models/items/hm04_strength.glb',
-    iconUrl: '/models/items/icons/hm04_strength.png',
+    iconUrl: '/models/items/icons/hm04_strength.webp',
   },
   hm05_flash: {
     id: 'hm05_flash',
@@ -608,7 +608,7 @@ export const ITEMS = {
     icon: '💡',
     desc: 'Hidden Machine 05. Illuminates pitch-black Rock Tunnel caverns once you hold the Boulder Badge.',
     modelUrl: '/models/items/hm05_flash.glb',
-    iconUrl: '/models/items/icons/hm05_flash.png',
+    iconUrl: '/models/items/icons/hm05_flash.webp',
   },
   bicycle: {
     id: 'bicycle',
@@ -620,7 +620,7 @@ export const ITEMS = {
     icon: '🚲',
     desc: 'A sleek Miracle Cycle folding bike for high-speed travel and Cycling Road access!',
     modelUrl: '/models/items/bicycle.glb',
-    iconUrl: '/models/items/icons/bicycle.png',
+    iconUrl: '/models/items/icons/bicycle.webp',
   },
   bike_voucher: {
     id: 'bike_voucher',
@@ -632,7 +632,7 @@ export const ITEMS = {
     icon: '🎟️',
     desc: 'A voucher from the Vermilion Fan Club Chairman redeemable at Cerulean Bike Shop for a free Bicycle.',
     modelUrl: '/models/items/bike_voucher.glb',
-    iconUrl: '/models/items/icons/bike_voucher.png',
+    iconUrl: '/models/items/icons/bike_voucher.webp',
   },
   fresh_water: {
     id: 'fresh_water',
@@ -644,7 +644,7 @@ export const ITEMS = {
     icon: '🥤',
     desc: 'Crisp mineral water from Celadon Dept. Store rooftop. A thirsty Saffron Gate Guard would love a sip!',
     modelUrl: '/models/items/fresh_water.glb',
-    iconUrl: '/models/items/icons/fresh_water.png',
+    iconUrl: '/models/items/icons/fresh_water.webp',
   },
   gold_teeth: {
     id: 'gold_teeth',
@@ -656,7 +656,7 @@ export const ITEMS = {
     icon: '🦷',
     desc: 'The Safari Zone Warden’s lost golden dentures. Return them to his house in Fuchsia City!',
     modelUrl: '/models/items/gold_teeth.glb',
-    iconUrl: '/models/items/icons/gold_teeth.png',
+    iconUrl: '/models/items/icons/gold_teeth.webp',
   },
   old_amber: {
     id: 'old_amber',
@@ -668,7 +668,7 @@ export const ITEMS = {
     icon: '🟠',
     desc: 'Translucent amber from Pewter Museum containing ancient DNA. Revive it into Aerodactyljoe at Cinnabar Lab!',
     modelUrl: '/models/items/old_amber.glb',
-    iconUrl: '/models/items/icons/old_amber.png',
+    iconUrl: '/models/items/icons/old_amber.webp',
   },
   helix_fossil: {
     id: 'helix_fossil',
@@ -680,7 +680,7 @@ export const ITEMS = {
     icon: '🐚',
     desc: 'A spiraling Mt. Moon fossil. Cinnabar Lab scientists can revive it into Omanytejoe!',
     modelUrl: '/models/items/helix_fossil.glb',
-    iconUrl: '/models/items/icons/helix_fossil.png',
+    iconUrl: '/models/items/icons/helix_fossil.webp',
   },
   dome_fossil: {
     id: 'dome_fossil',
@@ -692,7 +692,7 @@ export const ITEMS = {
     icon: '🦀',
     desc: 'A hard-shelled Mt. Moon fossil. Cinnabar Lab scientists can revive it into Kabutojoe!',
     modelUrl: '/models/items/dome_fossil.glb',
-    iconUrl: '/models/items/icons/dome_fossil.png',
+    iconUrl: '/models/items/icons/dome_fossil.webp',
   },
   card_key: {
     id: 'card_key',
@@ -704,7 +704,7 @@ export const ITEMS = {
     icon: '💳',
     desc: 'Electronic Silph Co. security card that unlocks the boardroom doors on Silph Co. HQ.',
     modelUrl: '/models/items/card_key.glb',
-    iconUrl: '/models/items/icons/card_key.png',
+    iconUrl: '/models/items/icons/card_key.webp',
   },
   old_rod: {
     id: 'old_rod',
@@ -716,7 +716,7 @@ export const ITEMS = {
     icon: '🎣',
     desc: 'A weathered fishing rod from the Vermilion Fishing Guru. Hooks Magikarpjoe in any Kanto water.',
     modelUrl: '/models/items/old_rod.glb',
-    iconUrl: '/models/items/icons/old_rod.png',
+    iconUrl: '/models/items/icons/old_rod.webp',
   },
   good_rod: {
     id: 'good_rod',
@@ -728,7 +728,7 @@ export const ITEMS = {
     icon: '🎣',
     desc: 'A reliable fishing rod from the Fuchsia Fishing Guru. Reels in Poliwagjoe, Goldeenjoe, and Krabbyjoe.',
     modelUrl: '/models/items/good_rod.glb',
-    iconUrl: '/models/items/icons/good_rod.png',
+    iconUrl: '/models/items/icons/good_rod.webp',
   },
   super_rod: {
     id: 'super_rod',
@@ -740,7 +740,7 @@ export const ITEMS = {
     icon: '🎣',
     desc: 'The ultimate Kanto rod from the Route 12 Fishing Guru. Catches Tentacooljoe, Staryujoe, Slowpokejoe, and Dratinijoe!',
     modelUrl: '/models/items/super_rod.glb',
-    iconUrl: '/models/items/icons/super_rod.png',
+    iconUrl: '/models/items/icons/super_rod.webp',
   },
 
   // --- Gen 1 Completion: Medicines, Vitamins, Battle Items & Key Items (24) ---
@@ -755,7 +755,7 @@ export const ITEMS = {
     icon: '🌿',
     desc: 'A camo-patterned Joeball issued inside Fuchsia City’s Safari Zone. 1.5× catch multiplier.',
     modelUrl: '/models/items/safari_joeball.glb',
-    iconUrl: '/models/items/icons/safari_joeball.png',
+    iconUrl: '/models/items/icons/safari_joeball.webp',
   },
   ice_heal: {
     id: 'ice_heal',
@@ -767,7 +767,7 @@ export const ITEMS = {
     icon: '🧊',
     desc: 'A warming defrost spray that melts Ice and unfreezes one Copollamon.',
     modelUrl: '/models/items/ice_heal.glb',
-    iconUrl: '/models/items/icons/ice_heal.png',
+    iconUrl: '/models/items/icons/ice_heal.webp',
   },
   max_ether: {
     id: 'max_ether',
@@ -780,7 +780,7 @@ export const ITEMS = {
     icon: '💠',
     desc: 'A deep-indigo tonic that completely restores the PP of one depleted move.',
     modelUrl: '/models/items/max_ether.glb',
-    iconUrl: '/models/items/icons/max_ether.png',
+    iconUrl: '/models/items/icons/max_ether.webp',
   },
   elixir: {
     id: 'elixir',
@@ -794,7 +794,7 @@ export const ITEMS = {
     icon: '🧪',
     desc: 'A ruby apothecary potion that restores 10 PP to all of a Copollamon’s moves.',
     modelUrl: '/models/items/elixir.glb',
-    iconUrl: '/models/items/icons/elixir.png',
+    iconUrl: '/models/items/icons/elixir.webp',
   },
   max_elixir: {
     id: 'max_elixir',
@@ -808,7 +808,7 @@ export const ITEMS = {
     icon: '⚗️',
     desc: 'A grand crimson-and-gold elixir that fully restores PP for every move a Copollamon knows.',
     modelUrl: '/models/items/max_elixir.glb',
-    iconUrl: '/models/items/icons/max_elixir.png',
+    iconUrl: '/models/items/icons/max_elixir.webp',
   },
   max_revive: {
     id: 'max_revive',
@@ -821,7 +821,7 @@ export const ITEMS = {
     icon: '🌟',
     desc: 'A radiant golden star crystal that revives a fainted Copollamon with full HP.',
     modelUrl: '/models/items/max_revive.glb',
-    iconUrl: '/models/items/icons/max_revive.png',
+    iconUrl: '/models/items/icons/max_revive.webp',
   },
   soda_pop: {
     id: 'soda_pop',
@@ -833,7 +833,7 @@ export const ITEMS = {
     icon: '🥤',
     desc: 'A fizzy vending-machine soda that restores 60 HP to one Copollamon.',
     modelUrl: '/models/items/soda_pop.glb',
-    iconUrl: '/models/items/icons/soda_pop.png',
+    iconUrl: '/models/items/icons/soda_pop.webp',
   },
   lemonade: {
     id: 'lemonade',
@@ -845,7 +845,7 @@ export const ITEMS = {
     icon: '🍋',
     desc: 'A sweet, tart citrus drink from the Celadon roof that restores 80 HP.',
     modelUrl: '/models/items/lemonade.glb',
-    iconUrl: '/models/items/icons/lemonade.png',
+    iconUrl: '/models/items/icons/lemonade.webp',
   },
   hp_up: {
     id: 'hp_up',
@@ -857,7 +857,7 @@ export const ITEMS = {
     icon: '❤️',
     desc: 'A nutritious vitality tonic that permanently raises one Copollamon’s max HP.',
     modelUrl: '/models/items/hp_up.glb',
-    iconUrl: '/models/items/icons/hp_up.png',
+    iconUrl: '/models/items/icons/hp_up.webp',
   },
   protein: {
     id: 'protein',
@@ -869,7 +869,7 @@ export const ITEMS = {
     icon: '💪',
     desc: 'A strength supplement that permanently boosts one Copollamon’s Attack.',
     modelUrl: '/models/items/protein.glb',
-    iconUrl: '/models/items/icons/protein.png',
+    iconUrl: '/models/items/icons/protein.webp',
   },
   iron: {
     id: 'iron',
@@ -881,7 +881,7 @@ export const ITEMS = {
     icon: '🛡️',
     desc: 'A mineral tonic that permanently fortifies one Copollamon’s Defense.',
     modelUrl: '/models/items/iron.glb',
-    iconUrl: '/models/items/icons/iron.png',
+    iconUrl: '/models/items/icons/iron.webp',
   },
   carbos: {
     id: 'carbos',
@@ -893,7 +893,7 @@ export const ITEMS = {
     icon: '💨',
     desc: 'An energy tonic that permanently raises one Copollamon’s Speed.',
     modelUrl: '/models/items/carbos.glb',
-    iconUrl: '/models/items/icons/carbos.png',
+    iconUrl: '/models/items/icons/carbos.webp',
   },
   calcium: {
     id: 'calcium',
@@ -905,7 +905,7 @@ export const ITEMS = {
     icon: '✨',
     desc: 'A cognitive elixir that permanently raises one Copollamon’s Special Attack and Special Defense.',
     modelUrl: '/models/items/calcium.glb',
-    iconUrl: '/models/items/icons/calcium.png',
+    iconUrl: '/models/items/icons/calcium.webp',
   },
   pp_up: {
     id: 'pp_up',
@@ -918,7 +918,7 @@ export const ITEMS = {
     icon: '⏫',
     desc: 'Permanently increases the maximum PP of a Copollamon’s moves (up to 3 times per move).',
     modelUrl: '/models/items/pp_up.glb',
-    iconUrl: '/models/items/icons/pp_up.png',
+    iconUrl: '/models/items/icons/pp_up.webp',
   },
   x_attack: {
     id: 'x_attack',
@@ -930,7 +930,7 @@ export const ITEMS = {
     icon: '⚔️',
     desc: 'Raises Attack by 1 stage during battle until the Copollamon switches out.',
     modelUrl: '/models/items/x_attack.glb',
-    iconUrl: '/models/items/icons/x_attack.png',
+    iconUrl: '/models/items/icons/x_attack.webp',
   },
   x_defend: {
     id: 'x_defend',
@@ -942,7 +942,7 @@ export const ITEMS = {
     icon: '🛡️',
     desc: 'Raises Defense by 1 stage during battle until the Copollamon switches out.',
     modelUrl: '/models/items/x_defend.glb',
-    iconUrl: '/models/items/icons/x_defend.png',
+    iconUrl: '/models/items/icons/x_defend.webp',
   },
   x_speed: {
     id: 'x_speed',
@@ -954,7 +954,7 @@ export const ITEMS = {
     icon: '💨',
     desc: 'Raises Speed by 1 stage during battle for decisive first strikes.',
     modelUrl: '/models/items/x_speed.glb',
-    iconUrl: '/models/items/icons/x_speed.png',
+    iconUrl: '/models/items/icons/x_speed.webp',
   },
   x_special: {
     id: 'x_special',
@@ -966,7 +966,7 @@ export const ITEMS = {
     icon: '🔮',
     desc: 'Raises Special Attack and Special Defense by 1 stage during battle.',
     modelUrl: '/models/items/x_special.glb',
-    iconUrl: '/models/items/icons/x_special.png',
+    iconUrl: '/models/items/icons/x_special.webp',
   },
   x_accuracy: {
     id: 'x_accuracy',
@@ -978,7 +978,7 @@ export const ITEMS = {
     icon: '🎯',
     desc: 'Raises Accuracy by 1 stage during battle so moves are less likely to miss.',
     modelUrl: '/models/items/x_accuracy.glb',
-    iconUrl: '/models/items/icons/x_accuracy.png',
+    iconUrl: '/models/items/icons/x_accuracy.webp',
   },
   dire_hit: {
     id: 'dire_hit',
@@ -990,7 +990,7 @@ export const ITEMS = {
     icon: '💢',
     desc: 'Sharpens focus in battle, sharply boosting the critical-hit ratio.',
     modelUrl: '/models/items/dire_hit.glb',
-    iconUrl: '/models/items/icons/dire_hit.png',
+    iconUrl: '/models/items/icons/dire_hit.webp',
   },
   guard_spec: {
     id: 'guard_spec',
@@ -1002,7 +1002,7 @@ export const ITEMS = {
     icon: '🌀',
     desc: 'Protects your party from enemy stat reductions for 5 turns.',
     modelUrl: '/models/items/guard_spec.glb',
-    iconUrl: '/models/items/icons/guard_spec.png',
+    iconUrl: '/models/items/icons/guard_spec.webp',
   },
   poke_doll: {
     id: 'poke_doll',
@@ -1014,7 +1014,7 @@ export const ITEMS = {
     icon: '🧸',
     desc: 'An adorable plush decoy that guarantees an immediate escape from wild battles.',
     modelUrl: '/models/items/poke_doll.glb',
-    iconUrl: '/models/items/icons/poke_doll.png',
+    iconUrl: '/models/items/icons/poke_doll.webp',
   },
   lift_key: {
     id: 'lift_key',
@@ -1026,7 +1026,7 @@ export const ITEMS = {
     icon: '🔑',
     desc: 'A brass security passkey that operates the hidden elevator inside Celadon Rocket Hideout.',
     modelUrl: '/models/items/lift_key.glb',
-    iconUrl: '/models/items/icons/lift_key.png',
+    iconUrl: '/models/items/icons/lift_key.webp',
   },
   exp_all: {
     id: 'exp_all',
@@ -1038,7 +1038,7 @@ export const ITEMS = {
     icon: '📟',
     desc: 'A telemetry headband from Prof. Joe’s Aide that shares battle Experience across your whole party.',
     modelUrl: '/models/items/exp_all.glb',
-    iconUrl: '/models/items/icons/exp_all.png',
+    iconUrl: '/models/items/icons/exp_all.webp',
   },
 
   // --- Gen 1 Completion: canonical TM01-TM50 (42 new) ---
@@ -1052,7 +1052,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Mega Punch (Normal · 80 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm01_mega_punch.glb',
-    iconUrl: '/models/items/icons/tm01_mega_punch.png',
+    iconUrl: '/models/items/icons/tm01_mega_punch.webp',
   },
   tm02_razor_wind: {
     id: 'tm02_razor_wind',
@@ -1064,7 +1064,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Razor Wind (Normal · 80 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm02_razor_wind.glb',
-    iconUrl: '/models/items/icons/tm02_razor_wind.png',
+    iconUrl: '/models/items/icons/tm02_razor_wind.webp',
   },
   tm03_swords_dance: {
     id: 'tm03_swords_dance',
@@ -1076,7 +1076,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Swords Dance (Normal · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm03_swords_dance.glb',
-    iconUrl: '/models/items/icons/tm03_swords_dance.png',
+    iconUrl: '/models/items/icons/tm03_swords_dance.webp',
   },
   tm04_whirlwind: {
     id: 'tm04_whirlwind',
@@ -1088,7 +1088,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Whirlwind (Normal · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm04_whirlwind.glb',
-    iconUrl: '/models/items/icons/tm04_whirlwind.png',
+    iconUrl: '/models/items/icons/tm04_whirlwind.webp',
   },
   tm05_mega_kick: {
     id: 'tm05_mega_kick',
@@ -1100,7 +1100,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Mega Kick (Normal · 120 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm05_mega_kick.glb',
-    iconUrl: '/models/items/icons/tm05_mega_kick.png',
+    iconUrl: '/models/items/icons/tm05_mega_kick.webp',
   },
   tm07_horn_drill: {
     id: 'tm07_horn_drill',
@@ -1112,7 +1112,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Horn Drill (Normal · 115 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm07_horn_drill.glb',
-    iconUrl: '/models/items/icons/tm07_horn_drill.png',
+    iconUrl: '/models/items/icons/tm07_horn_drill.webp',
   },
   tm08_body_slam: {
     id: 'tm08_body_slam',
@@ -1124,7 +1124,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Body Slam (Normal · 85 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm08_body_slam.glb',
-    iconUrl: '/models/items/icons/tm08_body_slam.png',
+    iconUrl: '/models/items/icons/tm08_body_slam.webp',
   },
   tm09_take_down: {
     id: 'tm09_take_down',
@@ -1136,7 +1136,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Take Down (Normal · 90 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm09_take_down.glb',
-    iconUrl: '/models/items/icons/tm09_take_down.png',
+    iconUrl: '/models/items/icons/tm09_take_down.webp',
   },
   tm10_double_edge: {
     id: 'tm10_double_edge',
@@ -1148,7 +1148,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Double-Edge (Normal · 100 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm10_double_edge.glb',
-    iconUrl: '/models/items/icons/tm10_double_edge.png',
+    iconUrl: '/models/items/icons/tm10_double_edge.webp',
   },
   tm12_water_gun: {
     id: 'tm12_water_gun',
@@ -1160,7 +1160,7 @@ export const ITEMS = {
     color: '#0ea5e9',
     desc: 'Teaches Water Gun (Water · 40 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm12_water_gun.glb',
-    iconUrl: '/models/items/icons/tm12_water_gun.png',
+    iconUrl: '/models/items/icons/tm12_water_gun.webp',
   },
   tm13_ice_beam: {
     id: 'tm13_ice_beam',
@@ -1172,7 +1172,7 @@ export const ITEMS = {
     color: '#67e8f9',
     desc: 'Teaches Ice Beam (Ice · 90 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm13_ice_beam.glb',
-    iconUrl: '/models/items/icons/tm13_ice_beam.png',
+    iconUrl: '/models/items/icons/tm13_ice_beam.webp',
   },
   tm14_blizzard: {
     id: 'tm14_blizzard',
@@ -1184,7 +1184,7 @@ export const ITEMS = {
     color: '#67e8f9',
     desc: 'Teaches Blizzard (Ice · 110 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm14_blizzard.glb',
-    iconUrl: '/models/items/icons/tm14_blizzard.png',
+    iconUrl: '/models/items/icons/tm14_blizzard.webp',
   },
   tm15_hyper_beam: {
     id: 'tm15_hyper_beam',
@@ -1196,7 +1196,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Hyper Beam (Normal · 140 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm15_hyper_beam.glb',
-    iconUrl: '/models/items/icons/tm15_hyper_beam.png',
+    iconUrl: '/models/items/icons/tm15_hyper_beam.webp',
   },
   tm16_pay_day: {
     id: 'tm16_pay_day',
@@ -1208,7 +1208,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Pay Day (Normal · 40 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm16_pay_day.glb',
-    iconUrl: '/models/items/icons/tm16_pay_day.png',
+    iconUrl: '/models/items/icons/tm16_pay_day.webp',
   },
   tm17_submission: {
     id: 'tm17_submission',
@@ -1220,7 +1220,7 @@ export const ITEMS = {
     color: '#b91c1c',
     desc: 'Teaches Submission (Fighting · 80 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm17_submission.glb',
-    iconUrl: '/models/items/icons/tm17_submission.png',
+    iconUrl: '/models/items/icons/tm17_submission.webp',
   },
   tm18_counter: {
     id: 'tm18_counter',
@@ -1232,7 +1232,7 @@ export const ITEMS = {
     color: '#b91c1c',
     desc: 'Teaches Counter (Fighting · 40 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm18_counter.glb',
-    iconUrl: '/models/items/icons/tm18_counter.png',
+    iconUrl: '/models/items/icons/tm18_counter.webp',
   },
   tm19_seismic_toss: {
     id: 'tm19_seismic_toss',
@@ -1244,7 +1244,7 @@ export const ITEMS = {
     color: '#b91c1c',
     desc: 'Teaches Seismic Toss (Fighting · 40 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm19_seismic_toss.glb',
-    iconUrl: '/models/items/icons/tm19_seismic_toss.png',
+    iconUrl: '/models/items/icons/tm19_seismic_toss.webp',
   },
   tm20_rage: {
     id: 'tm20_rage',
@@ -1256,7 +1256,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Rage (Normal · 40 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm20_rage.glb',
-    iconUrl: '/models/items/icons/tm20_rage.png',
+    iconUrl: '/models/items/icons/tm20_rage.webp',
   },
   tm22_solar_beam: {
     id: 'tm22_solar_beam',
@@ -1268,7 +1268,7 @@ export const ITEMS = {
     color: '#22c55e',
     desc: 'Teaches Solar Beam (Grass · 100 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm22_solar_beam.glb',
-    iconUrl: '/models/items/icons/tm22_solar_beam.png',
+    iconUrl: '/models/items/icons/tm22_solar_beam.webp',
   },
   tm23_dragon_rage: {
     id: 'tm23_dragon_rage',
@@ -1280,7 +1280,7 @@ export const ITEMS = {
     color: '#6366f1',
     desc: 'Teaches Dragon Rage (Dragon · 40 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm23_dragon_rage.glb',
-    iconUrl: '/models/items/icons/tm23_dragon_rage.png',
+    iconUrl: '/models/items/icons/tm23_dragon_rage.webp',
   },
   tm25_thunder: {
     id: 'tm25_thunder',
@@ -1292,7 +1292,7 @@ export const ITEMS = {
     color: '#eab308',
     desc: 'Teaches Thunder (Electric · 100 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm25_thunder.glb',
-    iconUrl: '/models/items/icons/tm25_thunder.png',
+    iconUrl: '/models/items/icons/tm25_thunder.webp',
   },
   tm26_earthquake: {
     id: 'tm26_earthquake',
@@ -1304,7 +1304,7 @@ export const ITEMS = {
     color: '#b45309',
     desc: 'Teaches Earthquake (Ground · 100 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm26_earthquake.glb',
-    iconUrl: '/models/items/icons/tm26_earthquake.png',
+    iconUrl: '/models/items/icons/tm26_earthquake.webp',
   },
   tm28_dig: {
     id: 'tm28_dig',
@@ -1316,7 +1316,7 @@ export const ITEMS = {
     color: '#b45309',
     desc: 'Teaches Dig (Ground · 80 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm28_dig.glb',
-    iconUrl: '/models/items/icons/tm28_dig.png',
+    iconUrl: '/models/items/icons/tm28_dig.webp',
   },
   tm29_psychic: {
     id: 'tm29_psychic',
@@ -1328,7 +1328,7 @@ export const ITEMS = {
     color: '#ec4899',
     desc: 'Teaches Psychic (Psychic · 90 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm29_psychic.glb',
-    iconUrl: '/models/items/icons/tm29_psychic.png',
+    iconUrl: '/models/items/icons/tm29_psychic.webp',
   },
   tm30_teleport: {
     id: 'tm30_teleport',
@@ -1340,7 +1340,7 @@ export const ITEMS = {
     color: '#ec4899',
     desc: 'Teaches Teleport (Psychic · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm30_teleport.glb',
-    iconUrl: '/models/items/icons/tm30_teleport.png',
+    iconUrl: '/models/items/icons/tm30_teleport.webp',
   },
   tm31_mimic: {
     id: 'tm31_mimic',
@@ -1352,7 +1352,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Mimic (Normal · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm31_mimic.glb',
-    iconUrl: '/models/items/icons/tm31_mimic.png',
+    iconUrl: '/models/items/icons/tm31_mimic.webp',
   },
   tm32_double_team: {
     id: 'tm32_double_team',
@@ -1364,7 +1364,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Double Team (Normal · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm32_double_team.glb',
-    iconUrl: '/models/items/icons/tm32_double_team.png',
+    iconUrl: '/models/items/icons/tm32_double_team.webp',
   },
   tm33_reflect: {
     id: 'tm33_reflect',
@@ -1376,7 +1376,7 @@ export const ITEMS = {
     color: '#ec4899',
     desc: 'Teaches Reflect (Psychic · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm33_reflect.glb',
-    iconUrl: '/models/items/icons/tm33_reflect.png',
+    iconUrl: '/models/items/icons/tm33_reflect.webp',
   },
   tm35_metronome: {
     id: 'tm35_metronome',
@@ -1388,7 +1388,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Metronome (Normal · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm35_metronome.glb',
-    iconUrl: '/models/items/icons/tm35_metronome.png',
+    iconUrl: '/models/items/icons/tm35_metronome.webp',
   },
   tm36_self_destruct: {
     id: 'tm36_self_destruct',
@@ -1400,7 +1400,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Self-Destruct (Normal · 130 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm36_self_destruct.glb',
-    iconUrl: '/models/items/icons/tm36_self_destruct.png',
+    iconUrl: '/models/items/icons/tm36_self_destruct.webp',
   },
   tm37_egg_bomb: {
     id: 'tm37_egg_bomb',
@@ -1412,7 +1412,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Egg Bomb (Normal · 100 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm37_egg_bomb.glb',
-    iconUrl: '/models/items/icons/tm37_egg_bomb.png',
+    iconUrl: '/models/items/icons/tm37_egg_bomb.webp',
   },
   tm39_swift: {
     id: 'tm39_swift',
@@ -1424,7 +1424,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Swift (Normal · 60 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm39_swift.glb',
-    iconUrl: '/models/items/icons/tm39_swift.png',
+    iconUrl: '/models/items/icons/tm39_swift.webp',
   },
   tm40_skull_bash: {
     id: 'tm40_skull_bash',
@@ -1436,7 +1436,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Skull Bash (Normal · 100 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm40_skull_bash.glb',
-    iconUrl: '/models/items/icons/tm40_skull_bash.png',
+    iconUrl: '/models/items/icons/tm40_skull_bash.webp',
   },
   tm41_soft_boiled: {
     id: 'tm41_soft_boiled',
@@ -1448,7 +1448,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Soft-Boiled (Normal · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm41_soft_boiled.glb',
-    iconUrl: '/models/items/icons/tm41_soft_boiled.png',
+    iconUrl: '/models/items/icons/tm41_soft_boiled.webp',
   },
   tm42_dream_eater: {
     id: 'tm42_dream_eater',
@@ -1460,7 +1460,7 @@ export const ITEMS = {
     color: '#ec4899',
     desc: 'Teaches Dream Eater (Psychic · 100 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm42_dream_eater.glb',
-    iconUrl: '/models/items/icons/tm42_dream_eater.png',
+    iconUrl: '/models/items/icons/tm42_dream_eater.webp',
   },
   tm43_sky_attack: {
     id: 'tm43_sky_attack',
@@ -1472,7 +1472,7 @@ export const ITEMS = {
     color: '#38bdf8',
     desc: 'Teaches Sky Attack (Flying · 140 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm43_sky_attack.glb',
-    iconUrl: '/models/items/icons/tm43_sky_attack.png',
+    iconUrl: '/models/items/icons/tm43_sky_attack.webp',
   },
   tm44_rest: {
     id: 'tm44_rest',
@@ -1484,7 +1484,7 @@ export const ITEMS = {
     color: '#ec4899',
     desc: 'Teaches Rest (Psychic · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm44_rest.glb',
-    iconUrl: '/models/items/icons/tm44_rest.png',
+    iconUrl: '/models/items/icons/tm44_rest.webp',
   },
   tm45_thunder_wave: {
     id: 'tm45_thunder_wave',
@@ -1496,7 +1496,7 @@ export const ITEMS = {
     color: '#eab308',
     desc: 'Teaches Thunder Wave (Electric · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm45_thunder_wave.glb',
-    iconUrl: '/models/items/icons/tm45_thunder_wave.png',
+    iconUrl: '/models/items/icons/tm45_thunder_wave.webp',
   },
   tm47_explosion: {
     id: 'tm47_explosion',
@@ -1508,7 +1508,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Explosion (Normal · 170 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm47_explosion.glb',
-    iconUrl: '/models/items/icons/tm47_explosion.png',
+    iconUrl: '/models/items/icons/tm47_explosion.webp',
   },
   tm48_rock_slide: {
     id: 'tm48_rock_slide',
@@ -1520,7 +1520,7 @@ export const ITEMS = {
     color: '#a8a29e',
     desc: 'Teaches Rock Slide (Rock · 75 PWR Physical) to compatible Copollamons.',
     modelUrl: '/models/items/tm48_rock_slide.glb',
-    iconUrl: '/models/items/icons/tm48_rock_slide.png',
+    iconUrl: '/models/items/icons/tm48_rock_slide.webp',
   },
   tm49_tri_attack: {
     id: 'tm49_tri_attack',
@@ -1532,7 +1532,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Tri Attack (Normal · 80 PWR Special) to compatible Copollamons.',
     modelUrl: '/models/items/tm49_tri_attack.glb',
-    iconUrl: '/models/items/icons/tm49_tri_attack.png',
+    iconUrl: '/models/items/icons/tm49_tri_attack.webp',
   },
   tm50_substitute: {
     id: 'tm50_substitute',
@@ -1544,7 +1544,7 @@ export const ITEMS = {
     color: '#94a3b8',
     desc: 'Teaches Substitute (Normal · Status) to compatible Copollamons.',
     modelUrl: '/models/items/tm50_substitute.glb',
-    iconUrl: '/models/items/icons/tm50_substitute.png',
+    iconUrl: '/models/items/icons/tm50_substitute.webp',
   },
 };
 
@@ -1561,7 +1561,7 @@ export const EXTRA_KEY_ITEM_MODELS = [
     icon: '👟',
     desc: 'Sleek red-and-white athletic sneakers that let you dash across Kanto by holding Shift.',
     modelUrl: '/models/items/running_shoes.glb',
-    iconUrl: '/models/items/icons/running_shoes.png',
+    iconUrl: '/models/items/icons/running_shoes.webp',
   },
   {
     id: 'joe_finder',
@@ -1573,7 +1573,7 @@ export const EXTRA_KEY_ITEM_MODELS = [
     icon: '📡',
     desc: 'A handheld radar device from Prof. Joe’s Aide that pings buried hidden items nearby.',
     modelUrl: '/models/items/joe_finder.glb',
-    iconUrl: '/models/items/icons/joe_finder.png',
+    iconUrl: '/models/items/icons/joe_finder.webp',
   },
   {
     id: 'coin_case',
@@ -1585,7 +1585,7 @@ export const EXTRA_KEY_ITEM_MODELS = [
     icon: '🪙',
     desc: 'A metallic arcade case that holds Celadon Game Corner Coins for Slots and Prize Corner.',
     modelUrl: '/models/items/coin_case.glb',
-    iconUrl: '/models/items/icons/coin_case.png',
+    iconUrl: '/models/items/icons/coin_case.webp',
   },
   {
     id: 'game_coin',
@@ -1597,7 +1597,7 @@ export const EXTRA_KEY_ITEM_MODELS = [
     icon: '🪙',
     desc: 'A thick golden Celadon Game Corner coin stamped with the Joeball star. Feed it to the Slots!',
     modelUrl: '/models/items/game_coin.glb',
-    iconUrl: '/models/items/icons/game_coin.png',
+    iconUrl: '/models/items/icons/game_coin.webp',
   },
   {
     id: 'joedex',
@@ -1609,7 +1609,7 @@ export const EXTRA_KEY_ITEM_MODELS = [
     icon: '📕',
     desc: 'Prof. Joe’s hinged red handheld encyclopedia that records every Copollamon you meet and catch.',
     modelUrl: '/models/items/joedex.glb',
-    iconUrl: '/models/items/icons/joedex.png',
+    iconUrl: '/models/items/icons/joedex.webp',
   },
 ];
 
