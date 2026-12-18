@@ -70,6 +70,15 @@ const TRAINERS = {
 const STAGE_Y = 210;
 const ROOM_SPACING_X = 96;
 const PLAYER_RADIUS = 0.44;
+// Hoisted spin-tile direction table (avoids per-frame object + array allocation).
+const SPIN_TILE_DIRS = {
+  [DUNGEON_TILES.SPIN_UP]: [0, -1],
+  [DUNGEON_TILES.SPIN_DOWN]: [0, 1],
+  [DUNGEON_TILES.SPIN_LEFT]: [-1, 0],
+  [DUNGEON_TILES.SPIN_RIGHT]: [1, 0],
+};
+// Entities farther than this from the player skip animation updates in big dungeons.
+const ENTITY_ANIM_CULL_DIST_SQ = 28 * 28;
 const DUNGEON_PLAYER_RADIUS = 0.36;
 
 const _boxGeoCache = new Map();
@@ -265,6 +274,14 @@ export class InteriorManager {
     this._silphCardDoorOpen = false;
     this._mansionSwitchState = false;
     this._dynamicSyncCallbacks = [];
+    this._dynamicVisualsDirty = true;
+    this._dynSig = 0;
+    this._frameCount = 0;
+    this._wasCutsceneActive = false;
+    this._promptLastX = NaN;
+    this._promptLastZ = NaN;
+    this._promptLastYaw = NaN;
+    this._promptLastRoomId = null;
     this._roomRegistry = this._createRoomRegistry();
   }
 
@@ -567,7 +584,32 @@ export class InteriorManager {
     }
   }
 
+  /** Cheap fingerprint of state that drives dynamic visuals (catches external mutations). */
+  _computeDynamicSig() {
+    const s = this.state;
+    let h = s.storyFlags.size;
+    h = h * 31 + s.defeatedTrainers.size;
+    h = h * 31 + s.keyItems.size;
+    h = h * 31 + s.badges.size;
+    h = h * 31 + s.defeatedStatics.size;
+    h = h * 31 + s.cutBushesCleared.size;
+    h = h * 31 + s.pushedBoulders.size;
+    h = h * 31 + (s.labRivalDone ? 1 : 0);
+    h = h * 31 + (s.hasStarter ? 1 : 0);
+    h = h * 31 + (this._rivalLabDeparting ? 1 : 0);
+    h = h * 31 + (this._mtMoonFossilSceneActive ? 1 : 0);
+    h = h * 31 + (this._vermilionStep | 0);
+    h = h * 31 + (this._rivalBallPicked ? 1 : 0);
+    h = h * 31 + (this._silphCardKeyTaken ? 1 : 0);
+    h = h * 31 + (this._silphCardDoorOpen ? 1 : 0);
+    h = h * 31 + (this._mansionSwitchState ? 1 : 0);
+    h = h * 31 + (this._rocketPosterOpened ? 1 : 0);
+    h = h * 31 + (this._marowakCalmed ? 1 : 0);
+    return h % 2147483647;
+  }
+
   _refreshDynamicVisuals() {
+    this._dynamicVisualsDirty = false;
     for (const fn of this._dynamicSyncCallbacks) {
       fn();
     }
@@ -1609,6 +1651,7 @@ export class InteriorManager {
     const room = this.rooms.get(this.activeRoomId);
     if (!room) return;
 
+    this._frameCount = (this._frameCount + 1) | 0;
     if (this.cutscene?.isActive) {
       this.cutscene.update(dt, elapsed);
       if (this.trainer?.root) {
@@ -1621,12 +1664,8 @@ export class InteriorManager {
           ent.inst.update(dt);
         }
       }
-      for (let i = 0; i < this._glowMeshes.length; i++) {
-        const g = this._glowMeshes[i];
-        if (g.roomId === this.activeRoomId && g.mesh.material) {
-          g.mesh.material.emissiveIntensity = 0.55 + Math.sin(elapsed * 3.0 + i) * 0.25;
-        }
-      }
+      this._pulseRoomGlow(room, elapsed);
+      this._wasCutsceneActive = true;
       const camTarget = this.cutscene.cameraTarget || this.trainerPos;
       this._camDesiredPos.set(
         camTarget.x,
@@ -1793,13 +1832,7 @@ export class InteriorManager {
           const { tx, ty } = localToTile(grid, lx, lz);
           if (tx >= 0 && ty >= 0 && tx < grid.w && ty < grid.h) {
             const tileVal = grid.tiles[ty * grid.w + tx];
-            const dirMap = {
-              [DUNGEON_TILES.SPIN_UP]: [0, -1],
-              [DUNGEON_TILES.SPIN_DOWN]: [0, 1],
-              [DUNGEON_TILES.SPIN_LEFT]: [-1, 0],
-              [DUNGEON_TILES.SPIN_RIGHT]: [1, 0],
-            };
-            const dir = dirMap[tileVal];
+            const dir = SPIN_TILE_DIRS[tileVal];
             if (dir) {
               const [dx, dy] = dir;
               let cx = tx;
@@ -1878,22 +1911,41 @@ export class InteriorManager {
     this.trainer.update(dt);
 
     // Update animated entities inside active room
-    for (const ent of room.entities) {
-      if (ent.inst?.root?.visible) {
+    // (distance-culled: far-away entities in large dungeons skip animation CPU)
+    {
+      const alwaysAnimate = Boolean(this._trainerApproach);
+      const plx = this.trainerPos.x - room.offsetX;
+      const plz = this.trainerPos.z;
+      const ents = room.entities;
+      for (let i = 0; i < ents.length; i++) {
+        const ent = ents[i];
+        if (!ent.inst?.root?.visible) continue;
+        if (!alwaysAnimate) {
+          const ex = ent.x - plx;
+          const ez = ent.z - plz;
+          if (ex * ex + ez * ez > ENTITY_ANIM_CULL_DIST_SQ) continue;
+        }
         ent.inst.update(dt);
       }
     }
 
     // Gentle pulse on glowing healing machine / neon / balls / teleporters
-    for (let i = 0; i < this._glowMeshes.length; i++) {
-      const g = this._glowMeshes[i];
-      if (g.roomId === this.activeRoomId && g.mesh.material) {
-        g.mesh.material.emissiveIntensity = 0.55 + Math.sin(elapsed * 3.0 + i) * 0.25;
+    this._pulseRoomGlow(room, elapsed);
+
+    // Keep dynamic barriers/visuals synced (dirty-flag + cheap state fingerprint + slow safety tick)
+    if (this._wasCutsceneActive) {
+      this._wasCutsceneActive = false;
+      this._dynamicVisualsDirty = true;
+    }
+    if ((this._frameCount & 7) === 0) {
+      const sig = this._computeDynamicSig();
+      if (sig !== this._dynSig) {
+        this._dynSig = sig;
+        this._dynamicVisualsDirty = true;
       }
     }
-
-    // Keep dynamic barriers/visuals synced
-    this._refreshDynamicVisuals();
+    if ((this._frameCount & 31) === 0) this._dynamicVisualsDirty = true;
+    if (this._dynamicVisualsDirty) this._refreshDynamicVisuals();
 
     // Poison 4-step (~5.0m) & Safari Zone 1-step (~1.25m) distance ticks
     if (movedDist > 0 && !this._spinSlide) {
@@ -2122,7 +2174,23 @@ export class InteriorManager {
       }
     }
 
-    this._updateInteractionPrompt();
+    {
+      const pdx = this.trainerPos.x - this._promptLastX;
+      const pdz = this.trainerPos.z - this._promptLastZ;
+      let pdyaw = this.trainerYaw - this._promptLastYaw;
+      if (pdyaw < 0) pdyaw = -pdyaw;
+      const settled =
+        this._promptLastRoomId === this.activeRoomId &&
+        pdx * pdx + pdz * pdz < 0.04 * 0.04 &&
+        pdyaw < 0.04;
+      if (!settled || (this._frameCount & 3) === 0) {
+        this._promptLastX = this.trainerPos.x;
+        this._promptLastZ = this.trainerPos.z;
+        this._promptLastYaw = this.trainerYaw;
+        this._promptLastRoomId = this.activeRoomId;
+        this._updateInteractionPrompt();
+      }
+    }
 
     // Smooth fixed overhead Pokémon camera framed cleanly for small & large rooms
     const camTarget = this._getFramedCameraTarget(room, this.trainerPos);
@@ -2137,6 +2205,24 @@ export class InteriorManager {
       camTarget.y + 0.5,
       camTarget.z - 0.2
     );
+  }
+
+  /** Pulse emissive glow only on the active room's glow meshes (cached per room). */
+  _pulseRoomGlow(room, elapsed) {
+    const all = this._glowMeshes;
+    if (room._glowMeshesSrcLen !== all.length || !room._glowMeshes) {
+      const list = [];
+      for (let i = 0; i < all.length; i++) {
+        if (all[i].roomId === room.id) list.push(all[i].mesh);
+      }
+      room._glowMeshes = list;
+      room._glowMeshesSrcLen = all.length;
+    }
+    const list = room._glowMeshes;
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i].material;
+      if (m) m.emissiveIntensity = 0.55 + Math.sin(elapsed * 3.0 + i) * 0.25;
+    }
   }
 
   /** Normalized hidden-item list for an interior room (reads `POKERED_INTERIOR_HIDDEN_ITEMS[roomId]` gracefully). */
@@ -2185,6 +2271,7 @@ export class InteriorManager {
     if (!hiddenId) return;
     this.state.storyFlags.add(hiddenId);
     this.state.storyFlags.add(`interior_hidden_item_${hiddenId}`);
+    this._dynamicVisualsDirty = true;
     this._promptKey = '';
     this.currentPrompt = null;
     if (this.active) this._updateInteractionPrompt();
@@ -3431,12 +3518,19 @@ export class InteriorManager {
       ringGeo.rotateX(-Math.PI / 2);
       const ring = new THREE.Mesh(
         ringGeo,
-        new THREE.MeshBasicMaterial({
-          color: isMewtwo ? 0xfacc15 : fallbackColor,
-          side: THREE.DoubleSide,
-          transparent: true,
-          opacity: 0.72,
-        })
+        getEmissiveMat(
+          isMewtwo ? 0xfacc15 : fallbackColor,
+          isMewtwo ? 0xfacc15 : fallbackColor,
+          0.85,
+          {
+            roughness: 0.45,
+            metalness: 0.08,
+            flatShading: true,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.72,
+          }
+        )
       );
       ring.position.set(pos.x, 0.05, pos.z);
       ring.visible = isActive();
@@ -5128,6 +5222,59 @@ export class InteriorManager {
         'Hey kid, keep an eye on that shady Rocket Grunt by the wall—nobody guards a poster for no reason!',
       ],
     });
+
+    // Free-coin patron story NPCs
+    const coinPatrons = [
+      {
+        id: 'game_corner_coin_patron_1',
+        name: 'Lucky Gambler Joe',
+        modelUrl: '/models/npcs/gambler_joe.glb',
+        x: -3.4,
+        z: -0.4,
+        yaw: Math.PI * 0.25,
+        storyFlag: 'gc_free_coins_1',
+        coinAmount: 10,
+        dialogue: ['Here, take 10 coins for the slots!'],
+      },
+      {
+        id: 'game_corner_coin_patron_2',
+        name: 'High-Roller Beauty Joe',
+        modelUrl: '/models/npcs/beauty_joe.glb',
+        x: 1.5,
+        z: -0.2,
+        yaw: -Math.PI * 0.5,
+        storyFlag: 'gc_free_coins_2',
+        coinAmount: 20,
+        dialogue: ["Today's my lucky day! Take 20 coins!"],
+      },
+      {
+        id: 'game_corner_coin_patron_3',
+        name: 'Jackpot Gentleman Joe',
+        modelUrl: '/models/npcs/gentleman_joe.glb',
+        x: 3.8,
+        z: 2.8,
+        yaw: -Math.PI * 0.75,
+        storyFlag: 'gc_free_coins_3',
+        coinAmount: 20,
+        dialogue: ['I won big! Have 20 spare coins!'],
+      },
+    ];
+    for (const patron of coinPatrons) {
+      const ent = this._addStoryNpc(room, {
+        id: patron.id,
+        name: patron.name,
+        modelUrl: patron.modelUrl,
+        x: patron.x,
+        z: patron.z,
+        yaw: patron.yaw,
+        storyFlag: patron.storyFlag,
+        dialogue: patron.dialogue,
+      });
+      Object.assign(ent.storyNpc, {
+        kindType: 'coin_patron',
+        coinAmount: patron.coinAmount,
+      });
+    }
   }
 
   _getKantoGymConfigs() {
@@ -5442,12 +5589,12 @@ export class InteriorManager {
     const wallMat = getStdMat(wallTex ? 0xffffff : 0x263042, {
       roughness: 0.72,
       metalness: 0.12,
-      flatShading: !wallTex,
+      flatShading: true,
       ...(wallTex ? { map: wallTex } : {}),
     });
     const plinthMat = getStdMat(0x1b2333, { roughness: 0.78, metalness: 0.14, flatShading: true });
     const bevelSlateMat = getStdMat(0x334155, { roughness: 0.54, metalness: 0.24, flatShading: true });
-    const goldMat = getStdMat(0xeab308, { roughness: 0.38, metalness: 0.48, flatShading: false });
+    const goldMat = getStdMat(0xeab308, { roughness: 0.38, metalness: 0.48, flatShading: true });
 
     // Dark obsidian-slate core wall
     this._addDecor(room, getBoxGeo(w, h, d), wallMat, x, h * 0.5, z);
@@ -5480,10 +5627,10 @@ export class InteriorManager {
             wallTex: viridianWallTex,
             wallRoughness: 0.72,
             wallMetalness: 0.12,
-            wallFlatShading: false,
+            wallFlatShading: true,
             trimRoughness: 0.38,
             trimMetalness: 0.48,
-            trimFlatShading: false,
+            trimFlatShading: true,
             wainscotFillColor: 0x1b2333,
             bevelCapColor: 0x334155,
           }
@@ -7857,7 +8004,7 @@ export class InteriorManager {
       x: 2.2,
       z: -3.6,
       interactRadius: 2.2,
-      label: vendData.label || 'Buy Fresh Water (₽200)',
+      label: 'Use Rooftop Vending Machine',
     });
 
     this._addExitOrStairMat(room, 0, 4.94, { exitToOverworld: 'celadon_dept' });
@@ -7881,19 +8028,10 @@ export class InteriorManager {
       x: 4.2,
       z: -3.2,
       yaw: -0.5,
-      requiresKeyItemId: 'fresh_water',
-      storyFlag: 'celadon_dept_thirsty_girl',
-      giftItemId: 'tm01_lotus_whip',
-      giftQty: 1,
+      kindType: 'rooftop_thirsty_girl',
       label: 'Talk to Thirsty Rooftop Girl',
       dialogue: [
-        'Whew, it’s sunny up here on the rooftop! I’m so thirsty... If you had a crisp FRESH WATER from the vending machine, I’d trade you my TM01 Solar Beam!',
-      ],
-      dialogueSuccess: [
-        'Oh! A crisp FRESH WATER?! Glug, glug... Ahh, that’s the best! Thank you, {PLAYER}—here is TM01 SOLAR BEAM as promised!',
-      ],
-      dialogueDone: [
-        'Thanks for the Fresh Water, {PLAYER}! Teach TM01 Solar Beam to a strong Grass Copollamon!',
+        'Whew, it’s sunny up here on the rooftop! I’m so thirsty... If you buy a Fresh Water, Soda Pop, or Lemonade from the vending machine, I’ll trade you a rare TM for it!',
       ],
     });
   }
@@ -8446,6 +8584,7 @@ export class InteriorManager {
 
   markTrainerDeparting(id) {
     if (!id) return;
+    this._dynamicVisualsDirty = true;
     if (id === 'rival_lab') {
       this._rivalLabDeparting = true;
       if (this._rivalLabEntity?.inst?.root) {

@@ -88,7 +88,7 @@ function getDefaultRefUrl(sp) {
 }
 
 function getPreviewUrl(sp) {
-  return appUrl(`models/previews/${sp.id}.png`);
+  return appUrl(`dev/models/previews/${sp.id}.webp`);
 }
 
 function formatScaleLabel(sp, manifestEntry) {

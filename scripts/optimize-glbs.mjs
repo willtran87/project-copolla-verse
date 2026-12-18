@@ -10,6 +10,9 @@
  *  4. Quantize FLOAT VEC3 NORMAL -> KHR_mesh_quantization normalized BYTE (4 B/v, 4-byte aligned).
  *  5. Quantize FLOAT VEC2 TEXCOORD_0 in [0, 1] -> normalized UNSIGNED_SHORT (4 B/v).
  *  6. 100% lossless exact-byte vertex welding on eligible indexed primitives.
+ *  6b. Animations: drop channels constant at the node rest pose in EVERY clip (clip durations kept via
+ *     anchor channels), collapse in-clip constants to 2 keys, prune collinear LINEAR keys (<3e-4 / <1.5e-3 rad)
+ *     & repeated STEP keys, dedupe identical timestamp/value accessors; un-share indices accessors for Draco.
  *  7. Clean binary re-assembly with strict 4-byte alignment and unused accessor/bufferView pruning.
  *
  * Usage:
@@ -341,6 +344,433 @@ async function writeFileSafe(filePath, buf) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Animation optimization (Draco-safe: only touches animation accessors/bufferViews)
+// ---------------------------------------------------------------------------
+
+const ANIM_REST_TOL = 1e-4; // channel is "at rest" if every key is within this of the node's TRS
+const ANIM_CONST_TOL = 1e-6; // in-clip constant detection
+const ANIM_LINEAR_TOL = 3e-4; // translation / scale linear-interpolation error (Euclidean)
+const ANIM_QUAT_TOL = 1.5e-3; // rotation slerp angular error (radians, ~0.086 deg)
+const ANIM_PATH_COMPS = { translation: 3, rotation: 4, scale: 3 };
+const ANIM_MAX_PRUNE_PASSES = 16;
+
+function quatAngle(a, ao, b, bo) {
+  // Angular distance (rad) between unit quaternions a & b, hemisphere-insensitive and
+  // numerically stable near 0 (uses atan2 of the relative rotation instead of acos).
+  const ax = a[ao], ay = a[ao + 1], az = a[ao + 2], aw = a[ao + 3];
+  const bx = b[bo], by = b[bo + 1], bz = b[bo + 2], bw = b[bo + 3];
+  // r = conj(a) * b
+  const rw = aw * bw + ax * bx + ay * by + az * bz;
+  const rx = aw * bx - ax * bw - ay * bz + az * by;
+  const ry = aw * by + ax * bz - ay * bw - az * bx;
+  const rz = aw * bz - ax * by + ay * bx - az * bw;
+  return 2 * Math.atan2(Math.hypot(rx, ry, rz), Math.abs(rw));
+}
+
+function slerpQuat(out, a, ao, b, bo, t) {
+  let bx = b[bo], by = b[bo + 1], bz = b[bo + 2], bw = b[bo + 3];
+  const ax = a[ao], ay = a[ao + 1], az = a[ao + 2], aw = a[ao + 3];
+  let cos = ax * bx + ay * by + az * bz + aw * bw;
+  if (cos < 0) {
+    bx = -bx; by = -by; bz = -bz; bw = -bw; cos = -cos;
+  }
+  let s0;
+  let s1;
+  if (cos > 0.9995) {
+    s0 = 1 - t;
+    s1 = t;
+  } else {
+    const theta = Math.acos(Math.min(1, cos));
+    const sin = Math.sin(theta);
+    s0 = Math.sin((1 - t) * theta) / sin;
+    s1 = Math.sin(t * theta) / sin;
+  }
+  out[0] = s0 * ax + s1 * bx;
+  out[1] = s0 * ay + s1 * by;
+  out[2] = s0 * az + s1 * bz;
+  out[3] = s0 * aw + s1 * bw;
+  const len = Math.hypot(out[0], out[1], out[2], out[3]) || 1;
+  out[0] /= len; out[1] /= len; out[2] /= len; out[3] /= len;
+}
+
+/** Max linear/slerp error of original keys (a+1..b-1) against the segment a -> b. */
+function segmentError(times, vals, n, isQuat, a, b) {
+  const span = times[b] - times[a];
+  if (!(span > 0)) return Infinity;
+  let worst = 0;
+  const tmp = [0, 0, 0, 0];
+  for (let k = a + 1; k < b; k++) {
+    const t = (times[k] - times[a]) / span;
+    let err;
+    if (isQuat) {
+      slerpQuat(tmp, vals, a * 4, vals, b * 4, t);
+      err = quatAngle(tmp, 0, vals, k * 4);
+    } else {
+      let s = 0;
+      for (let c = 0; c < n; c++) {
+        const interp = vals[a * n + c] + (vals[b * n + c] - vals[a * n + c]) * t;
+        const d = interp - vals[k * n + c];
+        s += d * d;
+      }
+      err = Math.sqrt(s);
+    }
+    if (err > worst) worst = err;
+  }
+  return worst;
+}
+
+function subsetKeys(times, vals, n, keep) {
+  const t = new Float32Array(keep.length);
+  const v = new Float32Array(keep.length * n);
+  for (let i = 0; i < keep.length; i++) {
+    t[i] = times[keep[i]];
+    for (let c = 0; c < n; c++) v[i * n + c] = vals[keep[i] * n + c];
+  }
+  return { times: t, vals: v };
+}
+
+function isConstantKeys(vals, n, count) {
+  for (let k = 1; k < count; k++) {
+    for (let c = 0; c < n; c++) {
+      if (Math.abs(vals[k * n + c] - vals[c]) > ANIM_CONST_TOL) return false;
+    }
+  }
+  return true;
+}
+
+/** One greedy pass: repeatedly drop the interior key with the smallest in-tolerance error. */
+function linearPrunePass(times, vals, n, isQuat) {
+  const count = times.length;
+  const tol = isQuat ? ANIM_QUAT_TOL : ANIM_LINEAR_TOL;
+  const kept = Array.from({ length: count }, (_, i) => i);
+  const errAt = new Map();
+  const errFor = (pos) => segmentError(times, vals, n, isQuat, kept[pos - 1], kept[pos + 1]);
+  // Error of key `i` is measured against the *current* kept neighbours and every original
+  // key in between (so dropped keys can never drift beyond tolerance within a pass).
+  const recompute = (pos) => {
+    if (pos <= 0 || pos >= kept.length - 1) return;
+    errAt.set(kept[pos], errFor(pos));
+  };
+  for (let p = 1; p < kept.length - 1; p++) recompute(p);
+  for (;;) {
+    let bestPos = -1;
+    let bestErr = Infinity;
+    for (let p = 1; p < kept.length - 1; p++) {
+      const e = errAt.get(kept[p]);
+      if (e < tol && e < bestErr) {
+        bestErr = e;
+        bestPos = p;
+      }
+    }
+    if (bestPos < 0) break;
+    errAt.delete(kept[bestPos]);
+    kept.splice(bestPos, 1);
+    recompute(bestPos - 1);
+    recompute(bestPos);
+  }
+  return kept;
+}
+
+/** STEP: interior keys equal to the previously kept key are redundant (exactly lossless). */
+function stepPrune(times, vals, n) {
+  const count = times.length;
+  const kept = [0];
+  for (let k = 1; k < count - 1; k++) {
+    const prev = kept[kept.length - 1];
+    let same = true;
+    for (let c = 0; c < n; c++) {
+      if (vals[k * n + c] !== vals[prev * n + c]) {
+        same = false;
+        break;
+      }
+    }
+    if (!same) kept.push(k);
+  }
+  if (count > 1) kept.push(count - 1);
+  return kept;
+}
+
+/** Collapse constant -> 2 keys; prune LINEAR collinear keys (to fixpoint) / STEP repeats. */
+function simplifyChannelKeys(times, vals, n, path, interp, stats) {
+  const before = times.length;
+  if (before <= 2) return { times, vals };
+  if (interp !== 'LINEAR' && interp !== 'STEP') return { times, vals };
+
+  if (isConstantKeys(vals, n, before)) {
+    const r = subsetKeys(times, vals, n, [0, before - 1]);
+    stats.channelsCollapsed++;
+    stats.keyframesPruned += before - 2;
+    return r;
+  }
+
+  let cur = { times, vals };
+  for (let pass = 0; pass < ANIM_MAX_PRUNE_PASSES; pass++) {
+    if (cur.times.length <= 2) break;
+    const kept =
+      interp === 'STEP'
+        ? stepPrune(cur.times, cur.vals, n)
+        : linearPrunePass(cur.times, cur.vals, n, path === 'rotation');
+    if (kept.length === cur.times.length) break;
+    cur = subsetKeys(cur.times, cur.vals, n, kept);
+  }
+  stats.keyframesPruned += before - cur.times.length;
+  if (cur.times.length === 2 && isConstantKeys(cur.vals, n, 2)) {
+    // already minimal
+  }
+  // Track worst-case deviation vs. the original keys (reporting only).
+  if (interp === 'LINEAR' && cur.times.length < before) {
+    const isQuat = path === 'rotation';
+    const tmp = [0, 0, 0, 0];
+    let j = 0;
+    for (let k = 0; k < before; k++) {
+      while (j < cur.times.length - 2 && cur.times[j + 1] < times[k]) j++;
+      const a = j;
+      const b = j + 1;
+      const span = cur.times[b] - cur.times[a];
+      const t = span > 0 ? Math.min(1, Math.max(0, (times[k] - cur.times[a]) / span)) : 0;
+      let err;
+      if (isQuat) {
+        slerpQuat(tmp, cur.vals, a * 4, cur.vals, b * 4, t);
+        err = quatAngle(tmp, 0, vals, k * 4);
+        if (err > stats.maxRotErrRad) stats.maxRotErrRad = err;
+      } else {
+        let s = 0;
+        for (let c = 0; c < n; c++) {
+          const d = cur.vals[a * n + c] + (cur.vals[b * n + c] - cur.vals[a * n + c]) * t - vals[k * n + c];
+          s += d * d;
+        }
+        err = Math.sqrt(s);
+        if (err > stats.maxLinErr) stats.maxLinErr = err;
+      }
+    }
+  }
+  return cur;
+}
+
+function isRestChannel(vals, n, path, rest) {
+  const count = vals.length / n;
+  for (let k = 0; k < count; k++) {
+    if (path === 'rotation') {
+      let dPos = 0;
+      let dNeg = 0;
+      for (let c = 0; c < 4; c++) {
+        dPos = Math.max(dPos, Math.abs(vals[k * 4 + c] - rest[c]));
+        dNeg = Math.max(dNeg, Math.abs(vals[k * 4 + c] + rest[c]));
+      }
+      if (Math.min(dPos, dNeg) > ANIM_REST_TOL) return false;
+    } else {
+      for (let c = 0; c < n; c++) {
+        if (Math.abs(vals[k * n + c] - rest[c]) > ANIM_REST_TOL) return false;
+      }
+    }
+  }
+  return true;
+}
+
+function nodeRest(json, nodeIdx, path) {
+  const node = json.nodes?.[nodeIdx];
+  if (!node || node.matrix) return null;
+  if (path === 'translation') return node.translation || [0, 0, 0];
+  if (path === 'rotation') return node.rotation || [0, 0, 0, 1];
+  if (path === 'scale') return node.scale || [1, 1, 1];
+  return null;
+}
+
+function animAccessorReadable(json, bvEntries, idx, type) {
+  const acc = json.accessors?.[idx];
+  return !!(
+    acc &&
+    acc.type === type &&
+    acc.componentType === COMP.FLOAT &&
+    !acc.normalized &&
+    !acc.sparse &&
+    acc.bufferView !== undefined &&
+    bvEntries[acc.bufferView]
+  );
+}
+
+/**
+ * Draco-safe animation optimization. Rebuilds every animation's samplers/accessors/bufferViews
+ * from decoded keyframes; mesh (incl. KHR_draco_mesh_compression) data is never touched.
+ */
+function optimizeAnimations(json, bvEntries, allocBufferView, stats) {
+  const anims = json.animations;
+  if (!Array.isArray(anims) || anims.length === 0) return;
+
+  // Decode every channel; bail out (leave animations untouched) on anything unexpected.
+  const decoded = [];
+  for (let ai = 0; ai < anims.length; ai++) {
+    const anim = anims[ai];
+    const list = [];
+    for (const ch of anim.channels || []) {
+      const sampler = anim.samplers?.[ch.sampler];
+      const path = ch.target?.path;
+      const n = ANIM_PATH_COMPS[path];
+      if (!sampler || ch.target?.node === undefined || !n || ch.target.extensions || ch.extensions) return;
+      if (!animAccessorReadable(json, bvEntries, sampler.input, 'SCALAR')) return;
+      if (!animAccessorReadable(json, bvEntries, sampler.output, n === 3 ? 'VEC3' : 'VEC4')) return;
+      const interp = sampler.interpolation || 'LINEAR';
+      const inAcc = json.accessors[sampler.input];
+      const outAcc = json.accessors[sampler.output];
+      if (interp === 'CUBICSPLINE' ? outAcc.count !== inAcc.count * 3 : outAcc.count !== inAcc.count) return;
+      const times = readFloatComponents(inAcc, bvEntries[inAcc.bufferView]);
+      const vals = readFloatComponents(outAcc, bvEntries[outAcc.bufferView]);
+      list.push({
+        node: ch.target.node,
+        path,
+        n,
+        interp,
+        explicitInterp: sampler.interpolation,
+        chExtras: ch.extras,
+        times,
+        vals,
+      });
+    }
+    decoded.push(list);
+    if ((anim.channels || []).length === 0 && (anim.samplers || []).length > 0) return;
+  }
+
+  const totalBefore = decoded.reduce((s, l) => s + l.length, 0);
+  stats.channelsBefore += totalBefore;
+
+  // 1. Per-channel key simplification (constant collapse, collinear / repeat pruning).
+  const origEnd = decoded.map((list) => list.reduce((m, c) => Math.max(m, c.times.length ? c.times[c.times.length - 1] : 0), 0));
+  for (const list of decoded) {
+    for (const c of list) {
+      c.local = { channelsCollapsed: 0, keyframesPruned: 0, maxRotErrRad: 0, maxLinErr: 0 };
+      c.keysBefore = c.times.length;
+      const r = simplifyChannelKeys(c.times, c.vals, c.n, c.path, c.interp, c.local);
+      c.times = r.times;
+      c.vals = r.vals;
+    }
+  }
+
+  // 2. Always-rest pairs: constant at the node's rest pose in EVERY clip of this GLB.
+  const pairInfo = new Map(); // key -> { animated: bool }
+  for (const list of decoded) {
+    for (const c of list) {
+      const key = `${c.node}:${c.path}`;
+      const rest = nodeRest(json, c.node, c.path);
+      const atRest = !!rest && c.interp !== 'CUBICSPLINE' && isRestChannel(c.vals, c.n, c.path, rest);
+      const prev = pairInfo.get(key);
+      pairInfo.set(key, { animated: (prev ? prev.animated : false) || !atRest });
+    }
+  }
+
+  // 3. Build the retained channel list per clip, keeping duration anchors so clip lengths stay exact.
+  const retained = decoded.map((list, ai) => {
+    const keep = [];
+    const dropped = [];
+    for (const c of list) {
+      if (pairInfo.get(`${c.node}:${c.path}`).animated) keep.push(c);
+      else dropped.push(c);
+    }
+    const keptEnd = keep.reduce((m, c) => Math.max(m, c.times.length ? c.times[c.times.length - 1] : 0), 0);
+    if (dropped.length > 0 && (keep.length === 0 || keptEnd < origEnd[ai])) {
+      const anchor = dropped.find((c) => c.times.length && c.times[c.times.length - 1] === origEnd[ai]);
+      if (anchor) {
+        // Constant rest channel collapsed to [tStart, tEnd] only so the clip keeps its exact duration.
+        const k = anchor.times.length;
+        const r = k > 2 ? subsetKeys(anchor.times, anchor.vals, anchor.n, [0, k - 1]) : anchor;
+        anchor.times = r.times;
+        anchor.vals = r.vals;
+        keep.push(anchor);
+        dropped.splice(dropped.indexOf(anchor), 1);
+        stats.durationAnchors++;
+      }
+    }
+    stats.channelsDropped += dropped.length;
+    for (const c of dropped) stats.keyframesInDroppedChannels += c.keysBefore;
+    for (const c of keep) {
+      stats.channelsCollapsed += c.local.channelsCollapsed;
+      stats.keyframesPruned += c.keysBefore - c.times.length;
+      stats.maxRotErrRad = Math.max(stats.maxRotErrRad, c.local.maxRotErrRad);
+      stats.maxLinErr = Math.max(stats.maxLinErr, c.local.maxLinErr);
+    }
+    return keep;
+  });
+
+  // 4. Re-emit samplers/channels with deduplicated timestamp / value accessors.
+  const accCache = new Map();
+  const emitAccessor = (role, type, floats, n) => {
+    const bytes = Buffer.from(floats.buffer, floats.byteOffset, floats.byteLength);
+    const hash = crypto.createHash('sha1').update(bytes).digest('hex');
+    const key = `${role}|${type}|${floats.length / n}|${hash}`;
+    let idx = accCache.get(key);
+    if (idx !== undefined) {
+      stats.animAccessorsDeduped++;
+      return idx;
+    }
+    const bv = allocBufferView(Buffer.from(bytes));
+    const acc = { bufferView: bv, componentType: COMP.FLOAT, count: floats.length / n, type };
+    if (role === 'I') {
+      let mn = Infinity;
+      let mx = -Infinity;
+      for (let i = 0; i < floats.length; i++) {
+        if (floats[i] < mn) mn = floats[i];
+        if (floats[i] > mx) mx = floats[i];
+      }
+      acc.min = [mn];
+      acc.max = [mx];
+    }
+    idx = json.accessors.length;
+    json.accessors.push(acc);
+    accCache.set(key, idx);
+    return idx;
+  };
+
+  for (let ai = 0; ai < anims.length; ai++) {
+    const anim = anims[ai];
+    const samplers = [];
+    const channels = [];
+    const samplerKeys = new Map();
+    for (const c of retained[ai]) {
+      const input = emitAccessor('I', 'SCALAR', c.times, 1);
+      const type = c.n === 3 ? 'VEC3' : 'VEC4';
+      const output = emitAccessor('O', type, c.vals, c.n);
+      const sKey = `${input}|${output}|${c.interp}`;
+      let sIdx = samplerKeys.get(sKey);
+      if (sIdx === undefined) {
+        sIdx = samplers.length;
+        const s = { input };
+        if (c.explicitInterp !== undefined) s.interpolation = c.explicitInterp;
+        s.output = output;
+        samplers.push(s);
+        samplerKeys.set(sKey, sIdx);
+      }
+      const ch = { sampler: sIdx, target: { node: c.node, path: c.path } };
+      if (c.chExtras !== undefined) ch.extras = c.chExtras;
+      channels.push(ch);
+    }
+    anim.channels = channels;
+    anim.samplers = samplers;
+    stats.channelsAfter += channels.length;
+  }
+}
+
+/** Give every non-Draco primitive its own indices accessor (same bytes) so Draco can compress it. */
+function splitSharedIndexAccessors(json, stats) {
+  const accessors = json.accessors;
+  if (!accessors) return;
+  const seen = new Set();
+  for (const mesh of json.meshes || []) {
+    for (const prim of mesh.primitives || []) {
+      const idx = prim.indices;
+      if (idx === undefined || idx === null) continue;
+      if (!seen.has(idx)) {
+        seen.add(idx);
+        continue;
+      }
+      const acc = accessors[idx];
+      if (!acc || acc.sparse || acc.bufferView === undefined) continue;
+      accessors.push({ ...acc });
+      prim.indices = accessors.length - 1;
+      stats.sharedIndicesSplit++;
+    }
+  }
+}
+
 async function optimizeGlbFile(filePath, stats) {
   const origBuf = fs.readFileSync(filePath);
   const { json, bin } = parseGlb(origBuf, filePath);
@@ -391,6 +821,9 @@ async function optimizeGlbFile(filePath, stats) {
       }
     }
   }
+
+  // Un-share indices accessors between primitives (lossless) so each can be welded / Draco-compressed
+  splitSharedIndexAccessors(json, stats);
 
   // Build ref-counts before attribute transformations
   const { totalRefs, locked } = buildAccessorRefCounts(json);
@@ -693,6 +1126,9 @@ async function optimizeGlbFile(filePath, stats) {
   if (usedMeshQuantization) {
     addExtension(json, 'KHR_mesh_quantization');
   }
+
+  // 6b. Draco-safe animation optimization (channel pruning, keyframe decimation, buffer dedup)
+  optimizeAnimations(json, bvEntries, allocBufferView, stats);
 
   // 7. Clean Binary Re-Assembly: drop unreferenced accessors & bufferViews, pack 4-byte aligned
   const usedAccSet = new Set();
@@ -1006,6 +1442,71 @@ function verifyGlbFile(filePath) {
     }
   }
 
+  // Animation validation (sampler/accessor indices, counts, monotonic timestamps)
+  const nodeCount = (json.nodes || []).length;
+  for (let ai = 0; ai < (json.animations || []).length; ai++) {
+    const anim = json.animations[ai];
+    const label = `${filePath}: animations[${ai}]${anim.name ? ` (${anim.name})` : ''}`;
+    const samplers = anim.samplers || [];
+    const channels = anim.channels || [];
+    for (let si = 0; si < samplers.length; si++) {
+      const s = samplers[si];
+      const inAcc = accessors[s.input];
+      const outAcc = accessors[s.output];
+      if (!inAcc || !outAcc) {
+        errors.push(`${label}.samplers[${si}] references missing accessor (input=${s.input}, output=${s.output})`);
+        continue;
+      }
+      const interp = s.interpolation || 'LINEAR';
+      const expectedOut = interp === 'CUBICSPLINE' ? inAcc.count * 3 : inAcc.count;
+      if (outAcc.count !== expectedOut) {
+        errors.push(`${label}.samplers[${si}] output count ${outAcc.count} !== expected ${expectedOut} (${interp})`);
+      }
+      if (inAcc.type !== 'SCALAR' || inAcc.componentType !== COMP.FLOAT || inAcc.bufferView === undefined) {
+        errors.push(`${label}.samplers[${si}] input accessor must be a FLOAT SCALAR with a bufferView`);
+        continue;
+      }
+      const ibv = bufferViews[inAcc.bufferView];
+      if (!ibv) continue; // already reported by accessor checks
+      const base = (ibv.byteOffset ?? 0) + (inAcc.byteOffset ?? 0);
+      const stride = ibv.byteStride || 4;
+      let prev = -Infinity;
+      let mn = Infinity;
+      let mx = -Infinity;
+      for (let k = 0; k < inAcc.count; k++) {
+        const off = base + k * stride;
+        if (off + 4 > bin.length) {
+          errors.push(`${label}.samplers[${si}] input read out of BIN bounds`);
+          break;
+        }
+        const t = bin.readFloatLE(off);
+        if (!Number.isFinite(t) || t < prev) {
+          errors.push(`${label}.samplers[${si}] timestamps not monotonically non-decreasing at key ${k} (${t} < ${prev})`);
+          break;
+        }
+        prev = t;
+        if (t < mn) mn = t;
+        if (t > mx) mx = t;
+      }
+      if (inAcc.count > 0 && Array.isArray(inAcc.min) && Array.isArray(inAcc.max)) {
+        if (Math.abs(inAcc.min[0] - mn) > 1e-6 || Math.abs(inAcc.max[0] - mx) > 1e-6) {
+          errors.push(`${label}.samplers[${si}] input min/max mismatch`);
+        }
+      } else if (inAcc.count > 0) {
+        errors.push(`${label}.samplers[${si}] input accessor missing min/max`);
+      }
+    }
+    for (let ci = 0; ci < channels.length; ci++) {
+      const ch = channels[ci];
+      if (!Number.isInteger(ch.sampler) || ch.sampler < 0 || ch.sampler >= samplers.length) {
+        errors.push(`${label}.channels[${ci}] references missing sampler ${ch.sampler}`);
+      }
+      if (ch.target?.node !== undefined && (ch.target.node < 0 || ch.target.node >= nodeCount)) {
+        errors.push(`${label}.channels[${ci}] targets missing node ${ch.target.node}`);
+      }
+    }
+  }
+
   return errors;
 }
 
@@ -1049,6 +1550,17 @@ async function main() {
     verticesAfter: 0,
     accessorsDropped: 0,
     bufferViewsDropped: 0,
+    sharedIndicesSplit: 0,
+    channelsBefore: 0,
+    channelsAfter: 0,
+    channelsDropped: 0,
+    channelsCollapsed: 0,
+    durationAnchors: 0,
+    keyframesPruned: 0,
+    keyframesInDroppedChannels: 0,
+    animAccessorsDeduped: 0,
+    maxLinErr: 0,
+    maxRotErrRad: 0,
   };
 
   for (const file of files) {

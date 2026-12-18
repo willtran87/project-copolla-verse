@@ -1629,6 +1629,57 @@ function populateExactInteriorEntities(interiors, room, spec, tiles, style, spec
           label: 'Play Joe-Corner Slots',
         });
       }
+
+      // Free-coin patron story NPCs
+      const coinPatrons = [
+        {
+          id: 'game_corner_coin_patron_1',
+          name: 'Lucky Gambler Joe',
+          modelUrl: '/models/npcs/gambler_joe.glb',
+          tx: 3,
+          ty: 12,
+          storyFlag: 'gc_free_coins_1',
+          coinAmount: 10,
+          dialogue: ['Here, take 10 coins for the slots!'],
+        },
+        {
+          id: 'game_corner_coin_patron_2',
+          name: 'High-Roller Beauty Joe',
+          modelUrl: '/models/npcs/beauty_joe.glb',
+          tx: 9,
+          ty: 11,
+          storyFlag: 'gc_free_coins_2',
+          coinAmount: 20,
+          dialogue: ["Today's my lucky day! Take 20 coins!"],
+        },
+        {
+          id: 'game_corner_coin_patron_3',
+          name: 'Jackpot Gentleman Joe',
+          modelUrl: '/models/npcs/gentleman_joe.glb',
+          tx: 15,
+          ty: 13,
+          storyFlag: 'gc_free_coins_3',
+          coinAmount: 20,
+          dialogue: ['I won big! Have 20 spare coins!'],
+        },
+      ];
+      for (const patron of coinPatrons) {
+        const pos = placeAt(patron.tx, patron.ty);
+        const ent = interiors._addStoryNpc(room, {
+          id: patron.id,
+          name: patron.name,
+          modelUrl: patron.modelUrl,
+          x: pos.x,
+          z: pos.z,
+          yaw: pos.yaw,
+          storyFlag: patron.storyFlag,
+          dialogue: patron.dialogue,
+        });
+        Object.assign(ent.storyNpc, {
+          kindType: 'coin_patron',
+          coinAmount: patron.coinAmount,
+        });
+      }
       break;
     }
 
@@ -2616,6 +2667,7 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
   const ledgeBodyXforms = [];
   const ledgeLipXforms = [];
   const doorMatXforms = [];
+  const vestibuleXforms = [];
   const healBaseXforms = [];
   const healGlowXforms = [];
   const warpBaseXforms = [];
@@ -2662,7 +2714,6 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
     for (let tx = 0; tx < spec.w; tx++) {
       const t = tiles[ty * spec.w + tx];
       const { x, z } = interiorTileToLocal(spec, tx, ty);
-      const jitter = hash2D(tx, ty);
       const warpHere = warpByCoord.get(`${tx},${ty}`);
 
       if (t === INTERIOR_TILES.VOID) continue;
@@ -2750,7 +2801,9 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
           const [fdx, fdy] = resolvePortalFacing(tiles, spec.w, spec.h, tx, ty);
           portalTiles.push({ tx, ty, dx: fdx, dy: fdy, isElevator: warpHere.kind === 'elevator' || warpHere.isElevatorTrigger });
         } else {
-          pathXforms.push({ x, y: -0.204, z });
+          // Non-warp DOOR tiles in Pokered (counter backs / alcoves in joe_center, joe_mart, indigo_lobby):
+          // render clean flush vestibule trim matching the room floor instead of fake exit doormats or loud path slabs.
+          vestibuleXforms.push({ x, y: 0.004, z });
         }
       } else if (t === INTERIOR_TILES.HEAL_PAD) {
         healBaseXforms.push({ x, y: 0.022, z });
@@ -2813,6 +2866,8 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
           addDecorativeTv(grp, x, z, false);
         } else if (roomId === 'bills_cottage' && (tx === 1 || tx === 6) && ty === 2) {
           addTeleportCapsule(grp, x, z);
+        } else if (roomId === 'joe_corner_prize_room' && ty === 1 && (tx === 2 || tx === 4 || tx === 6)) {
+          // Prize Exchange clerk booths behind the counter: keep open so NPC clerks stand cleanly with zero clipping.
         } else if (isGymStatueTile(tx, ty)) {
           // Render sculpted Gym Statue on the southern tile of a 2-tile statue pair (or single tile)
           const southIsAlsoStatue =
@@ -2827,10 +2882,10 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
           const isTerminal =
             roomId === 'joe_corner' ||
             roomId === 'cinnabar_gym' ||
+            spec.tileset === 'LAB' ||
             (tx === 0 && ty === 0 && roomId === 'bedroom_2f') ||
             (roomId === 'joe_center' && tx === 13 && ty === 3) ||
-            (roomId === 'indigo_lobby' && tx === 15 && ty === 7) ||
-            jitter < 0.45;
+            (roomId === 'indigo_lobby' && tx === 15 && ty === 7);
           if (isTerminal) {
             propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
             propEmissiveXforms.push({ x, y: 0, z, ry: yaw });
@@ -2904,6 +2959,7 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
       wallHeight: 2.47,
       topY: 2.04,
       wallTopY: 0.82 + 2.48 * 0.5 + 0.012,
+      doorAsPortal: false,
     });
   }
 
@@ -2994,7 +3050,29 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
     );
   }
 
-  buildInstancedLayer(grp, sharedGeo('doorMat', () => new THREE.BoxGeometry(S * 0.90, 0.028, S * 0.90)), mats.exitMat, doorMatXforms);
+  if (doorMatXforms.length) {
+    const doorMatGeo = sharedGeo(`doorMatBordered_${pal.exitMat}_${pal.accent}`, () => {
+      const border = new THREE.BoxGeometry(S * 0.90, 0.024, S * 0.90);
+      const inner = new THREE.BoxGeometry(S * 0.72, 0.028, S * 0.72);
+      const merged = mergePartGeometries([
+        { geo: border, pos: [0, 0, 0], color: pal.accent },
+        { geo: inner, pos: [0, 0.002, 0], color: pal.exitMat },
+      ]);
+      border.dispose();
+      inner.dispose();
+      return merged;
+    });
+    buildInstancedLayer(grp, doorMatGeo, vColMat, doorMatXforms);
+  }
+  if (vestibuleXforms.length) {
+    const vestColor = new THREE.Color(pal.floorA).multiplyScalar(0.92).getHex();
+    buildInstancedLayer(
+      grp,
+      sharedGeo('vestibuleTrim', () => new THREE.BoxGeometry(S * 0.92, 0.008, S * 0.92)),
+      getStdMat(vestColor, { roughness: 0.88, metalness: 0.02, flatShading: true }),
+      vestibuleXforms
+    );
+  }
 
   // Heal pads
   if (healBaseXforms.length) {
@@ -3065,6 +3143,18 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
       };
     }
 
+    // Route multi-entrance interior exits to their exact matching overworld doorId
+    let exitToOverworld = w.exitToOverworld;
+    if (w.kind === 'exit') {
+      if (roomId === 'pewter_museum' && (w.idx === 2 || w.idx === 3)) {
+        exitToOverworld = 'pewter_museum_east';
+      } else if (roomId === 'celadon_mansion' && w.idx === 2) {
+        exitToOverworld = 'celadon_mansion_back';
+      } else if (roomId === 'celadon_dept' && (w.idx === 2 || w.idx === 3)) {
+        exitToOverworld = 'celadon_dept_east';
+      }
+    }
+
     const warpObj = {
       idx: w.idx,
       x: pt.x,
@@ -3073,7 +3163,7 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
       ty: w.y,
       radius: w.kind === 'exit' ? 0.58 : 0.48,
       kind: w.kind,
-      exitToOverworld: w.exitToOverworld,
+      exitToOverworld,
       warpTo: w.warpTo,
       spawnKey: w.spawnKey,
       isElevatorTrigger: Boolean(w.isElevatorTrigger),
@@ -3091,7 +3181,7 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
     return warpObj;
   });
 
-  // Build spawns
+  // Build spawns (+ doorId aliases for multi-entrance overworld doors)
   const spawns = {};
   for (const [key, sp] of Object.entries(spec.spawns || {})) {
     const pt = interiorTileToLocal(spec, sp.x, sp.y);
@@ -3101,6 +3191,9 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
       yaw: pickOpenAdjacentYaw(tiles, spec.w, spec.h, sp.x, sp.y, Math.PI),
     };
   }
+  if (roomId === 'pewter_museum' && spawns.warp_2) spawns.pewter_museum_east = { ...spawns.warp_2 };
+  if (roomId === 'celadon_mansion' && spawns.warp_2) spawns.celadon_mansion_back = { ...spawns.warp_2 };
+  if (roomId === 'celadon_dept' && spawns.warp_2) spawns.celadon_dept_east = { ...spawns.warp_2 };
 
   // Non-tileGrid solid colliders (COUNTER, TABLE, SHELF, INVISIBLE_WALL boxes + TRASH_CAN circles)
   // Avoids duplicate box colliders on WALL / VOID / PROP / WATER tiles already checked by tileGrid!

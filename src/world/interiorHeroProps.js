@@ -72,7 +72,7 @@ export const HERO_ROOM_PROPS = {
   ],
   // ---- Game Corner ---------------------------------------------------------------------------------------
   joe_corner: [{ url: HERO_URLS.slotMachine, h: 1.7, allProp: true, yaw: 'auto' }],
-  joe_corner_prize_room: [{ url: HERO_URLS.slotMachine, h: 1.7, allProp: true, yaw: 'auto' }],
+  // Note: joe_corner_prize_room PROP tiles at (2,1),(4,1),(6,1) are clerk booths behind the counter (no slot machines).
   // ---- Houses / Centers / Lab ---------------------------------------------------------------------------
   bedroom_2f: [
     { url: HERO_URLS.pcTerminal, h: 1.35, at: [0, 0], yaw: 0, suppress: [[0, 0]] },

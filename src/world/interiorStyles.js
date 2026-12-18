@@ -157,7 +157,7 @@ export function buildWallAndFloorMats(floorColor, wallColor, trimColor, opts = {
     wallMat: getStdMat(wallTex ? 0xffffff : wallColor, {
       roughness: opts.wallRoughness ?? 0.82,
       metalness: opts.wallMetalness ?? 0.02,
-      flatShading: opts.wallFlatShading ?? (wallTex ? false : true),
+      flatShading: opts.wallFlatShading ?? true,
       ...(wallTex ? { map: wallTex } : {}),
     }),
     trimMat: getStdMat(trimColor, {

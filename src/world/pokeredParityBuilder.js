@@ -151,7 +151,8 @@ function getPropFacingYaw(tiles, w, h, tx, ty, fallbackYaw = 0) {
   return bestYaw;
 }
 
-function resolvePortalFacing(tiles, w, h, tx, ty) {
+function resolvePortalFacing(tiles, w, h, tx, ty, roomId = '') {
+  if (roomId === 'vermilion_dock' && tx === 14 && ty === 2) return [0, -1];
   const nT = tileAt(tiles, w, h, tx, ty - 1);
   const sT = tileAt(tiles, w, h, tx, ty + 1);
   const wT = tileAt(tiles, w, h, tx - 1, ty);
@@ -248,11 +249,11 @@ const PARITY_PALETTES = {
     shelfWood: 0x5c3d28, propPrimary: 0x15803d, propSecondary: 0x78350f,
   },
   SHIP_PORT: {
-    floorA: 0xcbd5e1, floorTintA: 0xffffff, floorTintB: 0xbcc7d4, path: 0x94a3b8,
-    wall: 0x64748b, wallDeep: 0x1e293b, baseboard: 0x334155, wainscot: 0x94a3b8, cornice: 0x475569, wallCap: 0x334155,
-    curb: 0x475569, skirt: 0x0c192c, stair: 0x94a3b8, exitMat: 0xb91c1c,
-    water: 0x0369a1, waterCurb: 0x94a3b8, accent: 0x0284c7,
-    counterBody: 0x334155, counterTop: 0xe2e8f0, tableWood: 0x475569, tableTop: 0xcbd5e1,
+    floorA: 0xd6d1c6, floorTintA: 0xffffff, floorTintB: 0xc8c1b3, path: 0xb68652,
+    wall: 0x8b949e, wallDeep: 0x334155, baseboard: 0x475569, wainscot: 0x94a3b8, cornice: 0xd6d0c4, wallCap: 0x64748b,
+    curb: 0x57534e, skirt: 0x105d8c, stair: 0xa8a29e, exitMat: 0xb45309,
+    water: 0x1d8fd4, waterCurb: 0xe6e1d6, accent: 0xd97706,
+    counterBody: 0x475569, counterTop: 0xe2e8f0, tableWood: 0x78350f, tableTop: 0xd6d1c6,
     shelfWood: 0x334155, propPrimary: 0x475569, propSecondary: 0x64748b,
   },
   SHIP: {
@@ -306,6 +307,40 @@ const PARITY_PALETTES = {
 };
 
 function getParityStyle(spec, roomId) {
+  if (spec.tileset === 'FOREST' && spec.complex === 'safari_zone') {
+    const pal = {
+      floorA: 0x6bc152,
+      floorTintA: 0xffffff,
+      floorTintB: 0xeef9e6,
+      path: 0xd4ac66,
+      wallCap: 0x2f6b29,
+      treeTrunk: 0x6b4020,
+      curb: 0x9e7840,
+      baseboard: 0x6b4020,
+      cornice: 0x8b5a2b,
+      water: 0x2b9ce2,
+      waterCurb: 0xe6cf96,
+      stair: 0xc49a6c,
+      exitMat: 0x9a6b3e,
+      accent: 0x65a30d,
+      skirt: 0x2b4a2a,
+      counterBody: 0x78350f,
+      counterTop: 0xfef3c7,
+      tableWood: 0x6b4020,
+      tableTop: 0xd4ac66,
+      shelfWood: 0x5c3416,
+    };
+    const mats = {
+      floor: getStdMat(pal.floorA, { roughness: 0.88, metalness: 0.02, flatShading: true }),
+      path: getStdMat(pal.path, { roughness: 0.9, metalness: 0.02, flatShading: true }),
+      pathCurb: getStdMat(0xb08642, { roughness: 0.92, metalness: 0.02, flatShading: true }),
+      water: getStdMat(pal.water, { roughness: 0.28, metalness: 0.08, flatShading: true }),
+      waterCurb: getStdMat(pal.waterCurb, { roughness: 0.86, metalness: 0.02, flatShading: true }),
+      forestBed: getStdMat(0x3a7c34, { roughness: 0.92, metalness: 0.02, flatShading: true }),
+      exitMat: getStdMat(pal.exitMat, { roughness: 0.86, metalness: 0.02, flatShading: true }),
+    };
+    return { pal, mats, tileset: spec.tileset, complex: spec.complex, roomId, isSafariPark: true };
+  }
   if (spec.tileset === 'FOREST') {
     return getDungeonStyle(spec, roomId);
   }
@@ -548,22 +583,72 @@ function getSafariSignGeo() {
   });
 }
 
-function getRestCabinWallGeo() {
-  return sharedGeo('restCabinWall', () => {
-    const logBody = new THREE.BoxGeometry(S * 1.004, 1.65, S * 1.004);
-    const trim = new THREE.BoxGeometry(S * 1.024, 0.18, S * 1.024);
-    const roof = new THREE.BoxGeometry(S * 1.08, 0.34, S * 1.08);
-    const ridge = new THREE.BoxGeometry(S * 0.90, 0.24, S * 0.90);
+function getSafariFenceGeo() {
+  return sharedGeo('safariFence', () => {
+    const stonePlinth = new THREE.BoxGeometry(S * 0.98, 0.22, 0.34);
+    const postL = new THREE.BoxGeometry(0.16, 0.96, 0.16);
+    const postR = new THREE.BoxGeometry(0.16, 0.96, 0.16);
+    const capL = new THREE.BoxGeometry(0.20, 0.08, 0.20);
+    const capR = new THREE.BoxGeometry(0.20, 0.08, 0.20);
+    const railLow = new THREE.BoxGeometry(S * 1.02, 0.12, 0.10);
+    const railHi = new THREE.BoxGeometry(S * 1.02, 0.12, 0.10);
+    const hedge = new THREE.BoxGeometry(S * 0.92, 0.36, 0.28);
     const merged = mergePartGeometries([
-      { geo: trim, pos: [0, 0.09, 0], color: 0x57534e },
-      { geo: logBody, pos: [0, 0.825, 0], color: 0xa16207 },
-      { geo: roof, pos: [0, 1.82, 0], color: 0x15803d },
-      { geo: ridge, pos: [0, 2.08, 0], color: 0x166534 },
+      { geo: stonePlinth, pos: [0, 0.11, 0], color: 0xa8a29e },
+      { geo: hedge, pos: [0, 0.32, 0], color: 0x3f8f34, topColor: 0x5eb848 },
+      { geo: postL, pos: [-S * 0.40, 0.48, 0], color: 0x7c4a1d },
+      { geo: postR, pos: [S * 0.40, 0.48, 0], color: 0x7c4a1d },
+      { geo: capL, pos: [-S * 0.40, 0.98, 0], color: 0x5c3416 },
+      { geo: capR, pos: [S * 0.40, 0.98, 0], color: 0x5c3416 },
+      { geo: railLow, pos: [0, 0.56, 0], color: 0xa16207 },
+      { geo: railHi, pos: [0, 0.84, 0], color: 0xb47b3d },
     ]);
+    stonePlinth.dispose();
+    postL.dispose();
+    postR.dispose();
+    capL.dispose();
+    capR.dispose();
+    railLow.dispose();
+    railHi.dispose();
+    hedge.dispose();
+    return merged;
+  });
+}
+
+function getRestCabinWallGeo() {
+  return sharedGeo('restCabinWall_v2', () => {
+    const stonePlinth = new THREE.BoxGeometry(S * 1.03, 0.24, S * 1.03);
+    const logBody = new THREE.BoxGeometry(S * 1.004, 1.48, S * 1.004);
+    const logSeamA = new THREE.BoxGeometry(S * 1.016, 0.06, S * 1.016);
+    const logSeamB = new THREE.BoxGeometry(S * 1.016, 0.06, S * 1.016);
+    const cornerBeam = new THREE.BoxGeometry(0.16, 1.66, 0.16);
+    const fascia = new THREE.BoxGeometry(S * 1.08, 0.12, S * 1.08);
+    const roof = new THREE.BoxGeometry(S * 1.12, 0.28, S * 1.12);
+    const ridge = new THREE.BoxGeometry(S * 0.86, 0.22, S * 0.86);
+    const cap = new THREE.BoxGeometry(S * 0.54, 0.12, S * 0.54);
+    const merged = mergePartGeometries([
+      { geo: stonePlinth, pos: [0, 0.12, 0], color: 0x78716c },
+      { geo: logBody, pos: [0, 0.98, 0], color: 0xb47b3d },
+      { geo: logSeamA, pos: [0, 0.68, 0], color: 0x7c4a1d },
+      { geo: logSeamB, pos: [0, 1.18, 0], color: 0x7c4a1d },
+      { geo: cornerBeam, pos: [-S * 0.45, 0.88, -S * 0.45], color: 0x5c3416 },
+      { geo: cornerBeam, pos: [S * 0.45, 0.88, -S * 0.45], color: 0x5c3416 },
+      { geo: cornerBeam, pos: [-S * 0.45, 0.88, S * 0.45], color: 0x5c3416 },
+      { geo: cornerBeam, pos: [S * 0.45, 0.88, S * 0.45], color: 0x5c3416 },
+      { geo: fascia, pos: [0, 1.72, 0], color: 0xfef3c7 },
+      { geo: roof, pos: [0, 1.92, 0], color: 0x16803d, topColor: 0x22a352 },
+      { geo: ridge, pos: [0, 2.16, 0], color: 0x156534, topColor: 0x16803d },
+      { geo: cap, pos: [0, 2.32, 0], color: 0x14532d },
+    ]);
+    stonePlinth.dispose();
     logBody.dispose();
-    trim.dispose();
+    logSeamA.dispose();
+    logSeamB.dispose();
+    cornerBeam.dispose();
+    fascia.dispose();
     roof.dispose();
     ridge.dispose();
+    cap.dispose();
     return merged;
   });
 }
@@ -710,6 +795,123 @@ function buildSSAnneDockedHull(parentGroup, spec) {
     ring.rotation.x = Math.PI * 0.5;
     ring.position.set(i * 1.15, 0.82, -(hullD * 0.5 - 0.04));
     grp.add(ring);
+  }
+  // Crisp brass railing along north edge of upper deck
+  const railBar = new THREE.Mesh(new THREE.BoxGeometry(hullW * 0.72, 0.06, 0.06), brassMat);
+  railBar.position.set(0, 1.38, -(hullD * 0.37 - 0.04));
+  grp.add(railBar);
+}
+
+function buildSSAnneGangway(parentGroup, spec) {
+  // Boarding gangway bridging pier (14,0)->(14,1)->(14,2) straight to S.S. Anne hull (14,3)
+  const midPt = interiorTileToLocal(spec, 14, 1.8);
+  const grp = new THREE.Group();
+  grp.position.set(midPt.x, 0, midPt.z);
+  parentGroup.add(grp);
+
+  const plankMat = getStdMat(0xb68652, { roughness: 0.86, flatShading: true });
+  const beamMat = getStdMat(0x5c3416, { roughness: 0.88, flatShading: true });
+  const postMat = getStdMat(0x78350f, { roughness: 0.82, flatShading: true });
+  const brassMat = getStdMat(0xd97706, { roughness: 0.42, metalness: 0.32, flatShading: true });
+  const ropeMat = getStdMat(0xe5d3b3, { roughness: 0.88, flatShading: true });
+
+  const rampLen = S * 1.78;
+  const rampW = S * 1.06;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(rampW, 0.12, rampLen), plankMat);
+  deck.position.set(0, 0.06, 0.10);
+  deck.rotation.x = -0.10;
+  deck.receiveShadow = true;
+  deck.castShadow = true;
+  grp.add(deck);
+
+  for (const sx of [-1, 1]) {
+    const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, rampLen + 0.08), beamMat);
+    stringer.position.set(sx * (rampW * 0.5 - 0.04), 0.05, 0.10);
+    stringer.rotation.x = -0.10;
+    grp.add(stringer);
+
+    for (const pz of [-0.62, 0.12, 0.86]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.72, 0.11), postMat);
+      post.position.set(sx * (rampW * 0.5 - 0.04), 0.38, pz);
+      post.castShadow = true;
+      grp.add(post);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.08, 0.15), brassMat);
+      cap.position.set(sx * (rampW * 0.5 - 0.04), 0.76, pz);
+      grp.add(cap);
+    }
+    const rope = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, rampLen * 0.86), ropeMat);
+    rope.position.set(sx * (rampW * 0.5 - 0.04), 0.60, 0.12);
+    rope.rotation.x = -0.10;
+    grp.add(rope);
+  }
+}
+
+function buildTruckParkingPad(parentGroup, spec) {
+  // Grounded concrete parking bay directly beneath Vermilion Truck at (20..21, 0)
+  const pt = interiorTileToLocal(spec, 20.5, 0);
+  const padMat = getStdMat(0x94a3b8, { roughness: 0.9, flatShading: true });
+  const stripeMat = getStdMat(0xf59e0b, { roughness: 0.74, flatShading: true });
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(S * 2.38, 0.024, S * 1.12), padMat);
+  pad.position.set(pt.x, 0.008, pt.z);
+  pad.receiveShadow = true;
+  parentGroup.add(pad);
+
+  for (const dz of [-0.50, 0.50]) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(S * 2.26, 0.028, 0.06), stripeMat);
+    stripe.position.set(pt.x, 0.010, pt.z + dz);
+    parentGroup.add(stripe);
+  }
+}
+
+function buildFloorRunnerLayer(parentGroup, spec, pal, roomId) {
+  const runnerSpecs = {
+    cerulean_badge_house: [[2, 1, 2, 6]],
+    fuchsia_good_rod_house: [[2, 1, 2, 6]],
+    safari_zone_gate: [[3, 1, 4, 4]],
+    route5_gate: [[3, 1, 4, 4]],
+    route6_gate: [[3, 1, 4, 4]],
+    route7_gate: [[1, 3, 4, 4]],
+    route8_gate: [[1, 3, 4, 4]],
+    route11_gate_1f: [[1, 4, 6, 5]],
+    route12_gate_1f: [[4, 1, 5, 6]],
+    route15_gate_1f: [[1, 4, 6, 5]],
+    route16_gate_1f: [[1, 8, 6, 9], [1, 2, 6, 3]],
+    route18_gate_1f: [[1, 4, 6, 5]],
+    viridian_forest_south_gate: [[4, 1, 5, 6]],
+    viridian_forest_north_gate: [[4, 1, 5, 6]],
+    route2_gate: [[4, 1, 5, 6]],
+  };
+  const rects = runnerSpecs[roomId];
+  if (!rects) return;
+
+  const runnerMat = getStdMat(pal.path ?? pal.accent ?? 0x64748b, {
+    roughness: 0.88,
+    metalness: 0.02,
+    flatShading: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const borderMat = getStdMat(pal.baseboard ?? pal.curb ?? 0x334155, {
+    roughness: 0.86,
+    metalness: 0.04,
+    flatShading: true,
+  });
+
+  for (const [x0, y0, x1, y1] of rects) {
+    const cx = ((x0 + x1) * 0.5 + 0.5) * S - spec.w * S * 0.5;
+    const cz = ((y0 + y1) * 0.5 + 0.5) * S - spec.h * S * 0.5;
+    const rw = (x1 - x0 + 1) * S - 0.14;
+    const rd = (y1 - y0 + 1) * S - 0.14;
+    const border = new THREE.Mesh(new THREE.BoxGeometry(rw + 0.10, 0.014, rd + 0.10), borderMat);
+    border.position.set(cx, 0.007, cz);
+    border.receiveShadow = true;
+    parentGroup.add(border);
+
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.020, rd), runnerMat);
+    strip.position.set(cx, 0.010, cz);
+    strip.receiveShadow = true;
+    parentGroup.add(strip);
   }
 }
 
@@ -882,20 +1084,68 @@ function buildPortalArchway(parentGroup, spec, style, span) {
     const postMat = getStdMat(0x5c2d0c, { roughness: 0.86, metalness: 0.03, flatShading: true });
     const beamMat = getStdMat(0x78350f, { roughness: 0.84, metalness: 0.03, flatShading: true });
     const signMat = getStdMat(0xfef3c7, { roughness: 0.74, metalness: 0.02, flatShading: true });
+    const accentMat = getStdMat(0x16803d, { roughness: 0.76, metalness: 0.03, flatShading: true });
+
+    // South-edge cutaway timber bollards so elevated 3/4 camera view stays unobstructed
+    if (dy === -1) {
+      for (const side of [-1, 1]) {
+        const post = new THREE.Mesh(sharedGeo('archSafariBollard', () => new THREE.CylinderGeometry(0.14, 0.17, 0.84, 6)), postMat);
+        post.position.set(side * pillarHalfX, 0.42, archZ);
+        post.castShadow = false;
+        grp.add(post);
+        const cap = new THREE.Mesh(sharedGeo('archSafariCap', () => new THREE.BoxGeometry(0.32, 0.10, 0.32)), signMat);
+        cap.position.set(side * pillarHalfX, 0.86, archZ);
+        grp.add(cap);
+      }
+      return;
+    }
 
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(sharedGeo('archForestPost', () => new THREE.CylinderGeometry(0.14, 0.18, 2.25, 6)), postMat);
       post.position.set(side * pillarHalfX, 1.125, archZ);
       post.castShadow = true;
       grp.add(post);
+      const brace = new THREE.Mesh(sharedGeo('archSafariBrace', () => new THREE.BoxGeometry(0.14, 0.32, 0.28)), accentMat);
+      brace.position.set(side * pillarHalfX, 2.04, archZ);
+      grp.add(brace);
     }
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(pillarHalfX * 2 + 0.44, 0.22, 0.24), beamMat);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(pillarHalfX * 2 + 0.48, 0.24, 0.26), beamMat);
     lintel.position.set(0, 2.18, archZ);
     lintel.castShadow = true;
     grp.add(lintel);
-    const plaque = new THREE.Mesh(sharedGeo('archForestSign', () => new THREE.BoxGeometry(0.86, 0.22, 0.06)), signMat);
-    plaque.position.set(0, 2.18, archZ + 0.14);
+    const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(pillarHalfX * 2 + 0.62, 0.10, 0.36), accentMat);
+    roofTrim.position.set(0, 2.34, archZ);
+    grp.add(roofTrim);
+    const plaque = new THREE.Mesh(sharedGeo('archForestSign', () => new THREE.BoxGeometry(0.96, 0.22, 0.06)), signMat);
+    plaque.position.set(0, 2.18, archZ + 0.15);
     grp.add(plaque);
+    return;
+  }
+
+  if (style.isSafariPark && span.isCabinDoor) {
+    const postMat = getStdMat(0x5c3416, { roughness: 0.84, flatShading: true });
+    const lintelMat = getStdMat(0x16803d, { roughness: 0.78, flatShading: true });
+    const signMat = getStdMat(0xfef3c7, { roughness: 0.74, flatShading: true });
+    const doorVoid = getStdMat(0x1c140d, { roughness: 0.96, flatShading: true });
+
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.78, 0.22), postMat);
+      post.position.set(side * 0.46, 0.89, archZ);
+      post.castShadow = true;
+      grp.add(post);
+    }
+    const header = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.22, 0.28), postMat);
+    header.position.set(0, 1.72, archZ);
+    grp.add(header);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.14, 0.42), lintelMat);
+    awning.position.set(0, 1.88, archZ + 0.06);
+    grp.add(awning);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.06), signMat);
+    sign.position.set(0, 1.72, archZ + 0.15);
+    grp.add(sign);
+    const recess = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.62, 0.08), doorVoid);
+    recess.position.set(0, 0.81, archZ - 0.04);
+    grp.add(recess);
     return;
   }
 
@@ -1750,9 +2000,15 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
   grp.add(skirt);
 
   const warpByCoord = new Map();
-  for (const w of spec.warps || []) warpByCoord.set(`${w.x},${w.y}`, w);
+  const warpCoordSet = new Set();
+  for (const w of spec.warps || []) {
+    const wk = `${w.x},${w.y}`;
+    warpByCoord.set(wk, w);
+    warpCoordSet.add(wk);
+  }
 
   const isForest = spec.tileset === 'FOREST';
+  const isSafariPark = Boolean(style.isSafariPark);
   const isCavern = spec.tileset === 'CAVERN';
   const isShipPort = spec.tileset === 'SHIP_PORT';
 
@@ -1833,6 +2089,7 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
   const treeOakXforms = [];
   const restCabinXforms = [];
   const safariSignXforms = [];
+  const safariFenceXforms = [];
   const grassPadXforms = [];
   const grassTuftXforms = [];
   const waterXforms = [];
@@ -1861,7 +2118,7 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
       const t = tiles[ty * spec.w + tx];
       const { x, z } = interiorTileToLocal(spec, tx, ty);
       const jitter = hash2D(tx, ty);
-      const warpHere = warpByCoord.get(`${tx},${ty}`);
+      const warpHere = warpCoordSet.has(`${tx},${ty}`) ? warpByCoord.get(`${tx},${ty}`) : null;
       const coordKey = `${tx},${ty}`;
 
       if (t === PARITY_TILES.VOID) continue;
@@ -1884,6 +2141,20 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
             safariSignXforms.push({ x, y: 0, z, ry: 0 });
           } else if (restCabinWallSet.has(coordKey)) {
             restCabinXforms.push({ x, y: 0, z });
+          } else if (
+            isSafariPark &&
+            tx > 0 && tx < spec.w - 1 && ty > 0 && ty < spec.h - 1 &&
+            !isWallOrVoid(tileAt(tiles, spec.w, spec.h, tx, ty - 1)) &&
+            !isWallOrVoid(tileAt(tiles, spec.w, spec.h, tx, ty + 1))
+          ) {
+            safariFenceXforms.push({ x, y: 0, z, ry: 0 });
+          } else if (
+            isSafariPark &&
+            tx > 0 && tx < spec.w - 1 && ty > 0 && ty < spec.h - 1 &&
+            !isWallOrVoid(tileAt(tiles, spec.w, spec.h, tx - 1, ty)) &&
+            !isWallOrVoid(tileAt(tiles, spec.w, spec.h, tx + 1, ty))
+          ) {
+            safariFenceXforms.push({ x, y: 0, z, ry: Math.PI * 0.5 });
           } else {
             const isInner = !nearOpen;
             const hSc = isInner ? 1.06 + jitter * 0.28 : 0.88 + jitter * 0.30;
@@ -1969,9 +2240,13 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
         floorColors.push((tx + ty) % 2 === 0 ? pal.floorTintA : pal.floorTintB);
       }
 
-      // Harbor pier bollards along concrete edge bordering ocean water in vermilion_dock
-      if (isShipPort && t === PARITY_TILES.FLOOR && ty === 1 && tileAt(tiles, spec.w, spec.h, tx, ty + 1) === PARITY_TILES.WATER && tx % 3 === 0) {
-        bollardXforms.push({ x, y: 0, z: z + S * 0.36 });
+      // Harbor pier bollards along concrete edges bordering ocean water in vermilion_dock
+      if (isShipPort && t === PARITY_TILES.FLOOR) {
+        if (ty === 1 && tileAt(tiles, spec.w, spec.h, tx, ty + 1) === PARITY_TILES.WATER && tx % 2 === 0 && tx !== 14) {
+          bollardXforms.push({ x, y: 0, z: z + S * 0.36 });
+        } else if (tx === 26 && tileAt(tiles, spec.w, spec.h, tx - 1, ty) === PARITY_TILES.WATER && ty % 3 === 0) {
+          bollardXforms.push({ x: x - S * 0.36, y: 0, z });
+        }
       }
 
       if (t === PARITY_TILES.TALL_GRASS) {
@@ -1981,23 +2256,31 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
           y: 0.01,
           z,
           ry: jitter * Math.PI * 2,
-          sx: 0.94 + jitter * 0.14,
-          sy: 0.88 + jitter * 0.28,
-          sz: 0.94 + jitter * 0.14,
+          sx: isSafariPark ? 1.00 + jitter * 0.16 : 0.94 + jitter * 0.14,
+          sy: isSafariPark ? 0.98 + jitter * 0.30 : 0.88 + jitter * 0.28,
+          sz: isSafariPark ? 1.00 + jitter * 0.16 : 0.94 + jitter * 0.14,
         });
       } else if (t === PARITY_TILES.STAIR_UP) {
         const yaw = getStairTarget(spec, tx, ty, tiles);
         buildStaircaseMesh(grp, x, z, true, yaw, pal);
       } else if (t === PARITY_TILES.DOOR) {
-        if (warpHere) {
+        if (warpCoordSet.has(coordKey)) {
           doorMatXforms.push({ x, y: 0.014, z });
-          const [fdx, fdy] = resolvePortalFacing(tiles, spec.w, spec.h, tx, ty);
+          const [fdx, fdy] = resolvePortalFacing(tiles, spec.w, spec.h, tx, ty, roomId);
           const isCabinDoor =
             isForest &&
             Boolean(warpHere.warpTo && (warpHere.warpTo.includes('rest_house') || warpHere.warpTo === 'safari_secret_house'));
           portalTiles.push({ tx, ty, dx: fdx, dy: fdy, isCabinDoor });
         } else {
-          pathXforms.push({ x, y: -0.204, z });
+          // Non-warp DOOR tile: render clean runner if part of a PATH corridor (e.g. route22_gate), else flush floor
+          const adjPath =
+            tileAt(tiles, spec.w, spec.h, tx - 1, ty) === PARITY_TILES.PATH ||
+            tileAt(tiles, spec.w, spec.h, tx + 1, ty) === PARITY_TILES.PATH ||
+            tileAt(tiles, spec.w, spec.h, tx, ty - 1) === PARITY_TILES.DOOR ||
+            tileAt(tiles, spec.w, spec.h, tx, ty + 1) === PARITY_TILES.DOOR;
+          if (adjPath && roomId === 'route22_gate') {
+            pathXforms.push({ x, y: -0.204, z });
+          }
         }
       } else if (t === PARITY_TILES.LEDGE_DOWN) {
         ledgeBodyXforms.push({ x, y: 0.08, z: z + S * 0.36 });
@@ -2030,8 +2313,9 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
 
       if (warpHere && (t === PARITY_TILES.PATH || t === PARITY_TILES.FLOOR)) {
         doorMatXforms.push({ x, y: 0.014, z });
-        if (!isForest) {
-          const [fdx, fdy] = resolvePortalFacing(tiles, spec.w, spec.h, tx, ty);
+        const skipCustomPortal = roomId === 'vermilion_dock' && tx === 14 && ty === 2;
+        if ((!isForest || isSafariPark) && !skipCustomPortal) {
+          const [fdx, fdy] = resolvePortalFacing(tiles, spec.w, spec.h, tx, ty, roomId);
           portalTiles.push({ tx, ty, dx: fdx, dy: fdy, isCabinDoor: false });
         }
       }
@@ -2084,6 +2368,7 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
     buildInstancedLayer(grp, getOakCrownGeo(), getStdMat(0xffffff, { roughness: 0.84, flatShading: true, vertexColors: true }), treeOakXforms, null, { castShadow: true });
     buildInstancedLayer(grp, getRestCabinWallGeo(), getStdMat(0xffffff, { roughness: 0.82, flatShading: true, vertexColors: true }), restCabinXforms, null, { castShadow: true });
     buildInstancedLayer(grp, getSafariSignGeo(), getStdMat(0xffffff, { roughness: 0.78, flatShading: true, vertexColors: true }), safariSignXforms, null, { castShadow: true });
+    buildInstancedLayer(grp, getSafariFenceGeo(), getStdMat(0xffffff, { roughness: 0.82, flatShading: true, vertexColors: true }), safariFenceXforms, null, { castShadow: true });
   } else if (isCavern) {
     buildInstancedLayer(grp, sharedGeo('cavPlinth', () => new THREE.BoxGeometry(S * 1.004, 0.50, S * 1.004)), getStdMat(pal.curb, { roughness: 0.92, flatShading: true }), cavernPlinthXforms);
     buildInstancedLayer(grp, sharedGeo('cavCliff', () => buildFacetedRockGeo(0.56, 0.78, 1.0, 7, 2, 0.16, 0.07, 13)), mats.wall, wallEdgeXforms, null, { castShadow: true });
@@ -2120,7 +2405,8 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
   }
 
   if (grassPadXforms.length) {
-    buildInstancedLayer(grp, sharedGeo('tallGrassPad', () => new THREE.BoxGeometry(S * 1.002, 0.024, S * 1.002)), getStdMat(0x14532d, { roughness: 0.9, flatShading: true }), grassPadXforms);
+    const grassPadColor = isSafariPark ? 0x1f6229 : 0x14532d;
+    buildInstancedLayer(grp, sharedGeo('tallGrassPad', () => new THREE.BoxGeometry(S * 1.002, 0.024, S * 1.002)), getStdMat(grassPadColor, { roughness: 0.9, flatShading: true }), grassPadXforms);
     buildInstancedLayer(grp, getTallGrassTuftGeo(S), getStdMat(0xffffff, { roughness: 0.74, metalness: 0.02, flatShading: true, vertexColors: true }), grassTuftXforms);
   }
 
@@ -2145,12 +2431,15 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
     );
   }
 
+  buildFloorRunnerLayer(grp, spec, pal, roomId);
   buildInstancedLayer(grp, sharedGeo('doorMat', () => new THREE.BoxGeometry(S * 0.90, 0.028, S * 0.90)), mats.exitMat, doorMatXforms);
 
   // Landmark custom assemblies (procedural versions are hidden once the hero GLBs load)
   const heroSwaps = {};
   if (roomId === 'vermilion_dock') {
     buildSSAnneDockedHull(grp, spec);
+    buildSSAnneGangway(grp, spec);
+    buildTruckParkingPad(grp, spec);
     const truckPt = interiorTileToLocal(spec, 20.5, 0);
     heroSwaps.truck = buildPickupTruckMesh(grp, truckPt.x, truckPt.z);
   } else if (roomId === 'copycats_house_2f') {

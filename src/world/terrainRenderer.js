@@ -687,10 +687,12 @@ export function buildPokeredTerrainMesh({
   const turfTex = createTurfTexture();
   const sandTex = createSandTexture();
 
-  const mat = new THREE.MeshLambertMaterial({
+  const mat = new THREE.MeshStandardMaterial({
     flatShading: true,
+    roughness: 0.94,
+    metalness: 0.0,
   });
-  mat.customProgramCacheKey = () => 'pokered-tile-terrain-v2';
+  mat.customProgramCacheKey = () => 'pokered-tile-terrain-v3';
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -821,11 +823,11 @@ vec3 pokeredComputeGrassCol(
     grassCol = mix(grassCol, sandCol * 0.92, 0.22);
   } else if (isTown > 0.5) {
     // Crisp manicured city lawn with subtle mowed turf striping
-    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.45, 0.78, 0.34)), 0.30);
-    grassCol *= (checker > 0.5 ? 1.045 : 0.955);
+    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.43, 0.80, 0.33)), 0.34);
+    grassCol *= (checker > 0.5 ? 1.05 : 0.95);
   } else {
     // Natural walkable route meadow grass (warmer sage-meadow contrast vs town lawns & tall grass)
-    grassCol *= vec3(0.92, 0.96, 0.84) * (checker > 0.5 ? 1.015 : 0.985);
+    grassCol *= vec3(0.90, 0.94, 0.81) * (checker > 0.5 ? 1.018 : 0.982);
   }
   return grassCol;
 }`
@@ -910,7 +912,7 @@ vec3 pokeredComputeGrassCol(
   } else if (code == TC_TALL_GRASS) {
     // Deep lush dappled emerald turf with 5-tuft contact shadows & crisp contoured border ring
     vec3 turfTexCol = texture2D(uTurfTex, uvOrg).rgb;
-    col = turfTexCol * (0.88 + 0.10 * tileRand);
+    col = turfTexCol * (0.82 + 0.09 * tileRand);
     float tuftDist = min(
       length(tf - vec2(0.50, 0.50)),
       min(
@@ -986,7 +988,7 @@ vec3 pokeredComputeGrassCol(
       col = rockTexCol * (0.97 + 0.06 * tileRand);
     } else {
       vec3 dirtTexCol = texture2D(uDirtTex, uvOrg).rgb;
-      col = dirtTexCol * (0.98 + 0.04 * tileRand);
+      col = dirtTexCol * vec3(1.03, 0.99, 0.93) * (0.98 + 0.04 * tileRand);
     }
 
     // Recessed threshold doormat ONLY on functional DOOR tiles
@@ -1036,10 +1038,10 @@ vec3 pokeredComputeGrassCol(
   } else if (code == TC_LEDGE_DOWN || code == TC_LEDGE_LEFT || code == TC_LEDGE_RIGHT) {
     if (isHighland > 0.5) {
       vec3 rockTexCol = texture2D(uRockPathTex, uvOrg).rgb;
-      col = mix(pokeredSrgbToLin(vec3(0.28, 0.33, 0.41)), rockTexCol * 0.78, 0.5);
+      col = mix(pokeredSrgbToLin(vec3(0.22, 0.27, 0.35)), rockTexCol * 0.72, 0.45);
     } else {
       vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isTown, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
-      col = mix(pokeredSrgbToLin(vec3(0.42, 0.25, 0.14)), grassCol * 0.82, 0.38);
+      col = mix(pokeredSrgbToLin(vec3(0.36, 0.21, 0.11)), grassCol * 0.76, 0.32);
     }
   } else if (code == TC_FLOWER) {
     vec2 p1 = vec2(0.30, 0.34);

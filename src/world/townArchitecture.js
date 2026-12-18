@@ -2,28 +2,34 @@ import * as THREE from 'three';
 import { mergeStaticGroupMeshes } from '../engine/mergeStaticMeshes.js';
 
 /**
- * Creates a Lambert material factory matching the existing `stdMat(color, opts)`
- * signature and caching behavior while ignoring PBR roughness/metalness so
- * shared overworld architecture materials deduplicate across chunks.
+ * Creates a PBR MeshStandardMaterial factory matching the existing `stdMat(color, opts)`
+ * signature and caching behavior so shared overworld architecture materials
+ * deduplicate across chunks with crisp flat-shaded low-poly consistency.
  */
 export function createCoherentMaterialFactory(cachedMat) {
   return (color, opts = {}) => {
     const {
       flatShading = false,
+      roughness = 0.85,
+      metalness = 0.02,
       emissive = 0x000000,
       emissiveIntensity = 0.0,
       transparent = false,
       opacity = 1.0,
     } = opts;
+    const rg = Number(roughness).toFixed(2);
+    const mt = Number(metalness).toFixed(2);
     const ei = Number(emissiveIntensity).toFixed(3);
     const op = Number(opacity).toFixed(3);
-    const key = `lambert:${color}:${flatShading ? 1 : 0}:${emissive}:${ei}:${transparent ? 1 : 0}:${op}`;
+    const key = `std:${color}:${flatShading ? 1 : 0}:${rg}:${mt}:${emissive}:${ei}:${transparent ? 1 : 0}:${op}`;
     return cachedMat(
       key,
       () =>
-        new THREE.MeshLambertMaterial({
+        new THREE.MeshStandardMaterial({
           color,
           flatShading,
+          roughness,
+          metalness,
           emissive,
           emissiveIntensity,
           transparent,
@@ -377,7 +383,7 @@ export function buildUnclaimedTownBuildings({
       if (tilesW >= 2 && tilesD >= 2) {
         const halfMargin = Math.max(0, w * 0.5 - 0.65);
         for (let bx = tx; bx <= maxX; bx++) {
-          if (getPokeredTile(bx, maxZ) === TILE_CODES.DOOR) {
+          if (isFunctionalDoorAt(bx, maxZ)) {
             const dw = tileToWorld(bx, maxZ);
             doorX = Math.max(cx - halfMargin, Math.min(cx + halfMargin, dw.x));
             hasDoor = true;
@@ -1347,7 +1353,15 @@ export function buildDetailedGateArches({
     grp.position.set(cx, baseY, cz);
     if (!isNS) grp.rotation.y = Math.PI * 0.5;
 
-    // 1. Stepped stone plinths + chamfered brick pillars + pillar capitals + lanterns
+    // 1. Flush pale-stone threshold strips framing both mouths of the walkable passage
+    for (const sz of [-1, 1]) {
+      const threshold = new THREE.Mesh(boxGeo(passW + 0.16, 0.06, 0.24), capStoneMat);
+      threshold.position.set(0, 0.01, sz * (passLen * 0.5 + 0.04));
+      threshold.receiveShadow = true;
+      grp.add(threshold);
+    }
+
+    // 2. Stepped stone plinths + chamfered brick pillars + pillar capitals + lanterns
     for (const side of [-1, 1]) {
       const px = side * pillarOffset;
 

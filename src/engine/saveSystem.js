@@ -24,6 +24,9 @@ const DEFAULT_BAG = {
   max_repel: 0,
   rare_candy: 0,
   escape_rope: 0,
+  soda_pop: 0,
+  lemonade: 0,
+  poke_doll: 0,
   joe_nugget: 0,
   fire_stone: 0,
   water_stone: 0,
@@ -38,12 +41,16 @@ const DEFAULT_BAG = {
   tm05_hyper_beam: 0,
   tm06_toxic: 0,
   tm11_bubble_beam: 0,
+  tm13_ice_beam: 0,
   tm21_mega_drain: 0,
   tm24_thunderbolt: 0,
   tm27_fissure: 0,
+  tm28_dig: 0,
   tm34_bide: 0,
   tm38_fire_blast: 0,
   tm46_psywave: 0,
+  tm48_rock_slide: 0,
+  tm49_tri_attack: 0,
 };
 
 const DEFAULT_OPTIONS = {

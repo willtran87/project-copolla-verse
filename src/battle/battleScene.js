@@ -4087,6 +4087,30 @@ export class BattleScene {
     if (item.escapeWild) {
       this._playBattleItemPop(itemId, PLAYER_POS);
       audio.playSelect?.();
+      if (this.battleMeta?.staticId === 'tower_marowak') {
+        audio.setLowHpAlarm?.(false);
+        clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
+        clearCreatureVolatiles(this.enemyVolatiles, this.wildCreature);
+        await this._say(
+          `Used ${item.name}! The restless spirit was soothed and ascended peacefully!`,
+          1100
+        );
+        this.busy = false;
+        this.callbacks.onBattleEnd?.({
+          outcome: 'calmed_doll',
+          calmedWithDoll: true,
+          caughtCreature: null,
+          isNewSpecies: false,
+          rewardMoney: 0,
+          payDayCoins: this.payDayCoins,
+          badge: null,
+          tmReward: null,
+          evolutionsPending: this.evolutionsPending,
+          pendingMoveLearns: this.pendingMoveLearns,
+          trainerId: null,
+        });
+        return;
+      }
       await this._say(`Used ${item.name}! The wild foe was distracted by the decoy!`, 850);
       await this._finishWildEscape('Got away safely!');
       return;
@@ -4340,33 +4364,76 @@ export class BattleScene {
     const enemyLevel = Math.max(1, Number(enemy?.level) || 5);
     const trainerMult = isTrainer ? 1.5 : 1.0;
     const participantCount = Math.max(1, recipients.length);
+    const hasExpAll = Boolean(this.callbacks?.hasKeyItem?.('exp_all'));
+    const livingParty = this.party.filter((c) => c && c.hp > 0);
+    const useExpAllSplit = hasExpAll && livingParty.length > recipients.length;
 
     let leveledUpAny = false;
     const notes = [];
     const results = [];
 
-    for (const c of recipients) {
+    const awardEntry = (c, baseShare, fromExpAll) => {
       const tradedMult = c.isTraded ? 1.5 : 1.0;
-      const gain = Math.max(
-        1,
-        Math.floor(((baseExp * enemyLevel) / 7) * trainerMult * tradedMult / participantCount)
-      );
+      const gain = Math.max(1, Math.floor(baseShare * tradedMult));
       const { leveledUp, statDeltas } = this._awardXpAndTrack(c, gain);
       if (leveledUp) leveledUpAny = true;
       const name = getDisplayName(c);
       const tradedTag = c.isTraded ? ' (Traded 1.5×)' : '';
       notes.push(
-        `${name} +${gain} XP${tradedTag}${leveledUp ? ` (Lv.${c.level}!)` : ''}`
+        `${name} +${gain} XP${tradedTag}${fromExpAll ? ' (EXP. ALL)' : ''}${leveledUp ? ` (Lv.${c.level}!)` : ''}`
       );
       results.push({
         creature: c,
         name,
         gain,
         tradedTag,
+        fromExpAll,
         leveledUp,
         level: c.level,
         statDeltas: statDeltas || { maxHp: 0, atk: 0, def: 0, spAtk: 0, spDef: 0, spd: 0 },
       });
+    };
+
+    if (useExpAllSplit) {
+      const rawPool = Math.max(1, Math.floor(((baseExp * enemyLevel) / 7) * trainerMult));
+      const participantPool = rawPool * 0.5;
+      const expAllShare = Math.max(1, Math.floor((rawPool * 0.5) / livingParty.length));
+      const activeBaseShare = Math.max(1, Math.floor(participantPool / recipients.length)) + expAllShare;
+      const recipientSet = new Set(recipients);
+
+      for (const c of recipients) {
+        awardEntry(c, activeBaseShare, false);
+      }
+      for (const c of livingParty) {
+        if (!recipientSet.has(c)) {
+          awardEntry(c, expAllShare, true);
+        }
+      }
+    } else {
+      for (const c of recipients) {
+        const tradedMult = c.isTraded ? 1.5 : 1.0;
+        const gain = Math.max(
+          1,
+          Math.floor(((baseExp * enemyLevel) / 7) * trainerMult * tradedMult / participantCount)
+        );
+        const { leveledUp, statDeltas } = this._awardXpAndTrack(c, gain);
+        if (leveledUp) leveledUpAny = true;
+        const name = getDisplayName(c);
+        const tradedTag = c.isTraded ? ' (Traded 1.5×)' : '';
+        notes.push(
+          `${name} +${gain} XP${tradedTag}${leveledUp ? ` (Lv.${c.level}!)` : ''}`
+        );
+        results.push({
+          creature: c,
+          name,
+          gain,
+          tradedTag,
+          fromExpAll: false,
+          leveledUp,
+          level: c.level,
+          statDeltas: statDeltas || { maxHp: 0, atk: 0, def: 0, spAtk: 0, spDef: 0, spd: 0 },
+        });
+      }
     }
 
     return {
@@ -4386,7 +4453,9 @@ export class BattleScene {
           : (audio.playExpTick?.(), null);
       try {
         await this._say(
-          `${entry.name} gained ${entry.gain} EXP. Points!${entry.tradedTag}`,
+          entry.fromExpAll
+            ? `With EXP. ALL, ${entry.name} gained ${entry.gain} EXP. Points!${entry.tradedTag}`
+            : `${entry.name} gained ${entry.gain} EXP. Points!${entry.tradedTag}`,
           1050
         );
       } finally {

@@ -15,9 +15,36 @@ import {
 
 const PI = Math.PI;
 
-function bake(parts) {
+function bake(parts, opts = null) {
   // Part geometries are never uploaded to the GPU (and some are shared/cached rock geos), so no dispose.
-  return mergePartGeometries(parts);
+  const g = mergePartGeometries(parts);
+  if (opts) {
+    g.computeBoundingBox();
+    const bb = g.boundingBox;
+    if (opts.seat && bb.min.y !== 0) {
+      g.translate(0, -bb.min.y, 0);
+      g.computeBoundingBox();
+    }
+    const maxXZ = opts.maxXZ;
+    if (maxXZ) {
+      const mx = Math.max(Math.abs(g.boundingBox.min.x), Math.abs(g.boundingBox.max.x));
+      const mz = Math.max(Math.abs(g.boundingBox.min.z), Math.abs(g.boundingBox.max.z));
+      const m = Math.max(mx, mz);
+      if (m > maxXZ) {
+        const s = maxXZ / m;
+        g.scale(s, 1, s);
+      }
+    }
+    if (opts.maxH) {
+      const h = g.boundingBox.max.y - g.boundingBox.min.y;
+      if (h > opts.maxH) {
+        g.scale(1, opts.maxH / h, 1);
+      }
+    }
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+  }
+  return g;
 }
 
 // Square-tapered 4-sided column (CylinderGeometry with 4 segments rotated 45deg).
@@ -139,11 +166,11 @@ function powerPlantOverrides() {
 function techOverrides(complex) {
   const isRocket = complex === 'rocket_hideout';
   const rack = sharedDungeonGeo(`bp_server_rack_${isRocket ? 'rkt' : 'silph'}`, () => {
-    const plinth = new THREE.BoxGeometry(1.22, 0.1, 0.84);
-    const body = new THREE.BoxGeometry(1.2, 1.08, 0.72);
-    const top = new THREE.BoxGeometry(1.24, 0.08, 0.8);
-    const stripe = new THREE.BoxGeometry(0.9, 0.06, 0.04);
-    const led = new THREE.BoxGeometry(1.0, 0.04, 0.04);
+    const plinth = new THREE.BoxGeometry(1.08, 0.1, 0.80);
+    const body = new THREE.BoxGeometry(1.04, 1.08, 0.68);
+    const top = new THREE.BoxGeometry(1.10, 0.08, 0.76);
+    const stripe = new THREE.BoxGeometry(0.78, 0.06, 0.04);
+    const led = new THREE.BoxGeometry(0.88, 0.04, 0.04);
     const parts = [
       { geo: plinth, pos: [0, 0.05, -0.04], color: 0x111827 },
       { geo: body, pos: [0, 0.64, -0.06], color: isRocket ? 0x1f2937 : 0x475569 },
@@ -151,11 +178,11 @@ function techOverrides(complex) {
     ];
     // Recessed vent stripes (dark slots sunk into the faceplate) + coloured status LED rails
     for (let i = 0; i < 5; i++) {
-      parts.push({ geo: stripe, pos: [0, 0.3 + i * 0.19, 0.3], color: 0x0b1020 });
+      parts.push({ geo: stripe, pos: [0, 0.3 + i * 0.19, 0.28], color: 0x0b1020 });
     }
-    parts.push({ geo: led, pos: [0, 1.12, 0.31], color: isRocket ? 0xdc2626 : 0x22d3ee });
-    parts.push({ geo: led, pos: [0, 0.2, 0.31], color: isRocket ? 0xf59e0b : 0x34d399 });
-    return bake(parts);
+    parts.push({ geo: led, pos: [0, 1.12, 0.29], color: isRocket ? 0xdc2626 : 0x22d3ee });
+    parts.push({ geo: led, pos: [0, 0.2, 0.29], color: isRocket ? 0xf59e0b : 0x34d399 });
+    return bake(parts, { seat: true, maxXZ: 0.56 });
   });
   return { wallCabinetGeo: rack };
 }
@@ -195,20 +222,20 @@ function shipProps() {
   const bunk = sharedDungeonGeo('bp_ship_bunk', () => {
     const post = new THREE.BoxGeometry(0.07, 1.0, 0.07);
     const cap = new THREE.SphereGeometry(0.06, 5, 4);
-    const mattress = new THREE.BoxGeometry(0.66, 0.1, 1.08);
-    const frame = new THREE.BoxGeometry(0.7, 0.05, 1.12);
-    const pillow = new THREE.BoxGeometry(0.46, 0.08, 0.22);
+    const mattress = new THREE.BoxGeometry(0.64, 0.1, 0.96);
+    const frame = new THREE.BoxGeometry(0.68, 0.05, 1.00);
+    const pillow = new THREE.BoxGeometry(0.44, 0.08, 0.2);
     const parts = [];
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      parts.push({ geo: post, pos: [sx * 0.34, 0.5, sz * 0.56], color: 0x5c3416 });
-      parts.push({ geo: cap, pos: [sx * 0.34, 1.03, sz * 0.56], color: 0xd4a017 });
+      parts.push({ geo: post, pos: [sx * 0.33, 0.5, sz * 0.49], color: 0x5c3416 });
+      parts.push({ geo: cap, pos: [sx * 0.33, 1.03, sz * 0.49], color: 0xd4a017 });
     }
     for (const [y, blanket] of [[0.26, 0x1d4ed8], [0.68, 0xb91c1c]]) {
       parts.push({ geo: frame, pos: [0, y - 0.07, 0], color: 0x7c4a21 });
       parts.push({ geo: mattress, pos: [0, y, 0], color: blanket });
-      parts.push({ geo: pillow, pos: [0, y + 0.08, -0.4], color: 0xf8fafc });
+      parts.push({ geo: pillow, pos: [0, y + 0.08, -0.35], color: 0xf8fafc });
     }
-    return bake(parts);
+    return bake(parts, { seat: true, maxXZ: 0.55 });
   });
   return { primaryGeo: crate, secondaryGeo: table, tertiaryGeo: bunk };
 }
@@ -240,8 +267,8 @@ function mansionProps() {
       { geo: plinth, pos: [0, 0.1, 0], color: 0x57534e },
       { geo: col, pos: [0, 0.5, 0], color: 0xbfb8b0, topColor: 0xe7e5e4 },
       { geo: jag, pos: [0.02, 0.8, 0], rot: [0.12, 0.3, -0.1], color: 0xe7e5e4 },
-      { geo: drum, pos: [0.22, 0.2, 0.3], rot: [0, 0.6, 0.15], color: 0xa8a29e },
-    ]);
+      { geo: drum, pos: [0.18, 0.2, 0.24], rot: [0, 0.5, 0], color: 0xa8a29e },
+    ], { seat: true, maxXZ: 0.52 });
   });
   const bookcase = getPropGeometries({ tileset: 'FACILITY', complex: 'pokemon_mansion' }).secondaryGeo;
   return { primaryGeo: tank, secondaryGeo: column, tertiaryGeo: bookcase };
@@ -264,12 +291,12 @@ function forestProps() {
       const a = i * 2.1 + 0.4;
       parts.push({
         geo: root,
-        pos: [Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36],
-        rot: [Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9],
+        pos: [Math.cos(a) * 0.28, 0.04, Math.sin(a) * 0.28],
+        rot: [Math.sin(a) * 0.72, 0, -Math.cos(a) * 0.72],
         color: 0x4a2c12,
       });
     }
-    return bake(parts);
+    return bake(parts, { seat: true, maxXZ: 0.54 });
   });
   const post = sharedDungeonGeo('bp_forest_trail_post', () => {
     const stone = buildFacetedRockGeo(0.2, 0.3, 0.16, 6, 1, 0.14, 0.03, 9);
@@ -320,7 +347,7 @@ function cavernProps(style) {
       return bake([
         { geo: mound, pos: [0, 0, 0], color: 0xcfeaf7, topColor: 0xf0fbff },
         ...crystalSpires(5, 0x5fb4e0, 0xf5fdff, 3, 0.15, 1.15),
-      ]);
+      ], { seat: true, maxXZ: 0.54 });
     });
     const berg = sharedDungeonGeo('bp_seafoam_ice_boulder', () => {
       const a = buildFacetedRockGeo(0.22, 0.52, 0.7, 6, 2, 0.16, 0.06, 5);
@@ -328,7 +355,7 @@ function cavernProps(style) {
       return bake([
         { geo: a, pos: [-0.04, 0, 0], color: 0x8cc9e8, topColor: 0xf4fcff },
         { geo: b, pos: [0.26, 0, -0.16], color: 0x6fb3d8, topColor: 0xe0f5ff },
-      ]);
+      ], { seat: true, maxXZ: 0.54 });
     });
     return { primaryGeo: spikes, secondaryGeo: berg, tertiaryGeo: spikes, emissiveGeo: null, emissiveColor: 0, primaryMatOpts: { vertexColors: true } };
   }
@@ -338,7 +365,7 @@ function cavernProps(style) {
       return bake([
         { geo: base, pos: [0, 0, 0], color: 0x2e2350, topColor: 0x44356f },
         ...crystalSpires(4, 0x7c3aed, 0xe9d5ff, 1, 0.16, 1.25),
-      ]);
+      ], { seat: true, maxXZ: 0.54 });
     });
     const crag = sharedDungeonGeo('bp_cerulean_crag', () => {
       const a = buildFacetedRockGeo(0.2, 0.5, 0.78, 7, 2, 0.17, 0.07, 27);
@@ -347,7 +374,7 @@ function cavernProps(style) {
         { geo: a, pos: [0, 0, 0], color: 0x3b2c59, topColor: 0x6b4a9e },
         { geo: b, pos: [0.24, 0, 0.14], color: 0x2e2350, topColor: 0x5b3f94 },
         ...crystalSpires(2, 0xa855f7, 0xf3e8ff, 5, 0.09, 0.45).map((p) => ({ ...p, pos: [p.pos[0] - 0.1, 0.72, p.pos[2]] })),
-      ]);
+      ], { seat: true, maxXZ: 0.54 });
     });
     return { primaryGeo: spires, secondaryGeo: crag, tertiaryGeo: spires, emissiveGeo: null, emissiveColor: 0, primaryMatOpts: { vertexColors: true } };
   }
@@ -367,7 +394,7 @@ function cavernProps(style) {
     if (style.biomeFeature === 'moonstone_crystal') {
       parts.push(...crystalSpires(2, 0x93c5fd, 0xeff6ff, 2, 0.08, 0.4).map((p) => ({ ...p, pos: [p.pos[0] + 0.1, 0.5, p.pos[2]] })));
     }
-    return bake(parts);
+    return bake(parts, { seat: true, maxXZ: 0.54 });
   });
   const spires = sharedDungeonGeo(`bp_cavern_spire_${key}`, () => {
     const s1 = buildFacetedRockGeo(0.04, 0.26, 1.15, 6, 2, 0.18, 0.06, 29);
@@ -375,7 +402,7 @@ function cavernProps(style) {
     return bake([
       { geo: s1, pos: [0, 0, 0], color: pal.propA, topColor: lighten(pal.propB, 1.0) },
       { geo: s2, pos: [0.24, 0, 0.14], rot: [0.1, 0, -0.14], color: pal.wallCap, topColor: lighten(pal.propA, 1.5) },
-    ]);
+    ], { seat: true, maxXZ: 0.54 });
   });
   return { primaryGeo: crags, secondaryGeo: spires, tertiaryGeo: null, emissiveGeo: null, emissiveColor: 0, primaryMatOpts: { vertexColors: true } };
 }
@@ -420,6 +447,7 @@ export function getCavernWallSet(style) {
   const complex = style.complex;
   const key = `bp_wall_${complex}`;
   const cliffGeo = sharedDungeonGeo(`${key}_cliff`, () => {
+    const norm = { seat: true, maxXZ: 0.59, maxH: 1.08 };
     switch (complex) {
       case 'seafoam_islands': {
         // tapered faceted ice-cliff: central glacier spike + leaning side shards
@@ -430,17 +458,17 @@ export function getCavernWallSet(style) {
           { geo: core, pos: [0, 0, 0], color: 0x5fa6cf, topColor: 0xf4fcff },
           { geo: sideA, pos: [0.3, 0, 0.18], rot: [0.12, 0.5, -0.2], color: 0x78bde0, topColor: 0xe6f7ff },
           { geo: sideB, pos: [-0.3, 0, -0.2], rot: [-0.14, 1.2, 0.22], color: 0x6bb2d9, topColor: 0xdff4ff },
-        ]);
+        ], norm);
       }
       case 'cerulean_cave': {
         const core = buildFacetedRockGeo(0.38, 0.64, 1.0, 7, 2, 0.17, 0.07, 31);
         const shardA = cone(0.12, 0.46, 5);
         const shardB = cone(0.09, 0.34, 5);
         return bake([
-          { geo: core, pos: [0, 0, 0], color: 0x34264f, topColor: 0x6b4a9e },
+          { geo: core, pos: [0, 0, 0], color: 0x3b2c5c, topColor: 0x7855b0 },
           { geo: shardA, pos: [0.24, 0.55, 0.16], rot: [0.2, 0, -0.3], color: 0x9333ea, topColor: 0xe9d5ff },
           { geo: shardB, pos: [-0.22, 0.62, -0.12], rot: [-0.2, 0.8, 0.3], color: 0xa855f7, topColor: 0xf3e8ff },
-        ]);
+        ], norm);
       }
       case 'mt_moon': {
         const core = buildFacetedRockGeo(0.28, 0.64, 1.0, 7, 2, 0.19, 0.08, 17);
@@ -448,7 +476,7 @@ export function getCavernWallSet(style) {
         return bake([
           { geo: core, pos: [0, 0, 0], color: 0x4a475f, topColor: 0x8a86a6 },
           { geo: jag, pos: [0.3, 0, -0.2], rot: [0.1, 0.4, -0.12], color: 0x5a5672, topColor: 0x9a96b6 },
-        ]);
+        ], norm);
       }
       case 'rock_tunnel': {
         const core = buildFacetedRockGeo(0.3, 0.64, 1.0, 7, 2, 0.2, 0.09, 23);
@@ -456,7 +484,7 @@ export function getCavernWallSet(style) {
         return bake([
           { geo: core, pos: [0, 0, 0], color: 0x34241a, topColor: 0x74512f },
           { geo: jag, pos: [-0.3, 0, 0.2], rot: [-0.1, 0.9, 0.14], color: 0x422d1f, topColor: 0x8a6038 },
-        ]);
+        ], norm);
       }
       case 'victory_road': {
         // layered canyon strata: terracotta base -> sandstone band -> rugged cap
@@ -469,23 +497,23 @@ export function getCavernWallSet(style) {
           { geo: mid, pos: [0.02, 0.59, 0], rot: [0, 0.7, 0], color: 0xc98a5a, topColor: 0xd9a46d },
           { geo: up, pos: [0, 0.91, 0], rot: [0, 0.4, 0], color: 0xb87345, topColor: 0xdcb98a },
           { geo: cap, pos: [0, 1.06, 0], color: 0xd9b382, topColor: 0xeed7ae },
-        ]);
+        ], norm);
       }
       case 'digletts_cave': {
         // rounded clay tunnel walls: ellipsoid mound + smaller bump
         const mound = new THREE.SphereGeometry(0.64, 8, 6);
         mound.scale(1, 0.95, 1);
-        mound.translate(0, 0.38, 0);
+        mound.translate(0, 0.60, 0);
         const bump = new THREE.SphereGeometry(0.3, 6, 5);
         return bake([
           { geo: mound, pos: [0, 0, 0], color: 0x7d4f2c, topColor: 0xb98355 },
-          { geo: bump, pos: [0.3, 0.55, 0.2], color: 0x93633a },
-        ]);
+          { geo: bump, pos: [0.24, 0.74, 0.16], color: 0x93633a },
+        ], norm);
       }
       default:
         return bake([
           { geo: buildFacetedRockGeo(0.5, 0.74, 1.0, 7, 2, 0.16, 0.07, 13), pos: [0, 0, 0], color: style.pal.wall ?? 0x475569, topColor: lighten(style.pal.wallCap ?? 0x64748b, 1.6) },
-        ]);
+        ], norm);
     }
   });
   const spireGeo = sharedDungeonGeo(`${key}_spire`, () => {
@@ -516,10 +544,10 @@ export function getCavernWallSet(style) {
 // Per-complex floor/path material tints (multiplies the procedural texture) so the ground
 // reads as the intended biome: warm ochre/rust for Rock Tunnel, terracotta for Victory Road, etc.
 const FLOOR_TINTS = {
-  rock_tunnel: { floor: [2.35, 1.5, 0.7], path: [1.85, 1.32, 0.78] },
-  victory_road: { floor: [1.3, 0.88, 0.72], path: [1.22, 0.9, 0.78] },
-  mt_moon: { floor: [0.97, 0.95, 1.08], path: [0.97, 0.95, 1.06] },
-  cerulean_cave: { floor: [0.9, 0.9, 1.12], path: [0.92, 0.9, 1.1] },
+  rock_tunnel: { floor: [1.75, 1.25, 0.72], path: [1.92, 1.48, 0.92] },
+  victory_road: { floor: [1.28, 0.86, 0.70], path: [1.24, 0.94, 0.82] },
+  mt_moon: { floor: [0.95, 0.93, 1.06], path: [1.0, 0.98, 1.08] },
+  cerulean_cave: { floor: [0.94, 0.92, 1.16], path: [1.02, 0.98, 1.22] },
   seafoam_islands: { floor: [0.92, 1.0, 1.06], path: [0.96, 1.02, 1.06] },
 };
 const _tintCache = new Map();

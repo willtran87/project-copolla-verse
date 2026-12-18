@@ -924,6 +924,7 @@ export function decorateArchitecturalWalls(
     wallHeight = 2.47,
     topY = 2.04,
     wallTopY,
+    doorAsPortal = true,
   } = {}
 ) {
   const stats = { roomId, profile: theme?.profile || '', meshes: 0, instances: 0, layers: {}, skipped: false };
@@ -952,7 +953,12 @@ export function decorateArchitecturalWalls(
   const tileAt = (tx, ty) => (tx < 0 || ty < 0 || tx >= w || ty >= h ? VOID : tiles[ty * w + tx]);
   const isWall = (t) => WALL !== undefined && t === WALL;
   const isWallOrVoid = (t) => t === VOID || isWall(t);
-  const portalIds = [tileIds.DOOR, tileIds.STAIR_UP, tileIds.STAIR_DOWN, tileIds.HIDDEN_STAIRS].filter((v) => v !== undefined);
+  const portalIds = [
+    ...(doorAsPortal ? [tileIds.DOOR] : []),
+    tileIds.STAIR_UP,
+    tileIds.STAIR_DOWN,
+    tileIds.HIDDEN_STAIRS,
+  ].filter((v) => v !== undefined);
   const isPortalTile = (t) => portalIds.includes(t);
   const solidFloorLike = (t) => {
     // true when neighbour is plain walkable-looking floor (used for side ribs)

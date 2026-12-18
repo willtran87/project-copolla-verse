@@ -105,7 +105,6 @@ function copyDevViewerAssetsPlugin() {
     apply: 'build',
     async closeBundle() {
       const distDir = path.resolve(__dirname, 'dist');
-      const isNonTempPng = (name) => name.endsWith('.png') && !name.startsWith('_tmp_');
       const isNonTempViewerImg = (name) => name.endsWith('.webp') && !name.startsWith('_tmp_');
       await Promise.all([
         copyFilesMatching(
@@ -122,9 +121,9 @@ function copyDevViewerAssetsPlugin() {
           isNonTempViewerImg
         ),
         copyFilesMatching(
-          path.resolve(__dirname, 'models/previews'),
-          path.join(distDir, 'models/previews'),
-          isNonTempPng
+          path.resolve(__dirname, 'dev/models/previews'),
+          path.join(distDir, 'dev/models/previews'),
+          isNonTempViewerImg
         ),
       ]);
     },

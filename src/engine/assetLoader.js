@@ -1872,7 +1872,8 @@ export async function instantiateModel(
     getAnchorWorldPos,
     update(dt) {
       if (disposed) return;
-      if (mixer && activeAction) mixer.update(dt);
+      if (!root.visible) return;
+      if (mixer && activeAction && activeAction.getClip()?.tracks?.length > 0) mixer.update(dt);
 
       const safeDt = Math.max(0, Math.min(Number(dt) || 0, 0.1));
       const hasProceduralClip =

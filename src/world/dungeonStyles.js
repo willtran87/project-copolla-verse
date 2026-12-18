@@ -725,30 +725,30 @@ const CAVERN_SUB_STYLES = {
   cerulean_cave: {
     floorVariant: 'cerulean_slate',
     floorCfg: {
-      base: '#3e3561',
-      chips: ['#4c4278', '#332a52', '#5b4e8f'],
-      stroke: 'rgba(15, 10, 38, 0.44)',
-      specks: ['#c084fc', '#1e1b4b'],
+      base: '#3b325c',
+      chips: ['#4a3f75', '#30274d', '#584b8a'],
+      stroke: 'rgba(15, 10, 38, 0.46)',
+      specks: ['#c4b5fd', '#1e1b4b'],
     },
     pathCfg: {
-      grout: '#221b3d',
-      slabs: ['#6d5fa8', '#625499', '#7768b5', '#5a4d8f'],
-      hi: '#a78bfa',
-      lo: '#312e81',
+      grout: '#241c42',
+      slabs: ['#7666b3', '#6a5aa6', '#8170bf', '#605299'],
+      hi: '#c4b5fd',
+      lo: '#3730a3',
     },
     floorTintA: 0xffffff,
     floorTintB: 0xf1ebff,
-    wall: 0x3b2c59,
-    wallCap: 0x251a3b,
-    wallDeep: 0x160f24,
-    curb: 0x1c1330,
-    accent: 0xc084fc,
+    wall: 0x46356b,
+    wallCap: 0x2c2047,
+    wallDeep: 0x181029,
+    curb: 0x1f1636,
+    accent: 0xc4b5fd,
     accentEmissive: 0x7c3aed,
-    water: 0x312e81,
-    waterFoam: 0xa78bfa,
-    propA: 0x4c3d75,
-    propB: 0xc084fc,
-    stair: 0x9b87c9,
+    water: 0x25579e,
+    waterFoam: 0xc4b5fd,
+    propA: 0x564485,
+    propB: 0xc4b5fd,
+    stair: 0xa795d4,
     skirt: 0x0d0919,
     biomeFeature: 'amethyst_crystal',
   },
@@ -877,16 +877,16 @@ const CAVERN_SUB_STYLES = {
 const FACILITY_SUB_STYLES = {
   power_plant: {
     floorCfg: {
-      grout: '#5e6673',
-      shades: ['#8f97a3', '#858d99', '#979fab', '#8a929e'],
-      hi: '#bac2ce',
-      lo: '#636b78',
+      grout: '#4b5360',
+      shades: ['#737c8a', '#6a7380', '#7c8594', '#6f7885'],
+      hi: '#9da7b5',
+      lo: '#505966',
       rivet: '#eab308',
     },
     pathCfg: {
-      grout: '#647080',
-      shades: ['#aab2be', '#9fa8b5', '#b3bbc7', '#a4acb8'],
-      hi: '#d7dfe8',
+      grout: '#5c6675',
+      shades: ['#b0b9c6', '#a5aebc', '#bac2ce', '#a9b2bf'],
+      hi: '#dfe6ef',
       lo: '#717b8a',
       rivet: '#facc15',
       borderAccent: '#f59e0b',
@@ -905,16 +905,16 @@ const FACILITY_SUB_STYLES = {
   },
   rocket_hideout: {
     floorCfg: {
-      grout: '#596475',
-      shades: ['#8893a6', '#7e899c', '#919cb0', '#838ea1'],
-      hi: '#b6c1d4',
-      lo: '#5f6b7d',
+      grout: '#454f61',
+      shades: ['#6d788c', '#636e82', '#768296', '#687387'],
+      hi: '#98a5ba',
+      lo: '#4a5568',
       rivet: '#dc2626',
     },
     pathCfg: {
-      grout: '#647085',
-      shades: ['#a2adc2', '#97a3b8', '#aab5ca', '#9ca7bc'],
-      hi: '#cfd8e8',
+      grout: '#5d687d',
+      shades: ['#a5b0c4', '#9aa6ba', '#afbacc', '#9faab8'],
+      hi: '#d6deeb',
       lo: '#6f7c91',
       borderAccent: '#dc2626',
     },
@@ -932,15 +932,15 @@ const FACILITY_SUB_STYLES = {
   },
   silph_co: {
     floorCfg: {
-      grout: '#64748b',
-      shades: ['#cbd5e1', '#c1ccd9', '#d2dce6', '#b9c5d4'],
-      hi: '#f1f5f9',
-      lo: '#94a3b8',
+      grout: '#5c6b7f',
+      shades: ['#b0bfd1', '#a6b6c9', '#b8c7d9', '#9fb0c4'],
+      hi: '#d8e2ed',
+      lo: '#7f90a6',
       rivet: '#38bdf8',
     },
     pathCfg: {
       grout: '#475569',
-      shades: ['#e2e8f0', '#d6e0eb', '#edf2f7', '#cdd8e6'],
+      shades: ['#e4ecf5', '#d9e3ee', '#edf3f9', '#d2dde9'],
       hi: '#ffffff',
       lo: '#94a3b8',
       borderAccent: '#06b6d4',
@@ -1161,16 +1161,16 @@ export function getDungeonStyle(spec, roomId) {
     };
   } else if (tileset === 'CEMETERY') {
     const floorTex = texArchitecturalTile('cem_floor_v2', {
-      grout: '#64597a',
-      shades: ['#968bae', '#8c81a4', '#9e93b5', '#877c9e'],
-      hi: '#bdb3d4',
-      lo: '#685d80',
+      grout: '#504666',
+      shades: ['#7e7396', '#746a8c', '#867b9e', '#6f6587'],
+      hi: '#a79cbe',
+      lo: '#53496b',
       cracked: true,
     });
     const pathTex = texArchitecturalTile('cem_path_v2', {
-      grout: '#74698a',
-      shades: ['#b0a6c6', '#a59bbb', '#b9b0cf', '#9f95b5'],
-      hi: '#dcd4f0',
+      grout: '#6f6487',
+      shades: ['#b8aed0', '#ada3c4', '#c2b8da', '#a69cbd'],
+      hi: '#e6dff5',
       lo: '#7e7396',
       borderAccent: '#a78bfa',
     });
@@ -1210,21 +1210,27 @@ export function getDungeonStyle(spec, roomId) {
   } else if (tileset === 'LOBBY') {
     const isRocket = complex === 'rocket_hideout';
     const floorTex = texArchitecturalTile(`lobby_v2_${complex}`, {
-      grout: isRocket ? '#596475' : '#64748b',
-      shades: isRocket ? ['#8893a6', '#7e899c', '#919cb0', '#838ea1'] : ['#d4dce6', '#c6d1de', '#dde4ed', '#bcc8d6'],
-      hi: isRocket ? '#b6c1d4' : '#ffffff',
-      lo: isRocket ? '#5f6b7d' : '#94a3b8',
+      grout: isRocket ? '#454f61' : '#64748b',
+      shades: isRocket ? ['#6d788c', '#636e82', '#768296', '#687387'] : ['#b6c4d6', '#acbbcf', '#c0cde0', '#a3b3c7'],
+      hi: isRocket ? '#98a5ba' : '#e2e8f0',
+      lo: isRocket ? '#4a5568' : '#7f90a6',
       borderAccent: isRocket ? '#dc2626' : '#06b6d4',
     });
     const pathTex = isRocket
       ? texArchitecturalTile('lobby_rkt_path_v2', {
-          grout: '#647085',
-          shades: ['#a2adc2', '#97a3b8', '#aab5ca', '#9ca7bc'],
-          hi: '#cfd8e8',
+          grout: '#5d687d',
+          shades: ['#a5b0c4', '#9aa6ba', '#afbacc', '#9faab8'],
+          hi: '#d6deeb',
           lo: '#6f7c91',
           borderAccent: '#dc2626',
         })
-      : floorTex;
+      : texArchitecturalTile('lobby_silph_path_v2', {
+          grout: '#475569',
+          shades: ['#e4ecf5', '#d9e3ee', '#edf3f9', '#d2dde9'],
+          hi: '#ffffff',
+          lo: '#94a3b8',
+          borderAccent: '#06b6d4',
+        });
     const wallTex = texPaneledWall(
       `lobby_v2_${complex}`,
       isRocket ? 0x283142 : 0x4b5c73,

@@ -100,6 +100,20 @@ function applyOverworldSceneAtmosphere() {
   }
 }
 
+const SAFARI_OUTDOOR_ROOMS = new Set([
+  'safari_zone_center',
+  'safari_zone_east',
+  'safari_zone_north',
+  'safari_zone_west',
+]);
+
+const DAYLIGHT_OUTDOOR_ROOMS = new Set([
+  'vermilion_dock',
+  'ss_anne_bow',
+  'celadon_dept_roof',
+  'celadon_mansion_roof',
+]);
+
 function resolveInteriorAtmosphere(roomInfo) {
   const roomId = String(roomInfo?.roomId || roomInfo?.id || state.locationId || '').toLowerCase();
   const complex = String(roomInfo?.complex || '').toLowerCase();
@@ -107,6 +121,12 @@ function resolveInteriorAtmosphere(roomInfo) {
   const theme = String(roomInfo?.theme?.name || roomInfo?.theme || '').toLowerCase();
   const isDarkCave = Boolean(roomInfo?.isDarkCave);
 
+  if (SAFARI_OUTDOOR_ROOMS.has(roomId)) {
+    return { bgColor: 0x7ec8e3, fogColor: 0xdbeee8, fogDensity: 0.0042 };
+  }
+  if (DAYLIGHT_OUTDOOR_ROOMS.has(roomId)) {
+    return { bgColor: 0x87cefa, fogColor: 0xd2ecfc, fogDensity: 0.0038 };
+  }
   if (complex === 'viridian_forest' || roomId === 'viridian_forest') {
     return { bgColor: 0x132216, fogColor: 0x132216, fogDensity: 0.0085 };
   }
@@ -651,6 +671,7 @@ const ensureSummaryUI = createLazySingleton(
       onClose: () => {
         if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
       },
+      onUseFieldMove: (creature, move) => handleUseFieldMove(creature, move),
     });
   }
 );
@@ -1891,7 +1912,7 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
   hud.nearbyLabel = null;
   hud.setInteriorMode(true);
   const isDarkRockTunnel =
-    targetRoom === 'rock_tunnel' &&
+    Boolean(roomInfo?.isDarkCave || targetRoom.startsWith('rock_tunnel')) &&
     !(hasKeyItem('hm05_flash') && hasBadge(HM_REQUIREMENTS.hm05_flash || 'boulder_badge'));
   hud.setDarkCaveMode?.(isDarkRockTunnel);
   hud.show(state);
@@ -2365,6 +2386,19 @@ function handleBattleEnd(res = {}) {
       overworld.markStaticDefeated?.('static_mewtwo');
       overworld.markLegendaryDefeated?.();
     }
+  } else if (outcome === 'calmed_doll' || res.calmedWithDoll) {
+    if (state.activeWildRef) {
+      overworld.markWildDefeated(state.activeWildRef);
+    }
+    if (meta?.staticId === 'tower_marowak') {
+      ensureStateSet('defeatedStatics').add('tower_marowak');
+      ensureStateSet('storyFlags').add('marowak_calmed');
+      state.storyFlags.add('tower_marowak_calmed');
+      postCutsceneFn = () => interiors?.playTowerMarowakAscend?.();
+      syncInteriorsState();
+      hud.setToast("Tossed a Joe Doll! Marowakjoe's spirit was calmed!");
+    }
+  } else if (outcome === 'blackout') {
     const wonTrainerId = trainerId || meta?.trainer?.id;
     if (wonTrainerId) {
       const tr = TRAINERS[wonTrainerId] || meta?.trainer;
@@ -3269,6 +3303,46 @@ function startSafariEncounter(speciesId, level) {
     });
 }
 
+/**
+ * Consumes Fresh Water, Soda Pop, or Lemonade (in that preference order) to
+ * unlock the Saffron City gates and step the thirsty guard aside.
+ */
+function tryGiveDrinkToSaffronGuard(gate = null, npcOverride = null) {
+  let drinkLabel = null;
+  if (hasKeyItem('fresh_water')) {
+    removeKeyItem('fresh_water');
+    drinkLabel = 'Fresh Water';
+  } else if ((state.bag?.soda_pop ?? 0) > 0) {
+    state.bag.soda_pop -= 1;
+    drinkLabel = 'Soda Pop';
+  } else if ((state.bag?.lemonade ?? 0) > 0) {
+    state.bag.lemonade -= 1;
+    drinkLabel = 'Lemonade';
+  }
+  if (!drinkLabel) return false;
+
+  ensureStateSet('storyFlags').add('saffron_unlocked');
+  audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
+  syncOverworldState();
+  saveGame(false);
+  hud.setToast(`Shared ${drinkLabel} with the Saffron Gate Guard! Saffron City gates are open!`);
+  hud.render(state);
+  const guardNpc = npcOverride || STORY_NPCS.find((s) => s.id === 'saffron_thirsty_guard');
+  dialogueUI.show({
+    speaker: gate?.blockedSpeaker || guardNpc?.name || 'Saffron Gate Guard',
+    lines: formatDialogueLines(
+      guardNpc?.dialogueSuccess || [
+        `Oh! ${drinkLabel}?! Glug, glug... Phew, thanks a ton! You can pass into Saffron City anytime!`,
+      ],
+      { playerName: state.playerName, rivalName: state.rivalName }
+    ),
+    onComplete: () => {
+      overworld?.playStoryNpcStepAside?.('saffron_thirsty_guard');
+    },
+  });
+  return true;
+}
+
 function handleInteract(prompt) {
   if (!prompt || (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') || isOverlayOpen()) return;
   overworld.keys.clear();
@@ -3712,27 +3786,7 @@ function handleInteract(prompt) {
 
   if (prompt.kind === 'world_gate') {
     const gate = prompt.gate;
-    if (gate?.flagOrCondition === 'saffron_unlocked' && hasKeyItem('fresh_water')) {
-      removeKeyItem('fresh_water');
-      state.storyFlags.add('saffron_unlocked');
-      audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
-      syncOverworldState();
-      saveGame(false);
-      hud.setToast('Shared Fresh Water with the Saffron Gate Guard! Saffron City gates are open!');
-      hud.render(state);
-      const guardNpc = STORY_NPCS.find((s) => s.id === 'saffron_thirsty_guard');
-      dialogueUI.show({
-        speaker: gate.blockedSpeaker || guardNpc?.name || 'Saffron Gate Guard',
-        lines: formatDialogueLines(
-          guardNpc?.dialogueSuccess || [
-            'Oh! Fresh Water?! Glug, glug... Phew, thanks a ton! You can pass into Saffron City anytime!',
-          ],
-          { playerName: state.playerName, rivalName: state.rivalName }
-        ),
-        onComplete: () => {
-          overworld?.playStoryNpcStepAside?.('saffron_thirsty_guard');
-        },
-      });
+    if (gate?.flagOrCondition === 'saffron_unlocked' && tryGiveDrinkToSaffronGuard(gate)) {
       return;
     }
     audio.playDialog?.() ?? audio.playSelect();
@@ -3933,6 +3987,36 @@ function handleInteract(prompt) {
   if (prompt.kind === 'tower_marowak') {
     const hasScope = hasKeyItem('silph_scope') || Boolean(prompt.hasSilphScope);
     if (!hasScope) {
+      if ((state.bag?.poke_doll ?? 0) > 0) {
+        audio.playSelect?.();
+        choiceModal.open({
+          title: 'Restless Ghost',
+          message: 'A menacing Ghost blocks the stairs! Toss a Joe Doll to calm its spirit?',
+          choices: [
+            {
+              label: 'Toss Joe Doll (Calm Spirit)',
+              onSelect: () => {
+                state.bag.poke_doll = Math.max(0, (state.bag?.poke_doll ?? 0) - 1);
+                ensureStateSet('defeatedStatics').add('tower_marowak');
+                ensureStateSet('storyFlags').add('marowak_calmed');
+                state.storyFlags.add('tower_marowak_calmed');
+                interiors?.playTowerMarowakAscend?.();
+                audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect?.();
+                syncOverworldState();
+                syncInteriorsState();
+                saveGame(false);
+                hud.setToast("Tossed a Joe Doll! Marowakjoe's spirit was calmed!");
+                hud.render(state);
+              },
+            },
+            {
+              label: 'Step Back',
+              onSelect: () => {},
+            },
+          ],
+        });
+        return;
+      }
       audio.playDialog?.() ?? audio.playSelect();
       dialogueUI.show({
         speaker: 'Restless Ghost',
@@ -4351,41 +4435,216 @@ function handleInteract(prompt) {
       return;
     }
 
-    if (npc.kindType === 'vending_machine') {
-      const cost = npc.cost ?? 200;
-      if (hasKeyItem('fresh_water')) {
+    if (npc.kindType === 'coin_patron') {
+      if (!hasCoinCase()) {
         audio.playDialog?.() ?? audio.playSelect();
         dialogueUI.show({
-          speaker: npc.name || 'Rooftop Vending Machine',
-          lines: [
-            'You already carry a crisp FRESH WATER! Bring it to a thirsty Saffron Gate Guard!',
-          ],
+          speaker: npc.name || 'Game Corner Patron',
+          lines: ["Oh, you don't have a Coin Case! Visit the Celadon Diner to get one first!"],
         });
         return;
       }
-      if ((state.money ?? 0) < cost) {
-        audio.playBump?.() ?? audio.playDialog?.();
+      if (flag && state.storyFlags.has(flag)) {
+        audio.playDialog?.() ?? audio.playSelect();
         dialogueUI.show({
-          speaker: npc.name || 'Rooftop Vending Machine',
-          lines: [`Fresh Water costs ₽${cost}, but you only have ₽${(state.money ?? 0).toLocaleString()}!`],
+          speaker: npc.name || 'Game Corner Patron',
+          lines: formatDialogueLines(
+            npc.dialogueDone || ["Hope you're enjoying the Game Corner!"],
+            { playerName: state.playerName, rivalName: state.rivalName }
+          ),
         });
         return;
       }
-      state.money -= cost;
-      addKeyItem('fresh_water');
+      ensureCoinBalance();
+      const amount = Math.max(0, Number(npc.coinAmount ?? 10) || 10);
+      const nextCoins = Math.min(MAX_GAME_COINS, state.coins + amount);
+      const added = Math.max(0, nextCoins - state.coins);
+      state.coins = nextCoins;
       if (flag) state.storyFlags.add(flag);
       audio.playBuy?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
       syncOverworldState();
       syncInteriorsState();
       saveGame(false);
-      hud.setToast(`Bought Fresh Water for ₽${cost}!`);
+      hud.setToast(`Received ${added} Coins!`);
       hud.render(state);
       dialogueUI.show({
-        speaker: npc.name || 'Rooftop Vending Machine',
+        speaker: npc.name || 'Game Corner Patron',
         lines: formatDialogueLines(
-          npc.dialogue?.length
-            ? npc.dialogue
-            : [`Clank! Bought a crisp FRESH WATER for ₽${cost}!`],
+          npc.dialogue || [`Here, take ${added} Coins for the slot machines!`],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        ),
+      });
+      return;
+    }
+
+    if (npc.kindType === 'vending_machine') {
+      const drinks = [
+        { id: 'fresh_water', label: 'Fresh Water (₽200)', name: 'Fresh Water', cost: 200, isKey: true },
+        { id: 'soda_pop', label: 'Soda Pop (₽300)', name: 'Soda Pop', cost: 300, isKey: false },
+        { id: 'lemonade', label: 'Lemonade (₽350)', name: 'Lemonade', cost: 350, isKey: false },
+      ];
+      audio.playSelect?.();
+      choiceModal.open({
+        title: npc.name || 'Rooftop Vending Machine',
+        message: `Insert coins for a cold drink! (Money: ₽${(state.money ?? 0).toLocaleString()})`,
+        choices: drinks.map((drink) => ({
+          label: drink.label,
+          onSelect: () => {
+            if (drink.isKey && hasKeyItem(drink.id)) {
+              audio.playDialog?.() ?? audio.playSelect();
+              dialogueUI.show({
+                speaker: npc.name || 'Rooftop Vending Machine',
+                lines: [
+                  'You already carry a crisp FRESH WATER! Bring it to a thirsty Saffron Gate Guard or the girl on the rooftop!',
+                ],
+              });
+              return;
+            }
+            if ((state.money ?? 0) < drink.cost) {
+              audio.playBump?.() ?? audio.playDialog?.();
+              dialogueUI.show({
+                speaker: npc.name || 'Rooftop Vending Machine',
+                lines: [
+                  `${drink.name} costs ₽${drink.cost}, but you only have ₽${(state.money ?? 0).toLocaleString()}!`,
+                ],
+              });
+              return;
+            }
+            state.money -= drink.cost;
+            if (drink.isKey) {
+              addKeyItem(drink.id);
+            } else {
+              state.bag[drink.id] = (state.bag?.[drink.id] ?? 0) + 1;
+            }
+            if (flag) state.storyFlags.add(flag);
+            audio.playBuy?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
+            syncOverworldState();
+            syncInteriorsState();
+            saveGame(false);
+            hud.setToast(`Bought ${drink.name} for ₽${drink.cost}!`);
+            hud.render(state);
+            dialogueUI.show({
+              speaker: npc.name || 'Rooftop Vending Machine',
+              lines: [`Clank! Bought a crisp ${drink.name.toUpperCase()} for ₽${drink.cost}!`],
+            });
+          },
+        })),
+      });
+      return;
+    }
+
+    if (npc.kindType === 'rooftop_thirsty_girl') {
+      const drinkTrades = [
+        {
+          flag: 'rooftop_girl_fresh_water',
+          drinkId: 'fresh_water',
+          drinkName: 'Fresh Water',
+          isKey: true,
+          tmId: 'tm13_ice_beam',
+          tmName: 'TM13 Ice Beam',
+        },
+        {
+          flag: 'rooftop_girl_soda_pop',
+          drinkId: 'soda_pop',
+          drinkName: 'Soda Pop',
+          isKey: false,
+          tmId: 'tm48_rock_slide',
+          tmName: 'TM48 Rock Slide',
+        },
+        {
+          flag: 'rooftop_girl_lemonade',
+          drinkId: 'lemonade',
+          drinkName: 'Lemonade',
+          isKey: false,
+          tmId: 'tm49_tri_attack',
+          tmName: 'TM49 Tri Attack',
+        },
+      ];
+      const needed = drinkTrades.filter((d) => !state.storyFlags.has(d.flag));
+      if (needed.length === 0) {
+        audio.playDialog?.() ?? audio.playSelect();
+        dialogueUI.show({
+          speaker: npc.name || 'Thirsty Rooftop Girl',
+          lines: [
+            'Thanks for all the delicious drinks! Put those TMs—Ice Beam, Rock Slide, and Tri Attack—to good use!',
+          ],
+        });
+        return;
+      }
+      const held = needed.filter((d) =>
+        d.isKey ? hasKeyItem(d.drinkId) : (state.bag?.[d.drinkId] ?? 0) > 0
+      );
+      if (held.length > 0) {
+        audio.playSelect?.();
+        choiceModal.open({
+          title: npc.name || 'Thirsty Rooftop Girl',
+          message: "I'm so thirsty! Which drink will you share with me?",
+          choices: [
+            ...held.map((d) => ({
+              label: `Give ${d.drinkName} -> ${d.tmName}`,
+              onSelect: () => {
+                if (d.isKey) {
+                  removeKeyItem(d.drinkId);
+                } else {
+                  state.bag[d.drinkId] = Math.max(0, (state.bag?.[d.drinkId] ?? 0) - 1);
+                }
+                state.storyFlags.add(d.flag);
+                state.bag[d.tmId] = (state.bag?.[d.tmId] ?? 0) + 1;
+                audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
+                syncOverworldState();
+                syncInteriorsState();
+                saveGame(false);
+                hud.setToast(`Gave ${d.drinkName} and received ${d.tmName}!`);
+                hud.render(state);
+                dialogueUI.show({
+                  speaker: npc.name || 'Thirsty Rooftop Girl',
+                  lines: [
+                    `Yay! ${d.drinkName}! Glug, glug... So refreshing!`,
+                    `Here, take ${d.tmName} as thanks!`,
+                  ],
+                });
+              },
+            })),
+            { label: 'Maybe Later', onSelect: () => {} },
+          ],
+        });
+        return;
+      }
+      audio.playDialog?.() ?? audio.playSelect();
+      dialogueUI.show({
+        speaker: npc.name || 'Thirsty Rooftop Girl',
+        lines: [
+          "I'm parched! If you buy me a drink from the vending machine, I'll trade you a rare TM!",
+          `Still looking for: ${needed.map((d) => `${d.drinkName} -> ${d.tmName}`).join(', ')}.`,
+        ],
+      });
+      return;
+    }
+
+    if (npc.id === 'saffron_thirsty_guard') {
+      if (state.storyFlags.has('saffron_unlocked')) {
+        audio.playDialog?.() ?? audio.playSelect();
+        dialogueUI.show({
+          speaker: npc.name || 'Saffron Gate Guard',
+          lines: formatDialogueLines(
+            npc.dialogueDone || [
+              'Thanks again for the drink! You can pass into Saffron City anytime!',
+            ],
+            { playerName: state.playerName, rivalName: state.rivalName }
+          ),
+        });
+        return;
+      }
+      if (tryGiveDrinkToSaffronGuard(null, npc)) {
+        return;
+      }
+      audio.playDialog?.() ?? audio.playSelect();
+      dialogueUI.show({
+        speaker: npc.name || 'Saffron Gate Guard',
+        lines: formatDialogueLines(
+          npc.dialogue || [
+            "I'm on guard duty and awfully thirsty... If only I had Fresh Water, Soda Pop, or Lemonade!",
+          ],
           { playerName: state.playerName, rivalName: state.rivalName }
         ),
       });
@@ -4896,9 +5155,140 @@ function handleInteract(prompt) {
   }
 }
 
+function handleUseFieldMove(creature, move) {
+  if (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') return false;
+  const moveKey = String(move?.id || move?.name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+  if (moveKey !== 'dig' && moveKey !== 'teleport' && moveKey !== 'flash') return false;
+
+  summaryUI?.close();
+  startMenuUI?.close();
+  const monLabel =
+    creature?.nickname || SPECIES[creature?.speciesId]?.name || creature?.name || 'Your Copollamon';
+
+  if (moveKey === 'dig') {
+    const roomMeta = state.mode === 'INTERIOR' ? interiors?.getActiveRoomMeta?.() : null;
+    if (state.mode !== 'INTERIOR' || !roomMeta?.isDungeon) {
+      audio.playBump?.() ?? audio.playDialog?.();
+      hud.setToast('Dig can only be used inside a cave or dungeon!');
+      hud.render(state);
+      return false;
+    }
+    audio.playWarp?.() ?? audio.playRun?.() ?? audio.playSelect?.();
+    if (state.surfActive) {
+      state.surfActive = false;
+      overworld?.setSurfActive?.(false);
+    }
+    const targetDoorId = roomMeta.dungeonEntranceDoorId || roomMeta.roomId;
+    const exitPos = overworld?.getDoorExitPosition?.(targetDoorId) || getDoorExitPosition(targetDoorId);
+    const exitZone =
+      overworld?._computeZoneLabel?.(overworld?._getZoneAt?.(exitPos.x, exitPos.z)) ||
+      overworld?.currentZoneName ||
+      'Pallet Town';
+    playRoomFade(() => {
+      overworld.setTrainerPosition(exitPos.x, exitPos.z, exitPos.yaw ?? 0);
+      enterOverworld();
+      recordVisitedLandmark(hud.zoneName, exitPos.x, exitPos.z);
+      hud.setToast(`${monLabel} used Dig! Escaped outside the dungeon!`);
+      saveGame(false);
+      hud.render(state);
+    }, { nextTrack: getOverworldTrack(exitZone) });
+    return true;
+  }
+
+  if (moveKey === 'teleport') {
+    if (state.mode !== 'OVERWORLD') {
+      audio.playBump?.() ?? audio.playDialog?.();
+      hud.setToast('Teleport can only be used outdoors!');
+      hud.render(state);
+      return false;
+    }
+    audio.playWarp?.() ?? audio.playRun?.() ?? audio.playSelect?.();
+    if (state.surfActive) {
+      state.surfActive = false;
+      overworld?.setSurfActive?.(false);
+    }
+    const targetDoorId = state.lastHealCenterDoorId || 'house_1f';
+    const exitPos = overworld?.getDoorExitPosition?.(targetDoorId) || getDoorExitPosition(targetDoorId);
+    overworld.fastTravelTo(exitPos.x, exitPos.z, exitPos.yaw ?? Math.PI);
+    recordVisitedLandmark(hud.zoneName, exitPos.x, exitPos.z);
+    hud.setToast(`${monLabel} used Teleport! Warped back to your last heal point!`);
+    saveGame(false);
+    hud.render(state);
+    return true;
+  }
+
+  // moveKey === 'flash'
+  const reqBadge = HM_REQUIREMENTS.hm05_flash || 'boulder_badge';
+  if (!hasBadge(reqBadge)) {
+    const badgeName = BADGES[reqBadge]?.name || 'Boulder Badge';
+    audio.playBump?.() ?? audio.playDialog?.();
+    hud.setToast(`Flash requires the ${badgeName} to use outside of battle!`);
+    hud.render(state);
+    return false;
+  }
+  const roomMeta =
+    state.mode === 'INTERIOR'
+      ? interiors?.getActiveRoomMeta?.() || interiors?.getCurrentRoom?.() || null
+      : null;
+  const inDarkCave =
+    state.mode === 'INTERIOR' &&
+    Boolean(roomMeta?.isDarkCave || String(state.locationId || '').startsWith('rock_tunnel'));
+  if (!inDarkCave) {
+    audio.playDialog?.() ?? audio.playSelect?.();
+    hud.setToast('Flash can only be used inside a dark cave like Rock Tunnel!');
+    hud.render(state);
+    return false;
+  }
+  hud.setDarkCaveMode?.(false);
+  audio.playBadge?.() ?? audio.playHeal?.() ?? audio.playSelect?.();
+  const activePos = interiors?.trainerPos || overworld?.trainerPos;
+  if (activePos) {
+    vfx.spawnBurst(activePos.clone().add(new THREE.Vector3(0, 1.1, 0)), 'Electric', 28, 4.2, 0.8);
+  }
+  hud.setToast(`${monLabel} used Flash! Lit up the dark cave!`);
+  hud.render(state);
+  return true;
+}
+
 function useItemInOverworld(itemId, partyIdx) {
   const item = ITEMS[itemId];
   const count = state.bag?.[itemId] ?? 0;
+
+  if (itemId === 'hm05_flash') {
+    if (!hasKeyItem('hm05_flash') && count <= 0) return false;
+    const reqBadge = HM_REQUIREMENTS.hm05_flash || 'boulder_badge';
+    if (!hasBadge(reqBadge)) {
+      const badgeName = BADGES[reqBadge]?.name || 'Boulder Badge';
+      audio.playBump?.() ?? audio.playDialog?.();
+      hud.setToast(`HM05 Flash requires the ${badgeName} to use outside of battle!`);
+      hud.render(state);
+      return false;
+    }
+    const curRoom = state.mode === 'INTERIOR' ? interiors?.getCurrentRoom?.() || null : null;
+    const inDarkCave =
+      state.mode === 'INTERIOR' &&
+      Boolean(curRoom?.isDarkCave || String(state.locationId || '').startsWith('rock_tunnel'));
+    if (!inDarkCave) {
+      audio.playDialog?.() ?? audio.playSelect?.();
+      hud.setToast('HM05 Flash can only be used inside a dark cave like Rock Tunnel!');
+      hud.render(state);
+      return false;
+    }
+    hud.setDarkCaveMode?.(false);
+    audio.playBadge?.() ?? audio.playHeal?.() ?? audio.playSelect?.();
+    const activePos = interiors?.trainerPos || overworld?.trainerPos;
+    if (activePos) {
+      vfx.spawnBurst(activePos.clone().add(new THREE.Vector3(0, 1.1, 0)), 'Electric', 28, 4.2, 0.8);
+    }
+    hud.setToast('FLASH lit up the dark cave!');
+    hud.render(state);
+    return true;
+  }
+
   if (!item || count <= 0) return false;
 
   if (item.repelSteps) {
@@ -5467,9 +5857,20 @@ async function boot() {
         blockedMsg = [
           `Halt! You need all 8 Kanto Gym Badges to enter the Indigo League! (Current: ${badgeCount()}/8)`,
         ];
+      } else if ((doorId === 'saffron_gym' || targetRoom === 'saffron_gym') && !state.storyFlags.has('silph_saved')) {
+        blockedSpeaker = 'Team Rocket Grunt';
+        blockedMsg = [
+          'Hey! Saffron Gym is off-limits while Team Rocket occupies Silph Co.!',
+          '(Defeat Giovanni at Silph Co. first!)',
+        ];
+      } else if (doorId === 'pewter_museum' && (state.money ?? 0) < 50) {
+        blockedSpeaker = 'Pewter Museum Receptionist';
+        blockedMsg = [
+          'A ticket for the Pewter Museum of Science costs ₽50. Come back when you have enough!',
+        ];
       }
 
-      if (blockedMsg) {
+      const nudgeBackFromDoor = () => {
         overworld.doorCooldown = 1.0;
         if (door?.exitX !== undefined && door?.exitZ !== undefined && overworld?.trainerPos) {
           const dist = Math.hypot(overworld.trainerPos.x - door.x, overworld.trainerPos.z - door.z);
@@ -5477,10 +5878,45 @@ async function boot() {
             overworld.setTrainerPosition(door.exitX, door.exitZ, door.exitYaw ?? 0);
           }
         }
+      };
+
+      if (blockedMsg) {
+        nudgeBackFromDoor();
         audio.playBump?.() ?? audio.playDialog?.();
         dialogueUI.show({
           speaker: blockedSpeaker,
           lines: blockedMsg,
+        });
+        return;
+      }
+
+      if (doorId === 'pewter_museum') {
+        nudgeBackFromDoor();
+        audio.playSelect?.();
+        choiceModal.open({
+          title: 'Pewter Museum of Science',
+          message: `Admission is ₽50! Would you like to buy a ticket? (Money: ₽${(state.money ?? 0).toLocaleString()})`,
+          choices: [
+            {
+              label: 'Pay ₽50 & Enter',
+              onSelect: () => {
+                if ((state.money ?? 0) < 50) return;
+                state.money -= 50;
+                audio.playBuy?.() ?? audio.playSelect?.();
+                audio.playDoorEnter?.();
+                hud.render(state);
+                saveGame(false);
+                playRoomFade(() => enterInterior(targetRoom, 'default', 'pewter_museum'), {
+                  playSfx: false,
+                  nextTrack: getInteriorTrack(targetRoom),
+                });
+              },
+            },
+            {
+              label: 'Maybe Later',
+              onSelect: () => {},
+            },
+          ],
         });
         return;
       }
@@ -5722,6 +6158,7 @@ async function boot() {
   });
 
     battle = new BattleScene(scene, camera, vfx, {
+      hasKeyItem: (id) => hasKeyItem(id),
       consumeJoeball: (ballId = 'joeball') => {
         const count = state.bag?.[ballId] ?? 0;
         if (count <= 0) return false;

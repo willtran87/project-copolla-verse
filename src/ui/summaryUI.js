@@ -19,6 +19,8 @@ const STAT_LABELS = {
   spd: 'SPD',
 };
 
+const FIELD_MOVES = new Set(['dig', 'teleport', 'flash', 'tm28_dig', 'tm30_teleport', 'hm05_flash']);
+
 function getMoveCategoryMeta(move) {
   const raw = String(move?.category || (move?.power > 0 ? 'physical' : 'status')).toLowerCase();
   if (raw === 'special') return { key: 'special', label: 'Spec', icon: '✨' };
@@ -380,6 +382,12 @@ export class SummaryUI {
         const ppMax = m.maxPp ?? ppCur;
         const pwr = m.power ? m.power : '—';
         const acc = m.accuracy ? `${m.accuracy}%` : '—';
+        const moveIdKey = String(m.id || '').toLowerCase();
+        const moveNameKey = String(m.name || '').toLowerCase();
+        const canUseField =
+          Boolean(this.handlers?.onUseFieldMove) &&
+          (c.hp ?? 0) > 0 &&
+          (FIELD_MOVES.has(moveIdKey) || FIELD_MOVES.has(moveNameKey));
         return `
           <div class="summary-move-card">
             <div class="summary-move-main">
@@ -395,6 +403,7 @@ export class SummaryUI {
               </div>
               ${m.desc ? `<div class="muted" style="font-size:12px;line-height:1.35">${escapeHtml(m.desc)}</div>` : ''}
             </div>
+            ${canUseField ? `<button type="button" class="hud-btn" data-field-move="${idx}">Use</button>` : ''}
             <div class="summary-move-order">
               <button type="button" class="summary-order-btn" data-move-up="${idx}" title="Move up" ${idx === 0 ? 'disabled' : ''}>↑</button>
               <button type="button" class="summary-order-btn" data-move-down="${idx}" title="Move down" ${idx === moves.length - 1 ? 'disabled' : ''}>↓</button>
@@ -487,6 +496,15 @@ export class SummaryUI {
     });
     this.el.querySelectorAll('[data-move-down]').forEach((btn) => {
       btn.addEventListener('click', () => this._reorderMove(Number(btn.dataset.moveDown), 1));
+    });
+    this.el.querySelectorAll('[data-field-move]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.fieldMove);
+        const move = Array.isArray(c.moves) ? c.moves[idx] : null;
+        if (!move) return;
+        audio.playSelect?.();
+        this.handlers?.onUseFieldMove?.(c, move);
+      });
     });
   }
 }

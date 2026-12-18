@@ -800,6 +800,274 @@ function buildWaterWhirlpool(parentGroup, x, z, style) {
 }
 
 /**
+ * Elevated icy-stone pier & stair landing for stair warps placed directly on WATER tiles
+ * (e.g., Seafoam Islands B3F/B4F (20,17) and (21,17)). Rises clearly above water top (-0.04)
+ * to deck height y=+0.21 with beveled icy-stone curbs, handrails, and fused neighbor edges.
+ */
+function buildWaterStairLanding(parentGroup, x, z, isUp, yaw, pal, { tx, ty, joinPlusX = false, joinMinusX = false } = {}) {
+  const grp = new THREE.Group();
+  grp.name = 'WaterStairLanding';
+  grp.position.set(x, 0, z);
+  grp.rotation.y = yaw;
+  grp.userData = {
+    isWaterStairLanding: true,
+    tx,
+    ty,
+    isUp,
+    deckTopY: 0.21,
+    waterTopY: -0.04,
+  };
+  parentGroup.add(grp);
+
+  const deckY = 0.21;
+  const plinthMat = getStdMat(pal.wallDeep ?? 0x1e3447, { roughness: 0.9, metalness: 0.04, flatShading: true });
+  const riserMat = getStdMat(pal.wall ?? 0x4b7494, { roughness: 0.84, metalness: 0.05, flatShading: true });
+  const deckMat = getStdMat(0xd0ecfc, { roughness: 0.78, metalness: 0.04, flatShading: true });
+  const treadMat = getStdMat(0xeef9ff, { roughness: 0.68, metalness: 0.06, flatShading: true });
+  const curbMat = getStdMat(0x7dd3fc, { roughness: 0.74, metalness: 0.08, flatShading: true });
+  const railMat = getStdMat(pal.wallCap ?? 0x2f4d66, { roughness: 0.76, metalness: 0.12, flatShading: true });
+  const shaftMat = getStdMat(0x060b14, { roughness: 0.98, metalness: 0.02, flatShading: true });
+
+  // Solid submerged icy-stone pier foundation from bedrock (-0.42) up to +0.16 (0.20m above water top -0.04)
+  const foundationW = S * 1.02;
+  const foundation = new THREE.Mesh(
+    sharedGeo('wslFoundation', () => new THREE.BoxGeometry(foundationW, 0.58, S * 1.02)),
+    plinthMat
+  );
+  foundation.position.set(0, -0.13, 0);
+  foundation.receiveShadow = true;
+  grp.add(foundation);
+
+  // Beveled stone waterline collar rising slightly out of the water around open edges
+  const waterCollar = new THREE.Mesh(
+    sharedGeo('wslWaterCollar', () => new THREE.BoxGeometry(S * 1.04, 0.10, S * 1.04)),
+    riserMat
+  );
+  waterCollar.position.set(0, 0.01, 0);
+  waterCollar.receiveShadow = true;
+  grp.add(waterCollar);
+
+  // Elevated frosty stone pier deck apron (+0.16..+0.21)
+  const deckSlab = new THREE.Mesh(
+    sharedGeo('wslDeckSlab', () => new THREE.BoxGeometry(S * 1.02, 0.055, S * 1.04)),
+    deckMat
+  );
+  deckSlab.position.set(0, deckY - 0.0275, 0);
+  deckSlab.receiveShadow = true;
+  grp.add(deckSlab);
+
+  // Crisp beveled approach apron step dipping toward the open water side (+Z local)
+  const frontStep = new THREE.Mesh(
+    sharedGeo('wslFrontStep', () => new THREE.BoxGeometry(S * 0.98, 0.08, 0.14)),
+    curbMat
+  );
+  frontStep.position.set(0, 0.09, S * 0.50);
+  frontStep.receiveShadow = true;
+  grp.add(frontStep);
+
+  // Open side flags (1 = local +X, -1 = local -X)
+  const outerSides = [];
+  if (!joinPlusX) outerSides.push(1);
+  if (!joinMinusX) outerSides.push(-1);
+
+  const steps = 4;
+  const stepD = (S * 0.72) / steps;
+
+  if (isUp) {
+    // Ascending B4F -> B3F icy-stone staircase rising cleanly above the pier deck (+0.21 -> +0.85)
+    const amberEmissive = getEmissiveMat(0xf59e0b, 0xd97706, 0.58, { roughness: 0.28, flatShading: true });
+    for (let i = 0; i < steps; i++) {
+      const sz = S * 0.31 - (i + 0.5) * stepD;
+      const stepH = (i + 1) * 0.16;
+      const riser = new THREE.Mesh(
+        sharedGeo(`wslUpRiser_${i}`, () => new THREE.BoxGeometry(S * 0.96, stepH, stepD * 0.96)),
+        riserMat
+      );
+      riser.position.set(0, deckY + stepH * 0.5, sz);
+      riser.receiveShadow = true;
+      grp.add(riser);
+
+      const nosing = new THREE.Mesh(
+        sharedGeo('wslUpNosing', () => new THREE.BoxGeometry(S * 0.98, 0.04, stepD * 1.04)),
+        treadMat
+      );
+      nosing.position.set(0, deckY + stepH + 0.008, sz);
+      nosing.receiveShadow = true;
+      grp.add(nosing);
+    }
+
+    // Back icy-stone parapet cap behind the top landing (-Z local)
+    const backWall = new THREE.Mesh(
+      sharedGeo('wslUpBackWall', () => new THREE.BoxGeometry(S * 1.02, 0.78, 0.12)),
+      railMat
+    );
+    backWall.position.set(0, deckY + 0.39, -S * 0.46);
+    backWall.receiveShadow = true;
+    grp.add(backWall);
+
+    const topBar = new THREE.Mesh(
+      sharedGeo('wslAmberTop', () => new THREE.BoxGeometry(S * 0.90, 0.05, 0.12)),
+      amberEmissive
+    );
+    topBar.position.set(0, deckY + 0.67, -S * 0.38);
+    grp.add(topBar);
+
+    const entryStrip = new THREE.Mesh(
+      sharedGeo('wslUpEntry', () => new THREE.BoxGeometry(S * 0.92, 0.03, 0.09)),
+      amberEmissive
+    );
+    entryStrip.position.set(0, deckY + 0.016, S * 0.43);
+    grp.add(entryStrip);
+
+    // Outer beveled icy-stone curbs, handrails & glowing bollard posts (skipped on shared inner seam!)
+    for (const side of outerSides) {
+      const sx = side * (S * 0.46);
+      const curb = new THREE.Mesh(
+        sharedGeo('wslUpCurb', () => new THREE.BoxGeometry(0.13, 0.76, S * 0.96)),
+        railMat
+      );
+      curb.position.set(sx, deckY + 0.38, -0.02);
+      curb.receiveShadow = true;
+      grp.add(curb);
+
+      const trim = new THREE.Mesh(
+        sharedGeo('wslUpCurbTrim', () => new THREE.BoxGeometry(0.15, 0.06, S * 0.98)),
+        curbMat
+      );
+      trim.position.set(sx, deckY + 0.77, -0.02);
+      grp.add(trim);
+
+      const backPost = new THREE.Mesh(
+        sharedGeo('wslPostCap', () => new THREE.BoxGeometry(0.16, 0.12, 0.16)),
+        amberEmissive
+      );
+      backPost.position.set(sx, deckY + 0.84, -S * 0.42);
+      grp.add(backPost);
+
+      const frontBollard = new THREE.Mesh(
+        sharedGeo('wslFrontBollard', () => new THREE.BoxGeometry(0.14, 0.32, 0.14)),
+        railMat
+      );
+      frontBollard.position.set(sx, deckY + 0.16, S * 0.42);
+      grp.add(frontBollard);
+
+      const frontCap = new THREE.Mesh(
+        sharedGeo('wslFrontCap', () => new THREE.BoxGeometry(0.16, 0.09, 0.16)),
+        amberEmissive
+      );
+      frontCap.position.set(sx, deckY + 0.35, S * 0.42);
+      grp.add(frontCap);
+    }
+  } else {
+    // Descending B3F -> B4F elevated icy-stone pier collar with recessed shaft ABOVE water top (-0.04)
+    const cyanMat = getEmissiveMat(0x38bdf8, 0x0284c7, 0.62, { roughness: 0.26, flatShading: true });
+    const goldMat = getEmissiveMat(0xfacc15, 0xca8a04, 0.45, { roughness: 0.3, flatShading: true });
+
+    // Raised stairwell rim on top of pier deck so descending pit is unmistakable & never submerged
+    const rimTopY = deckY + 0.12;
+    const shaftFloor = new THREE.Mesh(
+      sharedGeo('wslDnShaftBot', () => new THREE.BoxGeometry(S * 0.98, 0.05, S * 0.86)),
+      shaftMat
+    );
+    shaftFloor.position.set(0, -0.015, -0.06);
+    grp.add(shaftFloor);
+
+    const backWall = new THREE.Mesh(
+      sharedGeo('wslDnBackWall', () => new THREE.BoxGeometry(S * 1.02, 0.34, 0.14)),
+      railMat
+    );
+    backWall.position.set(0, 0.17, -S * 0.45);
+    backWall.receiveShadow = true;
+    grp.add(backWall);
+
+    const backCap = new THREE.Mesh(
+      sharedGeo('wslDnBackCap', () => new THREE.BoxGeometry(S * 1.02, 0.06, 0.16)),
+      curbMat
+    );
+    backCap.position.set(0, rimTopY + 0.04, -S * 0.45);
+    grp.add(backCap);
+
+    // Visible descending icy-stone steps stepping cleanly from deck (+0.21) down to +0.01 (above water -0.04!)
+    for (let i = 0; i < steps; i++) {
+      const sz = S * 0.30 - (i + 0.5) * stepD;
+      const yTop = deckY - 0.02 - i * 0.05;
+      const stepBody = new THREE.Mesh(
+        sharedGeo('wslDnStep', () => new THREE.BoxGeometry(S * 0.94, 0.06, stepD * 0.96)),
+        riserMat
+      );
+      stepBody.position.set(0, yTop - 0.03, sz);
+      stepBody.receiveShadow = true;
+      grp.add(stepBody);
+
+      const tread = new THREE.Mesh(
+        sharedGeo('wslDnTread', () => new THREE.BoxGeometry(S * 0.94, 0.022, stepD * 1.0)),
+        treadMat
+      );
+      tread.position.set(0, yTop + 0.004, sz);
+      tread.receiveShadow = true;
+      grp.add(tread);
+    }
+
+    // Crisp cyan & gold pier threshold trim facing the open water approach (+Z local)
+    const cyanBar = new THREE.Mesh(
+      sharedGeo('wslDnCyanBar', () => new THREE.BoxGeometry(S * 0.90, 0.036, 0.10)),
+      cyanMat
+    );
+    cyanBar.position.set(0, deckY + 0.018, S * 0.44);
+    grp.add(cyanBar);
+
+    const goldSub = new THREE.Mesh(
+      sharedGeo('wslDnGoldSub', () => new THREE.BoxGeometry(S * 0.96, 0.02, 0.14)),
+      goldMat
+    );
+    goldSub.position.set(0, deckY + 0.008, S * 0.44);
+    grp.add(goldSub);
+
+    // Outer beveled icy-stone curbs, handrails & glowing cyan/gold corner bollards
+    for (const side of outerSides) {
+      const sx = side * (S * 0.46);
+      const curb = new THREE.Mesh(
+        sharedGeo('wslDnCurb', () => new THREE.BoxGeometry(0.13, 0.36, S * 0.96)),
+        railMat
+      );
+      curb.position.set(sx, 0.18, -0.02);
+      curb.receiveShadow = true;
+      grp.add(curb);
+
+      const cap = new THREE.Mesh(
+        sharedGeo('wslDnCurbTrim', () => new THREE.BoxGeometry(0.15, 0.055, S * 0.98)),
+        curbMat
+      );
+      cap.position.set(sx, rimTopY + 0.05, -0.02);
+      grp.add(cap);
+
+      const handrail = new THREE.Mesh(
+        sharedGeo('wslDnRail', () => new THREE.BoxGeometry(0.06, 0.05, S * 0.84)),
+        curbMat
+      );
+      handrail.position.set(sx, deckY + 0.40, -0.02);
+      grp.add(handrail);
+
+      for (const pz of [S * 0.40, -S * 0.42]) {
+        const post = new THREE.Mesh(
+          sharedGeo('wslDnPost', () => new THREE.BoxGeometry(0.13, 0.24, 0.13)),
+          railMat
+        );
+        post.position.set(sx, rimTopY + 0.12, pz);
+        grp.add(post);
+
+        const glow = new THREE.Mesh(
+          sharedGeo('wslDnPostGlow', () => new THREE.BoxGeometry(0.15, 0.09, 0.15)),
+          pz > 0 ? goldMat : cyanMat
+        );
+        glow.position.set(sx, rimTopY + 0.26, pz);
+        grp.add(glow);
+      }
+    }
+  }
+}
+
+/**
  * Loads a real .glb into `parent` (safe fallback: if the model fails to load, the procedural
  * placeholder stays). `hide` meshes are hidden once the model is attached. The promise is
  * registered in room._pendingModels so room warm-up waits on it, like interiors.js does.
@@ -1769,16 +2037,24 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
   skirt.receiveShadow = false;
   grp.add(skirt);
 
-  // Map warp lookup for doorway/whirlpool visual coverage
+  // Map warp lookup for doorway/whirlpool/water-stair visual coverage
   const warpByCoord = new Map();
   const warpCoordSet = new Set();
+  const waterStairCoordSet = new Set();
   for (const w of spec.warps || []) {
     const key = `${w.x},${w.y}`;
     warpByCoord.set(key, w);
     warpCoordSet.add(key);
+    if (tileAt(tiles, spec.w, spec.h, w.x, w.y) === DUNGEON_TILES.WATER && w.kind === 'stairs') {
+      waterStairCoordSet.add(key);
+    }
   }
 
+  const isElevatorRoom = roomId === 'rocket_hideout_elevator' || roomId === 'silph_co_elevator';
+  const isSsAnneBow = roomId === 'ss_anne_bow';
+
   const isRoyalCarpetTile = (cx, cy) =>
+    !isElevatorRoom &&
     tileAt(tiles, spec.w, spec.h, cx, cy) === DUNGEON_TILES.DOOR &&
     !warpCoordSet.has(`${cx},${cy}`);
 
@@ -1820,6 +2096,10 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
   const doorMatXforms = [];
   const carpetXforms = [];
   const carpetTrimXforms = [];
+  const elevatorTrimXforms = [];
+  const bowGunwaleXforms = [];
+  const bowRailXforms = [];
+  const bowBollardXforms = [];
   const healBaseXforms = [];
   const healGlowXforms = [];
   const warpBaseXforms = [];
@@ -1900,9 +2180,9 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
               y: 0,
               z,
               ry: yaw,
-              sx: 1.05,
+              sx: 1.0,
               sy: cliffH,
-              sz: 1.05,
+              sz: 1.0,
             });
             if (adjOpen && jitter > 0.42) {
               const spireH = 0.55 + hash2D(tx + 11, ty + 5) * 0.55;
@@ -1931,6 +2211,33 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
             }
           } else {
             wallDeepXforms.push({ x, y: 0.755, z });
+          }
+        } else if (isSsAnneBow && tx < 14) {
+          // Open-air S.S. Anne bow prow: low white steel gunwale + brass/mahogany railing overlooking the sea,
+          // while preserving the full mahogany bulkhead at tx >= 14 framing the ss_anne_3f stairs.
+          const adjNonWallCardinal = cardinalDirs.filter(([dx, dy]) => !isWallOrVoid(tileAt(tiles, spec.w, spec.h, tx + dx, ty + dy)));
+          const isIsolatedDeckPillar =
+            tx >= 5 &&
+            tx <= 11 &&
+            ty >= 3 &&
+            ty <= 10 &&
+            adjNonWallCardinal.length >= 2 &&
+            !cardinalDirs.some(([dx, dy]) => tileAt(tiles, spec.w, spec.h, tx + dx, ty + dy) === DUNGEON_TILES.WATER);
+          if (isIsolatedDeckPillar) {
+            floorXforms.push({ x, y: -0.21, z });
+            floorColors.push((tx + ty) % 2 === 0 ? pal.floorTintA : pal.floorTintB);
+            bowBollardXforms.push({ x, y: 0, z });
+          } else {
+            bowGunwaleXforms.push({ x, y: 0.12, z });
+            const hasDeckOrSea =
+              nearOpen ||
+              cardinalDirs.some(([dx, dy]) => {
+                const nt = tileAt(tiles, spec.w, spec.h, tx + dx, ty + dy);
+                return nt === DUNGEON_TILES.WATER || nt === DUNGEON_TILES.VOID;
+              });
+            if (hasDeckOrSea) {
+              bowRailXforms.push({ x, y: 0.44, z });
+            }
           }
         } else {
           // Architectural paneled walls (SHIP, FACILITY, LOBBY, CEMETERY, UNDERGROUND, INTERIOR)
@@ -1963,7 +2270,47 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
           }
         }
         if (warpHere) {
-          buildWaterWhirlpool(grp, x, z, style);
+          if (warpHere.kind === 'stairs') {
+            // Find open water approach side (+Z local) so player swimming/surfing sees the stair pier directly
+            let approachYaw = 0;
+            let bestScore = -1;
+            const approachDirs = [
+              [0, 1, 0],
+              [0, -1, Math.PI],
+              [1, 0, Math.PI * 0.5],
+              [-1, 0, -Math.PI * 0.5],
+            ];
+            for (const [dx, dy, ay] of approachDirs) {
+              const nt = tileAt(tiles, spec.w, spec.h, tx + dx, ty + dy);
+              const score =
+                nt === DUNGEON_TILES.WATER
+                  ? 10
+                  : isWalkableBase(nt)
+                  ? 8
+                  : nt === DUNGEON_TILES.VOID
+                  ? 0
+                  : 2;
+              if (score > bestScore) {
+                bestScore = score;
+                approachYaw = ay;
+              }
+            }
+            const targetIsUpper = /b3f/i.test(warpHere.warpTo || '') && /b4f/i.test(roomId);
+            const isUp = targetIsUpper || !/b4f/i.test(warpHere.warpTo || '');
+            // Local +X in Three.js after rotation.y = yaw maps to world (cos(yaw), -sin(yaw))
+            const px = Math.round(Math.cos(approachYaw));
+            const py = Math.round(-Math.sin(approachYaw));
+            const joinPlusX = waterStairCoordSet.has(`${tx + px},${ty + py}`);
+            const joinMinusX = waterStairCoordSet.has(`${tx - px},${ty - py}`);
+            buildWaterStairLanding(grp, x, z, isUp, approachYaw, pal, {
+              tx,
+              ty,
+              joinPlusX,
+              joinMinusX,
+            });
+          } else {
+            buildWaterWhirlpool(grp, x, z, style);
+          }
         }
         continue;
       }
@@ -2053,6 +2400,10 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
             isElevator: warpHere.kind === 'elevator' || warpHere.isElevatorTrigger,
             isCabinDoor: isCabinDoorWarp(spec, roomId, warpHere),
           });
+        } else if (isElevatorRoom) {
+          // Non-warp DOOR tiles inside elevators (e.g. Rocket Hideout Elevator (2,2)/(3,2)):
+          // crisp brushed-steel industrial floor plate & accent trim — never a fake exit doormat or mansion carpet!
+          elevatorTrimXforms.push({ x, y: 0.012, z });
         } else {
           // Non-warp DOOR tiles (e.g. Pokémon Mansion grand crimson carpet runner)
           carpetXforms.push({ x, y: 0.014, z });
@@ -2440,6 +2791,63 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
     }
   }
 
+  if (bowGunwaleXforms.length) {
+    buildInstancedLayer(
+      grp,
+      sharedGeo('ssAnneBowGunwale', () => new THREE.BoxGeometry(S * 1.004, 0.66, S * 1.004)),
+      getStdMat(0xe2e8f0, { roughness: 0.72, metalness: 0.08, flatShading: true }),
+      bowGunwaleXforms,
+      null,
+      { castShadow: true, receiveShadow: true }
+    );
+  }
+  if (bowRailXforms.length) {
+    const bowRailGeo = sharedGeo('ssAnneBowRail', () => {
+      const cap = new THREE.BoxGeometry(S * 1.02, 0.08, S * 1.02);
+      const barX = new THREE.BoxGeometry(S * 0.86, 0.055, 0.075);
+      const barZ = new THREE.BoxGeometry(0.075, 0.055, S * 0.86);
+      const post = new THREE.BoxGeometry(0.11, 0.36, 0.11);
+      return mergePartGeometries([
+        { geo: cap, pos: [0, 0.04, 0], color: 0x6b3c22 },
+        { geo: post, pos: [-S * 0.38, 0.22, -S * 0.38], color: 0xf8fafc },
+        { geo: post, pos: [S * 0.38, 0.22, -S * 0.38], color: 0xf8fafc },
+        { geo: post, pos: [-S * 0.38, 0.22, S * 0.38], color: 0xf8fafc },
+        { geo: post, pos: [S * 0.38, 0.22, S * 0.38], color: 0xf8fafc },
+        { geo: barX, pos: [0, 0.40, -S * 0.38], color: 0xeab308 },
+        { geo: barX, pos: [0, 0.40, S * 0.38], color: 0xeab308 },
+        { geo: barZ, pos: [-S * 0.38, 0.40, 0], color: 0xeab308 },
+        { geo: barZ, pos: [S * 0.38, 0.40, 0], color: 0xeab308 },
+      ]);
+    });
+    buildInstancedLayer(
+      grp,
+      bowRailGeo,
+      getStdMat(0xffffff, { roughness: 0.48, metalness: 0.25, flatShading: true, vertexColors: true }),
+      bowRailXforms,
+      null,
+      { castShadow: false, receiveShadow: true }
+    );
+  }
+  if (bowBollardXforms.length) {
+    const bollardGeo = sharedGeo('ssAnneBowBollard', () => {
+      const plinth = new THREE.BoxGeometry(0.76, 0.14, 0.76);
+      const post = new THREE.CylinderGeometry(0.18, 0.22, 0.50, 6);
+      const cap = new THREE.CylinderGeometry(0.24, 0.20, 0.10, 6);
+      return mergePartGeometries([
+        { geo: plinth, pos: [0, 0.07, 0], color: 0x334155 },
+        { geo: post, pos: [0, 0.39, 0], color: 0x5b321b },
+        { geo: cap, pos: [0, 0.67, 0], color: 0xeab308 },
+      ]);
+    });
+    buildInstancedLayer(
+      grp,
+      bollardGeo,
+      getStdMat(0xffffff, { roughness: 0.52, metalness: 0.24, flatShading: true, vertexColors: true }),
+      bowBollardXforms,
+      null,
+      { castShadow: true, receiveShadow: true }
+    );
+  }
   // Stylized multi-blade tall grass tufts
   if (grassPadXforms.length) {
     buildInstancedLayer(
@@ -2569,7 +2977,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
       buildInstancedLayer(
         grp,
         propInfo.emissiveGeo,
-        getEmissiveMat(propInfo.emissiveColor, propInfo.emissiveColor, 0.75, { roughness: 0.2 }),
+        getEmissiveMat(propInfo.emissiveColor, propInfo.emissiveColor, 0.75, { roughness: 0.2, flatShading: true }),
         propEmissiveXforms,
         null,
         { castShadow: false, receiveShadow: false }
@@ -2584,6 +2992,26 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
       sharedGeo('doorExitMat', () => new THREE.BoxGeometry(S * 0.90, 0.028, S * 0.90)),
       mats.exitMat,
       doorMatXforms
+    );
+  }
+  if (elevatorTrimXforms.length) {
+    const accentHex = spec.complex === 'rocket_hideout' ? 0xdc2626 : 0x22d3ee;
+    const elevPlateGeo = sharedGeo(`elevCabTrim_${spec.complex}`, () => {
+      const plate = new THREE.BoxGeometry(S * 0.96, 0.024, S * 0.96);
+      const strip = new THREE.BoxGeometry(S * 0.88, 0.030, 0.08);
+      return mergePartGeometries([
+        { geo: plate, pos: [0, 0, 0], color: 0x475569 },
+        { geo: strip, pos: [0, 0.004, -S * 0.40], color: accentHex },
+        { geo: strip, pos: [0, 0.004, S * 0.40], color: 0x94a3b8 },
+      ]);
+    });
+    buildInstancedLayer(
+      grp,
+      elevPlateGeo,
+      getStdMat(0xffffff, { roughness: 0.56, metalness: 0.22, flatShading: true, vertexColors: true }),
+      elevatorTrimXforms,
+      null,
+      { castShadow: false, receiveShadow: true }
     );
   }
   if (carpetXforms.length) {

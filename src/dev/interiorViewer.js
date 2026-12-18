@@ -27,6 +27,17 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+const OPEN_AIR_ATMOSPHERES = {
+  safari_zone_center: { bg: '#7ec8e3', fogColor: 0xdbeee8, fogDensity: 0.0042, hemiSky: 0xf4fbff, hemiGround: 0x5c8a47, hemiIntensity: 1.28, sunColor: 0xfff6dc, sunIntensity: 1.75, fillIntensity: 0.48, exposure: 1.06 },
+  safari_zone_east: { bg: '#7ec8e3', fogColor: 0xdbeee8, fogDensity: 0.0042, hemiSky: 0xf4fbff, hemiGround: 0x5c8a47, hemiIntensity: 1.28, sunColor: 0xfff6dc, sunIntensity: 1.75, fillIntensity: 0.48, exposure: 1.06 },
+  safari_zone_north: { bg: '#7ec8e3', fogColor: 0xdbeee8, fogDensity: 0.0042, hemiSky: 0xf4fbff, hemiGround: 0x5c8a47, hemiIntensity: 1.28, sunColor: 0xfff6dc, sunIntensity: 1.75, fillIntensity: 0.48, exposure: 1.06 },
+  safari_zone_west: { bg: '#7ec8e3', fogColor: 0xdbeee8, fogDensity: 0.0042, hemiSky: 0xf4fbff, hemiGround: 0x5c8a47, hemiIntensity: 1.28, sunColor: 0xfff6dc, sunIntensity: 1.75, fillIntensity: 0.48, exposure: 1.06 },
+  vermilion_dock: { bg: '#87cefa', fogColor: 0xd2ecfc, fogDensity: 0.0038, hemiSky: 0xf0f9ff, hemiGround: 0x3b6e8c, hemiIntensity: 1.32, sunColor: 0xfff8e7, sunIntensity: 1.82, fillIntensity: 0.52, exposure: 1.08 },
+  ss_anne_bow: { bg: '#87cefa', fogColor: 0xd2ecfc, fogDensity: 0.0038, hemiSky: 0xf0f9ff, hemiGround: 0x3b6e8c, hemiIntensity: 1.32, sunColor: 0xfff8e7, sunIntensity: 1.82, fillIntensity: 0.52, exposure: 1.08 },
+  celadon_dept_roof: { bg: '#87cefa', fogColor: 0xd2ecfc, fogDensity: 0.0038, hemiSky: 0xf0f9ff, hemiGround: 0x64748b, hemiIntensity: 1.3, sunColor: 0xfff8e7, sunIntensity: 1.8, fillIntensity: 0.5, exposure: 1.08 },
+  celadon_mansion_roof: { bg: '#87cefa', fogColor: 0xd2ecfc, fogDensity: 0.0038, hemiSky: 0xf0f9ff, hemiGround: 0x64748b, hemiIntensity: 1.3, sunColor: 0xfff8e7, sunIntensity: 1.8, fillIntensity: 0.5, exposure: 1.08 },
+};
+
 const LIGHTING_PRESETS = {
   indoor: {
     label: 'Indoor',
@@ -738,6 +749,7 @@ class InteriorDevViewer {
       this.sunLight.shadow.camera.far = Math.max(90, lScale * 75);
       this.sunLight.shadow.camera.updateProjectionMatrix();
 
+      this._syncRoomAtmosphere(roomId);
       this._applyWireframe();
       this._rebuildOverlays();
       this._applyCameraPreset(this.cameraPreset);
@@ -759,18 +771,54 @@ class InteriorDevViewer {
     }
   }
 
+  _syncRoomAtmosphere(roomId) {
+    const key = String(roomId || '').toLowerCase();
+    const outdoor = OPEN_AIR_ATMOSPHERES[key];
+    if (outdoor) {
+      this.scene.background.set(outdoor.bg);
+      this.scene.fog = new THREE.FogExp2(outdoor.fogColor, outdoor.fogDensity);
+      this.hemiLight.color.setHex(outdoor.hemiSky);
+      this.hemiLight.groundColor.setHex(outdoor.hemiGround);
+      this.hemiLight.intensity = outdoor.hemiIntensity;
+      this.sunLight.color.setHex(outdoor.sunColor);
+      this.sunLight.intensity = outdoor.sunIntensity;
+      this.fillLight.intensity = outdoor.fillIntensity;
+      if (this.renderer) {
+        this.renderer.toneMappingExposure = outdoor.exposure;
+      }
+      return;
+    }
+    this._applyLightingPreset(this.lightingPreset);
+  }
+
   _applyLightingPreset(presetKey) {
     const preset = LIGHTING_PRESETS[presetKey] || LIGHTING_PRESETS.indoor;
     this.lightingPreset = presetKey;
-    this.scene.background.set(preset.bg);
-    this.hemiLight.color.setHex(preset.hemiSky);
-    this.hemiLight.groundColor.setHex(preset.hemiGround);
-    this.hemiLight.intensity = preset.hemiIntensity;
-    this.sunLight.color.setHex(preset.sunColor);
-    this.sunLight.intensity = preset.sunIntensity;
-    this.fillLight.intensity = preset.fillIntensity;
-    if (this.renderer) {
-      this.renderer.toneMappingExposure = preset.exposure;
+    const outdoor = OPEN_AIR_ATMOSPHERES[String(this.selectedRoomId || '').toLowerCase()];
+    if (outdoor && presetKey === 'indoor') {
+      this.scene.background.set(outdoor.bg);
+      this.scene.fog = new THREE.FogExp2(outdoor.fogColor, outdoor.fogDensity);
+      this.hemiLight.color.setHex(outdoor.hemiSky);
+      this.hemiLight.groundColor.setHex(outdoor.hemiGround);
+      this.hemiLight.intensity = outdoor.hemiIntensity;
+      this.sunLight.color.setHex(outdoor.sunColor);
+      this.sunLight.intensity = outdoor.sunIntensity;
+      this.fillLight.intensity = outdoor.fillIntensity;
+      if (this.renderer) {
+        this.renderer.toneMappingExposure = outdoor.exposure;
+      }
+    } else {
+      this.scene.background.set(preset.bg);
+      this.scene.fog = null;
+      this.hemiLight.color.setHex(preset.hemiSky);
+      this.hemiLight.groundColor.setHex(preset.hemiGround);
+      this.hemiLight.intensity = preset.hemiIntensity;
+      this.sunLight.color.setHex(preset.sunColor);
+      this.sunLight.intensity = preset.sunIntensity;
+      this.fillLight.intensity = preset.fillIntensity;
+      if (this.renderer) {
+        this.renderer.toneMappingExposure = preset.exposure;
+      }
     }
 
     this.rootEl?.querySelectorAll('[data-light-preset]').forEach((btn) => {

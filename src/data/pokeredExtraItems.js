@@ -98,7 +98,7 @@ export const POKERED_EXTRA_HIDDEN_ITEMS = [
   {
     id: 'hidden_r25_ether',
     zone: 'Route 25',
-    ...mapPt('Route25', 38, 2),
+    ...mapPt('Route25', 38, 4), // Walkable tile south of fence (canonical 38,2 is enclosed behind fence/ledge)
     itemId: 'ether',
     qty: 1,
     hint: 'Buried somewhere in Route 25—sweep the area with the Joe-Finder.',

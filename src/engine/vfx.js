@@ -1706,7 +1706,7 @@ export class VfxManager {
     const orbRad = radius * 1.35;
     const orbMat = makeBeamOrbMaterial({ cCore, cMain, hdrBoost });
     const edgeMat = new THREE.LineBasicMaterial({
-      color: cCore.clone().multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
+      color: _tmpColor.copy(cCore).multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
       transparent: true,
       opacity: 0.95,
       depthWrite: false,
@@ -2217,7 +2217,7 @@ export class VfxManager {
       } else if (shape === 'bubble') {
         const mat = makeProjectileOrbMaterial({ cMain, cCore, hdrBoost });
         const edgeMat = new THREE.LineBasicMaterial({
-          color: cCore.clone().multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
+          color: _tmpColor.copy(cCore).multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
           transparent: true,
           opacity: 0.65,
           depthWrite: false,
@@ -2240,7 +2240,7 @@ export class VfxManager {
           depthWrite: false,
         });
         const edgeMat = new THREE.LineBasicMaterial({
-          color: cCore.clone().multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
+          color: _tmpColor.copy(cCore).multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
           transparent: true,
           opacity: 0.9,
           depthWrite: false,
@@ -2365,7 +2365,7 @@ export class VfxManager {
 
     const edgeGeo = this._geoCache.icosa1Edges;
     const edgeMat = new THREE.LineBasicMaterial({
-      color: cSec.clone().multiplyScalar(Math.min(1.42, hdrBoost * 0.82)),
+      color: _tmpColor.copy(cSec).multiplyScalar(Math.min(1.42, hdrBoost * 0.82)),
       transparent: true,
       opacity,
       depthWrite: false,

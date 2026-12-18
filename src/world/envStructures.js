@@ -597,11 +597,18 @@ export function buildDetailedLedges({
     }
 
     // Overhanging sunlit grass / highland stone turf lip + crisp directional undercut shadow
-    const dropShadowMat = stdMat(isRock ? 0x182230 : 0x1e1109, { flatShading: true, roughness: 0.94 });
-    const dropShadow = new THREE.Mesh(boxGeo(w + 0.14, 0.06, 0.24), dropShadowMat);
-    dropShadow.position.set(0, 0.415, 0.43);
+    const dropShadowMat = stdMat(isRock ? 0x101824 : 0x140b06, { flatShading: true, roughness: 0.96 });
+    const dropShadow = new THREE.Mesh(boxGeo(w + 0.2, 0.08, 0.28), dropShadowMat);
+    dropShadow.position.set(0, 0.405, 0.44);
     dropShadow.receiveShadow = true;
     grp.add(dropShadow);
+
+    const sideBevelMat = stdMat(isRock ? 0x334155 : 0x4b2a17, { flatShading: true, roughness: 0.92 });
+    for (const side of [-1, 1]) {
+      const sideBevel = new THREE.Mesh(boxGeo(0.08, 0.22, 0.86), sideBevelMat);
+      sideBevel.position.set(side * (w * 0.5 + 0.09), 0.34, 0.08);
+      grp.add(sideBevel);
+    }
 
     const capMesh = new THREE.Mesh(boxGeo(w + 0.18, 0.095, 0.92), lipMat);
     capMesh.position.set(0, 0.485, 0.08);
@@ -616,8 +623,8 @@ export function buildDetailedLedges({
     grp.add(backLip);
 
     // Bright jump-direction edge trim bar
-    const jumpTrim = new THREE.Mesh(boxGeo(w + 0.16, 0.062, 0.115), trimMat);
-    jumpTrim.position.set(0, 0.468, 0.515);
+    const jumpTrim = new THREE.Mesh(boxGeo(w + 0.18, 0.072, 0.125), trimMat);
+    jumpTrim.position.set(0, 0.468, 0.52);
     grp.add(jumpTrim);
 
     // Directional chevron studs along front lip pointing in jump direction (+Z)

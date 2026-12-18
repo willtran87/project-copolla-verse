@@ -116,6 +116,7 @@ const WARP_DEST_TO_DOOR = {
   CELADON_POKECENTER: { doorId: 'joe_center_celadon', roomId: 'joe_center', label: 'Celadon Joe-Center', kind: 'center' },
   CELADON_MART_1F: { doorId: 'celadon_dept', roomId: 'celadon_dept', label: 'Celadon Dept. Store', kind: 'mart' },
   GAME_CORNER: { doorId: 'joe_corner', roomId: 'joe_corner', label: 'Celadon Game Corner', kind: 'corner' },
+  GAME_CORNER_PRIZE_ROOM: { doorId: 'joe_corner_prize_room', roomId: 'joe_corner_prize_room', label: 'Game Corner Prize Exchange', kind: 'corner' },
   CELADON_MANSION_1F: { doorId: 'celadon_mansion', roomId: 'celadon_mansion', label: 'Celadon Condominiums', kind: 'house' },
   CELADON_GYM: { doorId: 'celadon_gym', roomId: 'celadon_gym', label: 'Celadon Gym', kind: 'gym' },
   CELADON_DINER: { doorId: 'celadon_diner', roomId: 'celadon_diner', label: 'Celadon Diner', kind: 'house' },
@@ -688,6 +689,22 @@ export class Overworld {
     this._spatialStamp = 0;
 
     this._frameCount = 0;
+    // Pre-filtered active-nearby entity lists (rebuilt by _rebuildNearbyLists)
+    this._nearbyDirty = true;
+    this._nearbyDoors = [];
+    this._nearbyNpcs = [];
+    this._nearbyStory = [];
+    this._nearbyGates = [];
+    this._nearbyOrbs = [];
+    this._nearbyStatic = [];
+    this._nearbyWild = [];
+    this._nearbyTrainers = [];
+    this._deadWild = [];
+    this._nearbyLenSig = '';
+    this._promptLastX = NaN;
+    this._promptLastZ = NaN;
+    this._promptLastYaw = NaN;
+    this._promptLastZone = null;
     this._lastCullX = Infinity;
     this._lastCullZ = Infinity;
     this._camDesiredPos = new THREE.Vector3();
@@ -735,12 +752,51 @@ export class Overworld {
   }
 
   _initTileSets() {
-    this.functionalDoorSet = new Set(
-      this.doors.map((d) => {
-        const { tx, tz } = worldToTile(d.x, d.z);
-        return `${tx},${tz}`;
-      })
-    );
+    this.functionalDoorSet = new Set();
+    for (const d of this.doors) {
+      const tiles =
+        Array.isArray(d.pairTiles) && d.pairTiles.length > 0
+          ? d.pairTiles
+          : (() => {
+              const { tx, tz } = worldToTile(d.x, d.z);
+              return [[tx, tz]];
+            })();
+      let minTx = Infinity;
+      let maxTx = -Infinity;
+      let minTz = Infinity;
+      let maxTz = -Infinity;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (const [tx, tz] of tiles) {
+        this.functionalDoorSet.add(`${tx},${tz}`);
+        if (tx < minTx) minTx = tx;
+        if (tx > maxTx) maxTx = tx;
+        if (tz < minTz) minTz = tz;
+        if (tz > maxTz) maxTz = tz;
+        const p = tileToWorld(tx, tz);
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.z < minZ) minZ = p.z;
+        if (p.z > maxZ) maxZ = p.z;
+      }
+      if (Array.isArray(d.pairTiles) && d.pairTiles.length > 0) {
+        d._cx = (minX + maxX) * 0.5;
+        d._cz = (minZ + maxZ) * 0.5;
+        d._hw = (maxX - minX) * 0.5;
+        d._hd = (maxZ - minZ) * 0.5;
+        d._spanX = maxTx - minTx + 1;
+        d._spanZ = maxTz - minTz + 1;
+      } else {
+        d._cx = d.x;
+        d._cz = d.z;
+        d._hw = 0;
+        d._hd = 0;
+        d._spanX = 1;
+        d._spanZ = 1;
+      }
+    }
     this.excludeCliffSet = new Set();
     for (const lm of this.landmarks) {
       if (lm.kind !== 'cave' && lm.id !== 'lavender_tower') continue;
@@ -1160,7 +1216,8 @@ uniform float uGrassSwayAmp;`
           (t.defeated && t.data?.despawnsOnDefeat && !t.departing) ||
           (t.data?.clearedByTrainer && this.defeatedTrainers.has(t.data.clearedByTrainer)) ||
           (t.data?.clearedByFlag && this.storyFlags.has(t.data.clearedByFlag)) ||
-          (t.data?.requiresStoryFlag && !this.storyFlags.has(t.data.requiresStoryFlag)))
+          (t.data?.requiresStoryFlag && !this.storyFlags.has(t.data.requiresStoryFlag)) ||
+          (typeof t.data?.requiresBadges === 'number' && this.badges.size < t.data.requiresBadges))
     );
   }
 
@@ -1205,6 +1262,7 @@ uniform float uGrassSwayAmp;`
       g.blocked = blocked;
       if (g.group) g.group.visible = blocked;
     }
+    this._nearbyDirty = true;
   }
 
   markCutBushCleared(id) {
@@ -1326,7 +1384,7 @@ uniform float uGrassSwayAmp;`
       const set = storyFlags instanceof Set ? storyFlags : new Set(storyFlags);
       this.storyFlags = new Set(set);
     }
-    if (defeatedTrainers || storyFlags) {
+    if (defeatedTrainers || storyFlags || badges) {
       for (const t of this.trainerEntities) {
         if (t.inst?.root) {
           t.inst.root.visible = !this._isTrainerRemoved(t);
@@ -1404,6 +1462,77 @@ uniform float uGrassSwayAmp;`
     }
   }
 
+  _computeNearbyLenSig() {
+    // numeric fingerprint (no per-frame string allocation)
+    let h = this.doors.length;
+    h = h * 8191 + this.npcEntities.length;
+    h = h * 8191 + this.storyEntities.length;
+    h = h * 8191 + this.worldGateEntities.length;
+    h = h * 8191 + this.orbEntities.length;
+    h = h * 8191 + this.staticEntities.length;
+    h = h * 8191 + this.wildCreatures.length;
+    h = h * 8191 + this.trainerEntities.length;
+    return h % 2147483647;
+  }
+
+  /**
+   * Build pre-filtered arrays of entities within a padded radius (entCullRadius 68 + 10 = 78u,
+   * or everything when top-down inspect is on) so update() never scans the full Kanto arrays.
+   * Dead wild creatures are tracked separately so they always respawn.
+   */
+  _rebuildNearbyLists(px, pz) {
+    this._nearbyDirty = false;
+    this._nearbyLenSig = this._computeNearbyLenSig();
+    const showAll = Boolean(this._inspectTopDown);
+    const rad = showAll ? Infinity : 78;
+    const rSq = showAll ? Infinity : rad * rad;
+
+    const doors = this._nearbyDoors;
+    doors.length = 0;
+    for (let i = 0; i < this.doors.length; i++) {
+      const d = this.doors[i];
+      const dcx = typeof d._cx === 'number' ? d._cx : d.x;
+      const dcz = typeof d._cz === 'number' ? d._cz : d.z;
+      const nx = Math.max(dcx - (d._hw || 0), Math.min(dcx + (d._hw || 0), px));
+      const nz = Math.max(dcz - (d._hd || 0), Math.min(dcz + (d._hd || 0), pz));
+      const ddx = px - nx;
+      const ddz = pz - nz;
+      if (ddx * ddx + ddz * ddz <= rSq) doors.push(d);
+    }
+
+    const fill = (out, src) => {
+      out.length = 0;
+      for (let i = 0; i < src.length; i++) {
+        const e = src[i];
+        const dx = e.x - px;
+        const dz = e.z - pz;
+        if (showAll || dx * dx + dz * dz <= rSq) out.push(e);
+      }
+    };
+    fill(this._nearbyNpcs, this.npcEntities);
+    fill(this._nearbyStory, this.storyEntities);
+    fill(this._nearbyGates, this.worldGateEntities);
+    fill(this._nearbyOrbs, this.orbEntities);
+    for (let i = 0; i < this.staticEntities.length; i++) this.staticEntities[i]._animIdx = i;
+    fill(this._nearbyStatic, this.staticEntities);
+    fill(this._nearbyTrainers, this.trainerEntities);
+
+    const nearWild = this._nearbyWild;
+    const dead = this._deadWild;
+    nearWild.length = 0;
+    dead.length = 0;
+    for (let i = 0; i < this.wildCreatures.length; i++) {
+      const w = this.wildCreatures[i];
+      if (!w.alive) {
+        dead.push(w);
+        continue;
+      }
+      const dx = w.pos.x - px;
+      const dz = w.pos.z - pz;
+      if (showAll || dx * dx + dz * dz <= rSq) nearWild.push(w);
+    }
+  }
+
   _updateVisibilityCulling(force = false) {
     const px = this.trainerPos.x;
     const pz = this.trainerPos.z;
@@ -1414,6 +1543,7 @@ uniform float uGrassSwayAmp;`
     }
     this._lastCullX = px;
     this._lastCullZ = pz;
+    this._rebuildNearbyLists(px, pz);
 
     const showAll = Boolean(this._inspectTopDown);
     const cullDist = 75;
@@ -1550,6 +1680,7 @@ uniform float uGrassSwayAmp;`
         t.inst.root.visible = false;
       }
     }
+    this._nearbyDirty = true;
     this.encounterCooldown = 2.0;
     this._promptKey = '';
     this.currentPrompt = null;
@@ -1604,6 +1735,7 @@ uniform float uGrassSwayAmp;`
       found.collected = true;
       if (found.inst?.root) found.inst.root.visible = false;
     }
+    this._nearbyDirty = true;
   }
 
   markHiddenItemCollected(hiddenId) {
@@ -1626,6 +1758,7 @@ uniform float uGrassSwayAmp;`
       this.defeatedStatics.add(found.id);
       if (found.aliasId) this.defeatedStatics.add(found.aliasId);
     }
+    this._nearbyDirty = true;
     if (staticId === 'static_mewtwo') {
       if (this.legendaryEntity) this.legendaryEntity.defeated = true;
       if (this.legendaryRing) this.legendaryRing.visible = false;
@@ -1716,6 +1849,8 @@ uniform float uGrassSwayAmp;`
     wildRef.alive = false;
     if (wildRef.inst?.root) wildRef.inst.root.visible = false;
     wildRef.respawnTimer = 14.0;
+    if (!this._deadWild.includes(wildRef)) this._deadWild.push(wildRef);
+    this._nearbyDirty = true;
   }
 
   _buildTerrain() {
@@ -2729,11 +2864,13 @@ uniform float uGrassSwayAmp;`
       bills_cottage: { wall: 0xfefce8, roof: 0x0d9488 },
       route5_daycare: { wall: 0xfff1f2, roof: 0xe11d48 },
       vermilion_fan_club: { wall: 0xfef3c7, roof: 0xd97706 },
+      cerulean_badge_house: { wall: 0xf1f5f9, roof: 0x0284c7 },
       cerulean_trashed_house: { wall: 0xf1f5f9, roof: 0x2563eb },
       celadon_mansion: { wall: 0xf1f5f9, roof: 0x0f766e, wallHeight: 3.2 },
       route16_fly_house: { wall: 0xf8fafc, roof: 0x7c3aed },
       fuji_house: { wall: 0xf5f3ff, roof: 0x6d28d9 },
       warden_house: { wall: 0xfef9c3, roof: 0x65a30d },
+      fuchsia_good_rod_house: { wall: 0xfdf2f8, roof: 0xbe185d },
       safari_secret_house: { wall: 0xecfdf5, roof: 0x15803d },
     };
 
@@ -3237,12 +3374,42 @@ uniform float uGrassSwayAmp;`
               wallColor: 0xe7e5e4,
               roofColor: 0x57534e,
               trimColor: 0x292524,
-              doorColor: 0x44403c,
+              accentColor: 0xfacc15,
+              doorColor: 0x78350f,
+              hasNeonBand: true,
               style: 'mansion',
               skipObstacle: true,
               doorOffsetX: tileToWorld(59, 59).x - wingCx,
               doorFacing: 'south',
             });
+            // Distinct East Wing entrance cornice & museum gold lanterns
+            const eDoorPos = tileToWorld(59, 59);
+            const wingDoorZ = southEdge + 0.04;
+            const wingBaseY = getEffectiveGroundHeight(eDoorPos.x, wingDoorZ) - 0.04;
+            const wingSign = new THREE.Group();
+            wingSign.position.set(eDoorPos.x, wingBaseY, wingDoorZ);
+            const signMat = this._stdMat(0x1e293b, { flatShading: true, roughness: 0.72 });
+            const goldAccent = this._stdMat(0xfacc15, {
+              emissive: 0xd97706,
+              emissiveIntensity: 0.35,
+              roughness: 0.3,
+              metalness: 0.6,
+            });
+            const plaque = new THREE.Mesh(this._boxGeo(1.75, 0.24, 0.12), signMat);
+            plaque.position.set(0, 1.98, 0.14);
+            wingSign.add(plaque);
+            const goldBar = new THREE.Mesh(this._boxGeo(1.55, 0.1, 0.05), goldAccent);
+            goldBar.position.set(0, 1.98, 0.2);
+            wingSign.add(goldBar);
+            for (const sx of [-0.72, 0.72]) {
+              const post = new THREE.Mesh(this._boxGeo(0.14, 1.72, 0.14), signMat);
+              post.position.set(sx, 0.98, 0.16);
+              wingSign.add(post);
+              const lamp = new THREE.Mesh(this._boxGeo(0.14, 0.18, 0.14), goldAccent);
+              lamp.position.set(sx, 1.56, 0.22);
+              wingSign.add(lamp);
+            }
+            this._registerStaticGroup(wingSign, eDoorPos.x, wingDoorZ, 4);
           }
         }
       } else if (lm.kind === 'shop') {
@@ -3264,11 +3431,11 @@ uniform float uGrassSwayAmp;`
           ...doorwayOpts(foot),
         });
       } else if (lm.kind === 'corner') {
-        const foot = claimBuildingFootprint(lm, 4, 4);
+        const foot = claimBuildingFootprint(lm, 5, 4);
         this._buildStylizedBuilding({
           x: foot ? foot.cx : lm.x,
           z: foot ? foot.cz : lm.z,
-          width: foot ? foot.w : 3.8,
+          width: foot ? foot.w : 6.2,
           depth: foot ? foot.d : 3.0,
           wallHeight: 2.55,
           roofHeight: 1.35,
@@ -3276,6 +3443,25 @@ uniform float uGrassSwayAmp;`
           roofColor: 0xb91c1c,
           trimColor: 0xfacc15,
           doorColor: 0x312e81,
+          hasNeonBand: true,
+          style: 'arcade',
+          skipObstacle: true,
+          ...doorwayOpts(foot),
+        });
+      } else if (lm.kind === 'prize_exchange') {
+        const foot = claimBuildingFootprint(lm, 5, 4);
+        this._buildStylizedBuilding({
+          x: foot ? foot.cx : lm.x,
+          z: foot ? foot.cz : lm.z,
+          width: foot ? foot.w : 6.2,
+          depth: foot ? foot.d : 3.0,
+          wallHeight: 2.45,
+          roofHeight: 1.25,
+          wallColor: 0xfefce8,
+          roofColor: 0x7e22ce,
+          trimColor: 0xfacc15,
+          accentColor: 0x10b981,
+          doorColor: 0x4c1d95,
           hasNeonBand: true,
           style: 'arcade',
           skipObstacle: true,
@@ -3431,9 +3617,11 @@ uniform float uGrassSwayAmp;`
     if (entry.isFallback || !entry.gltf) {
       const geo = new THREE.ConeGeometry(targetHeight * 0.3, targetHeight, 6);
       geo.translate(0, targetHeight * 0.5, 0);
-      const baseMat = new THREE.MeshLambertMaterial({
+      const baseMat = new THREE.MeshStandardMaterial({
         color: fallbackColor,
         flatShading: true,
+        roughness: 0.86,
+        metalness: 0.02,
       });
       const mat = isGrass ? this._attachGrassSwayShader(baseMat) : baseMat;
       const instMesh = new THREE.InstancedMesh(geo, mat, placements.length);
@@ -3531,9 +3719,11 @@ uniform float uGrassSwayAmp;`
     if (entry.isFallback || !entry.gltf) {
       const geo = new THREE.ConeGeometry(targetHeight * 0.3, targetHeight, 6);
       geo.translate(0, targetHeight * 0.5, 0);
-      const baseMat = new THREE.MeshLambertMaterial({
+      const baseMat = new THREE.MeshStandardMaterial({
         color: fallbackColor,
         flatShading: true,
+        roughness: 0.86,
+        metalness: 0.02,
       });
       const mat = isGrass ? this._attachGrassSwayShader(baseMat) : baseMat;
       this._emitChunkedBatches(buckets, geo, mat, {
@@ -5217,41 +5407,58 @@ uniform float uGrassSwayAmp;`
     const arrowTipGeo = this._boxGeo(0.11, 0.052, 0.11);
 
     for (const d of this.doors) {
-      const isNorth = (d.exitZ ?? d.z) < d.z;
-      const isDouble = d.doorId === 'ss_anne' || d.doorId === 'indigo_lobby';
+      const dir = d.preferDir || ((d.exitZ ?? d.z) < d.z ? 'n' : 's');
+      const isNorth = dir === 'n';
+      const isEast = dir === 'e';
+      const isWest = dir === 'w';
+      const isEWFace = isEast || isWest;
+      const matCx = typeof d._cx === 'number' ? d._cx : d.x;
+      const matCz = typeof d._cz === 'number' ? d._cz : d.z;
+      const spanX = d._spanX || 1;
+      const spanZ = d._spanZ || 1;
+      const isDouble =
+        spanX >= 2 ||
+        spanZ >= 2 ||
+        d.doorId === 'ss_anne' ||
+        d.doorId === 'indigo_lobby' ||
+        d.doorId === 'celadon_mansion_back';
       const isBridgeAdj =
         d.doorId === 'ss_anne' ||
         d.doorId === 'seafoam_islands' ||
         d.doorId === 'seafoam_islands_w';
-      const zShift =
+      const shift =
         d.kind !== 'cave' && d.kind !== 'ship' && d.doorId !== 'pokemon_tower'
-          ? isNorth
-            ? -0.06
-            : 0.06
+          ? 0.06
           : 0;
-      const mz = d.z + zShift;
+      const mx = matCx + (isWest ? -shift : isEast ? shift : 0);
+      const mz = matCz + (isNorth ? -shift : !isEWFace ? shift : 0);
 
       let groundY = Math.max(
-        getEffectiveGroundHeight(d.x, mz),
-        getEffectiveGroundHeight(d.x - 0.65, mz - 0.42),
-        getEffectiveGroundHeight(d.x + 0.65, mz - 0.42),
-        getEffectiveGroundHeight(d.x - 0.65, mz + 0.42),
-        getEffectiveGroundHeight(d.x + 0.65, mz + 0.42)
+        getEffectiveGroundHeight(mx, mz),
+        getEffectiveGroundHeight(mx - 0.65, mz - 0.42),
+        getEffectiveGroundHeight(mx + 0.65, mz - 0.42),
+        getEffectiveGroundHeight(mx - 0.65, mz + 0.42),
+        getEffectiveGroundHeight(mx + 0.65, mz + 0.42)
       );
       if (isBridgeAdj) {
         groundY = Math.max(
           groundY,
-          getEffectiveGroundHeight(d.x, d.z + (isNorth ? -TILE_SIZE : TILE_SIZE))
+          getEffectiveGroundHeight(mx, matCz + (isNorth ? -TILE_SIZE : TILE_SIZE))
         );
       }
 
       const matGrp = new THREE.Group();
-      matGrp.position.set(d.x, groundY + 0.055, mz);
+      matGrp.position.set(mx, groundY + 0.055, mz);
       if (isNorth) {
         matGrp.rotation.y = Math.PI;
+      } else if (isWest) {
+        matGrp.rotation.y = -Math.PI * 0.5;
+      } else if (isEast) {
+        matGrp.rotation.y = Math.PI * 0.5;
       }
       if (isDouble) {
-        matGrp.scale.set(1.55, 1, 1);
+        const stretch = isEWFace ? Math.max(1.55, spanZ * 0.85) : Math.max(1.55, spanX * 0.85);
+        matGrp.scale.set(stretch, 1, 1);
       }
 
       const stonePad = new THREE.Mesh(padGeo, stonePadMat);
@@ -6627,7 +6834,15 @@ uniform float uGrassSwayAmp;`
     const px = this.trainerPos.x;
     const pz = this.trainerPos.z;
     this._updateVisibilityCulling(false);
-
+    if (
+      this._nearbyDirty ||
+      (this._frameCount % 30) === 0 ||
+      this._nearbyLenSig !== this._computeNearbyLenSig()
+    ) {
+      this._rebuildNearbyLists(px, pz);
+    }
+    const frameCount = this._frameCount;
+    const LOD_SQ = 26 * 26;
     this._grassSwayUniforms.uGrassTime.value = elapsed;
     this._grassSwayUniforms.uGrassSwayAmp.value = this.grassSwayEnabled ? 1.0 : 0.0;
 
@@ -6638,11 +6853,18 @@ uniform float uGrassSwayAmp;`
 
     // Check building Door Mats
     if (this.doorCooldown <= 0 && !this._trainerAlertPending) {
-      for (let i = 0; i < this.doors.length; i++) {
-        const d = this.doors[i];
+      const nearDoors = this._nearbyDoors;
+      for (let i = 0; i < nearDoors.length; i++) {
+        const d = nearDoors[i];
         if (d.doorId === 'cerulean_cave' && !this.hallOfFame) continue;
-        const ddx = px - d.x;
-        const ddz = pz - d.z;
+        const dcx = typeof d._cx === 'number' ? d._cx : d.x;
+        const dcz = typeof d._cz === 'number' ? d._cz : d.z;
+        const dhw = d._hw || 0;
+        const dhd = d._hd || 0;
+        const nx = Math.max(dcx - dhw, Math.min(dcx + dhw, px));
+        const nz = Math.max(dcz - dhd, Math.min(dcz + dhd, pz));
+        const ddx = px - nx;
+        const ddz = pz - nz;
         if (ddx * ddx + ddz * ddz < 0.7225) {
           this.doorCooldown = 0.85;
           this.keys.clear();
@@ -6652,44 +6874,61 @@ uniform float uGrassSwayAmp;`
       }
     }
 
-    // Update NPCs, Story NPCs & Trainers
-    for (let i = 0; i < this.npcEntities.length; i++) {
-      const n = this.npcEntities[i];
+    // Update NPCs, Story NPCs & Trainers (pre-filtered nearby lists; >26u gets 30 Hz anim LOD)
+    const nearNpcs = this._nearbyNpcs;
+    for (let i = 0; i < nearNpcs.length; i++) {
+      const n = nearNpcs[i];
       const dx = n.x - px;
       const dz = n.z - pz;
-      if (dx * dx + dz * dz <= cullSq) {
-        n.inst?.update(dt);
+      const distSq = dx * dx + dz * dz;
+      if (distSq <= cullSq) {
+        if (distSq > LOD_SQ) {
+          if (((frameCount + i) & 1) === 0) n.inst?.update(dt * 2);
+        } else {
+          n.inst?.update(dt);
+        }
       }
     }
-    for (let i = 0; i < this.storyEntities.length; i++) {
-      const st = this.storyEntities[i];
+    const nearStory = this._nearbyStory;
+    for (let i = 0; i < nearStory.length; i++) {
+      const st = nearStory[i];
       if (st.departed || (st.isPedestal && st.collected)) continue;
       const dx = st.x - px;
       const dz = st.z - pz;
       const distSq = dx * dx + dz * dz;
+      if (distSq > cullSq) continue;
+      const lod = distSq > LOD_SQ;
+      if (lod && ((frameCount + i) & 1) !== 0) continue;
       if (st.isPedestal) {
-        if (distSq <= cullSq && st.inst?.root) {
+        if (st.inst?.root) {
           st.inst.root.position.y = st.baseY + Math.sin(elapsed * 2.8 + st.phase) * 0.08;
           st.inst.root.rotation.y = elapsed * 1.2 + st.phase;
         }
-      } else if (distSq <= cullSq) {
-        st.inst?.update(dt);
+      } else {
+        st.inst?.update(lod ? dt * 2 : dt);
       }
     }
-    for (let i = 0; i < this.worldGateEntities.length; i++) {
-      const g = this.worldGateEntities[i];
+    const nearGates = this._nearbyGates;
+    for (let i = 0; i < nearGates.length; i++) {
+      const g = nearGates[i];
       if (!g.blocked || !g.guardInst) continue;
       const dx = g.x - px;
       const dz = g.z - pz;
-      if (dx * dx + dz * dz <= cullSq) {
-        g.guardInst.update(dt);
+      const distSq = dx * dx + dz * dz;
+      if (distSq <= cullSq) {
+        if (distSq > LOD_SQ) {
+          if (((frameCount + i) & 1) === 0) g.guardInst.update(dt * 2);
+        } else {
+          g.guardInst.update(dt);
+        }
       }
     }
     this._checkTrainerSight(dt, elapsed, px, pz, cullSq);
 
     // Animate collectible item orbs
-    for (let i = 0; i < this.orbEntities.length; i++) {
-      const o = this.orbEntities[i];
+    const nearOrbs = this._nearbyOrbs;
+    for (let i = 0; i < nearOrbs.length; i++) {
+      const o = nearOrbs[i];
       if (o.collected) continue;
       const odx = o.x - px;
       const odz = o.z - pz;
@@ -6700,21 +6939,41 @@ uniform float uGrassSwayAmp;`
     }
 
     // Animate Static Copollamons (Snorlax, Articuno, Zapdos, Moltres, Mewtwo)
-    for (let i = 0; i < this.staticEntities.length; i++) {
-      const s = this.staticEntities[i];
+    const nearStatic = this._nearbyStatic;
+    for (let i = 0; i < nearStatic.length; i++) {
+      const s = nearStatic[i];
       if (s.defeated) continue;
       const sdx = s.x - px;
       const sdz = s.z - pz;
-      if (sdx * sdx + sdz * sdz <= cullSq) {
+      const sdSq = sdx * sdx + sdz * sdz;
+      if (sdSq <= cullSq) {
+        const lod = sdSq > LOD_SQ;
+        if (lod && ((frameCount + i) & 1) !== 0) continue;
         if (s.isFloating && s.inst?.root) {
-          s.inst.root.position.y = s.baseY + Math.sin(elapsed * 2.2 + i) * 0.18;
-          s.inst.root.rotation.y = Math.sin(elapsed * 0.6 + i) * 0.35;
+          s.inst.root.position.y = s.baseY + Math.sin(elapsed * 2.2 + s._animIdx) * 0.18;
+          s.inst.root.rotation.y = Math.sin(elapsed * 0.6 + s._animIdx) * 0.35;
         }
-        s.inst?.update(dt);
+        s.inst?.update(lod ? dt * 2 : dt);
       }
     }
 
-    this._updateInteractionPrompt();
+    {
+      const pdx = px - this._promptLastX;
+      const pdz = pz - this._promptLastZ;
+      let pdyaw = this.trainerYaw - this._promptLastYaw;
+      if (pdyaw < 0) pdyaw = -pdyaw;
+      const settled =
+        this._promptLastZone === this.currentZoneName &&
+        pdx * pdx + pdz * pdz < 0.04 * 0.04 &&
+        pdyaw < 0.04;
+      if (!settled || (frameCount & 3) === 0) {
+        this._promptLastX = px;
+        this._promptLastZ = pz;
+        this._promptLastYaw = this.trainerYaw;
+        this._promptLastZone = this.currentZoneName;
+        this._updateInteractionPrompt();
+      }
+    }
 
     const zTx = Math.floor(px / TILE_SIZE + 170);
     const zTz = Math.floor(pz / TILE_SIZE + 180);
@@ -6729,42 +6988,58 @@ uniform float uGrassSwayAmp;`
       this.callbacks.onZoneChange?.(zoneLabel);
     }
 
-    // Update wandering wild creatures
+    // Update wandering wild creatures (dead ones respawn from _deadWild regardless of distance)
     let nearestWildLabel = null;
     let nearestDist = 999;
 
-    for (let i = 0; i < this.wildCreatures.length; i++) {
-      const w = this.wildCreatures[i];
-      if (!w.alive) {
-        w.respawnTimer -= dt;
-        if (w.respawnTimer <= 0) {
-          w.alive = true;
-          if (w.homePatch) {
-            const p = w.homePatch;
-            w.pos.set(
-              p.x + (Math.random() - 0.5) * 2 * Math.max(0.3, p.hw - 0.45),
-              0,
-              p.z + (Math.random() - 0.5) * 2 * Math.max(0.3, p.hd - 0.45)
-            );
-          } else {
-            w.pos.set(
-              w.zone.center.x + (Math.random() - 0.5) * 3.6,
-              0,
-              w.zone.center.z + (Math.random() - 0.5) * 3.6
-            );
-          }
-          w.pos.y = getEffectiveGroundHeight(w.pos.x, w.pos.z);
-          if (w.inst?.root) {
-            w.inst.root.position.copy(w.pos);
-            w.inst.root.visible = true;
-          } else {
-            const rdx = w.pos.x - px;
-            const rdz = w.pos.z - pz;
-            if (this._inspectTopDown || rdx * rdx + rdz * rdz <= 68 * 68) {
-              this._ensureEntityModel(w);
-            }
+    const deadWild = this._deadWild;
+    for (let i = deadWild.length - 1; i >= 0; i--) {
+      const w = deadWild[i];
+      if (w.alive) {
+        deadWild[i] = deadWild[deadWild.length - 1];
+        deadWild.pop();
+        this._nearbyDirty = true;
+        continue;
+      }
+      w.respawnTimer -= dt;
+      if (w.respawnTimer <= 0) {
+        w.alive = true;
+        if (w.homePatch) {
+          const p = w.homePatch;
+          w.pos.set(
+            p.x + (Math.random() - 0.5) * 2 * Math.max(0.3, p.hw - 0.45),
+            0,
+            p.z + (Math.random() - 0.5) * 2 * Math.max(0.3, p.hd - 0.45)
+          );
+        } else {
+          w.pos.set(
+            w.zone.center.x + (Math.random() - 0.5) * 3.6,
+            0,
+            w.zone.center.z + (Math.random() - 0.5) * 3.6
+          );
+        }
+        w.pos.y = getEffectiveGroundHeight(w.pos.x, w.pos.z);
+        if (w.inst?.root) {
+          w.inst.root.position.copy(w.pos);
+          w.inst.root.visible = true;
+        } else {
+          const rdx = w.pos.x - px;
+          const rdz = w.pos.z - pz;
+          if (this._inspectTopDown || rdx * rdx + rdz * rdz <= 68 * 68) {
+            this._ensureEntityModel(w);
           }
         }
+        deadWild[i] = deadWild[deadWild.length - 1];
+        deadWild.pop();
+        this._nearbyDirty = true;
+      }
+    }
+
+    const nearWild = this._nearbyWild;
+    for (let i = 0; i < nearWild.length; i++) {
+      const w = nearWild[i];
+      if (!w.alive) {
+        if (!deadWild.includes(w)) deadWild.push(w);
         continue;
       }
 
@@ -6772,7 +7047,8 @@ uniform float uGrassSwayAmp;`
       const wdz = w.pos.z - pz;
       const dSq = wdx * wdx + wdz * wdz;
 
-      if (dSq <= cullSq) {
+      if (dSq <= cullSq && !(dSq > LOD_SQ && ((frameCount + i) & 1) !== 0)) {
+        const wdt = dSq > LOD_SQ ? dt * 2 : dt;
         if (w.moving) {
           const dx = w.target.x - w.pos.x;
           const dz = w.target.z - w.pos.z;
@@ -6783,8 +7059,8 @@ uniform float uGrassSwayAmp;`
             w.inst?.play('Idle');
           } else {
             const spd = 1.65;
-            w.pos.x += (dx / d) * spd * dt;
-            w.pos.z += (dz / d) * spd * dt;
+            w.pos.x += (dx / d) * spd * wdt;
+            w.pos.z += (dz / d) * spd * wdt;
             if (w.homePatch) {
               w.pos.x = THREE.MathUtils.clamp(
                 w.pos.x,
@@ -6805,7 +7081,7 @@ uniform float uGrassSwayAmp;`
             w.inst?.play('Walk');
           }
         } else {
-          w.waitTimer -= dt;
+          w.waitTimer -= wdt;
           w.inst?.play('Idle');
           if (w.waitTimer <= 0) {
             if (w.homePatch) {
@@ -6827,7 +7103,7 @@ uniform float uGrassSwayAmp;`
             w.moving = true;
           }
         }
-        w.inst?.update(dt);
+        w.inst?.update(wdt);
       }
 
       if (dSq < 33.64) {
@@ -6973,8 +7249,8 @@ uniform float uGrassSwayAmp;`
       }
     }
 
-    for (let i = 0; i < this.trainerEntities.length; i++) {
-      const t = this.trainerEntities[i];
+    for (let i = 0; i < this._nearbyTrainers.length; i++) {
+      const t = this._nearbyTrainers[i];
       if (this._isTrainerRemoved(t)) continue;
       const dx = px - t.x;
       const dz = pz - t.z;
@@ -7304,8 +7580,14 @@ uniform float uGrassSwayAmp;`
     let doorLimSq = doorLim * doorLim;
     for (let i = 0; i < this.doors.length; i++) {
       const d = this.doors[i];
-      const dx = px - d.x;
-      const dz = pz - d.z;
+      const dcx = typeof d._cx === 'number' ? d._cx : d.x;
+      const dcz = typeof d._cz === 'number' ? d._cz : d.z;
+      const dhw = d._hw || 0;
+      const dhd = d._hd || 0;
+      const nx = Math.max(dcx - dhw, Math.min(dcx + dhw, px));
+      const nz = Math.max(dcz - dhd, Math.min(dcz + dhd, pz));
+      const dx = px - nx;
+      const dz = pz - nz;
       const dSq = dx * dx + dz * dz;
       if (dSq < doorLimSq) {
         bestDistSq = dSq;
