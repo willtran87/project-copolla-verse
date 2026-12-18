@@ -23,7 +23,7 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, and permane
   - [`comparison_showcase_1.png`](comparison_showcase_1.png) — Starters & Flagship Evolutions (16 pairs)
   - [`comparison_showcase_2.png`](comparison_showcase_2.png) — Fit & Silhouette Overhauls (16 pairs)
   - [`comparison_showcase_3.png`](comparison_showcase_3.png) — Multi-Joe, Flush-Face & High-Detail (20 pairs)
-- **v5 Sculpt & Visual Upgrade Evidence Collages**:
+- **v6 Sculpt & Visual Upgrade Evidence Collages**:
   - [`evidence_core.png`](evidence_core.png) — Core Starters & Iconic 6 (`bulbajoe`, `pyrojoe`, `aquajoe`, `voltajoe`, `aerojoe`, `bouldajoe`)
   - [`evidence_flagships.png`](evidence_flagships.png) — 13 Flagship Evolutions (`florajoe`, `blazojoe`, `hydrojoe`, `galejoe`, `thundajoe`, `nidojoe`, `psyjoe`, `titanojoe`, `spectrajoe`, `magmajoe`, `frostajoe`, `dracojoe`, `omnijoe`)
   - [`evidence_icons.png`](evidence_icons.png) — 12 Title & Iconic Copollamons (`weedlejoe`, `pidgeottojoe`, `nidoranjoe`, `clefairyjoe`, `abrajoe`, `ponytajoe`, `gastlyjoe`, `onixjoe`, `rhydonjoe`, `scytherjoe`, `magikarpjoe`, `dittojoe`)
@@ -32,9 +32,9 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, and permane
 - **Previous Reference Collages**:
   - [`evidence_core_starters.png`](evidence_core_starters.png), [`evidence_flagship_evos.png`](evidence_flagship_evos.png), [`evidence_title_icons.png`](evidence_title_icons.png), [`evidence_early_dex.png`](evidence_early_dex.png), [`evidence_late_dex.png`](evidence_late_dex.png)
 
-## v5 QA & Calibration Summary (All 151 Species)
+## v6 QA & Calibration Summary (All 151 Species)
 
-- **GLB Rig & Mesh Audit (`public/models/creatures/*.glb`)**: `151/151` valid glTF2 binary GLBs (`0` failures), `0` NaN/Inf floats, `0` zero-weight vertices, `100%` bound skins (`5–13` bones), `4/4` active NLA clips (`Idle`, `Walk`, `Attack`, `Hit`) with non-zero actuation, `1,300,774` total vertices and `434,527` total triangles across the dex (low-poly range `348` `porygonjoe` – `9,112` `arcaninejoe`, median `2,644` `taurosjoe`), and `151/151` valid species PNG previews in `models/previews/*.png` (`164` total preview PNGs).
+- **GLB Rig & Mesh Audit (`public/models/creatures/*.glb`)**: `151/151` valid glTF2 binary GLBs (`0` failures), `0` NaN/Inf floats, `0` zero-weight vertices, `100%` bound skins (`5–13` bones), `4/4` active NLA clips (`Idle`, `Walk`, `Attack`, `Hit`) with non-zero actuation, `1,325,241` total vertices and `442,663` total triangles across the dex (low-poly range `348` `porygonjoe` – `9,112` `arcaninejoe`, median `2,512` `parasjoe`), and `151/151` valid species PNG previews in `models/previews/*.png` (`172` total preview PNGs).
 - **Inverted-Normal Audit (`scripts/verify-glb-normals.py`)**: `OK: 151/151 GLB files have 0 inverted shells.`
 - **Face-Clipping & Bone-Mismatch Audit (`scripts/verify-glb-faces.py`)**: `OK: 151/151 GLB files have 0 face clipping or bone-mismatch defects.` (Strip-free integrated torso/plastron/belly paneling, zero horizontal chest bars, unobstructed Joe faces, and matching face/body bone weights across all 151 species.)
 - **Scale & Battle Camera Safety**: `targetHeight` in `src/data/creatures.js`, `src/data/gen1DexExtra.js`, and `dev/models/manifest.json` is 100% synced (`0` diffs) across `[0.52, 2.38]`, with `72/72` evolution edges strictly monotonic across `54` root chains and clean battle framing via `_setHeroCamera()` (`_baseFov = 38`, `giantExtra = maxH - 1.65`) in `src/battle/battleScene.js`.
@@ -46,7 +46,7 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, and permane
 | `#050` | `diglettjoe` | Diglettjoe | `0.2m` | `0.52u` | Minimum dex floor |
 | `#010` | `caterpiejoe` | Caterpiejoe | `0.3m` | `0.58u` | Tiny early bug |
 | `#025` | `voltajoe` | Pikajoe | `0.4m` | `0.74u` | Compact mascot |
-| `#006` | `blazojoe` | Charizoe | `1.7m` | `1.74u` | Winged flagship (`giantExtra` threshold) |
+| `#006` | `blazojoe` | Charijoe | `1.7m` | `1.74u` | Winged flagship (`giantExtra` threshold) |
 | `#003` | `florajoe` | Venusjoe | `2.0m` | `1.76u` | Broad quadruped starter |
 | `#150` | `omnijoe` | Mewtwojoe | `2.0m` | `1.88u` | Tall psychic legendary |
 | `#103` | `exeggutorjoe` | Exeggutorjoe | `2.0m` | `1.92u` | Tall palm canopy |

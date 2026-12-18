@@ -115,8 +115,8 @@ SPECS: list[dict] = [
         "head_s": (0.70, 0.68, 0.70),
         "features": ["no_arms", "multi_neck_heads"],
         "preview": True,
-        "target_z": 0.50,
-        "ortho_scale": 1.65,
+        "target_z": 0.70,
+        "ortho_scale": 2.15,
         "face_ortho": 0.82,
         "palette": {
             "main": "#9a6338",
@@ -135,9 +135,9 @@ SPECS: list[dict] = [
         "head_s": (0.74, 0.72, 0.74),
         "features": ["triple_neck_heads", "no_arms", "crest_feather"],
         "preview": True,
-        "target_z": 0.56,
-        "ortho_scale": 1.85,
-        "face_ortho": 0.96,
+        "target_z": 0.88,
+        "ortho_scale": 2.55,
+        "face_ortho": 1.00,
         "palette": {
             "main": "#985c30",
             "hi": "#e6cfb0",

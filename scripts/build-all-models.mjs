@@ -34,7 +34,10 @@ const scripts = [
   path.join(ROOT, 'scripts', 'blender', 'build_items_balls_meds.py'),
   path.join(ROOT, 'scripts', 'blender', 'build_items_stones_tms.py'),
   path.join(ROOT, 'scripts', 'blender', 'build_items_key_gear.py'),
-  path.join(ROOT, 'scripts', 'blender', 'build_items_gen1_extras.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_items_gen1_meds_vitamins.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_items_gen1_battle_key.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_items_gen1_tms_a.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_items_gen1_tms_b.py'),
 ];
 
 for (const scriptPath of scripts) {
@@ -95,4 +98,13 @@ if (faceQaRes.status !== 0) {
   process.exit(faceQaRes.status ?? 1);
 }
 
-console.log('\nAll Blender models built, exported, and passed outward-normal & face-clipping QA.');
+const integrityQaRes = spawnSync('python', [path.join(ROOT, 'scripts', 'verify-glb-integrity.py')], {
+  cwd: ROOT,
+  stdio: 'inherit',
+});
+if (integrityQaRes.status !== 0) {
+  console.error(`GLB connectivity & parity QA failed with code ${integrityQaRes.status}`);
+  process.exit(integrityQaRes.status ?? 1);
+}
+
+console.log('\nAll Blender models built, exported, and passed outward-normal, face-clipping & integrity QA.');

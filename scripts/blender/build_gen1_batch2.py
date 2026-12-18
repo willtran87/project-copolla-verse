@@ -487,7 +487,11 @@ CREATURES: list[dict] = [
 
 
 def main() -> None:
+    only_raw = os.environ.get("COPOLLA_ONLY", "").strip()
+    only_ids = {s.strip() for s in only_raw.split(",") if s.strip()} if only_raw else None
     for spec in CREATURES:
+        if only_ids is not None and spec["id"] not in only_ids:
+            continue
         build_gen1_creature(spec)
 
 

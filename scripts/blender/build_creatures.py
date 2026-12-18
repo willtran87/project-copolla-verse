@@ -415,7 +415,7 @@ def bake_and_finish(
 
 
 # ======================================================================================
-# 1. PYROJOE (Fire) â€” ~1.06 m bipedal flame lizard
+# 1. PYROJOE (Fire) — ~1.06 m bipedal flame lizard
 # ======================================================================================
 def build_pyrojoe():
     pal = {
@@ -482,24 +482,7 @@ def build_pyrojoe():
         # Smooth cheek-to-jaw contour framing outer face margin cleanly
         body.sphere((0.106 * side, -0.104, 0.674), 0.066, 0.072, 0.056, "orange", segs=10, rings=6)
     # Tapering reptilian snout/chin flowing smoothly into neck strictly below Joe's chin (z <= 0.644)
-    jaw_sec = core.Sec(
-        [
-            (0.578, -0.058, 0.120, 0.104, 0.114),
-            (0.606, -0.082, 0.116, 0.118, 0.098),
-            (0.628, -0.104, 0.100, 0.124, 0.084),
-            (0.644, -0.116, 0.074, 0.106, 0.068),
-        ],
-        pf=0.88,
-        pb=0.98,
-    )
-    body.loft(
-        [jaw_sec.ring(z, 12) for z in jaw_sec.z],
-        lambda k, i: "orange_hi" if (k >= 1 and i in (11, 0, 1)) else "orange",
-        cap_start="orange_dk",
-        cap_end="orange_hi",
-    )
-    # Smooth rounded snout tip blending continuously underneath
-    body.sphere((0.0, -0.194, 0.622), 0.066, 0.056, 0.022, "orange_hi", segs=10, rings=5)
+    # (v6: jaw loft/snout pad removed; they stacked a dark ledge under Joe's chin)
 
     # Smooth forward-angling neck bridge sealing Charmander head seamlessly into shoulders (strip-free)
     body.tag = "body"
@@ -833,7 +816,7 @@ def build_pyrojoe():
 
 
 # ======================================================================================
-# 2. BULBAJOE (Grass) â€” ~0.90 m quadruped sprout dino with back bulb
+# 2. BULBAJOE (Grass) — ~0.90 m quadruped sprout dino with back bulb
 # ======================================================================================
 def build_bulbajoe():
     pal = {
@@ -1010,9 +993,9 @@ def build_bulbajoe():
     )
     # 3 bold flared dorsal bulb lobe leaves wrapping tightly around the plump garlic body and flaring cleanly at the crown
     lobe_specs = (
-        (-0.98, 0.12, 0.85, 0.340, 0.360, 0.056, 0.088),
-        (0.98, 0.12, 0.85, 0.340, 0.360, 0.056, 0.088),
-        (3.14159, 0.00, 0.88, 0.330, 0.350, 0.056, 0.094),
+        (-0.98, 0.06, 0.78, 0.340, 0.360, 0.056, 0.060),
+        (0.98, 0.06, 0.78, 0.340, 0.360, 0.056, 0.060),
+        (3.14159, 0.00, 0.80, 0.330, 0.350, 0.056, 0.064),
     )
     for ang, flare_yaw, h_tip, wb, wm, th, flare_r in lobe_specs:
         sx, cy = math.sin(ang), math.cos(ang)
@@ -1257,7 +1240,7 @@ def build_bulbajoe():
 
 
 # ======================================================================================
-# 3. AQUAJOE (Water) â€” ~0.96 m bipedal aqua turtle
+# 3. AQUAJOE (Water) — ~0.96 m bipedal aqua turtle
 # ======================================================================================
 def build_aquajoe():
     pal = {
@@ -1356,10 +1339,29 @@ def build_aquajoe():
         pf=0.92,
         pb=0.96,
     )
+    def aqua_torso_pal(k: int, i: int) -> str:
+        # Aqua torso with a tapered cream plastron panel baked into the front faces of the torso loft itself
+        if k == 0 or k >= 6:
+            return "aqua_dk" if k == 0 else "aqua"
+        if k in (1, 2, 3):
+            if i in (13, 0):
+                return "plastron"
+            if i in (12, 1):
+                return "plastron_dk"
+        elif k == 4:
+            if i in (13, 0):
+                return "plastron"
+            if i in (12, 1):
+                return "plastron_dk"
+        elif k == 5:
+            if i in (13, 0):
+                return "plastron_dk"
+        return "aqua_dk" if i in (5, 6, 7, 8) else "aqua"
+
     body.loft(
         [plas_sec.ring(z, 14) for z in plas_sec.z],
-        lambda k, i: "plastron_dk" if (k == 0 or i in (5, 6, 7, 8)) else "plastron",
-        cap_start="plastron_dk",
+        aqua_torso_pal,
+        cap_start="aqua_dk",
         cap_end="aqua",
     )
 
@@ -1489,15 +1491,15 @@ def build_aquajoe():
         up_hint=Vector((1.0, 0.0, 0.0)),
         smooth_path=True,
     )
-    # Crisp sculpted wave-crest foam blade wrapping outer upper swirl edge & subtle recessed spiral hub
+    # Crisp sculpted wave-crest foam blade wrapping outer upper swirl edge (piercing tail surface cleanly)
     _add_curved_blade(
         body,
-        Vector((0.0, 0.54, 0.44)),
-        Vector((0.0, 0.47, 0.59)),
-        Vector((0.0, 0.33, 0.54)),
-        0.064,
-        0.078,
-        0.022,
+        Vector((0.0, 0.58, 0.41)),
+        Vector((0.0, 0.53, 0.60)),
+        Vector((0.0, 0.35, 0.60)),
+        0.095,
+        0.105,
+        0.075,
         "splash",
         "foam",
         up_hint=Vector((0.0, 0.65, 0.76)),
@@ -1618,7 +1620,7 @@ def build_aquajoe():
 
 
 # ======================================================================================
-# 4. VOLTAJOE (Electric) â€” ~0.86 m thunder rodent with lightning tail & red cheeks
+# 4. VOLTAJOE (Electric) — ~0.86 m thunder rodent with lightning tail & red cheeks
 # ======================================================================================
 def build_voltajoe():
     pal = {
@@ -2037,7 +2039,7 @@ def build_voltajoe():
 
 
 # ======================================================================================
-# 5. BOULDAJOE (Rock) â€” ~0.74 m Geodude boulder golem (flush Joe, integrated muscular arms)
+# 5. BOULDAJOE (Rock) — ~0.74 m Geodude boulder golem (flush Joe, integrated muscular arms)
 # ======================================================================================
 def build_bouldajoe():
     pal = {
@@ -2179,17 +2181,7 @@ def build_bouldajoe():
             "stone",
             bevel=0.28,
         )
-    # Sculpted craggy faceted lower jaw/chin ridge blending naturally beneath Joe's face
-    chin_pts = [
-        Vector((-0.156, -0.188, 0.258)),
-        Vector((-0.064, -0.238, 0.232)),
-        Vector((0.064, -0.238, 0.232)),
-        Vector((0.156, -0.188, 0.258)),
-        Vector((0.126, -0.166, 0.206)),
-        Vector((0.0, -0.212, 0.186)),
-        Vector((-0.126, -0.166, 0.206)),
-    ]
-    rock.bevel_plate(chin_pts, Vector((0.0, 0.048, -0.012)), "stone_dk", "stone_deep", "stone", bevel=0.26)
+    # (v6: chin ridge plate removed - it read as a U-shaped strip across the chest under Joe's chin)
     # Asymmetric cleaved granite crown & lower-cheek rock blocks breaking up the round ball silhouette
     rock.octa((0.08, -0.01, 0.642), 0.168, 0.138, 0.082, "granite_ridge")
     rock.octa((-0.11, 0.03, 0.628), 0.154, 0.132, 0.078, "stone_hi")
@@ -2401,7 +2393,7 @@ def build_bouldajoe():
 
 
 # ======================================================================================
-# 6. AEROJOE (Flying) â€” ~1.12 m Pidgey-style plump songbird with 3-feather crest
+# 6. AEROJOE (Flying) — ~1.12 m Pidgey-style plump songbird with 3-feather crest
 # ======================================================================================
 def _add_rounded_feather(
     part: core.Part,
@@ -2513,9 +2505,9 @@ def build_aerojoe():
     body.mat_kind = "gloss"
     body.limb(
         [
-            ((0.0, -0.266, 0.588), 0.040, 0.024),
-            ((0.0, -0.326, 0.578), 0.026, 0.018),
-            ((0.0, -0.368, 0.554), 0.005, 0.004),
+            ((0.0, -0.250, 0.548), 0.040, 0.026),
+            ((0.0, -0.306, 0.544), 0.026, 0.019),
+            ((0.0, -0.340, 0.524), 0.005, 0.004),
         ],
         "beak",
         segs=6,
@@ -2525,9 +2517,9 @@ def build_aerojoe():
     )
     body.limb(
         [
-            ((0.0, -0.266, 0.564), 0.030, 0.013),
-            ((0.0, -0.314, 0.562), 0.019, 0.009),
-            ((0.0, -0.340, 0.564), 0.005, 0.003),
+            ((0.0, -0.250, 0.522), 0.030, 0.013),
+            ((0.0, -0.296, 0.520), 0.019, 0.009),
+            ((0.0, -0.322, 0.522), 0.005, 0.003),
         ],
         "beak_dk",
         segs=6,
@@ -2779,12 +2771,12 @@ def build_aerojoe():
     # Plump feathered thigh puffs, angled songbird tarsi & 3-forward + rear glossy hooked talons grounded at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere((0.098 * side, 0.012, 0.276), 0.068, 0.072, 0.064, "cream_sh", segs=8, rings=5)
+        body.sphere((0.098 * side, 0.012, 0.236), 0.080, 0.084, 0.086, "cream_sh", segs=8, rings=5)
         body.tag = tag
         body.limb(
             [
-                ((0.098 * side, 0.012, 0.278), 0.062, 0.066),
-                ((0.105 * side, 0.022, 0.185), 0.044, 0.046),
+                ((0.098 * side, 0.012, 0.262), 0.066, 0.070),
+                ((0.105 * side, 0.022, 0.150), 0.048, 0.050),
             ],
             "brown",
             segs=8,
@@ -2793,8 +2785,8 @@ def build_aerojoe():
         )
         body.limb(
             [
-                ((0.105 * side, 0.022, 0.195), 0.026, 0.026),
-                ((0.105 * side, 0.034, 0.100), 0.020, 0.022),
+                ((0.105 * side, 0.022, 0.160), 0.030, 0.030),
+                ((0.105 * side, 0.034, 0.090), 0.024, 0.026),
                 ((0.105 * side, -0.008, 0.022), 0.020, 0.024),
             ],
             "foot",

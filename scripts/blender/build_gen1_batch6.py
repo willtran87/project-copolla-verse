@@ -277,8 +277,8 @@ SPECS: list[dict] = [
             "horn": "#3b281c",
         },
         "preview": True,
-        "target_z": 0.34,
-        "ortho_scale": 1.42,
+        "target_z": 0.24,
+        "ortho_scale": 1.16,
     },
     {
         "id": "kabutopsjoe",

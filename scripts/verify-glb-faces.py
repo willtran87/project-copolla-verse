@@ -13,48 +13,15 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 import glob
-import json
 import math
 import os
-import struct
 import sys
 
-
-_FMT = {
-    5120: ("b", 1, 127.0),
-    5121: ("B", 1, 255.0),
-    5122: ("h", 2, 32767.0),
-    5123: ("H", 2, 65535.0),
-    5125: ("I", 4, 1.0),
-    5126: ("f", 4, 1.0),
-}
-_CNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from glb_loader import load_glb_data, preload_glbs, read_accessor  # noqa: E402
 
 # Mankey / Primeape have an intentional small centered pig-snout button between nose and upper lip.
 _ALLOWED_CENTER_SNOUT = {"mankeyjoe.glb", "primeapejoe.glb"}
-
-
-def _read_accessor(gltf: dict, blob: bytes, acc_idx: int) -> list:
-    acc = gltf["accessors"][acc_idx]
-    bv = gltf["bufferViews"][acc["bufferView"]]
-    off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
-    fc, sz, denom = _FMT[acc["componentType"]]
-    norm = acc.get("normalized", False)
-    nc = _CNT[acc["type"]]
-    n = acc["count"]
-    stride = bv.get("byteStride") or (nc * sz)
-    if stride == nc * sz:
-        vals = struct.unpack_from(f"<{n * nc}{fc}", blob, off)
-        if norm:
-            vals = tuple(v / denom for v in vals)
-        return [vals[i * nc : (i + 1) * nc] for i in range(n)] if nc > 1 else list(vals)
-    out = []
-    for k in range(n):
-        vals = struct.unpack_from(f"<{nc}{fc}", blob, off + k * stride)
-        if norm:
-            vals = tuple(v / denom for v in vals)
-        out.append(vals if nc > 1 else vals[0])
-    return out
 
 
 def _sub(a: tuple[float, float, float], b: tuple[float, float, float]):
@@ -105,14 +72,7 @@ def _ray_tri_z(
 
 def audit_glb_faces(path: str) -> dict | None:
     """Return a dict describing any face-clipping or bone-mismatch failure, or None if clean."""
-    with open(path, "rb") as fh:
-        data = fh.read()
-    if data[:4] != b"glTF":
-        return {"error": "invalid glTF header"}
-
-    jlen = struct.unpack_from("<I", data, 12)[0]
-    gltf = json.loads(data[20 : 20 + jlen])
-    blob = data[20 + jlen + 8 :]
+    gltf, blob = load_glb_data(path)
 
     nodes = gltf.get("nodes", [])
     skins = gltf.get("skins", [])
@@ -140,13 +100,13 @@ def audit_glb_faces(path: str) -> dict | None:
             attrs = prim.get("attributes", {})
             if "POSITION" not in attrs:
                 continue
-            pos = _read_accessor(gltf, blob, attrs["POSITION"])
-            idx = _read_accessor(gltf, blob, prim["indices"]) if "indices" in prim else list(range(len(pos)))
+            pos = read_accessor(gltf, blob, attrs["POSITION"])
+            idx = read_accessor(gltf, blob, prim["indices"]) if "indices" in prim else list(range(len(pos)))
             is_face = prim.get("material") in face_mats
-            uv = _read_accessor(gltf, blob, attrs["TEXCOORD_0"]) if (is_face and "TEXCOORD_0" in attrs) else None
+            uv = read_accessor(gltf, blob, attrs["TEXCOORD_0"]) if (is_face and "TEXCOORD_0" in attrs) else None
             has_skin = joint_names and "JOINTS_0" in attrs and "WEIGHTS_0" in attrs
-            jnt = _read_accessor(gltf, blob, attrs["JOINTS_0"]) if has_skin else None
-            wgt = _read_accessor(gltf, blob, attrs["WEIGHTS_0"]) if has_skin else None
+            jnt = read_accessor(gltf, blob, attrs["JOINTS_0"]) if has_skin else None
+            wgt = read_accessor(gltf, blob, attrs["WEIGHTS_0"]) if has_skin else None
 
             head_id = len(head_centers)
             if is_face and pos:
@@ -291,6 +251,7 @@ def main() -> int:
         print("ERROR: No GLB files found to audit.", file=sys.stderr)
         return 1
 
+    preload_glbs(paths)
     failures = 0
     for p in paths:
         issue = audit_glb_faces(p)

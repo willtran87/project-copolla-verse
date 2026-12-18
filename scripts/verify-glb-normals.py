@@ -8,38 +8,16 @@ with negative signed volume renders transparent on its front side.
 from __future__ import annotations
 
 import glob
-import json
 import os
-import struct
 import sys
 
-
-def _read_accessor(gltf: dict, blob: bytes, acc_idx: int) -> list:
-    acc = gltf["accessors"][acc_idx]
-    bv = gltf["bufferViews"][acc["bufferView"]]
-    off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
-    fmt = {5121: "B", 5123: "H", 5125: "I", 5126: "f"}[acc["componentType"]]
-    nc = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[acc["type"]]
-    stride = struct.calcsize("<" + fmt * nc)
-    if bv.get("byteStride") and bv["byteStride"] > stride:
-        stride = bv["byteStride"]
-    out = []
-    for k in range(acc["count"]):
-        vals = struct.unpack_from("<" + fmt * nc, blob, off + k * stride)
-        out.append(vals[0] if nc == 1 else vals)
-    return out
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from glb_loader import load_glb_data, preload_glbs, read_accessor  # noqa: E402
 
 
 def audit_glb_normals(path: str) -> list[dict]:
     """Return a list of inverted connected 3D shells inside a GLB file."""
-    with open(path, "rb") as fh:
-        data = fh.read()
-    if data[:4] != b"glTF":
-        return [{"mesh": "?", "error": "invalid glTF header"}]
-
-    jlen = struct.unpack_from("<I", data, 12)[0]
-    gltf = json.loads(data[20 : 20 + jlen])
-    blob = data[20 + jlen + 8 :]
+    gltf, blob = load_glb_data(path)
 
     inverted = []
     for mesh in gltf.get("meshes", []):
@@ -50,8 +28,8 @@ def audit_glb_normals(path: str) -> list[dict]:
             attrs = prim.get("attributes", {})
             if "POSITION" not in attrs:
                 continue
-            p_pos = _read_accessor(gltf, blob, attrs["POSITION"])
-            p_idx = _read_accessor(gltf, blob, prim["indices"]) if "indices" in prim else list(range(len(p_pos)))
+            p_pos = read_accessor(gltf, blob, attrs["POSITION"])
+            p_idx = read_accessor(gltf, blob, prim["indices"]) if "indices" in prim else list(range(len(p_pos)))
             base = len(pos)
             pos.extend(p_pos)
             tris.extend((base + p_idx[k], base + p_idx[k + 1], base + p_idx[k + 2]) for k in range(0, len(p_idx), 3))
@@ -131,6 +109,7 @@ def main() -> int:
         print("ERROR: No GLB files found to audit.", file=sys.stderr)
         return 1
 
+    preload_glbs(paths)
     failures = 0
     for p in paths:
         inv = audit_glb_normals(p)
