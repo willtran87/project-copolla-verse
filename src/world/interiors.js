@@ -1,5 +1,26 @@
 import * as THREE from 'three';
+import {
+  getStdMat,
+  getEmissiveMat,
+  getGlassMat,
+  buildWallAndFloorMats,
+  createCheckeredFloorTexture,
+  createWoodFloorTexture,
+  createForestFloorTexture,
+  createCaveFloorTexture,
+  createIndustrialFloorTexture,
+  getCavePalette,
+  buildFacetedRockGeo,
+  buildThemeRoomShell,
+  createForestTrail,
+  buildFacetedForestTree,
+  buildFacetedTallGrassPatch,
+  buildFacetedStrengthBoulder,
+  buildForestGateArchway,
+  buildSmashedWallBreach,
+} from './interiorStyles.js';
 import { instantiateModel } from '../engine/assetLoader.js';
+import { mergeStaticGroupMeshes } from '../engine/mergeStaticMeshes.js';
 import { SPECIES } from '../data/creatures.js';
 import { getDungeonEncounterZone, getEncounterZoneById, rollPokeredEncounter } from '../data/kantoEncounters.js';
 import * as trainersMod from '../data/trainers.js';
@@ -83,25 +104,6 @@ function getSphereGeo(r, wSegs = 10, hSegs = 8) {
   return geo;
 }
 
-const _stdMatCache = new Map();
-function getStdMat(color) {
-  const key = `${color}`;
-  let mat = _stdMatCache.get(key);
-  if (!mat) {
-    mat = new THREE.MeshLambertMaterial({ color });
-    _stdMatCache.set(key, mat);
-  }
-  return mat;
-}
-
-function buildWallAndFloorMats(floorColor, wallColor, trimColor) {
-  return {
-    floorMat: new THREE.MeshLambertMaterial({ color: floorColor }),
-    wallMat: getStdMat(wallColor),
-    trimMat: getStdMat(trimColor),
-  };
-}
-
 const _proceduralTexCache = new Map();
 
 function getMemoizedProceduralTexture(key, buildCanvas, configureTex) {
@@ -114,96 +116,6 @@ function getMemoizedProceduralTexture(key, buildCanvas, configureTex) {
     _proceduralTexCache.set(key, tex);
   }
   return tex;
-}
-
-function createCheckeredFloorTexture(colorA, colorB, cells = 8) {
-  return getMemoizedProceduralTexture(
-    `createCheckeredFloorTexture:${colorA}|${colorB}|${cells}`,
-    () => {
-      const size = 256;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      const step = size / cells;
-      for (let y = 0; y < cells; y++) {
-        for (let x = 0; x < cells; x++) {
-          ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
-          ctx.fillRect(x * step, y * step, step, step);
-        }
-      }
-      return canvas;
-    },
-    (tex) => {
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-    }
-  );
-}
-
-function createWoodFloorTexture(plankA = '#c99660', plankB = '#b8824b', seam = '#8c5d30') {
-  return getMemoizedProceduralTexture(
-    `createWoodFloorTexture:${plankA}|${plankB}|${seam}`,
-    () => {
-      const size = 256;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      const rows = 8;
-      const rowH = size / rows;
-      for (let r = 0; r < rows; r++) {
-        ctx.fillStyle = r % 2 === 0 ? plankA : plankB;
-        ctx.fillRect(0, r * rowH, size, rowH);
-        ctx.fillStyle = seam;
-        ctx.fillRect(0, r * rowH, size, 2);
-        const offset = (r % 2) * 64;
-        ctx.fillRect((offset + 128) % size, r * rowH, 2, rowH);
-      }
-      return canvas;
-    },
-    (tex) => {
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-    }
-  );
-}
-
-function createForestFloorTexture() {
-  return getMemoizedProceduralTexture(
-    'createForestFloorTexture',
-    () => {
-      const size = 256;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#15803d';
-      ctx.fillRect(0, 0, size, size);
-      const cells = 16;
-      const step = size / cells;
-      for (let y = 0; y < cells; y++) {
-        for (let x = 0; x < cells; x++) {
-          const n = (x * 17 + y * 31) % 7;
-          ctx.fillStyle = n < 2 ? '#166534' : n < 5 ? '#15803d' : '#16a34a';
-          ctx.fillRect(x * step, y * step, step, step);
-          if ((x + y) % 3 === 0) {
-            ctx.fillStyle = '#22c55e';
-            ctx.fillRect(x * step + 4, y * step + 5, 3, 3);
-          }
-          if ((x * 3 + y * 5) % 11 === 0) {
-            ctx.fillStyle = '#14532d';
-            ctx.fillRect(x * step + 9, y * step + 10, 4, 3);
-          }
-        }
-      }
-      return canvas;
-    },
-    (tex) => {
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-    }
-  );
 }
 
 let _alertSpriteMat = null;
@@ -2054,15 +1966,15 @@ export class InteriorManager {
     return mesh;
   }
 
-  _addCylProp(room, x, z, rt, rb, h, color, { segs = 12, collide = false, radius = null, yOffset = 0, emissive = null, roughness = 0.72, metalness = 0.0, rotX = 0, rotY = 0, rotZ = 0 } = {}) {
+  _addCylProp(room, x, z, rt, rb, h, color, { segs = 12, collide = false, radius = null, yOffset = 0, emissive = null, roughness = 0.78, metalness = 0.04, flatShading = null, rotX = 0, rotY = 0, rotZ = 0 } = {}) {
     const mat =
       emissive !== null
-        ? new THREE.MeshLambertMaterial({
-            color,
-            emissive,
-            emissiveIntensity: 0.6,
+        ? getEmissiveMat(color, emissive, 0.6, {
+            roughness: 0.2,
+            metalness: 0.15,
+            flatShading: flatShading ?? false,
           })
-        : getStdMat(color);
+        : getStdMat(color, roughness, metalness, flatShading !== null ? { flatShading } : {});
     const mesh = this._addDecor(room, getCylGeo(rt, rb, h, segs), mat, x, yOffset + h * 0.5, z, {
       rotX,
       rotY,
@@ -2074,7 +1986,74 @@ export class InteriorManager {
     return mesh;
   }
 
-  _createRoomShell(id, index, labelTemplate, halfW, halfD, { floorTex, floorColor, wallColor, trimColor, isDungeon = false, isDarkCave = false }) {
+  _addCavePillar(room, x, z, rt, rb, h, color, { collide = true, radius = null, emissive = null, seed = 17 } = {}) {
+    const mat =
+      emissive !== null
+        ? getEmissiveMat(color, emissive, 0.45, { roughness: 0.24, metalness: 0.12, flatShading: true })
+        : getStdMat(color, { roughness: 0.88, metalness: 0.03, flatShading: true });
+    const geo = buildFacetedRockGeo(rt, rb, h, 7, 2, 0.16, 0.08, seed);
+    const rotY = ((Math.abs(Math.round(x * 13 + z * 29)) % 12) / 12) * Math.PI * 2;
+    const mesh = this._addDecor(room, geo, mat, x, 0, z, { rotY });
+    if (collide) {
+      room.circles.push({ x, z, radius: radius ?? Math.max(rt, rb) });
+    }
+    return mesh;
+  }
+
+  _addCaveRockOutcrop(room, x, z, w, h, d, strataColors = [0x334155, 0x475569, 0x64748b]) {
+    room.boxes.push({ x, z, hw: w * 0.5, hd: d * 0.5 });
+    const mats = strataColors.map((c) => getStdMat(c, { roughness: 0.9, metalness: 0.03, flatShading: true }));
+    const majorX = w >= d;
+    const span = majorX ? w : d;
+    const thick = majorX ? d : w;
+    const count = Math.max(2, Math.round(span / 1.15));
+    const baseGeo = buildFacetedRockGeo(0.56, 0.72, 1.0, 7, 2, 0.14, 0.06, 23);
+    const capGeo = buildFacetedRockGeo(0.34, 0.52, 1.0, 6, 1, 0.14, 0.05, 41);
+
+    for (let i = 0; i < count; i++) {
+      const frac = count === 1 ? 0 : i / (count - 1) - 0.5;
+      const offset = frac * Math.max(0.2, span - thick * 0.7);
+      const px = majorX ? x + offset : x;
+      const pz = majorX ? z : z + offset;
+      const colH = h * (0.85 + ((i * 7 + Math.round(x + z)) % 4) * 0.08);
+      const rotY = ((i * 1.1 + x * 0.3) % 6.28);
+
+      const base = new THREE.Mesh(baseGeo, mats[i % mats.length]);
+      base.position.set(px, 0, pz);
+      base.rotation.y = rotY;
+      base.scale.set(thick * 0.86, colH * 0.65, thick * 0.86);
+      base.castShadow = true;
+      base.receiveShadow = true;
+      room.group.add(base);
+
+      const cap = new THREE.Mesh(capGeo, mats[(i + 1) % mats.length]);
+      cap.position.set(px, colH * 0.55, pz);
+      cap.rotation.y = rotY + 0.8;
+      cap.scale.set(thick * 0.78, colH * 0.45, thick * 0.78);
+      cap.castShadow = true;
+      room.group.add(cap);
+    }
+  }
+
+  _createRoomShell(
+    id,
+    index,
+    labelTemplate,
+    halfW,
+    halfD,
+    {
+      floorTex,
+      floorColor,
+      wallColor,
+      trimColor,
+      isDungeon = false,
+      isDarkCave = false,
+      northExitX = null,
+      skipNorthWindows = false,
+      northBreachX = null,
+      northOpenRanges = [],
+    }
+  ) {
     const offsetX = index * ROOM_SPACING_X;
     const grp = new THREE.Group();
     grp.name = `Room_${id}`;
@@ -2098,193 +2077,20 @@ export class InteriorManager {
       floorGeo = getBoxGeo(halfW * 2, 0.08, halfD * 2);
     }
 
-    // Dark void plinth beneath room
-    const basePlinth = new THREE.Mesh(
-      getBoxGeo(halfW * 2 + 0.8, 0.4, halfD * 2 + 0.8),
-      getStdMat(0x0f172a, 0.95)
-    );
-    basePlinth.position.y = -0.22;
-    grp.add(basePlinth);
-
-    // Floor
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.position.y = -0.04;
-    floor.receiveShadow = true;
-    grp.add(floor);
-
-    // North, West, East walls (South left open for unobstructed camera)
-    const wallH = 2.8;
-    const wallThick = 0.28;
-
-    const northWall = new THREE.Mesh(
-      getBoxGeo(halfW * 2 + wallThick * 2, wallH, wallThick),
-      wallMat
-    );
-    northWall.position.set(0, wallH * 0.5, -halfD - wallThick * 0.5);
-    northWall.castShadow = true;
-    northWall.receiveShadow = true;
-    grp.add(northWall);
-
-    // Baseboard, chair-rail & crown molding on North wall
-    const northTrim = new THREE.Mesh(
-      getBoxGeo(halfW * 2 + wallThick * 2, 0.18, wallThick + 0.06),
-      trimMat
-    );
-    northTrim.position.set(0, 0.09, -halfD - wallThick * 0.5);
-    grp.add(northTrim);
-
-    const northChairRail = new THREE.Mesh(
-      getBoxGeo(halfW * 2 + 0.04, 0.07, 0.045),
-      trimMat
-    );
-    northChairRail.position.set(0, 0.92, -halfD + 0.015);
-    grp.add(northChairRail);
-
-    const northCrown = new THREE.Mesh(
-      getBoxGeo(halfW * 2 + wallThick * 2 + 0.04, 0.12, wallThick + 0.08),
-      trimMat
-    );
-    northCrown.position.set(0, wallH - 0.06, -halfD - wallThick * 0.5 + 0.02);
-    grp.add(northCrown);
-
-    const northCrownCap = new THREE.Mesh(
-      getBoxGeo(halfW * 2 + wallThick * 2 + 0.08, 0.06, wallThick + 0.12),
-      trimMat
-    );
-    northCrownCap.position.set(0, wallH + 0.03, -halfD - wallThick * 0.5 + 0.02);
-    grp.add(northCrownCap);
-
-    // Wainscot vertical stiles along North wall
-    const nStileCount = Math.max(3, Math.floor(halfW));
-    for (let i = 0; i <= nStileCount; i++) {
-      const sx = -halfW + (i / nStileCount) * (halfW * 2);
-      const stile = new THREE.Mesh(getBoxGeo(0.08, 0.72, 0.02), trimMat);
-      stile.position.set(sx, 0.53, -halfD + 0.008);
-      grp.add(stile);
-    }
-
-    for (const side of [-1, 1]) {
-      const sideWall = new THREE.Mesh(
-        getBoxGeo(wallThick, wallH, halfD * 2),
-        wallMat
-      );
-      sideWall.position.set(side * (halfW + wallThick * 0.5), wallH * 0.5, 0);
-      sideWall.castShadow = true;
-      sideWall.receiveShadow = true;
-      grp.add(sideWall);
-
-      const sideTrim = new THREE.Mesh(
-        getBoxGeo(wallThick + 0.06, 0.18, halfD * 2),
-        trimMat
-      );
-      sideTrim.position.set(side * (halfW + wallThick * 0.5), 0.09, 0);
-      grp.add(sideTrim);
-
-      // Chair rail & crown molding along West/East walls
-      const sideChairRail = new THREE.Mesh(
-        getBoxGeo(0.045, 0.07, halfD * 2),
-        trimMat
-      );
-      sideChairRail.position.set(side * (halfW - 0.015), 0.92, 0);
-      grp.add(sideChairRail);
-
-      const sideCrown = new THREE.Mesh(
-        getBoxGeo(wallThick + 0.08, 0.12, halfD * 2 + 0.04),
-        trimMat
-      );
-      sideCrown.position.set(side * (halfW + wallThick * 0.5 - 0.02), wallH - 0.06, 0);
-      grp.add(sideCrown);
-
-      const sideCrownCap = new THREE.Mesh(
-        getBoxGeo(wallThick + 0.12, 0.06, halfD * 2 + 0.08),
-        trimMat
-      );
-      sideCrownCap.position.set(side * (halfW + wallThick * 0.5 - 0.02), wallH + 0.03, 0);
-      grp.add(sideCrownCap);
-
-      // Wainscot vertical stiles along West/East walls
-      const sStileCount = Math.max(3, Math.floor(halfD));
-      for (let i = 0; i <= sStileCount; i++) {
-        const sz = -halfD + (i / sStileCount) * (halfD * 2);
-        const stile = new THREE.Mesh(getBoxGeo(0.02, 0.72, 0.08), trimMat);
-        stile.position.set(side * (halfW - 0.008), 0.53, sz);
-        grp.add(stile);
-      }
-
-      // Vertical corner pilasters at NW & NE corners
-      const pilasterX = side * (halfW - 0.02);
-      const pilasterZ = -halfD + 0.02;
-      const pilaster = new THREE.Mesh(getBoxGeo(0.24, wallH, 0.24), trimMat);
-      pilaster.position.set(pilasterX, wallH * 0.5, pilasterZ);
-      pilaster.castShadow = true;
-      grp.add(pilaster);
-
-      const pilasterBase = new THREE.Mesh(getBoxGeo(0.3, 0.22, 0.3), trimMat);
-      pilasterBase.position.set(pilasterX, 0.11, pilasterZ);
-      grp.add(pilasterBase);
-
-      const pilasterCap = new THREE.Mesh(getBoxGeo(0.3, 0.14, 0.3), trimMat);
-      pilasterCap.position.set(pilasterX, wallH - 0.07, pilasterZ);
-      grp.add(pilasterCap);
-
-      // Clean end-cap pilaster finishing the south cut-away wall ends
-      const endCap = new THREE.Mesh(
-        getBoxGeo(wallThick + 0.04, wallH + 0.06, 0.1),
-        trimMat
-      );
-      endCap.position.set(side * (halfW + wallThick * 0.5), wallH * 0.5, halfD + 0.02);
-      grp.add(endCap);
-    }
-
-    // Subtle framed wall windows high on North wall (y ~ 1.65-2.35, flush with wall)
-    const wCol = new THREE.Color(wallColor || 0xf1f5f9);
-    const isDarkRoom = wCol.r * 0.299 + wCol.g * 0.587 + wCol.b * 0.114 < 0.42;
-    const glassMat = new THREE.MeshLambertMaterial({
-      color: isDarkRoom ? 0x6366f1 : 0xbae6fd,
-      emissive: isDarkRoom ? 0x4338ca : 0x38bdf8,
-      emissiveIntensity: isDarkRoom ? 0.34 : 0.24,
+    const theme = buildThemeRoomShell(grp, {
+      id,
+      halfW,
+      halfD,
+      floorGeo,
+      floorMat,
+      wallColor,
+      wallMat,
+      trimMat,
+      northExitX,
+      skipNorthWindows,
+      northBreachX,
+      northOpenRanges,
     });
-    for (const side of [-1, 1]) {
-      const wx = side * (halfW * 0.5);
-      const wy = 2.0;
-      const wz = -halfD + 0.015;
-      const frame = new THREE.Mesh(getBoxGeo(1.36, 0.74, 0.04), trimMat);
-      frame.position.set(wx, wy, wz);
-      grp.add(frame);
-
-      const pane = new THREE.Mesh(getBoxGeo(1.18, 0.56, 0.025), glassMat);
-      pane.position.set(wx, wy, wz + 0.012);
-      grp.add(pane);
-
-      const vBar = new THREE.Mesh(getBoxGeo(0.04, 0.58, 0.035), trimMat);
-      vBar.position.set(wx, wy, wz + 0.018);
-      grp.add(vBar);
-
-      const hBar = new THREE.Mesh(getBoxGeo(1.2, 0.04, 0.035), trimMat);
-      hBar.position.set(wx, wy, wz + 0.018);
-      grp.add(hBar);
-
-      const sill = new THREE.Mesh(getBoxGeo(1.44, 0.06, 0.08), trimMat);
-      sill.position.set(wx, wy - 0.38, wz + 0.02);
-      grp.add(sill);
-    }
-
-    // Clean beveled wood/stone edge framing the south floor lip
-    const southLipUpper = new THREE.Mesh(
-      getBoxGeo(halfW * 2 + 0.22, 0.06, 0.1),
-      trimMat
-    );
-    southLipUpper.position.set(0, -0.01, halfD + 0.04);
-    southLipUpper.receiveShadow = true;
-    grp.add(southLipUpper);
-
-    const southLipLower = new THREE.Mesh(
-      getBoxGeo(halfW * 2 + 0.36, 0.06, 0.12),
-      getStdMat(0x334155, 0.78)
-    );
-    southLipLower.position.set(0, -0.045, halfD + 0.12);
-    southLipLower.receiveShadow = true;
-    grp.add(southLipLower);
 
     const room = {
       id,
@@ -2293,6 +2099,7 @@ export class InteriorManager {
       labelTemplate,
       halfW,
       halfD,
+      theme,
       isDungeon: Boolean(isDungeon),
       isDarkCave: Boolean(isDarkCave),
       group: grp,
@@ -2310,15 +2117,15 @@ export class InteriorManager {
     return room;
   }
 
-  _addBoxProp(room, x, z, w, h, d, color, { collide = true, emissive = null, yOffset = 0 } = {}) {
+  _addBoxProp(room, x, z, w, h, d, color, { collide = true, emissive = null, yOffset = 0, roughness = 0.78, metalness = 0.04, flatShading = null } = {}) {
     const mat =
       emissive !== null
-        ? new THREE.MeshLambertMaterial({
-            color,
-            emissive,
-            emissiveIntensity: 0.6,
+        ? getEmissiveMat(color, emissive, 0.6, {
+            roughness: 0.2,
+            metalness: 0.15,
+            flatShading: flatShading ?? false,
           })
-        : getStdMat(color);
+        : getStdMat(color, roughness, metalness, flatShading !== null ? { flatShading } : {});
     const mesh = new THREE.Mesh(getBoxGeo(w, h, d), mat);
     mesh.position.set(x, yOffset + h * 0.5, z);
     mesh.castShadow = true;
@@ -2401,19 +2208,69 @@ export class InteriorManager {
     }
   }
 
-  _addExitOrStairMat(room, x, z, { isStairs = false, stairsUp = false, checkVisible = null, ...warpConfig }) {
+  _addExitOrStairMat(room, x, z, { isStairs = false, stairsUp = false, facing = null, checkVisible = null, ...warpConfig }) {
     const matColor = isStairs ? 0xf59e0b : 0xdc2626;
     const innerBorderColor = isStairs ? 0xb45309 : 0x991b1b;
-    const container = checkVisible ? new THREE.Group() : room.group;
+
+    // Auto-detect orientation ('north' | 'south' | 'west' | 'east') from proximity to room bounds
+    const distN = room.halfD + z;
+    const distS = room.halfD - z;
+    const distW = room.halfW + x;
+    const distE = room.halfW - x;
+    let resolvedFacing = facing;
+    if (!resolvedFacing) {
+      const minX = Math.min(distW, distE);
+      const minZ = Math.min(distN, distS);
+      if (isStairs && minX <= minZ) {
+        resolvedFacing = distW <= distE ? 'west' : 'east';
+      } else if (minX < minZ) {
+        resolvedFacing = distW <= distE ? 'west' : 'east';
+      } else {
+        resolvedFacing = distN < distS ? 'north' : 'south';
+      }
+    }
+
+    // Nudge stairs slightly inward if needed so 6-step run (0.15 * 6 = 0.90m) + flush landing pad fit cleanly inside wall bounds
+    let sx = x;
+    let sz = z;
+    if (isStairs) {
+      if (resolvedFacing === 'north' && room.halfD + sz < 1.2) {
+        sz = -room.halfD + 1.2;
+      } else if (resolvedFacing === 'south' && room.halfD - sz < 1.2) {
+        sz = room.halfD - 1.2;
+      } else if (resolvedFacing === 'west' && room.halfW + sx < 1.2) {
+        sx = -room.halfW + 1.2;
+      } else if (resolvedFacing === 'east' && room.halfW - sx < 1.2) {
+        sx = room.halfW - 1.2;
+      }
+    }
+
+    const rotMap = { north: 0, south: Math.PI, west: Math.PI * 0.5, east: -Math.PI * 0.5 };
+    const rotY = rotMap[resolvedFacing] ?? 0;
+    const distToWall =
+      resolvedFacing === 'north'
+        ? room.halfD + sz
+        : resolvedFacing === 'south'
+        ? room.halfD - sz
+        : resolvedFacing === 'west'
+        ? room.halfW + sx
+        : room.halfW - sx;
+
+    // Local rotated group: local -Z always points OUTWARD toward the exit/stair wall
+    const rootGrp = new THREE.Group();
+    rootGrp.name = isStairs ? `StairGroup_${resolvedFacing}` : `ExitMatGroup_${resolvedFacing}`;
+    rootGrp.position.set(sx, 0, sz);
+    rootGrp.rotation.y = rotY;
     if (checkVisible) {
-      container.visible = Boolean(checkVisible());
-      room.group.add(container);
-      room._dynamicObjects?.push(container);
+      rootGrp.visible = Boolean(checkVisible());
+      room._dynamicObjects?.push(rootGrp);
       this._dynamicSyncCallbacks.push(() => {
-        container.visible = Boolean(checkVisible());
+        rootGrp.visible = Boolean(checkVisible());
       });
     }
-    const addTargetDecor = (geo, mat, dx, dy, dz, opts = {}) => {
+    room.group.add(rootGrp);
+
+    const addLocalDecor = (geo, mat, dx, dy, dz, opts = {}) => {
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(dx, dy, dz);
       if (opts.rotX || opts.rotY || opts.rotZ) {
@@ -2421,111 +2278,153 @@ export class InteriorManager {
       }
       mesh.castShadow = opts.castShadow !== false;
       mesh.receiveShadow = opts.receiveShadow !== false;
-      container.add(mesh);
+      rootGrp.add(mesh);
       return mesh;
     };
 
+    const matLocalZ = !isStairs && distToWall < 0.5 ? distToWall - 0.5 : 0;
+
     // Outer woven border
-    addTargetDecor(getBoxGeo(1.46, 0.024, 0.98), getStdMat(0xf8fafc, 0.85), x, 0.012, z, {
+    addLocalDecor(getBoxGeo(1.46, 0.024, 0.92), getStdMat(0xf8fafc, 0.85, 0.03), 0, 0.012, matLocalZ, {
       castShadow: false,
     });
     // Contrasting inner woven border
-    addTargetDecor(getBoxGeo(1.3, 0.03, 0.82), getStdMat(innerBorderColor, 0.85), x, 0.015, z, {
+    addLocalDecor(getBoxGeo(1.3, 0.03, 0.76), getStdMat(innerBorderColor, 0.85, 0.04), 0, 0.015, matLocalZ, {
       castShadow: false,
     });
 
     const fill = new THREE.Mesh(
-      getBoxGeo(1.14, 0.036, 0.68),
-      new THREE.MeshLambertMaterial({
-        color: matColor,
-        emissive: innerBorderColor,
-        emissiveIntensity: 0.28,
+      getBoxGeo(1.14, 0.036, 0.62),
+      getEmissiveMat(matColor, innerBorderColor, 0.28, {
+        roughness: 0.78,
+        metalness: 0.04,
+        flatShading: true,
       })
     );
-    fill.position.set(x, 0.018, z);
+    fill.position.set(0, 0.018, matLocalZ);
     fill.receiveShadow = true;
-    container.add(fill);
+    rootGrp.add(fill);
 
-    // Woven stripe pattern on mat
-    const stripeMat = getStdMat(0xfef3c7, 0.85);
-    for (const sz of [-0.18, 0, 0.18]) {
-      addTargetDecor(getBoxGeo(0.76, 0.008, 0.05), stripeMat, x, 0.038, z + sz, {
+    const stripeMat = getStdMat(0xfef3c7, 0.82, 0.03);
+    for (const szOff of [-0.21, 0.21]) {
+      addLocalDecor(getBoxGeo(0.78, 0.008, 0.045), stripeMat, 0, 0.038, matLocalZ + szOff, {
         castShadow: false,
       });
     }
 
     if (!isStairs) {
-      // Doorway threshold strip along south side of exit mat
-      addTargetDecor(getBoxGeo(1.66, 0.045, 0.16), getStdMat(0x94a3b8, 0.7), x, 0.022, z + 0.56);
-      addTargetDecor(getBoxGeo(1.56, 0.015, 0.06), getStdMat(0x475569, 0.75), x, 0.048, z + 0.58, {
+      // Cream/gold directional exit arrow pointing outward (-Z in local space)
+      addLocalDecor(getBoxGeo(0.09, 0.012, 0.2), stripeMat, 0, 0.042, matLocalZ + 0.04, {
         castShadow: false,
       });
-    } else {
-      // Realistic multi-tread wooden staircase with risers, stringers, newel posts, balusters & handrail
-      const riserMat = getStdMat(0x78350f, 0.82);
-      const treadMat = getStdMat(0xb45309, 0.72);
-      const railMat = getStdMat(0x5c2d0c, 0.72);
-      const steps = 6;
-      const stepD = 0.18;
-      const zStart = z - 0.16;
+      addLocalDecor(getBoxGeo(0.18, 0.012, 0.065), stripeMat, -0.06, 0.042, matLocalZ - 0.08, {
+        rotY: 0.72,
+        castShadow: false,
+      });
+      addLocalDecor(getBoxGeo(0.18, 0.012, 0.065), stripeMat, 0.06, 0.042, matLocalZ - 0.08, {
+        rotY: -0.72,
+        castShadow: false,
+      });
 
-      if (!stairsUp) {
-        // Recessed stairwell landing pad at the north end for downward stairs
-        addTargetDecor(getBoxGeo(1.24, 0.03, 0.36), getStdMat(0x0f172a, 0.92), x, 0.015, zStart - steps * stepD - 0.04, {
+      // Doorway threshold strip on the outward (-Z) side, clamped cleanly inside floor lip
+      const threshZ = -Math.min(0.56, Math.max(0.46, distToWall - 0.08));
+      addLocalDecor(getBoxGeo(1.66, 0.045, 0.16), getStdMat(0x94a3b8, 0.76, 0.06), 0, 0.022, threshZ);
+      addLocalDecor(getBoxGeo(1.56, 0.015, 0.06), getStdMat(0x475569, 0.75, 0.08), 0, 0.048, threshZ - 0.02, {
+        castShadow: false,
+      });
+
+      // Special doorway/breach/gate framing
+      if (room.id === 'cerulean_trashed_house' && resolvedFacing === 'north') {
+        buildSmashedWallBreach(rootGrp, 0, -distToWall, addLocalDecor);
+      } else if (room.id === 'viridian_forest') {
+        buildForestGateArchway(rootGrp, 0, 0, 'north', addLocalDecor);
+      } else if (resolvedFacing === 'north' && distToWall <= 1.25) {
+        addLocalDecor(getBoxGeo(1.42, 2.08, 0.06), getStdMat(0x0f172a, 0.94, 0.02), 0, 1.04, -distToWall + 0.04, {
           castShadow: false,
         });
+        for (const side of [-1, 1]) {
+          addLocalDecor(getBoxGeo(0.16, 2.18, 0.14), getStdMat(0x78350f, 0.78, 0.04), side * 0.78, 1.09, -distToWall + 0.07);
+        }
+        addLocalDecor(getBoxGeo(1.72, 0.18, 0.16), getStdMat(0x78350f, 0.78, 0.04), 0, 2.15, -distToWall + 0.08);
       }
+    } else {
+      // Multi-tread staircase inside local rotated group: 6 steps * 0.15m = 0.90m + flush landing pad
+      const isStoneTheme = room.theme === 'cave' || room.theme === 'underground' || room.id === 'indigo_lobby';
+      const riserMat = getStdMat(isStoneTheme ? 0x475569 : 0x78350f, 0.84, 0.04);
+      const treadMat = getStdMat(isStoneTheme ? 0x94a3b8 : 0xb45309, 0.74, 0.05);
+      const railMat = getStdMat(isStoneTheme ? 0x334155 : 0x5c2d0c, 0.74, 0.06);
+      const steps = 6;
+      const stepD = 0.15;
+      const zStart = -0.02;
+
+      // Flush landing pad cleanly inside [-halfD + 0.14] / [±halfW - 0.14]
+      addLocalDecor(
+        getBoxGeo(1.24, 0.035, 0.19),
+        getStdMat(stairsUp ? (isStoneTheme ? 0x64748b : 0x78350f) : 0x0f172a, 0.9, 0.03),
+        0,
+        stairsUp ? 0.48 : 0.018,
+        -0.955,
+        { castShadow: false }
+      );
 
       for (let s = 0; s < steps; s++) {
         const tH = stairsUp ? 0.16 + s * 0.16 : 0.92 - s * 0.15;
-        const sz = zStart - s * stepD;
-        // Solid riser
-        addTargetDecor(getBoxGeo(1.12, tH, stepD), riserMat, x, tH * 0.5, sz);
-        // Overhanging wooden tread nosing
-        addTargetDecor(getBoxGeo(1.16, 0.045, stepD + 0.03), treadMat, x, tH + 0.02, sz + 0.01);
+        const stepZ = zStart - s * stepD;
+        addLocalDecor(getBoxGeo(1.12, tH, stepD), riserMat, 0, tH * 0.5, stepZ);
+        addLocalDecor(getBoxGeo(1.16, 0.045, stepD + 0.025), treadMat, 0, tH + 0.02, stepZ + 0.008);
       }
 
-      const slopeAngle = stairsUp ? 0.68 : -0.64;
+      const slopeAngle = stairsUp ? 0.78 : -0.74;
       const midZ = zStart - ((steps - 1) * stepD) * 0.5;
       const midY = 0.56;
-      const spanLen = steps * stepD + 0.18;
+      const spanLen = steps * stepD + 0.14;
 
       for (const side of [-1, 1]) {
-        const rx = x + side * 0.6;
-        // Sloped side stringer
-        addTargetDecor(getBoxGeo(0.08, 0.16, spanLen + 0.12), riserMat, rx, midY - 0.08, midZ, {
+        const rx = side * 0.6;
+        addLocalDecor(getBoxGeo(0.08, 0.15, spanLen + 0.1), riserMat, rx, midY - 0.08, midZ, {
           rotX: slopeAngle,
         });
-        // Sloped wooden handrail
-        addTargetDecor(getBoxGeo(0.075, 0.065, spanLen + 0.16), railMat, rx, midY + 0.62, midZ, {
+        addLocalDecor(getBoxGeo(0.075, 0.065, spanLen + 0.14), railMat, rx, midY + 0.62, midZ, {
           rotX: slopeAngle,
         });
 
-        // Bottom (south) & Top (north) newel posts with ball finials
         const lowY = stairsUp ? 0.16 : 0.92;
         const highY = stairsUp ? 0.96 : 0.17;
         for (const [nz, ny] of [
           [zStart + 0.08, lowY],
           [zStart - (steps - 1) * stepD - 0.08, highY],
         ]) {
-          const postH = 0.72;
-          addTargetDecor(getBoxGeo(0.11, postH, 0.11), railMat, rx, ny + postH * 0.5, nz);
-          addTargetDecor(getSphereGeo(0.075), treadMat, rx, ny + postH + 0.05, nz);
+          const postH = 0.68;
+          addLocalDecor(getBoxGeo(0.11, postH, 0.11), railMat, rx, ny + postH * 0.5, nz);
+          addLocalDecor(getSphereGeo(0.07), treadMat, rx, ny + postH + 0.045, nz);
         }
 
-        // Vertical balusters along the stringer
         for (let b = 1; b <= 4; b++) {
           const frac = b / 5;
           const bz = zStart - frac * ((steps - 1) * stepD);
           const baseTop = stairsUp ? 0.16 + frac * 0.8 : 0.92 - frac * 0.75;
-          addTargetDecor(getBoxGeo(0.045, 0.64, 0.045), treadMat, rx, baseTop + 0.32, bz);
+          addLocalDecor(getBoxGeo(0.045, 0.6, 0.045), treadMat, rx, baseTop + 0.3, bz);
         }
+      }
+
+      // Frame wall-mounted stairwell exits with a recessed dark portal & archway (skip south cutaway edge)
+      if (!checkVisible && distToWall <= 1.45 && resolvedFacing !== 'south') {
+        const archZ = -distToWall + 0.05;
+        const archMat = getStdMat(isStoneTheme ? 0x475569 : 0x78350f, 0.84, 0.06);
+        const capMat = getStdMat(isStoneTheme ? 0x64748b : 0x92400e, 0.78, 0.06);
+        addLocalDecor(getBoxGeo(1.26, 2.08, 0.05), getStdMat(0x0f172a, 0.95, 0.02), 0, 1.04, archZ - 0.015, {
+          castShadow: false,
+        });
+        for (const side of [-1, 1]) {
+          addLocalDecor(getBoxGeo(0.18, 2.18, 0.12), archMat, side * 0.72, 1.09, archZ + 0.02);
+        }
+        addLocalDecor(getBoxGeo(1.66, 0.22, 0.15), capMat, 0, 2.18, archZ + 0.03);
       }
     }
 
     room.warps.push({
-      x,
-      z,
+      x: sx,
+      z: sz,
       radius: 0.8,
       ...(checkVisible ? { checkActive: checkVisible } : {}),
       ...warpConfig,
@@ -2533,16 +2432,12 @@ export class InteriorManager {
   }
 
   _addTeleporterPad(room, x, z, teleporterTo, { color = 0xd946ef, radius = 0.58 } = {}) {
-    this._addDecor(room, getCylGeo(0.68, 0.72, 0.04, 16), getStdMat(0x1e293b, 0.65), x, 0.02, z, {
+    this._addDecor(room, getCylGeo(0.68, 0.72, 0.04, 16), getStdMat(0x1e293b, 0.65, 0.15), x, 0.02, z, {
       castShadow: false,
     });
     const pad = new THREE.Mesh(
       getCylGeo(0.54, 0.54, 0.05, 16),
-      new THREE.MeshLambertMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.65,
-      })
+      getEmissiveMat(color, color, 0.65, { roughness: 0.2, metalness: 0.15 })
     );
     pad.position.set(x, 0.035, z);
     room.group.add(pad);
@@ -2559,14 +2454,10 @@ export class InteriorManager {
     room.group.add(tileGroup);
     room._dynamicObjects?.push(tileGroup);
 
-    const base = new THREE.Mesh(getBoxGeo(1.05, 0.03, 1.05), getStdMat(0x334155, 0.65));
+    const base = new THREE.Mesh(getBoxGeo(1.05, 0.03, 1.05), getStdMat(0x334155, 0.65, 0.15));
     tileGroup.add(base);
 
-    const arrowMat = new THREE.MeshLambertMaterial({
-      color,
-      emissive: color,
-      emissiveIntensity: 0.55,
-    });
+    const arrowMat = getEmissiveMat(color, color, 0.55, { roughness: 0.2, metalness: 0.15 });
     // Chevron pointing along +Z in local tile space (rotated by yaw)
     const shaft = new THREE.Mesh(getBoxGeo(0.18, 0.04, 0.5), arrowMat);
     shaft.position.set(0, 0.015, -0.08);
@@ -2639,17 +2530,12 @@ export class InteriorManager {
     room.group.add(grp);
     room._dynamicObjects?.push(grp);
 
-    const rockMat = getStdMat(0x78716c, 0.86);
-    const rimMat = getStdMat(0x57534e, 0.88);
-    const rock = new THREE.Mesh(getSphereGeo(0.64, 10, 8), rockMat);
-    rock.position.y = 0.54;
-    rock.scale.set(1.04, 0.92, 1.04);
-    rock.castShadow = true;
-    grp.add(rock);
-    const crag = new THREE.Mesh(getBoxGeo(0.55, 0.35, 0.55), rimMat);
-    crag.position.set(0.18, 0.78, -0.1);
-    crag.rotation.set(0.3, 0.4, 0.2);
-    grp.add(crag);
+    const isIceCave = room.id === 'seafoam_islands';
+    buildFacetedStrengthBoulder(
+      grp,
+      isIceCave ? 0x94a3b8 : 0x78716c,
+      isIceCave ? 0x64748b : 0x57534e
+    );
 
     // Subtle floor recess marker at pushed destination
     this._addDecor(room, getCylGeo(0.58, 0.58, 0.03, 12), getStdMat(0x1e293b, 0.9), pushedX, 0.015, pushedZ, {
@@ -2702,10 +2588,9 @@ export class InteriorManager {
   _addLaserBarrier(room, x, z, w, d, color, checkOpenFn) {
     const beam = new THREE.Mesh(
       getBoxGeo(w, 1.55, d),
-      new THREE.MeshLambertMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.72,
+      getEmissiveMat(color, color, 0.72, {
+        roughness: 0.2,
+        metalness: 0.15,
         transparent: true,
         opacity: 0.72,
       })
@@ -2831,25 +2716,23 @@ export class InteriorManager {
   }
 
   _addForestTree(room, x, z, { scale = 1, collide = true, radius = 0.62 } = {}) {
-    const trunkMat = getStdMat(0x5c2d0c);
-    const lowMat = getStdMat(0x14532d);
-    const midMat = getStdMat(0x166534);
-    const topMat = getStdMat(0x15803d);
-    this._addDecor(room, getCylGeo(0.18 * scale, 0.26 * scale, 0.85 * scale, 8), trunkMat, x, 0.425 * scale, z);
-    this._addDecor(room, getCylGeo(0.42 * scale, 0.78 * scale, 0.95 * scale, 8), lowMat, x, 1.05 * scale, z);
-    this._addDecor(room, getCylGeo(0.28 * scale, 0.62 * scale, 0.85 * scale, 8), midMat, x, 1.62 * scale, z);
-    this._addDecor(room, getCylGeo(0.05 * scale, 0.42 * scale, 0.7 * scale, 8), topMat, x, 2.15 * scale, z);
-    if (collide) {
-      room.circles.push({ x, z, radius });
-    }
+    buildFacetedForestTree(
+      room,
+      x,
+      z,
+      { scale, collide, radius },
+      (r, geo, mat, dx, dy, dz, opts) => this._addDecor(r, geo, mat, dx, dy, dz, opts)
+    );
   }
 
   _addForestHedge(room, x, z, w, d) {
     room.boxes.push({ x, z, hw: w * 0.5, hd: d * 0.5 });
-    this._addBoxProp(room, x, z, w, 0.36, d, 0x14532d, { collide: false });
+    this._addBoxProp(room, x, z, w, 0.36, d, 0x14532d, { collide: false, roughness: 0.88, flatShading: true });
     this._addBoxProp(room, x, z, Math.max(0.4, w - 0.16), 0.72, Math.max(0.4, d - 0.16), 0x166534, {
       collide: false,
       yOffset: 0.36,
+      roughness: 0.84,
+      flatShading: true,
     });
     const treeCount = Math.max(2, Math.floor(w / 1.65));
     const span = Math.max(0.4, w - 1.2);
@@ -2861,26 +2744,9 @@ export class InteriorManager {
   }
 
   _addTallGrassPatch(room, x, z, w, d) {
-    this._addDecor(room, getBoxGeo(w + 0.1, 0.016, d + 0.1), getStdMat(0x14532d), x, 0.008, z, {
-      castShadow: false,
-    });
-    this._addDecor(room, getBoxGeo(w, 0.03, d), getStdMat(0x15803d), x, 0.015, z, {
-      castShadow: false,
-    });
-    const bladeGeo = getBoxGeo(0.14, 0.34, 0.04);
-    const bladeMatA = getStdMat(0x22c55e);
-    const bladeMatB = getStdMat(0x4ade80);
-    const cols = Math.max(2, Math.floor(w / 0.65));
-    const rows = Math.max(2, Math.floor(d / 0.65));
-    for (let r = 0; r < rows; r++) {
-      const gz = z - (d - 0.45) * 0.5 + (rows === 1 ? 0.5 : r / (rows - 1)) * Math.max(0.2, d - 0.45);
-      for (let c = 0; c < cols; c++) {
-        const gx = x - (w - 0.45) * 0.5 + (cols === 1 ? 0.5 : c / (cols - 1)) * Math.max(0.2, w - 0.45);
-        const mat = (r + c) % 2 === 0 ? bladeMatA : bladeMatB;
-        this._addDecor(room, bladeGeo, mat, gx, 0.18, gz, { rotY: 0.45, castShadow: false });
-        this._addDecor(room, bladeGeo, mat, gx, 0.18, gz, { rotY: -0.45, castShadow: false });
-      }
-    }
+    buildFacetedTallGrassPatch(room, x, z, w, d, (r, geo, mat, dx, dy, dz, opts) =>
+      this._addDecor(r, geo, mat, dx, dy, dz, opts)
+    );
   }
 
   _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true, gymId = null, guide = null, checkVisible = null }) {
@@ -3255,11 +3121,7 @@ export class InteriorManager {
     this._addDecor(room, getCylGeo(0.14, 0.16, 0.08, 12), metalMat, x, 1.68, z - 0.02);
     const dome = new THREE.Mesh(
       getSphereGeo(0.13, 12, 8),
-      new THREE.MeshLambertMaterial({
-        color: 0xfacc15,
-        emissive: 0xeab308,
-        emissiveIntensity: 0.65,
-      })
+      getEmissiveMat(0xfacc15, 0xeab308, 0.65, { roughness: 0.2, metalness: 0.15 })
     );
     dome.position.set(x, 1.76, z - 0.02);
     room.group.add(dome);
@@ -3547,6 +3409,8 @@ export class InteriorManager {
         markSubtreeAndAncestors(obj);
       }
     }
+
+    mergeStaticGroupMeshes(room.group, { exclude: dynamicOrAncestor });
 
     room.group.traverse((obj) => {
       if (dynamicOrAncestor.has(obj)) return;
@@ -3905,11 +3769,7 @@ export class InteriorManager {
       this._addDecor(room, getCylGeo(0.11, 0.125, 0.05, 12), socketMat, bx, 1.2, bz);
       const orb = new THREE.Mesh(
         getSphereGeo(0.085, 10, 8),
-        new THREE.MeshLambertMaterial({
-          color: 0xfef08a,
-          emissive: 0xfacc15,
-          emissiveIntensity: 0.65,
-        })
+        getEmissiveMat(0xfef08a, 0xfacc15, 0.65, { roughness: 0.2, metalness: 0.15 })
       );
       orb.position.set(bx, 1.24, bz);
       room.group.add(orb);
@@ -4732,6 +4592,7 @@ export class InteriorManager {
       floorTex: createCheckeredFloorTexture('#f8fafc', '#e2e8f0', 10),
       wallColor: 0xf1f5f9,
       trimColor: 0xeab308,
+      northExitX: 0,
     });
     room.spawns = {
       default: { x: 0, z: 3.4, yaw: Math.PI },
@@ -4837,11 +4698,7 @@ export class InteriorManager {
         this._addDecor(room, getCylGeo(0.62, 0.48, 0.26, 8), getStdMat(0xeab308, 0.38, 0.6), px, 2.24, pz);
         const flame = new THREE.Mesh(
           getSphereGeo(0.28, 10, 8),
-          new THREE.MeshLambertMaterial({
-            color: 0xfef08a,
-            emissive: 0xf59e0b,
-            emissiveIntensity: 0.65,
-          })
+          getEmissiveMat(0xfef08a, 0xf59e0b, 0.65, { roughness: 0.2, metalness: 0.15 })
         );
         flame.position.set(px, 2.54, pz);
         room.group.add(flame);
@@ -5282,10 +5139,7 @@ export class InteriorManager {
     }
 
     // Twin Mewtwo Containment Capsules
-    const glassMat = new THREE.MeshLambertMaterial({
-      color: 0x67e8f9,
-      emissive: 0x06b6d4,
-      emissiveIntensity: 0.42,
+    const glassMat = getGlassMat(0x67e8f9, 0x06b6d4, 0.42, {
       transparent: true,
       opacity: 0.65,
     });
@@ -5341,9 +5195,9 @@ export class InteriorManager {
 
   _buildMtMoon(idx) {
     const room = this._createRoomShell('mt_moon', idx, 'MT. MOON CAVERN', 7.4, 7.4, {
-      floorTex: createCheckeredFloorTexture('#57534e', '#44403c', 12),
-      wallColor: 0x44403c,
-      trimColor: 0x78716c,
+      floorTex: createCaveFloorTexture('stone'),
+      wallColor: 0x475569,
+      trimColor: 0x334155,
       isDungeon: true,
     });
     room.spawns = {
@@ -5352,10 +5206,11 @@ export class InteriorManager {
       mt_moon_east: { x: 5.2, z: -4.6, yaw: 0 },
     };
 
-    // Winding cave rock walls leaving 2.4m+ passages
-    this._addBoxProp(room, -1.6, 3.2, 4.4, 1.8, 1.2, 0x292524);
-    this._addBoxProp(room, 3.4, 1.2, 4.2, 1.8, 1.2, 0x292524);
-    this._addBoxProp(room, -3.4, -1.6, 4.2, 1.8, 1.2, 0x292524);
+    // Winding faceted cave rock outcrops leaving 2.4m+ passages
+    const mtStrata = getCavePalette('mt_moon').strata;
+    this._addCaveRockOutcrop(room, -1.6, 3.2, 4.4, 1.8, 1.2, mtStrata);
+    this._addCaveRockOutcrop(room, 3.4, 1.2, 4.2, 1.8, 1.2, mtStrata);
+    this._addCaveRockOutcrop(room, -3.4, -1.6, 4.2, 1.8, 1.2, mtStrata);
 
     // Ancient Fossil Pedestal
     this._addBoxProp(room, 0.4, -4.8, 1.4, 0.85, 1.0, 0x78716c);
@@ -5433,7 +5288,7 @@ export class InteriorManager {
 
   _buildDiglettsCave(idx) {
     const room = this._createRoomShell('digletts_cave', idx, "DIGLETTJOE'S CAVE", 4.8, 9.0, {
-      floorTex: createCheckeredFloorTexture('#92400e', '#78350f', 10),
+      floorTex: createCaveFloorTexture('earth'),
       wallColor: 0x5c2d0c,
       trimColor: 0x92400e,
       isDungeon: true,
@@ -5450,7 +5305,7 @@ export class InteriorManager {
       [-2.2, 2.5],
       [2.2, 4.5],
     ]) {
-      this._addCylProp(room, rx, rz, 0.55, 0.72, 1.45, 0x78350f, { collide: true, radius: 0.72 });
+      this._addCavePillar(room, rx, rz, 0.48, 0.72, 1.48, 0x78350f, { collide: true, radius: 0.72, seed: 31 });
     }
 
     // North Exit (Route 2) & South Exit (Route 11)
@@ -5460,7 +5315,7 @@ export class InteriorManager {
 
   _buildUnderground56(idx) {
     const room = this._createRoomShell('underground_5_6', idx, 'UNDERGROUND PATH (R5–R6)', 3.2, 9.0, {
-      floorTex: createCheckeredFloorTexture('#cbd5e1', '#94a3b8', 10),
+      floorTex: createIndustrialFloorTexture('concrete'),
       wallColor: 0x64748b,
       trimColor: 0x334155,
     });
@@ -5488,7 +5343,7 @@ export class InteriorManager {
 
   _buildUnderground78(idx) {
     const room = this._createRoomShell('underground_7_8', idx, 'UNDERGROUND PATH (R7–R8)', 9.0, 3.2, {
-      floorTex: createCheckeredFloorTexture('#cbd5e1', '#94a3b8', 10),
+      floorTex: createIndustrialFloorTexture('concrete'),
       wallColor: 0x64748b,
       trimColor: 0x334155,
     });
@@ -5508,8 +5363,8 @@ export class InteriorManager {
       this._glowMeshes.push({ roomId: room.id, mesh: lgt });
     }
 
-    this._addExitOrStairMat(room, -8.0, 0, { isStairs: true, stairsUp: true, exitToOverworld: 'underground_7_8_w' });
-    this._addExitOrStairMat(room, 8.0, 0, { isStairs: true, stairsUp: true, exitToOverworld: 'underground_7_8_e' });
+    this._addExitOrStairMat(room, -7.8, 0, { isStairs: true, stairsUp: true, exitToOverworld: 'underground_7_8_w' });
+    this._addExitOrStairMat(room, 7.8, 0, { isStairs: true, stairsUp: true, exitToOverworld: 'underground_7_8_e' });
   }
 
   _buildSSAnne(idx) {
@@ -5559,7 +5414,7 @@ export class InteriorManager {
 
   _buildRocketHideout(idx) {
     const room = this._createRoomShell('rocket_hideout', idx, 'CELADON · ROCKET HIDEOUT', 6.4, 8.4, {
-      floorTex: createCheckeredFloorTexture('#334155', '#1e293b', 12),
+      floorTex: createIndustrialFloorTexture('hideout'),
       wallColor: 0x1e293b,
       trimColor: 0xef4444,
       isDungeon: true,
@@ -5599,9 +5454,9 @@ export class InteriorManager {
 
   _buildRockTunnel(idx) {
     const room = this._createRoomShell('rock_tunnel', idx, 'ROUTE 10 · ROCK TUNNEL', 7.4, 8.4, {
-      floorTex: createCheckeredFloorTexture('#44403c', '#292524', 12),
-      wallColor: 0x1c1917,
-      trimColor: 0x57534e,
+      floorTex: createCaveFloorTexture('dark_stone'),
+      wallColor: 0x334155,
+      trimColor: 0x475569,
       isDungeon: true,
       isDarkCave: true,
     });
@@ -5611,10 +5466,11 @@ export class InteriorManager {
       rock_tunnel_s: { x: 4.8, z: 5.6, yaw: Math.PI },
     };
 
-    // Winding dark mountain rock walls
-    this._addBoxProp(room, -1.5, -3.5, 4.8, 1.9, 1.1, 0x292524);
-    this._addBoxProp(room, 2.2, 0.2, 4.8, 1.9, 1.1, 0x292524);
-    this._addBoxProp(room, -2.2, 3.8, 4.8, 1.9, 1.1, 0x292524);
+    // Winding faceted mountain rock outcrops
+    const rtStrata = getCavePalette('rock_tunnel').strata;
+    this._addCaveRockOutcrop(room, -1.5, -3.5, 4.8, 1.9, 1.1, rtStrata);
+    this._addCaveRockOutcrop(room, 2.2, 0.2, 4.8, 1.9, 1.1, rtStrata);
+    this._addCaveRockOutcrop(room, -2.2, 3.8, 4.8, 1.9, 1.1, rtStrata);
 
     this._addExitOrStairMat(room, -4.8, -7.4, { isStairs: true, stairsUp: true, exitToOverworld: 'rock_tunnel_n' });
     this._addExitOrStairMat(room, 4.8, 7.4, { exitToOverworld: 'rock_tunnel_s' });
@@ -5622,7 +5478,7 @@ export class InteriorManager {
 
   _buildPowerPlant(idx) {
     const room = this._createRoomShell('power_plant', idx, 'KANTO POWER PLANT', 6.8, 7.6, {
-      floorTex: createCheckeredFloorTexture('#475569', '#334155', 12),
+      floorTex: createIndustrialFloorTexture('plant'),
       wallColor: 0x334155,
       trimColor: 0xfacc15,
       isDungeon: true,
@@ -5722,9 +5578,9 @@ export class InteriorManager {
 
   _buildSeafoamIslands(idx) {
     const room = this._createRoomShell('seafoam_islands', idx, 'SEAFOAM ISLANDS CAVERN', 7.2, 8.0, {
-      floorTex: createCheckeredFloorTexture('#e0f2fe', '#bae6fd', 12),
-      wallColor: 0x0c4a6e,
-      trimColor: 0x38bdf8,
+      floorTex: createCaveFloorTexture('ice'),
+      wallColor: 0x475569,
+      trimColor: 0x94a3b8,
       isDungeon: true,
     });
     room.spawns = {
@@ -5733,16 +5589,22 @@ export class InteriorManager {
       seafoam_islands_w: { x: -4.5, z: 5.8, yaw: Math.PI },
     };
 
-    // Frozen glacial pillars & ice walls leaving 3.2m central bridge gated by twin Strength boulders
-    this._addBoxProp(room, -4.4, -1.5, 5.6, 1.8, 0.9, 0x0284c7);
-    this._addBoxProp(room, 4.4, -1.5, 5.6, 1.8, 0.9, 0x0284c7);
+    // Frozen faceted glacial pillars & ice rock outcrops leaving 3.2m central bridge gated by twin Strength boulders
+    const iceStrata = [0x475569, 0x94a3b8, 0xe0f2fe];
+    this._addCaveRockOutcrop(room, -4.4, -1.5, 5.6, 1.8, 0.9, iceStrata);
+    this._addCaveRockOutcrop(room, 4.4, -1.5, 5.6, 1.8, 0.9, iceStrata);
     for (const [ix, iz] of [
       [-4.6, 3.0],
       [4.6, 3.0],
       [-4.6, -5.0],
       [4.6, -5.0],
     ]) {
-      this._addCylProp(room, ix, iz, 0.55, 0.8, 1.8, 0x7dd3fc, { collide: true, radius: 0.8 });
+      this._addCavePillar(room, ix, iz, 0.48, 0.8, 1.85, 0x7dd3fc, {
+        collide: true,
+        radius: 0.8,
+        emissive: 0x0284c7,
+        seed: 57,
+      });
     }
 
     // Pushable Strength boulders: pushing either sinks it into the ice chasm (-0.35m) clearing the path to Articuno!
@@ -5757,8 +5619,8 @@ export class InteriorManager {
 
   _buildVictoryRoad(idx) {
     const room = this._createRoomShell('victory_road', idx, 'ROUTE 23 · VICTORY ROAD', 7.4, 8.8, {
-      floorTex: createCheckeredFloorTexture('#78716c', '#57534e', 12),
-      wallColor: 0x44403c,
+      floorTex: createCaveFloorTexture('victory'),
+      wallColor: 0x475569,
       trimColor: 0xd97706,
       isDungeon: true,
     });
@@ -5768,12 +5630,13 @@ export class InteriorManager {
       victory_road_n: { x: 4.8, z: -6.0, yaw: 0 },
     };
 
-    // Cavern rock walls
-    this._addBoxProp(room, 2.0, 3.6, 5.4, 1.8, 1.0, 0x292524);
-    this._addBoxProp(room, -4.4, -0.8, 5.6, 1.8, 1.0, 0x292524);
+    // Faceted cavern rock outcrops
+    const vrStrata = getCavePalette('victory_road').strata;
+    this._addCaveRockOutcrop(room, 2.0, 3.6, 5.4, 1.8, 1.0, vrStrata);
+    this._addCaveRockOutcrop(room, -4.4, -0.8, 5.6, 1.8, 1.0, vrStrata);
 
     // North Gate barrier at z = -4.2 opened by pushing boulder onto floor pressure switch
-    this._addBoxProp(room, 1.2, -4.2, 3.8, 1.8, 0.4, 0x292524);
+    this._addCaveRockOutcrop(room, 1.2, -4.2, 3.8, 1.8, 0.4, vrStrata);
     const isNorthGateOpen = () =>
       Boolean(
         this.state.pushedBoulders.has('victory_boulder_1') ||
@@ -5800,16 +5663,16 @@ export class InteriorManager {
 
   _buildCeruleanCave(idx) {
     const room = this._createRoomShell('cerulean_cave', idx, 'CERULEAN CAVE · UNKNOWN DUNGEON', 7.4, 8.4, {
-      floorTex: createCheckeredFloorTexture('#312e81', '#1e1b4b', 12),
-      wallColor: 0x1e1b4b,
-      trimColor: 0x8b5cf6,
+      floorTex: createCaveFloorTexture('crystal'),
+      wallColor: 0x3b0764,
+      trimColor: 0x6d28d9,
       isDungeon: true,
     });
     room.spawns = {
       default: { x: 0, z: 6.4, yaw: Math.PI },
     };
 
-    // Crystal bridge & glowing cavern pools
+    // Crystal bridge & glowing faceted violet crystal spires
     this._addRug(room, 0, 0.2, 2.8, 11.5, 0x4338ca, 0xc084fc);
     for (const [cx, cz] of [
       [-4.6, 2.8],
@@ -5817,10 +5680,11 @@ export class InteriorManager {
       [-4.6, -2.6],
       [4.6, -2.6],
     ]) {
-      this._addCylProp(room, cx, cz, 0.3, 0.72, 2.1, 0xa855f7, {
+      this._addCavePillar(room, cx, cz, 0.24, 0.72, 2.15, 0xa855f7, {
         collide: true,
         radius: 0.75,
         emissive: 0x7c3aed,
+        seed: 71,
       });
     }
 
@@ -6415,12 +6279,16 @@ export class InteriorManager {
       wallColor: 0x052e16,
       trimColor: 0x4d7c0f,
       isDungeon: true,
+      northOpenRanges: [[-5.7, -3.3]],
     });
     room.spawns = {
       default: { x: -4.5, z: 7.0, yaw: Math.PI },
       viridian_forest_s: { x: -4.5, z: 7.0, yaw: Math.PI },
       viridian_forest_n: { x: -4.5, z: -6.2, yaw: 0 },
     };
+
+    // Clear warm packed-dirt S-curve trail connecting South exit -> East -> Middle West -> North-East -> North exit
+    createForestTrail(room, (r, geo, mat, dx, dy, dz, opts) => this._addDecor(r, geo, mat, dx, dy, dz, opts));
 
     // Dark pine-forest perimeter trees (leaving North exit around x = -4.5 clear)
     for (const pz of [-7.6, -5.8, -4.0, -2.2, -0.4, 1.4, 3.2, 5.0, 6.8]) {
@@ -6468,6 +6336,8 @@ export class InteriorManager {
       floorTex: createWoodFloorTexture('#d4a373', '#c6915f', '#8d5b32'),
       wallColor: 0xf1f5f9,
       trimColor: 0x0284c7,
+      northExitX: 0,
+      northBreachX: 0,
     });
     room.spawns = {
       default: { x: 0, z: 2.6, yaw: Math.PI },

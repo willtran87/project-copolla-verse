@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeStaticGroupMeshes } from '../engine/mergeStaticMeshes.js';
 
 function defaultMergeGeoParts(parts) {
   const normalized = parts.map((g) => (g.index ? g.toNonIndexed() : g));
@@ -615,6 +616,7 @@ export function buildDetailedLedges({
       const r = Math.max(w, 2) * 0.5 + 2;
       registerStaticChunk(grp, cx, cz, r);
     } else {
+      mergeStaticGroupMeshes(grp);
       grp.updateMatrix();
       grp.matrixAutoUpdate = false;
       group.add(grp);

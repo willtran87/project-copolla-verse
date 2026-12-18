@@ -149,6 +149,11 @@ function ensureStarterModalStyles() {
   document.head.appendChild(style);
 }
 
+const freezeStaticMesh = (obj) => {
+  obj.updateMatrix();
+  obj.matrixAutoUpdate = false;
+};
+
 export class StarterSelect {
   constructor(scene, camera, rootEl, handlers = {}) {
     this.scene = scene;
@@ -241,10 +246,11 @@ export class StarterSelect {
     // Prof. Joe's Lab floor & table stage
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(6.2, 6.5, 0.4, 32),
-      new THREE.MeshStandardMaterial({ color: 0xd8e2dc, roughness: 0.78, metalness: 0.08, flatShading: true })
+      new THREE.MeshLambertMaterial({ color: 0xd8e2dc, flatShading: true })
     );
     floor.position.set(0, STAGE_Y - 0.2, 0);
     floor.receiveShadow = true;
+    freezeStaticMesh(floor);
     this.group.add(floor);
 
     const labRing = new THREE.Mesh(
@@ -253,6 +259,7 @@ export class StarterSelect {
     );
     labRing.rotation.x = -Math.PI / 2;
     labRing.position.set(0, STAGE_Y + 0.02, 0);
+    freezeStaticMesh(labRing);
     this.group.add(labRing);
 
     const xs = [-1.95, 0, 1.95];
@@ -263,15 +270,14 @@ export class StarterSelect {
 
       const ped = new THREE.Mesh(
         new THREE.CylinderGeometry(0.76, 0.88, 0.18, 20),
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color: TYPE_COLORS[sp.type].glow,
-          roughness: 0.55,
-          metalness: 0.15,
           flatShading: true,
         })
       );
       ped.position.set(x, STAGE_Y + 0.09, 0);
       ped.receiveShadow = true;
+      freezeStaticMesh(ped);
       this.group.add(ped);
 
       const inst = await instantiateModel(sp.modelUrl, { targetHeight: sp.targetHeight * 1.25 });

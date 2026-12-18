@@ -207,15 +207,17 @@ function makeFeatherShape() {
 
 function makeWaveShape() {
   const s = new THREE.Shape();
-  s.moveTo(-0.65, 0.0);
-  s.lineTo(0.55, 0.0);
-  s.lineTo(0.32, 0.55);
-  s.lineTo(0.05, 0.92);
-  s.lineTo(-0.32, 1.05);
-  s.lineTo(-0.56, 0.85);
-  s.lineTo(-0.30, 0.72);
-  s.lineTo(-0.22, 0.42);
-  s.lineTo(-0.42, 0.18);
+  s.moveTo(-0.68, 0.0);
+  s.lineTo(0.48, 0.0);
+  s.lineTo(0.24, 0.46);
+  s.lineTo(-0.04, 0.86);
+  s.lineTo(-0.36, 1.06);
+  s.lineTo(-0.64, 0.92);
+  s.lineTo(-0.52, 0.74);
+  s.lineTo(-0.28, 0.82);
+  s.lineTo(-0.14, 0.56);
+  s.lineTo(-0.28, 0.28);
+  s.lineTo(-0.50, 0.10);
   s.closePath();
   return s;
 }
@@ -313,14 +315,14 @@ function makeZigzagShape() {
 function makeFlameTongueShape() {
   const s = new THREE.Shape();
   const pts = [
-    [0, 0.46],
-    [0.14, 0.18],
-    [0.22, -0.06],
-    [0.15, -0.32],
-    [0, -0.40],
-    [-0.15, -0.32],
-    [-0.22, -0.06],
-    [-0.14, 0.18],
+    [0, 0.50],
+    [0.09, 0.22],
+    [0.15, -0.04],
+    [0.11, -0.28],
+    [0, -0.36],
+    [-0.11, -0.28],
+    [-0.15, -0.04],
+    [-0.09, 0.22],
   ];
   pts.forEach(([x, y], idx) => (idx === 0 ? s.moveTo(x, y) : s.lineTo(x, y)));
   s.closePath();
@@ -501,11 +503,11 @@ export class BespokeSkillVfx {
     const needleGeo = new THREE.ConeGeometry(0.055, 0.42, 5);
     needleGeo.rotateX(Math.PI * 0.5);
 
-    const swordBladeGeo = new THREE.ConeGeometry(0.07, 0.58, 4);
-    swordBladeGeo.translate(0, 0.29, 0);
+    const swordBladeGeo = new THREE.ConeGeometry(0.055, 0.64, 4);
+    swordBladeGeo.translate(0, 0.32, 0);
 
     const unitCyl = new THREE.CylinderGeometry(0.08, 0.08, 1.0, 6);
-    const ringHexGeo = new THREE.RingGeometry(0.58, 0.76, 8);
+    const ringHexGeo = new THREE.RingGeometry(0.66, 0.76, 8);
     const ringEdgeGeo = new THREE.EdgesGeometry(ringHexGeo);
 
     const boulderGeo = new THREE.DodecahedronGeometry(0.4, 0);
@@ -569,18 +571,18 @@ export class BespokeSkillVfx {
       crescent: extrude(makeCrescentShape(0.74, 0.46, Math.PI * 0.88), 0.07, 0.02),
       koban: extrude(makeKobanShape(), 0.04, 0.015),
       leaf: extrude(makeLeafShape(), 0.03, 0.01),
-      wave: extrude(makeWaveShape(), 1.35, 0.04),
+      wave: extrude(makeWaveShape(), 1.15, 0.02),
       bolt: extrude(makeBoltShape(), 0.08, 0.018),
       note: extrude(makeNoteShape(), 0.05, 0.012),
       shieldPlate: new THREE.CylinderGeometry(0.45, 0.45, 0.06, 6),
-      torusCoil: new THREE.TorusGeometry(0.62, 0.085, 5, 10),
+      torusCoil: new THREE.TorusGeometry(0.62, 0.034, 4, 12),
       shellDome: new THREE.SphereGeometry(0.68, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.58),
       bootWedge: new THREE.BoxGeometry(0.32, 0.24, 0.56),
       fistSlab: new THREE.DodecahedronGeometry(0.38, 0),
       chevron: extrude(makeChevronShape(), 0.07, 0.018),
       questionMark: extrude(makeQuestionShape(), 0.09, 0.02),
       zigzag: extrude(makeZigzagShape(), 0.06, 0.014),
-      flameTongue: extrude(makeFlameTongueShape(), 0.11, 0.025),
+      flameTongue: extrude(makeFlameTongueShape(), 0.06, 0.015),
       heart: extrude(makeHeartShape(), 0.09, 0.02),
       lips: extrude(makeLipsShape(), 0.1, 0.025),
       doubleNote: extrude(makeDoubleNoteShape(), 0.05, 0.012),
@@ -600,7 +602,7 @@ export class BespokeSkillVfx {
       crossBar: crossBarGeo,
       skullDome: skullDomeGeo,
       feather: extrude(makeFeatherShape(), 0.025, 0.008),
-      reticleRing: new THREE.TorusGeometry(0.66, 0.045, 4, 8),
+      reticleRing: new THREE.TorusGeometry(0.66, 0.026, 4, 8),
       eggHalfTop: eggHalfTopGeo,
       eggHalfBot: eggHalfBotGeo,
       palmSlab: palmSlabGeo,

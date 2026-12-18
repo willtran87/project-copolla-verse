@@ -64,22 +64,8 @@ import { ProfIntro } from './ui/profIntro.js';
 import { StarterSelect } from './ui/starterSelect.js';
 import { OverworldHUD } from './ui/hud.js';
 import { BattleUI } from './ui/battleUI.js';
-import { JoedexUI } from './ui/joedexUI.js';
 import { DialogueUI } from './ui/dialogueUI.js';
-import { ShopUI } from './ui/shopUI.js';
-import { PCBoxUI } from './ui/pcBoxUI.js';
-import { BagUI } from './ui/bagUI.js';
-import { EvolutionUI } from './ui/evolutionUI.js';
 import { StartMenuUI } from './ui/startMenuUI.js';
-import { TownMapUI } from './ui/townMapUI.js';
-import { OptionsUI } from './ui/optionsUI.js';
-import { HallOfFameUI } from './ui/hallOfFameUI.js';
-import { CatchModalUI } from './ui/catchModalUI.js';
-import { MoveLearnUI } from './ui/moveLearnUI.js';
-import { SummaryUI } from './ui/summaryUI.js';
-import { SlotsUI } from './ui/slotsUI.js';
-import { DaycareUI } from './ui/daycareUI.js';
-import { DiplomaUI } from './ui/diplomaUI.js';
 
 const OPTIONS_STORAGE_KEY = 'copolla_verse_options_v1';
 
@@ -184,22 +170,22 @@ let profIntro;
 let starterUI;
 let hud;
 let battleUI;
-let joedexUI;
+let joedexUI = null;
 let dialogueUI;
-let shopUI;
-let pcBoxUI;
-let bagUI;
-let evolutionUI;
+let shopUI = null;
+let pcBoxUI = null;
+let bagUI = null;
+let evolutionUI = null;
 let startMenuUI;
-let townMapUI;
-let optionsUI;
-let hallOfFameUI;
-let catchModalUI;
-let moveLearnUI;
-let summaryUI;
-let slotsUI;
-let daycareUI;
-let diplomaUI;
+let townMapUI = null;
+let optionsUI = null;
+let hallOfFameUI = null;
+let catchModalUI = null;
+let moveLearnUI = null;
+let summaryUI = null;
+let slotsUI = null;
+let daycareUI = null;
+let diplomaUI = null;
 let tradeOfferModal;
 let fossilChoiceModal;
 let quizModal;
@@ -418,6 +404,396 @@ function closeAllModals({ keepFlowModals = false } = {}) {
     moveLearnUI?.close();
   }
 }
+
+/** Memoize dynamic UI imports so concurrent triggers share one instance. */
+function createLazySingleton(getCurrent, setCurrent, factory) {
+  let pending = null;
+  return () => {
+    const existing = getCurrent();
+    if (existing) return Promise.resolve(existing);
+    if (!pending) {
+      pending = factory()
+        .then((instance) => {
+          setCurrent(instance);
+          return instance;
+        })
+        .catch((err) => {
+          pending = null;
+          throw err;
+        });
+    }
+    return pending;
+  };
+}
+
+const ensureJoedexUI = createLazySingleton(
+  () => joedexUI,
+  (inst) => {
+    joedexUI = inst;
+  },
+  async () => {
+    const { JoedexUI } = await import('./ui/joedexUI.js');
+    return new JoedexUI(uiRoot, {
+      onSetLead: (idx) => {
+        if (idx > 0 && idx < state.party.length) {
+          const [picked] = state.party.splice(idx, 1);
+          state.party.unshift(picked);
+          syncOverworldState();
+          saveGame(false);
+          hud.render(state);
+        }
+      },
+      onOpenSummary: (creature) => {
+        if (creature) ensureSummaryUI().then((ui) => ui.open(creature, state));
+      },
+      onClose: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    });
+  }
+);
+
+const ensureCatchModalUI = createLazySingleton(
+  () => catchModalUI,
+  (inst) => {
+    catchModalUI = inst;
+  },
+  async () => {
+    const { CatchModalUI } = await import('./ui/catchModalUI.js');
+    return new CatchModalUI(uiRoot);
+  }
+);
+
+const ensureMoveLearnUI = createLazySingleton(
+  () => moveLearnUI,
+  (inst) => {
+    moveLearnUI = inst;
+  },
+  async () => {
+    const { MoveLearnUI } = await import('./ui/moveLearnUI.js');
+    return new MoveLearnUI(uiRoot);
+  }
+);
+
+const ensureSummaryUI = createLazySingleton(
+  () => summaryUI,
+  (inst) => {
+    summaryUI = inst;
+  },
+  async () => {
+    const { SummaryUI } = await import('./ui/summaryUI.js');
+    return new SummaryUI(uiRoot, {
+      onReorderMoves: () => {
+        saveGame(false);
+      },
+      onChange: () => {
+        saveGame(false);
+        if (joedexUI?.isOpen) joedexUI.render();
+        if (pcBoxUI?.isOpen) pcBoxUI.render(state);
+      },
+      onClose: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    });
+  }
+);
+
+const ensureShopUI = createLazySingleton(
+  () => shopUI,
+  (inst) => {
+    shopUI = inst;
+  },
+  async () => {
+    const { ShopUI } = await import('./ui/shopUI.js');
+    return new ShopUI(uiRoot, {
+      onBuy: (itemId, qty) => {
+        const item = ITEMS[itemId];
+        if (!item) return;
+        const cost = item.price * qty;
+        if ((state.money ?? 0) < cost) return;
+        state.money -= cost;
+        state.bag[itemId] = (state.bag[itemId] ?? 0) + qty;
+        saveGame(false);
+        hud.render(state);
+      },
+      onSell: (itemId, qty) => {
+        const item = ITEMS[itemId];
+        if (!item) return false;
+        const owned = state.bag?.[itemId] ?? 0;
+        const sellQty = Math.min(owned, Math.max(1, qty));
+        const unitPrice = getSellPrice(itemId);
+        if (sellQty <= 0 || unitPrice <= 0) return false;
+        state.bag[itemId] = Math.max(0, owned - sellQty);
+        state.money = (state.money ?? 0) + unitPrice * sellQty;
+        saveGame(false);
+        hud.render(state);
+        return true;
+      },
+      onClose: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    });
+  }
+);
+
+const ensurePCBoxUI = createLazySingleton(
+  () => pcBoxUI,
+  (inst) => {
+    pcBoxUI = inst;
+  },
+  async () => {
+    const { PCBoxUI } = await import('./ui/pcBoxUI.js');
+    return new PCBoxUI(uiRoot, {
+      onHealAll: () => healParty(),
+      onInspect: (creature) => {
+        if (creature) ensureSummaryUI().then((ui) => ui.open(creature, state));
+      },
+      onOpenDiploma: () => {
+        state.diplomaEarned = true;
+        saveGame(false);
+        ensureDiplomaUI().then((ui) => ui.open(state));
+      },
+      onChange: () => {
+        syncOverworldState();
+        syncInteriorsState();
+        saveGame(false);
+        hud.render(state);
+      },
+      onClose: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    });
+  }
+);
+
+const ensureBagUI = createLazySingleton(
+  () => bagUI,
+  (inst) => {
+    bagUI = inst;
+  },
+  async () => {
+    const { BagUI } = await import('./ui/bagUI.js');
+    return new BagUI(uiRoot, {
+      onUseItem: (itemId, partyIdx) => useItemInOverworld(itemId, partyIdx),
+      onTeachTm: (tmId, partyIdx) => teachTmInOverworld(tmId, partyIdx),
+      onUseItemfinder: () => {
+        if (state.mode !== 'OVERWORLD') {
+          hud.setToast('Joe-Finder only works outdoors!');
+          return;
+        }
+        audio.playItemfinderPing?.() ?? audio.playSelect?.();
+        const scan = overworld.scanHiddenItems();
+        if (!scan?.found) {
+          hud.setToast('Joe-Finder: All hidden items in Copolla Region have been found!');
+        } else if (scan.distance <= 2.2) {
+          hud.setToast('Joe-Finder: Ping! Something is buried RIGHT UNDERFOOT - press F!');
+        } else {
+          hud.setToast(`Joe-Finder: Ping! Hidden item ~${scan.distance}m ${scan.direction}!`);
+        }
+      },
+      onToggleBike: () => toggleBicycle(),
+      onUseRod: (rodId) => startFishingWithRod(rodId),
+      onUseEscapeRope: (itemId = 'escape_rope') => {
+        if (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') return false;
+        const count = state.bag?.[itemId] ?? 0;
+        if (count <= 0) return false;
+        state.bag[itemId] = count - 1;
+        audio.playWarp?.() ?? audio.playRun?.() ?? audio.playSelect?.();
+        if (state.surfActive) {
+          state.surfActive = false;
+          overworld?.setSurfActive?.(false);
+        }
+        if (state.mode === 'INTERIOR') {
+          const roomMeta = interiors?.getActiveRoomMeta?.();
+          const targetDoorId = roomMeta?.isDungeon
+            ? roomMeta.dungeonEntranceDoorId || roomMeta.roomId
+            : state.lastHealCenterDoorId || 'house_1f';
+          const exitPos = overworld?.getDoorExitPosition?.(targetDoorId) || getDoorExitPosition(targetDoorId);
+          const toastMsg = roomMeta?.isDungeon
+            ? 'Used Escape Rope! Escaped outside the dungeon!'
+            : 'Used Escape Rope! Warped back to safety!';
+          playRoomFade(() => {
+            overworld.setTrainerPosition(exitPos.x, exitPos.z, exitPos.yaw ?? 0);
+            enterOverworld();
+            recordVisitedLandmark(hud.zoneName, exitPos.x, exitPos.z);
+            hud.setToast(toastMsg);
+            saveGame(false);
+            hud.render(state);
+          });
+        } else {
+          const targetDoorId = state.lastHealCenterDoorId || 'house_1f';
+          const exitPos = overworld?.getDoorExitPosition?.(targetDoorId) || getDoorExitPosition(targetDoorId);
+          overworld.fastTravelTo(exitPos.x, exitPos.z, exitPos.yaw ?? Math.PI);
+          recordVisitedLandmark(hud.zoneName, exitPos.x, exitPos.z);
+          hud.setToast('Used Escape Rope! Warped back to your last heal point!');
+          saveGame(false);
+          hud.render(state);
+        }
+        return true;
+      },
+      onOpenMap: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') {
+          overworld.keys.clear();
+          interiors.keys.clear();
+          ensureTownMapUI().then((ui) => ui.open(state, overworld.getMinimapState()));
+        }
+      },
+      onClose: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    });
+  }
+);
+
+const ensureSlotsUI = createLazySingleton(
+  () => slotsUI,
+  (inst) => {
+    slotsUI = inst;
+  },
+  async () => {
+    const { SlotsUI } = await import('./ui/slotsUI.js');
+    return new SlotsUI(uiRoot, {
+      onChange: () => {
+        syncOverworldState();
+        saveGame(false);
+        hud.render(state);
+      },
+      onClose: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    });
+  }
+);
+
+const ensureDaycareUI = createLazySingleton(
+  () => daycareUI,
+  (inst) => {
+    daycareUI = inst;
+  },
+  async () => {
+    const { DaycareUI } = await import('./ui/daycareUI.js');
+    return new DaycareUI(uiRoot, {
+      onInspect: (creature) => {
+        if (creature) ensureSummaryUI().then((ui) => ui.open(creature, state));
+      },
+      onChange: () => {
+        syncOverworldState();
+        saveGame(false);
+        hud.render(state);
+      },
+      onClose: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    });
+  }
+);
+
+const ensureDiplomaUI = createLazySingleton(
+  () => diplomaUI,
+  (inst) => {
+    diplomaUI = inst;
+  },
+  async () => {
+    const { DiplomaUI } = await import('./ui/diplomaUI.js');
+    return new DiplomaUI(uiRoot, {
+      onClose: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    });
+  }
+);
+
+const ensureEvolutionUI = createLazySingleton(
+  () => evolutionUI,
+  (inst) => {
+    evolutionUI = inst;
+  },
+  async () => {
+    const { EvolutionUI } = await import('./ui/evolutionUI.js');
+    return new EvolutionUI(uiRoot);
+  }
+);
+
+const ensureTownMapUI = createLazySingleton(
+  () => townMapUI,
+  (inst) => {
+    townMapUI = inst;
+  },
+  async () => {
+    const { TownMapUI } = await import('./ui/townMapUI.js');
+    return new TownMapUI(uiRoot, {
+      onFlyTo: (loc) => {
+        if (!loc || !state.hasStarter || (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR')) return;
+        closeAllModals();
+        if (state.mode === 'INTERIOR') {
+          playRoomFade(() => {
+            enterOverworld();
+            overworld.fastTravelTo(loc.x, loc.z, loc.yaw ?? Math.PI);
+            recordVisitedLandmark(hud.zoneName, loc.x, loc.z);
+            hud.setToast(`Flew to ${loc.name}!`);
+            saveGame(false);
+            hud.render(state);
+          });
+        } else {
+          overworld.fastTravelTo(loc.x, loc.z, loc.yaw ?? Math.PI);
+          recordVisitedLandmark(hud.zoneName, loc.x, loc.z);
+          hud.setToast(`Flew to ${loc.name}!`);
+          saveGame(false);
+          hud.render(state);
+        }
+      },
+      onClose: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    });
+  }
+);
+
+const ensureOptionsUI = createLazySingleton(
+  () => optionsUI,
+  (inst) => {
+    optionsUI = inst;
+  },
+  async () => {
+    const { OptionsUI } = await import('./ui/optionsUI.js');
+    return new OptionsUI(uiRoot, {
+      onChange: (opts) => {
+        applyOptions(opts, { persist: true });
+      },
+      onClose: () => {
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    });
+  }
+);
+
+const ensureHallOfFameUI = createLazySingleton(
+  () => hallOfFameUI,
+  (inst) => {
+    hallOfFameUI = inst;
+  },
+  async () => {
+    const { HallOfFameUI } = await import('./ui/hallOfFameUI.js');
+    return new HallOfFameUI(uiRoot, {
+      onContinue: () => {
+        overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
+        saveGame(false);
+        enterOverworld();
+        hud?.setToast(`Welcome home to Pallet Town, Champion ${state.playerName}!`);
+        hud?.render(state);
+      },
+      onClose: () => {
+        if (state.mode === 'HALL_OF_FAME') {
+          overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
+          saveGame(false);
+          enterOverworld();
+          hud?.setToast(`Welcome home to Pallet Town, Champion ${state.playerName}!`);
+          hud?.render(state);
+        }
+      },
+    });
+  }
+);
 
 function createTradeOfferModal(rootEl) {
   const el = document.createElement('div');
@@ -1415,7 +1791,7 @@ function flattenMoveLearnQueue(rawPending) {
   return queue;
 }
 
-function runMoveLearnQueue(rawPendingOrQueue, onAllDone) {
+async function runMoveLearnQueue(rawPendingOrQueue, onAllDone) {
   const queue = Array.isArray(rawPendingOrQueue) && rawPendingOrQueue[0]?.move
     ? [...rawPendingOrQueue]
     : flattenMoveLearnQueue(rawPendingOrQueue);
@@ -1424,7 +1800,8 @@ function runMoveLearnQueue(rawPendingOrQueue, onAllDone) {
     return;
   }
   const next = queue.shift();
-  moveLearnUI.open({
+  const ui = await ensureMoveLearnUI();
+  ui.open({
     creature: next.creature,
     move: next.move,
     onComplete: (replacedMoveName) => {
@@ -1440,7 +1817,7 @@ function runMoveLearnQueue(rawPendingOrQueue, onAllDone) {
   });
 }
 
-function runEvolutionQueue(queue, onAllDone) {
+async function runEvolutionQueue(queue, onAllDone) {
   if (!queue || queue.length === 0) {
     onAllDone?.();
     return;
@@ -1452,7 +1829,8 @@ function runEvolutionQueue(queue, onAllDone) {
   audio.playMusic?.('evo');
 
   const next = queue.shift();
-  evolutionUI.start(next.creature, next.toSpeciesId, (evolvedSpeciesId) => {
+  const ui = await ensureEvolutionUI();
+  ui.start(next.creature, next.toSpeciesId, (evolvedSpeciesId) => {
     if (evolvedSpeciesId) {
       state.joedexCaught.add(evolvedSpeciesId);
       state.joedexSeen.add(evolvedSpeciesId);
@@ -1781,7 +2159,7 @@ function handleBattleEnd(res = {}) {
           overworld.keys.clear();
           interiors?.keys?.clear();
           audio.playMusic('hallOfFame');
-          hallOfFameUI.open(state);
+          ensureHallOfFameUI().then((ui) => ui.open(state));
         };
         const runOakThenHof = () => {
           if (interiors?.playChampionOakEntrance) {
@@ -1825,21 +2203,23 @@ function handleBattleEnd(res = {}) {
   }
 
   if (outcome === 'caught' && caughtCreature) {
-    catchModalUI.open({
-      creature: caughtCreature,
-      isNewSpecies: wasNewSpecies,
-      onComplete: () => {
-        const displayName = getDisplayName(caughtCreature);
-        if (caughtPlacement?.location === 'pcBox') {
-          hud.setToast(`Party full! ${displayName} sent to Joe-Center PC Box!`);
-        } else {
-          hud.setToast(`${displayName} joined your party!`);
-        }
-        saveGame(false);
-        hud.render(state);
-        runMovesThenEvolutions();
-      },
-    });
+    ensureCatchModalUI().then((ui) =>
+      ui.open({
+        creature: caughtCreature,
+        isNewSpecies: wasNewSpecies,
+        onComplete: () => {
+          const displayName = getDisplayName(caughtCreature);
+          if (caughtPlacement?.location === 'pcBox') {
+            hud.setToast(`Party full! ${displayName} sent to Joe-Center PC Box!`);
+          } else {
+            hud.setToast(`${displayName} joined your party!`);
+          }
+          saveGame(false);
+          hud.render(state);
+          runMovesThenEvolutions();
+        },
+      })
+    );
   } else {
     runMovesThenEvolutions();
   }
@@ -2190,7 +2570,7 @@ function handleInteract(prompt) {
       });
     } else if (state.hasStarter) {
       audio.playPcBoot?.() ?? audio.playSelect();
-      pcBoxUI.open(state);
+      ensurePCBoxUI().then((ui) => ui.open(state));
     } else {
       audio.playPcBoot?.() ?? audio.playDialog?.() ?? audio.playSelect();
       dialogueUI.show({
@@ -2246,7 +2626,7 @@ function handleInteract(prompt) {
 
   if (prompt.kind === 'pc_terminal') {
     audio.playPcBoot?.() ?? audio.playSelect();
-    pcBoxUI.open(state);
+    ensurePCBoxUI().then((ui) => ui.open(state));
     return;
   }
 
@@ -2345,7 +2725,7 @@ function handleInteract(prompt) {
           state.lastHealCenterDoorId = interiors?.getExitReturnDoorId?.() || 'joe_center';
         }
         healParty();
-        pcBoxUI.open(state);
+        ensurePCBoxUI().then((ui) => ui.open(state));
       },
     });
     return;
@@ -2730,7 +3110,7 @@ function handleInteract(prompt) {
       return;
     }
     audio.playSelect();
-    shopUI.open(state);
+    ensureShopUI().then((ui) => ui.open(state));
     return;
   }
 
@@ -2971,13 +3351,13 @@ function handleInteract(prompt) {
 
   if (prompt.kind === 'daycare') {
     audio.playSelect();
-    daycareUI.open(state);
+    ensureDaycareUI().then((ui) => ui.open(state));
     return;
   }
 
   if (prompt.kind === 'slots') {
     audio.playSelect();
-    slotsUI.open(state);
+    ensureSlotsUI().then((ui) => ui.open(state));
     return;
   }
 
@@ -3115,7 +3495,7 @@ function handleInteract(prompt) {
           if (isComplete) {
             state.diplomaEarned = true;
             saveGame(false);
-            diplomaUI.open(state);
+            ensureDiplomaUI().then((ui) => ui.open(state));
           }
         },
       });
@@ -3305,7 +3685,7 @@ function useItemInOverworld(itemId, partyIdx) {
       state.mode === 'INTERIOR' && interiors?.trainerPos
         ? { x: interiors.trainerPos.x, z: interiors.trainerPos.z, yaw: interiors.trainerYaw ?? 0 }
         : 'keep';
-    bagUI.close();
+    bagUI?.close();
     saveGame(false);
     runEvolutionQueue([{ creature, toSpeciesId: targetId }], () => {
       syncOverworldState();
@@ -3338,7 +3718,7 @@ function useItemInOverworld(itemId, partyIdx) {
         state.mode === 'INTERIOR' && interiors?.trainerPos
           ? { x: interiors.trainerPos.x, z: interiors.trainerPos.z, yaw: interiors.trainerYaw ?? 0 }
           : 'keep';
-      bagUI.close();
+      bagUI?.close();
       const afterMoves = () => {
         const evoQueue = collectPendingEvolutions(
           evoTarget ? [{ creature, toSpeciesId: evoTarget }] : []
@@ -3419,20 +3799,22 @@ function teachTmInOverworld(tmId, partyIdx) {
     hud.setToast(`${getDisplayName(creature)} cannot learn ${moveObj.name}!`);
     return false;
   }
-  bagUI.close();
-  moveLearnUI.open({
-    creature,
-    move: moveObj,
-    onComplete: (replacedMoveName) => {
-      if (replacedMoveName) {
-        hud.setToast(`${getDisplayName(creature)} forgot ${replacedMoveName} and learned ${moveObj.name}!`);
-      } else if (creature.moves?.some((m) => m.id === moveObj.id)) {
-        hud.setToast(`${getDisplayName(creature)} learned ${moveObj.name}!`);
-      }
-      saveGame(false);
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
+  bagUI?.close();
+  ensureMoveLearnUI().then((ui) =>
+    ui.open({
+      creature,
+      move: moveObj,
+      onComplete: (replacedMoveName) => {
+        if (replacedMoveName) {
+          hud.setToast(`${getDisplayName(creature)} forgot ${replacedMoveName} and learned ${moveObj.name}!`);
+        } else if (creature.moves?.some((m) => m.id === moveObj.id)) {
+          hud.setToast(`${getDisplayName(creature)} learned ${moveObj.name}!`);
+        }
+        saveGame(false);
+        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+      },
+    })
+  );
   return true;
 }
 
@@ -3475,19 +3857,11 @@ async function boot() {
     '/models/props/tree_pine.glb',
     '/models/props/tall_grass.glb',
     '/models/props/rock_prop.glb',
-    '/models/props/healing_shrine.glb',
     '/models/props/lab_building.glb',
     '/models/props/joecenter.glb',
     '/models/props/joemart.glb',
-    '/models/props/gym_gate.glb',
     '/models/props/route_sign.glb',
-    '/models/props/bridge.glb',
-    '/models/props/fence.glb',
     '/models/props/item_orb.glb',
-    '/models/props/summit_altar.glb',
-    '/models/props/crystal_pillar.glb',
-    '/models/props/pine_snow.glb',
-    '/models/props/cactus_ember.glb',
   ];
   const dedupedUrls = [...new Set(urls.filter(Boolean))];
   loadingScreen.setProgress(0, dedupedUrls.length, 'Loading 3D Copollamons & Kanto Region...');
@@ -3859,7 +4233,7 @@ async function boot() {
     },
     onOptions: () => {
       audio.unlock();
-      optionsUI.open(state.options);
+      ensureOptionsUI().then((ui) => ui.open(state.options));
     },
     onReplayIntro: () => {
       audio.unlock();
@@ -3943,7 +4317,11 @@ async function boot() {
         audio.playSelect();
         overworld.keys.clear();
         interiors.keys.clear();
-        joedexUI.open(state);
+        ensureJoedexUI().then((ui) => {
+          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+            ui.open(state);
+          }
+        });
       }
     },
     onOpenBag: () => {
@@ -3951,7 +4329,11 @@ async function boot() {
         audio.playSelect();
         overworld.keys.clear();
         interiors.keys.clear();
-        bagUI.open(state);
+        ensureBagUI().then((ui) => {
+          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+            ui.open(state);
+          }
+        });
       }
     },
     onOpenMenu: () => {
@@ -3988,255 +4370,33 @@ async function boot() {
     onShiftResponse: (idx) => battle.respondShiftPrompt?.(idx),
   });
 
-  joedexUI = new JoedexUI(uiRoot, {
-    onSetLead: (idx) => {
-      if (idx > 0 && idx < state.party.length) {
-        const [picked] = state.party.splice(idx, 1);
-        state.party.unshift(picked);
-        syncOverworldState();
-        saveGame(false);
-        hud.render(state);
-      }
-    },
-    onOpenSummary: (creature) => {
-      if (creature) summaryUI.open(creature, state);
-    },
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
   dialogueUI = new DialogueUI(uiRoot);
-
-  catchModalUI = new CatchModalUI(uiRoot);
-  moveLearnUI = new MoveLearnUI(uiRoot);
-  summaryUI = new SummaryUI(uiRoot, {
-    onReorderMoves: () => {
-      saveGame(false);
-    },
-    onChange: () => {
-      saveGame(false);
-      if (joedexUI?.isOpen) joedexUI.render();
-      if (pcBoxUI?.isOpen) pcBoxUI.render(state);
-    },
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
-  shopUI = new ShopUI(uiRoot, {
-    onBuy: (itemId, qty) => {
-      const item = ITEMS[itemId];
-      if (!item) return;
-      const cost = item.price * qty;
-      if ((state.money ?? 0) < cost) return;
-      state.money -= cost;
-      state.bag[itemId] = (state.bag[itemId] ?? 0) + qty;
-      saveGame(false);
-      hud.render(state);
-    },
-    onSell: (itemId, qty) => {
-      const item = ITEMS[itemId];
-      if (!item) return false;
-      const owned = state.bag?.[itemId] ?? 0;
-      const sellQty = Math.min(owned, Math.max(1, qty));
-      const unitPrice = getSellPrice(itemId);
-      if (sellQty <= 0 || unitPrice <= 0) return false;
-      state.bag[itemId] = Math.max(0, owned - sellQty);
-      state.money = (state.money ?? 0) + unitPrice * sellQty;
-      saveGame(false);
-      hud.render(state);
-      return true;
-    },
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
-  pcBoxUI = new PCBoxUI(uiRoot, {
-    onHealAll: () => healParty(),
-    onInspect: (creature) => {
-      if (creature) summaryUI.open(creature, state);
-    },
-    onOpenDiploma: () => {
-      state.diplomaEarned = true;
-      saveGame(false);
-      diplomaUI.open(state);
-    },
-    onChange: () => {
-      syncOverworldState();
-      syncInteriorsState();
-      saveGame(false);
-      hud.render(state);
-    },
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
-  bagUI = new BagUI(uiRoot, {
-    onUseItem: (itemId, partyIdx) => useItemInOverworld(itemId, partyIdx),
-    onTeachTm: (tmId, partyIdx) => teachTmInOverworld(tmId, partyIdx),
-    onUseItemfinder: () => {
-      if (state.mode !== 'OVERWORLD') {
-        hud.setToast('Joe-Finder only works outdoors!');
-        return;
-      }
-      audio.playItemfinderPing?.() ?? audio.playSelect?.();
-      const scan = overworld.scanHiddenItems();
-      if (!scan?.found) {
-        hud.setToast('Joe-Finder: All hidden items in Copolla Region have been found!');
-      } else if (scan.distance <= 2.2) {
-        hud.setToast('Joe-Finder: Ping! Something is buried RIGHT UNDERFOOT - press F!');
-      } else {
-        hud.setToast(`Joe-Finder: Ping! Hidden item ~${scan.distance}m ${scan.direction}!`);
-      }
-    },
-    onToggleBike: () => toggleBicycle(),
-    onUseRod: (rodId) => startFishingWithRod(rodId),
-    onUseEscapeRope: (itemId = 'escape_rope') => {
-      if (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') return false;
-      const count = state.bag?.[itemId] ?? 0;
-      if (count <= 0) return false;
-      state.bag[itemId] = count - 1;
-      audio.playWarp?.() ?? audio.playRun?.() ?? audio.playSelect?.();
-      if (state.surfActive) {
-        state.surfActive = false;
-        overworld?.setSurfActive?.(false);
-      }
-      if (state.mode === 'INTERIOR') {
-        const roomMeta = interiors?.getActiveRoomMeta?.();
-        const targetDoorId = roomMeta?.isDungeon
-          ? roomMeta.dungeonEntranceDoorId || roomMeta.roomId
-          : state.lastHealCenterDoorId || 'house_1f';
-        const exitPos = overworld?.getDoorExitPosition?.(targetDoorId) || getDoorExitPosition(targetDoorId);
-        const toastMsg = roomMeta?.isDungeon
-          ? 'Used Escape Rope! Escaped outside the dungeon!'
-          : 'Used Escape Rope! Warped back to safety!';
-        playRoomFade(() => {
-          overworld.setTrainerPosition(exitPos.x, exitPos.z, exitPos.yaw ?? 0);
-          enterOverworld();
-          recordVisitedLandmark(hud.zoneName, exitPos.x, exitPos.z);
-          hud.setToast(toastMsg);
-          saveGame(false);
-          hud.render(state);
-        });
-      } else {
-        const targetDoorId = state.lastHealCenterDoorId || 'house_1f';
-        const exitPos = overworld?.getDoorExitPosition?.(targetDoorId) || getDoorExitPosition(targetDoorId);
-        overworld.fastTravelTo(exitPos.x, exitPos.z, exitPos.yaw ?? Math.PI);
-        recordVisitedLandmark(hud.zoneName, exitPos.x, exitPos.z);
-        hud.setToast('Used Escape Rope! Warped back to your last heal point!');
-        saveGame(false);
-        hud.render(state);
-      }
-      return true;
-    },
-    onOpenMap: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') {
-        overworld.keys.clear();
-        interiors.keys.clear();
-        townMapUI.open(state, overworld.getMinimapState());
-      }
-    },
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
-  slotsUI = new SlotsUI(uiRoot, {
-    onChange: () => {
-      syncOverworldState();
-      saveGame(false);
-      hud.render(state);
-    },
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
-  daycareUI = new DaycareUI(uiRoot, {
-    onInspect: (creature) => {
-      if (creature) summaryUI.open(creature, state);
-    },
-    onChange: () => {
-      syncOverworldState();
-      saveGame(false);
-      hud.render(state);
-    },
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
-  diplomaUI = new DiplomaUI(uiRoot, {
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
 
   tradeOfferModal = createTradeOfferModal(uiRoot);
   fossilChoiceModal = createFossilChoiceModal(uiRoot);
   quizModal = createQuizModal(uiRoot);
 
-  evolutionUI = new EvolutionUI(uiRoot);
-
-  townMapUI = new TownMapUI(uiRoot, {
-    onFlyTo: (loc) => {
-      if (!loc || !state.hasStarter || (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR')) return;
-      closeAllModals();
-      if (state.mode === 'INTERIOR') {
-        playRoomFade(() => {
-          enterOverworld();
-          overworld.fastTravelTo(loc.x, loc.z, loc.yaw ?? Math.PI);
-          recordVisitedLandmark(hud.zoneName, loc.x, loc.z);
-          hud.setToast(`Flew to ${loc.name}!`);
-          saveGame(false);
-          hud.render(state);
-        });
-      } else {
-        overworld.fastTravelTo(loc.x, loc.z, loc.yaw ?? Math.PI);
-        recordVisitedLandmark(hud.zoneName, loc.x, loc.z);
-        hud.setToast(`Flew to ${loc.name}!`);
-        saveGame(false);
-        hud.render(state);
-      }
-    },
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
-  optionsUI = new OptionsUI(uiRoot, {
-    onChange: (opts) => {
-      applyOptions(opts, { persist: true });
-    },
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
   startMenuUI = new StartMenuUI(uiRoot, {
     onJoedex: () => {
       overworld.keys.clear();
       interiors.keys.clear();
-      joedexUI.open(state, 'joedex');
+      ensureJoedexUI().then((ui) => ui.open(state, 'joedex'));
     },
     onParty: () => {
       overworld.keys.clear();
       interiors.keys.clear();
-      joedexUI.open(state, 'party');
+      ensureJoedexUI().then((ui) => ui.open(state, 'party'));
     },
     onBag: () => {
       overworld.keys.clear();
       interiors.keys.clear();
-      bagUI.open(state);
+      ensureBagUI().then((ui) => ui.open(state));
     },
     onTownMap: () => {
       overworld.keys.clear();
       interiors.keys.clear();
       if (hasKeyItem('town_map')) {
-        townMapUI.open(state, overworld.getMinimapState());
+        ensureTownMapUI().then((ui) => ui.open(state, overworld.getMinimapState()));
       } else {
         audio.playDialog?.() ?? audio.playSelect();
         const msg = formatDialogueLines(
@@ -4253,7 +4413,7 @@ async function boot() {
     onTrainerCard: () => {
       overworld.keys.clear();
       interiors.keys.clear();
-      joedexUI.open(state, 'trainer');
+      ensureJoedexUI().then((ui) => ui.open(state, 'trainer'));
     },
     onSave: () => {
       saveGame(true);
@@ -4261,7 +4421,7 @@ async function boot() {
     onOptions: () => {
       overworld.keys.clear();
       interiors.keys.clear();
-      optionsUI.open(state.options);
+      ensureOptionsUI().then((ui) => ui.open(state.options));
     },
     onTitleScreen: () => {
       saveGame(false);
@@ -4269,25 +4429,6 @@ async function boot() {
     },
     onClose: () => {
       if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
-  hallOfFameUI = new HallOfFameUI(uiRoot, {
-    onContinue: () => {
-      overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
-      saveGame(false);
-      enterOverworld();
-      hud?.setToast(`Welcome home to Pallet Town, Champion ${state.playerName}!`);
-      hud?.render(state);
-    },
-    onClose: () => {
-      if (state.mode === 'HALL_OF_FAME') {
-        overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
-        saveGame(false);
-        enterOverworld();
-        hud?.setToast(`Welcome home to Pallet Town, Champion ${state.playerName}!`);
-        hud?.render(state);
-      }
     },
   });
 
@@ -4877,7 +5018,13 @@ async function boot() {
     cinnabar_island: { x: -151.9, z: 244.3, yaw: Math.PI },
     town_map: { x: -153.3, z: 87.5, yaw: Math.PI },
   };
-  if (inspectSection && INSPECT_COORDS[inspectSection]) {
+  if (inspectSection && inspectSection.startsWith('interior:')) {
+    const roomId = inspectSection.slice('interior:'.length).trim() || 'bedroom_2f';
+    state.hasStarter = true;
+    addKeyItem('town_map');
+    enterInterior(roomId, 'default');
+    hud.render(state);
+  } else if (inspectSection && INSPECT_COORDS[inspectSection]) {
     const target = INSPECT_COORDS[inspectSection];
     state.hasStarter = true;
     addKeyItem('town_map');
@@ -4885,15 +5032,22 @@ async function boot() {
     enterOverworld();
     hud.render(state);
     if (inspectSection === 'town_map') {
-      townMapUI.open(state, overworld.getMinimapState());
+      (await ensureTownMapUI()).open(state, overworld.getMinimapState());
     }
   } else {
     enterOpening();
   }
 
+  setTimeout(() => {
+    ensureJoedexUI().catch(() => {});
+    ensureBagUI().catch(() => {});
+    ensureTownMapUI().catch(() => {});
+    ensureOptionsUI().catch(() => {});
+  }, 3500);
+
   // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {
-    if (state.mode === 'EVOLUTION' && evolutionUI.isOpen && evolutionUI.phase === 'done') {
+    if (state.mode === 'EVOLUTION' && evolutionUI?.isOpen && evolutionUI.phase === 'done') {
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
         e.preventDefault();
         evolutionUI.close();
@@ -4901,7 +5055,7 @@ async function boot() {
       return;
     }
 
-    if (hallOfFameUI.isOpen) {
+    if (hallOfFameUI?.isOpen) {
       if (e.code === 'Escape') {
         e.preventDefault();
         audio.playSelect();
@@ -4913,7 +5067,7 @@ async function boot() {
       return;
     }
 
-    if (dialogueUI.isOpen || catchModalUI.isOpen || moveLearnUI.isOpen || starterUI?.isPreviewOpen) {
+    if (dialogueUI.isOpen || catchModalUI?.isOpen || moveLearnUI?.isOpen || starterUI?.isPreviewOpen) {
       return; // Handled by their own listeners
     }
 
@@ -4926,7 +5080,7 @@ async function boot() {
       return;
     }
 
-    if (summaryUI.isOpen) {
+    if (summaryUI?.isOpen) {
       if (e.code === 'Escape') {
         e.preventDefault();
         audio.playSelect();
@@ -4935,7 +5089,7 @@ async function boot() {
       return;
     }
 
-    if (optionsUI.isOpen) {
+    if (optionsUI?.isOpen) {
       if (e.code === 'Escape') {
         e.preventDefault();
         audio.playSelect();
@@ -4950,11 +5104,11 @@ async function boot() {
         return;
       }
       if (
-        joedexUI.isOpen ||
-        shopUI.isOpen ||
-        pcBoxUI.isOpen ||
-        bagUI.isOpen ||
-        townMapUI.isOpen ||
+        joedexUI?.isOpen ||
+        shopUI?.isOpen ||
+        pcBoxUI?.isOpen ||
+        bagUI?.isOpen ||
+        townMapUI?.isOpen ||
         startMenuUI.isOpen ||
         slotsUI?.isOpen ||
         daycareUI?.isOpen ||
@@ -4993,25 +5147,33 @@ async function boot() {
       }
     } else if (e.code === 'Tab') {
       e.preventDefault();
-      if (joedexUI.isOpen) {
+      if (joedexUI?.isOpen) {
         audio.playSelect();
         joedexUI.close();
       } else if (!isOverlayOpen()) {
         audio.playSelect();
         overworld.keys.clear();
         interiors.keys.clear();
-        joedexUI.open(state);
+        ensureJoedexUI().then((ui) => {
+          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+            ui.open(state);
+          }
+        });
       }
     } else if (e.code === 'KeyB') {
       e.preventDefault();
-      if (bagUI.isOpen) {
+      if (bagUI?.isOpen) {
         audio.playSelect();
         bagUI.close();
       } else if (!isOverlayOpen()) {
         audio.playSelect();
         overworld.keys.clear();
         interiors.keys.clear();
-        bagUI.open(state);
+        ensureBagUI().then((ui) => {
+          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+            ui.open(state);
+          }
+        });
       }
     } else if (e.code === 'KeyC') {
       if (state.mode === 'OVERWORLD' && !isOverlayOpen()) {

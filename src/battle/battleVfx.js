@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { VFX_COLORS } from '../engine/vfx.js';
-import { BespokeSkillVfx, BESPOKE_SIGNATURE_KEYS } from './bespokeVfx.js';
+import { BespokeSkillVfx, BESPOKE_SIGNATURE_KEYS, ensureBespokeVfxLoaded } from './bespokeVfx.js';
 
 const FALLBACK_PALETTES = {
   Normal: [0xf8fafc, 0xcbd5e1, 0xffffff],
@@ -457,6 +457,10 @@ export class BattleVfxController {
       ringEdgeGeo,
     };
     return this._shared;
+  }
+
+  ensureReady() {
+    return ensureBespokeVfxLoaded();
   }
 
   prewarm() {

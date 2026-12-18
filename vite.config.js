@@ -80,6 +80,23 @@ function copyDevViewerAssetsPlugin() {
   };
 }
 
+const UI_OVERLAY_PATHS = new Set([
+  '/src/ui/pcBoxUI.js',
+  '/src/ui/bagUI.js',
+  '/src/ui/shopUI.js',
+  '/src/ui/slotsUI.js',
+  '/src/ui/daycareUI.js',
+  '/src/ui/diplomaUI.js',
+  '/src/ui/hallOfFameUI.js',
+  '/src/ui/evolutionUI.js',
+  '/src/ui/townMapUI.js',
+  '/src/ui/summaryUI.js',
+  '/src/ui/optionsUI.js',
+  '/src/ui/catchModalUI.js',
+  '/src/ui/moveLearnUI.js',
+  '/src/ui/storyModals.js',
+]);
+
 export default defineConfig({
   base: './',
   plugins: [devRoutesPlugin(), copyDevViewerAssetsPlugin()],
@@ -95,6 +112,22 @@ export default defineConfig({
           const normalized = id.replace(/\\/g, '/').split('?')[0];
           if (normalized.includes('/node_modules/three/') || normalized.endsWith('/node_modules/three')) {
             return 'three-vendor';
+          }
+          if (normalized.endsWith('/src/ui/joedexUI.js')) {
+            return 'joedex-overlay';
+          }
+          for (const overlayPath of UI_OVERLAY_PATHS) {
+            if (normalized.endsWith(overlayPath)) {
+              return 'ui-overlays';
+            }
+          }
+          if (
+            normalized.endsWith('/src/engine/saveSystem.js') ||
+            normalized.endsWith('/src/engine/audio.js') ||
+            normalized.endsWith('/src/engine/assetLoader.js') ||
+            normalized.endsWith('/src/engine/mergeStaticMeshes.js')
+          ) {
+            return 'core-engine';
           }
           if (normalized.endsWith('/src/data/pokeredGen1Data.js')) {
             return 'pokered-gen1';

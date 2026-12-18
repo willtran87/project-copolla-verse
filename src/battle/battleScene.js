@@ -929,6 +929,12 @@ export class BattleScene {
     await Promise.all([
       this._spawnPlayerModel(this.playerCreature.speciesId),
       this._spawnWildModel(this.wildCreature.speciesId),
+      this.battleVfx?.ensureReady
+        ? Promise.race([
+            this.battleVfx.ensureReady(),
+            new Promise((resolve) => setTimeout(resolve, 600)),
+          ])
+        : Promise.resolve(),
     ]);
 
     // Warm remaining party/enemy bench GLBs and Joeball in background so switches/throws never hitch
@@ -2195,7 +2201,7 @@ export class BattleScene {
     atkModel?.triggerJuice?.(choreo.windupJuice, choreo.windupOpts);
     this._triggerSkillCameraAccent(move, 'windup', animOff);
     this.battleVfx?.playMoveWindup(move, fromPos, toPos, { animOff });
-    await this._wait(270, true);
+    await this._wait(220, true);
     fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos);
 
     const isExplode = Boolean(
@@ -2804,10 +2810,14 @@ export class BattleScene {
     const contactTravel = shouldTravel && travelStyle !== 'recoil_blast' && travelStyle !== 'hover_cast';
     const minForward = contactTravel || this._isContactMove(move) ? 0.42 : 0;
     fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos, minForward);
-    if (choreo.castJuice) {
-      atkModel?.triggerJuice?.(choreo.castJuice, choreo.castOpts);
-    }
     const travelMs = Number(this.battleVfx?.playMoveTravel(move, fromPos, toPos, { animOff })) || 0;
+    if (choreo.castJuice) {
+      const castDur = animOff ? 0.18 : Math.max(0.38, Math.min(0.75, (travelMs + 140) / 1000));
+      atkModel?.triggerJuice?.(choreo.castJuice, {
+        ...choreo.castOpts,
+        duration: castDur,
+      });
+    }
     const travelPromise = this._waitRealMs(travelMs > 0 ? Math.min(1800, travelMs) : animOff ? 80 : 280);
     if (shouldTravel) {
       await Promise.all([

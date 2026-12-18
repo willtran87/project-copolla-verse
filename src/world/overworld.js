@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeStaticGroupMeshes } from '../engine/mergeStaticMeshes.js';
 import { instantiateModel, preloadModel } from '../engine/assetLoader.js';
 import { SPECIES } from '../data/creatures.js';
 import * as kantoEncMod from '../data/kantoEncounters.js';
@@ -1756,6 +1757,7 @@ uniform float uGrassSwayAmp;`
 
   _registerStaticGroup(grp, cx, cz, r = 8, { freezeRoot = true, isVisible = null } = {}) {
     if (!grp) return;
+    mergeStaticGroupMeshes(grp);
     this._freezeStaticTree(grp);
     if (!freezeRoot) {
       grp.matrixAutoUpdate = true;
@@ -2597,7 +2599,10 @@ uniform float uGrassSwayAmp;`
       if (door) {
         const frontTz = doorFacing === 'north' ? minTz : maxTz;
         for (let tx = minTx; tx <= maxTx; tx++) {
-          if (getPokeredTile(tx, frontTz) === TILE_CODES.DOOR) {
+          if (
+            getPokeredTile(tx, frontTz) === TILE_CODES.DOOR &&
+            (!this.functionalDoorSet || this.functionalDoorSet.has(`${tx},${frontTz}`))
+          ) {
             const dw = tileToWorld(tx, frontTz);
             if (Math.abs(dw.x - door.x) > TILE_SIZE * 0.6) {
               extraDoorOffsetsX.push(clampOffset(dw.x - cx));
@@ -2626,7 +2631,8 @@ uniform float uGrassSwayAmp;`
     const placeFittedGlb = async (url, lm, foot, targetHeight, fallbackColor) => {
       const entry = await preloadModel(url);
       const inst = await instantiateModel(url, { targetHeight, fallbackColor });
-      const px = foot ? foot.cx : lm.x;
+      const labAlignX = lm.id === 'prof_lab' ? -0.16 : 0;
+      const px = (foot ? foot.cx : lm.x) + labAlignX;
       const pz = foot ? foot.cz : lm.z;
       if (foot && entry && !entry.isFallback && entry.rawSize) {
         const s = entry.rawSize.y > 1e-4 ? targetHeight / entry.rawSize.y : 1;
@@ -4447,7 +4453,7 @@ uniform float uGrassSwayAmp;`
     });
     const accentMat = this._stdMat(0xfef3c7, { roughness: 0.7 });
 
-    const padGeo = this._boxGeo(1.58, 0.036, 1.04);
+    const padGeo = this._boxGeo(1.58, 0.22, 1.04);
     const outerGeo = this._boxGeo(1.42, 0.038, 0.9);
     const trimGeo = this._boxGeo(1.28, 0.044, 0.76);
     const innerGeo = this._boxGeo(1.16, 0.048, 0.64);
@@ -4457,7 +4463,14 @@ uniform float uGrassSwayAmp;`
     const arrowTipGeo = this._boxGeo(0.12, 0.054, 0.12);
 
     for (const d of this.doors) {
-      const y = getEffectiveGroundHeight(d.x, d.z) + 0.055;
+      const y =
+        Math.max(
+          getEffectiveGroundHeight(d.x, d.z),
+          getEffectiveGroundHeight(d.x - 0.68, d.z - 0.68),
+          getEffectiveGroundHeight(d.x + 0.68, d.z - 0.68),
+          getEffectiveGroundHeight(d.x - 0.68, d.z + 0.55),
+          getEffectiveGroundHeight(d.x + 0.68, d.z + 0.55)
+        ) + 0.065;
       const matGrp = new THREE.Group();
       matGrp.position.set(d.x, y, d.z);
       if ((d.exitZ ?? d.z) < d.z) {
@@ -4465,7 +4478,7 @@ uniform float uGrassSwayAmp;`
       }
 
       const stonePad = new THREE.Mesh(padGeo, stonePadMat);
-      stonePad.position.y = -0.018;
+      stonePad.position.y = -0.11;
       stonePad.receiveShadow = true;
       matGrp.add(stonePad);
 

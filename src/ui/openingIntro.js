@@ -616,6 +616,11 @@ function buildGameBoyBadgeSvg() {
   `;
 }
 
+const freezeStaticMesh = (obj) => {
+  obj.updateMatrix();
+  obj.matrixAutoUpdate = false;
+};
+
 export class OpeningIntro {
   constructor(scene, camera, vfx, rootEl, handlers = {}) {
     this.scene = scene;
@@ -749,6 +754,7 @@ export class OpeningIntro {
       })
     );
     this.whiteDome.position.set(0, STAGE_Y, 0);
+    freezeStaticMesh(this.whiteDome);
     this.group.add(this.whiteDome);
 
     // Shadow-catcher floor plane directly over the paper-white backdrop
@@ -759,6 +765,7 @@ export class OpeningIntro {
     shadowFloor.rotation.x = -Math.PI / 2;
     shadowFloor.position.set(0, STAGE_Y, 0);
     shadowFloor.receiveShadow = true;
+    freezeStaticMesh(shadowFloor);
     this.group.add(shadowFloor);
 
     // Dedicated FireRed 3D sunlit meadow environment shown exclusively during 'clash'
@@ -777,30 +784,34 @@ export class OpeningIntro {
       })
     );
     meadowSky.position.set(0, STAGE_Y, 0);
+    freezeStaticMesh(meadowSky);
     this.clashEnvGroup.add(meadowSky);
 
     const meadowFloor = new THREE.Mesh(
       new THREE.CylinderGeometry(24, 24, 0.4, 36),
-      new THREE.MeshStandardMaterial({ color: 0x58b848, roughness: 0.94, metalness: 0.0 })
+      new THREE.MeshLambertMaterial({ color: 0x58b848 })
     );
     meadowFloor.position.set(0, STAGE_Y - 0.2, 0);
     meadowFloor.receiveShadow = true;
+    freezeStaticMesh(meadowFloor);
     this.clashEnvGroup.add(meadowFloor);
 
     const grassRing = new THREE.Mesh(
       new THREE.CylinderGeometry(4.2, 4.4, 0.04, 36),
-      new THREE.MeshStandardMaterial({ color: 0x8fd16a, roughness: 0.9, metalness: 0.0 })
+      new THREE.MeshLambertMaterial({ color: 0x8fd16a })
     );
     grassRing.position.set(0, STAGE_Y - 0.01, 0);
     grassRing.receiveShadow = true;
+    freezeStaticMesh(grassRing);
     this.clashEnvGroup.add(grassRing);
 
     const dirtClearing = new THREE.Mesh(
       new THREE.CylinderGeometry(2.55, 2.75, 0.05, 32),
-      new THREE.MeshStandardMaterial({ color: 0xcfc295, roughness: 0.95, metalness: 0.0 })
+      new THREE.MeshLambertMaterial({ color: 0xcfc295 })
     );
     dirtClearing.position.set(0, STAGE_Y - 0.005, 0);
     dirtClearing.receiveShadow = true;
+    freezeStaticMesh(dirtClearing);
     this.clashEnvGroup.add(dirtClearing);
 
     // Clean neutral-warm directional + hemisphere lighting
@@ -884,6 +895,7 @@ export class OpeningIntro {
       const tree = treeList[i];
       tree.root.position.set(tx, STAGE_Y - 0.04, tz);
       tree.root.rotation.y = i * 1.1;
+      tree.root.traverse(freezeStaticMesh);
       this.clashEnvGroup.add(tree.root);
     });
 

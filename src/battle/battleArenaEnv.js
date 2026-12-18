@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticGroupMeshes } from '../engine/mergeStaticMeshes.js';
 
 const GROUND_RADIUS = 28;
 const VIRT_TEX_SIZE = 1024;
@@ -636,6 +637,13 @@ export class BattleArenaEnvironment {
         cur = cur.parent;
       }
     };
+    const markSubtreeAndAncestors = (obj) => {
+      if (!obj) return;
+      markWithAncestors(obj);
+      obj.traverse((child) => {
+        dynamicOrAncestor.add(child);
+      });
+    };
 
     dynamicOrAncestor.add(this.root);
     for (const g of this.biomeGroups.values()) {
@@ -643,24 +651,26 @@ export class BattleArenaEnvironment {
     }
 
     for (const c of this._clouds) {
-      markWithAncestors(c.group);
+      markSubtreeAndAncestors(c.group);
     }
     for (const item of this._swayItems) {
-      markWithAncestors(item.obj);
+      markSubtreeAndAncestors(item.obj);
     }
     for (const f of this._brazierFlames) {
-      markWithAncestors(f.mesh);
+      markSubtreeAndAncestors(f.mesh);
     }
     for (const wr of this._waterRings) {
-      markWithAncestors(wr.ring);
+      markSubtreeAndAncestors(wr.ring);
     }
 
     for (const disc of this.contactShadows) {
+      markSubtreeAndAncestors(disc);
       disc.updateMatrix();
       disc.matrixAutoUpdate = false;
     }
 
     for (const g of this.biomeGroups.values()) {
+      mergeStaticGroupMeshes(g, { exclude: dynamicOrAncestor });
       g.traverse((obj) => {
         if (dynamicOrAncestor.has(obj)) return;
         obj.updateMatrix();
@@ -1382,6 +1392,11 @@ export class BattleArenaEnvironment {
   }
 
   dispose() {
+    this.group?.traverse((obj) => {
+      if (obj.isMesh && obj.userData?._mergedOwnedGeo === true) {
+        obj.geometry?.dispose?.();
+      }
+    });
     for (const geo of this._geometries) geo.dispose?.();
     for (const mat of this._materials) mat.dispose?.();
     for (const tex of this._textures) tex.dispose?.();

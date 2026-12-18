@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticGroupMeshes } from '../engine/mergeStaticMeshes.js';
 
 /**
  * Creates a Lambert material factory matching the existing `stdMat(color, opts)`
@@ -1044,6 +1045,7 @@ export function buildDetailedGateArches({
       grp.add(finial);
     }
 
+    mergeStaticGroupMeshes(grp);
     grp.traverse((obj) => {
       obj.updateMatrix();
       obj.matrixAutoUpdate = false;
