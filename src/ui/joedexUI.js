@@ -28,6 +28,7 @@ export class JoedexUI {
     this.viewerCanvas.height = 290;
     this.viewerRenderer = null;
     this._previewLoadToken = 0;
+    this._scrollRafId = 0;
 
     this.viewerScene = new THREE.Scene();
     this.viewerScene.background = new THREE.Color(0x16213e);
@@ -104,7 +105,9 @@ export class JoedexUI {
         this.activePreviewAnim = 'Idle';
         audio.playSelect();
         this.render();
-        requestAnimationFrame(() => {
+        if (this._scrollRafId) cancelAnimationFrame(this._scrollRafId);
+        this._scrollRafId = requestAnimationFrame(() => {
+          this._scrollRafId = 0;
           this.el.querySelector('.dex-entry.selected')?.scrollIntoView({ block: 'nearest' });
         });
       }
@@ -117,10 +120,18 @@ export class JoedexUI {
       this.viewerRenderer = new THREE.WebGLRenderer({ canvas: this.viewerCanvas, antialias: true });
       this.viewerRenderer.outputColorSpace = THREE.SRGBColorSpace;
       this.viewerRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.viewerRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.viewerRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       this.viewerRenderer.setSize(320, 290, false);
     }
     return this.viewerRenderer;
+  }
+
+  _clearPreviewModel() {
+    if (this.previewModel) {
+      this.viewerScene.remove(this.previewModel.root);
+      this.previewModel.dispose?.();
+      this.previewModel = null;
+    }
   }
 
   open(state, tab = null) {
@@ -135,8 +146,18 @@ export class JoedexUI {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.dragging = false;
+    this._previewLoadToken++;
+    this._previewAnimToken++;
+    if (this._scrollRafId) {
+      cancelAnimationFrame(this._scrollRafId);
+      this._scrollRafId = 0;
+    }
     this._animFinishCleanup?.();
     this._animFinishCleanup = null;
+    this._clearPreviewModel();
+    this.viewerRenderer?.renderLists?.dispose?.();
+    this.viewerRenderer?.clear?.();
+    this.el.innerHTML = '';
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
   }
@@ -209,11 +230,7 @@ export class JoedexUI {
     const loadToken = ++this._previewLoadToken;
     this._animFinishCleanup?.();
     this._animFinishCleanup = null;
-    if (this.previewModel) {
-      this.viewerScene.remove(this.previewModel.root);
-      this.previewModel.dispose?.();
-      this.previewModel = null;
-    }
+    this._clearPreviewModel();
     const sp = SPECIES[speciesId];
     if (!sp) return;
     const isCaught = this.state?.joedexCaught?.has(speciesId);
@@ -658,6 +675,9 @@ export class JoedexUI {
       mount.appendChild(this.viewerCanvas);
       this._ensureRenderer();
       this._loadPreview(sp.id);
+    } else {
+      this._previewLoadToken++;
+      this._clearPreviewModel();
     }
   }
 

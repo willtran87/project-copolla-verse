@@ -57,6 +57,8 @@ export class EvolutionUI {
     this.scene.add(this.ringMesh);
 
     this.activeModel = null;
+    this._loadToken = 0;
+    this._rafId = 0;
   }
 
   _clearModel() {
@@ -68,6 +70,7 @@ export class EvolutionUI {
   }
 
   async _loadModel(speciesId, glow = false) {
+    const token = ++this._loadToken;
     this._clearModel();
     const sp = SPECIES[speciesId];
     if (!sp) return;
@@ -76,6 +79,10 @@ export class EvolutionUI {
       castShadow: false,
       receiveShadow: false,
     });
+    if (token !== this._loadToken || !this.isOpen) {
+      inst.dispose?.();
+      return;
+    }
     inst.root.position.set(0, 0, 0);
     inst.play('Idle');
     this.scene.add(inst.root);
@@ -90,7 +97,7 @@ export class EvolutionUI {
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       this.renderer.setSize(360, 310, false);
     }
     return this.renderer;
@@ -131,10 +138,23 @@ export class EvolutionUI {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.phase = 'idle';
+    this._loadToken++;
+    if (this._rafId) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = 0;
+    }
     this._clearModel();
+    this.renderer?.renderLists?.dispose?.();
+    this.renderer?.clear?.();
+    this.el.innerHTML = '';
     this.el.classList.add('hidden');
+    this.creature = null;
+    this.oldStats = null;
+    this.newStats = null;
     const cb = this.onComplete;
     const evolvedSp = this.toSpecies;
+    this.fromSpecies = null;
+    this.toSpecies = null;
     this.onComplete = null;
     cb?.(evolvedSp?.id || null);
   }

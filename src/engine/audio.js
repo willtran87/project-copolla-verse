@@ -307,7 +307,7 @@ class SoundEngine {
       if (this.currentTrack !== 'none' && !this.musicMuted && !this._schedulerId) {
         this._startScheduler();
       }
-      if (this._lowHpAlarmActive && this._lowHpAlarmId === null) {
+      if (this._lowHpAlarmActive && !this.muted && this._lowHpAlarmId === null) {
         this._startLowHpTimer();
       }
     };
@@ -392,7 +392,7 @@ class SoundEngine {
     if (this.currentTrack !== 'none' && !this.musicMuted && !this._schedulerId) {
       this._startScheduler();
     }
-    if (this._lowHpAlarmActive && this._lowHpAlarmId === null) {
+    if (this._lowHpAlarmActive && !this.muted && this._lowHpAlarmId === null) {
       this._startLowHpTimer();
     }
   }
@@ -401,6 +401,11 @@ class SoundEngine {
     this.muted = Boolean(muted);
     if (this.sfxGain && this.ctx) {
       this.sfxGain.gain.setTargetAtTime(this.muted ? 0 : this.sfxVolume, this.ctx.currentTime, 0.02);
+    }
+    if (this.muted) {
+      this._stopLowHpTimer();
+    } else if (this._lowHpAlarmActive && !this._isHidden()) {
+      this._startLowHpTimer();
     }
   }
 
@@ -416,6 +421,9 @@ class SoundEngine {
     if (this.musicMuted) {
       this._stopScheduler();
     } else if (this.currentTrack !== 'none' && !this._isHidden()) {
+      if (this.ctx) {
+        this._nextNoteTime = this.ctx.currentTime + 0.05;
+      }
       this._startScheduler();
     }
   }
@@ -475,7 +483,7 @@ class SoundEngine {
   }
 
   _startLowHpTimer() {
-    if (typeof window === 'undefined' || !this.ctx || this._lowHpAlarmId !== null || this._isHidden()) return;
+    if (typeof window === 'undefined' || !this.ctx || this._lowHpAlarmId !== null || this._isHidden() || this.muted) return;
     const pulse = () => {
       if (!this._lowHpAlarmActive || this.muted || this._isHidden() || !this.ctx || this.ctx.state === 'suspended') return;
       this._tone(740, 0.11, 'pulse25', 0.045, 0);
@@ -508,10 +516,34 @@ class SoundEngine {
   }
 
   _startScheduler() {
-    if (typeof window === 'undefined' || !this.ctx || this._schedulerId !== null || this._isHidden()) return;
+    if (typeof window === 'undefined' || !this.ctx || this._schedulerId !== null || this.musicMuted || this._isHidden()) return;
     if (!TRACKS[this.currentTrack]) return;
     this._nextNoteTime = Math.max(this._nextNoteTime, this.ctx.currentTime + 0.04);
     this._schedulerId = setInterval(() => this._tickMusic(), 25);
+  }
+
+  _bindVoiceCleanup(sources, sharedNodes) {
+    let remaining = sources.length;
+    for (let i = 0; i < sources.length; i++) {
+      const src = sources[i];
+      if (!src) {
+        remaining -= 1;
+        continue;
+      }
+      src.onended = () => {
+        try {
+          src.disconnect();
+        } catch {}
+        remaining -= 1;
+        if (remaining <= 0 && Array.isArray(sharedNodes)) {
+          for (let j = 0; j < sharedNodes.length; j++) {
+            try {
+              sharedNodes[j]?.disconnect();
+            } catch {}
+          }
+        }
+      };
+    }
   }
 
   _tickMusic() {
@@ -592,6 +624,7 @@ class SoundEngine {
     for (let i = 0; i < targets.length; i++) {
       lfoGain.connect(targets[i]);
     }
+    this._bindVoiceCleanup([lfo], [lfoGain]);
     lfo.start(t0);
     lfo.stop(t0 + dur + 0.03);
   }
@@ -641,6 +674,7 @@ class SoundEngine {
         this._attachVibrato([osc1.detune, osc2.detune], t0, d, 5.2, 4.5, 0.09);
       }
 
+      this._bindVoiceCleanup([osc1, osc2], [filter, gain]);
       osc1.start(t0);
       osc2.start(t0);
       osc1.stop(t0 + d + 0.02);
@@ -687,6 +721,7 @@ class SoundEngine {
       harmGain.connect(master);
       master.connect(dest);
 
+      this._bindVoiceCleanup([fund, harm], [fundGain, harmGain, master]);
       fund.start(t0);
       harm.start(t0);
       fund.stop(t0 + tailDur + 0.02);
@@ -720,6 +755,7 @@ class SoundEngine {
       subGain.connect(master);
       master.connect(dest);
 
+      this._bindVoiceCleanup([main, sub], [mainGain, subGain, master]);
       main.start(t0);
       sub.start(t0);
       main.stop(t0 + d + 0.02);
@@ -751,6 +787,7 @@ class SoundEngine {
       this._attachVibrato([osc.detune], t0, d, 5.5, 5.0, 0.085);
     }
 
+    this._bindVoiceCleanup([osc], [gain]);
     osc.start(t0);
     osc.stop(t0 + d + 0.02);
   }
@@ -775,6 +812,7 @@ class SoundEngine {
 
       osc.connect(gain);
       gain.connect(dest);
+      this._bindVoiceCleanup([osc], [gain]);
       osc.start(t0);
       osc.stop(t0 + 0.15);
       return;
@@ -797,6 +835,7 @@ class SoundEngine {
         src.connect(filter);
         filter.connect(nGain);
         nGain.connect(dest);
+        this._bindVoiceCleanup([src], [filter, nGain]);
         src.start(t0, Math.random() * 0.4, 0.12);
         src.stop(t0 + 0.12);
       }
@@ -812,6 +851,7 @@ class SoundEngine {
 
       body.connect(bGain);
       bGain.connect(dest);
+      this._bindVoiceCleanup([body], [bGain]);
       body.start(t0);
       body.stop(t0 + 0.09);
       return;
@@ -832,6 +872,7 @@ class SoundEngine {
       src.connect(filter);
       filter.connect(gain);
       gain.connect(dest);
+      this._bindVoiceCleanup([src], [filter, gain]);
       src.start(t0, Math.random() * 0.5, 0.05);
       src.stop(t0 + 0.055);
       return;
@@ -852,6 +893,7 @@ class SoundEngine {
       src.connect(filter);
       filter.connect(gain);
       gain.connect(dest);
+      this._bindVoiceCleanup([src], [filter, gain]);
       src.start(t0, Math.random() * 0.3, 0.23);
       src.stop(t0 + 0.24);
     }
@@ -873,6 +915,7 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
     osc.connect(gain);
     gain.connect(this.sfxGain || this.ctx.destination);
+    this._bindVoiceCleanup([osc], [gain]);
     osc.start(t0);
     osc.stop(t0 + d + 0.02);
   }
@@ -899,6 +942,7 @@ class SoundEngine {
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.sfxGain || this.ctx.destination);
+    this._bindVoiceCleanup([src], [filter, gain]);
     src.start(t0, Math.random() * 0.4, d + 0.01);
     src.stop(t0 + d + 0.02);
   }
@@ -979,6 +1023,7 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + fallDur);
       osc.connect(gain);
       gain.connect(this.sfxGain || this.ctx.destination);
+      this._bindVoiceCleanup([osc], [gain]);
       osc.start(t0);
       osc.stop(t0 + fallDur + 0.02);
     }

@@ -195,6 +195,13 @@ export class MinimapRenderer {
     }
   }
 
+  shouldRender(force = false) {
+    if (!this.ctx) return false;
+    if (force || this._lastDrawTime === 0) return true;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    return now - this._lastDrawTime >= 80;
+  }
+
   render(state, force = false) {
     if (!this.ctx || !state) return;
 

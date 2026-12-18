@@ -589,6 +589,19 @@ export class Overworld {
     this.animCullRadius = 42;
     this.grassSwayEnabled = true;
     this.grassBatches = [];
+    this._grassSwayUniforms = {
+      uGrassTime: { value: 0 },
+      uGrassSwayAmp: { value: 1.0 },
+    };
+    this._cachedMinimapZones = null;
+    this._spatialCellSize = 8;
+    this._obstacleGrid = null;
+    this._obstacleGridCount = -1;
+    this._obstacleSeen = null;
+    this._dynamicObstacles = [];
+    this._ledgeGrid = null;
+    this._ledgeSeen = null;
+    this._spatialStamp = 0;
 
     this._frameCount = 0;
     this._lastCullX = Infinity;
@@ -873,6 +886,7 @@ export class Overworld {
     this.graphicsQuality = q;
     this.animCullRadius = q === 'balanced' ? 26 : 42;
     this.grassSwayEnabled = q === 'high';
+    this._grassSwayUniforms.uGrassSwayAmp.value = this.grassSwayEnabled ? 1.0 : 0.0;
 
     for (const instMesh of this.instancedBatches) {
       if (instMesh.userData?.defaultCastShadow) {
@@ -888,23 +902,48 @@ export class Overworld {
   }
 
   _resetGrassSway() {
-    for (const batch of this.grassBatches) {
-      const { instMesh, placements, bakedLocal } = batch;
-      for (let i = 0; i < placements.length; i++) {
-        const p = placements[i];
-        this._scratchDummy.position.set(p.x, p.y, p.z);
-        this._scratchDummy.rotation.set(0, p.rotY || 0, 0);
-        this._scratchDummy.scale.setScalar(p.scale || 1);
-        this._scratchDummy.updateMatrix();
-        if (bakedLocal) {
-          this._scratchMat4.multiplyMatrices(this._scratchDummy.matrix, bakedLocal);
-          instMesh.setMatrixAt(i, this._scratchMat4);
-        } else {
-          instMesh.setMatrixAt(i, this._scratchDummy.matrix);
+    this._grassSwayUniforms.uGrassSwayAmp.value = 0.0;
+  }
+
+  _attachGrassSwayShader(material) {
+    if (!material) return material;
+    const patchSingle = (srcMat) => {
+      const mat = srcMat.clone();
+      const prevKey =
+        typeof srcMat.customProgramCacheKey === 'function' ? srcMat.customProgramCacheKey() : '';
+      const prevCompile = srcMat.onBeforeCompile;
+      mat.customProgramCacheKey = () => `${prevKey}|pokered-grass-sway-v1`;
+      mat.onBeforeCompile = (shader, renderer) => {
+        if (typeof prevCompile === 'function') {
+          prevCompile.call(mat, shader, renderer);
         }
-      }
-      instMesh.instanceMatrix.needsUpdate = true;
-    }
+        shader.uniforms.uGrassTime = this._grassSwayUniforms.uGrassTime;
+        shader.uniforms.uGrassSwayAmp = this._grassSwayUniforms.uGrassSwayAmp;
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+uniform float uGrassTime;
+uniform float uGrassSwayAmp;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+#ifdef USE_INSTANCING
+{
+  float grassH = max(0.0, transformed.y);
+  float grassPhase = instanceMatrix[3].x * 0.65 + instanceMatrix[3].z * 0.5;
+  float grassSway = sin(uGrassTime * 2.5 + grassPhase) * 0.09 * uGrassSwayAmp;
+  transformed.x += grassSway * grassH;
+  transformed.z += grassSway * 0.5 * grassH;
+}
+#endif`
+          );
+      };
+      mat.needsUpdate = true;
+      return mat;
+    };
+    return Array.isArray(material) ? material.map(patchSingle) : patchSingle(material);
   }
 
   _formatTrainerName(tr) {
@@ -2502,10 +2541,11 @@ export class Overworld {
     if (entry.isFallback || !entry.gltf) {
       const geo = new THREE.ConeGeometry(targetHeight * 0.3, targetHeight, 6);
       geo.translate(0, targetHeight * 0.5, 0);
-      const mat = new THREE.MeshLambertMaterial({
+      const baseMat = new THREE.MeshLambertMaterial({
         color: fallbackColor,
         flatShading: true,
       });
+      const mat = isGrass ? this._attachGrassSwayShader(baseMat) : baseMat;
       const instMesh = new THREE.InstancedMesh(geo, mat, placements.length);
       instMesh.userData.defaultCastShadow = castShadow;
       instMesh.castShadow = castShadow && this.graphicsQuality === 'high';
@@ -2556,7 +2596,8 @@ export class Overworld {
     });
 
     for (const cm of childMeshes) {
-      const instMesh = new THREE.InstancedMesh(cm.geometry, cm.material, placements.length);
+      const mat = isGrass ? this._attachGrassSwayShader(cm.material) : cm.material;
+      const instMesh = new THREE.InstancedMesh(cm.geometry, mat, placements.length);
       instMesh.userData.defaultCastShadow = castShadow;
       instMesh.castShadow = castShadow && this.graphicsQuality === 'high';
       instMesh.receiveShadow = receiveShadow;
@@ -2596,10 +2637,11 @@ export class Overworld {
     if (entry.isFallback || !entry.gltf) {
       const geo = new THREE.ConeGeometry(targetHeight * 0.3, targetHeight, 6);
       geo.translate(0, targetHeight * 0.5, 0);
-      const mat = new THREE.MeshLambertMaterial({
+      const baseMat = new THREE.MeshLambertMaterial({
         color: fallbackColor,
         flatShading: true,
       });
+      const mat = isGrass ? this._attachGrassSwayShader(baseMat) : baseMat;
       this._emitChunkedBatches(buckets, geo, mat, {
         castShadow,
         receiveShadow,
@@ -2635,7 +2677,8 @@ export class Overworld {
     });
 
     for (const cm of childMeshes) {
-      this._emitChunkedBatches(buckets, cm.geometry, cm.material, {
+      const mat = isGrass ? this._attachGrassSwayShader(cm.material) : cm.material;
+      this._emitChunkedBatches(buckets, cm.geometry, mat, {
         castShadow,
         receiveShadow,
         isGrass,
@@ -4127,7 +4170,7 @@ export class Overworld {
       inst.root.rotation.y = yaw;
       inst.play('Idle');
       this.group.add(inst.root);
-      const obstacleRef = { x, z, radius: 0.52 };
+      const obstacleRef = { x, z, radius: 0.52, dynamic: true };
 
       const alertSprite = createAlertSprite();
       alertSprite.position.set(0, 2.15, 0);
@@ -4224,6 +4267,7 @@ export class Overworld {
         x,
         z,
         radius: 0.52,
+        dynamic: true,
         isActive: () => !(entity.isPedestal && entity.collected) && !entity.departed,
       };
       entity.obstacleRef = obstacleRef;
@@ -4850,39 +4894,8 @@ export class Overworld {
     const pz = this.trainerPos.z;
     this._updateVisibilityCulling(false);
 
-    if (this.grassSwayEnabled && (this._frameCount & 1) === 0 && this.grassBatches.length > 0) {
-      for (let bi = 0; bi < this.grassBatches.length; bi++) {
-        const batch = this.grassBatches[bi];
-        if (typeof batch.cx === 'number') {
-          const bdx = batch.cx - px;
-          const bdz = batch.cz - pz;
-          if (bdx * bdx + bdz * bdz > batch.radius * batch.radius) continue;
-        }
-        const { instMesh, placements, bakedLocal } = batch;
-        let touched = false;
-        for (let i = 0; i < placements.length; i++) {
-          const p = placements[i];
-          const gdx = p.x - px;
-          const gdz = p.z - pz;
-          if (gdx * gdx + gdz * gdz > 676) continue;
-          touched = true;
-          const sway = Math.sin(elapsed * 2.5 + p.x * 0.65 + p.z * 0.5) * 0.08;
-          this._scratchDummy.position.set(p.x, p.y, p.z);
-          this._scratchDummy.rotation.set(sway * 0.5, p.rotY || 0, sway);
-          this._scratchDummy.scale.setScalar(p.scale || 1);
-          this._scratchDummy.updateMatrix();
-          if (bakedLocal) {
-            this._scratchMat4.multiplyMatrices(this._scratchDummy.matrix, bakedLocal);
-            instMesh.setMatrixAt(i, this._scratchMat4);
-          } else {
-            instMesh.setMatrixAt(i, this._scratchDummy.matrix);
-          }
-        }
-        if (touched) {
-          instMesh.instanceMatrix.needsUpdate = true;
-        }
-      }
-    }
+    this._grassSwayUniforms.uGrassTime.value = elapsed;
+    this._grassSwayUniforms.uGrassSwayAmp.value = this.grassSwayEnabled ? 1.0 : 0.0;
 
     if (this.legendaryRing && this.legendaryRing.visible) {
       const pulse = 1 + Math.sin(elapsed * 2.8) * 0.08;
@@ -5259,52 +5272,71 @@ export class Overworld {
       }
     }
 
-    for (let i = 0; i < this.obstacles.length; i++) {
-      const obs = this.obstacles[i];
-      if (!obs || obs === ignoreObstacle) continue;
-      if (obs.isActive && !obs.isActive()) continue;
-      if (Math.hypot(obs.x - ax, obs.z - az) < 0.72) continue;
+    const obsGrid = this._ensureObstacleGrid();
+    const obsSeen = this._obstacleSeen;
+    const stamp = this._nextSpatialStamp();
+    const cs = this._spatialCellSize;
+    const minCx = Math.floor((Math.min(ax, bx) - 1) / cs);
+    const maxCx = Math.floor((Math.max(ax, bx) + 1) / cs);
+    const minCz = Math.floor((Math.min(az, bz) - 1) / cs);
+    const maxCz = Math.floor((Math.max(az, bz) + 1) / cs);
 
-      if (typeof obs.hw === 'number' && typeof obs.hd === 'number') {
-        const minX = obs.x - obs.hw;
-        const maxX = obs.x + obs.hw;
-        const minZ = obs.z - obs.hd;
-        const maxZ = obs.z + obs.hd;
-        let tmin = 0;
-        let tmax = 1;
+    for (let cz = minCz; cz <= maxCz; cz++) {
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        const bucket = obsGrid.get((cx + 1024) * 2048 + (cz + 1024));
+        if (!bucket) continue;
+        for (let bi = 0; bi < bucket.length; bi++) {
+          const oi = bucket[bi];
+          if (obsSeen[oi] === stamp) continue;
+          obsSeen[oi] = stamp;
 
-        if (Math.abs(dx) < 1e-8) {
-          if (ax < minX || ax > maxX) continue;
-        } else {
-          const invDx = 1 / dx;
-          let t1 = (minX - ax) * invDx;
-          let t2 = (maxX - ax) * invDx;
-          if (t1 > t2) [t1, t2] = [t2, t1];
-          tmin = Math.max(tmin, t1);
-          tmax = Math.min(tmax, t2);
-          if (tmin > tmax) continue;
+          const obs = this.obstacles[oi];
+          if (!obs || obs === ignoreObstacle) continue;
+          if (obs.isActive && !obs.isActive()) continue;
+          if (Math.hypot(obs.x - ax, obs.z - az) < 0.72) continue;
+
+          if (typeof obs.hw === 'number' && typeof obs.hd === 'number') {
+            const minX = obs.x - obs.hw;
+            const maxX = obs.x + obs.hw;
+            const minZ = obs.z - obs.hd;
+            const maxZ = obs.z + obs.hd;
+            let tmin = 0;
+            let tmax = 1;
+
+            if (Math.abs(dx) < 1e-8) {
+              if (ax < minX || ax > maxX) continue;
+            } else {
+              const invDx = 1 / dx;
+              let t1 = (minX - ax) * invDx;
+              let t2 = (maxX - ax) * invDx;
+              if (t1 > t2) [t1, t2] = [t2, t1];
+              tmin = Math.max(tmin, t1);
+              tmax = Math.min(tmax, t2);
+              if (tmin > tmax) continue;
+            }
+
+            if (Math.abs(dz) < 1e-8) {
+              if (az < minZ || az > maxZ) continue;
+            } else {
+              const invDz = 1 / dz;
+              let t1 = (minZ - az) * invDz;
+              let t2 = (maxZ - az) * invDz;
+              if (t1 > t2) [t1, t2] = [t2, t1];
+              tmin = Math.max(tmin, t1);
+              tmax = Math.min(tmax, t2);
+              if (tmin > tmax) continue;
+            }
+
+            return false;
+          }
+
+          const r = obs.radius || 0;
+          if (r < 0.4) continue;
+          const d = distToSegment(obs.x, obs.z, ax, az, bx, bz);
+          if (d < r * 0.92) {
+            return false;
+          }
         }
-
-        if (Math.abs(dz) < 1e-8) {
-          if (az < minZ || az > maxZ) continue;
-        } else {
-          const invDz = 1 / dz;
-          let t1 = (minZ - az) * invDz;
-          let t2 = (maxZ - az) * invDz;
-          if (t1 > t2) [t1, t2] = [t2, t1];
-          tmin = Math.max(tmin, t1);
-          tmax = Math.min(tmax, t2);
-          if (tmin > tmax) continue;
-        }
-
-        return false;
-      }
-
-      const r = obs.radius || 0;
-      if (r < 0.4) continue;
-      const d = distToSegment(obs.x, obs.z, ax, az, bx, bz);
-      if (d < r * 0.92) {
-        return false;
       }
     }
     return true;
@@ -5674,29 +5706,168 @@ export class Overworld {
     return isSolidPokeredTile(tx, tz, { canSurf: this.surfActive, canCut: false });
   }
 
-  _checkLedgeHop(px, pz, nx, nz, mx, mz) {
+  _nextSpatialStamp() {
+    this._spatialStamp = (this._spatialStamp + 1) >>> 0;
+    if (this._spatialStamp === 0) {
+      if (this._obstacleSeen) this._obstacleSeen.fill(0);
+      if (this._ledgeSeen) this._ledgeSeen.fill(0);
+      this._spatialStamp = 1;
+    }
+    return this._spatialStamp;
+  }
+
+  _insertRectToGrid(grid, idx, minX, maxX, minZ, maxZ) {
+    const cs = this._spatialCellSize;
+    const cMinX = Math.floor(minX / cs);
+    const cMaxX = Math.floor(maxX / cs);
+    const cMinZ = Math.floor(minZ / cs);
+    const cMaxZ = Math.floor(maxZ / cs);
+    for (let cz = cMinZ; cz <= cMaxZ; cz++) {
+      for (let cx = cMinX; cx <= cMaxX; cx++) {
+        const key = (cx + 1024) * 2048 + (cz + 1024);
+        let bucket = grid.get(key);
+        if (!bucket) {
+          bucket = [];
+          grid.set(key, bucket);
+        }
+        bucket.push(idx);
+      }
+    }
+  }
+
+  _removeRectFromGrid(grid, idx, minX, maxX, minZ, maxZ) {
+    const cs = this._spatialCellSize;
+    const cMinX = Math.floor(minX / cs);
+    const cMaxX = Math.floor(maxX / cs);
+    const cMinZ = Math.floor(minZ / cs);
+    const cMaxZ = Math.floor(maxZ / cs);
+    for (let cz = cMinZ; cz <= cMaxZ; cz++) {
+      for (let cx = cMinX; cx <= cMaxX; cx++) {
+        const key = (cx + 1024) * 2048 + (cz + 1024);
+        const bucket = grid.get(key);
+        if (!bucket) continue;
+        const pos = bucket.indexOf(idx);
+        if (pos !== -1) {
+          bucket[pos] = bucket[bucket.length - 1];
+          bucket.pop();
+        }
+      }
+    }
+  }
+
+  _ensureLedgeGrid() {
+    if (this._ledgeGrid) return this._ledgeGrid;
+    const grid = new Map();
     for (let i = 0; i < POKERED_LEDGES.length; i++) {
       const ledge = POKERED_LEDGES[i];
       const fx = ledge.dirX || 0;
       const fz = ledge.dirZ ?? 1;
-      const tx = fz;
-      const tz = -fx;
+      const th = (ledge.thickness || 0.45) + 1.0;
+      const hw = ledge.halfWidth + 0.5;
+      const hx = Math.abs(fz) * hw + Math.abs(fx) * th;
+      const hz = Math.abs(fx) * hw + Math.abs(fz) * th;
+      this._insertRectToGrid(grid, i, ledge.x - hx, ledge.x + hx, ledge.z - hz, ledge.z + hz);
+    }
+    this._ledgeGrid = grid;
+    this._ledgeSeen = new Uint32Array(POKERED_LEDGES.length);
+    return grid;
+  }
 
-      const moveDot = mx * fx + mz * fz;
-      if (moveDot <= 0.25) continue;
+  _ensureObstacleGrid() {
+    if (!this._obstacleGrid || this._obstacleGridCount !== this.obstacles.length) {
+      const grid = new Map();
+      const dynamic = [];
+      const len = this.obstacles.length;
+      for (let i = 0; i < len; i++) {
+        const obs = this.obstacles[i];
+        if (!obs) continue;
+        const hasBox = typeof obs.hw === 'number' && typeof obs.hd === 'number';
+        const hx = hasBox ? obs.hw : obs.radius || 0.5;
+        const hz = hasBox ? obs.hd : obs.radius || 0.5;
+        this._insertRectToGrid(grid, i, obs.x - hx, obs.x + hx, obs.z - hz, obs.z + hz);
+        if (obs.dynamic) {
+          obs._gx = obs.x;
+          obs._gz = obs.z;
+          dynamic.push(i);
+        }
+      }
+      this._obstacleGrid = grid;
+      this._obstacleGridCount = len;
+      this._obstacleSeen = new Uint32Array(len);
+      this._dynamicObstacles = dynamic;
+      return grid;
+    }
 
-      const nextAlongT = (nx - ledge.x) * tx + (nz - ledge.z) * tz;
-      if (Math.abs(nextAlongT) > ledge.halfWidth + 0.15) continue;
+    const dyn = this._dynamicObstacles;
+    for (let i = 0; i < dyn.length; i++) {
+      const idx = dyn[i];
+      const obs = this.obstacles[idx];
+      if (!obs || (obs.x === obs._gx && obs.z === obs._gz)) continue;
+      const hasBox = typeof obs.hw === 'number' && typeof obs.hd === 'number';
+      const hx = hasBox ? obs.hw : obs.radius || 0.5;
+      const hz = hasBox ? obs.hd : obs.radius || 0.5;
+      this._removeRectFromGrid(
+        this._obstacleGrid,
+        idx,
+        obs._gx - hx,
+        obs._gx + hx,
+        obs._gz - hz,
+        obs._gz + hz
+      );
+      this._insertRectToGrid(
+        this._obstacleGrid,
+        idx,
+        obs.x - hx,
+        obs.x + hx,
+        obs.z - hz,
+        obs.z + hz
+      );
+      obs._gx = obs.x;
+      obs._gz = obs.z;
+    }
+    return this._obstacleGrid;
+  }
 
-      const prevAlongF = (px - ledge.x) * fx + (pz - ledge.z) * fz;
-      const nextAlongF = (nx - ledge.x) * fx + (nz - ledge.z) * fz;
-      if (
-        prevAlongF >= -1.35 &&
-        prevAlongF <= -0.5 &&
-        nextAlongF >= -1.15 &&
-        nextAlongF <= 0.1
-      ) {
-        return ledge;
+  _checkLedgeHop(px, pz, nx, nz, mx, mz) {
+    const ledgeGrid = this._ensureLedgeGrid();
+    const ledgeSeen = this._ledgeSeen;
+    const stamp = this._nextSpatialStamp();
+    const cs = this._spatialCellSize;
+    const cx = Math.floor(nx / cs);
+    const cz = Math.floor(nz / cs);
+
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const bucket = ledgeGrid.get((cx + dx + 1024) * 2048 + (cz + dz + 1024));
+        if (!bucket) continue;
+        for (let bi = 0; bi < bucket.length; bi++) {
+          const li = bucket[bi];
+          if (ledgeSeen[li] === stamp) continue;
+          ledgeSeen[li] = stamp;
+
+          const ledge = POKERED_LEDGES[li];
+          const fx = ledge.dirX || 0;
+          const fz = ledge.dirZ ?? 1;
+          const tx = fz;
+          const tz = -fx;
+
+          const moveDot = mx * fx + mz * fz;
+          if (moveDot <= 0.25) continue;
+
+          const nextAlongT = (nx - ledge.x) * tx + (nz - ledge.z) * tz;
+          if (Math.abs(nextAlongT) > ledge.halfWidth + 0.15) continue;
+
+          const prevAlongF = (px - ledge.x) * fx + (pz - ledge.z) * fz;
+          const nextAlongF = (nx - ledge.x) * fx + (nz - ledge.z) * fz;
+          if (
+            prevAlongF >= -1.35 &&
+            prevAlongF <= -0.5 &&
+            nextAlongF >= -1.15 &&
+            nextAlongF <= 0.1
+          ) {
+            return ledge;
+          }
+        }
       }
     }
     return null;
@@ -5732,54 +5903,88 @@ export class Overworld {
       }
     }
 
+    const cs = this._spatialCellSize;
     if (!ignoreLedges) {
-      for (let i = 0; i < POKERED_LEDGES.length; i++) {
-        const ledge = POKERED_LEDGES[i];
-        const fx = ledge.dirX || 0;
-        const fz = ledge.dirZ ?? 1;
-        const tx = fz;
-        const tz = -fx;
-        const alongT = (rx - ledge.x) * tx + (rz - ledge.z) * tz;
-        if (Math.abs(alongT) <= ledge.halfWidth + playerRad * 0.5) {
-          const alongF = (rx - ledge.x) * fx + (rz - ledge.z) * fz;
-          const minFDist = (ledge.thickness || 0.45) + playerRad;
-          if (Math.abs(alongF) < minFDist) {
-            const prevAlongF =
-              (this.trainerPos.x - ledge.x) * fx + (this.trainerPos.z - ledge.z) * fz;
-            const targetAlongF = prevAlongF >= 0 ? minFDist : -minFDist;
-            const deltaF = targetAlongF - alongF;
-            rx += fx * deltaF;
-            rz += fz * deltaF;
+      const ledgeGrid = this._ensureLedgeGrid();
+      const ledgeSeen = this._ledgeSeen;
+      const lStamp = this._nextSpatialStamp();
+      const lcx = Math.floor(rx / cs);
+      const lcz = Math.floor(rz / cs);
+
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const bucket = ledgeGrid.get((lcx + dx + 1024) * 2048 + (lcz + dz + 1024));
+          if (!bucket) continue;
+          for (let bi = 0; bi < bucket.length; bi++) {
+            const li = bucket[bi];
+            if (ledgeSeen[li] === lStamp) continue;
+            ledgeSeen[li] = lStamp;
+
+            const ledge = POKERED_LEDGES[li];
+            const fx = ledge.dirX || 0;
+            const fz = ledge.dirZ ?? 1;
+            const tx = fz;
+            const tz = -fx;
+            const alongT = (rx - ledge.x) * tx + (rz - ledge.z) * tz;
+            if (Math.abs(alongT) <= ledge.halfWidth + playerRad * 0.5) {
+              const alongF = (rx - ledge.x) * fx + (rz - ledge.z) * fz;
+              const minFDist = (ledge.thickness || 0.45) + playerRad;
+              if (Math.abs(alongF) < minFDist) {
+                const prevAlongF =
+                  (this.trainerPos.x - ledge.x) * fx + (this.trainerPos.z - ledge.z) * fz;
+                const targetAlongF = prevAlongF >= 0 ? minFDist : -minFDist;
+                const deltaF = targetAlongF - alongF;
+                rx += fx * deltaF;
+                rz += fz * deltaF;
+              }
+            }
           }
         }
       }
     }
 
-    for (const obs of this.obstacles) {
-      if (obs.isActive && !obs.isActive()) continue;
-      if (typeof obs.hw === 'number' && typeof obs.hd === 'number') {
-        const expandW = obs.hw + playerRad;
-        const expandD = obs.hd + playerRad;
-        const dx = rx - obs.x;
-        const dz = rz - obs.z;
-        if (Math.abs(dx) < expandW && Math.abs(dz) < expandD) {
-          const overlapX = expandW - Math.abs(dx);
-          const overlapZ = expandD - Math.abs(dz);
-          if (overlapX < overlapZ) {
-            rx = obs.x + (dx >= 0 ? expandW : -expandW);
-          } else {
-            rz = obs.z + (dz >= 0 ? expandD : -expandD);
+    const obsGrid = this._ensureObstacleGrid();
+    const obsSeen = this._obstacleSeen;
+    const oStamp = this._nextSpatialStamp();
+    const ocx = Math.floor(rx / cs);
+    const ocz = Math.floor(rz / cs);
+
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const bucket = obsGrid.get((ocx + dx + 1024) * 2048 + (ocz + dz + 1024));
+        if (!bucket) continue;
+        for (let bi = 0; bi < bucket.length; bi++) {
+          const oi = bucket[bi];
+          if (obsSeen[oi] === oStamp) continue;
+          obsSeen[oi] = oStamp;
+
+          const obs = this.obstacles[oi];
+          if (!obs || (obs.isActive && !obs.isActive())) continue;
+          if (typeof obs.hw === 'number' && typeof obs.hd === 'number') {
+            const expandW = obs.hw + playerRad;
+            const expandD = obs.hd + playerRad;
+            const odx = rx - obs.x;
+            const odz = rz - obs.z;
+            if (Math.abs(odx) < expandW && Math.abs(odz) < expandD) {
+              const overlapX = expandW - Math.abs(odx);
+              const overlapZ = expandD - Math.abs(odz);
+              if (overlapX < overlapZ) {
+                rx = obs.x + (odx >= 0 ? expandW : -expandW);
+              } else {
+                rz = obs.z + (odz >= 0 ? expandD : -expandD);
+              }
+            }
+            continue;
+          }
+          const odx = rx - obs.x;
+          const odz = rz - obs.z;
+          const d = Math.hypot(odx, odz);
+          const minD = obs.radius + playerRad;
+          if (d < minD && d > 1e-4) {
+            rx = obs.x + (odx / d) * minD;
+            rz = obs.z + (odz / d) * minD;
           }
         }
-        continue;
-      }
-      const dx = rx - obs.x;
-      const dz = rz - obs.z;
-      const d = Math.hypot(dx, dz);
-      const minD = obs.radius + playerRad;
-      if (d < minD && d > 1e-4) {
-        rx = obs.x + (dx / d) * minD;
-        rz = obs.z + (dz / d) * minD;
       }
     }
 
@@ -5812,6 +6017,80 @@ export class Overworld {
   }
 
   getMinimapState() {
+    if (!this._cachedMinimapZones) {
+      this._cachedMinimapZones = ZONES.map((z) => ({
+        id: z.id,
+        name: z.name,
+        biome: z.biome,
+        x: z.center.x,
+        z: z.center.z,
+        radius: z.radius,
+        isWater: Boolean(z.isWater),
+        grassPatches: z.grassPatches || [],
+      }));
+    }
+
+    const cutBushes = [];
+    for (let i = 0; i < this.cutBushEntities.length; i++) {
+      const b = this.cutBushEntities[i];
+      if (!b.cleared && !this.cutBushesCleared.has(b.id)) {
+        cutBushes.push({ id: b.id, x: b.x, z: b.z });
+      }
+    }
+
+    const worldGates = [];
+    for (let i = 0; i < this.worldGateEntities.length; i++) {
+      const g = this.worldGateEntities[i];
+      if (this._isWorldGateBlocked(g.data)) {
+        worldGates.push({ id: g.id, x: g.x, z: g.z });
+      }
+    }
+
+    const trainers = [];
+    for (let i = 0; i < this.trainerEntities.length; i++) {
+      const t = this.trainerEntities[i];
+      if (!this._isTrainerRemoved(t)) {
+        trainers.push({
+          id: t.data.id,
+          name: t.data.name,
+          x: t.x,
+          z: t.z,
+          isBoss: t.isBoss,
+          defeated: t.defeated,
+        });
+      }
+    }
+
+    const orbs = [];
+    for (let i = 0; i < this.orbEntities.length; i++) {
+      const o = this.orbEntities[i];
+      if (!o.collected) {
+        orbs.push({ id: o.data.id, x: o.x, z: o.z });
+      }
+    }
+
+    const statics = [];
+    for (let i = 0; i < this.staticEntities.length; i++) {
+      const s = this.staticEntities[i];
+      if (!s.defeated) {
+        statics.push({ id: s.id, x: s.x, z: s.z, isMewtwo: s.isMewtwo });
+      }
+    }
+
+    const storyNpcs = [];
+    for (let i = 0; i < this.storyEntities.length; i++) {
+      const st = this.storyEntities[i];
+      if (!(st.isPedestal && st.collected)) {
+        storyNpcs.push({
+          id: st.data?.id,
+          x: st.x,
+          z: st.z,
+          isPedestal: st.isPedestal,
+          collected: st.collected,
+        });
+      }
+    }
+
     return {
       worldBounds: WORLD_BOUNDS,
       player: {
@@ -5821,51 +6100,17 @@ export class Overworld {
       },
       surfActive: this.surfActive,
       bikeActive: this.bikeActive,
-      zones: ZONES.map((z) => ({
-        id: z.id,
-        name: z.name,
-        biome: z.biome,
-        x: z.center.x,
-        z: z.center.z,
-        radius: z.radius,
-        isWater: Boolean(z.isWater),
-        grassPatches: z.grassPatches || [],
-      })),
+      zones: this._cachedMinimapZones,
       landmarks: this.landmarks,
       roads: ACTIVE_ROADS,
       bridges: ACTIVE_BRIDGES,
       seaRoutes: ACTIVE_SEA_ROUTES,
-      cutBushes: this.cutBushEntities
-        .filter((b) => !b.cleared && !this.cutBushesCleared.has(b.id))
-        .map((b) => ({ id: b.id, x: b.x, z: b.z })),
-      worldGates: this.worldGateEntities
-        .filter((g) => this._isWorldGateBlocked(g.data))
-        .map((g) => ({ id: g.id, x: g.x, z: g.z })),
-      trainers: this.trainerEntities
-        .filter((t) => !this._isTrainerRemoved(t))
-        .map((t) => ({
-          id: t.data.id,
-          name: t.data.name,
-          x: t.x,
-          z: t.z,
-          isBoss: t.isBoss,
-          defeated: t.defeated,
-        })),
-      orbs: this.orbEntities
-        .filter((o) => !o.collected)
-        .map((o) => ({ id: o.data.id, x: o.x, z: o.z })),
-      statics: this.staticEntities
-        .filter((s) => !s.defeated)
-        .map((s) => ({ id: s.id, x: s.x, z: s.z, isMewtwo: s.isMewtwo })),
-      storyNpcs: this.storyEntities
-        .filter((st) => !(st.isPedestal && st.collected))
-        .map((st) => ({
-          id: st.data?.id,
-          x: st.x,
-          z: st.z,
-          isPedestal: st.isPedestal,
-          collected: st.collected,
-        })),
+      cutBushes,
+      worldGates,
+      trainers,
+      orbs,
+      statics,
+      storyNpcs,
     };
   }
 }

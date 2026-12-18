@@ -673,6 +673,33 @@ bool pokeredIsCurbSide(float c) {
 
 bool pokeredIsStructure(float c) {
   return c == TC_BUILDING || c == TC_CLIFF || c == TC_TREE;
+}
+
+vec3 pokeredComputeGrassCol(
+  vec2 ti,
+  vec2 uvOrg,
+  float tileRand,
+  float isIndigo,
+  float isHighland,
+  float isForest,
+  float isCinnabar,
+  bool hasSand,
+  vec3 preSandCol
+) {
+  vec3 grassTexCol = texture2D(uGrassTex, uvOrg).rgb;
+  float checker = mod(ti.x + ti.y, 2.0);
+  vec3 grassCol = grassTexCol * (0.975 + 0.05 * tileRand) * (checker > 0.5 ? 1.018 : 0.982);
+  if (isIndigo > 0.5) {
+    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.54, 0.59, 0.52)), 0.52);
+  } else if (isHighland > 0.5) {
+    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.56, 0.62, 0.47)), 0.42);
+  } else if (isForest > 0.5) {
+    grassCol *= vec3(0.86, 0.94, 0.85);
+  } else if (isCinnabar > 0.5) {
+    vec3 sandCol = hasSand ? preSandCol : texture2D(uSandTex, uvOrg).rgb;
+    grassCol = mix(grassCol, sandCol * 0.92, 0.22);
+  }
+  return grassCol;
 }`
       )
       .replace(
@@ -705,28 +732,7 @@ bool pokeredIsStructure(float c) {
 
   vec2 uvOrg = tileCoord * 0.5;
   vec2 uvTile = tileCoord;
-
-  vec3 grassTexCol = texture2D(uGrassTex, uvOrg).rgb;
-  vec3 dirtTexCol = texture2D(uDirtTex, uvOrg).rgb;
-  vec3 flagTexCol = texture2D(uFlagstoneTex, uvTile).rgb;
-  vec3 rockTexCol = texture2D(uRockPathTex, uvOrg).rgb;
-  vec3 turfTexCol = texture2D(uTurfTex, uvOrg).rgb;
-  vec3 sandTexCol = texture2D(uSandTex, uvOrg).rgb;
-
-  // Sunlit meadow grass with subtle per-tile checker & biome tuning
-  float checker = mod(ti.x + ti.y, 2.0);
-  vec3 grassCol = grassTexCol * (0.975 + 0.05 * tileRand) * (checker > 0.5 ? 1.018 : 0.982);
-  if (isIndigo > 0.5) {
-    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.54, 0.59, 0.52)), 0.52);
-  } else if (isHighland > 0.5) {
-    grassCol = mix(grassCol, pokeredSrgbToLin(vec3(0.56, 0.62, 0.47)), 0.42);
-  } else if (isForest > 0.5) {
-    grassCol *= vec3(0.86, 0.94, 0.85);
-  } else if (isCinnabar > 0.5) {
-    grassCol = mix(grassCol, sandTexCol * 0.92, 0.22);
-  }
-
-  vec3 col = grassCol;
+  vec3 col = vec3(0.0);
 
   // Edge distances inside [0..1) tile: N(y=0), S(y=1), W(x=0), E(x=1)
   float dN = tf.y;
@@ -741,16 +747,23 @@ bool pokeredIsStructure(float c) {
                  (cW != TC_WATER && cW != TC_VOID) || (cE != TC_WATER && cE != TC_VOID);
     vec3 shallowBed = pokeredSrgbToLin(vec3(0.14, 0.50, 0.68));
     vec3 deepBed = pokeredSrgbToLin(vec3(0.03, 0.21, 0.40));
-    col = nLand ? mix(shallowBed, sandTexCol * 0.68, 0.24) : deepBed;
+    if (nLand) {
+      vec3 sandTexCol = texture2D(uSandTex, uvOrg).rgb;
+      col = mix(shallowBed, sandTexCol * 0.68, 0.24);
+    } else {
+      col = deepBed;
+    }
   } else if (code == TC_BRIDGE) {
     float plank = smoothstep(0.0, 0.08, fract(tf.y * 4.0)) * smoothstep(1.0, 0.92, fract(tf.y * 4.0));
     col = mix(pokeredSrgbToLin(vec3(0.38, 0.22, 0.09)), pokeredSrgbToLin(vec3(0.56, 0.35, 0.15)), plank);
   } else if (code == TC_TREE) {
+    vec3 turfTexCol = texture2D(uTurfTex, uvOrg).rgb;
     vec3 mossCol = pokeredSrgbToLin(vec3(33.0 / 255.0, 82.0 / 255.0, 43.0 / 255.0));
     vec3 deepMoss = pokeredSrgbToLin(vec3(23.0 / 255.0, 62.0 / 255.0, 31.0 / 255.0));
     float dapple = clamp((turfTexCol.g - 0.12) * 2.4, 0.0, 1.0);
     col = mix(deepMoss, mossCol, 0.45 + 0.55 * dapple) * (0.95 + 0.1 * tileRand);
   } else if (code == TC_CLIFF) {
+    vec3 rockTexCol = texture2D(uRockPathTex, uvOrg).rgb;
     vec3 slateCol = pokeredSrgbToLin(vec3(71.0 / 255.0, 85.0 / 255.0, 105.0 / 255.0));
     float rockLum = dot(rockTexCol, vec3(0.333));
     col = slateCol * (0.82 + 0.38 * rockLum) * (0.95 + 0.1 * tileRand);
@@ -761,6 +774,7 @@ bool pokeredIsStructure(float c) {
     col = mix(trimCol, foundCol, smoothstep(0.04, 0.11, minEdge));
   } else if (code == TC_TALL_GRASS) {
     // Deep lush dappled emerald turf with crisp contoured border
+    vec3 turfTexCol = texture2D(uTurfTex, uvOrg).rgb;
     col = turfTexCol * (0.96 + 0.08 * tileRand);
     vec3 edgeDark = pokeredSrgbToLin(vec3(0.11, 0.36, 0.15));
     vec3 edgeLight = pokeredSrgbToLin(vec3(0.27, 0.62, 0.28));
@@ -796,6 +810,7 @@ bool pokeredIsStructure(float c) {
     bool highlandStone = (!townStone && isHighland > 0.5);
 
     if (townStone) {
+      vec3 flagTexCol = texture2D(uFlagstoneTex, uvTile).rgb;
       col = flagTexCol * (0.98 + 0.04 * tileRand);
       if (code == TC_DOOR) {
         vec3 matCol = pokeredSrgbToLin(vec3(0.79, 0.61, 0.41));
@@ -832,8 +847,10 @@ bool pokeredIsStructure(float c) {
         }
       }
     } else if (highlandStone) {
+      vec3 rockTexCol = texture2D(uRockPathTex, uvOrg).rgb;
       col = rockTexCol * (0.97 + 0.06 * tileRand);
     } else {
+      vec3 dirtTexCol = texture2D(uDirtTex, uvOrg).rgb;
       col = dirtTexCol * (0.98 + 0.04 * tileRand);
     }
 
@@ -864,16 +881,20 @@ bool pokeredIsStructure(float c) {
       }
 
       col *= mix(1.0, 0.87, trailShadow * (1.0 - grassOverlap));
-      col = mix(col, grassCol * 0.96, grassOverlap);
+      if (grassOverlap > 0.001) {
+        vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
+        col = mix(col, grassCol * 0.96, grassOverlap);
+      }
     }
   } else if (code == TC_LEDGE_DOWN || code == TC_LEDGE_LEFT || code == TC_LEDGE_RIGHT) {
     if (isHighland > 0.5) {
+      vec3 rockTexCol = texture2D(uRockPathTex, uvOrg).rgb;
       col = mix(pokeredSrgbToLin(vec3(0.28, 0.33, 0.41)), rockTexCol * 0.78, 0.5);
     } else {
+      vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
       col = mix(pokeredSrgbToLin(vec3(0.42, 0.25, 0.14)), grassCol * 0.82, 0.38);
     }
   } else if (code == TC_FLOWER) {
-    col = grassCol * 0.98;
     vec2 p1 = vec2(0.30, 0.34);
     vec2 p2 = vec2(0.70, 0.68);
     float dFl = min(length(tf - p1), length(tf - p2));
@@ -883,13 +904,17 @@ bool pokeredIsStructure(float c) {
                  : fPick < 1.5 ? pokeredSrgbToLin(vec3(0.98, 0.82, 0.22))
                                : pokeredSrgbToLin(vec3(0.42, 0.68, 0.98));
       col = dFl < 0.045 ? pokeredSrgbToLin(vec3(1.0, 0.95, 0.55)) : petal;
+    } else {
+      col = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0)) * 0.98;
     }
   } else if (code == TC_CUT_TREE) {
+    vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
     float rCut = length(tf - vec2(0.5));
     col = mix(grassCol * 0.78, grassCol, smoothstep(0.24, 0.44, rCut));
   } else {
     // GROUND or FENCE
     if (code == TC_GROUND && nearWaterSand > 0.5) {
+      vec3 sandTexCol = texture2D(uSandTex, uvOrg).rgb;
       vec3 beachCol = sandTexCol * (0.98 + 0.04 * tileRand);
       // Wet sand rim along water edge
       float wetEdge = 0.0;
@@ -917,9 +942,14 @@ bool pokeredIsStructure(float c) {
         float w = 0.14 + 0.04 * sin(tf.y * 18.85 + sE.b * 6.28);
         inlandBlend = max(inlandBlend, 1.0 - smoothstep(w - 0.03, w + 0.04, dE));
       }
-      col = mix(beachCol, grassCol, inlandBlend * 0.85);
+      if (inlandBlend > 0.001) {
+        vec3 grassCol = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, true, sandTexCol);
+        col = mix(beachCol, grassCol, inlandBlend * 0.85);
+      } else {
+        col = beachCol;
+      }
     } else {
-      col = grassCol;
+      col = pokeredComputeGrassCol(ti, uvOrg, tileRand, isIndigo, isHighland, isForest, isCinnabar, false, vec3(0.0));
       if (code == TC_FENCE && isTown > 0.5) {
         col *= 1.02;
       }
@@ -970,8 +1000,8 @@ export function buildPokeredWaterMesh({
   const worldH = POKERED_H * TILE_SIZE;
   const width = 520;
   const depth = 540;
-  const segX = 156;
-  const segZ = 162;
+  const segX = 78;
+  const segZ = 80;
 
   const indexed = new THREE.PlaneGeometry(width, depth, segX, segZ);
   indexed.rotateX(-Math.PI / 2);
@@ -1147,6 +1177,7 @@ vec3 waterSrgbToLin(vec3 c) {
   vec2 clampedTC = clamp(tileCoord, vec2(0.5), gridSize - 0.5);
   float outDist = length(tileCoord - clampedTC);
   float d = texture2D(uWaterDist, clampedTC / gridSize).r * (255.0 / 16.0) + outDist;
+  if (d < 0.15) discard;
 
   // Stylized coastal scallop ripple on seafoam edge
   float ripple = 0.14 * sin(tileCoord.x * 2.8 + tileCoord.y * 2.1)

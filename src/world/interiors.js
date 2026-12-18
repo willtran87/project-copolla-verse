@@ -271,11 +271,22 @@ export class InteriorManager {
     this._silphCardDoorOpen = false;
     this._mansionSwitchState = false;
     this._dynamicSyncCallbacks = [];
+    this._roomRegistry = this._createRoomRegistry();
   }
 
   async init() {
     await this._spawnPlayer();
-    await this._buildAllRooms();
+    const initialIds = ['bedroom_2f', 'house_1f', 'prof_lab'];
+    const pending = [];
+    for (const id of initialIds) {
+      const room = this.ensureRoomBuilt(id);
+      if (room?._pendingModels?.length) {
+        pending.push(...room._pendingModels);
+      }
+    }
+    if (pending.length > 0) {
+      await Promise.allSettled(pending);
+    }
     this._bindInput();
   }
 
@@ -447,6 +458,7 @@ export class InteriorManager {
 
     // Update starter Joeballs on Prof. Joe's lab table
     for (const b of this._starterBalls) {
+      if (!b.inst?.root) continue;
       if (!this.state.hasStarter) {
         b.inst.root.visible = true;
       } else if (b.speciesId === this.state.starterId) {
@@ -459,67 +471,15 @@ export class InteriorManager {
     }
 
     // Update Rival presence in Prof. Joe's Lab
-    if (this._rivalLabEntity) {
+    if (this._rivalLabEntity?.inst?.root) {
       this._rivalLabEntity.inst.root.visible =
         !this.state.labRivalDone || Boolean(this._rivalLabDeparting);
     }
 
     // Update defeated state for indoor trainers & statics, plus dynamic props
+    const resetUndefeated = defeatedTrainers !== undefined;
     for (const room of this.rooms.values()) {
-      for (const ent of room.entities) {
-        if (ent.kind === 'trainer' && ent.trainer) {
-          ent.defeated = this.state.defeatedTrainers.has(ent.trainer.id);
-          if (defeatedTrainers !== undefined && !ent.defeated && !ent.departing) {
-            const cleared =
-              ent.trainer.clearedByTrainer &&
-              this.state.defeatedTrainers.has(ent.trainer.clearedByTrainer);
-            if (!cleared) {
-              ent.departed = false;
-            }
-          }
-          if (ent.inst?.root) {
-            ent.inst.root.visible = !this._isEntityRemoved(ent);
-          }
-        } else if (ent.checkVisible && ent.inst?.root && ent.kind !== 'rival_lab_npc') {
-          ent.inst.root.visible = Boolean(ent.checkVisible());
-        } else if ((ent.kind === 'legendary' || ent.kind === 'static_encounter') && ent.staticId) {
-          ent.defeated = this.state.defeatedStatics.has(ent.staticId);
-          if (ent.inst?.root) ent.inst.root.visible = !ent.defeated;
-          if (ent.ring) ent.ring.visible = !ent.defeated;
-        } else if (ent.kind === 'cut_bush') {
-          const cleared = this.state.cutBushesCleared.has(ent.id) || this.state.storyFlags.has(`cut_${ent.id}`);
-          if (ent.mesh) ent.mesh.visible = !cleared;
-        } else if (ent.kind === 'strength_boulder') {
-          const pushed = this.state.pushedBoulders.has(ent.id) || this.state.storyFlags.has(`pushed_${ent.id}`);
-          if (ent.mesh) {
-            const tx = pushed && ent.pushedX !== undefined ? ent.pushedX : ent.origX;
-            const tz = pushed && ent.pushedZ !== undefined ? ent.pushedZ : ent.origZ;
-            const ty = pushed && ent.pushedY !== undefined ? ent.pushedY : ent.origY;
-            ent.mesh.position.set(tx, ty, tz);
-            ent.x = tx;
-            ent.z = tz;
-            if (ent.obstacleRef) {
-              ent.obstacleRef.x = tx;
-              ent.obstacleRef.z = tz;
-            }
-          }
-        } else if (ent.kind === 'card_key_pickup') {
-          const taken = this._hasKeyItem('card_key') || this._silphCardKeyTaken || this.state.storyFlags.has('silph_saved');
-          if (ent.mesh) ent.mesh.visible = !taken;
-        } else if (ent.kind === 'tower_marowak') {
-          const calmed = this.isTowerMarowakCalmed();
-          if (ent.mesh) ent.mesh.visible = !calmed;
-        } else if (ent.id === 'celadon_eevee') {
-          const taken = this.state.storyFlags.has('celadon_eevee_taken');
-          if (ent.mesh) ent.mesh.visible = !taken;
-        } else if (ent.id === 'mtmoon_moon_stone') {
-          const taken = this.state.storyFlags.has('mtmoon_moon_stone_taken');
-          if (ent.mesh) ent.mesh.visible = !taken;
-        } else if (ent.id === 'safari_gold_teeth') {
-          const taken = this.state.storyFlags.has('got_gold_teeth') || this._hasKeyItem('gold_teeth');
-          if (ent.mesh) ent.mesh.visible = !taken;
-        }
-      }
+      this._syncRoomEntities(room, resetUndefeated);
     }
 
     this._refreshDynamicVisuals();
@@ -527,6 +487,64 @@ export class InteriorManager {
     if (this.active) {
       this._promptKey = '';
       this._updateInteractionPrompt();
+    }
+  }
+
+  _syncRoomEntities(room, resetUndefeated = false) {
+    if (!room) return;
+    for (const ent of room.entities) {
+      if (ent.kind === 'trainer' && ent.trainer) {
+        ent.defeated = this.state.defeatedTrainers.has(ent.trainer.id);
+        if (resetUndefeated && !ent.defeated && !ent.departing) {
+          const cleared =
+            ent.trainer.clearedByTrainer &&
+            this.state.defeatedTrainers.has(ent.trainer.clearedByTrainer);
+          if (!cleared) {
+            ent.departed = false;
+          }
+        }
+        if (ent.inst?.root) {
+          ent.inst.root.visible = !this._isEntityRemoved(ent);
+        }
+      } else if (ent.checkVisible && ent.inst?.root && ent.kind !== 'rival_lab_npc') {
+        ent.inst.root.visible = Boolean(ent.checkVisible());
+      } else if ((ent.kind === 'legendary' || ent.kind === 'static_encounter') && ent.staticId) {
+        ent.defeated = this.state.defeatedStatics.has(ent.staticId);
+        if (ent.inst?.root) ent.inst.root.visible = !ent.defeated;
+        if (ent.ring) ent.ring.visible = !ent.defeated;
+      } else if (ent.kind === 'cut_bush') {
+        const cleared = this.state.cutBushesCleared.has(ent.id) || this.state.storyFlags.has(`cut_${ent.id}`);
+        if (ent.mesh) ent.mesh.visible = !cleared;
+      } else if (ent.kind === 'strength_boulder') {
+        const pushed = this.state.pushedBoulders.has(ent.id) || this.state.storyFlags.has(`pushed_${ent.id}`);
+        if (ent.mesh) {
+          const tx = pushed && ent.pushedX !== undefined ? ent.pushedX : ent.origX;
+          const tz = pushed && ent.pushedZ !== undefined ? ent.pushedZ : ent.origZ;
+          const ty = pushed && ent.pushedY !== undefined ? ent.pushedY : ent.origY;
+          ent.mesh.position.set(tx, ty, tz);
+          ent.x = tx;
+          ent.z = tz;
+          if (ent.obstacleRef) {
+            ent.obstacleRef.x = tx;
+            ent.obstacleRef.z = tz;
+          }
+        }
+      } else if (ent.kind === 'card_key_pickup') {
+        const taken = this._hasKeyItem('card_key') || this._silphCardKeyTaken || this.state.storyFlags.has('silph_saved');
+        if (ent.mesh) ent.mesh.visible = !taken;
+      } else if (ent.kind === 'tower_marowak') {
+        const calmed = this.isTowerMarowakCalmed();
+        if (ent.mesh) ent.mesh.visible = !calmed;
+      } else if (ent.id === 'celadon_eevee') {
+        const taken = this.state.storyFlags.has('celadon_eevee_taken');
+        if (ent.mesh) ent.mesh.visible = !taken;
+      } else if (ent.id === 'mtmoon_moon_stone') {
+        const taken = this.state.storyFlags.has('mtmoon_moon_stone_taken');
+        if (ent.mesh) ent.mesh.visible = !taken;
+      } else if (ent.id === 'safari_gold_teeth') {
+        const taken = this.state.storyFlags.has('got_gold_teeth') || this._hasKeyItem('gold_teeth');
+        if (ent.mesh) ent.mesh.visible = !taken;
+      }
     }
   }
 
@@ -789,8 +807,12 @@ export class InteriorManager {
     return this._mansionSwitchState;
   }
 
+  getRoom(roomId = this.activeRoomId) {
+    return this.ensureRoomBuilt(roomId);
+  }
+
   getRoomLabel(roomId = this.activeRoomId) {
-    const room = this.rooms.get(roomId);
+    const room = this.rooms.get(roomId) || this.ensureRoomBuilt(roomId);
     if (!room) return 'INDOORS';
     const safePlayer = (this.state.playerName || 'JOE').toUpperCase();
     const safeRival = (this.state.rivalName || 'EVIL JOE').toUpperCase();
@@ -800,7 +822,7 @@ export class InteriorManager {
   }
 
   getDefaultSpawn(roomId = this.activeRoomId) {
-    const room = this.rooms.get(roomId);
+    const room = this.rooms.get(roomId) || this.ensureRoomBuilt(roomId);
     if (!room) return { x: 0, z: 0, yaw: 0 };
     const sp = room.spawns.default || { x: 0, z: 0, yaw: 0 };
     return {
@@ -815,7 +837,7 @@ export class InteriorManager {
   }
 
   enterRoom(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
-    const room = this.rooms.get(roomId);
+    const room = this.ensureRoomBuilt(roomId);
     if (!room) {
       console.warn(`[InteriorManager] Unknown roomId: ${roomId}`);
       return {
@@ -999,7 +1021,7 @@ export class InteriorManager {
     const dz = lz - ent.z;
     if (dx * dx + dz * dz > 1e-4) {
       ent.yaw = Math.atan2(dx, dz);
-      ent.inst.root.rotation.y = ent.yaw;
+      if (ent.inst?.root) ent.inst.root.rotation.y = ent.yaw;
       this.trainerYaw = Math.atan2(-dx, -dz);
       if (this.trainer) this.trainer.root.rotation.y = this.trainerYaw;
     }
@@ -1266,7 +1288,7 @@ export class InteriorManager {
         this.trainerYaw = this.trainer.root.rotation.y;
       }
       for (const ent of room.entities) {
-        if (ent.inst && ent.inst.root.visible) {
+        if (ent.inst?.root?.visible) {
           ent.inst.update(dt);
         }
       }
@@ -1324,10 +1346,12 @@ export class InteriorManager {
           ent.x += (dx / dist) * step;
           ent.z += (dz / dist) * step;
           ent.yaw = Math.atan2(dx, dz);
-          ent.inst.root.position.set(ent.x, 0, ent.z);
-          ent.inst.root.rotation.y = ent.yaw;
-          ent.inst.play('Walk');
-          ent.inst.update(dt);
+          if (ent.inst?.root) {
+            ent.inst.root.position.set(ent.x, 0, ent.z);
+            ent.inst.root.rotation.y = ent.yaw;
+          }
+          ent.inst?.play('Walk');
+          ent.inst?.update(dt);
           if (ent.obstacleRef) {
             ent.obstacleRef.x = ent.x;
             ent.obstacleRef.z = ent.z;
@@ -1342,7 +1366,7 @@ export class InteriorManager {
       if (ap.phase === 'finish') {
         if (dist > 1e-4) {
           ent.yaw = Math.atan2(dx, dz);
-          ent.inst.root.rotation.y = ent.yaw;
+          if (ent.inst?.root) ent.inst.root.rotation.y = ent.yaw;
           this.trainerYaw = Math.atan2(-dx, -dz);
           this.trainer.root.rotation.y = this.trainerYaw;
         }
@@ -1461,7 +1485,7 @@ export class InteriorManager {
 
     // Update animated entities inside active room
     for (const ent of room.entities) {
-      if (ent.inst && ent.inst.root.visible) {
+      if (ent.inst?.root?.visible) {
         ent.inst.update(dt);
       }
     }
@@ -1665,7 +1689,7 @@ export class InteriorManager {
 
     for (const ent of room.entities) {
       if (this._isEntityRemoved(ent)) continue;
-      if (ent.inst && !ent.inst.root.visible) continue;
+      if (ent.inst?.root && !ent.inst.root.visible) continue;
       if (ent.checkVisible && !ent.checkVisible()) continue;
       if (ent.kind === 'starter_ball' && this.state.hasStarter) continue;
 
@@ -2196,6 +2220,7 @@ export class InteriorManager {
       spinTiles: [],
       stopTiles: [],
       spawns: { default: { x: 0, z: halfD - 1.3, yaw: Math.PI } },
+      _pendingModels: [],
     };
     this.rooms.set(id, room);
     return room;
@@ -2617,7 +2642,7 @@ export class InteriorManager {
     return beam;
   }
 
-  async _populateRoomStatics(room) {
+  _populateRoomStatics(room) {
     const statics = (Array.isArray(STATIC_ENCOUNTERS) ? STATIC_ENCOUNTERS : []).filter(
       (s) => s && s.interiorId === room.id
     );
@@ -2632,20 +2657,8 @@ export class InteriorManager {
         : s.speciesId === 'moltresjoe'
         ? 0xf97316
         : 0x38bdf8;
-      const inst = await instantiateModel(
-        spec?.modelUrl || `/models/creatures/${s.speciesId}.glb`,
-        {
-          targetHeight: spec?.targetHeight || (isMewtwo ? 1.75 : 1.45),
-          fallbackColor,
-        }
-      );
       const baseY = isMewtwo ? 0.65 : 0.35;
-      inst.root.position.set(pos.x, baseY, pos.z);
-      inst.play('Idle');
-      room.group.add(inst.root);
-
       const isActive = () => !this.state.defeatedStatics.has(s.id);
-      inst.root.visible = isActive();
 
       const ringGeo = new THREE.RingGeometry(1.05, 1.35, 28);
       ringGeo.rotateX(-Math.PI / 2);
@@ -2662,12 +2675,6 @@ export class InteriorManager {
       ring.visible = isActive();
       room.group.add(ring);
 
-      this._dynamicSyncCallbacks.push(() => {
-        const active = isActive();
-        inst.root.visible = active;
-        ring.visible = active;
-      });
-
       room.circles.push({
         x: pos.x,
         z: pos.z,
@@ -2675,7 +2682,7 @@ export class InteriorManager {
         checkVisible: isActive,
       });
 
-      room.entities.push({
+      const ent = {
         id: s.id,
         kind: isMewtwo ? 'legendary' : 'static_encounter',
         staticId: s.id,
@@ -2684,7 +2691,7 @@ export class InteriorManager {
         zone: s.zone || room.labelTemplate,
         isMewtwo,
         name: s.name || spec?.name || s.speciesId,
-        inst,
+        inst: null,
         ring,
         x: pos.x,
         z: pos.z,
@@ -2692,18 +2699,40 @@ export class InteriorManager {
         defeated: !isActive(),
         checkVisible: isActive,
         label: `Challenge ${s.name || spec?.name || s.speciesId} (Lv.${s.level || 50})`,
+      };
+      room.entities.push(ent);
+
+      this._dynamicSyncCallbacks.push(() => {
+        const active = isActive();
+        if (ent.inst?.root) ent.inst.root.visible = active;
+        ring.visible = active;
       });
+
+      const p = instantiateModel(
+        spec?.modelUrl || `/models/creatures/${s.speciesId}.glb`,
+        {
+          targetHeight: spec?.targetHeight || (isMewtwo ? 1.75 : 1.45),
+          fallbackColor,
+        }
+      ).then((inst) => {
+        ent.inst = inst;
+        inst.root.position.set(ent.x, baseY, ent.z);
+        inst.play('Idle');
+        inst.root.visible = isActive();
+        room.group.add(inst.root);
+      });
+      room._pendingModels?.push(p);
     }
   }
 
-  async _populateRoomTrainers(room, fallbackCoords = {}) {
+  _populateRoomTrainers(room, fallbackCoords = {}) {
     const existingIds = new Set(room.entities.map((e) => e.id));
     const roomTrainers = Object.values(TRAINERS).filter(
       (t) => t && t.interiorId === room.id && !existingIds.has(t.id)
     );
     for (const t of roomTrainers) {
       const pos = t.interiorPos || fallbackCoords[t.id] || { x: 0, z: 0, yaw: 0 };
-      await this._addTrainerEntity(room, t, {
+      this._addTrainerEntity(room, t, {
         x: pos.x,
         z: pos.z,
         yaw: pos.yaw ?? 0,
@@ -2765,18 +2794,7 @@ export class InteriorManager {
     }
   }
 
-  async _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true, gymId = null, guide = null, checkVisible = null }) {
-    const inst = await instantiateModel(npc.modelUrl || '/models/npcs/prof_copolla.glb', {
-      targetHeight: 1.6,
-      fallbackColor: 0x38bdf8,
-    });
-    inst.root.position.set(x, 0, z);
-    inst.root.rotation.y = yaw;
-    inst.play('Idle');
-    if (checkVisible) {
-      inst.root.visible = Boolean(checkVisible());
-    }
-    room.group.add(inst.root);
+  _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true, gymId = null, guide = null, checkVisible = null }) {
     let obstacleRef = null;
     if (collide) {
       obstacleRef = { x, z, radius: 0.52 };
@@ -2785,24 +2803,30 @@ export class InteriorManager {
       }
       room.circles.push(obstacleRef);
     }
-    const ent = { id, kind, npc, inst, x, z, yaw, interactRadius, label, gymId, guide, obstacleRef, checkVisible };
+    const ent = { id, kind, npc, inst: null, x, z, yaw, interactRadius, label, gymId, guide, obstacleRef, checkVisible };
     room.entities.push(ent);
+
+    const p = instantiateModel(npc.modelUrl || '/models/npcs/prof_copolla.glb', {
+      targetHeight: 1.6,
+      fallbackColor: 0x38bdf8,
+    }).then((inst) => {
+      ent.inst = inst;
+      inst.root.position.set(ent.x, 0, ent.z);
+      inst.root.rotation.y = ent.yaw ?? 0;
+      inst.play('Idle');
+      if (ent.checkVisible) {
+        inst.root.visible = Boolean(ent.checkVisible());
+      }
+      room.group.add(inst.root);
+    });
+    room._pendingModels?.push(p);
+
     return ent;
   }
 
-  async _addTrainerEntity(room, trainer, { x, z, yaw = 0, interactRadius = 2.6 }) {
-    const inst = await instantiateModel(trainer.modelUrl || '/models/npcs/trainer_scout.glb', {
-      targetHeight: 1.62,
-      fallbackColor: 0xf43f5e,
-    });
-    inst.root.position.set(x, 0, z);
-    inst.root.rotation.y = yaw;
-    inst.play('Idle');
-    room.group.add(inst.root);
-
+  _addTrainerEntity(room, trainer, { x, z, yaw = 0, interactRadius = 2.6 }) {
     const alertSprite = createAlertSprite();
     alertSprite.position.set(0, 2.15, 0);
-    inst.root.add(alertSprite);
 
     const obstacleRef = { x, z, radius: 0.54 };
     room.circles.push(obstacleRef);
@@ -2810,7 +2834,7 @@ export class InteriorManager {
       id: trainer.id,
       kind: 'trainer',
       trainer,
-      inst,
+      inst: null,
       alertSprite,
       alertTimer: 0,
       obstacleRef,
@@ -2824,12 +2848,26 @@ export class InteriorManager {
       departed: false,
     };
     obstacleRef.checkVisible = () => !this._isEntityRemoved(ent);
-    inst.root.visible = !this._isEntityRemoved(ent);
     room.entities.push(ent);
+
+    const p = instantiateModel(trainer.modelUrl || '/models/npcs/trainer_scout.glb', {
+      targetHeight: 1.62,
+      fallbackColor: 0xf43f5e,
+    }).then((inst) => {
+      ent.inst = inst;
+      inst.root.position.set(ent.x, 0, ent.z);
+      inst.root.rotation.y = ent.yaw ?? 0;
+      inst.play('Idle');
+      inst.root.add(alertSprite);
+      inst.root.visible = !this._isEntityRemoved(ent);
+      room.group.add(inst.root);
+    });
+    room._pendingModels?.push(p);
+
     return ent;
   }
 
-  async _addTrainerById(room, trainerId, opts, fallback = {}) {
+  _addTrainerById(room, trainerId, opts, fallback = {}) {
     const trainer = TRAINERS[trainerId] || {
       id: trainerId,
       name: fallback.name || trainerId,
@@ -3319,52 +3357,94 @@ export class InteriorManager {
     }
   }
 
-  // ---------- Build All 46 Kanto Interiors ----------
+  // ---------- Build All 46 Kanto Interiors (Lazy Registry) ----------
 
-  async _buildAllRooms() {
-    await this._buildBedroom2F(0);
-    await this._buildHouse1F(1);
-    await this._buildProfLab(2);
-    await this._buildJoeCenter(3);
-    await this._buildJoeMart(4);
-    await this._buildJoeCorner(5);
-    await this._buildKantoGyms(6); // 6..13
-    await this._buildIndigoLobby(14);
-    await this._buildIndigoLeague(15);
-    await this._buildRivalHouse(16);
-    await this._buildPokemonTower(17);
-    await this._buildSilphCo(18);
-    await this._buildPokemonMansion(19);
-    await this._buildMtMoon(20);
-    await this._buildDiglettsCave(21);
-    await this._buildUnderground56(22);
-    await this._buildUnderground78(23);
-    await this._buildSSAnne(24);
-    await this._buildRocketHideout(25);
-    await this._buildRockTunnel(26);
-    await this._buildPowerPlant(27);
-    await this._buildSafariSecretHouse(28);
-    await this._buildSeafoamIslands(29);
-    await this._buildVictoryRoad(30);
-    await this._buildCeruleanCave(31);
-    await this._buildPewterMuseum(32);
-    await this._buildBikeShop(33);
-    await this._buildVermilionFanClub(34);
-    await this._buildFightingDojo(35);
-    await this._buildCeladonDept(36);
-    await this._buildCeladonMansion(37);
-    await this._buildRoute16FlyHouse(38);
-    await this._buildRoute2AideHouse(39);
-    await this._buildRoute5Daycare(40);
-    await this._buildWardenHouse(41);
-    await this._buildCinnabarLab(42);
-    await this._buildBillsCottage(43);
-    await this._buildFujiHouse(44);
-    await this._buildViridianForest(45);
-    await this._buildCeruleanTrashedHouse(46);
+  _createRoomRegistry() {
+    const registry = new Map();
+    const register = (id, idx, build) => {
+      registry.set(id, { idx, build });
+    };
+
+    register('bedroom_2f', 0, (idx) => this._buildBedroom2F(idx));
+    register('house_1f', 1, (idx) => this._buildHouse1F(idx));
+    register('prof_lab', 2, (idx) => this._buildProfLab(idx));
+    register('joe_center', 3, (idx) => this._buildJoeCenter(idx));
+    register('joe_mart', 4, (idx) => this._buildJoeMart(idx));
+    register('joe_corner', 5, (idx) => this._buildJoeCorner(idx));
+
+    const gymConfigs = this._getKantoGymConfigs();
+    for (let i = 0; i < gymConfigs.length; i++) {
+      const cfg = gymConfigs[i];
+      register(cfg.id, 6 + i, (idx) => this._buildKantoGym(idx, cfg));
+    }
+
+    register('indigo_lobby', 14, (idx) => this._buildIndigoLobby(idx));
+    register('indigo_league', 15, (idx) => this._buildIndigoLeague(idx));
+    register('rival_house', 16, (idx) => this._buildRivalHouse(idx));
+    register('pokemon_tower', 17, (idx) => this._buildPokemonTower(idx));
+    register('silph_co', 18, (idx) => this._buildSilphCo(idx));
+    register('pokemon_mansion', 19, (idx) => this._buildPokemonMansion(idx));
+    register('mt_moon', 20, (idx) => this._buildMtMoon(idx));
+    register('digletts_cave', 21, (idx) => this._buildDiglettsCave(idx));
+    register('underground_5_6', 22, (idx) => this._buildUnderground56(idx));
+    register('underground_7_8', 23, (idx) => this._buildUnderground78(idx));
+    register('ss_anne', 24, (idx) => this._buildSSAnne(idx));
+    register('rocket_hideout', 25, (idx) => this._buildRocketHideout(idx));
+    register('rock_tunnel', 26, (idx) => this._buildRockTunnel(idx));
+    register('power_plant', 27, (idx) => this._buildPowerPlant(idx));
+    register('safari_secret_house', 28, (idx) => this._buildSafariSecretHouse(idx));
+    register('seafoam_islands', 29, (idx) => this._buildSeafoamIslands(idx));
+    register('victory_road', 30, (idx) => this._buildVictoryRoad(idx));
+    register('cerulean_cave', 31, (idx) => this._buildCeruleanCave(idx));
+    register('pewter_museum', 32, (idx) => this._buildPewterMuseum(idx));
+    register('bike_shop', 33, (idx) => this._buildBikeShop(idx));
+    register('vermilion_fan_club', 34, (idx) => this._buildVermilionFanClub(idx));
+    register('fighting_dojo', 35, (idx) => this._buildFightingDojo(idx));
+    register('celadon_dept', 36, (idx) => this._buildCeladonDept(idx));
+    register('celadon_mansion', 37, (idx) => this._buildCeladonMansion(idx));
+    register('route16_fly_house', 38, (idx) => this._buildRoute16FlyHouse(idx));
+    register('route2_aide_house', 39, (idx) => this._buildRoute2AideHouse(idx));
+    register('route5_daycare', 40, (idx) => this._buildRoute5Daycare(idx));
+    register('warden_house', 41, (idx) => this._buildWardenHouse(idx));
+    register('cinnabar_lab', 42, (idx) => this._buildCinnabarLab(idx));
+    register('bills_cottage', 43, (idx) => this._buildBillsCottage(idx));
+    register('fuji_house', 44, (idx) => this._buildFujiHouse(idx));
+    register('viridian_forest', 45, (idx) => this._buildViridianForest(idx));
+    register('cerulean_trashed_house', 46, (idx) => this._buildCeruleanTrashedHouse(idx));
+
+    return registry;
   }
 
-  async _buildBedroom2F(idx) {
+  ensureRoomBuilt(roomId) {
+    if (!roomId) return null;
+    if (this.rooms.has(roomId)) {
+      return this.rooms.get(roomId);
+    }
+    const reg = this._roomRegistry?.get(roomId);
+    if (!reg) return null;
+    reg.build(reg.idx);
+    const room = this.rooms.get(roomId) || null;
+    if (room) {
+      this._syncRoomEntities(room);
+      this._refreshDynamicVisuals();
+    }
+    return room;
+  }
+
+  async _buildAllRooms() {
+    const pending = [];
+    for (const id of this._roomRegistry.keys()) {
+      const room = this.ensureRoomBuilt(id);
+      if (room?._pendingModels?.length) {
+        pending.push(...room._pendingModels);
+      }
+    }
+    if (pending.length > 0) {
+      await Promise.allSettled(pending);
+    }
+  }
+
+  _buildBedroom2F(idx) {
     const room = this._createRoomShell('bedroom_2f', idx, "{PLAYER}'S ROOM 2F", 4.6, 4.0, {
       floorTex: createWoodFloorTexture('#d4a373', '#c6915f', '#8d5b32'),
       wallColor: 0xfef9ef,
@@ -3415,7 +3495,7 @@ export class InteriorManager {
     });
   }
 
-  async _buildHouse1F(idx) {
+  _buildHouse1F(idx) {
     const room = this._createRoomShell('house_1f', idx, "{PLAYER}'S HOUSE 1F", 5.0, 4.4, {
       floorTex: createWoodFloorTexture('#ddb892', '#cfa37b', '#9c6644'),
       wallColor: 0xfdf6e3,
@@ -3435,7 +3515,7 @@ export class InteriorManager {
     this._addTvProp(room, 0, -3.7);
 
     // Mama Joe NPC
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'mom',
       kind: 'mom',
       npc: NPCS.mom,
@@ -3460,7 +3540,7 @@ export class InteriorManager {
     });
   }
 
-  async _buildProfLab(idx) {
+  _buildProfLab(idx) {
     const room = this._createRoomShell('prof_lab', idx, "PROF. JOE'S LAB", 6.2, 5.8, {
       floorTex: createCheckeredFloorTexture('#e2e8f0', '#cbd5e1', 10),
       wallColor: 0xf8fafc,
@@ -3504,7 +3584,7 @@ export class InteriorManager {
     this._addRug(room, 0, 1.4, 2.6, 5.2, 0x0ea5e9, 0xe0f2fe);
 
     // Prof. Joe
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'prof_copolla',
       kind: 'professor',
       npc: NPCS.prof_copolla,
@@ -3547,41 +3627,42 @@ export class InteriorManager {
       this._addDecor(room, getCylGeo(0.24, 0.28, 0.04, 14), getStdMat(s.fallback, 0.5), s.x, 0.855, s.z);
       this._addDecor(room, getCylGeo(0.19, 0.19, 0.045, 14), getStdMat(0x1e293b, 0.7), s.x, 0.86, s.z);
 
-      const ballInst = await instantiateModel('/models/joeball.glb', {
-        targetHeight: 0.42,
-        fallbackColor: s.fallback,
-      });
-      ballInst.root.position.set(s.x, 0.84, s.z);
-      room.group.add(ballInst.root);
-
       const ballEnt = {
         id: `ball_${s.speciesId}`,
         kind: 'starter_ball',
         speciesId: s.speciesId,
         speciesLabel: s.speciesLabel,
-        inst: ballInst,
+        inst: null,
         x: s.x,
         z: s.z,
         interactRadius: 2.0,
       };
       room.entities.push(ballEnt);
       this._starterBalls.push(ballEnt);
+
+      const pBall = instantiateModel('/models/joeball.glb', {
+        targetHeight: 0.42,
+        fallbackColor: s.fallback,
+      }).then((ballInst) => {
+        ballEnt.inst = ballInst;
+        ballInst.root.position.set(s.x, 0.84, s.z);
+        if (!this.state.hasStarter) {
+          ballInst.root.visible = true;
+        } else if (s.speciesId === this.state.starterId) {
+          ballInst.root.visible = false;
+        } else if (s.speciesId === this.state.rivalStarterId) {
+          ballInst.root.visible = !this.state.labRivalDone && !this._rivalBallPicked;
+        } else {
+          ballInst.root.visible = true;
+        }
+        room.group.add(ballInst.root);
+      });
+      room._pendingModels?.push(pBall);
     }
 
     // Rival in Lab (visible only before labRivalDone)
-    const rivalInst = await instantiateModel(TRAINERS.rival_lab?.modelUrl || '/models/npcs/rival.glb', {
-      targetHeight: 1.62,
-      fallbackColor: 0xf43f5e,
-    });
-    rivalInst.root.position.set(-2.2, 0, 1.4);
-    rivalInst.root.rotation.y = 0.45;
-    rivalInst.play('Idle');
-    rivalInst.root.visible = !this.state.labRivalDone || Boolean(this._rivalLabDeparting);
-    room.group.add(rivalInst.root);
-
     const rivalAlertSprite = createAlertSprite();
     rivalAlertSprite.position.set(0, 2.15, 0);
-    rivalInst.root.add(rivalAlertSprite);
 
     const rivalObstacleRef = {
       x: -2.2,
@@ -3594,7 +3675,7 @@ export class InteriorManager {
     this._rivalLabEntity = {
       id: 'rival_lab',
       kind: 'rival_lab_npc',
-      inst: rivalInst,
+      inst: null,
       alertSprite: rivalAlertSprite,
       obstacleRef: rivalObstacleRef,
       x: -2.2,
@@ -3605,13 +3686,28 @@ export class InteriorManager {
     };
     room.entities.push(this._rivalLabEntity);
 
+    const pRival = instantiateModel(TRAINERS.rival_lab?.modelUrl || '/models/npcs/rival.glb', {
+      targetHeight: 1.62,
+      fallbackColor: 0xf43f5e,
+    }).then((rivalInst) => {
+      const rival = this._rivalLabEntity;
+      rival.inst = rivalInst;
+      rivalInst.root.position.set(rival.x, 0, rival.z);
+      rivalInst.root.rotation.y = rival.yaw;
+      rivalInst.play('Idle');
+      rivalInst.root.visible = !this.state.labRivalDone || Boolean(this._rivalLabDeparting);
+      rivalInst.root.add(rivalAlertSprite);
+      room.group.add(rivalInst.root);
+    });
+    room._pendingModels?.push(pRival);
+
     // South Exit Mat
     this._addExitOrStairMat(room, 0, 5.1, {
       exitToOverworld: 'prof_lab',
     });
   }
 
-  async _buildJoeCenter(idx) {
+  _buildJoeCenter(idx) {
     const room = this._createRoomShell('joe_center', idx, 'COPOLLA JOE-CENTER', 6.2, 5.2, {
       floorTex: createCheckeredFloorTexture('#fff1f2', '#ffe4e6', 10),
       wallColor: 0xfef2f2,
@@ -3674,7 +3770,7 @@ export class InteriorManager {
     }
 
     // Nurse Joe behind counter
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'nurse_joe',
       kind: 'heal',
       npc: NPCS.nurse_joe,
@@ -3697,7 +3793,7 @@ export class InteriorManager {
     });
 
     // Trader Joe & Daycare Joe
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'trader_joe',
       kind: 'trade',
       npc: NPCS.trader_joe,
@@ -3707,7 +3803,7 @@ export class InteriorManager {
       label: 'Trade with Trader Joe',
       interactRadius: 2.4,
     });
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'daycare_host',
       kind: 'daycare',
       npc: NPCS.daycare_host,
@@ -3724,7 +3820,7 @@ export class InteriorManager {
     });
   }
 
-  async _buildJoeMart(idx) {
+  _buildJoeMart(idx) {
     const room = this._createRoomShell('joe_mart', idx, 'COPOLLA JOE-MART', 5.2, 4.6, {
       floorTex: createCheckeredFloorTexture('#eff6ff', '#dbeafe', 10),
       wallColor: 0xf8fafc,
@@ -3761,7 +3857,7 @@ export class InteriorManager {
     this._glowMeshes.push({ roomId: room.id, mesh: regScreen });
 
     // Clerk Joe
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'mart_clerk',
       kind: 'shop',
       npc: NPCS.mart_clerk,
@@ -3811,7 +3907,7 @@ export class InteriorManager {
     });
   }
 
-  async _buildJoeCorner(idx) {
+  _buildJoeCorner(idx) {
     const room = this._createRoomShell('joe_corner', idx, 'CELADON · JOE-CORNER ARCADE', 5.8, 4.8, {
       floorTex: createCheckeredFloorTexture('#991b1b', '#7f1d1d', 10),
       wallColor: 0x3b0764,
@@ -3871,7 +3967,7 @@ export class InteriorManager {
     });
 
     // Dealer Joe
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'arcade_host',
       kind: 'slots',
       npc: NPCS.arcade_host,
@@ -3888,8 +3984,8 @@ export class InteriorManager {
     });
   }
 
-  async _buildKantoGyms(startIdx) {
-    const gymConfigs = [
+  _getKantoGymConfigs() {
+    return [
       {
         id: 'pewter_gym',
         title: 'PEWTER GYM',
@@ -4043,9 +4139,12 @@ export class InteriorManager {
         propStyle: 'viridian',
       },
     ];
+  }
 
+  _buildKantoGyms(startIdx = 6) {
+    const gymConfigs = this._getKantoGymConfigs();
     for (let i = 0; i < gymConfigs.length; i++) {
-      await this._buildKantoGym(startIdx + i, gymConfigs[i]);
+      this._buildKantoGym(startIdx + i, gymConfigs[i]);
     }
   }
 
@@ -4062,7 +4161,7 @@ export class InteriorManager {
     }
   }
 
-  async _buildKantoGym(idx, cfg) {
+  _buildKantoGym(idx, cfg) {
     const halfW = cfg.halfW || 6.0;
     const halfD = cfg.halfD || 7.4;
     const room = this._createRoomShell(cfg.id, idx, cfg.title, halfW, halfD, {
@@ -4085,7 +4184,7 @@ export class InteriorManager {
       ],
     };
 
-    const addGymEntranceNpcAndStatue = async (statueX, statueZ, guideX, guideZ) => {
+    const addGymEntranceNpcAndStatue = (statueX, statueZ, guideX, guideZ) => {
       this._addGymStatue(room, statueX, statueZ, cfg.id, cfg.statueColor, {
         badgeId: cfg.badgeId,
         leaderName,
@@ -4095,7 +4194,7 @@ export class InteriorManager {
           `Certified Trainers: ${leaderName}`,
         ],
       });
-      await this._addNpcEntity(room, {
+      this._addNpcEntity(room, {
         id: `guide_${cfg.id}`,
         kind: 'gym_guide',
         gymId: cfg.id,
@@ -4130,13 +4229,13 @@ export class InteriorManager {
       // Central west rock divider forcing east bypass lane (x in [0.8, 3.4])
       this._addBoxProp(room, -1.6, -0.3, 1.5, 0.9, 1.3, 0x57534e);
 
-      await addGymEntranceNpcAndStatue(-2.2, 4.7, 2.2, 4.7);
-      await this._addTrainerById(room, cfg.jrId, { x: -1.6, z: 1.6, yaw: 0.2, interactRadius: 2.4 }, {
+      addGymEntranceNpcAndStatue(-2.2, 4.7, 2.2, 4.7);
+      this._addTrainerById(room, cfg.jrId, { x: -1.6, z: 1.6, yaw: 0.2, interactRadius: 2.4 }, {
         name: 'Jr. Trainer Liam Joe',
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      await this._addTrainerById(room, cfg.leaderId, { x: 0, z: -4.8, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -4.8, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Pewter Gym Leader',
         modelUrl: '/models/npcs/gym_leader_draco.glb',
@@ -4156,18 +4255,18 @@ export class InteriorManager {
         this._glowMeshes.push({ roomId: room.id, mesh: water });
       }
 
-      await addGymEntranceNpcAndStatue(-2.6, 5.2, 2.6, 5.2);
-      await this._addTrainerById(room, cfg.jrId, { x: -0.95, z: 1.8, yaw: 0.35, interactRadius: 2.4 }, {
+      addGymEntranceNpcAndStatue(-2.6, 5.2, 2.6, 5.2);
+      this._addTrainerById(room, cfg.jrId, { x: -0.95, z: 1.8, yaw: 0.35, interactRadius: 2.4 }, {
         name: 'Jr. Trainer Diana Joe',
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      await this._addTrainerById(room, 'cerulean_swimmer_1', { x: 0.95, z: -1.3, yaw: -0.35, interactRadius: 2.4 }, {
+      this._addTrainerById(room, 'cerulean_swimmer_1', { x: 0.95, z: -1.3, yaw: -0.35, interactRadius: 2.4 }, {
         name: 'Swimmer Luis Joe',
         title: 'Swimmer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      await this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.0, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.0, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Cerulean Gym Leader',
         modelUrl: '/models/npcs/gym_leader_flora.glb',
@@ -4216,13 +4315,13 @@ export class InteriorManager {
       // Electric barrier blocking Lt. Surge Joe until twin switches solved
       this._addLaserBarrier(room, 0, -3.0, 12.4, 0.32, 0xfacc15, () => this._vermilionSolved);
 
-      await addGymEntranceNpcAndStatue(-2.4, 5.2, 2.4, 5.2);
-      await this._addTrainerById(room, cfg.jrId, { x: -4.4, z: 5.0, yaw: 0.4, interactRadius: 2.4 }, {
+      addGymEntranceNpcAndStatue(-2.4, 5.2, 2.4, 5.2);
+      this._addTrainerById(room, cfg.jrId, { x: -4.4, z: 5.0, yaw: 0.4, interactRadius: 2.4 }, {
         name: 'Jr. Trainer Rocker Joe',
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      await this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.2, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.2, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Vermilion Gym Leader',
         modelUrl: '/models/npcs/gym_leader_volt.glb',
@@ -4262,13 +4361,13 @@ export class InteriorManager {
       this._addCutBush(room, 'celadon_gym_bush_1', 0, 1.4);
       this._addCutBush(room, 'celadon_gym_bush_2', 0, -2.2);
 
-      await addGymEntranceNpcAndStatue(-2.4, 5.0, 2.4, 5.0);
-      await this._addTrainerById(room, cfg.jrId, { x: -2.0, z: -0.4, yaw: 0.45, interactRadius: 2.4 }, {
+      addGymEntranceNpcAndStatue(-2.4, 5.0, 2.4, 5.0);
+      this._addTrainerById(room, cfg.jrId, { x: -2.0, z: -0.4, yaw: 0.45, interactRadius: 2.4 }, {
         name: 'Jr. Trainer Beauty Joe',
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/gym_leader_flora.glb',
       });
-      await this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.0, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.0, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Celadon Gym Leader',
         modelUrl: '/models/npcs/gym_leader_flora.glb',
@@ -4301,13 +4400,13 @@ export class InteriorManager {
         }
       }
 
-      await addGymEntranceNpcAndStatue(-2.4, 5.2, 2.4, 5.2);
-      await this._addTrainerById(room, cfg.jrId, { x: 4.5, z: -0.4, yaw: -0.4, interactRadius: 2.4 }, {
+      addGymEntranceNpcAndStatue(-2.4, 5.2, 2.4, 5.2);
+      this._addTrainerById(room, cfg.jrId, { x: 4.5, z: -0.4, yaw: -0.4, interactRadius: 2.4 }, {
         name: 'Jr. Trainer Juggler Joe',
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      await this._addTrainerById(room, cfg.leaderId, { x: 0, z: -1.5, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -1.5, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Fuchsia Gym Leader',
         modelUrl: '/models/npcs/gym_leader_draco.glb',
@@ -4352,13 +4451,13 @@ export class InteriorManager {
       // Chamber C (0, 0) - Sabrina's Sanctum + Return pad back to entrance
       this._addTeleporterPad(room, 1.35, 1.4, { x: 0, z: 5.0, yaw: Math.PI }, { color: 0x38bdf8 }); // C -> S
 
-      await addGymEntranceNpcAndStatue(-1.55, 5.85, 1.55, 5.85);
-      await this._addTrainerById(room, cfg.jrId, { x: -4.8, z: -0.1, yaw: 0, interactRadius: 2.3 }, {
+      addGymEntranceNpcAndStatue(-1.55, 5.85, 1.55, 5.85);
+      this._addTrainerById(room, cfg.jrId, { x: -4.8, z: -0.1, yaw: 0, interactRadius: 2.3 }, {
         name: 'Jr. Trainer Psychic Joe',
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      await this._addTrainerById(room, cfg.leaderId, { x: 0, z: -1.0, yaw: 0, interactRadius: 2.6 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -1.0, yaw: 0, interactRadius: 2.6 }, {
         name: cfg.fallbackLeader,
         title: 'Saffron Gym Leader',
         modelUrl: '/models/npcs/gym_leader_flora.glb',
@@ -4417,16 +4516,16 @@ export class InteriorManager {
         });
       }
 
-      await addGymEntranceNpcAndStatue(-3.2, 6.8, 3.2, 6.8);
-      await this._addTrainerById(room, 'cinnabar_quiz_1', { x: 2.4, z: 5.2, yaw: -0.4, interactRadius: 2.4 });
-      await this._addTrainerById(room, 'cinnabar_quiz_2', { x: 2.4, z: 2.2, yaw: -0.4, interactRadius: 2.4 });
-      await this._addTrainerById(room, 'cinnabar_quiz_3', { x: 2.2, z: -1.4, yaw: -0.4, interactRadius: 2.4 });
-      await this._addTrainerById(room, cfg.jrId, { x: 4.1, z: -1.4, yaw: -0.5, interactRadius: 2.4 }, {
+      addGymEntranceNpcAndStatue(-3.2, 6.8, 3.2, 6.8);
+      this._addTrainerById(room, 'cinnabar_quiz_1', { x: 2.4, z: 5.2, yaw: -0.4, interactRadius: 2.4 });
+      this._addTrainerById(room, 'cinnabar_quiz_2', { x: 2.4, z: 2.2, yaw: -0.4, interactRadius: 2.4 });
+      this._addTrainerById(room, 'cinnabar_quiz_3', { x: 2.2, z: -1.4, yaw: -0.4, interactRadius: 2.4 });
+      this._addTrainerById(room, cfg.jrId, { x: 4.1, z: -1.4, yaw: -0.5, interactRadius: 2.4 }, {
         name: 'Jr. Trainer Burglar Joe',
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      await this._addTrainerById(room, cfg.leaderId, { x: 0, z: -6.0, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -6.0, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Cinnabar Gym Leader',
         modelUrl: '/models/npcs/gym_leader_volt.glb',
@@ -4461,13 +4560,13 @@ export class InteriorManager {
       this._addSpinTile(room, -4.6, -4.5, 0, 1, -4.6, 4.8, { color: 0xfacc15 });
       this._addStopTile(room, -4.6, 4.8);
 
-      await addGymEntranceNpcAndStatue(-2.1, 6.0, 2.1, 6.0);
-      await this._addTrainerById(room, cfg.jrId, { x: -2.2, z: -4.8, yaw: 0.4, interactRadius: 2.4 }, {
+      addGymEntranceNpcAndStatue(-2.1, 6.0, 2.1, 6.0);
+      this._addTrainerById(room, cfg.jrId, { x: -2.2, z: -4.8, yaw: 0.4, interactRadius: 2.4 }, {
         name: 'Jr. Trainer Ace Joe',
         title: 'Jr. Trainer',
         modelUrl: '/models/npcs/trainer_scout.glb',
       });
-      await this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.8, yaw: 0, interactRadius: 2.8 }, {
+      this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.8, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Viridian Gym Leader',
         modelUrl: '/models/npcs/gym_leader_draco.glb',
@@ -4480,7 +4579,7 @@ export class InteriorManager {
     });
   }
 
-  async _buildIndigoLobby(idx) {
+  _buildIndigoLobby(idx) {
     const room = this._createRoomShell('indigo_lobby', idx, 'INDIGO PLATEAU · LEAGUE LOBBY', 6.0, 5.4, {
       floorTex: createCheckeredFloorTexture('#f8fafc', '#e2e8f0', 10),
       wallColor: 0xf1f5f9,
@@ -4497,7 +4596,7 @@ export class InteriorManager {
     // Healing counter (West) + Nurse Joe
     this._addBoxProp(room, -2.8, -1.8, 2.2, 0.92, 0.85, 0xf43f5e);
     this._addBoxProp(room, -2.8, -1.8, 2.3, 0.08, 0.92, 0xffffff, { collide: false, yOffset: 0.92 });
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'indigo_nurse',
       kind: 'heal',
       npc: NPCS.nurse_joe || { id: 'nurse_joe', name: 'Nurse Joe', modelUrl: '/models/trainer.glb' },
@@ -4511,7 +4610,7 @@ export class InteriorManager {
     // Mart counter (East) + Clerk Joe
     this._addBoxProp(room, 2.8, -1.8, 2.2, 0.92, 0.85, 0x2563eb);
     this._addBoxProp(room, 2.8, -1.8, 2.3, 0.08, 0.92, 0xf8fafc, { collide: false, yOffset: 0.92 });
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'indigo_clerk',
       kind: 'shop',
       npc: NPCS.mart_clerk || { id: 'mart_clerk', name: 'Clerk Joe', modelUrl: '/models/npcs/mart_clerk.glb' },
@@ -4557,7 +4656,7 @@ export class InteriorManager {
     });
   }
 
-  async _buildIndigoLeague(idx) {
+  _buildIndigoLeague(idx) {
     const room = this._createRoomShell('indigo_league', idx, 'INDIGO PLATEAU · COPOLLAMON LEAGUE', 6.2, 11.5, {
       floorTex: createCheckeredFloorTexture('#f8fafc', '#e2e8f0', 12),
       wallColor: 0xf1f5f9,
@@ -4627,7 +4726,7 @@ export class InteriorManager {
       { id: 'champion_rival', x: 0, z: -9.2, yaw: 0, name: 'Champion {RIVAL}', modelUrl: '/models/npcs/rival.glb' },
     ];
     for (const lt of leagueTrainers) {
-      await this._addTrainerById(
+      this._addTrainerById(
         room,
         lt.id,
         { x: lt.x, z: lt.z, yaw: lt.yaw, interactRadius: 2.6 },
@@ -4654,7 +4753,7 @@ export class InteriorManager {
     );
   }
 
-  async _buildRivalHouse(idx) {
+  _buildRivalHouse(idx) {
     const room = this._createRoomShell('rival_house', idx, "{RIVAL}'S HOUSE", 5.0, 4.4, {
       floorTex: createWoodFloorTexture('#d8b48a', '#c8a074', '#8f6036'),
       wallColor: 0xf8fafc,
@@ -4691,7 +4790,7 @@ export class InteriorManager {
       giftKeyItemId: 'town_map',
       storyFlag: 'got_town_map',
     });
-    const daisyEnt = await this._addNpcEntity(room, {
+    const daisyEnt = this._addNpcEntity(room, {
       id: 'daisy_joe',
       kind: 'story_npc',
       npc: daisyData,
@@ -4708,7 +4807,7 @@ export class InteriorManager {
     });
   }
 
-  async _buildPokemonTower(idx) {
+  _buildPokemonTower(idx) {
     const room = this._createRoomShell('pokemon_tower', idx, 'LAVENDER · COPOLLAMON TOWER', 5.8, 7.4, {
       floorTex: createCheckeredFloorTexture('#4c1d95', '#3b0764', 10),
       wallColor: 0x2e1065,
@@ -4764,7 +4863,7 @@ export class InteriorManager {
     this._glowMeshes.push({ roomId: room.id, mesh: seal });
 
     // Channeler Joe & Channeler Hope Joe guarding the aisle
-    await this._addTrainerById(
+    this._addTrainerById(
       room,
       'tower_channeler',
       { x: -1.6, z: 1.6, yaw: 0.35, interactRadius: 2.5 },
@@ -4776,7 +4875,7 @@ export class InteriorManager {
         modelUrl: '/models/npcs/gym_leader_flora.glb',
       }
     );
-    await this._addTrainerById(
+    this._addTrainerById(
       room,
       'tower_channeler_2',
       { x: 1.6, z: -0.6, yaw: -0.35, interactRadius: 2.5 },
@@ -4822,7 +4921,7 @@ export class InteriorManager {
       giftKeyItemId: 'poke_flute',
       storyFlag: 'fuji_saved',
     });
-    const fujiEnt = await this._addNpcEntity(room, {
+    const fujiEnt = this._addNpcEntity(room, {
       id: 'mr_fuji_joe',
       kind: 'story_npc',
       npc: fujiData,
@@ -4841,7 +4940,7 @@ export class InteriorManager {
     });
   }
 
-  async _buildSilphCo(idx) {
+  _buildSilphCo(idx) {
     const room = this._createRoomShell('silph_co', idx, 'SAFFRON · SILPH CO. HQ', 7.0, 9.0, {
       floorTex: createCheckeredFloorTexture('#f1f5f9', '#cbd5e1', 12),
       wallColor: 0xe2e8f0,
@@ -4915,7 +5014,7 @@ export class InteriorManager {
     this._addBoxProp(room, 0, -6.8, 4.2, 0.24, 2.8, 0x1e293b, { collide: false });
 
     // Team Rocket Grunt Joe (central lobby)
-    await this._addTrainerById(
+    this._addTrainerById(
       room,
       'silph_rocket',
       { x: 0, z: 2.8, yaw: 0, interactRadius: 2.5 },
@@ -4929,7 +5028,7 @@ export class InteriorManager {
     );
 
     // Rival in East Wing
-    await this._addTrainerById(
+    this._addTrainerById(
       room,
       'silph_rival',
       { x: 4.8, z: -0.6, yaw: 0, interactRadius: 2.6 },
@@ -4943,7 +5042,7 @@ export class InteriorManager {
     );
 
     // Boss Giovanni Joe in Boardroom
-    await this._addTrainerById(
+    this._addTrainerById(
       room,
       'silph_giovanni',
       { x: 0, z: -4.6, yaw: 0, interactRadius: 2.6 },
@@ -4967,7 +5066,7 @@ export class InteriorManager {
       giftLevel: 15,
       storyFlag: 'silph_saved',
     });
-    const presEnt = await this._addNpcEntity(room, {
+    const presEnt = this._addNpcEntity(room, {
       id: 'silph_president',
       kind: 'story_npc',
       npc: presData,
@@ -4984,7 +5083,7 @@ export class InteriorManager {
     });
   }
 
-  async _buildPokemonMansion(idx) {
+  _buildPokemonMansion(idx) {
     const room = this._createRoomShell('pokemon_mansion', idx, 'CINNABAR · COPOLLAMON MANSION', 6.2, 7.4, {
       floorTex: createCheckeredFloorTexture('#57534e', '#44403c', 10),
       wallColor: 0x3f3f46,
@@ -5085,7 +5184,7 @@ export class InteriorManager {
 
   // ---------- Remaining Kanto Dungeons & Connectors ----------
 
-  async _buildMtMoon(idx) {
+  _buildMtMoon(idx) {
     const room = this._createRoomShell('mt_moon', idx, 'MT. MOON CAVERN', 7.4, 7.4, {
       floorTex: createCheckeredFloorTexture('#57534e', '#44403c', 12),
       wallColor: 0x44403c,
@@ -5160,15 +5259,15 @@ export class InteriorManager {
       checkVisible: () => !moonStoneTaken(),
     });
 
-    await this._addTrainerById(room, 'mtmoon_rocket', { x: -2.2, z: 0.8, yaw: 0, interactRadius: 2.5 });
-    await this._addTrainerById(room, 'super_nerd_moon', { x: 0.4, z: -2.4, yaw: 0, interactRadius: 2.5 });
+    this._addTrainerById(room, 'mtmoon_rocket', { x: -2.2, z: 0.8, yaw: 0, interactRadius: 2.5 });
+    this._addTrainerById(room, 'super_nerd_moon', { x: 0.4, z: -2.4, yaw: 0, interactRadius: 2.5 });
 
     // West Exit (Route 3) & East Exit (Route 4)
     this._addExitOrStairMat(room, -4.8, 6.5, { exitToOverworld: 'mt_moon' });
     this._addExitOrStairMat(room, 5.2, -6.3, { isStairs: true, stairsUp: true, exitToOverworld: 'mt_moon_east' });
   }
 
-  async _buildDiglettsCave(idx) {
+  _buildDiglettsCave(idx) {
     const room = this._createRoomShell('digletts_cave', idx, "DIGLETTJOE'S CAVE", 4.8, 9.0, {
       floorTex: createCheckeredFloorTexture('#92400e', '#78350f', 10),
       wallColor: 0x5c2d0c,
@@ -5195,7 +5294,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 8.1, { exitToOverworld: 'digletts_cave_s' });
   }
 
-  async _buildUnderground56(idx) {
+  _buildUnderground56(idx) {
     const room = this._createRoomShell('underground_5_6', idx, 'UNDERGROUND PATH (R5–R6)', 3.2, 9.0, {
       floorTex: createCheckeredFloorTexture('#cbd5e1', '#94a3b8', 10),
       wallColor: 0x64748b,
@@ -5223,7 +5322,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 8.1, { exitToOverworld: 'underground_5_6_s' });
   }
 
-  async _buildUnderground78(idx) {
+  _buildUnderground78(idx) {
     const room = this._createRoomShell('underground_7_8', idx, 'UNDERGROUND PATH (R7–R8)', 9.0, 3.2, {
       floorTex: createCheckeredFloorTexture('#cbd5e1', '#94a3b8', 10),
       wallColor: 0x64748b,
@@ -5249,7 +5348,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 8.0, 0, { isStairs: true, stairsUp: true, exitToOverworld: 'underground_7_8_e' });
   }
 
-  async _buildSSAnne(idx) {
+  _buildSSAnne(idx) {
     const room = this._createRoomShell('ss_anne', idx, 'S.S. ANNE · LUXURY LINER', 6.2, 8.4, {
       floorTex: createWoodFloorTexture('#c99660', '#b8824b', '#8c5d30'),
       wallColor: 0xfef9ef,
@@ -5270,7 +5369,7 @@ export class InteriorManager {
       this._addDiningSet(room, sx, 2.4, { hasRunner: true, tableW: 1.4, chairOffset: 1.0 });
     }
 
-    await this._addTrainerById(room, 'rival_ss_anne', { x: 0, z: 0.6, yaw: 0, interactRadius: 2.6 });
+    this._addTrainerById(room, 'rival_ss_anne', { x: 0, z: 0.6, yaw: 0, interactRadius: 2.6 });
 
     const capData = this._getStoryNpcData('ss_anne_captain', {
       name: 'S.S. Anne Captain Joe',
@@ -5279,7 +5378,7 @@ export class InteriorManager {
       giftKeyItemId: 'hm01_cut',
       storyFlag: 'got_hm01_cut',
     });
-    const capEnt = await this._addNpcEntity(room, {
+    const capEnt = this._addNpcEntity(room, {
       id: 'ss_anne_captain',
       kind: 'story_npc',
       npc: capData,
@@ -5294,7 +5393,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 7.5, { exitToOverworld: 'ss_anne' });
   }
 
-  async _buildRocketHideout(idx) {
+  _buildRocketHideout(idx) {
     const room = this._createRoomShell('rocket_hideout', idx, 'CELADON · ROCKET HIDEOUT', 6.4, 8.4, {
       floorTex: createCheckeredFloorTexture('#334155', '#1e293b', 12),
       wallColor: 0x1e293b,
@@ -5321,9 +5420,9 @@ export class InteriorManager {
     this._addSpinTile(room, 4.8, -4.2, 0, 1, 4.8, 5.4, { color: 0xfacc15 });
     this._addStopTile(room, 4.8, 5.4);
 
-    await this._addTrainerById(room, 'hideout_grunt_1', { x: -4.4, z: 0.6, yaw: 0, interactRadius: 2.4 });
-    await this._addTrainerById(room, 'hideout_grunt_2', { x: 2.4, z: -0.5, yaw: 0, interactRadius: 2.4 });
-    await this._addTrainerById(room, 'hideout_giovanni', { x: 0, z: -6.2, yaw: 0, interactRadius: 2.8 });
+    this._addTrainerById(room, 'hideout_grunt_1', { x: -4.4, z: 0.6, yaw: 0, interactRadius: 2.4 });
+    this._addTrainerById(room, 'hideout_grunt_2', { x: 2.4, z: -0.5, yaw: 0, interactRadius: 2.4 });
+    this._addTrainerById(room, 'hideout_giovanni', { x: 0, z: -6.2, yaw: 0, interactRadius: 2.8 });
 
     // Stairs Up back to Celadon Joe-Corner
     this._addExitOrStairMat(room, 4.8, 7.2, {
@@ -5334,7 +5433,7 @@ export class InteriorManager {
     });
   }
 
-  async _buildRockTunnel(idx) {
+  _buildRockTunnel(idx) {
     const room = this._createRoomShell('rock_tunnel', idx, 'ROUTE 10 · ROCK TUNNEL', 7.4, 8.4, {
       floorTex: createCheckeredFloorTexture('#44403c', '#292524', 12),
       wallColor: 0x1c1917,
@@ -5357,7 +5456,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 4.8, 7.4, { exitToOverworld: 'rock_tunnel_s' });
   }
 
-  async _buildPowerPlant(idx) {
+  _buildPowerPlant(idx) {
     const room = this._createRoomShell('power_plant', idx, 'KANTO POWER PLANT', 6.8, 7.6, {
       floorTex: createCheckeredFloorTexture('#475569', '#334155', 12),
       wallColor: 0x334155,
@@ -5382,11 +5481,11 @@ export class InteriorManager {
       }
     }
 
-    await this._populateRoomStatics(room); // Spawns static_zapdos Lv.50
+    this._populateRoomStatics(room); // Spawns static_zapdos Lv.50
     this._addExitOrStairMat(room, 0, 6.8, { exitToOverworld: 'power_plant' });
   }
 
-  async _buildSafariSecretHouse(idx) {
+  _buildSafariSecretHouse(idx) {
     const room = this._createRoomShell('safari_secret_house', idx, 'SAFARI ZONE · SECRET HOUSE', 5.4, 5.4, {
       floorTex: createWoodFloorTexture('#d4a373', '#c6915f', '#8d5b32'),
       wallColor: 0xfefce8,
@@ -5442,7 +5541,7 @@ export class InteriorManager {
       giftKeyItemId: 'hm03_surf',
       storyFlag: 'got_hm03_surf',
     });
-    const attEnt = await this._addNpcEntity(room, {
+    const attEnt = this._addNpcEntity(room, {
       id: 'safari_secret_house_attendant',
       kind: 'story_npc',
       npc: attData,
@@ -5457,7 +5556,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 4.6, { exitToOverworld: 'safari_secret_house' });
   }
 
-  async _buildSeafoamIslands(idx) {
+  _buildSeafoamIslands(idx) {
     const room = this._createRoomShell('seafoam_islands', idx, 'SEAFOAM ISLANDS CAVERN', 7.2, 8.0, {
       floorTex: createCheckeredFloorTexture('#e0f2fe', '#bae6fd', 12),
       wallColor: 0x0c4a6e,
@@ -5486,13 +5585,13 @@ export class InteriorManager {
     this._addStrengthBoulder(room, 'seafoam_boulder_1', -0.85, -1.5, -0.85, -3.1, -0.45);
     this._addStrengthBoulder(room, 'seafoam_boulder_2', 0.85, -1.5, 0.85, -3.1, -0.45);
 
-    await this._populateRoomStatics(room); // Spawns static_articuno Lv.50
+    this._populateRoomStatics(room); // Spawns static_articuno Lv.50
     // East Exit (Route 20 East) & West Exit (Route 20 West)
     this._addExitOrStairMat(room, 4.8, 7.2, { exitToOverworld: 'seafoam_islands' });
     this._addExitOrStairMat(room, -4.8, 7.2, { exitToOverworld: 'seafoam_islands_w' });
   }
 
-  async _buildVictoryRoad(idx) {
+  _buildVictoryRoad(idx) {
     const room = this._createRoomShell('victory_road', idx, 'ROUTE 23 · VICTORY ROAD', 7.4, 8.8, {
       floorTex: createCheckeredFloorTexture('#78716c', '#57534e', 12),
       wallColor: 0x44403c,
@@ -5528,14 +5627,14 @@ export class InteriorManager {
     this._glowMeshes.push({ roomId: room.id, mesh: switchPad });
     this._addStrengthBoulder(room, 'victory_boulder_1', -1.8, 1.2, 0, 1.2, 0);
 
-    await this._populateRoomStatics(room); // Spawns static_moltres Lv.50 at (0, -6)
+    this._populateRoomStatics(room); // Spawns static_moltres Lv.50 at (0, -6)
 
     // South Exit (Route 23) & North Exit (Indigo Plateau approach)
     this._addExitOrStairMat(room, -4.8, 7.8, { exitToOverworld: 'victory_road_s' });
     this._addExitOrStairMat(room, 4.8, -7.8, { isStairs: true, stairsUp: true, exitToOverworld: 'victory_road_n' });
   }
 
-  async _buildCeruleanCave(idx) {
+  _buildCeruleanCave(idx) {
     const room = this._createRoomShell('cerulean_cave', idx, 'CERULEAN CAVE · UNKNOWN DUNGEON', 7.4, 8.4, {
       floorTex: createCheckeredFloorTexture('#312e81', '#1e1b4b', 12),
       wallColor: 0x1e1b4b,
@@ -5561,13 +5660,13 @@ export class InteriorManager {
       });
     }
 
-    await this._populateRoomStatics(room); // Spawns static_mewtwo Lv.70 (legendary)
+    this._populateRoomStatics(room); // Spawns static_mewtwo Lv.70 (legendary)
     this._addExitOrStairMat(room, 0, 7.6, { exitToOverworld: 'cerulean_cave' });
   }
 
   // ---------- All 13 Town Service Interiors ----------
 
-  async _buildPewterMuseum(idx) {
+  _buildPewterMuseum(idx) {
     const room = this._createRoomShell('pewter_museum', idx, 'PEWTER MUSEUM OF SCIENCE', 5.6, 5.2, {
       floorTex: createCheckeredFloorTexture('#f5f5f4', '#e7e5e4', 10),
       wallColor: 0xfafaf9,
@@ -5589,7 +5688,7 @@ export class InteriorManager {
       giftKeyItemId: 'old_amber',
       storyFlag: 'got_old_amber',
     });
-    const sciEnt = await this._addNpcEntity(room, {
+    const sciEnt = this._addNpcEntity(room, {
       id: 'pewter_museum_scientist',
       kind: 'story_npc',
       npc: sciData,
@@ -5604,7 +5703,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 4.4, { exitToOverworld: 'pewter_museum' });
   }
 
-  async _buildBikeShop(idx) {
+  _buildBikeShop(idx) {
     const room = this._createRoomShell('bike_shop', idx, 'CERULEAN · MIRACLE CYCLE', 5.0, 4.6, {
       floorTex: createCheckeredFloorTexture('#fef2f2', '#fee2e2', 10),
       wallColor: 0xf8fafc,
@@ -5631,7 +5730,7 @@ export class InteriorManager {
       giftKeyItemId: 'bicycle',
       storyFlag: 'got_bicycle',
     });
-    const ownerEnt = await this._addNpcEntity(room, {
+    const ownerEnt = this._addNpcEntity(room, {
       id: 'bike_shop_owner',
       kind: 'story_npc',
       npc: ownerData,
@@ -5646,7 +5745,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 3.8, { exitToOverworld: 'bike_shop' });
   }
 
-  async _buildVermilionFanClub(idx) {
+  _buildVermilionFanClub(idx) {
     const room = this._createRoomShell('vermilion_fan_club', idx, 'VERMILION · COPOLLAMON FAN CLUB', 5.2, 4.8, {
       floorTex: createWoodFloorTexture('#d8b48a', '#c8a074', '#8f6036'),
       wallColor: 0xfefce8,
@@ -5666,7 +5765,7 @@ export class InteriorManager {
       giftKeyItemId: 'bike_voucher',
       storyFlag: 'got_bike_voucher',
     });
-    const chairEnt = await this._addNpcEntity(room, {
+    const chairEnt = this._addNpcEntity(room, {
       id: 'vermilion_fan_club_chairman',
       kind: 'story_npc',
       npc: chairData,
@@ -5681,7 +5780,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 4.0, { exitToOverworld: 'vermilion_fan_club' });
   }
 
-  async _buildFightingDojo(idx) {
+  _buildFightingDojo(idx) {
     const room = this._createRoomShell('fighting_dojo', idx, 'SAFFRON · FIGHTING DOJO', 5.6, 6.0, {
       floorTex: createWoodFloorTexture('#e7c288', '#d4ad72', '#a1753b'),
       wallColor: 0xfef3c7,
@@ -5692,7 +5791,7 @@ export class InteriorManager {
     this._addRug(room, 0, 0.2, 3.0, 6.8, 0xb91c1c, 0xfde68a);
     this._addBoxProp(room, 0, -4.3, 4.4, 0.2, 2.0, 0x78350f, { collide: false });
 
-    await this._addTrainerById(room, 'karate_master', { x: 0, z: -1.2, yaw: 0, interactRadius: 2.6 });
+    this._addTrainerById(room, 'karate_master', { x: 0, z: -1.2, yaw: 0, interactRadius: 2.6 });
 
     // Hitmonleejoe & Hitmonchanjoe disciple pedestals
     const disciples = [
@@ -5701,23 +5800,13 @@ export class InteriorManager {
     ];
     for (const d of disciples) {
       this._addBoxProp(room, d.x, -4.2, 0.9, 0.78, 0.9, 0x57534e);
-      const ball = await instantiateModel('/models/joeball.glb', {
-        targetHeight: 0.42,
-        fallbackColor: d.color,
-      });
-      ball.root.position.set(d.x, 0.8, -4.2);
-      room.group.add(ball.root);
       const taken = () => this.state.storyFlags.has('dojo_disciple_taken');
-      ball.root.visible = !taken();
-      this._dynamicSyncCallbacks.push(() => {
-        ball.root.visible = !taken();
-      });
-      room.entities.push({
+      const pedestalEnt = {
         id: d.id,
         kind: 'dojo_pedestal',
         speciesId: d.speciesId,
         speciesLabel: d.speciesLabel,
-        inst: ball,
+        inst: null,
         x: d.x,
         z: -4.2,
         interactRadius: 2.1,
@@ -5731,13 +5820,28 @@ export class InteriorManager {
             `{PLAYER} chose Lv.30 ${d.speciesLabel} as your Fighting Dojo disciple!`,
           ],
         },
+      };
+      room.entities.push(pedestalEnt);
+      this._dynamicSyncCallbacks.push(() => {
+        if (pedestalEnt.inst?.root) pedestalEnt.inst.root.visible = !taken();
       });
+
+      const pBall = instantiateModel('/models/joeball.glb', {
+        targetHeight: 0.42,
+        fallbackColor: d.color,
+      }).then((ball) => {
+        pedestalEnt.inst = ball;
+        ball.root.position.set(d.x, 0.8, -4.2);
+        ball.root.visible = !taken();
+        room.group.add(ball.root);
+      });
+      room._pendingModels?.push(pBall);
     }
 
     this._addExitOrStairMat(room, 0, 5.2, { exitToOverworld: 'fighting_dojo' });
   }
 
-  async _buildCeladonDept(idx) {
+  _buildCeladonDept(idx) {
     const room = this._createRoomShell('celadon_dept', idx, 'CELADON DEPT. STORE & ROOFTOP', 6.0, 5.6, {
       floorTex: createCheckeredFloorTexture('#eff6ff', '#dbeafe', 10),
       wallColor: 0xf8fafc,
@@ -5748,7 +5852,7 @@ export class InteriorManager {
     // Shop counter & Clerk Joe
     this._addBoxProp(room, -3.2, -1.8, 2.4, 0.9, 0.85, 0x2563eb);
     this._addBoxProp(room, -3.2, -1.8, 2.5, 0.08, 0.92, 0xf8fafc, { collide: false, yOffset: 0.9 });
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'celadon_dept_clerk',
       kind: 'shop',
       npc: NPCS.mart_clerk || { id: 'mart_clerk', name: 'Clerk Joe', modelUrl: '/models/npcs/mart_clerk.glb' },
@@ -5792,7 +5896,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 4.8, { exitToOverworld: 'celadon_dept' });
   }
 
-  async _buildCeladonMansion(idx) {
+  _buildCeladonMansion(idx) {
     const room = this._createRoomShell('celadon_mansion', idx, 'CELADON CONDOMINIUMS', 5.4, 5.2, {
       floorTex: createWoodFloorTexture('#ddb892', '#cfa37b', '#9c6644'),
       wallColor: 0xfdf6e3,
@@ -5806,28 +5910,18 @@ export class InteriorManager {
 
     // Eeveejoe pedestal
     this._addBoxProp(room, 0, -3.4, 1.0, 0.8, 1.0, 0x78350f);
-    const eeveeBall = await instantiateModel('/models/joeball.glb', {
-      targetHeight: 0.42,
-      fallbackColor: 0xd97706,
-    });
-    eeveeBall.root.position.set(0, 0.82, -3.4);
-    room.group.add(eeveeBall.root);
     const eeveeTaken = () => this.state.storyFlags.has('celadon_eevee_taken');
-    eeveeBall.root.visible = !eeveeTaken();
-    this._dynamicSyncCallbacks.push(() => {
-      eeveeBall.root.visible = !eeveeTaken();
-    });
-
     const eeveeData = this._getStoryNpcData('celadon_eevee', {
       name: 'Celadon Rooftop Gift',
       storyFlag: 'celadon_eevee_taken',
       giftSpeciesId: 'eeveejoe',
       giftLevel: 25,
     });
-    room.entities.push({
+    const eeveeEnt = {
       id: 'celadon_eevee',
       kind: 'story_npc',
-      mesh: eeveeBall.root,
+      mesh: null,
+      inst: null,
       npc: eeveeData,
       storyNpc: eeveeData,
       x: 0,
@@ -5835,12 +5929,28 @@ export class InteriorManager {
       interactRadius: 2.3,
       label: eeveeData.label || 'Inspect Mysterious Joeball (Eeveejoe Lv.25)',
       checkVisible: () => !eeveeTaken(),
+    };
+    room.entities.push(eeveeEnt);
+    this._dynamicSyncCallbacks.push(() => {
+      if (eeveeEnt.mesh) eeveeEnt.mesh.visible = !eeveeTaken();
     });
+
+    const pEevee = instantiateModel('/models/joeball.glb', {
+      targetHeight: 0.42,
+      fallbackColor: 0xd97706,
+    }).then((eeveeBall) => {
+      eeveeEnt.inst = eeveeBall;
+      eeveeEnt.mesh = eeveeBall.root;
+      eeveeBall.root.position.set(0, 0.82, -3.4);
+      eeveeBall.root.visible = !eeveeTaken();
+      room.group.add(eeveeBall.root);
+    });
+    room._pendingModels?.push(pEevee);
 
     this._addExitOrStairMat(room, 0, 4.4, { exitToOverworld: 'celadon_mansion' });
   }
 
-  async _buildRoute16FlyHouse(idx) {
+  _buildRoute16FlyHouse(idx) {
     const room = this._createRoomShell('route16_fly_house', idx, 'ROUTE 16 · SECRET HOUSE', 4.6, 4.4, {
       floorTex: createWoodFloorTexture('#d4a373', '#c6915f', '#8d5b32'),
       wallColor: 0xf0f9ff,
@@ -5858,7 +5968,7 @@ export class InteriorManager {
       giftKeyItemId: 'hm02_fly',
       storyFlag: 'got_hm02_fly',
     });
-    const girlEnt = await this._addNpcEntity(room, {
+    const girlEnt = this._addNpcEntity(room, {
       id: 'route16_fly_girl',
       kind: 'story_npc',
       npc: girlData,
@@ -5873,7 +5983,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'route16_fly_house' });
   }
 
-  async _buildRoute2AideHouse(idx) {
+  _buildRoute2AideHouse(idx) {
     const room = this._createRoomShell('route2_aide_house', idx, 'ROUTE 2 · RESEARCH GATEHOUSE', 4.6, 4.4, {
       floorTex: createCheckeredFloorTexture('#f1f5f9', '#e2e8f0', 10),
       wallColor: 0xf8fafc,
@@ -5892,7 +6002,7 @@ export class InteriorManager {
       giftKeyItemId: 'hm05_flash',
       storyFlag: 'got_hm05_flash',
     });
-    const aideEnt = await this._addNpcEntity(room, {
+    const aideEnt = this._addNpcEntity(room, {
       id: 'route2_flash_aide',
       kind: 'story_npc',
       npc: aideData,
@@ -5907,7 +6017,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'route2_aide_house' });
   }
 
-  async _buildRoute5Daycare(idx) {
+  _buildRoute5Daycare(idx) {
     const room = this._createRoomShell('route5_daycare', idx, 'ROUTE 5 · COPOLLAMON DAYCARE', 4.8, 4.4, {
       floorTex: createWoodFloorTexture('#ddb892', '#cfa37b', '#9c6644'),
       wallColor: 0xfefce8,
@@ -5919,7 +6029,7 @@ export class InteriorManager {
     this._addPottedPlant(room, -3.4, -3.2);
     this._addPottedPlant(room, 3.4, -3.2);
 
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'daycare_host',
       kind: 'daycare',
       npc: NPCS.daycare_host || { id: 'daycare_host', name: 'Daycare Joe', modelUrl: '/models/npcs/gym_leader_flora.glb' },
@@ -5933,7 +6043,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'route5_daycare' });
   }
 
-  async _buildWardenHouse(idx) {
+  _buildWardenHouse(idx) {
     const room = this._createRoomShell('warden_house', idx, "FUCHSIA · WARDEN'S HOUSE", 4.8, 4.4, {
       floorTex: createWoodFloorTexture('#d4a373', '#c6915f', '#8d5b32'),
       wallColor: 0xfefce8,
@@ -5952,7 +6062,7 @@ export class InteriorManager {
       giftKeyItemId: 'hm04_strength',
       storyFlag: 'got_hm04_strength',
     });
-    const wardenEnt = await this._addNpcEntity(room, {
+    const wardenEnt = this._addNpcEntity(room, {
       id: 'safari_warden',
       kind: 'story_npc',
       npc: wardenData,
@@ -5967,7 +6077,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'warden_house' });
   }
 
-  async _buildCinnabarLab(idx) {
+  _buildCinnabarLab(idx) {
     const room = this._createRoomShell('cinnabar_lab', idx, 'CINNABAR RESEARCH LAB', 5.6, 5.2, {
       floorTex: createCheckeredFloorTexture('#e2e8f0', '#cbd5e1', 10),
       wallColor: 0xf8fafc,
@@ -5985,7 +6095,7 @@ export class InteriorManager {
       kindType: 'fossil_revive',
       modelUrl: '/models/npcs/prof_copolla.glb',
     });
-    const sciEnt = await this._addNpcEntity(room, {
+    const sciEnt = this._addNpcEntity(room, {
       id: 'cinnabar_fossil_scientist',
       kind: 'fossil_revive',
       npc: fossilSciData,
@@ -6000,7 +6110,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 4.4, { exitToOverworld: 'cinnabar_lab' });
   }
 
-  async _buildBillsCottage(idx) {
+  _buildBillsCottage(idx) {
     const room = this._createRoomShell('bills_cottage', idx, "ROUTE 25 · BILL'S SEA COTTAGE", 5.2, 4.8, {
       floorTex: createCheckeredFloorTexture('#ecfeff', '#cffafe', 10),
       wallColor: 0xf0f9ff,
@@ -6037,7 +6147,7 @@ export class InteriorManager {
         "Hey! I'm not a Copollamon—I'm BILL! Push the teleport separation lever on my PC!",
       ],
     };
-    const billClefairyEnt = await this._addNpcEntity(room, {
+    const billClefairyEnt = this._addNpcEntity(room, {
       id: 'bill_clefairy',
       kind: 'story_npc',
       npc: billClefairyData,
@@ -6051,7 +6161,7 @@ export class InteriorManager {
     });
     billClefairyEnt.storyNpc = billClefairyData;
 
-    const billEnt = await this._addNpcEntity(room, {
+    const billEnt = this._addNpcEntity(room, {
       id: 'bill_joe',
       kind: 'story_npc',
       npc: billData,
@@ -6068,7 +6178,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 4.0, { exitToOverworld: 'bills_cottage' });
   }
 
-  async _buildFujiHouse(idx) {
+  _buildFujiHouse(idx) {
     const room = this._createRoomShell('fuji_house', idx, "LAVENDER · MR. FUJI'S HOUSE", 4.8, 4.4, {
       floorTex: createWoodFloorTexture('#d4a373', '#c6915f', '#8d5b32'),
       wallColor: 0xf5f3ff,
@@ -6088,7 +6198,7 @@ export class InteriorManager {
       'Thank you so much for rescuing Mr. Fuji Joe from Copollamon Tower, {PLAYER}!',
       'He is safe and sound right here beside me, caring for all the town’s orphaned Copollamons.',
     ];
-    const volunteerEnt = await this._addNpcEntity(room, {
+    const volunteerEnt = this._addNpcEntity(room, {
       id: 'fuji_house_volunteer',
       kind: 'npc',
       npc: {
@@ -6111,7 +6221,7 @@ export class InteriorManager {
         : volunteerBeforeDialogue;
     });
 
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'mr_fuji_home',
       kind: 'npc',
       npc: {
@@ -6135,7 +6245,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 3.6, { exitToOverworld: 'fuji_house' });
   }
 
-  async _buildViridianForest(idx) {
+  _buildViridianForest(idx) {
     const room = this._createRoomShell('viridian_forest', idx, 'VIRIDIAN FOREST', 9.0, 9.5, {
       floorTex: createForestFloorTexture(),
       wallColor: 0x052e16,
@@ -6178,7 +6288,7 @@ export class InteriorManager {
     this._addCylProp(room, -6.8, -6.2, 0.24, 0.28, 0.62, 0x78350f, { collide: true, radius: 0.34 });
 
     // Support any Bug Catcher trainers configured with interiorId: 'viridian_forest'
-    await this._populateRoomTrainers(room, {
+    this._populateRoomTrainers(room, {
       bug_catcher_vf: { x: 6.1, z: 2.2, yaw: Math.PI },
       vf_bug_2: { x: -1.2, z: 1.35, yaw: Math.PI * 0.5 },
       vf_bug_3: { x: 0.4, z: -5.3, yaw: 0 },
@@ -6189,7 +6299,7 @@ export class InteriorManager {
     this._addExitOrStairMat(room, -4.5, -7.8, { exitToOverworld: 'viridian_forest_n' });
   }
 
-  async _buildCeruleanTrashedHouse(idx) {
+  _buildCeruleanTrashedHouse(idx) {
     const room = this._createRoomShell('cerulean_trashed_house', idx, "CERULEAN · BURGLED HOUSE", 4.6, 4.4, {
       floorTex: createWoodFloorTexture('#d4a373', '#c6915f', '#8d5b32'),
       wallColor: 0xf1f5f9,
@@ -6204,7 +6314,7 @@ export class InteriorManager {
     this._addRug(room, 0, 0, 2.8, 2.4, 0x0369a1, 0xe0f2fe);
     this._addDiningSet(room, -2.6, 0.2, { hasRunner: false, tableW: 1.4, chairOffset: 1.0 });
 
-    await this._addNpcEntity(room, {
+    this._addNpcEntity(room, {
       id: 'cerulean_burgled_owner',
       kind: 'npc',
       npc: {

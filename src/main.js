@@ -93,7 +93,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8fd3fe);
@@ -118,11 +118,17 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.camera.near = 2;
 sun.shadow.camera.far = 120;
-const shadowBound = 42;
-sun.shadow.camera.left = -shadowBound;
-sun.shadow.camera.right = shadowBound;
-sun.shadow.camera.top = shadowBound;
-sun.shadow.camera.bottom = -shadowBound;
+let currentShadowBound = null;
+function setSunShadowBounds(bound) {
+  if (currentShadowBound === bound) return;
+  currentShadowBound = bound;
+  sun.shadow.camera.left = -bound;
+  sun.shadow.camera.right = bound;
+  sun.shadow.camera.top = bound;
+  sun.shadow.camera.bottom = -bound;
+  sun.shadow.camera.updateProjectionMatrix();
+}
+setSunShadowBounds(38);
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
 scene.add(sun);
@@ -1002,6 +1008,7 @@ function enterOpening() {
   hud?.setDarkCaveMode?.(false);
   state.mode = 'OPENING';
   setCameraFov(38);
+  setSunShadowBounds(38);
   overworld.setActive(false);
   interiors?.setActive(false);
   battle.setActive(false);
@@ -1018,6 +1025,7 @@ function enterProfIntro() {
   hud?.setDarkCaveMode?.(false);
   state.mode = 'PROF_INTRO';
   setCameraFov(38);
+  setSunShadowBounds(38);
   openingIntro.hide();
   starterUI.hide();
   overworld.setActive(false);
@@ -1033,6 +1041,7 @@ function enterStarterSelect() {
   hud?.setDarkCaveMode?.(false);
   state.mode = 'STARTER';
   setCameraFov(38);
+  setSunShadowBounds(38);
   openingIntro.hide();
   profIntro.hide();
   overworld.setActive(false);
@@ -1057,6 +1066,7 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
   state.mode = 'INTERIOR';
   state.locationId = targetRoom;
   setCameraFov(34);
+  setSunShadowBounds(22);
   interiors.setActive(true);
   syncInteriorsState();
   const roomInfo = interiors.enterRoom(targetRoom, spawnKeyOrPos, returnDoorId);
@@ -1087,6 +1097,7 @@ function enterOverworld() {
   state.interiorPos = null;
   state.returnDoorId = null;
   setCameraFov(34);
+  setSunShadowBounds(38);
   openingIntro?.hide();
   profIntro?.hide();
   starterUI?.hide();
@@ -1163,6 +1174,7 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
   overworld.setActive(false);
   interiors?.setActive(false);
   hud.hide();
+  setSunShadowBounds(22);
 
   const px = overworld?.trainerPos?.x ?? PALLET_FLY_X;
   const pz = overworld?.trainerPos?.z ?? PALLET_FLY_Z;
@@ -1288,6 +1300,7 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
   overworld.setActive(false);
   interiors?.setActive(false);
   hud.hide();
+  setSunShadowBounds(22);
 
   const tx = trainer.x ?? trainer.pos?.x ?? overworld?.trainerPos?.x ?? PALLET_FLY_X;
   const tz = trainer.z ?? trainer.pos?.z ?? overworld?.trainerPos?.z ?? PALLET_FLY_Z;
@@ -4231,7 +4244,7 @@ async function boot() {
     interiors.group.visible = true;
     const prevRoomVis = [];
     for (const rId of ['bedroom_2f', 'prof_lab']) {
-      const rm = interiors.rooms?.get?.(rId);
+      const rm = interiors.ensureRoomBuilt?.(rId) || interiors.rooms?.get?.(rId);
       if (rm?.group) {
         prevRoomVis.push([rm.group, rm.group.visible]);
         rm.group.visible = true;
@@ -4286,6 +4299,7 @@ async function boot() {
         state.activeWildRef = null;
         state.activeBattleMeta = { mode, trainer: null, isLegendary, staticId: null };
         setCameraFov(38);
+        setSunShadowBounds(22);
 
         await battle.startBattle({
           mode,
@@ -4643,7 +4657,8 @@ async function boot() {
           .map((s) => s.data.id),
       }),
       inspectRoomEntities: (roomId = interiors?.activeRoomId) => {
-        const room = interiors?.rooms?.get(roomId);
+        if (!roomId) return null;
+        const room = interiors?.ensureRoomBuilt?.(roomId) || interiors?.rooms?.get?.(roomId);
         if (!room) return null;
         return {
           roomId,
@@ -4843,7 +4858,9 @@ function animate() {
     state.playTimeSec += dt;
     if (overworld?.cutscene?.isActive || !isOverlayOpen()) {
       overworld?.update(dt, elapsed);
-      minimap?.render(overworld?.getMinimapState());
+      if (minimap && (!minimap.shouldRender || minimap.shouldRender())) {
+        minimap.render(overworld?.getMinimapState(), true);
+      }
     } else if (joedexUI?.isOpen) {
       joedexUI.update(dt);
     }

@@ -5,6 +5,185 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 const loader = new GLTFLoader();
 const cache = new Map();
 
+const MAX_CREATURE_CACHE = 32;
+const sharedTextureCache = new Map();
+let _texHashCanvas = null;
+let _texHashCtx = null;
+let _lruClock = 0;
+
+const PINNED_ASSET_RE = /\/(trainer|npcs\/|props\/)|joeball/i;
+const CREATURE_ASSET_RE = /\/models\/creatures\/([^/]+)\.glb(\?|$)/i;
+const STARTER_IDS = new Set(['bulbajoe', 'pyrojoe', 'aquajoe']);
+
+function isPinnedUrl(url) {
+  const s = String(url || '');
+  if (PINNED_ASSET_RE.test(s)) return true;
+  const m = CREATURE_ASSET_RE.exec(s);
+  if (!m) return true; // Non-creature assets are pinned
+  return STARTER_IDS.has(m[1].toLowerCase());
+}
+
+const TEXTURE_SLOTS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'aoMap',
+  'emissiveMap',
+  'bumpMap',
+  'alphaMap',
+  'lightMap',
+  'specularMap',
+  'envMap',
+];
+
+function fingerprintTexture(tex) {
+  if (typeof document === 'undefined' || !tex || !tex.isTexture || !tex.image) {
+    return null;
+  }
+  const img = tex.image;
+  const w = img.naturalWidth || img.videoWidth || img.width || 0;
+  const hDim = img.naturalHeight || img.videoHeight || img.height || 0;
+  if (w <= 0 || hDim <= 0) return null;
+
+  if (!_texHashCanvas) {
+    _texHashCanvas = document.createElement('canvas');
+    _texHashCanvas.width = 16;
+    _texHashCanvas.height = 16;
+    _texHashCtx =
+      _texHashCanvas.getContext('2d', { willReadFrequently: true }) ||
+      _texHashCanvas.getContext('2d');
+  }
+  if (!_texHashCtx) return null;
+
+  let data;
+  try {
+    _texHashCtx.clearRect(0, 0, 16, 16);
+    _texHashCtx.drawImage(img, 0, 0, 16, 16);
+    data = _texHashCtx.getImageData(0, 0, 16, 16).data;
+  } catch {
+    return null;
+  }
+
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < data.length; i++) {
+    hash ^= data[i];
+    hash = Math.imul(hash, 0x01000193);
+  }
+  const meta = `${w}x${hDim}|${tex.flipY ? 1 : 0}|${tex.colorSpace || ''}|${tex.wrapS}|${tex.wrapT}|${tex.repeat?.x ?? 1},${tex.repeat?.y ?? 1}|${tex.offset?.x ?? 0},${tex.offset?.y ?? 0}`;
+  for (let i = 0; i < meta.length; i++) {
+    hash ^= meta.charCodeAt(i) & 0xff;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${(hash >>> 0).toString(16)}|${meta}`;
+}
+
+function deduplicateModelTextures(root) {
+  if (!root) return;
+  const duplicates = new Set();
+  const kept = new Set();
+
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (!mat) continue;
+      if (mat.map && mat.map.isTexture) {
+        if (mat.map._sharedCanonical) {
+          kept.add(mat.map);
+        } else {
+          const fp = fingerprintTexture(mat.map);
+          if (fp) {
+            const canonical = sharedTextureCache.get(fp);
+            if (canonical && canonical !== mat.map) {
+              const oldTex = mat.map;
+              mat.map = canonical;
+              mat.needsUpdate = true;
+              kept.add(canonical);
+              duplicates.add(oldTex);
+            } else {
+              if (!canonical) {
+                mat.map._sharedCanonical = true;
+                sharedTextureCache.set(fp, mat.map);
+              }
+              kept.add(mat.map);
+            }
+          } else {
+            kept.add(mat.map);
+          }
+        }
+      }
+      for (const slot of TEXTURE_SLOTS) {
+        if (slot === 'map') continue;
+        const t = mat[slot];
+        if (t && t.isTexture) kept.add(t);
+      }
+    }
+  });
+
+  for (const dup of duplicates) {
+    if (!kept.has(dup) && !dup._sharedCanonical) {
+      dup.dispose();
+    }
+  }
+}
+
+function disposeCachedScene(gltf) {
+  const root = gltf?.scene || gltf?.scenes?.[0];
+  if (!root) return;
+  const geos = new Set();
+  const mats = new Set();
+  const textures = new Set();
+
+  root.traverse((obj) => {
+    if (obj.geometry && !obj.geometry._shared && obj.geometry !== FALLBACK_GEO) {
+      geos.add(obj.geometry);
+    }
+    if (obj.material) {
+      const matList = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of matList) {
+        if (!mat) continue;
+        if (!mat._shared) mats.add(mat);
+        for (const slot of TEXTURE_SLOTS) {
+          const tex = mat[slot];
+          if (tex && tex.isTexture && !tex._sharedCanonical) {
+            textures.add(tex);
+          }
+        }
+      }
+    }
+  });
+
+  for (const tex of textures) tex.dispose();
+  for (const mat of mats) mat.dispose();
+  for (const geo of geos) geo.dispose();
+}
+
+function evictCreatureCacheIfNeeded(protectedUrl = null) {
+  const unpinned = [];
+  for (const rec of cache.values()) {
+    if (!rec.pinned && !rec.evicted) {
+      unpinned.push(rec);
+    }
+  }
+  if (unpinned.length <= MAX_CREATURE_CACHE) return;
+
+  const evictable = unpinned
+    .filter((rec) => rec.url !== protectedUrl && rec.entry && rec.activeInstances === 0)
+    .sort((a, b) => a.lastUsed - b.lastUsed);
+
+  let excess = unpinned.length - MAX_CREATURE_CACHE;
+  for (const rec of evictable) {
+    if (excess <= 0) break;
+    rec.evicted = true;
+    cache.delete(rec.url);
+    if (rec.entry?.gltf) {
+      disposeCachedScene(rec.entry.gltf);
+    }
+    excess -= 1;
+  }
+}
+
 function createFallbackEntry(url) {
   const rawBox = new THREE.Box3(
     new THREE.Vector3(-0.4, 0, -0.4),
@@ -77,39 +256,63 @@ function addBoneRot(bone, rx, ry, rz) {
 export function preloadModel(url) {
   if (!url) return Promise.resolve(createFallbackEntry('missing'));
   const resolved = resolveAssetUrl(url);
-  if (!cache.has(url)) {
-    cache.set(
-      url,
-      loader
-        .loadAsync(resolved)
-        .then((gltf) => {
-          const root = gltf.scene || gltf.scenes[0];
-          if (!root) return createFallbackEntry(url);
-          root.updateMatrixWorld(true);
-          const box = new THREE.Box3().setFromObject(root);
-          const size = new THREE.Vector3();
-          const center = new THREE.Vector3();
-          box.getSize(size);
-          box.getCenter(center);
-          return {
-            url,
-            gltf,
-            isFallback: false,
-            rawBox: box,
-            rawSize: size,
-            rawCenter: center,
-          };
-        })
-        .catch((err) => {
-          console.warn(`[assetLoader] Failed to load "${url}", using fallback mesh:`, err);
-          return createFallbackEntry(url);
-        })
-    );
+  if (cache.has(url)) {
+    const existing = cache.get(url);
+    existing.lastUsed = ++_lruClock;
+    return existing.promise;
   }
-  return cache.get(url);
+
+  const rec = {
+    url,
+    promise: null,
+    entry: null,
+    activeInstances: 0,
+    lastUsed: ++_lruClock,
+    pinned: isPinnedUrl(url),
+    evicted: false,
+  };
+  cache.set(url, rec);
+
+  rec.promise = loader
+    .loadAsync(resolved)
+    .then((gltf) => {
+      const root = gltf.scene || gltf.scenes[0];
+      if (!root) {
+        const fb = createFallbackEntry(url);
+        rec.entry = fb;
+        return fb;
+      }
+      deduplicateModelTextures(root);
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const entry = {
+        url,
+        gltf,
+        isFallback: false,
+        rawBox: box,
+        rawSize: size,
+        rawCenter: center,
+      };
+      rec.entry = entry;
+      rec.lastUsed = ++_lruClock;
+      evictCreatureCacheIfNeeded(url);
+      return entry;
+    })
+    .catch((err) => {
+      console.warn(`[assetLoader] Failed to load "${url}", using fallback mesh:`, err);
+      const fb = createFallbackEntry(url);
+      rec.entry = fb;
+      return fb;
+    });
+
+  return rec.promise;
 }
 
-export async function preloadAllModels(urls, onProgress) {
+export async function preloadAllModels(urls, onProgress, concurrency = 6) {
   const unique = [...new Set((urls || []).filter(Boolean))];
   const total = unique.length;
   let loaded = 0;
@@ -117,14 +320,21 @@ export async function preloadAllModels(urls, onProgress) {
     onProgress?.(0, 0);
     return;
   }
-  await Promise.all(
-    unique.map((u) =>
-      preloadModel(u).finally(() => {
+  const limit = Math.max(1, Math.min(total, Math.floor(Number(concurrency) || 6)));
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < total) {
+      const idx = nextIndex++;
+      const url = unique[idx];
+      try {
+        await preloadModel(url);
+      } finally {
         loaded += 1;
         onProgress?.(loaded, total);
-      })
-    )
-  );
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, () => worker()));
 }
 
 /**
@@ -143,7 +353,26 @@ export async function instantiateModel(
     proceduralMotion = !/\/(trainer|npcs\/[^/]+)\.glb(\?|$)/i.test(String(url)),
   } = {}
 ) {
-  const entry = await preloadModel(url);
+  const entryPromise = preloadModel(url);
+  let trackedRec = url ? cache.get(url) || null : null;
+  if (trackedRec && !trackedRec.evicted) {
+    trackedRec.activeInstances += 1;
+    trackedRec.lastUsed = ++_lruClock;
+  } else {
+    trackedRec = null;
+  }
+
+  let entry;
+  try {
+    entry = await entryPromise;
+  } catch (err) {
+    if (trackedRec) {
+      trackedRec.activeInstances = Math.max(0, trackedRec.activeInstances - 1);
+      trackedRec.lastUsed = ++_lruClock;
+      trackedRec = null;
+    }
+    throw err;
+  }
   const root = new THREE.Group();
   root.name = 'AssetRoot';
 
@@ -1378,6 +1607,16 @@ export async function instantiateModel(
         m.dispose();
       }
       ownedMats.length = 0;
+
+      if (trackedRec) {
+        trackedRec.activeInstances = Math.max(0, trackedRec.activeInstances - 1);
+        trackedRec.lastUsed = ++_lruClock;
+        const wasUnpinned = !trackedRec.pinned && !trackedRec.evicted;
+        trackedRec = null;
+        if (wasUnpinned) {
+          evictCreatureCacheIfNeeded();
+        }
+      }
     },
   };
 }

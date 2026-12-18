@@ -90,6 +90,29 @@ export default defineConfig({
         devModels: path.resolve(__dirname, 'dev/models/index.html'),
         devAtlas: path.resolve(__dirname, 'dev/atlas/index.html'),
       },
+      output: {
+        manualChunks(id) {
+          const normalized = id.replace(/\\/g, '/').split('?')[0];
+          if (normalized.includes('/node_modules/three/') || normalized.endsWith('/node_modules/three')) {
+            return 'three-vendor';
+          }
+          if (normalized.includes('/src/data/')) {
+            return 'pokered-data';
+          }
+          if (
+            normalized.includes('/src/battle/') ||
+            normalized.endsWith('/src/engine/vfx.js') ||
+            normalized.endsWith('/src/engine/battleVfx.js') ||
+            normalized.endsWith('/src/engine/bespokeVfx.js')
+          ) {
+            return 'battle-engine';
+          }
+          if (normalized.includes('/src/world/')) {
+            return 'world-engine';
+          }
+          return undefined;
+        },
+      },
     },
   },
   server: {
