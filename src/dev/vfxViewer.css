@@ -1,0 +1,72 @@
+@import './modelViewer.css';
+
+.vf-shell {
+  width: 100vw;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 320px 1fr 310px;
+  overflow: hidden;
+  background: var(--mv-bg);
+}
+
+.vf-shell.inspector-collapsed {
+  grid-template-columns: 320px 1fr 0px;
+}
+
+.vf-shell.inspector-collapsed .mv-inspector {
+  display: none;
+}
+
+.vf-biome-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.vf-play-cta {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #0284c7;
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+
+.vf-play-cta:hover {
+  filter: brightness(1.1);
+}
+
+.vf-play-cta:active {
+  transform: scale(0.98);
+}
+
+.vf-select-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vf-select-row label {
+  font-size: 11px;
+  color: var(--mv-muted);
+  font-weight: 600;
+}
+
+.vf-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+@media (max-width: 1040px) {
+  .vf-shell {
+    grid-template-columns: 280px 1fr 0px;
+  }
+  .vf-shell .mv-inspector {
+    display: none;
+  }
+}

@@ -6,12 +6,52 @@ import { defineConfig } from 'vite';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEV_ROUTES = [
   {
+    pattern: /^\/dev\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/index.html'),
+  },
+  {
+    pattern: /^\/dev\/copollamon\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/copollamon/index.html'),
+  },
+  {
     pattern: /^\/dev\/models\/?$/,
     htmlPath: path.resolve(__dirname, 'dev/models/index.html'),
   },
   {
+    pattern: /^\/dev\/npcs\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/npcs/index.html'),
+  },
+  {
+    pattern: /^\/dev\/items\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/items/index.html'),
+  },
+  {
+    pattern: /^\/dev\/props\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/props/index.html'),
+  },
+  {
+    pattern: /^\/dev\/badges\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/badges/index.html'),
+  },
+  {
+    pattern: /^\/dev\/vfx\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/vfx/index.html'),
+  },
+  {
+    pattern: /^\/dev\/audio\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/audio/index.html'),
+  },
+  {
     pattern: /^\/dev\/atlas\/?$/,
     htmlPath: path.resolve(__dirname, 'dev/atlas/index.html'),
+  },
+  {
+    pattern: /^\/dev\/interior\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/interior/index.html'),
+  },
+  {
+    pattern: /^\/dev\/world\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/world/index.html'),
   },
 ];
 
@@ -66,19 +106,21 @@ function copyDevViewerAssetsPlugin() {
     async closeBundle() {
       const distDir = path.resolve(__dirname, 'dist');
       const isNonTempPng = (name) => name.endsWith('.png') && !name.startsWith('_tmp_');
+      const isNonTempViewerImg = (name) =>
+        (name.endsWith('.png') || name.endsWith('.webp')) && !name.startsWith('_tmp_');
       await Promise.all([
         copyFilesMatching(
           path.resolve(__dirname, 'dev/models'),
           path.join(distDir, 'dev/models'),
           (name) =>
-            (isNonTempPng(name) || name === 'manifest.json') &&
+            (isNonTempViewerImg(name) || name === 'manifest.json') &&
             name !== 'index.html' &&
             !UNREFERENCED_DEV_SHEETS.has(name)
         ),
         copyFilesMatching(
           path.resolve(__dirname, 'dev/models/refs'),
           path.join(distDir, 'dev/models/refs'),
-          isNonTempPng
+          isNonTempViewerImg
         ),
         copyFilesMatching(
           path.resolve(__dirname, 'models/previews'),
@@ -114,8 +156,18 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, 'index.html'),
+        devIndex: path.resolve(__dirname, 'dev/index.html'),
+        devCopollamon: path.resolve(__dirname, 'dev/copollamon/index.html'),
         devModels: path.resolve(__dirname, 'dev/models/index.html'),
+        devNpcs: path.resolve(__dirname, 'dev/npcs/index.html'),
+        devItems: path.resolve(__dirname, 'dev/items/index.html'),
+        devProps: path.resolve(__dirname, 'dev/props/index.html'),
+        devBadges: path.resolve(__dirname, 'dev/badges/index.html'),
+        devVfx: path.resolve(__dirname, 'dev/vfx/index.html'),
+        devAudio: path.resolve(__dirname, 'dev/audio/index.html'),
         devAtlas: path.resolve(__dirname, 'dev/atlas/index.html'),
+        devInterior: path.resolve(__dirname, 'dev/interior/index.html'),
+        devWorld: path.resolve(__dirname, 'dev/world/index.html'),
       },
       output: {
         manualChunks(id) {
@@ -132,10 +184,12 @@ export default defineConfig({
             }
           }
           if (
+            normalized.includes('vite/preload-helper') ||
             normalized.endsWith('/src/engine/saveSystem.js') ||
             normalized.endsWith('/src/engine/audio.js') ||
             normalized.endsWith('/src/engine/assetLoader.js') ||
-            normalized.endsWith('/src/engine/mergeStaticMeshes.js')
+            normalized.endsWith('/src/engine/mergeStaticMeshes.js') ||
+            normalized.endsWith('/src/engine/vfx.js')
           ) {
             return 'core-engine';
           }
@@ -154,10 +208,7 @@ export default defineConfig({
           ) {
             return 'battle-vfx-data';
           }
-          if (
-            normalized.includes('/src/battle/') ||
-            normalized.endsWith('/src/engine/vfx.js')
-          ) {
+          if (normalized.includes('/src/battle/')) {
             return 'battle-engine';
           }
           if (normalized.includes('/src/world/')) {

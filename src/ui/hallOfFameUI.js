@@ -213,7 +213,11 @@ export class HallOfFameUI {
     const badgesHtml = (earnedBadges.length > 0 ? earnedBadges : BADGE_LIST)
       .map((b) => {
         const earned = this._hasBadge(s.badges, b.id);
-        return `<span class="hof-badge-pill">${earned ? '🏅' : '○'} ${escapeHtml(b.name)}</span>`;
+        const badgeIconUrl = b.iconUrl ? `./${String(b.iconUrl).replace(/^\/+/, '')}` : '';
+        const iconHtml = badgeIconUrl
+          ? `<img src="${escapeHtml(badgeIconUrl)}" alt="${escapeHtml(b.name)}" style="width:20px;height:20px;object-fit:contain;${earned ? '' : 'filter:grayscale(1) opacity(0.4)'}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline'" /><span style="display:none">${earned ? '🏅' : '○'}</span>`
+          : earned ? '🏅' : '○';
+        return `<span class="hof-badge-pill">${iconHtml} ${escapeHtml(b.name)}</span>`;
       })
       .join('');
 

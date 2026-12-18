@@ -36,7 +36,7 @@ if PARENT_DIR not in sys.path:
 from mathutils import Vector  # noqa: E402
 
 from blender import core  # noqa: E402
-from blender.gen1_archetypes import build_gen1_creature  # noqa: E402
+from blender.gen1_early_dispatch import build_early_creature as build_gen1_creature  # noqa: E402
 
 # Work around tuple-to-Vector addition in gen1_archetypes.py -> core.Part.plate locally
 _orig_plate = core.Part.plate
@@ -148,8 +148,8 @@ SPECS: list[dict] = [
         },
         "features": ["ears_round", "neck_frill", "mane_full", "ankle_tufts", "tiger_stripes", "fluffy_tail", "crest_feather"],
         "preview": True,
-        "target_z": 0.54,
-        "ortho_scale": 1.72,
+        "target_z": 0.56,
+        "ortho_scale": 1.82,
         "face_ortho": 0.54,
     },
     {
@@ -234,7 +234,7 @@ SPECS: list[dict] = [
         "body_r": 0.20,
         "body_h": 0.44,
         "head_c": (0.0, -0.05, 0.78),
-        "head_s": (0.76, 0.74, 0.74),
+        "head_s": (0.84, 0.82, 0.82),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "main",
@@ -260,7 +260,7 @@ SPECS: list[dict] = [
         "body_r": 0.21,
         "body_h": 0.42,
         "head_c": (0.0, -0.05, 0.78),
-        "head_s": (0.80, 0.78, 0.78),
+        "head_s": (0.86, 0.84, 0.84),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "main",
@@ -282,7 +282,7 @@ SPECS: list[dict] = [
         "body_r": 0.27,
         "body_h": 0.54,
         "head_c": (0.0, -0.05, 0.92),
-        "head_s": (0.76, 0.74, 0.74),
+        "head_s": (0.84, 0.82, 0.82),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "main",
@@ -305,7 +305,7 @@ SPECS: list[dict] = [
         "body_r": 0.29,
         "body_h": 0.58,
         "head_c": (0.0, -0.05, 1.02),
-        "head_s": (0.74, 0.72, 0.72),
+        "head_s": (0.84, 0.82, 0.82),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "main",
@@ -479,8 +479,8 @@ SPECS: list[dict] = [
         "body_type": "quadruped",
         "body_profile": "quad_equine",
         "body_r": 0.26,
-        "body_h": 0.50,
-        "head_c": (0.0, -0.34, 0.74),
+        "body_h": 0.52,
+        "head_c": (0.0, -0.36, 0.80),
         "head_s": (0.74, 0.74, 0.74),
         "cowl_main": "main",
         "cowl_accent": "main",
@@ -495,8 +495,8 @@ SPECS: list[dict] = [
         },
         "features": ["horn", "ears_tall", "horse_flame", "ankle_tufts", "tail_flame"],
         "preview": True,
-        "target_z": 0.56,
-        "ortho_scale": 1.78,
+        "target_z": 0.58,
+        "ortho_scale": 1.88,
         "face_ortho": 0.54,
     },
     {
@@ -507,7 +507,7 @@ SPECS: list[dict] = [
         "body_r": 0.25,
         "body_h": 0.36,
         "head_c": (0.0, -0.36, 0.43),
-        "head_s": (0.80, 0.78, 0.76),
+        "head_s": (0.84, 0.82, 0.80),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "main",
@@ -531,7 +531,7 @@ SPECS: list[dict] = [
         "body_r": 0.29,
         "body_h": 0.54,
         "head_c": (0.0, -0.06, 0.86),
-        "head_s": (0.76, 0.74, 0.74),
+        "head_s": (0.84, 0.82, 0.82),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "main",

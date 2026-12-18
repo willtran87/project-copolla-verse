@@ -1,10 +1,52 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 THREE.Cache.enabled = true;
 
+function getAppBaseUri() {
+  if (typeof document !== 'undefined' && document.baseURI) {
+    try {
+      const baseUrl = new URL('.', document.baseURI);
+      baseUrl.pathname = baseUrl.pathname.replace(
+        /\/dev(?:\/(?:copollamon|models|npcs|items|atlas|interior|world))?(?:\/index\.html)?\/?$/i,
+        '/'
+      );
+      baseUrl.search = '';
+      baseUrl.hash = '';
+      return baseUrl.href;
+    } catch {
+      return document.baseURI;
+    }
+  }
+  return null;
+}
+
+function resolveAssetUrl(url) {
+  if (!url) return url;
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  const clean = url.replace(/^\/+/, '');
+  const appBase = getAppBaseUri();
+  if (appBase) {
+    return new URL(clean, appBase).href;
+  }
+  const base = (import.meta.env && import.meta.env.BASE_URL) || './';
+  return `${base.replace(/\/+$/, '')}/${clean}`;
+}
+
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath(resolveAssetUrl('/draco/'));
+dracoLoader.setDecoderConfig({ type: 'wasm' });
+dracoLoader.setWorkerLimit(
+  typeof navigator !== 'undefined' ? Math.min(4, navigator.hardwareConcurrency || 2) : 2
+);
+if (typeof window !== 'undefined' && typeof Worker !== 'undefined') {
+  dracoLoader.preload();
+}
+
 const loader = new GLTFLoader();
+loader.setDRACOLoader(dracoLoader);
 const cache = new Map();
 
 const MAX_CREATURE_CACHE = 32;
@@ -279,17 +321,6 @@ function createFallbackGroup(height, colorHex, castShadow, receiveShadow) {
   mesh.receiveShadow = receiveShadow;
   group.add(mesh);
   return { group, ownedMats: [mat], materials: [mat] };
-}
-
-function resolveAssetUrl(url) {
-  if (!url) return url;
-  if (/^(https?:|data:|blob:)/i.test(url)) return url;
-  const clean = url.replace(/^\/+/, '');
-  if (typeof document !== 'undefined' && document.baseURI) {
-    return new URL(clean, document.baseURI).href;
-  }
-  const base = (import.meta.env && import.meta.env.BASE_URL) || './';
-  return `${base.replace(/\/+$/, '')}/${clean}`;
 }
 
 const _skillAxis = new THREE.Vector3();

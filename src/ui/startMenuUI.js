@@ -119,6 +119,10 @@ export class StartMenuUI {
 
     const badgePipsHtml = (BADGE_LIST.length ? BADGE_LIST : Array.from({ length: 8 }, (_, i) => ({ id: i }))).map((b) => {
       const earned = BADGE_LIST.length ? this._hasBadge(s.badges, b.id) : false;
+      const badgeIconUrl = b.iconUrl ? `./${String(b.iconUrl).replace(/^\/+/, '')}` : '';
+      if (badgeIconUrl) {
+        return `<img src="${escapeHtml(badgeIconUrl)}" alt="${escapeHtml(b.name || 'Gym Badge')}" title="${escapeHtml(b.name || 'Gym Badge')}" style="width:15px;height:15px;object-fit:contain;vertical-align:middle;${earned ? '' : 'filter:grayscale(1) opacity(0.32)'}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline-block'" /><span class="start-badge-pip ${earned ? 'earned' : ''}" style="display:none" title="${escapeHtml(b.name || 'Gym Badge')}"></span>`;
+      }
       return `<span class="start-badge-pip ${earned ? 'earned' : ''}" title="${escapeHtml(b.name || 'Gym Badge')}"></span>`;
     }).join('');
 

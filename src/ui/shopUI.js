@@ -1,7 +1,7 @@
 import * as itemsData from '../data/items.js';
 import { audio } from '../engine/audio.js';
 
-const { ITEMS, SHOP_ITEM_IDS } = itemsData;
+const { ITEMS, SHOP_ITEM_IDS, getItemIconUrl } = itemsData;
 
 function getItemSellPrice(itemId) {
   if (typeof itemsData.getSellPrice === 'function') {
@@ -18,6 +18,15 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function renderItemIconHtml(itemId, name, fallbackEmoji = '📦') {
+  const rawUrl = typeof getItemIconUrl === 'function' ? getItemIconUrl(itemId) : null;
+  const iconSrc = rawUrl ? `./${String(rawUrl).replace(/^\/+/, '')}` : '';
+  if (!iconSrc) {
+    return `<span class="item-emoji-fallback">${fallbackEmoji}</span>`;
+  }
+  return `<img class="item-3d-thumb" src="${escapeHtml(iconSrc)}" alt="${escapeHtml(name || itemId)}" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline'" /><span class="item-emoji-fallback" style="display:none">${fallbackEmoji}</span>`;
 }
 
 export class ShopUI {
@@ -157,7 +166,7 @@ export class ShopUI {
 
         return `
           <div class="shop-item-row">
-            <div class="shop-item-icon">${badge.icon}</div>
+            <div class="shop-item-icon">${renderItemIconHtml(item.id, item.name, badge.icon)}</div>
             <div class="shop-item-info">
               <div class="shop-item-top">
                 <strong>${escapeHtml(item.name)}</strong>
@@ -224,7 +233,7 @@ export class ShopUI {
 
         return `
           <div class="shop-item-row">
-            <div class="shop-item-icon">${badge.icon}</div>
+            <div class="shop-item-icon">${renderItemIconHtml(item.id, item.name, badge.icon)}</div>
             <div class="shop-item-info">
               <div class="shop-item-top">
                 <strong>${escapeHtml(item.name)}</strong>

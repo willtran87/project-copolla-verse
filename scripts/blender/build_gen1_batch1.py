@@ -16,7 +16,7 @@ PARENT_DIR = os.path.dirname(SCRIPT_DIR)
 if PARENT_DIR not in sys.path:
     sys.path.insert(0, PARENT_DIR)
 
-from blender.gen1_archetypes import build_gen1_creature  # noqa: E402
+from blender.gen1_early_dispatch import build_early_creature as build_gen1_creature  # noqa: E402
 
 
 SPECS = [
@@ -52,10 +52,10 @@ SPECS = [
         "title": "Charmeleonjoe",
         "body_type": "biped",
         "body_profile": "biped_lean",
-        "body_r": 0.22,
+        "body_r": 0.24,
         "body_h": 0.50,
         "head_c": (0.0, -0.06, 0.86),
-        "head_s": (0.76, 0.74, 0.74),
+        "head_s": (0.84, 0.86, 0.82),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "dark",
@@ -79,10 +79,10 @@ SPECS = [
         "title": "Wartortlejoe",
         "body_type": "biped",
         "body_profile": "biped_lean",
-        "body_r": 0.23,
+        "body_r": 0.26,
         "body_h": 0.44,
         "head_c": (0.0, -0.05, 0.80),
-        "head_s": (0.78, 0.76, 0.76),
+        "head_s": (0.84, 0.82, 0.82),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "hi",
@@ -90,6 +90,7 @@ SPECS = [
             "main": "#5a92dc",
             "dark": "#8b5632",
             "hi": "#f0ead8",
+            "wing": "#b8d6f5",
             "horn": "#f5f0e0",
             "inner": "#3668a8",
         },
@@ -165,8 +166,8 @@ SPECS = [
         },
         "features": ["wings_butterfly", "antennae"],
         "preview": True,
-        "target_z": 0.52,
-        "ortho_scale": 1.65,
+        "target_z": 0.54,
+        "ortho_scale": 1.94,
         "face_ortho": 0.50,
     },
     # 7. #014 Kakuna
@@ -189,8 +190,8 @@ SPECS = [
         },
         "features": ["tail_spike", "dorsal_spikes"],
         "preview": True,
-        "target_z": 0.46,
-        "ortho_scale": 1.42,
+        "target_z": 0.48,
+        "ortho_scale": 1.50,
     },
     # 8. #015 Beedrill
     {
@@ -200,7 +201,7 @@ SPECS = [
         "body_r": 0.21,
         "body_h": 0.44,
         "head_c": (0.0, -0.09, 0.68),
-        "head_s": (0.80, 0.78, 0.78),
+        "head_s": (0.84, 0.82, 0.82),
         "cowl_main": "main",
         "cowl_accent": "dark",
         "palette": {
@@ -221,10 +222,10 @@ SPECS = [
         "title": "Rattatajoe",
         "body_type": "quadruped",
         "body_profile": "quad_small",
-        "body_r": 0.20,
-        "body_h": 0.32,
-        "head_c": (0.0, -0.28, 0.40),
-        "head_s": (0.82, 0.80, 0.80),
+        "body_r": 0.19,
+        "body_h": 0.30,
+        "head_c": (0.0, -0.26, 0.36),
+        "head_s": (0.76, 0.74, 0.74),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "dark",
@@ -297,8 +298,8 @@ SPECS = [
         "body_profile": "avian_regal",
         "body_r": 0.26,
         "body_h": 0.50,
-        "head_c": (0.0, -0.10, 0.84),
-        "head_s": (0.74, 0.72, 0.72),
+        "head_c": (0.0, -0.20, 0.92),
+        "head_s": (0.78, 0.76, 0.76),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "hi",
@@ -307,6 +308,7 @@ SPECS = [
             "dark": "#6d4126",
             "hi": "#e6cfa0",
             "wing": "#e6cfa0",
+            "crest": "#cf3a2e",
             "horn": "#dfa04e",
         },
         "features": ["crest_feather", "bird_beak", "wings_bird", "tail_fin"],
@@ -320,8 +322,9 @@ SPECS = [
         "title": "Ekansjoe",
         "body_type": "serpent",
         "body_r": 0.21,
-        "body_h": 0.42,
-        "head_s": (0.80, 0.78, 0.78),
+        "body_h": 0.44,
+        "head_c": (0.0, -0.06, 0.80),
+        "head_s": (0.78, 0.76, 0.76),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "dark",
@@ -333,8 +336,8 @@ SPECS = [
         },
         "features": ["belly_plates"],
         "preview": True,
-        "target_z": 0.44,
-        "ortho_scale": 1.48,
+        "target_z": 0.46,
+        "ortho_scale": 1.56,
     },
     # 14. #024 Arbok
     {
@@ -358,7 +361,7 @@ SPECS = [
         "features": ["cobra_hood", "belly_plates"],
         "preview": True,
         "target_z": 0.54,
-        "ortho_scale": 1.65,
+        "ortho_scale": 1.78,
     },
     # 15. #027 Sandshrew
     {
@@ -467,7 +470,7 @@ SPECS = [
         "body_r": 0.30,
         "body_h": 0.58,
         "head_c": (0.0, -0.06, 0.93),
-        "head_s": (0.74, 0.72, 0.72),
+        "head_s": (0.86, 0.84, 0.84),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "dark",
@@ -494,7 +497,7 @@ SPECS = [
         "body_r": 0.31,
         "body_h": 0.60,
         "head_c": (0.0, -0.06, 0.95),
-        "head_s": (0.74, 0.72, 0.72),
+        "head_s": (0.86, 0.84, 0.84),
         "cowl_extra": 0.018,
         "cowl_main": "main",
         "cowl_accent": "dark",

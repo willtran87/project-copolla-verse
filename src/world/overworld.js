@@ -26,7 +26,7 @@ import {
   isSolidPokeredTile,
 } from '../data/pokeredWorldGrid.js';
 import * as trainersMod from '../data/trainers.js';
-import { ITEMS } from '../data/items.js';
+import { ITEMS, getItemModelUrl } from '../data/items.js';
 import { audio } from '../engine/audio.js';
 import { buildPokeredTerrainMesh, buildPokeredWaterMesh } from './terrainRenderer.js';
 import {
@@ -703,6 +703,7 @@ export class Overworld {
     await this._spawnItemOrbs();
     await this._spawnWildCreatures();
     await this._spawnStaticEncounters();
+    await this._preloadNearbyEntityModels(85);
     this._bindInput();
     this._installInspectHook();
     this._updateVisibilityCulling(true);
@@ -1219,7 +1220,7 @@ uniform float uGrassSwayAmp;`
       const set = collectedOrbs instanceof Set ? collectedOrbs : new Set(collectedOrbs);
       for (const o of this.orbEntities) {
         o.collected = set.has(o.data.id);
-        o.inst.root.visible = !o.collected;
+        if (o.inst?.root) o.inst.root.visible = !o.collected;
       }
     }
     if (hiddenItemsFound) {
@@ -1234,7 +1235,7 @@ uniform float uGrassSwayAmp;`
       for (const s of this.staticEntities) {
         const isDef = set.has(s.id) || Boolean(s.aliasId && set.has(s.aliasId));
         s.defeated = isDef;
-        s.inst.root.visible = !isDef;
+        if (s.inst?.root) s.inst.root.visible = !isDef;
       }
       if (this.legendaryRing) {
         this.legendaryRing.visible = !set.has('static_mewtwo');
@@ -1312,7 +1313,7 @@ uniform float uGrassSwayAmp;`
         const m2 = this.staticEntities.find((s) => s.id === 'static_mewtwo');
         if (m2) {
           m2.defeated = false;
-          m2.inst.root.visible = true;
+          if (m2.inst?.root) m2.inst.root.visible = true;
         }
         if (this.legendaryRing) this.legendaryRing.visible = true;
       }
@@ -1368,21 +1369,23 @@ uniform float uGrassSwayAmp;`
     const entCullSq = 68 * 68;
     for (let i = 0; i < this.npcEntities.length; i++) {
       const n = this.npcEntities[i];
-      if (!n.inst?.root) continue;
       const dx = n.x - px;
       const dz = n.z - pz;
-      n.inst.root.visible = showAll || dx * dx + dz * dz <= entCullSq;
+      const vis = showAll || dx * dx + dz * dz <= entCullSq;
+      if (vis && !n.inst) this._ensureEntityModel(n);
+      if (n.inst?.root) n.inst.root.visible = vis;
     }
     for (let i = 0; i < this.storyEntities.length; i++) {
       const st = this.storyEntities[i];
-      if (!st.inst?.root) continue;
       if ((st.isPedestal && st.collected) || st.departed) {
-        st.inst.root.visible = false;
+        if (st.inst?.root) st.inst.root.visible = false;
         continue;
       }
       const dx = st.x - px;
       const dz = st.z - pz;
-      st.inst.root.visible = showAll || dx * dx + dz * dz <= entCullSq;
+      const vis = showAll || dx * dx + dz * dz <= entCullSq;
+      if (vis && !st.inst) this._ensureEntityModel(st);
+      if (st.inst?.root) st.inst.root.visible = vis;
     }
     for (let i = 0; i < this.worldGateEntities.length; i++) {
       const g = this.worldGateEntities[i];
@@ -1397,47 +1400,51 @@ uniform float uGrassSwayAmp;`
     }
     for (let i = 0; i < this.trainerEntities.length; i++) {
       const t = this.trainerEntities[i];
-      if (!t.inst?.root) continue;
       if (this._isTrainerRemoved(t)) {
-        t.inst.root.visible = false;
+        if (t.inst?.root) t.inst.root.visible = false;
         continue;
       }
       const dx = t.x - px;
       const dz = t.z - pz;
-      t.inst.root.visible = showAll || dx * dx + dz * dz <= entCullSq || t.alertTimer > 0;
+      const vis = showAll || dx * dx + dz * dz <= entCullSq || t.alertTimer > 0;
+      if (vis && !t.inst) this._ensureEntityModel(t);
+      if (t.inst?.root) t.inst.root.visible = vis;
     }
     for (let i = 0; i < this.staticEntities.length; i++) {
       const s = this.staticEntities[i];
-      if (!s.inst?.root) continue;
       if (s.defeated) {
-        s.inst.root.visible = false;
+        if (s.inst?.root) s.inst.root.visible = false;
         continue;
       }
       const dx = s.x - px;
       const dz = s.z - pz;
-      s.inst.root.visible = showAll || dx * dx + dz * dz <= entCullSq;
+      const vis = showAll || dx * dx + dz * dz <= entCullSq;
+      if (vis && !s.inst) this._ensureEntityModel(s);
+      if (s.inst?.root) s.inst.root.visible = vis;
     }
     for (let i = 0; i < this.wildCreatures.length; i++) {
       const w = this.wildCreatures[i];
-      if (!w.inst?.root) continue;
       if (!w.alive) {
-        w.inst.root.visible = false;
+        if (w.inst?.root) w.inst.root.visible = false;
         continue;
       }
       const dx = w.pos.x - px;
       const dz = w.pos.z - pz;
-      w.inst.root.visible = showAll || dx * dx + dz * dz <= entCullSq;
+      const vis = showAll || dx * dx + dz * dz <= entCullSq;
+      if (vis && !w.inst) this._ensureEntityModel(w);
+      if (w.inst?.root) w.inst.root.visible = vis;
     }
     for (let i = 0; i < this.orbEntities.length; i++) {
       const o = this.orbEntities[i];
-      if (!o.inst?.root) continue;
       if (o.collected) {
-        o.inst.root.visible = false;
+        if (o.inst?.root) o.inst.root.visible = false;
         continue;
       }
       const dx = o.x - px;
       const dz = o.z - pz;
-      o.inst.root.visible = showAll || dx * dx + dz * dz <= entCullSq;
+      const vis = showAll || dx * dx + dz * dz <= entCullSq;
+      if (vis && !o.inst) this._ensureEntityModel(o);
+      if (o.inst?.root) o.inst.root.visible = vis;
     }
   }
 
@@ -1480,7 +1487,9 @@ uniform float uGrassSwayAmp;`
     return playPalletOakRescue(this, opts);
   }
 
-  playTrainerDeparture(trainerId) {
+  async playTrainerDeparture(trainerId) {
+    const found = this.trainerEntities.find((ent) => ent.data?.id === trainerId);
+    if (found && !found.inst) await this._ensureEntityModel(found);
     return playOverworldTrainerDeparture(this, trainerId);
   }
 
@@ -1488,15 +1497,23 @@ uniform float uGrassSwayAmp;`
     return playSSAnneDeparture(this, opts);
   }
 
-  playStoryNpcStepAside(storyNpcId) {
+  async playStoryNpcStepAside(storyNpcId) {
+    const found = this.storyEntities.find((ent) => ent.data?.id === storyNpcId);
+    if (found && !found.inst) await this._ensureEntityModel(found);
     return playStoryNpcStepAside(this, storyNpcId);
   }
 
-  playSnorlaxDeparture(staticId) {
+  async playSnorlaxDeparture(staticId) {
+    const found = this.staticEntities.find(
+      (ent) => ent.id === staticId || ent.aliasId === staticId
+    );
+    if (found && !found.inst) await this._ensureEntityModel(found);
     return playSnorlaxLeave(this, staticId);
   }
 
-  playPewterGuideEscortCutscene(opts) {
+  async playPewterGuideEscortCutscene(opts) {
+    const found = this.storyEntities.find((ent) => ent.data?.id === 'pewter_guide');
+    if (found && !found.inst) await this._ensureEntityModel(found);
     return playPewterGuideEscort(this, opts);
   }
 
@@ -1504,7 +1521,7 @@ uniform float uGrassSwayAmp;`
     const found = this.orbEntities.find((o) => o.data.id === orbId);
     if (found) {
       found.collected = true;
-      found.inst.root.visible = false;
+      if (found.inst?.root) found.inst.root.visible = false;
     }
   }
 
@@ -1524,7 +1541,7 @@ uniform float uGrassSwayAmp;`
     );
     if (found) {
       found.defeated = true;
-      found.inst.root.visible = false;
+      if (found.inst?.root) found.inst.root.visible = false;
       this.defeatedStatics.add(found.id);
       if (found.aliasId) this.defeatedStatics.add(found.aliasId);
     }
@@ -1616,7 +1633,7 @@ uniform float uGrassSwayAmp;`
   markWildDefeated(wildRef) {
     if (!wildRef) return;
     wildRef.alive = false;
-    wildRef.inst.root.visible = false;
+    if (wildRef.inst?.root) wildRef.inst.root.visible = false;
     wildRef.respawnTimer = 14.0;
   }
 
@@ -4879,6 +4896,127 @@ uniform float uGrassSwayAmp;`
     this.group.add(this.trainer.root);
   }
 
+  _applyEntityModelState(ent) {
+    const inst = ent?.inst;
+    if (!inst?.root) return;
+
+    const px = this.trainerPos.x;
+    const pz = this.trainerPos.z;
+    const ex = ent.pos ? ent.pos.x : ent.x;
+    const ez = ent.pos ? ent.pos.z : ent.z;
+    const dx = ex - px;
+    const dz = ez - pz;
+    const inView = Boolean(this._inspectTopDown) || dx * dx + dz * dz <= 68 * 68;
+
+    switch (ent._entityKind) {
+      case 'npc':
+        inst.root.position.set(ent.x, ent.y, ent.z);
+        inst.root.rotation.y = ent.yaw;
+        inst.play?.('Idle');
+        inst.root.visible = inView;
+        break;
+      case 'trainer':
+        inst.root.position.set(ent.x, ent.y, ent.z);
+        inst.root.rotation.y = ent.yaw;
+        inst.play?.('Idle');
+        if (!ent.alertSprite) {
+          const alertSprite = createAlertSprite();
+          alertSprite.position.set(0, 2.15, 0);
+          ent.alertSprite = alertSprite;
+        }
+        if (ent.alertSprite.parent !== inst.root) {
+          inst.root.add(ent.alertSprite);
+        }
+        ent.alertSprite.visible = ent.alertTimer > 0;
+        inst.root.visible = !this._isTrainerRemoved(ent) && (inView || ent.alertTimer > 0);
+        break;
+      case 'story':
+        inst.root.position.set(ent.x, ent.baseY, ent.z);
+        inst.root.rotation.y = ent.yaw;
+        if (!ent.isPedestal) {
+          inst.play?.('Idle');
+        }
+        inst.root.visible = !((ent.isPedestal && ent.collected) || ent.departed) && inView;
+        break;
+      case 'orb':
+        inst.root.position.set(ent.x, ent.baseY, ent.z);
+        inst.root.visible = !ent.collected && inView;
+        break;
+      case 'wild':
+        inst.root.position.copy(ent.pos);
+        inst.play?.('Idle');
+        inst.root.visible = Boolean(ent.alive) && inView;
+        break;
+      case 'static':
+        inst.root.position.set(ent.x, ent.baseY, ent.z);
+        inst.play?.('Idle');
+        inst.root.visible = !ent.defeated && inView;
+        break;
+      default:
+        break;
+    }
+  }
+
+  async _ensureEntityModel(ent) {
+    if (!ent || ent.inst || ent._loadingModel || !ent._spawnModel) return ent?.inst || null;
+    ent._loadingModel = true;
+    try {
+      const inst = await ent._spawnModel();
+      if (!inst) return null;
+      ent.inst = inst;
+      this._applyEntityModelState(ent);
+      if (inst.root && inst.root.parent !== this.group) {
+        this.group.add(inst.root);
+      }
+      return inst;
+    } finally {
+      ent._loadingModel = false;
+    }
+  }
+
+  async _preloadNearbyEntityModels(radius = 85) {
+    const px = this.trainerPos.x;
+    const pz = this.trainerPos.z;
+    const rSq = radius * radius;
+    const promises = [];
+    const queueIfNear = (ent, isActive) => {
+      if (!ent || ent.inst || ent._loadingModel || !ent._spawnModel || !isActive) return;
+      const ex = ent.pos ? ent.pos.x : ent.x;
+      const ez = ent.pos ? ent.pos.z : ent.z;
+      const dx = ex - px;
+      const dz = ez - pz;
+      if (dx * dx + dz * dz <= rSq) {
+        promises.push(this._ensureEntityModel(ent));
+      }
+    };
+    for (let i = 0; i < this.npcEntities.length; i++) {
+      queueIfNear(this.npcEntities[i], true);
+    }
+    for (let i = 0; i < this.trainerEntities.length; i++) {
+      const t = this.trainerEntities[i];
+      queueIfNear(t, !this._isTrainerRemoved(t));
+    }
+    for (let i = 0; i < this.storyEntities.length; i++) {
+      const st = this.storyEntities[i];
+      queueIfNear(st, !((st.isPedestal && st.collected) || st.departed));
+    }
+    for (let i = 0; i < this.orbEntities.length; i++) {
+      const o = this.orbEntities[i];
+      queueIfNear(o, !o.collected);
+    }
+    for (let i = 0; i < this.wildCreatures.length; i++) {
+      const w = this.wildCreatures[i];
+      queueIfNear(w, w.alive);
+    }
+    for (let i = 0; i < this.staticEntities.length; i++) {
+      const s = this.staticEntities[i];
+      queueIfNear(s, !s.defeated);
+    }
+    if (promises.length > 0) {
+      await Promise.all(promises);
+    }
+  }
+
   async _spawnNpcsAndTrainers() {
     const npcList = Array.isArray(NPCS) ? NPCS : Object.values(NPCS || {});
     for (const npc of npcList) {
@@ -4888,14 +5026,6 @@ uniform float uGrassSwayAmp;`
       if (!MAP_ALIGNED) continue;
       const y = getEffectiveGroundHeight(x, z);
       const yaw = parseFacingYaw(npc.yaw ?? npc.facing ?? 0);
-      const inst = await instantiateModel(npc.modelUrl || '/models/npcs/prof_copolla.glb', {
-        targetHeight: 1.6,
-        fallbackColor: 0x38bdf8,
-      });
-      inst.root.position.set(x, y, z);
-      inst.root.rotation.y = yaw;
-      inst.play('Idle');
-      this.group.add(inst.root);
       this.obstacles.push({ x, z, radius: 0.5 });
 
       let kind = npc.kind || npc.role || 'npc';
@@ -4903,9 +5033,16 @@ uniform float uGrassSwayAmp;`
       else if (npc.id === 'mart_clerk') kind = 'shop';
 
       this.npcEntities.push({
+        _entityKind: 'npc',
         data: npc,
         kind,
-        inst,
+        inst: null,
+        _loadingModel: false,
+        _spawnModel: () =>
+          instantiateModel(npc.modelUrl || '/models/npcs/prof_copolla.glb', {
+            targetHeight: 1.6,
+            fallbackColor: 0x38bdf8,
+          }),
         x,
         y,
         z,
@@ -4921,28 +5058,23 @@ uniform float uGrassSwayAmp;`
       if (!MAP_ALIGNED) continue;
       const y = getEffectiveGroundHeight(x, z);
       const yaw = parseFacingYaw(tr.yaw ?? tr.facing ?? 0);
-      const inst = await instantiateModel(tr.modelUrl || '/models/npcs/trainer_scout.glb', {
-        targetHeight: 1.62,
-        fallbackColor: 0xf43f5e,
-      });
-      inst.root.position.set(x, y, z);
-      inst.root.rotation.y = yaw;
-      inst.play('Idle');
-      this.group.add(inst.root);
       const obstacleRef = { x, z, radius: 0.52, dynamic: true };
-
-      const alertSprite = createAlertSprite();
-      alertSprite.position.set(0, 2.15, 0);
-      inst.root.add(alertSprite);
 
       const isBoss = Boolean(tr.badge || tr.badgeId || tr.isGymLeader || tr.isChampion);
       const sightRange =
         typeof tr.sightRange === 'number' ? tr.sightRange : isBoss ? 0 : 7.0;
 
       const trainerEntity = {
+        _entityKind: 'trainer',
         data: tr,
-        inst,
-        alertSprite,
+        inst: null,
+        _loadingModel: false,
+        _spawnModel: () =>
+          instantiateModel(tr.modelUrl || '/models/npcs/trainer_scout.glb', {
+            targetHeight: 1.62,
+            fallbackColor: 0xf43f5e,
+          }),
+        alertSprite: null,
         alertTimer: 0,
         obstacleRef,
         x,
@@ -4956,7 +5088,6 @@ uniform float uGrassSwayAmp;`
         departed: false,
       };
       obstacleRef.isActive = () => !this._isTrainerRemoved(trainerEntity);
-      inst.root.visible = !this._isTrainerRemoved(trainerEntity);
       this.obstacles.push(obstacleRef);
       this.trainerEntities.push(trainerEntity);
     }
@@ -4985,32 +5116,23 @@ uniform float uGrassSwayAmp;`
         ? '/models/joeball.glb'
         : '/models/props/item_orb.glb';
 
-      const inst = await instantiateModel(modelUrl, {
-        targetHeight: isPedestal ? 0.58 : 1.6,
-        fallbackColor: isPedestal ? 0xfacc15 : 0x38bdf8,
-      });
-
       const baseY = isPedestal ? groundY + 0.1 : groundY;
-      inst.root.position.set(x, baseY, z);
-      inst.root.rotation.y = yaw;
-      if (!isPedestal) {
-        inst.play('Idle');
-      }
-
       const collected = Boolean(s.storyFlag && this.storyFlags.has(s.storyFlag));
-      if (isPedestal) {
-        inst.root.visible = !collected;
-      }
-
-      this.group.add(inst.root);
 
       const entity = {
+        _entityKind: 'story',
         data: s,
         kind: 'story_npc',
         storyFlag: s.storyFlag || null,
         isPedestal,
         collected,
-        inst,
+        inst: null,
+        _loadingModel: false,
+        _spawnModel: () =>
+          instantiateModel(modelUrl, {
+            targetHeight: isPedestal ? 0.58 : 1.6,
+            fallbackColor: isPedestal ? 0xfacc15 : 0x38bdf8,
+          }),
         x,
         baseY,
         z,
@@ -5037,13 +5159,15 @@ uniform float uGrassSwayAmp;`
   }
 
   _faceEntityTowardPlayer(ent) {
-    if (!ent || !ent.inst?.root || ent.isPedestal) return;
+    if (!ent || ent.isPedestal) return;
     const dx = this.trainerPos.x - ent.x;
     const dz = this.trainerPos.z - ent.z;
     if (dx * dx + dz * dz < 1e-6) return;
     const yaw = Math.atan2(dx, dz);
     ent.yaw = yaw;
-    ent.inst.root.rotation.y = yaw;
+    if (ent.inst?.root) {
+      ent.inst.root.rotation.y = yaw;
+    }
   }
 
   async _spawnItemOrbs() {
@@ -5054,15 +5178,16 @@ uniform float uGrassSwayAmp;`
       const x = orb.x ?? orb.pos?.x ?? 0;
       const z = orb.z ?? orb.pos?.z ?? 0;
       const y = getEffectiveGroundHeight(x, z);
-      const inst = await instantiateModel('/models/props/item_orb.glb', {
-        targetHeight: 0.58,
-        fallbackColor: 0xfacc15,
-      });
-      inst.root.position.set(x, y + 0.08, z);
-      this.group.add(inst.root);
       this.orbEntities.push({
+        _entityKind: 'orb',
         data: orb,
-        inst,
+        inst: null,
+        _loadingModel: false,
+        _spawnModel: () =>
+          instantiateModel(getItemModelUrl(orb.itemId) || '/models/props/item_orb.glb', {
+            targetHeight: 0.54,
+            fallbackColor: 0xfacc15,
+          }),
         x,
         baseY: y + 0.08,
         z,
@@ -5101,7 +5226,7 @@ uniform float uGrassSwayAmp;`
       const grassTiles = zoneGrassTiles.get(zone.id);
       if (grassTiles && grassTiles.length > 0) {
         const pt = grassTiles[Math.floor(grassTiles.length * 0.5)];
-        await this._createWildInstance(zone, spId, pt.x, pt.z, {
+        this._createWildInstance(zone, spId, pt.x, pt.z, {
           x: pt.x,
           z: pt.z,
           hw: TILE_SIZE * 0.45,
@@ -5111,32 +5236,32 @@ uniform float uGrassSwayAmp;`
         const patches = zone.grassPatches;
         if (Array.isArray(patches) && patches.length > 0) {
           const homePatch = patches[zi % patches.length];
-          await this._createWildInstance(zone, spId, homePatch.x, homePatch.z, homePatch);
+          this._createWildInstance(zone, spId, homePatch.x, homePatch.z, homePatch);
         }
       }
     }
   }
 
-  async _createWildInstance(zone, speciesId, x, z, homePatch = null) {
+  _createWildInstance(zone, speciesId, x, z, homePatch = null) {
     const spec = SPECIES[speciesId];
-    const inst = await instantiateModel(spec.modelUrl, {
-      targetHeight: spec.targetHeight || 1.0,
-    });
     const y = getEffectiveGroundHeight(x, z);
-    inst.root.position.set(x, y, z);
-    inst.play('Idle');
-    this.group.add(inst.root);
 
     const minLvl = zone.levelRange?.[0] ?? 3;
     const maxLvl = zone.levelRange?.[1] ?? minLvl;
     const level = minLvl + Math.floor(Math.random() * (maxLvl - minLvl + 1));
 
     const wild = {
+      _entityKind: 'wild',
       zone,
       homePatch,
       speciesId,
       level,
-      inst,
+      inst: null,
+      _loadingModel: false,
+      _spawnModel: () =>
+        instantiateModel(spec.modelUrl, {
+          targetHeight: spec.targetHeight || 1.0,
+        }),
       pos: new THREE.Vector3(x, y, z),
       target: new THREE.Vector3(x, 0, z),
       waitTimer: 1 + Math.random() * 2.5,
@@ -5166,24 +5291,12 @@ uniform float uGrassSwayAmp;`
         stat.speciesId === 'moltresjoe';
       const baseY = groundY + (stat.isMewtwo ? 0.95 : isFloating ? 0.45 : 0.02);
 
-      const inst = await instantiateModel(
-        spec?.modelUrl || `/models/creatures/${stat.speciesId}.glb`,
-        {
-          targetHeight:
-            spec?.targetHeight ||
-            (stat.isMewtwo ? 1.72 : stat.speciesId === 'snorlaxjoe' ? 1.85 : 1.35),
-          fallbackColor: stat.isMewtwo ? 0xfef08a : 0x38bdf8,
-        }
-      );
-      inst.root.position.set(stat.x, baseY, stat.z);
-      inst.play('Idle');
-      this.group.add(inst.root);
-
       const isDefeated =
         this.defeatedStatics.has(stat.id) ||
         Boolean(stat.aliasId && this.defeatedStatics.has(stat.aliasId));
 
       const entity = {
+        _entityKind: 'static',
         data: stat,
         id: stat.id,
         aliasId: stat.aliasId || null,
@@ -5191,13 +5304,23 @@ uniform float uGrassSwayAmp;`
         level: stat.level,
         isMewtwo: Boolean(stat.isMewtwo),
         isFloating,
-        inst,
+        inst: null,
+        _loadingModel: false,
+        _spawnModel: () =>
+          instantiateModel(
+            spec?.modelUrl || `/models/creatures/${stat.speciesId}.glb`,
+            {
+              targetHeight:
+                spec?.targetHeight ||
+                (stat.isMewtwo ? 1.72 : stat.speciesId === 'snorlaxjoe' ? 1.85 : 1.35),
+              fallbackColor: stat.isMewtwo ? 0xfef08a : 0x38bdf8,
+            }
+          ),
         x: stat.x,
         baseY,
         z: stat.z,
         defeated: isDefeated,
       };
-      entity.inst.root.visible = !entity.defeated;
       this.staticEntities.push(entity);
 
       if (stat.isMewtwo) {
@@ -5711,7 +5834,7 @@ uniform float uGrassSwayAmp;`
       const dx = n.x - px;
       const dz = n.z - pz;
       if (dx * dx + dz * dz <= cullSq) {
-        n.inst.update(dt);
+        n.inst?.update(dt);
       }
     }
     for (let i = 0; i < this.storyEntities.length; i++) {
@@ -5721,12 +5844,12 @@ uniform float uGrassSwayAmp;`
       const dz = st.z - pz;
       const distSq = dx * dx + dz * dz;
       if (st.isPedestal) {
-        if (distSq <= cullSq) {
+        if (distSq <= cullSq && st.inst?.root) {
           st.inst.root.position.y = st.baseY + Math.sin(elapsed * 2.8 + st.phase) * 0.08;
           st.inst.root.rotation.y = elapsed * 1.2 + st.phase;
         }
       } else if (distSq <= cullSq) {
-        st.inst.update(dt);
+        st.inst?.update(dt);
       }
     }
     for (let i = 0; i < this.worldGateEntities.length; i++) {
@@ -5746,9 +5869,9 @@ uniform float uGrassSwayAmp;`
       if (o.collected) continue;
       const odx = o.x - px;
       const odz = o.z - pz;
-      if (odx * odx + odz * odz <= cullSq) {
+      if (odx * odx + odz * odz <= cullSq && o.inst?.root) {
         o.inst.root.position.y = o.baseY + Math.sin(elapsed * 3.0 + o.phase) * 0.12;
-        o.inst.root.rotation.y = elapsed * 1.4 + o.phase;
+        o.inst.root.rotation.y += dt * 1.15;
       }
     }
 
@@ -5759,11 +5882,11 @@ uniform float uGrassSwayAmp;`
       const sdx = s.x - px;
       const sdz = s.z - pz;
       if (sdx * sdx + sdz * sdz <= cullSq) {
-        if (s.isFloating) {
+        if (s.isFloating && s.inst?.root) {
           s.inst.root.position.y = s.baseY + Math.sin(elapsed * 2.2 + i) * 0.18;
           s.inst.root.rotation.y = Math.sin(elapsed * 0.6 + i) * 0.35;
         }
-        s.inst.update(dt);
+        s.inst?.update(dt);
       }
     }
 
@@ -5807,8 +5930,16 @@ uniform float uGrassSwayAmp;`
             );
           }
           w.pos.y = getEffectiveGroundHeight(w.pos.x, w.pos.z);
-          w.inst.root.position.copy(w.pos);
-          w.inst.root.visible = true;
+          if (w.inst?.root) {
+            w.inst.root.position.copy(w.pos);
+            w.inst.root.visible = true;
+          } else {
+            const rdx = w.pos.x - px;
+            const rdz = w.pos.z - pz;
+            if (this._inspectTopDown || rdx * rdx + rdz * rdz <= 68 * 68) {
+              this._ensureEntityModel(w);
+            }
+          }
         }
         continue;
       }
@@ -5825,7 +5956,7 @@ uniform float uGrassSwayAmp;`
           if (d < 0.25) {
             w.moving = false;
             w.waitTimer = 1.6 + Math.random() * 2.8;
-            w.inst.play('Idle');
+            w.inst?.play('Idle');
           } else {
             const spd = 1.65;
             w.pos.x += (dx / d) * spd * dt;
@@ -5843,13 +5974,15 @@ uniform float uGrassSwayAmp;`
               );
             }
             w.pos.y = getEffectiveGroundHeight(w.pos.x, w.pos.z);
-            w.inst.root.position.copy(w.pos);
-            w.inst.root.rotation.y = Math.atan2(dx, dz);
-            w.inst.play('Walk');
+            if (w.inst?.root) {
+              w.inst.root.position.copy(w.pos);
+              w.inst.root.rotation.y = Math.atan2(dx, dz);
+            }
+            w.inst?.play('Walk');
           }
         } else {
           w.waitTimer -= dt;
-          w.inst.play('Idle');
+          w.inst?.play('Idle');
           if (w.waitTimer <= 0) {
             if (w.homePatch) {
               const p = w.homePatch;
@@ -5870,7 +6003,7 @@ uniform float uGrassSwayAmp;`
             w.moving = true;
           }
         }
-        w.inst.update(dt);
+        w.inst?.update(dt);
       }
 
       if (dSq < 33.64) {
@@ -5925,9 +6058,9 @@ uniform float uGrassSwayAmp;`
   _clearTrainerApproach() {
     if (this._trainerApproach?.trainerEntity) {
       const t = this._trainerApproach.trainerEntity;
-      t.alertSprite.visible = false;
+      if (t.alertSprite) t.alertSprite.visible = false;
       t.alertTimer = 0;
-      t.inst.play('Idle');
+      t.inst?.play('Idle');
     }
     this._trainerApproach = null;
     this._trainerAlertPending = false;
@@ -5948,9 +6081,11 @@ uniform float uGrassSwayAmp;`
 
       if (ap.phase === 'alert') {
         ap.timer -= dt;
-        t.alertSprite.visible = true;
-        t.alertSprite.position.y = 2.18 + Math.abs(Math.sin(elapsed * 12)) * 0.14;
-        t.inst.update(dt);
+        if (t.alertSprite) {
+          t.alertSprite.visible = true;
+          t.alertSprite.position.y = 2.18 + Math.abs(Math.sin(elapsed * 12)) * 0.14;
+        }
+        t.inst?.update(dt);
         if (ap.timer <= 0) {
           ap.phase = dist > 1.85 ? 'walk' : 'finish';
           ap.walkTimer = 0;
@@ -5960,8 +6095,10 @@ uniform float uGrassSwayAmp;`
 
       if (ap.phase === 'walk') {
         ap.walkTimer += dt;
-        t.alertSprite.visible = true;
-        t.alertSprite.position.y = 2.15;
+        if (t.alertSprite) {
+          t.alertSprite.visible = true;
+          t.alertSprite.position.y = 2.15;
+        }
         const stopDist = 1.8;
         if (dist > stopDist + 0.05 && ap.walkTimer < 2.2) {
           const walkSpeed = 4.6;
@@ -5972,10 +6109,12 @@ uniform float uGrassSwayAmp;`
           t.z += uz * step;
           t.y = getEffectiveGroundHeight(t.x, t.z);
           t.yaw = Math.atan2(dx, dz);
-          t.inst.root.position.set(t.x, t.y, t.z);
-          t.inst.root.rotation.y = t.yaw;
-          t.inst.play('Walk');
-          t.inst.update(dt);
+          if (t.inst?.root) {
+            t.inst.root.position.set(t.x, t.y, t.z);
+            t.inst.root.rotation.y = t.yaw;
+          }
+          t.inst?.play('Walk');
+          t.inst?.update(dt);
           if (t.obstacleRef) {
             t.obstacleRef.x = t.x;
             t.obstacleRef.z = t.z;
@@ -5990,13 +6129,13 @@ uniform float uGrassSwayAmp;`
       if (ap.phase === 'finish') {
         if (dist > 1e-4) {
           t.yaw = Math.atan2(dx, dz);
-          t.inst.root.rotation.y = t.yaw;
+          if (t.inst?.root) t.inst.root.rotation.y = t.yaw;
           this.trainerYaw = Math.atan2(-dx, -dz);
           this.trainer.root.rotation.y = this.trainerYaw;
         }
-        t.alertSprite.visible = false;
+        if (t.alertSprite) t.alertSprite.visible = false;
         t.alertTimer = 0;
-        t.inst.play('Idle');
+        t.inst?.play('Idle');
         const challenged = t.data;
         this._trainerApproach = null;
         this._trainerAlertPending = false;
@@ -6017,12 +6156,12 @@ uniform float uGrassSwayAmp;`
       const dz = pz - t.z;
       const distSq = dx * dx + dz * dz;
       if (distSq <= cullSq || t.alertTimer > 0) {
-        t.inst.update(dt);
+        t.inst?.update(dt);
       }
 
       if (t.alertTimer > 0 && !this._trainerApproach) {
         t.alertTimer -= dt;
-        if (t.alertTimer <= 0) t.alertSprite.visible = false;
+        if (t.alertTimer <= 0 && t.alertSprite) t.alertSprite.visible = false;
       }
 
       if (
@@ -6143,20 +6282,23 @@ uniform float uGrassSwayAmp;`
     this._trainerAlertPending = true;
     this.keys.clear();
     this.trainer?.play('Idle');
+    if (!t.inst) this._ensureEntityModel(t);
 
     const dx = this.trainerPos.x - t.x;
     const dz = this.trainerPos.z - t.z;
     if (dx * dx + dz * dz > 1e-4) {
       t.yaw = Math.atan2(dx, dz);
-      t.inst.root.rotation.y = t.yaw;
+      if (t.inst?.root) t.inst.root.rotation.y = t.yaw;
       this.trainerYaw = Math.atan2(-dx, -dz);
       if (this.trainer) this.trainer.root.rotation.y = this.trainerYaw;
     }
 
-    t.alertSprite.position.set(0, 2.15, 0);
-    t.alertSprite.visible = true;
+    if (t.alertSprite) {
+      t.alertSprite.position.set(0, 2.15, 0);
+      t.alertSprite.visible = true;
+    }
     t.alertTimer = 3.0;
-    t.inst.play('Idle');
+    t.inst?.play('Idle');
 
     if (typeof this.callbacks.onTrainerSpotted === 'function') {
       this.callbacks.onTrainerSpotted(t.data);

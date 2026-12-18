@@ -1,0 +1,207 @@
+@import './devIndex.css';
+
+.au-player-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--mv-panel);
+  border: 1px solid var(--mv-border);
+}
+
+.au-now-playing {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 240px;
+}
+
+.au-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 26px;
+  padding: 4px 6px;
+  background: var(--mv-panel-alt);
+  border: 1px solid var(--mv-border);
+  border-radius: 6px;
+}
+
+.au-eq span {
+  width: 4px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--mv-accent);
+  transition: height 0.15s ease;
+}
+
+.au-eq.is-playing span:nth-child(1) { animation: eq1 0.55s ease-in-out infinite alternate; }
+.au-eq.is-playing span:nth-child(2) { animation: eq2 0.42s ease-in-out infinite alternate; }
+.au-eq.is-playing span:nth-child(3) { animation: eq3 0.62s ease-in-out infinite alternate; }
+.au-eq.is-playing span:nth-child(4) { animation: eq4 0.48s ease-in-out infinite alternate; }
+.au-eq.is-playing span:nth-child(5) { animation: eq2 0.58s ease-in-out infinite alternate; }
+
+@keyframes eq1 { from { height: 4px; } to { height: 18px; } }
+@keyframes eq2 { from { height: 6px; } to { height: 14px; } }
+@keyframes eq3 { from { height: 5px; } to { height: 19px; } }
+@keyframes eq4 { from { height: 7px; } to { height: 12px; } }
+
+.au-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.au-vol-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--mv-muted);
+}
+
+.au-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.au-tab-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.au-btn {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--mv-border-strong);
+  background: var(--mv-panel-alt);
+  color: var(--mv-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.au-btn:hover {
+  border-color: var(--mv-accent);
+  background: var(--mv-accent-soft);
+}
+
+.au-btn.active {
+  background: var(--mv-accent);
+  border-color: var(--mv-accent);
+  color: #0b101b;
+}
+
+.au-btn.danger {
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #fca5a5;
+}
+
+.au-btn.danger:hover {
+  background: rgba(239, 68, 68, 0.2);
+}
+
+.au-search {
+  min-width: 240px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--mv-border-strong);
+  background: var(--mv-panel);
+  color: var(--mv-text);
+  font-size: 13px;
+}
+
+.au-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.au-track-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: var(--mv-panel);
+  border: 1px solid var(--mv-border);
+  cursor: pointer;
+  text-align: left;
+  color: var(--mv-text);
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.1s ease;
+}
+
+.au-track-card:hover {
+  border-color: var(--mv-border-strong);
+  background: var(--mv-panel-alt);
+}
+
+.au-track-card.active {
+  border-color: var(--mv-accent);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.au-track-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.au-track-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.au-track-cat {
+  font-family: var(--mv-mono);
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--mv-panel-alt);
+  border: 1px solid var(--mv-border);
+  color: var(--mv-muted);
+}
+
+.au-track-meta {
+  font-family: var(--mv-mono);
+  font-size: 11px;
+  color: var(--mv-muted);
+}
+
+.au-cry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.au-sfx-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.au-sfx-group-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mv-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.au-sfx-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

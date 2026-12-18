@@ -1,5 +1,12 @@
 import { SPECIES_LIST } from './creatures.js';
 import { POKERED_MAP_RECTS, tileToWorld } from './pokeredWorldGrid.js';
+import { POKERED_TOWN_NPCS } from './pokeredTownNpcs.js';
+import { POKERED_ROUTE_TRAINERS } from './pokeredRouteTrainers.js';
+import { POKERED_INTERIOR_TRAINERS } from './pokeredInteriorExtras.js';
+import {
+  POKERED_EXTRA_ITEM_ORBS,
+  POKERED_EXTRA_HIDDEN_ITEMS,
+} from './pokeredExtraItems.js';
 
 const MAP_RECT_BY_KEY = new Map(POKERED_MAP_RECTS.map((m) => [m.key, m]));
 
@@ -56,6 +63,8 @@ export const BADGES = {
     color: '#a8a29e',
     desc: 'Awarded for defeating Gym Leader Brock Joe at Pewter Gym. Boosts Attack.',
     tmReward: 'tm34_bide',
+    modelUrl: '/models/badges/boulder_badge.glb',
+    iconUrl: '/models/badges/icons/boulder_badge.png',
   },
   cascade_badge: {
     id: 'cascade_badge',
@@ -66,6 +75,8 @@ export const BADGES = {
     color: '#38bdf8',
     desc: 'Awarded for defeating Gym Leader Misty Joe at Cerulean Gym. Commands Copollamons up to Lv. 30.',
     tmReward: 'tm11_bubble_beam',
+    modelUrl: '/models/badges/cascade_badge.glb',
+    iconUrl: '/models/badges/icons/cascade_badge.png',
   },
   thunder_badge: {
     id: 'thunder_badge',
@@ -76,6 +87,8 @@ export const BADGES = {
     color: '#eab308',
     desc: 'Awarded for defeating Gym Leader Lt. Surge Joe at Vermilion Gym. Boosts Speed and unlocks Fly.',
     tmReward: 'tm24_thunderbolt',
+    modelUrl: '/models/badges/thunder_badge.glb',
+    iconUrl: '/models/badges/icons/thunder_badge.png',
   },
   rainbow_badge: {
     id: 'rainbow_badge',
@@ -86,6 +99,8 @@ export const BADGES = {
     color: '#22c55e',
     desc: 'Awarded for defeating Gym Leader Erika Joe at Celadon Gym. Commands Copollamons up to Lv. 50.',
     tmReward: 'tm21_mega_drain',
+    modelUrl: '/models/badges/rainbow_badge.glb',
+    iconUrl: '/models/badges/icons/rainbow_badge.png',
   },
   soul_badge: {
     id: 'soul_badge',
@@ -96,6 +111,8 @@ export const BADGES = {
     color: '#ec4899',
     desc: 'Awarded for defeating Gym Leader Koga Joe at Fuchsia Gym. Boosts Defense and unlocks Surf.',
     tmReward: 'tm06_toxic',
+    modelUrl: '/models/badges/soul_badge.glb',
+    iconUrl: '/models/badges/icons/soul_badge.png',
   },
   marsh_badge: {
     id: 'marsh_badge',
@@ -106,6 +123,8 @@ export const BADGES = {
     color: '#f59e0b',
     desc: 'Awarded for defeating Gym Leader Sabrina Joe at Saffron Gym. Commands Copollamons up to Lv. 70.',
     tmReward: 'tm46_psywave',
+    modelUrl: '/models/badges/marsh_badge.glb',
+    iconUrl: '/models/badges/icons/marsh_badge.png',
   },
   volcano_badge: {
     id: 'volcano_badge',
@@ -116,6 +135,8 @@ export const BADGES = {
     color: '#ef4444',
     desc: 'Awarded for defeating Gym Leader Blaine Joe at Cinnabar Gym. Boosts Special power.',
     tmReward: 'tm38_fire_blast',
+    modelUrl: '/models/badges/volcano_badge.glb',
+    iconUrl: '/models/badges/icons/volcano_badge.png',
   },
   earth_badge: {
     id: 'earth_badge',
@@ -126,6 +147,8 @@ export const BADGES = {
     color: '#10b981',
     desc: 'Awarded for defeating Gym Leader Giovanni Joe at Viridian Gym. Unlocks the Indigo League!',
     tmReward: 'tm27_fissure',
+    modelUrl: '/models/badges/earth_badge.glb',
+    iconUrl: '/models/badges/icons/earth_badge.png',
   },
 };
 
@@ -143,7 +166,7 @@ export const NPCS = {
     x: -2.2,
     z: -0.5,
     yaw: 0.4,
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/mama_joe.glb',
     dialogue: [
       'Mama Joe: Right! All kids leave home someday. It said so on TV, {PLAYER}!',
       'Prof. Joe next door in Pallet Town is looking for you. Rest up right here anytime your Copollamons get tired!',
@@ -191,7 +214,7 @@ export const NPCS = {
     x: -11,
     z: -11,
     yaw: 0.55,
-    modelUrl: '/models/trainer.glb',
+    modelUrl: '/models/npcs/nurse_joe.glb',
     dialogue: [
       'Welcome to our Kanto Joe-Center, {PLAYER}! We heal your Copollamons back to perfect health—and open PC Box storage!',
     ],
@@ -228,7 +251,7 @@ export const NPCS = {
     x: 7,
     z: -7,
     yaw: -0.35,
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/mama_joe.glb',
     dialogue: [
       'Welcome to Joe-Daycare, {PLAYER}! Leave a Copollamon with me and it’ll gain +1 XP for every step you take across Kanto!',
     ],
@@ -243,7 +266,7 @@ export const NPCS = {
     x: 15,
     z: -7,
     yaw: -0.65,
-    modelUrl: '/models/npcs/rival.glb',
+    modelUrl: '/models/npcs/cooltrainer_joe.glb',
     dialogue: [
       'Step right up to Celadon Joe-Corner, {PLAYER}! Spin the 3-reel Slots to win Coins and exchange them for rare TMs and Copollamons!',
     ],
@@ -261,7 +284,7 @@ export const NPCS = {
     x: -1.6,
     z: -1.7,
     yaw: 0.3,
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/daisy_joe.glb',
     label: 'Talk to Daisy Joe (Town Map)',
     dialogue: [
       'Hi {PLAYER}! {RIVAL} is out at Gramps’s lab! Here—take this KANTO TOWN MAP so you’ll never lose your way across the region!',
@@ -280,7 +303,7 @@ export const NPCS = {
     x: 0,
     z: -5.2,
     yaw: 0,
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/mr_fuji.glb',
     label: 'Rescue Mr. Fuji Joe (Copollamon Tower)',
     dialogue: [
       "Thank you for calming Copollamon Tower's restless spirits! Take this JOE FLUTE—its melody wakes sleeping Snorlajoe!",
@@ -302,7 +325,7 @@ export const NPCS = {
     x: 0,
     z: -6.4,
     yaw: 0,
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/scientist_joe.glb',
     label: 'Talk to Silph Co. President Joe',
     dialogue: [
       'Thank you for driving Team Rocket away from Saffron! Please accept our secret Master Joeball and this loyal Lv.15 Laprajoe!',
@@ -395,7 +418,7 @@ export const TRAINERS = {
     isGymLeader: true,
     badgeId: 'boulder_badge',
     tmReward: 'tm34_bide',
-    modelUrl: '/models/npcs/gym_leader_draco.glb',
+    modelUrl: '/models/npcs/brock_joe.glb',
     rewardMoney: 1386,
     party: [
       { speciesId: 'bouldajoe', level: 12 },
@@ -418,7 +441,7 @@ export const TRAINERS = {
     interiorId: 'cerulean_gym',
     sightRange: 0,
     encounterMusic: 'meetFemaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/lass_joe.glb',
     rewardMoney: 380,
     party: [{ speciesId: 'goldeenjoe', level: 19 }],
     dialogueBefore: [
@@ -443,7 +466,7 @@ export const TRAINERS = {
     isGymLeader: true,
     badgeId: 'cascade_badge',
     tmReward: 'tm11_bubble_beam',
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/misty_joe.glb',
     rewardMoney: 2079,
     party: [
       { speciesId: 'staryujoe', level: 18 },
@@ -495,7 +518,7 @@ export const TRAINERS = {
     isGymLeader: true,
     badgeId: 'thunder_badge',
     tmReward: 'tm24_thunderbolt',
-    modelUrl: '/models/npcs/gym_leader_volt.glb',
+    modelUrl: '/models/npcs/lt_surge_joe.glb',
     rewardMoney: 2376,
     party: [
       { speciesId: 'voltorbjoe', level: 21 },
@@ -519,7 +542,7 @@ export const TRAINERS = {
     interiorId: 'celadon_gym',
     sightRange: 0,
     encounterMusic: 'meetFemaleTrainer',
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/lass_joe.glb',
     rewardMoney: 480,
     party: [
       { speciesId: 'bulbajoe', level: 24 },
@@ -547,7 +570,7 @@ export const TRAINERS = {
     isGymLeader: true,
     badgeId: 'rainbow_badge',
     tmReward: 'tm21_mega_drain',
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/erika_joe.glb',
     rewardMoney: 2871,
     party: [
       { speciesId: 'victreebeljoe', level: 29 },
@@ -599,7 +622,7 @@ export const TRAINERS = {
     isGymLeader: true,
     badgeId: 'soul_badge',
     tmReward: 'tm06_toxic',
-    modelUrl: '/models/npcs/gym_leader_draco.glb',
+    modelUrl: '/models/npcs/koga_joe.glb',
     rewardMoney: 4257,
     party: [
       { speciesId: 'koffingjoe', level: 37 },
@@ -652,7 +675,7 @@ export const TRAINERS = {
     isGymLeader: true,
     badgeId: 'marsh_badge',
     tmReward: 'tm46_psywave',
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/sabrina_joe.glb',
     rewardMoney: 4257,
     party: [
       { speciesId: 'kadabrajoe', level: 38 },
@@ -706,7 +729,7 @@ export const TRAINERS = {
     isGymLeader: true,
     badgeId: 'volcano_badge',
     tmReward: 'tm38_fire_blast',
-    modelUrl: '/models/npcs/gym_leader_volt.glb',
+    modelUrl: '/models/npcs/blaine_joe.glb',
     rewardMoney: 4653,
     party: [
       { speciesId: 'growlithejoe', level: 42 },
@@ -762,7 +785,7 @@ export const TRAINERS = {
     badgeId: 'earth_badge',
     tmReward: 'tm27_fissure',
     requiresBadges: 7,
-    modelUrl: '/models/npcs/gym_leader_draco.glb',
+    modelUrl: '/models/npcs/giovanni_joe.glb',
     rewardMoney: 4950,
     party: [
       { speciesId: 'rhyhornjoe', level: 45 },
@@ -795,7 +818,7 @@ export const TRAINERS = {
     sightRange: 0,
     encounterMusic: 'meetFemaleTrainer',
     requiresBadges: 8,
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/lorelei_joe.glb',
     rewardMoney: 5544,
     party: [
       { speciesId: 'dewgongjoe', level: 54 },
@@ -824,7 +847,7 @@ export const TRAINERS = {
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
     requiresBadges: 8,
-    modelUrl: '/models/npcs/gym_leader_draco.glb',
+    modelUrl: '/models/npcs/bruno_joe.glb',
     rewardMoney: 5742,
     party: [
       { speciesId: 'onixjoe', level: 53 },
@@ -853,7 +876,7 @@ export const TRAINERS = {
     sightRange: 0,
     encounterMusic: 'meetEvilTrainer',
     requiresBadges: 8,
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/agatha_joe.glb',
     rewardMoney: 5940,
     party: [
       { speciesId: 'spectrajoe', level: 56 },
@@ -882,7 +905,7 @@ export const TRAINERS = {
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
     requiresBadges: 8,
-    modelUrl: '/models/npcs/gym_leader_draco.glb',
+    modelUrl: '/models/npcs/lance_joe.glb',
     rewardMoney: 6138,
     party: [
       { speciesId: 'gyaradosjoe', level: 58 },
@@ -1222,7 +1245,7 @@ export const TRAINERS = {
     yaw: Math.PI,
     sightRange: 5,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/bug_catcher.glb',
     rewardMoney: 84,
     party: [
       { speciesId: 'weedlejoe', level: 7 },
@@ -1241,11 +1264,11 @@ export const TRAINERS = {
     name: 'Lass Janice Joe',
     title: 'Lass',
     zone: 'Route 3',
-    ...mapEntityPos('Route3', 28, 8),
-    yaw: -Math.PI / 2,
+    ...mapEntityPos('Route3', 16, 9),
+    yaw: -Math.PI * 0.5,
     sightRange: 5,
     encounterMusic: 'meetFemaleTrainer',
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/lass_joe.glb',
     rewardMoney: 150,
     party: [
       { speciesId: 'rattatajoe', level: 10 },
@@ -1269,7 +1292,7 @@ export const TRAINERS = {
     yaw: 0,
     sightRange: 5,
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/super_nerd.glb',
     rewardMoney: 300,
     party: [
       { speciesId: 'grimerjoe', level: 12 },
@@ -1288,11 +1311,11 @@ export const TRAINERS = {
     name: 'Hiker Jeremy Joe',
     title: 'Hiker',
     zone: 'Route 9',
-    ...mapEntityPos('Route9', 18, 12),
-    yaw: -Math.PI / 2,
+    ...mapEntityPos('Route9', 16, 15),
+    yaw: -Math.PI * 0.5,
     sightRange: 5,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/hiker_joe.glb',
     rewardMoney: 735,
     party: [
       { speciesId: 'bouldajoe', level: 21 },
@@ -1310,11 +1333,11 @@ export const TRAINERS = {
     name: 'Fisher Ned Joe',
     title: 'Fisher',
     zone: 'Route 12 · Silence Bridge',
-    ...mapEntityPos('Route12', 12, 26),
-    yaw: Math.PI,
+    ...mapEntityPos('Route12', 14, 31),
+    yaw: -Math.PI * 0.5,
     sightRange: 5,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/fishing_guru.glb',
     rewardMoney: 840,
     party: [
       { speciesId: 'tentacooljoe', level: 24 },
@@ -1336,7 +1359,7 @@ export const TRAINERS = {
     yaw: 0,
     sightRange: 5,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/rival.glb',
+    modelUrl: '/models/npcs/cooltrainer_joe.glb',
     rewardMoney: 1505,
     party: [
       { speciesId: 'exeggutorjoe', level: 43 },
@@ -1360,7 +1383,7 @@ export const TRAINERS = {
     interiorId: 'pokemon_tower',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/channeler_joe.glb',
     rewardMoney: 720,
     party: [
       { speciesId: 'gastlyjoe', level: 22 },
@@ -1382,7 +1405,7 @@ export const TRAINERS = {
     clearedByTrainer: 'silph_giovanni',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/rocket_grunt.glb',
     rewardMoney: 990,
     party: [
       { speciesId: 'golbatjoe', level: 32 },
@@ -1406,7 +1429,7 @@ export const TRAINERS = {
     departMode: 'vanish',
     sightRange: 0,
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/gym_leader_draco.glb',
+    modelUrl: '/models/npcs/giovanni_joe.glb',
     rewardMoney: 4059,
     party: [
       { speciesId: 'nidojoe', level: 37 },
@@ -1427,11 +1450,11 @@ export const TRAINERS = {
     name: 'Bug Catcher Cale Joe',
     title: 'Bug Catcher',
     zone: 'Route 24 · Nugget Bridge',
-    ...mapEntityPos('Route24', 10, 24),
-    yaw: 0,
+    ...mapEntityPos('Route24', 11, 31),
+    yaw: -Math.PI * 0.5,
     sightRange: 3.5,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/bug_catcher.glb',
     rewardMoney: 160,
     party: [
       { speciesId: 'caterpiejoe', level: 14 },
@@ -1450,8 +1473,8 @@ export const TRAINERS = {
     name: 'Jr. Trainer Ricky Joe',
     title: 'Jr. Trainer',
     zone: 'Route 6',
-    ...mapEntityPos('Route6', 10, 20),
-    yaw: Math.PI,
+    ...mapEntityPos('Route6', 10, 21),
+    yaw: Math.PI * 0.5,
     sightRange: 5,
     encounterMusic: 'meetMaleTrainer',
     modelUrl: '/models/npcs/trainer_scout.glb',
@@ -1472,11 +1495,11 @@ export const TRAINERS = {
     name: 'Biker Lukas Joe',
     title: 'Biker',
     zone: 'Route 17 · Cycling Road',
-    ...mapEntityPos('Route17', 8, 32),
+    ...mapEntityPos('Route17', 7, 32),
     yaw: -Math.PI * 0.5,
     sightRange: 5,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/biker_joe.glb',
     rewardMoney: 580,
     party: [
       { speciesId: 'koffingjoe', level: 28 },
@@ -1499,7 +1522,7 @@ export const TRAINERS = {
     yaw: 0,
     sightRange: 5,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/rival.glb',
+    modelUrl: '/models/npcs/cooltrainer_joe.glb',
     rewardMoney: 1575,
     party: [
       { speciesId: 'persianjoe', level: 44 },
@@ -1527,7 +1550,7 @@ export const TRAINERS = {
     yaw: Math.PI * 0.5,
     sightRange: 4.5,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/bug_catcher.glb',
     rewardMoney: 84,
     party: [
       { speciesId: 'weedlejoe', level: 7 },
@@ -1553,7 +1576,7 @@ export const TRAINERS = {
     yaw: 0,
     sightRange: 4.5,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/bug_catcher.glb',
     rewardMoney: 108,
     party: [
       { speciesId: 'caterpiejoe', level: 9 },
@@ -1576,7 +1599,7 @@ export const TRAINERS = {
     departMode: 'walk_off',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/rocket_grunt.glb',
     rewardMoney: 360,
     party: [
       { speciesId: 'rattatajoe', level: 11 },
@@ -1598,7 +1621,7 @@ export const TRAINERS = {
     interiorId: 'cerulean_gym',
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/swimmer_joe.glb',
     rewardMoney: 320,
     party: [
       { speciesId: 'horseajoe', level: 16 },
@@ -1667,7 +1690,7 @@ export const TRAINERS = {
     clearedByTrainer: 'hideout_giovanni',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/rocket_grunt.glb',
     rewardMoney: 660,
     party: [
       { speciesId: 'rattatajoe', level: 20 },
@@ -1690,7 +1713,7 @@ export const TRAINERS = {
     clearedByTrainer: 'hideout_giovanni',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/rocket_grunt.glb',
     rewardMoney: 720,
     party: [
       { speciesId: 'koffingjoe', level: 21 },
@@ -1717,7 +1740,7 @@ export const TRAINERS = {
     giftKeyItemId: 'silph_scope',
     storyFlag: 'got_silph_scope',
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/gym_leader_draco.glb',
+    modelUrl: '/models/npcs/giovanni_joe.glb',
     rewardMoney: 2871,
     party: [
       { speciesId: 'onixjoe', level: 25 },
@@ -1740,7 +1763,7 @@ export const TRAINERS = {
     interiorId: 'pokemon_tower',
     sightRange: 4.5,
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/channeler_joe.glb',
     rewardMoney: 720,
     party: [
       { speciesId: 'gastlyjoe', level: 23 },
@@ -1813,7 +1836,7 @@ export const TRAINERS = {
     sightRange: 0,
     isBoss: true,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/gym_leader_draco.glb',
+    modelUrl: '/models/npcs/blackbelt_joe.glb',
     rewardMoney: 1850,
     party: [
       { speciesId: 'hitmonleejoe', level: 37 },
@@ -1835,7 +1858,7 @@ export const TRAINERS = {
     interiorId: 'cinnabar_gym',
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/super_nerd.glb',
     rewardMoney: 900,
     party: [
       { speciesId: 'growlithejoe', level: 36 },
@@ -1856,7 +1879,7 @@ export const TRAINERS = {
     interiorId: 'cinnabar_gym',
     sightRange: 0,
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/burglar_joe.glb',
     rewardMoney: 3420,
     party: [
       { speciesId: 'ponytajoe', level: 38 },
@@ -1877,7 +1900,7 @@ export const TRAINERS = {
     interiorId: 'cinnabar_gym',
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/super_nerd.glb',
     rewardMoney: 1000,
     party: [
       { speciesId: 'rapidashjoe', level: 40 },
@@ -1901,7 +1924,7 @@ export const TRAINERS = {
     despawnsOnDefeat: true,
     departMode: 'corner_exit',
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/rocket_grunt.glb',
     rewardMoney: 420,
     party: [
       { speciesId: 'raticatejoe', level: 20 },
@@ -1926,7 +1949,7 @@ export const TRAINERS = {
     departMode: 'vanish',
     clearedByFlag: 'fuji_saved',
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/rocket_grunt.glb',
     rewardMoney: 525,
     party: [
       { speciesId: 'zubatjoe', level: 25 },
@@ -1944,10 +1967,8 @@ export const TRAINERS = {
     name: 'Team Rocket Grunt Joe',
     title: 'Team Rocket',
     zone: 'Cerulean City',
-    pos: { x: 111.3, z: -189.7 },
-    x: 111.3,
-    z: -189.7,
-    yaw: -Math.PI * 0.5,
+    ...mapEntityPos('CeruleanCity', 30, 8),
+    yaw: 0,
     sightRange: 4.5,
     requiresStoryFlag: 'bill_helped',
     despawnsOnDefeat: true,
@@ -1955,7 +1976,7 @@ export const TRAINERS = {
     departDir: { x: 0, z: 1 },
     tmReward: 'tm04_pay_day',
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/rocket_grunt.glb',
     rewardMoney: 595,
     party: [
       { speciesId: 'machopjoe', level: 17 },
@@ -1973,14 +1994,14 @@ export const TRAINERS = {
     name: 'Team Rocket Grunt Joe',
     title: 'Team Rocket',
     zone: 'Route 24 · Nugget Bridge',
-    ...mapEntityPos('Route24', 10, 15),
-    yaw: 0,
+    ...mapEntityPos('Route24', 11, 15),
+    yaw: -Math.PI * 0.5,
     sightRange: 4.5,
     despawnsOnDefeat: true,
     departMode: 'walk_off',
     departDir: { x: 0, z: -1 },
     encounterMusic: 'meetEvilTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/rocket_grunt.glb',
     rewardMoney: 525,
     party: [
       { speciesId: 'ekansjoe', level: 15 },
@@ -1994,6 +2015,8 @@ export const TRAINERS = {
       "With your skills you'd become a top Rocket executive! Remember Team Rocket!",
     ],
   },
+  ...POKERED_ROUTE_TRAINERS,
+  ...POKERED_INTERIOR_TRAINERS,
 };
 
 export const TRAINER_LIST = Object.values(TRAINERS);
@@ -2071,116 +2094,9 @@ export function getStaticEncounterById(staticId) {
   );
 }
 
-export const ITEM_ORBS = [
-  {
-    id: 'orb_r1_potion',
-    zone: 'Route 1',
-    ...mapEntityPos('Route1', 13, 24),
-    itemId: 'potion',
-    qty: 2,
-  },
-  {
-    id: 'orb_vf_greatball',
-    zone: 'Viridian Forest',
-    ...mapEntityPos('Route2', 5, 58),
-    itemId: 'great_joeball',
-    qty: 3,
-  },
-  {
-    id: 'orb_r3_superpotion',
-    zone: 'Route 3',
-    ...mapEntityPos('Route3', 15, 9),
-    itemId: 'super_potion',
-    qty: 2,
-  },
-  {
-    id: 'orb_moon_escaperope',
-    zone: 'Mt. Moon',
-    ...mapEntityPos('Route4', 15, 6),
-    itemId: 'escape_rope',
-    qty: 1,
-  },
-  {
-    id: 'orb_r4_repel',
-    zone: 'Route 4',
-    ...mapEntityPos('Route4', 32, 6),
-    itemId: 'repel',
-    qty: 2,
-  },
-  {
-    id: 'orb_r24_nugget',
-    zone: 'Route 24 · Nugget Bridge',
-    ...mapEntityPos('Route24', 16, 8),
-    itemId: 'joe_nugget',
-    qty: 1,
-  },
-  {
-    id: 'orb_cerulean_ultraball',
-    zone: 'Cerulean Cave',
-    ...mapEntityPos('CeruleanCity', 1, 13),
-    itemId: 'ultra_joeball',
-    qty: 3,
-  },
-  {
-    id: 'orb_r9_superrepel',
-    zone: 'Route 9',
-    ...mapEntityPos('Route9', 26, 8),
-    itemId: 'super_repel',
-    qty: 2,
-  },
-  {
-    id: 'orb_r10_hyperpotion',
-    zone: 'Route 10',
-    ...mapEntityPos('Route10', 6, 21),
-    itemId: 'hyper_potion',
-    qty: 2,
-  },
-  {
-    id: 'orb_r11_revive',
-    zone: 'Route 11',
-    ...mapEntityPos('Route11', 28, 11),
-    itemId: 'revive',
-    qty: 1,
-  },
-  {
-    id: 'orb_cycling_maxpotion',
-    zone: 'Route 17 · Cycling Road',
-    ...mapEntityPos('Route17', 2, 15),
-    itemId: 'max_potion',
-    qty: 1,
-  },
-  {
-    id: 'orb_r14_ultraball',
-    zone: 'Route 14',
-    ...mapEntityPos('Route14', 12, 20),
-    itemId: 'ultra_joeball',
-    qty: 3,
-  },
-  {
-    id: 'orb_safari_fullrestore',
-    zone: 'Safari Zone',
-    ...mapEntityPos('FuchsiaCity', 30, 17),
-    itemId: 'full_restore',
-    qty: 1,
-  },
-  {
-    id: 'orb_victory_masterball',
-    zone: 'Victory Road',
-    ...mapEntityPos('Route23', 16, 68),
-    itemId: 'master_joeball',
-    qty: 1,
-  },
-];
+export const ITEM_ORBS = [...POKERED_EXTRA_ITEM_ORBS];
 
 export const HIDDEN_ITEMS = [
-  {
-    id: 'hidden_viridian_fullheal',
-    zone: 'Viridian City',
-    ...mapPt('ViridianCity', 16, 18),
-    itemId: 'full_heal',
-    qty: 1,
-    hint: 'Tucked beside the shrubs north of Viridian Joe-Center.',
-  },
   {
     id: 'hidden_vf_antidote',
     zone: 'Viridian Forest',
@@ -2192,26 +2108,10 @@ export const HIDDEN_ITEMS = [
   {
     id: 'hidden_moon_ether',
     zone: 'Mt. Moon',
-    ...mapPt('Route4', 11, 6),
+    ...mapPt('Route4', 19, 6),
     itemId: 'ether',
     qty: 1,
     hint: 'Glinting inside a lunar rock crevice along Mt. Moon.',
-  },
-  {
-    id: 'hidden_powerplant_maxrepel',
-    zone: 'Power Plant',
-    ...mapPt('Route10', 3, 42),
-    itemId: 'max_repel',
-    qty: 1,
-    hint: 'Stashed near a humming transformer outside the Power Plant.',
-  },
-  {
-    id: 'hidden_celadon_rarecandy',
-    zone: 'Celadon City',
-    ...mapPt('CeladonCity', 16, 28),
-    itemId: 'rare_candy',
-    qty: 1,
-    hint: 'Hidden behind a hedge south of Celadon Joe-Mart.',
   },
   {
     id: 'hidden_safari_maxpotion',
@@ -2229,6 +2129,7 @@ export const HIDDEN_ITEMS = [
     qty: 1,
     hint: 'Sparkling inside a frozen crystal drift near Seafoam Islands.',
   },
+  ...POKERED_EXTRA_HIDDEN_ITEMS,
 ];
 
 export const STORY_NPCS = [
@@ -2236,8 +2137,8 @@ export const STORY_NPCS = [
     id: 'route1_aide',
     name: 'Mart Sample Joe',
     modelUrl: '/models/npcs/mart_clerk.glb',
-    ...mapPt('Route1', 11, 26),
-    yaw: -Math.PI * 0.5,
+    ...mapPt('Route1', 5, 24),
+    yaw: 0,
     storyFlag: 'r1_potion_sample',
     giftItemId: 'potion',
     giftQty: 1,
@@ -2266,7 +2167,7 @@ export const STORY_NPCS = [
     id: 'bill_joe',
     name: 'Bill Joe (Joemaniac)',
     interiorId: 'bills_cottage',
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/bill_joe.glb',
     ...mapPt('Route25', 47, 4),
     yaw: 0,
     storyFlag: 'bill_helped',
@@ -2294,7 +2195,7 @@ export const STORY_NPCS = [
     name: 'Daisy Joe',
     role: 'story',
     interiorId: 'rival_house',
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/daisy_joe.glb',
     x: -1.6,
     z: -1.7,
     yaw: 0.3,
@@ -2310,7 +2211,7 @@ export const STORY_NPCS = [
     name: 'Mr. Fuji Joe',
     role: 'story',
     interiorId: 'pokemon_tower',
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/mr_fuji.glb',
     x: 0,
     z: -5.2,
     yaw: 0,
@@ -2326,7 +2227,7 @@ export const STORY_NPCS = [
     name: 'Silph President Joe',
     role: 'story',
     interiorId: 'silph_co',
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/scientist_joe.glb',
     x: 0,
     z: -6.4,
     yaw: 0,
@@ -2359,7 +2260,7 @@ export const STORY_NPCS = [
   {
     id: 'viridian_old_man',
     name: 'Grumpy Old Man Joe',
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/mr_fuji.glb',
     ...mapPt('ViridianCity', 18, 4),
     yaw: 0,
     storyFlag: 'delivered_oaks_parcel',
@@ -2375,7 +2276,7 @@ export const STORY_NPCS = [
   {
     id: 'pewter_guide',
     name: 'Pewter Guide Joe',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/gate_guard.glb',
     ...mapPt('PewterCity', 38, 17),
     yaw: -Math.PI * 0.5,
     requiresBadgeId: 'boulder_badge',
@@ -2391,7 +2292,7 @@ export const STORY_NPCS = [
   {
     id: 'saffron_thirsty_guard',
     name: 'Saffron Gate Guard',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/gate_guard.glb',
     ...mapPt('Route7', 10, 9),
     yaw: -Math.PI * 0.5,
     storyFlag: 'saffron_unlocked',
@@ -2409,7 +2310,7 @@ export const STORY_NPCS = [
   {
     id: 'cerulean_cave_guard',
     name: 'Cerulean Cave Guard',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/gate_guard.glb',
     ...mapPt('CeruleanCity', 3, 12),
     yaw: Math.PI * 0.25,
     requiresHallOfFame: true,
@@ -2425,7 +2326,7 @@ export const STORY_NPCS = [
   {
     id: 'route23_badge_guard',
     name: 'League Badge Guard',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/gate_guard.glb',
     ...mapPt('Route22', 7, 6),
     yaw: 0,
     requiresBadges: 8,
@@ -2443,7 +2344,7 @@ export const STORY_NPCS = [
     name: 'S.S. Anne Captain Joe',
     role: 'story',
     interiorId: 'ss_anne',
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/captain_joe.glb',
     x: 0,
     z: -6.2,
     yaw: 0,
@@ -2479,7 +2380,7 @@ export const STORY_NPCS = [
     name: 'Fan Club Chairman Joe',
     role: 'story',
     interiorId: 'vermilion_fan_club',
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/mr_fuji.glb',
     x: 0,
     z: -4.2,
     yaw: 0,
@@ -2496,7 +2397,7 @@ export const STORY_NPCS = [
     name: "Prof. Joe's Aide",
     role: 'story',
     interiorId: 'route2_aide_house',
-    modelUrl: '/models/npcs/mart_clerk.glb',
+    modelUrl: '/models/npcs/scientist_joe.glb',
     x: 0,
     z: -3.5,
     yaw: 0,
@@ -2516,7 +2417,7 @@ export const STORY_NPCS = [
     name: 'Secret House Girl Joe',
     role: 'story',
     interiorId: 'route16_fly_house',
-    modelUrl: '/models/npcs/gym_leader_flora.glb',
+    modelUrl: '/models/npcs/lass_joe.glb',
     x: 0,
     z: -3.5,
     yaw: 0,
@@ -2532,7 +2433,7 @@ export const STORY_NPCS = [
     name: 'Safari Warden Joe',
     role: 'story',
     interiorId: 'warden_house',
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/safari_warden.glb',
     x: 0,
     z: -3.8,
     yaw: 0,
@@ -2552,7 +2453,7 @@ export const STORY_NPCS = [
     name: 'Secret House Attendant',
     role: 'story',
     interiorId: 'safari_secret_house',
-    modelUrl: '/models/npcs/mart_clerk.glb',
+    modelUrl: '/models/npcs/safari_warden.glb',
     x: 0,
     z: -3.5,
     yaw: 0,
@@ -2569,7 +2470,7 @@ export const STORY_NPCS = [
     role: 'story',
     kindType: 'fossil_revive',
     interiorId: 'cinnabar_lab',
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/scientist_joe.glb',
     x: 0,
     z: -4.2,
     yaw: 0,
@@ -2583,7 +2484,7 @@ export const STORY_NPCS = [
     name: 'Pewter Museum Scientist',
     role: 'story',
     interiorId: 'pewter_museum',
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/scientist_joe.glb',
     x: 0,
     z: -4.2,
     yaw: 0,
@@ -2597,7 +2498,7 @@ export const STORY_NPCS = [
   {
     id: 'fishing_guru_vermilion',
     name: 'Fishing Guru (Vermilion)',
-    modelUrl: '/models/npcs/prof_copolla.glb',
+    modelUrl: '/models/npcs/fishing_guru.glb',
     ...mapPt('VermilionCity', 8, 4),
     yaw: Math.PI * 0.5,
     storyFlag: 'got_old_rod',
@@ -2610,8 +2511,8 @@ export const STORY_NPCS = [
   {
     id: 'fishing_guru_fuchsia',
     name: 'Fishing Guru (Fuchsia)',
-    modelUrl: '/models/npcs/prof_copolla.glb',
-    ...mapPt('FuchsiaCity', 31, 28),
+    modelUrl: '/models/npcs/fishing_guru.glb',
+    ...mapPt('FuchsiaCity', 30, 28),
     yaw: 0,
     storyFlag: 'got_good_rod',
     giftKeyItemId: 'good_rod',
@@ -2623,8 +2524,8 @@ export const STORY_NPCS = [
   {
     id: 'fishing_guru_r12',
     name: 'Fishing Guru (Silence Bridge)',
-    modelUrl: '/models/npcs/prof_copolla.glb',
-    ...mapPt('Route12', 11, 78),
+    modelUrl: '/models/npcs/fishing_guru.glb',
+    ...mapPt('Route12', 10, 78),
     yaw: -Math.PI * 0.5,
     storyFlag: 'got_super_rod',
     giftKeyItemId: 'super_rod',
@@ -2650,6 +2551,7 @@ export const STORY_NPCS = [
       'A chilled Celadon Dept. Store rooftop vending machine! Clank! Bought a crisp FRESH WATER for ₽200!',
     ],
   },
+  ...POKERED_TOWN_NPCS,
 ];
 
 export const GYM_GUIDES = {

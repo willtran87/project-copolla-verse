@@ -119,23 +119,25 @@ def _add_chiseled_boulder(
     pal_dk: str,
     rot_euler: tuple[float, float, float] = (0.0, 0.0, 0.0),
     crag_dir: tuple[float, float, float] = (0.4, -0.2, 0.6),
+    segs: int = 7,
+    jitter_amp: float = 1.0,
 ):
     """Build a rugged chiseled low-poly rock boulder with faceted mineral planes."""
     c = Vector(center)
     rx, ry, rz = radii
     rot = Euler(rot_euler, "XYZ").to_matrix()
 
-    segs, rings = 7, 4
-    bot = part.vert(c + rot @ Vector((0.0, 0.0, -rz * 0.96)))
-    top = part.vert(c + rot @ Vector((0.0, 0.0, rz * 0.96)))
+    rings = 4
+    bot = part.vert(c + rot @ Vector((0.0, 0.0, -rz * 0.94)))
+    top = part.vert(c + rot @ Vector((0.0, 0.0, rz * 0.94)))
     ring_verts = []
     for r in range(1, rings):
         phi = -math.pi / 2 + math.pi * r / rings
         cp, sp = math.cos(phi), math.sin(phi)
         row = []
         for s in range(segs):
-            th = 2.0 * math.pi * s / segs + (0.22 if r % 2 == 1 else -0.10)
-            wob = 1.0 + 0.09 * math.sin(3.0 * th + r * 1.7) + 0.06 * math.cos(2.0 * th - r)
+            th = 2.0 * math.pi * s / segs + (0.24 if r % 2 == 1 else -0.12)
+            wob = 1.0 + jitter_amp * (0.12 * math.sin(3.0 * th + r * 1.7) + 0.08 * math.cos(2.0 * th - r))
             local = Vector((rx * wob * cp * math.cos(th), ry * wob * cp * math.sin(th), rz * sp))
             row.append(part.vert(c + rot @ local))
         ring_verts.append(row)
@@ -155,10 +157,10 @@ def _add_chiseled_boulder(
     if d.length > 1e-6:
         d.normalize()
     part.octa(
-        c + Vector((d.x * rx * 0.28, d.y * ry * 0.28, d.z * rz * 0.28)),
-        rx * 0.64,
-        ry * 0.60,
-        rz * 0.62,
+        c + Vector((d.x * rx * 0.30, d.y * ry * 0.30, d.z * rz * 0.30)),
+        rx * 0.66,
+        ry * 0.62,
+        rz * 0.64,
         pal_hi,
     )
 
@@ -172,41 +174,46 @@ def _add_flowing_flame_wave(
     pal_in: str,
     curl_vec: tuple[float, float, float] = (0.0, 0.06, 0.04),
     segs: int = 5,
+    base_pal: str | None = None,
 ):
-    """Build a gracefully S-curved multi-tongue 3D flame plume along a 3-point path."""
-    b, m, t = Vector(pts[0]), Vector(pts[1]), Vector(pts[2])
+    """Build a gracefully S-curved multi-tongue 3D flame plume along a 3-point or 4-point path."""
+    if len(pts) >= 4:
+        b, m1, m2, t = Vector(pts[0]), Vector(pts[1]), Vector(pts[2]), Vector(pts[3])
+        m = m1.lerp(m2, 0.5)
+    else:
+        b, m, t = Vector(pts[0]), Vector(pts[1]), Vector(pts[2])
+        m1 = b.lerp(m, 0.55)
+        m2 = m.lerp(t, 0.45)
     cv = Vector(curl_vec)
+
     # Sculpted rounded flame base tuft
-    body.sphere(b, r_base * 0.92, r_base * 0.98, r_base * 0.92, pal_out, segs=7, rings=4)
-    # Broad outer orange-red flame tongue
-    body.fur_plume(
-        b,
-        m,
-        t,
-        r_base * 1.95,
-        r_base * 1.65,
-        pal_out,
-        pal_mid,
-        segs=segs,
+    body.sphere(b, r_base * 0.90, r_base * 0.98, r_base * 0.90, base_pal or pal_out, segs=7, rings=4)
+
+    # Smooth S-curved outer flame ribbon using catmull-rom lofted rings
+    curve_pts = core.catmull([b, m1 + cv * 0.25, m2 - cv * 0.15, t + cv * 0.35], samples=2)
+    mc = len(curve_pts)
+    rings_out = []
+    for i, p in enumerate(curve_pts):
+        u_t = i / max(1, mc - 1)
+        tan = (curve_pts[min(i + 1, mc - 1)] - curve_pts[max(i - 1, 0)]).normalized()
+        u_ax, v_ax = core.ortho_frame(tan, Vector((0.0, 0.0, 1.0)))
+        env = max(0.03, (0.65 + 0.55 * math.sin(u_t * math.pi * 0.72)) * (1.0 - u_t ** 1.45))
+        rings_out.append(core.axis_ring(p, u_ax, v_ax, r_base * 1.06 * env, r_base * 0.84 * env, segs))
+    body.loft(
+        rings_out,
+        lambda k, _i: pal_mid if k / max(1, mc - 2) >= 0.55 else pal_out,
+        closed=True,
+        cap_start=base_pal or pal_out,
+        cap_end=pal_mid,
     )
-    # Sculpted mid-layer swirling tongue
-    body.fur_plume(
-        b + Vector((0.0, -0.012, 0.010)),
-        m + cv * 0.50,
-        t.lerp(m, 0.12) + cv * 0.30,
-        r_base * 1.48,
-        r_base * 1.25,
-        pal_mid,
-        pal_out,
-        segs=segs,
-    )
+
     # Bright golden inner core tongue
     body.fur_plume(
-        b + Vector((0.0, -0.020, 0.012)),
-        b.lerp(m, 0.85) + cv * 0.25,
-        b.lerp(t, 0.72) + Vector((r_base * 0.14, 0.01, 0.01)),
-        r_base * 1.08,
-        r_base * 0.92,
+        b + Vector((0.0, -0.015, 0.010)),
+        b.lerp(m, 0.82) + cv * 0.32,
+        b.lerp(t, 0.72) + Vector((r_base * 0.16, 0.012, 0.012)),
+        r_base * 1.24,
+        r_base * 1.02,
         pal_in,
         pal_mid,
         segs=5,
@@ -224,57 +231,86 @@ def _add_equine_leg(
     pal_hoof: str,
     flame_pal: tuple[str, str, str] = ("flame_out", "flame_mid", "flame_in"),
 ):
-    """Build a slender articulated equine leg with knee/hock joint, cannon bone, ankle flame & wedge hoof."""
+    """Build a sleek athletic articulated equine leg with knee/hock joint, crisp multi-tongue fetlock flame & wedge hoof."""
     body.tag = tag
     is_front = ly < 0.05
     side = 1.0 if lx >= 0.0 else -1.0
 
     # Muscular upper shoulder/thigh cap
-    body.sphere((lx * 0.88, ly, top_z), 0.064, 0.074, 0.068, pal_coat, segs=8, rings=5)
+    body.sphere((lx * 0.88, ly, top_z), 0.072, 0.078, 0.074, pal_coat, segs=9, rings=5)
 
     if is_front:
         leg_pts = [
-            ((lx * 0.92, ly, top_z), 0.054, 0.062),
-            ((lx * 0.98, ly + 0.016, top_z * 0.68), 0.038, 0.044),
-            ((lx * 0.99, ly - 0.010, top_z * 0.44), 0.031, 0.034),
-            ((lx * 1.00, ly + 0.004, top_z * 0.20), 0.024, 0.026),
-            ((lx * 1.00, ly - 0.008, 0.062), 0.027, 0.029),
+            ((lx * 0.92, ly, top_z), 0.058, 0.064),
+            ((lx * 0.98, ly + 0.016, top_z * 0.68), 0.042, 0.046),
+            ((lx * 0.99, ly - 0.010, top_z * 0.44), 0.032, 0.036),
+            ((lx * 1.00, ly + 0.004, top_z * 0.20), 0.025, 0.027),
+            ((lx * 1.00, ly - 0.008, 0.062), 0.028, 0.030),
         ]
         knee_pt = (lx * 0.99, ly - 0.010, top_z * 0.44)
     else:
         leg_pts = [
-            ((lx * 0.92, ly, top_z), 0.064, 0.076),
-            ((lx * 0.99, ly - 0.018, top_z * 0.72), 0.046, 0.054),
-            ((lx * 1.01, ly + 0.060, top_z * 0.48), 0.034, 0.040),
-            ((lx * 1.00, ly + 0.018, top_z * 0.22), 0.024, 0.027),
-            ((lx * 1.00, ly - 0.006, 0.062), 0.027, 0.029),
+            ((lx * 0.92, ly, top_z), 0.072, 0.082),
+            ((lx * 0.99, ly - 0.018, top_z * 0.72), 0.050, 0.058),
+            ((lx * 1.01, ly + 0.058, top_z * 0.48), 0.036, 0.042),
+            ((lx * 1.00, ly + 0.018, top_z * 0.22), 0.025, 0.028),
+            ((lx * 1.00, ly - 0.006, 0.062), 0.028, 0.030),
         ]
-        knee_pt = (lx * 1.01, ly + 0.060, top_z * 0.48)
+        knee_pt = (lx * 1.01, ly + 0.058, top_z * 0.48)
 
     body.limb(leg_pts, pal_coat, segs=8, cap_start=pal_coat, cap_end=pal_sh, smooth_path=False)
-    body.sphere(knee_pt, 0.031, 0.033, 0.031, pal_sh, segs=7, rings=4)
+    body.sphere(knee_pt, 0.033, 0.035, 0.033, pal_sh, segs=7, rings=4)
 
     # Angled wedge dark-slate equine hoof grounded cleanly at Z=0
     hx, hy = lx, ly - 0.014
-    r_bot = core.ellipse_ring(hx, hy - 0.010, 0.000, 0.036, 0.046, 8)
-    r_mid = core.ellipse_ring(hx, hy - 0.004, 0.028, 0.034, 0.042, 8)
-    r_top = core.ellipse_ring(hx, hy + 0.004, 0.064, 0.028, 0.032, 8)
+    r_bot = core.ellipse_ring(hx, hy - 0.010, 0.000, 0.040, 0.050, 8)
+    r_mid = core.ellipse_ring(hx, hy - 0.004, 0.028, 0.037, 0.045, 8)
+    r_top = core.ellipse_ring(hx, hy + 0.004, 0.064, 0.030, 0.034, 8)
     body.loft([r_bot, r_mid, r_top], pal_hoof, cap_start=pal_hoof, cap_end=pal_hoof)
 
-    # Swept fetlock flame tuft curling up behind the ankle
+    # Multi-tongue swept-back orange-and-gold fetlock flame licks hugging the cannon bone
     _add_flowing_flame_wave(
         body,
         [
-            (hx + 0.006 * side, hy + 0.024, 0.074),
-            (hx + 0.020 * side, hy + 0.095, 0.170),
-            (hx + 0.026 * side, hy + 0.150, 0.265),
+            (hx + 0.006 * side, hy + 0.020, 0.072),
+            (hx + 0.034 * side, hy + 0.088, 0.155),
+            (hx + 0.046 * side, hy + 0.140, 0.255),
+            (hx + 0.022 * side, hy + 0.185, 0.345),
         ],
-        0.030,
+        0.038,
         flame_pal[0],
         flame_pal[1],
         flame_pal[2],
-        curl_vec=(0.012 * side, 0.025, 0.025),
+        curl_vec=(0.022 * side, 0.025, 0.032),
+        segs=6,
+        base_pal=flame_pal[2],
+    )
+    _add_flowing_flame_wave(
+        body,
+        [
+            (hx + 0.012 * side, hy + 0.018, 0.098),
+            (hx + 0.042 * side, hy + 0.062, 0.175),
+            (hx + 0.030 * side, hy + 0.112, 0.262),
+        ],
+        0.030,
+        flame_pal[1],
+        flame_pal[2],
+        flame_pal[2],
+        curl_vec=(-0.016 * side, 0.022, 0.024),
         segs=5,
+        base_pal=flame_pal[2],
+    )
+    _add_curved_blade(
+        body,
+        Vector((hx + 0.004 * side, hy + 0.022, 0.112)),
+        Vector((hx + 0.024 * side, hy + 0.082, 0.195)),
+        Vector((hx + 0.012 * side, hy + 0.142, 0.285)),
+        0.038,
+        0.042,
+        0.016,
+        flame_pal[0],
+        flame_pal[1],
+        up_hint=Vector((1, 0, 0)),
     )
 
 
@@ -293,14 +329,14 @@ def build_gastlyjoe():
         "gas_wisp": "#a87ad4",
     }
     tags = ["root", "body", "head", "gas_a", "gas_b", "wisps"]
-    orb_c = (0.0, -0.01, 0.62)
-    orb_r = (0.285, 0.285, 0.285)
+    orb_c = (0.0, -0.02, 0.62)
+    orb_r = (0.298, 0.298, 0.298)
     head_c = (0.0, orb_c[1] - orb_r[1], orb_c[2])
 
     col = core.reset_scene_state(pal, tags)
     mat_pal = core.make_pbr_materials("Mat_Gastlyjoe")
-    mat_gas_inner = _make_translucent_vc_mat("Mat_Gastlyjoe_GasInner", alpha=0.64, roughness=0.82, emit_strength=0.14)
-    mat_gas_outer = _make_translucent_vc_mat("Mat_Gastlyjoe_GasOuter", alpha=0.40, roughness=0.88, emit_strength=0.20)
+    mat_gas_inner = _make_translucent_vc_mat("Mat_Gastlyjoe_GasInner", alpha=0.52, roughness=0.84, emit_strength=0.14)
+    mat_gas_outer = _make_translucent_vc_mat("Mat_Gastlyjoe_GasOuter", alpha=0.32, roughness=0.90, emit_strength=0.18)
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_Gastlyjoe_Face")
 
@@ -310,11 +346,11 @@ def build_gastlyjoe():
         "Gastlyjoe_Face",
         center=orb_c,
         radius_xyz=orb_r,
-        face_scale=(0.80, 0.78),
+        face_scale=(0.86, 0.84),
         bone_tag="head",
-        rim_part=body,
-        rim_pal="obsidian_rim",
-        rim_width=0.014,
+        rim_part=None,
+        rim_pal=None,
+        rim_width=0.008,
         protrude=0.008,
     )
     core.finalize(
@@ -328,88 +364,89 @@ def build_gastlyjoe():
         base_override="#ffffff",
     )
 
-    # Sleek faceted dark charcoal/obsidian core orb
-    body.tag = "body"
-    body.sphere(orb_c, orb_r[0], orb_r[1], orb_r[2], "obsidian", segs=16, rings=9)
-    body.sphere((0.0, 0.04, 0.62), 0.255, 0.240, 0.255, "obsidian_dk", segs=12, rings=6)
-    core.finalize(body, mat_pal, col, seed=202, jitter=0.022, shade_min=0.72)
+    # Sleek faceted dark charcoal/obsidian core orb bound rigidly with Head so face never clips during animation
+    body.tag = "head"
+    body.sphere(orb_c, orb_r[0], orb_r[1], orb_r[2], "obsidian", segs=18, rings=10)
+    body.sphere((0.0, 0.03, 0.62), 0.265, 0.245, 0.265, "obsidian_dk", segs=12, rings=6)
+    core.finalize(body, mat_pal, col, seed=202, jitter=0.018, shade_min=0.74)
 
-    # Layer 1: Billowing translucent inner purple cloud miasma (slimmer in Y, organic smoky swirls)
+    # Layer 1: Asymmetrical swirling inner purple gas halo behind & curling around the obsidian orb
     gas_in = core.Part("Gastlyjoe_GasInner")
     inner_clouds = [
-        ("gas_a", (0.00, 0.14, 0.64), (0.35, 0.18, 0.34), "gas_deep"),
-        ("gas_a", (0.24, 0.12, 0.80), (0.24, 0.14, 0.23), "gas_violet"),
-        ("gas_b", (-0.23, 0.11, 0.78), (0.23, 0.14, 0.22), "gas_violet"),
-        ("gas_a", (0.31, 0.12, 0.56), (0.22, 0.13, 0.21), "gas_deep"),
-        ("gas_b", (-0.29, 0.10, 0.54), (0.21, 0.13, 0.20), "gas_deep"),
-        ("gas_a", (0.14, 0.14, 0.94), (0.21, 0.13, 0.20), "gas_orchid"),
-        ("gas_b", (-0.12, 0.13, 0.92), (0.19, 0.12, 0.18), "gas_violet"),
-        ("gas_a", (0.18, 0.14, 0.36), (0.21, 0.13, 0.18), "gas_deep"),
-        ("gas_b", (-0.18, 0.14, 0.37), (0.20, 0.13, 0.17), "gas_deep"),
-        ("gas_a", (0.00, 0.24, 0.64), (0.25, 0.15, 0.24), "gas_violet"),
+        ("gas_a", (0.00, 0.17, 0.64), (0.34, 0.28, 0.34), "gas_deep"),
+        ("gas_a", (0.26, 0.11, 0.82), (0.22, 0.20, 0.21), "gas_violet"),
+        ("gas_b", (-0.23, 0.12, 0.78), (0.20, 0.19, 0.19), "gas_violet"),
+        ("gas_a", (0.34, 0.10, 0.56), (0.21, 0.20, 0.20), "gas_deep"),
+        ("gas_b", (-0.30, 0.11, 0.52), (0.19, 0.19, 0.18), "gas_deep"),
+        ("gas_a", (0.16, 0.13, 0.94), (0.19, 0.18, 0.18), "gas_orchid"),
+        ("gas_b", (-0.12, 0.14, 0.90), (0.17, 0.17, 0.16), "gas_violet"),
+        ("gas_a", (0.20, 0.14, 0.36), (0.19, 0.18, 0.17), "gas_deep"),
+        ("gas_b", (-0.18, 0.14, 0.35), (0.18, 0.18, 0.16), "gas_deep"),
+        ("gas_a", (0.00, 0.30, 0.64), (0.27, 0.25, 0.27), "gas_violet"),
     ]
     for tag, ctr, rads, pk in inner_clouds:
         gas_in.tag = tag
-        gas_in.sphere(ctr, rads[0], rads[1], rads[2], pk, segs=9, rings=5)
+        gas_in.sphere(ctr, rads[0], rads[1], rads[2], pk, segs=11, rings=6)
 
-    for idx in range(7):
-        ang = 2.0 * math.pi * idx / 7.0 + 0.35
+    for idx in range(6):
+        ang = 2.0 * math.pi * idx / 6.0 + 0.42
         gas_in.tag = "gas_a" if idx % 2 == 0 else "gas_b"
-        b_pt = Vector((math.cos(ang) * 0.24, 0.08, orb_c[2] + math.sin(ang) * 0.24))
-        m_pt = Vector((math.cos(ang + 0.28) * 0.40, 0.14, orb_c[2] + math.sin(ang + 0.28) * 0.39))
-        t_pt = Vector((math.cos(ang + 0.52) * 0.52, 0.19, orb_c[2] + math.sin(ang + 0.52) * 0.50))
-        gas_in.fur_plume(b_pt, m_pt, t_pt, 0.25, 0.14, "gas_violet", "gas_orchid", segs=6)
+        m_pt = Vector((math.cos(ang + 0.24) * 0.36, 0.18, orb_c[2] + math.sin(ang + 0.24) * 0.35))
+        t_pt = Vector((math.cos(ang + 0.46) * 0.44, 0.26, orb_c[2] + math.sin(ang + 0.46) * 0.42))
+        gas_in.sphere(m_pt, 0.125, 0.118, 0.125, "gas_violet", segs=9, rings=5)
+        gas_in.sphere(t_pt, 0.088, 0.085, 0.088, "gas_orchid", segs=8, rings=5)
 
-    core.finalize(gas_in, mat_gas_inner, col, seed=203, jitter=0.025, shade_min=0.78)
+    core.finalize(gas_in, mat_gas_inner, col, seed=203, jitter=0.022, shade_min=0.78)
 
-    # Layer 2: Outer asymmetrical billowing smoke clouds & drifting round smoke droplets
+    # Layer 2: Outer asymmetrical billowing smoke tendrils & drifting round smoke droplets
     gas_out = core.Part("Gastlyjoe_GasOuter")
     outer_clouds = [
-        ("gas_b", (0.37, 0.13, 0.88), (0.22, 0.13, 0.20), "gas_orchid"),
-        ("gas_a", (0.47, 0.14, 0.66), (0.21, 0.13, 0.21), "gas_wisp"),
-        ("gas_b", (0.35, 0.14, 0.39), (0.19, 0.12, 0.17), "gas_orchid"),
-        ("gas_a", (0.06, 0.14, 1.02), (0.21, 0.13, 0.19), "gas_orchid"),
-        ("gas_b", (-0.29, 0.13, 0.92), (0.18, 0.12, 0.17), "gas_violet"),
-        ("gas_a", (-0.43, 0.14, 0.68), (0.19, 0.12, 0.18), "gas_orchid"),
-        ("gas_b", (-0.34, 0.14, 0.42), (0.17, 0.12, 0.16), "gas_violet"),
-        ("gas_a", (0.00, 0.15, 0.25), (0.20, 0.12, 0.14), "gas_deep"),
-        ("gas_b", (0.23, 0.18, 0.98), (0.16, 0.11, 0.16), "gas_wisp"),
-        ("gas_a", (0.52, 0.17, 0.48), (0.15, 0.11, 0.15), "gas_orchid"),
+        ("gas_b", (0.39, 0.13, 0.89), (0.20, 0.19, 0.19), "gas_orchid"),
+        ("gas_a", (0.49, 0.15, 0.66), (0.20, 0.19, 0.20), "gas_wisp"),
+        ("gas_b", (0.37, 0.14, 0.38), (0.18, 0.17, 0.17), "gas_orchid"),
+        ("gas_a", (0.08, 0.14, 1.02), (0.19, 0.18, 0.18), "gas_orchid"),
+        ("gas_b", (-0.29, 0.14, 0.91), (0.17, 0.17, 0.16), "gas_violet"),
+        ("gas_a", (-0.42, 0.15, 0.66), (0.18, 0.17, 0.17), "gas_orchid"),
+        ("gas_b", (-0.33, 0.15, 0.40), (0.16, 0.16, 0.15), "gas_violet"),
+        ("gas_a", (0.00, 0.15, 0.26), (0.19, 0.18, 0.14), "gas_deep"),
+        ("gas_b", (0.24, 0.20, 0.99), (0.15, 0.15, 0.15), "gas_wisp"),
+        ("gas_a", (0.53, 0.20, 0.48), (0.15, 0.15, 0.15), "gas_orchid"),
+        ("gas_b", (0.00, 0.34, 0.64), (0.22, 0.22, 0.23), "gas_orchid"),
     ]
     for tag, ctr, rads, pk in outer_clouds:
         gas_out.tag = tag
-        gas_out.sphere(ctr, rads[0], rads[1], rads[2], pk, segs=8, rings=5)
+        gas_out.sphere(ctr, rads[0], rads[1], rads[2], pk, segs=10, rings=6)
 
     for idx, (ang, r0, r1, r2) in enumerate(
         (
-            (0.45, 0.34, 0.54, 0.68),
-            (1.30, 0.34, 0.52, 0.66),
-            (2.35, 0.34, 0.50, 0.62),
-            (3.45, 0.32, 0.48, 0.58),
-            (5.45, 0.34, 0.53, 0.65),
+            (0.45, 0.34, 0.47, 0.56),
+            (1.30, 0.34, 0.46, 0.55),
+            (2.35, 0.34, 0.45, 0.53),
+            (3.45, 0.32, 0.43, 0.50),
+            (5.45, 0.34, 0.47, 0.55),
         )
     ):
         gas_out.tag = "gas_b" if idx % 2 == 0 else "gas_a"
-        p0 = Vector((math.cos(ang) * r0, 0.10, orb_c[2] + math.sin(ang) * r0))
-        p1 = Vector((math.cos(ang + 0.25) * r1, 0.14, orb_c[2] + math.sin(ang + 0.25) * r1))
-        p2 = Vector((math.cos(ang + 0.48) * r2, 0.18, orb_c[2] + math.sin(ang + 0.48) * r2))
-        gas_out.fur_plume(p0, p1, p2, 0.20, 0.10, "gas_orchid", "gas_wisp", segs=5)
+        p1 = Vector((math.cos(ang + 0.22) * r1, 0.18, orb_c[2] + math.sin(ang + 0.22) * r1))
+        p2 = Vector((math.cos(ang + 0.40) * r2, 0.26, orb_c[2] + math.sin(ang + 0.40) * r2))
+        gas_out.sphere(p1, 0.105, 0.102, 0.105, "gas_orchid", segs=9, rings=5)
+        gas_out.sphere(p2, 0.078, 0.076, 0.078, "gas_wisp", segs=8, rings=5)
 
     # Detached round floating smoke droplets around the asymmetrical cloud halo
     gas_out.tag = "wisps"
     for wx, wy, wz, rx, rz, pk in (
-        (0.54, 0.16, 0.96, 0.056, 0.060, "gas_wisp"),
-        (-0.48, 0.15, 0.95, 0.048, 0.052, "gas_orchid"),
-        (0.62, 0.19, 0.60, 0.054, 0.056, "gas_wisp"),
-        (-0.56, 0.17, 0.48, 0.046, 0.048, "gas_orchid"),
-        (0.14, 0.20, 1.18, 0.050, 0.054, "gas_wisp"),
-        (-0.20, 0.20, 1.12, 0.040, 0.044, "gas_orchid"),
-        (0.42, 0.21, 0.26, 0.048, 0.044, "gas_violet"),
-        (-0.34, 0.21, 0.24, 0.042, 0.040, "gas_violet"),
+        (0.55, 0.11, 0.96, 0.060, 0.064, "gas_wisp"),
+        (-0.48, 0.09, 0.95, 0.052, 0.056, "gas_orchid"),
+        (0.62, 0.17, 0.60, 0.058, 0.060, "gas_wisp"),
+        (-0.56, 0.14, 0.48, 0.050, 0.052, "gas_orchid"),
+        (0.14, 0.17, 1.18, 0.054, 0.058, "gas_wisp"),
+        (-0.20, 0.19, 1.12, 0.044, 0.048, "gas_orchid"),
+        (0.42, 0.21, 0.26, 0.052, 0.048, "gas_violet"),
+        (-0.34, 0.21, 0.24, 0.046, 0.044, "gas_violet"),
     ):
-        gas_out.sphere((wx, wy, wz), rx, rx * 0.82, rz, pk, segs=7, rings=4)
+        gas_out.sphere((wx, wy, wz), rx, rx * 0.94, rz, pk, segs=9, rings=5)
 
-    core.finalize(gas_out, mat_gas_outer, col, seed=204, jitter=0.024, shade_min=0.80)
+    core.finalize(gas_out, mat_gas_outer, col, seed=204, jitter=0.020, shade_min=0.80)
 
     bones = [
         ("Root", None, (0.0, 0.0, 0.20), (0.0, 0.0, 0.42)),
@@ -532,14 +569,14 @@ def build_gastlyjoe():
 def build_dittojoe():
     pal = {
         "skin": joe_face.JOE_SKIN_HEX,
-        "slime_pink": "#d094db",
-        "slime_hi": "#e4b8ed",
-        "slime_dk": "#a268b0",
-        "slime_lilac": "#bd7ec9",
+        "lilac_pink": "#d094db",
+        "lilac_hi": "#e4b8ed",
+        "lilac_dk": "#a268b0",
+        "lilac_mid": "#bd7ec9",
     }
     tags = ["root", "body", "head", "arm_l", "arm_r"]
-    blob_c = (0.0, 0.02, 0.33)
-    blob_r = (0.35, 0.26, 0.23)
+    blob_c = (0.0, 0.01, 0.345)
+    blob_r = (0.375, 0.290, 0.285)
     head_c = (0.0, blob_c[1] - blob_r[1], blob_c[2])
 
     col = core.reset_scene_state(pal, tags)
@@ -552,12 +589,12 @@ def build_dittojoe():
         "Dittojoe_Face",
         center=blob_c,
         radius_xyz=blob_r,
-        face_scale=(0.68, 0.66),
+        face_scale=(0.74, 0.72),
         bone_tag="body",
-        rim_part=body,
-        rim_pal="slime_lilac",
-        rim_width=0.012,
-        protrude=0.008,
+        rim_part=None,
+        rim_pal=None,
+        rim_width=0.008,
+        protrude=0.012,
     )
     core.finalize(
         head_part,
@@ -570,76 +607,90 @@ def build_dittojoe():
         base_override="#ffffff",
     )
 
-    # Smoothly sloping continuous amorphous slime mound with wavy spreading skirt & smooth domes
-    z_levels = [0.00, 0.055, 0.125, 0.200, 0.275, 0.345, 0.415, 0.475, 0.525, 0.558]
-    n_seg = 18
+    # v6: plump, upright, wavy-edged lavender jelly blob. Crisp flat-shaded jelly facets (no smoothing),
+    # a lobed puddle hem, rounded dome crown and gentle asymmetric wobble. Front blends onto Joe's ellipsoid.
+    H = 0.650
+    t_levels = [0.0, 0.035, 0.085, 0.15, 0.23, 0.32, 0.41, 0.50, 0.59, 0.68, 0.76, 0.83, 0.89, 0.94, 0.975]
+    n_seg = 22
     rings = []
-    for k, z in enumerate(z_levels):
-        t = z / 0.56
-        s_rx = 0.49 * (1.0 - 0.52 * (t ** 1.35)) + 0.025 * math.sin(math.pi * t)
-        s_ry = 0.35 * (1.0 - 0.48 * (t ** 1.35)) + 0.020 * math.sin(math.pi * t)
+    for k, tl in enumerate(t_levels):
+        z = tl * H
+        dome = max(0.0, 1.0 - tl ** 2.5) ** 0.5
+        flare = 0.095 * ((1.0 - min(1.0, tl / 0.30)) ** 2.0)
+        belly = 0.028 * math.sin(math.pi * min(1.0, tl * 1.1))
+        s_rx = 0.385 * dome + flare + belly
+        s_ry = 0.298 * dome + flare * 0.80 + belly * 0.8
 
-        sv = max(-0.92, min(0.92, (z - blob_c[2]) / blob_r[2]))
+        sv = max(-0.95, min(0.95, (z - blob_c[2]) / blob_r[2]))
         cv = math.sqrt(max(0.0, 1.0 - sv * sv))
         e_rx = blob_r[0] * cv
         e_ry = blob_r[1] * cv
 
-        face_h_w = max(0.0, min(1.0, (z - 0.14) / 0.08)) * max(0.0, min(1.0, (0.53 - z) / 0.07))
-        skirt_w = max(0.0, 1.0 - z / 0.24)
-        mid_w = math.sin(math.pi * t)
-        crown_w = max(0.0, (z - 0.44) / 0.14)
+        face_h_w = max(0.0, min(1.0, (z - 0.12) / 0.07)) * max(0.0, min(1.0, (0.58 - z) / 0.07))
+        skirt_w = max(0.0, 1.0 - tl / 0.30) ** 1.2
+        mid_w = math.sin(math.pi * min(1.0, tl))
+        crown_w = max(0.0, (tl - 0.55) / 0.45)
 
         ring = []
         for i in range(n_seg):
             th = -math.pi / 2 + 2.0 * math.pi * i / n_seg
             ct, st = math.cos(th), math.sin(th)
-            back_side = max(0.0, min(1.0, (st + 0.35) / 0.85))
+            back_side = max(0.0, min(1.0, (st + 0.30) / 0.85))
             face_blend = face_h_w * (1.0 - back_side)
 
             rx = s_rx * (1.0 - face_blend) + e_rx * face_blend
             ry = s_ry * (1.0 - face_blend) + e_ry * face_blend
 
             lobe_mod = (
-                skirt_w * (0.14 * math.cos(5.0 * th + 0.30) + 0.06 * math.sin(3.0 * th - 0.40))
-                + mid_w * back_side * 0.06 * math.cos(3.0 * th + 0.55)
-                + crown_w * (0.09 * math.cos(2.0 * th + 0.18) + 0.04 * math.sin(3.0 * th))
+                skirt_w * (0.13 * math.cos(6.0 * th + 0.35) + 0.06 * math.sin(3.0 * th - 0.50))
+                + mid_w * back_side * 0.05 * math.cos(3.0 * th + 0.55)
+                + crown_w * (0.045 * math.cos(3.0 * th + 0.35) + 0.02 * math.sin(2.0 * th - 0.25))
             )
-            w = 1.0 + lobe_mod * (1.0 - face_blend)
-            z_off = skirt_w * 0.012 * math.sin(5.0 * th) * (1.0 - t) + crown_w * 0.016 * math.cos(2.0 * th + 0.25)
+            w = 1.0 + lobe_mod * (1.0 - face_blend * 0.90)
+            z_off = skirt_w * 0.018 * math.sin(6.0 * th + 0.3) * (1.0 - tl) + crown_w * 0.030 * math.cos(2.0 * th + 0.30)
             ring.append(Vector((rx * ct * w, blob_c[1] + ry * st * w, max(0.0, z + z_off))))
         rings.append(ring)
 
     body.tag = "body"
     vr = body.loft(
         rings,
-        lambda k, _i: "slime_dk" if k <= 1 else ("slime_lilac" if k == 2 else ("slime_hi" if k >= 7 else "slime_pink")),
-        cap_start="slime_dk",
-        cap_end="slime_hi",
+        "lilac_pink",
+        cap_start="lilac_mid",
+        cap_end="lilac_hi",
     )
     for v in vr[0] + vr[1]:
         v[body.vtag] = core.TAG_IDX["root"]
 
-    # Gentle soft crown undulations integrated smoothly into the top dome
-    body.tag = "head"
-    body.sphere((-0.115, 0.025, 0.515), 0.160, 0.135, 0.068, "slime_hi", segs=10, rings=5)
-    body.sphere((0.120, 0.032, 0.505), 0.152, 0.128, 0.064, "slime_hi", segs=10, rings=5)
-    body.sphere((0.005, 0.038, 0.508), 0.145, 0.122, 0.056, "slime_hi", segs=9, rings=5)
-
-    # Soft rounded amoeba pseudo-arm lobes bulging gently from the flanks (zero flat-capped cylinders!)
-    for side, tag, az in ((1, "arm_l", 0.355), (-1, "arm_r", 0.335)):
+    # Soft rounded pseudopod arms: short plump drooping lobes that grow out of the flanks (no spiky stretching).
+    for side, tag, drop in ((1, "arm_l", 0.0), (-1, "arm_r", 0.03)):
         body.tag = tag
-        body.sphere((0.26 * side, 0.00, az - 0.015), 0.122, 0.110, 0.095, "slime_pink", segs=9, rings=5)
-        body.sphere((0.35 * side, -0.012, az + 0.022), 0.094, 0.086, 0.078, "slime_hi", segs=9, rings=5)
-        body.sphere((0.41 * side, -0.020, az + 0.042), 0.064, 0.060, 0.056, "slime_hi", segs=8, rings=5)
+        body.limb(
+            [
+                ((0.27 * side, 0.03, 0.37), 0.130, 0.120),
+                ((0.38 * side, 0.02, 0.33 - drop), 0.112, 0.104),
+                ((0.46 * side, 0.01, 0.26 - drop), 0.096, 0.090),
+                ((0.49 * side, 0.00, 0.20 - drop), 0.078, 0.074),
+            ],
+            "lilac_pink",
+            segs=10,
+            cap_start="lilac_pink",
+            cap_end="lilac_hi",
+            smooth_path=True,
+        )
+        body.sphere((0.49 * side, 0.00, 0.20 - drop), 0.086, 0.080, 0.080, "lilac_hi", segs=10, rings=6)
 
-    core.finalize(body, mat_pal, col, seed=212, jitter=0.022, shade_min=0.74)
+    # Soft rounded crown bump rising out of the dome (head bone) for a plump jelly top.
+    body.tag = "head"
+    body.sphere((-0.03, 0.05, 0.585), 0.160, 0.135, 0.070, "lilac_hi", segs=12, rings=6)
+
+    core.finalize(body, mat_pal, col, seed=212, jitter=0.020, shade_min=0.74, faceted=True)
 
     bones = [
         ("Root", None, (0.0, 0.02, 0.06), (0.0, 0.02, 0.18)),
-        ("Body", "Root", (0.0, 0.02, 0.14), (0.0, 0.02, 0.44)),
-        ("Head", "Body", (0.0, 0.03, 0.48), (0.0, 0.03, 0.62)),
-        ("Arm.L", "Body", (0.27, 0.00, 0.35), (0.45, -0.03, 0.40)),
-        ("Arm.R", "Body", (-0.27, 0.00, 0.33), (-0.45, -0.03, 0.38)),
+        ("Body", "Root", (0.0, 0.02, 0.14), (0.0, 0.02, 0.50)),
+        ("Head", "Body", (0.0, 0.03, 0.52), (0.0, 0.03, 0.70)),
+        ("Arm.L", "Body", (0.27, 0.03, 0.37), (0.49, 0.0, 0.20)),
+        ("Arm.R", "Body", (-0.27, 0.03, 0.37), (-0.49, 0.0, 0.17)),
     ]
     arm = core.build_armature_from_spec("Dittojoe", bones, col)
     core.skin_by_tags(
@@ -767,9 +818,9 @@ def build_pidgeottojoe():
         "brown": "#9b673f",
         "brown_dk": "#6b4326",
         "cream": "#f6ead0",
-        "crest": "#e2476f",
-        "crest_hi": "#ff6f8d",
-        "crest_dk": "#b83155",
+        "crest": "#e4566e",
+        "crest_hi": "#f68295",
+        "crest_dk": "#b8364e",
         "gold": "#e8b44c",
         "leg_pink": "#d6a092",
         "beak": "#eab5b5",
@@ -777,7 +828,7 @@ def build_pidgeottojoe():
     }
     tags = ["root", "body", "head", "wing_l", "wing_r", "tail", "leg_l", "leg_r"]
     head_c = (0.0, -0.175, 0.800)
-    head_r = (0.148, 0.162, 0.132)
+    head_r = (0.156, 0.168, 0.138)
     col, mat_pal, body = _setup_sculpted_creature(
         "Pidgeottojoe",
         pal,
@@ -786,69 +837,114 @@ def build_pidgeottojoe():
         head_r=head_r,
         seed=221,
         head_pal="brown",
-        rim_pal="cream",
-        face_scale=(0.84, 0.80),
-        segs=12,
-        rings=8,
-        rim_width=0.012,
+        rim_pal=None,
+        face_scale=(0.86, 0.82),
+        segs=14,
+        rings=9,
+        rim_width=0.008,
         protrude=0.008,
         mat_kind="body",
     )
 
-    # Cream raptor cheek patches & dark eye-streak accents
+    # Cream raptor cheek plumage, dark raptor eye-streak accents & sleek hooked beak below Joe's chin
     body.tag = "head"
+    body.limb(
+        [
+            ((0.0, -0.275, 0.712), 0.050, 0.028),
+            ((0.0, -0.358, 0.706), 0.025, 0.018),
+            ((0.0, -0.402, 0.690), 0.005, 0.005),
+        ],
+        "beak",
+        segs=7,
+        cap_start="beak",
+        cap_end="beak",
+        smooth_path=False,
+    )
     for side in (1, -1):
-        body.sphere((0.098 * side, -0.175, 0.765), 0.064, 0.072, 0.054, "cream", segs=8, rings=5)
-        body.cone((0.095 * side, -0.20, 0.840), (0.155 * side, -0.09, 0.865), 0.024, "brown_dk", segs=5)
+        body.sphere((0.100 * side, -0.172, 0.762), 0.064, 0.074, 0.056, "cream", segs=9, rings=5)
+        streak = [
+            Vector((0.102 * side, -0.212, 0.835)),
+            Vector((0.155 * side, -0.145, 0.855)),
+            Vector((0.158 * side, -0.075, 0.800)),
+            Vector((0.122 * side, -0.145, 0.788)),
+        ]
+        body.bevel_plate(streak, Vector((-0.016 * side, 0.018, 0.0)), "brown_dk", "brown", "brown_dk", bevel=0.20)
 
-    # Sweeping layered crimson crest plumes draping gracefully back past the nape
-    _add_curved_blade(
-        body,
-        Vector((0.0, -0.20, 0.91)),
-        Vector((0.0, 0.00, 1.07)),
-        Vector((0.0, 0.36, 0.95)),
-        0.105,
-        0.138,
-        0.034,
+    # Graceful sweeping backward-flowing tapered rose-pink head crest feathers (matching #017 ref!)
+    def _add_swept_crest_feather(pts_raw, w0, w_mid, thick, p_top, p_bot):
+        pts = core.catmull([Vector(p) for p in pts_raw], samples=3)
+        m = len(pts)
+        rings = []
+        for i, p in enumerate(pts):
+            t = i / max(1, m - 1)
+            tan = pts[min(i + 1, m - 1)] - pts[max(i - 1, 0)]
+            u, v = core.ortho_frame(tan, Vector((0, 0, 1)))
+            if u.x < 0:
+                u = -u
+            w = (w0 * (1.0 - t) + w_mid * math.sin(math.pi * min(1.0, t * 1.15))) * (1.0 - t ** 1.65)
+            w = max(0.004, w)
+            th = max(0.003, thick * (1.0 - 0.78 * (t ** 1.4)))
+            hw, ht = w * 0.5, th * 0.5
+            rings.append(
+                [
+                    p + u * hw - v * (ht * 0.10),
+                    p + u * (hw * 0.45) + v * (ht * 0.55),
+                    p + v * ht,
+                    p - u * (hw * 0.45) + v * (ht * 0.55),
+                    p - u * hw - v * (ht * 0.10),
+                    p - v * (ht * 0.60),
+                ]
+            )
+        vr = body.loft(rings, lambda k, idx: p_top if idx in (0, 1, 2, 3) else p_bot, cap_start=p_bot)
+        tan_end = (pts[-1] - pts[-2]).normalized() if (pts[-1] - pts[-2]).length > 1e-5 else Vector((0, 1, -0.3))
+        body.fan(vr[-1], pts[-1] + tan_end * 0.012, p_top)
+
+    # Central flowing rose-pink plume arching boldly over the skull and draping behind the nape
+    _add_swept_crest_feather(
+        [(0.0, -0.258, 0.898), (0.0, -0.105, 1.032), (0.0, 0.170, 1.015), (0.0, 0.445, 0.845)],
+        0.064,
+        0.080,
+        0.030,
         "crest_hi",
         "crest",
-        up_hint=Vector((0, 0, 1)),
     )
-    _add_curved_blade(
-        body,
-        Vector((0.0, -0.14, 0.89)),
-        Vector((0.0, 0.08, 1.01)),
-        Vector((0.0, 0.42, 0.85)),
-        0.084,
-        0.112,
+    # Subtle lower layering plume beneath central crest
+    _add_swept_crest_feather(
+        [(0.0, -0.165, 0.915), (0.0, 0.055, 0.978), (0.0, 0.295, 0.930), (0.0, 0.480, 0.775)],
+        0.052,
+        0.062,
         0.026,
         "crest",
         "crest_dk",
-        up_hint=Vector((0, 0, 1)),
     )
+    # Sweeping inner & outer side crest feathers hugging the crown & flowing backward
     for side in (1, -1):
-        _add_curved_blade(
-            body,
-            Vector((0.052 * side, -0.16, 0.90)),
-            Vector((0.086 * side, 0.04, 1.03)),
-            Vector((0.105 * side, 0.32, 0.90)),
-            0.072,
-            0.090,
-            0.024,
-            "crest",
+        _add_swept_crest_feather(
+            [(0.036 * side, -0.240, 0.890), (0.066 * side, -0.090, 0.996), (0.098 * side, 0.155, 0.968), (0.114 * side, 0.390, 0.805)],
+            0.054,
+            0.064,
+            0.026,
             "crest_hi",
-            up_hint=Vector((0, 0, 1)),
+            "crest",
+        )
+        _add_swept_crest_feather(
+            [(0.068 * side, -0.212, 0.872), (0.106 * side, -0.060, 0.952), (0.134 * side, 0.140, 0.915), (0.150 * side, 0.325, 0.752)],
+            0.044,
+            0.052,
+            0.022,
+            "crest",
+            "crest_dk",
         )
 
-    # Forward-angled avian raptor body (broad cream feathered breast leaning forward!)
+    # Forward-angled avian raptor body (broad cream feathered breast blending smoothly into head!)
     body.tag = "body"
     torso_sec = core.Sec(
         [
             (0.22, 0.08, 0.118, 0.110, 0.128),
-            (0.36, 0.01, 0.188, 0.175, 0.188),
-            (0.50, -0.06, 0.205, 0.190, 0.195),
-            (0.62, -0.11, 0.162, 0.148, 0.158),
-            (0.71, -0.145, 0.122, 0.112, 0.120),
+            (0.36, 0.01, 0.192, 0.178, 0.190),
+            (0.50, -0.06, 0.210, 0.194, 0.198),
+            (0.62, -0.11, 0.168, 0.154, 0.162),
+            (0.72, -0.15, 0.130, 0.120, 0.126),
         ],
         pf=0.90,
         pb=1.0,
@@ -921,10 +1017,10 @@ def build_pidgeottojoe():
             up_hint=Vector((0, -1, 0)),
         )
 
-    # Grounded raptor legs with feathered cream thighs & glossy hooked talons at Z=0
+    # Grounded raptor legs with plump feathered cream thighs & glossy hooked talons at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
-        body.sphere((0.105 * side, 0.02, 0.265), 0.072, 0.078, 0.082, "cream", segs=10, rings=6)
+        body.sphere((0.108 * side, 0.015, 0.265), 0.082, 0.088, 0.088, "cream", segs=10, rings=6)
         body.limb(
             [
                 ((0.105 * side, 0.02, 0.24), 0.044, 0.044),
@@ -1062,8 +1158,8 @@ def build_onixjoe():
         "horn_dk": "#5a606d",
     }
     tags = ["root", "seg2", "seg1", "neck", "head", "tail1", "tail2"]
-    boulder_head_c = (0.0, -0.25, 1.56)
-    boulder_head_r = (0.295, 0.310, 0.275)
+    boulder_head_c = (0.0, -0.28, 1.56)
+    boulder_head_r = (0.355, 0.385, 0.315)
     head_c = (0.0, boulder_head_c[1] - boulder_head_r[1], boulder_head_c[2])
 
     col = core.reset_scene_state(pal, tags)
@@ -1077,11 +1173,11 @@ def build_onixjoe():
         "Onixjoe_Face",
         center=boulder_head_c,
         radius_xyz=boulder_head_r,
-        face_scale=(0.82, 0.78),
+        face_scale=(0.78, 0.76),
         bone_tag="head",
-        rim_part=boulders,
-        rim_pal="stone_dk",
-        rim_width=0.018,
+        rim_part=None,
+        rim_pal=None,
+        rim_width=0.011,
         protrude=0.010,
     )
     core.finalize(
@@ -1095,71 +1191,108 @@ def build_onixjoe():
         base_override="#ffffff",
     )
 
-    # Massive chiseled angular boulder cranium (#1 of 14) with heavy brow & faceted jaw slabs
-    boulders.sphere(boulder_head_c, boulder_head_r[0], boulder_head_r[1], boulder_head_r[2], "stone", segs=8, rings=4)
-    boulders.sphere((0.0, -0.10, 1.65), 0.295, 0.255, 0.255, "stone_hi", segs=7, rings=4)
-    boulders.sphere((0.0, -0.09, 1.48), 0.275, 0.240, 0.205, "stone_dk", segs=7, rings=4)
-    # Angular chiseled rock brow ridge angled cleanly back into the boulder forehead
-    brow_plate = [
-        Vector((-0.23, -0.44, 1.72)),
-        Vector((0.0, -0.48, 1.74)),
-        Vector((0.23, -0.44, 1.72)),
-        Vector((0.25, -0.26, 1.84)),
-        Vector((0.0, -0.28, 1.86)),
-        Vector((-0.25, -0.26, 1.84)),
-    ]
-    boulders.bevel_plate(brow_plate, Vector((0.0, 0.14, -0.04)), "stone_hi", "stone_dk", "stone", bevel=0.22)
+    # Larger dramatic angular chiseled granite cranium + brow plates, cheekbones & jutting jaw
+    _add_chiseled_boulder(
+        boulders,
+        boulder_head_c,
+        boulder_head_r,
+        "stone",
+        "stone_hi",
+        "stone_dk",
+        rot_euler=(0.06, 0.0, 0.0),
+        crag_dir=(0.0, 0.55, 0.70),
+        segs=6,
+        jitter_amp=1.25,
+    )
+    _add_chiseled_boulder(
+        boulders,
+        (0.0, -0.09, 1.66),
+        (0.320, 0.285, 0.270),
+        "stone_hi",
+        "stone",
+        "stone_dk",
+        rot_euler=(-0.15, 0.06, 0.0),
+        crag_dir=(0.2, 0.4, 0.8),
+        segs=6,
+        jitter_amp=1.30,
+    )
+    # Integrated dramatic V-slanted granite brow plates & angular cheek armor framing Joe's face
     for side in (1, -1):
-        boulders.sphere((0.185 * side, -0.22, 1.59), 0.165, 0.175, 0.155, "stone_hi", segs=7, rings=4)
-        boulders.sphere((0.170 * side, -0.23, 1.43), 0.155, 0.170, 0.135, "stone_dk", segs=7, rings=4)
-    # Broad chiseled rock jaw slab below Joe's chin
-    boulders.sphere((0.0, -0.29, 1.32), 0.225, 0.195, 0.108, "stone_dk", segs=7, rings=4)
+        v_brow = [
+            Vector((0.00 * side, -0.525, 1.735)),
+            Vector((0.23 * side, -0.430, 1.815)),
+            Vector((0.32 * side, -0.220, 1.890)),
+            Vector((0.14 * side, -0.235, 1.905)),
+            Vector((0.00 * side, -0.355, 1.865)),
+        ]
+        boulders.bevel_plate(v_brow, Vector((-0.030 * side, 0.165, -0.075)), "stone_hi", "stone_dk", "stone", bevel=0.24)
 
-    # Towering faceted stone forehead horn rising boldly out of the armored brow
-    boulders.octa((0.0, -0.33, 1.80), 0.145, 0.145, 0.115, "stone_hi")
+        cheek_armor = [
+            Vector((0.220 * side, -0.395, 1.685)),
+            Vector((0.405 * side, -0.230, 1.700)),
+            Vector((0.430 * side, -0.110, 1.545)),
+            Vector((0.355 * side, -0.180, 1.365)),
+            Vector((0.195 * side, -0.355, 1.350)),
+            Vector((0.255 * side, -0.345, 1.545)),
+        ]
+        boulders.bevel_plate(cheek_armor, Vector((-0.085 * side, 0.145, -0.012)), "stone_hi", "stone_dk", "stone", bevel=0.22)
+
+    # Heavy jutting chiseled granite lower jaw prow below Joe's chin
+    jaw_prow = [
+        Vector((-0.240, -0.385, 1.355)),
+        Vector((0.000, -0.525, 1.325)),
+        Vector((0.240, -0.385, 1.355)),
+        Vector((0.215, -0.295, 1.205)),
+        Vector((0.000, -0.455, 1.185)),
+        Vector((-0.215, -0.295, 1.205)),
+    ]
+    boulders.bevel_plate(jaw_prow, Vector((0.0, 0.165, 0.050)), "stone_dk", "crevice_rock", "stone", bevel=0.22)
+
+    # Massive curved faceted granite spire horn sweeping boldly up & back from the V-brow ridge
     boulders.limb(
         [
-            ((0.0, -0.34, 1.79), 0.112, 0.120),
-            ((0.0, -0.36, 1.96), 0.080, 0.086),
-            ((0.0, -0.38, 2.13), 0.046, 0.050),
-            ((0.0, -0.39, 2.30), 0.012, 0.014),
+            ((0.0, -0.39, 1.79), 0.134, 0.156),
+            ((0.0, -0.43, 2.02), 0.096, 0.114),
+            ((0.0, -0.40, 2.26), 0.054, 0.066),
+            ((0.0, -0.33, 2.49), 0.012, 0.016),
         ],
         "horn",
         segs=6,
         cap_start="stone_dk",
         cap_end="stone_hi",
+        smooth_path=True,
     )
 
-    # 13 chiseled boulders forming a proud towering S-curve serpentine arch (14 boulders total!)
+    # 13 varied jagged boulders forming a towering S-curve serpentine arch tapering cleanly to the tail (14 boulders total)
     boulder_chain = [
-        ("neck", (0.07, 0.02, 1.66), (0.265, 0.255, 0.250), (0.2, 0.3, 0.1), "stone_hi", "stone", "stone_dk", (0.2, 0.1, 0.8)),
-        ("neck", (0.18, 0.24, 1.69), (0.275, 0.265, 0.260), (0.3, -0.2, 0.4), "stone", "stone_hi", "stone_dk", (0.4, 0.3, 0.7)),
-        ("seg1", (0.28, 0.43, 1.48), (0.280, 0.265, 0.255), (-0.2, 0.4, 0.2), "stone_hi", "stone", "stone_dk", (0.6, 0.3, 0.3)),
-        ("seg1", (0.31, 0.51, 1.19), (0.275, 0.260, 0.250), (0.1, -0.3, 0.5), "stone", "stone_hi", "stone_dk", (0.7, 0.4, 0.1)),
-        ("seg1", (0.23, 0.47, 0.89), (0.265, 0.250, 0.240), (0.4, 0.2, -0.2), "stone_dk", "stone", "stone_hi", (0.5, 0.5, 0.2)),
-        ("seg2", (0.07, 0.38, 0.59), (0.255, 0.245, 0.230), (-0.3, 0.1, 0.6), "stone", "stone_hi", "stone_dk", (0.2, 0.6, 0.3)),
-        ("seg2", (-0.12, 0.26, 0.31), (0.245, 0.235, 0.220), (0.2, -0.4, 0.1), "stone_hi", "stone", "stone_dk", (-0.3, 0.5, 0.4)),
-        ("root", (-0.29, 0.13, 0.195), (0.220, 0.210, 0.195), (0.1, 0.3, -0.3), "stone_dk", "stone", "stone_hi", (-0.5, 0.2, 0.6)),
-        ("root", (-0.43, -0.05, 0.165), (0.185, 0.180, 0.165), (-0.2, -0.2, 0.4), "stone", "stone_hi", "stone_dk", (-0.7, -0.2, 0.4)),
-        ("tail1", (-0.41, -0.23, 0.135), (0.145, 0.145, 0.135), (0.3, 0.1, -0.2), "stone_hi", "stone", "stone_dk", (-0.6, -0.4, 0.4)),
-        ("tail1", (-0.29, -0.34, 0.120), (0.118, 0.118, 0.115), (-0.1, 0.4, 0.3), "stone", "stone_hi", "stone_dk", (-0.4, -0.6, 0.4)),
-        ("tail2", (-0.17, -0.37, 0.145), (0.092, 0.092, 0.092), (0.2, -0.3, 0.5), "stone_hi", "stone", "stone_dk", (-0.1, -0.6, 0.6)),
-        ("tail2", (-0.06, -0.34, 0.190), (0.068, 0.068, 0.072), (-0.3, 0.2, -0.4), "stone_dk", "stone", "stone_hi", (0.2, -0.4, 0.7)),
+        ("neck", (0.08, 0.03, 1.67), (0.295, 0.275, 0.265), (0.22, 0.34, 0.12), "stone_hi", "stone", "stone_dk", (0.2, 0.1, 0.8), 6, 1.35),
+        ("neck", (0.21, 0.25, 1.69), (0.310, 0.295, 0.280), (0.32, -0.24, 0.45), "stone", "stone_hi", "stone_dk", (0.4, 0.3, 0.7), 7, 1.25),
+        ("seg1", (0.31, 0.44, 1.46), (0.305, 0.280, 0.275), (-0.25, 0.42, 0.20), "stone_hi", "stone", "stone_dk", (0.6, 0.3, 0.3), 6, 1.40),
+        ("seg1", (0.34, 0.51, 1.16), (0.290, 0.270, 0.260), (0.12, -0.34, 0.52), "stone", "stone_hi", "stone_dk", (0.7, 0.4, 0.1), 7, 1.30),
+        ("seg1", (0.24, 0.46, 0.85), (0.268, 0.250, 0.242), (0.42, 0.22, -0.25), "stone_dk", "stone", "stone_hi", (0.5, 0.5, 0.2), 6, 1.35),
+        ("seg2", (0.07, 0.37, 0.55), (0.245, 0.232, 0.220), (-0.32, 0.12, 0.62), "stone", "stone_hi", "stone_dk", (0.2, 0.6, 0.3), 6, 1.30),
+        ("seg2", (-0.13, 0.25, 0.29), (0.225, 0.215, 0.200), (0.24, -0.42, 0.14), "stone_hi", "stone", "stone_dk", (-0.3, 0.5, 0.4), 7, 1.25),
+        ("root", (-0.30, 0.12, 0.185), (0.198, 0.190, 0.175), (0.15, 0.34, -0.32), "stone_dk", "stone", "stone_hi", (-0.5, 0.2, 0.6), 6, 1.35),
+        ("root", (-0.43, -0.06, 0.152), (0.162, 0.158, 0.145), (-0.22, -0.24, 0.44), "stone", "stone_hi", "stone_dk", (-0.7, -0.2, 0.4), 6, 1.30),
+        ("tail1", (-0.40, -0.23, 0.122), (0.125, 0.125, 0.115), (0.34, 0.14, -0.22), "stone_hi", "stone", "stone_dk", (-0.6, -0.4, 0.4), 6, 1.35),
+        ("tail1", (-0.28, -0.33, 0.105), (0.098, 0.098, 0.094), (-0.14, 0.42, 0.34), "stone", "stone_hi", "stone_dk", (-0.4, -0.6, 0.4), 6, 1.30),
+        ("tail2", (-0.16, -0.36, 0.128), (0.074, 0.074, 0.074), (0.24, -0.34, 0.54), "stone_hi", "stone", "stone_dk", (-0.1, -0.6, 0.6), 6, 1.35),
+        ("tail2", (-0.06, -0.33, 0.170), (0.052, 0.052, 0.054), (-0.34, 0.22, -0.42), "stone_dk", "stone", "stone_hi", (0.2, -0.4, 0.7), 6, 1.30),
     ]
-    prev_pos = Vector((0.0, -0.14, 1.48))
-    prev_r = 0.23
-    for tag, ctr, rads, rot_e, pm, phi, pdk, cdir in boulder_chain:
+    prev_pos = Vector((0.0, -0.15, 1.48))
+    prev_r = 0.25
+    for tag, ctr, rads, rot_e, pm, phi, pdk, cdir, bsegs, jamp in boulder_chain:
         boulders.tag = tag
         cur_pos = Vector(ctr)
         joint_pos = prev_pos.lerp(cur_pos, 0.50)
-        jr = min(prev_r, rads[0]) * 0.68
+        jr = min(prev_r, rads[0]) * 0.66
         boulders.sphere(joint_pos, jr, jr, jr, "crevice_rock", segs=7, rings=4)
-        _add_chiseled_boulder(boulders, ctr, rads, pm, phi, pdk, rot_euler=rot_e, crag_dir=cdir)
+        _add_chiseled_boulder(boulders, ctr, rads, pm, phi, pdk, rot_euler=rot_e, crag_dir=cdir, segs=bsegs, jitter_amp=jamp)
         prev_pos = cur_pos
         prev_r = rads[0]
 
     boulders.tag = "tail2"
-    boulders.cone((-0.05, -0.33, 0.20), (0.04, -0.27, 0.27), 0.052, "stone_hi", segs=6)
+    boulders.cone((-0.05, -0.32, 0.18), (0.03, -0.26, 0.24), 0.038, "stone_hi", segs=5)
 
     core.finalize(boulders, mat_pal, col, seed=233, jitter=0.042, shade_min=0.68)
 
@@ -1266,10 +1399,10 @@ def build_onixjoe():
         arm,
         [("Idle", 2.4, idle), ("Walk", 0.9, walk), ("Attack", 0.9, attack), ("Hit", 0.65, hit)],
         "Root",
-        target_z=1.12,
-        ortho_scale=2.52,
+        target_z=1.24,
+        ortho_scale=2.76,
         face_target=head_c,
-        face_ortho=0.52,
+        face_ortho=0.58,
     )
 
 
@@ -1288,8 +1421,8 @@ def build_ponytajoe():
         "flame_in": "#f8dc48",
     }
     tags = ["root", "body", "head", "tail", "mane_a", "mane_b", "tail_flame", "leg_fl", "leg_fr", "leg_bl", "leg_br"]
-    head_c = (0.0, -0.40, 0.935)
-    head_r = (0.148, 0.180, 0.136)
+    head_c = (0.0, -0.425, 0.960)
+    head_r = (0.156, 0.194, 0.140)
     col, mat_pal, body = _setup_sculpted_creature(
         "Ponytajoe",
         pal,
@@ -1298,90 +1431,132 @@ def build_ponytajoe():
         head_r=head_r,
         seed=241,
         head_pal="cream",
-        rim_pal="cream_sh",
+        rim_pal=None,
         face_scale=(0.84, 0.80),
-        segs=12,
-        rings=8,
-        rim_width=0.011,
+        segs=14,
+        rings=9,
+        rim_width=0.008,
         protrude=0.008,
         mat_kind="body",
     )
 
-    # Pointed pink-lined horse ears (clean sculpted horse head without chin-strap bump)
+    # Pointed pink-lined horse ears & sleek forward-tapered equine muzzle strictly below Joe's chin
     body.tag = "head"
-    for side in (1, -1):
-        body.cone((0.092 * side, -0.34, 1.035), (0.165 * side, -0.25, 1.175), 0.036, "cream", segs=5)
-        body.cone((0.092 * side, -0.36, 1.040), (0.148 * side, -0.28, 1.145), 0.020, "ear_pink", segs=4)
-
-    # Bold S-curved forehead flame crest sweeping gracefully up & back over the crown
-    body.tag = "mane_a"
-    _add_flowing_flame_wave(
-        body,
-        [(0.0, -0.43, 1.040), (0.0, -0.26, 1.245), (0.0, 0.04, 1.325)],
-        0.078,
-        "flame_out",
-        "flame_mid",
-        "flame_in",
-        curl_vec=(0.0, -0.04, 0.05),
-        segs=6,
-    )
-    body.tag = "mane_b"
-    _add_flowing_flame_wave(
-        body,
-        [(0.0, -0.36, 1.035), (0.02, -0.14, 1.215), (0.0, 0.14, 1.235)],
-        0.072,
-        "flame_out",
-        "flame_mid",
-        "flame_in",
-        curl_vec=(0.015, 0.03, 0.04),
-        segs=6,
-    )
-
-    # TRUE HORIZONTAL EQUINE TORSO (barrel longer than tall: y from -0.26 to +0.34, broad enough in X)
-    body.tag = "body"
-    # Graceful forward-sweeping arched horse neck rising cleanly from deep chest to head base
+    body.sphere((0.0, -0.428, 0.858), 0.120, 0.124, 0.048, "cream", segs=12, rings=5)
     body.limb(
         [
-            ((0.0, -0.19, 0.51), 0.125, 0.145),
-            ((0.0, -0.27, 0.65), 0.104, 0.122),
-            ((0.0, -0.34, 0.78), 0.094, 0.108),
-            ((0.0, -0.38, 0.89), 0.096, 0.104),
-        ],
-        "cream",
-        segs=10,
-        cap_start="cream",
-        cap_end="cream",
-        smooth_path=True,
-    )
-    # Deep rounded chest & horizontal equine barrel tapering gracefully to rounded croup
-    body.sphere((0.0, -0.23, 0.50), 0.152, 0.152, 0.144, "cream", segs=10, rings=6)
-    body.limb(
-        [
-            ((0.0, -0.23, 0.50), 0.150, 0.144),
-            ((0.0, -0.07, 0.50), 0.156, 0.146),
-            ((0.0, 0.11, 0.51), 0.148, 0.138),
-            ((0.0, 0.27, 0.53), 0.152, 0.142),
-            ((0.0, 0.37, 0.52), 0.092, 0.088),
+            ((0.0, -0.445, 0.856), 0.110, 0.046),
+            ((0.0, -0.565, 0.848), 0.078, 0.038),
+            ((0.0, -0.665, 0.838), 0.046, 0.028),
         ],
         "cream",
         segs=10,
         cap_start="cream",
         cap_end="cream_sh",
+        smooth_path=True,
+    )
+    for side in (1, -1):
+        body.sphere((0.110 * side, -0.355, 0.942), 0.062, 0.072, 0.056, "cream", segs=9, rings=5)
+        body.cone((0.098 * side, -0.345, 1.055), (0.180 * side, -0.245, 1.205), 0.040, "cream", segs=5)
+        body.cone((0.098 * side, -0.365, 1.060), (0.160 * side, -0.275, 1.170), 0.022, "ear_pink", segs=4)
+
+    # Sweeping S-curved forehead flame crest curling gracefully up & back into neck mane (golden root!)
+    body.tag = "mane_a"
+    _add_flowing_flame_wave(
+        body,
+        [(0.0, -0.455, 1.055), (0.0, -0.35, 1.22), (0.0, -0.13, 1.30), (0.0, 0.13, 1.42)],
+        0.092,
+        "flame_mid",
+        "flame_out",
+        "flame_in",
+        curl_vec=(0.0, -0.04, 0.06),
+        segs=6,
+        base_pal="flame_in",
+    )
+    body.tag = "mane_b"
+    _add_flowing_flame_wave(
+        body,
+        [(0.0, -0.385, 1.052), (0.032, -0.21, 1.21), (0.015, 0.02, 1.27), (0.0, 0.22, 1.30)],
+        0.084,
+        "flame_out",
+        "flame_mid",
+        "flame_in",
+        curl_vec=(0.026, 0.03, 0.05),
+        segs=5,
+        base_pal="flame_mid",
+    )
+    _add_flowing_flame_wave(
+        body,
+        [(0.0, -0.405, 1.048), (-0.032, -0.23, 1.19), (-0.015, -0.02, 1.24), (0.0, 0.18, 1.25)],
+        0.076,
+        "flame_mid",
+        "flame_in",
+        "flame_in",
+        curl_vec=(-0.026, 0.03, 0.04),
+        segs=5,
+        base_pal="flame_in",
+    )
+
+    # TRUE HORIZONTAL EQUINE TORSO — sleeker athletic chest & gracefully arched pony neck
+    body.tag = "body"
+    body.limb(
+        [
+            ((0.0, -0.19, 0.52), 0.150, 0.158),
+            ((0.0, -0.27, 0.68), 0.118, 0.128),
+            ((0.0, -0.35, 0.82), 0.102, 0.110),
+            ((0.0, -0.40, 0.93), 0.098, 0.104),
+        ],
+        "cream",
+        segs=12,
+        cap_start="cream",
+        cap_end="cream",
+        smooth_path=True,
+    )
+    # Sleeker athletic chest & sturdy horizontal equine barrel tapering to muscular rounded croup
+    body.sphere((0.0, -0.22, 0.50), 0.190, 0.168, 0.156, "cream", segs=12, rings=7)
+    body.limb(
+        [
+            ((0.0, -0.22, 0.50), 0.188, 0.154),
+            ((0.0, -0.06, 0.50), 0.190, 0.154),
+            ((0.0, 0.12, 0.51), 0.184, 0.148),
+            ((0.0, 0.27, 0.53), 0.188, 0.152),
+            ((0.0, 0.37, 0.52), 0.118, 0.098),
+        ],
+        "cream",
+        segs=12,
+        cap_start="cream",
+        cap_end="cream_sh",
         up_hint=Vector((0, 0, 1)),
         smooth_path=True,
     )
-    for sx, sy, sz in ((0.095, -0.20, 0.48), (-0.095, -0.20, 0.48), (0.100, 0.24, 0.50), (-0.100, 0.24, 0.50)):
-        body.sphere((sx, sy, sz), 0.078, 0.084, 0.082, "cream", segs=8, rings=5)
+    for sx, sy, sz in ((0.132, -0.20, 0.48), (-0.132, -0.20, 0.48), (0.136, 0.24, 0.50), (-0.136, 0.24, 0.50)):
+        body.sphere((sx, sy, sz), 0.096, 0.098, 0.092, "cream", segs=10, rings=6)
 
-    # Lush continuous billowing 3D orange-gold flame mane hugging the arched neck & withers (NO rib gaps!)
+    # Richer multi-tongue orange-and-gold flame mane draping continuously down the arched neck & withers
+    body.tag = "mane_a"
+    body.limb(
+        [
+            ((0.0, -0.34, 0.99), 0.058, 0.070),
+            ((0.0, -0.27, 0.87), 0.064, 0.076),
+            ((0.0, -0.18, 0.74), 0.066, 0.078),
+            ((0.0, -0.05, 0.64), 0.062, 0.074),
+            ((0.0, 0.12, 0.62), 0.054, 0.064),
+        ],
+        "flame_in",
+        segs=8,
+        cap_start="flame_in",
+        cap_end="flame_mid",
+        smooth_path=True,
+    )
     mane_specs = [
-        ((0.0, -0.31, 0.96), (0.0, -0.20, 1.08), (0.0, -0.06, 1.12), 0.064),
-        ((0.0, -0.28, 0.89), (0.0, -0.17, 0.99), (0.0, -0.02, 1.02), 0.066),
-        ((0.0, -0.24, 0.81), (0.0, -0.13, 0.91), (0.0, 0.02, 0.93), 0.066),
-        ((0.0, -0.20, 0.74), (0.0, -0.09, 0.83), (0.0, 0.06, 0.85), 0.064),
-        ((0.0, -0.14, 0.67), (0.0, -0.03, 0.77), (0.0, 0.12, 0.79), 0.062),
-        ((0.0, -0.06, 0.62), (0.0, 0.05, 0.73), (0.0, 0.19, 0.74), 0.058),
-        ((0.0, 0.04, 0.60), (0.0, 0.14, 0.70), (0.0, 0.27, 0.70), 0.052),
+        ((0.0, -0.33, 0.99), (0.0, -0.21, 1.13), (0.0, -0.01, 1.20), 0.078),
+        ((0.0, -0.30, 0.92), (0.028, -0.18, 1.05), (0.0, 0.03, 1.10), 0.078),
+        ((0.0, -0.26, 0.84), (-0.028, -0.14, 0.96), (0.0, 0.07, 1.00), 0.076),
+        ((0.0, -0.21, 0.76), (0.026, -0.09, 0.88), (0.0, 0.12, 0.91), 0.074),
+        ((0.0, -0.15, 0.69), (-0.026, -0.03, 0.81), (0.0, 0.18, 0.84), 0.070),
+        ((0.0, -0.06, 0.63), (0.024, 0.06, 0.77), (0.0, 0.25, 0.79), 0.066),
+        ((0.0, 0.04, 0.61), (-0.022, 0.15, 0.74), (0.0, 0.32, 0.74), 0.060),
+        ((0.0, 0.14, 0.60), (0.0, 0.24, 0.71), (0.0, 0.37, 0.70), 0.054),
     ]
     for idx, (b_pt, m_pt, t_pt, rad) in enumerate(mane_specs):
         body.tag = "mane_a" if idx % 2 == 0 else "mane_b"
@@ -1392,71 +1567,88 @@ def build_ponytajoe():
             "flame_out",
             "flame_mid",
             "flame_in",
-            curl_vec=(0.016 * (1 if idx % 2 == 0 else -1), 0.03, 0.03),
+            curl_vec=(0.026 * (1 if idx % 2 == 0 else -1), 0.035, 0.035),
             segs=5,
-        )
-        # Fluffy inner golden-orange flame volume bridging adjacent tufts seamlessly
-        body.sphere(
-            (0.0, b_pt[1] + 0.06, b_pt[2] + 0.05),
-            rad * 0.78,
-            rad * 0.98,
-            rad * 0.85,
-            "flame_in" if idx % 2 == 0 else "flame_mid",
-            segs=7,
-            rings=4,
+            base_pal="flame_in",
         )
 
-    # Billowing S-curved flame tail erupting richly from croup
+    # Rich billowing multi-tongue S-curved orange-and-gold flame tail erupting cleanly from croup
     body.tag = "tail_flame"
-    body.sphere((0.0, 0.42, 0.59), 0.125, 0.140, 0.125, "flame_out", segs=8, rings=5)
-    body.sphere((0.0, 0.48, 0.67), 0.105, 0.125, 0.115, "flame_mid", segs=8, rings=5)
-    body.sphere((0.0, 0.46, 0.73), 0.078, 0.095, 0.088, "flame_in", segs=7, rings=4)
+    body.sphere((0.0, 0.40, 0.56), 0.102, 0.116, 0.102, "flame_in", segs=9, rings=5)
     _add_flowing_flame_wave(
         body,
-        [(0.0, 0.34, 0.53), (0.0, 0.55, 0.80), (0.0, 0.78, 0.98)],
-        0.108,
+        [(0.0, 0.36, 0.54), (0.0, 0.52, 0.80), (0.0, 0.76, 0.96), (0.0, 0.94, 1.18)],
+        0.132,
         "flame_out",
         "flame_mid",
         "flame_in",
-        curl_vec=(0.0, 0.04, 0.06),
+        curl_vec=(0.0, 0.05, 0.07),
         segs=6,
+        base_pal="flame_in",
     )
     _add_flowing_flame_wave(
         body,
-        [(0.0, 0.37, 0.52), (0.095, 0.58, 0.72), (0.140, 0.76, 0.85)],
-        0.072,
+        [(0.0, 0.39, 0.57), (0.03, 0.50, 0.88), (-0.01, 0.65, 1.05), (-0.02, 0.78, 1.24)],
+        0.100,
         "flame_out",
         "flame_mid",
         "flame_in",
-        curl_vec=(0.02, 0.04, 0.04),
-        segs=5,
+        curl_vec=(0.025, 0.04, 0.06),
+        segs=6,
+        base_pal="flame_in",
     )
     _add_flowing_flame_wave(
         body,
-        [(0.0, 0.37, 0.52), (-0.095, 0.58, 0.72), (-0.140, 0.76, 0.85)],
-        0.072,
+        [(0.0, 0.38, 0.53), (0.08, 0.55, 0.72), (0.14, 0.74, 0.85), (0.11, 0.89, 1.02)],
+        0.096,
         "flame_out",
         "flame_mid",
         "flame_in",
-        curl_vec=(-0.02, 0.04, 0.04),
+        curl_vec=(-0.025, 0.04, 0.05),
         segs=5,
+        base_pal="flame_mid",
     )
     _add_flowing_flame_wave(
         body,
-        [(0.0, 0.40, 0.52), (0.0, 0.64, 0.63), (0.0, 0.84, 0.71)],
-        0.060,
+        [(0.0, 0.38, 0.53), (-0.08, 0.55, 0.72), (-0.14, 0.74, 0.85), (-0.11, 0.89, 1.02)],
+        0.096,
+        "flame_out",
+        "flame_mid",
+        "flame_in",
+        curl_vec=(0.025, 0.04, 0.05),
+        segs=5,
+        base_pal="flame_mid",
+    )
+    _add_flowing_flame_wave(
+        body,
+        [(0.0, 0.41, 0.52), (0.0, 0.65, 0.62), (0.0, 0.86, 0.72), (0.0, 1.00, 0.86)],
+        0.088,
         "flame_mid",
         "flame_in",
         "flame_in",
-        curl_vec=(0.0, 0.04, 0.03),
+        curl_vec=(0.0, 0.04, 0.04),
         segs=5,
+        base_pal="flame_in",
     )
+    for sx, sz_off in ((0.06, 0.06), (-0.06, 0.06), (0.0, -0.02)):
+        _add_curved_blade(
+            body,
+            Vector((sx, 0.44, 0.58 + sz_off)),
+            Vector((sx * 1.4, 0.66, 0.76 + sz_off)),
+            Vector((sx * 1.2, 0.86, 0.94 + sz_off)),
+            0.090,
+            0.105,
+            0.032,
+            "flame_out",
+            "flame_mid",
+            up_hint=Vector((1, 0, 0)),
+        )
 
-    # 4 slender bent equine legs with angled dark-blue hooves & ankle flame tufts at Z=0
-    for tag, lx, ly in (("leg_fl", 0.108, -0.22), ("leg_fr", -0.108, -0.22), ("leg_bl", 0.114, 0.25), ("leg_br", -0.114, 0.25)):
+    # 4 sleek athletic equine legs with angled dark-blue hooves & multi-tongue fetlock flames at Z=0
+    for tag, lx, ly in (("leg_fl", 0.136, -0.21), ("leg_fr", -0.136, -0.21), ("leg_bl", 0.140, 0.25), ("leg_br", -0.140, 0.25)):
         _add_equine_leg(body, tag, lx, ly, 0.47, "cream", "cream_sh", "hoof")
 
-    core.finalize(body, mat_pal, col, seed=242, jitter=0.024, shade_min=0.74)
+    core.finalize(body, mat_pal, col, seed=242, jitter=0.022, shade_min=0.74)
 
     bones = [
         ("Root", None, (0.0, 0.02, 0.40), (0.0, 0.02, 0.54)),
@@ -1466,10 +1658,10 @@ def build_ponytajoe():
         ("ManeFlameB", "Body", (0.0, -0.10, 0.66), (0.0, -0.10, 0.98)),
         ("Tail", "Body", (0.0, 0.34, 0.53), (0.0, 0.52, 0.66)),
         ("TailFlame", "Tail", (0.0, 0.35, 0.50), (0.0, 0.35, 0.86)),
-        ("LegFL", "Root", (0.108, -0.22, 0.45), (0.108, -0.22, 0.02)),
-        ("LegFR", "Root", (-0.108, -0.22, 0.45), (-0.108, -0.22, 0.02)),
-        ("LegBL", "Root", (0.114, 0.25, 0.45), (0.114, 0.25, 0.02)),
-        ("LegBR", "Root", (-0.114, 0.25, 0.45), (-0.114, 0.25, 0.02)),
+        ("LegFL", "Root", (0.148, -0.22, 0.45), (0.148, -0.22, 0.02)),
+        ("LegFR", "Root", (-0.148, -0.22, 0.45), (-0.148, -0.22, 0.02)),
+        ("LegBL", "Root", (0.152, 0.25, 0.45), (0.152, 0.25, 0.02)),
+        ("LegBR", "Root", (-0.152, 0.25, 0.45), (-0.152, 0.25, 0.02)),
     ]
     arm = core.build_armature_from_spec("Ponytajoe", bones, col)
     core.skin_by_tags(
@@ -1634,7 +1826,7 @@ def build_magikarpjoe():
     }
     tags = ["root", "splash", "body", "head", "fin_l", "fin_r", "tail"]
     head_c = (0.0, -0.155, 0.595)
-    head_r = (0.182, 0.175, 0.162)
+    head_r = (0.186, 0.180, 0.166)
     col, mat_pal, body = _setup_sculpted_creature(
         "Magikarpjoe",
         pal,
@@ -1643,48 +1835,51 @@ def build_magikarpjoe():
         head_r=head_r,
         seed=251,
         head_pal="orange",
-        rim_pal="orange_dk",
-        face_scale=(0.84, 0.80),
-        segs=14,
-        rings=8,
-        rim_width=0.012,
+        rim_pal=None,
+        face_scale=(0.88, 0.84),
+        segs=16,
+        rings=10,
+        rim_width=0.008,
         protrude=0.008,
         mat_kind="body",
     )
 
-    # Jagged 3-peak royal-gold dorsal crown fin seated cleanly on the curved carp back
+    # Plump pink Magikarp lip contour tucked cleanly below Joe's chin & 3-peak royal-gold dorsal crown fin
     body.tag = "head"
+    body.sphere((0.0, -0.288, 0.444), 0.072, 0.044, 0.024, "lip_pink", segs=10, rings=5)
     crown_pts = [
-        Vector((-0.026, -0.06, 0.68)),
-        Vector((-0.095, -0.02, 0.91)),
+        Vector((-0.026, -0.06, 0.62)),
+        Vector((-0.095, -0.02, 0.92)),
         Vector((-0.045, 0.02, 0.84)),
-        Vector((0.000, 0.08, 1.04)),
+        Vector((0.000, 0.08, 1.06)),
         Vector((0.045, 0.13, 0.85)),
-        Vector((0.095, 0.21, 0.94)),
-        Vector((0.026, 0.23, 0.68)),
-        Vector((0.000, 0.07, 0.64)),
+        Vector((0.095, 0.21, 0.95)),
+        Vector((0.026, 0.23, 0.62)),
+        Vector((0.000, 0.07, 0.58)),
     ]
     body.bevel_plate(
-        [p + Vector((-0.016, 0.0, 0.0)) for p in crown_pts],
-        Vector((0.032, 0.012, 0.0)),
+        [p + Vector((-0.022, 0.0, 0.0)) for p in crown_pts],
+        Vector((0.044, 0.012, 0.0)),
         "gold_pearl",
         "gold_pearl",
         "gold_dk",
-        bevel=0.22,
+        bevel=0.24,
     )
-    body.rounded_belt_or_collar((0.0, 0.04, 0.67), 0.085, 0.115, 0.040, "gold_dk", "gold_pearl", segs=10)
+    body.rounded_belt_or_collar((0.0, 0.04, 0.625), 0.084, 0.112, 0.042, "gold_dk", "gold_pearl", segs=10)
 
-    # Long flowing curved golden whiskers (barbels) sweeping cleanly from below cheeks
+    # Smoothly drooping curved golden whiskers (barbels) sweeping gracefully down & outward
     for side in (1, -1):
         body.tail(
             [
-                ((0.145 * side, -0.19, 0.48), 0.024, 0.024),
-                ((0.29 * side, -0.19, 0.37), 0.020, 0.020),
-                ((0.44 * side, -0.13, 0.29), 0.015, 0.015),
-                ((0.57 * side, -0.03, 0.38), 0.006, 0.006),
+                ((0.145 * side, -0.19, 0.48), 0.028, 0.028),
+                ((0.235 * side, -0.20, 0.39), 0.024, 0.024),
+                ((0.335 * side, -0.18, 0.28), 0.020, 0.020),
+                ((0.430 * side, -0.13, 0.20), 0.015, 0.015),
+                ((0.505 * side, -0.07, 0.16), 0.010, 0.010),
+                ((0.555 * side, -0.01, 0.19), 0.005, 0.005),
             ],
             "gold_pearl",
-            segs=6,
+            segs=7,
             cap_start="gold_dk",
             cap_end="gold_pearl",
             smooth_path=True,

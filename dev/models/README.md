@@ -5,7 +5,7 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, and permane
 ## Directory Contents
 
 - **`refs/`** — 151 official Gen-1 Pokémon reference PNGs (`001_bulbajoe.png` – `151_mewjoe.png`) used as silhouette, proportion, and palette targets.
-- **`manifest.json`** — Master metadata index for all 151 species (`number`, `id`, `name`, `heightM`, synced `targetHeight` in `[0.52, 2.38]`, and `refPath`). All 72 evolution edges across 56 Gen-1 evolution chains are strictly monotonic.
+- **`manifest.json`** — Master metadata index for all 151 species (`number`, `id`, `name`, `heightM`, synced `targetHeight` in `[0.52, 2.38]`, and `refPath`). All 72 evolution edges across 54 root Gen-1 evolution chains are strictly monotonic.
 - **Battle-Scale Lineup** — Proportional grounded lineup showing true `targetHeight` contrast from tiny (`0.52u` Diglettjoe) to colossal (`2.24u` Gyaradosjoe, `2.38u` Onixjoe):
   - [`scale_lineup.png`](scale_lineup.png)
 - **Contact Reference Sheets** — Full 151-species official artwork contact grids:
@@ -23,16 +23,36 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, and permane
   - [`comparison_showcase_1.png`](comparison_showcase_1.png) — Starters & Flagship Evolutions (16 pairs)
   - [`comparison_showcase_2.png`](comparison_showcase_2.png) — Fit & Silhouette Overhauls (16 pairs)
   - [`comparison_showcase_3.png`](comparison_showcase_3.png) — Multi-Joe, Flush-Face & High-Detail (20 pairs)
-- **Overhaul Builder Evidence Collages**:
-  - [`evidence_core_starters.png`](evidence_core_starters.png) — Core Starters & Iconic 6 (`bulbajoe`, `pyrojoe`, `aquajoe`, `voltajoe`, `bouldajoe`, `aerojoe`)
-  - [`evidence_flagship_evos.png`](evidence_flagship_evos.png) — 13 Flagship Evolutions & Icons
-  - [`evidence_title_icons.png`](evidence_title_icons.png) — 12 Title & Iconic Copollamons
-  - [`evidence_early_dex.png`](evidence_early_dex.png) — 60 Early-Dex Copollamons (`#002`–`#080`)
-  - [`evidence_late_dex.png`](evidence_late_dex.png) — 60 Late-Dex Copollamons (`#081`–`#151`)
+- **v5 Sculpt & Visual Upgrade Evidence Collages**:
+  - [`evidence_core.png`](evidence_core.png) — Core Starters & Iconic 6 (`bulbajoe`, `pyrojoe`, `aquajoe`, `voltajoe`, `aerojoe`, `bouldajoe`)
+  - [`evidence_flagships.png`](evidence_flagships.png) — 13 Flagship Evolutions (`florajoe`, `blazojoe`, `hydrojoe`, `galejoe`, `thundajoe`, `nidojoe`, `psyjoe`, `titanojoe`, `spectrajoe`, `magmajoe`, `frostajoe`, `dracojoe`, `omnijoe`)
+  - [`evidence_icons.png`](evidence_icons.png) — 12 Title & Iconic Copollamons (`weedlejoe`, `pidgeottojoe`, `nidoranjoe`, `clefairyjoe`, `abrajoe`, `ponytajoe`, `gastlyjoe`, `onixjoe`, `rhydonjoe`, `scytherjoe`, `magikarpjoe`, `dittojoe`)
+  - [`evidence_early.png`](evidence_early.png) — 60 Early-Dex Copollamons (`#002`–`#080`, batches 1–3)
+  - [`evidence_late.png`](evidence_late.png) — 60 Late-Dex Copollamons (`#081`–`#151`, batches 4–6)
+- **Previous Reference Collages**:
+  - [`evidence_core_starters.png`](evidence_core_starters.png), [`evidence_flagship_evos.png`](evidence_flagship_evos.png), [`evidence_title_icons.png`](evidence_title_icons.png), [`evidence_early_dex.png`](evidence_early_dex.png), [`evidence_late_dex.png`](evidence_late_dex.png)
 
-## QA & Calibration Summary (All 151 Species)
+## v5 QA & Calibration Summary (All 151 Species)
 
-- **GLB Rig & Mesh Audit (`public/models/creatures/*.glb`)**: `151/151` valid glTF2 binary GLBs (`0` failures), `0` NaN/Inf vertices, `0` zero-weight vertices, `100%` skinned primitives (`5–13` bones), `4/4` active NLA clips (`Idle`, `Walk`, `Attack`, `Hit`) with non-zero actuation, low-poly triangle range `492` (`diglettjoe`) – `7352` (`arcaninejoe`) with median `2252` (`poliwrathjoe`), `151/151` previews in `models/previews/*.png`, and `0` leftover temp files.
-- **Scale & Camera Safety**: `targetHeight` in `src/data/creatures.js`, `src/data/gen1DexExtra.js`, and `dev/models/manifest.json` is 100% synced across `[0.52, 2.38]`, with `72/72` evolution edges strictly monotonic across `56` chains and safe battle framing via `_setHeroCamera()` in `src/battle/battleScene.js`.
-- **Rebuilding Sheets**: Run `python scripts/build_dev_atlas.py` to regenerate all atlas sheets, comparison showcases, and `scale_lineup.png`.
+- **GLB Rig & Mesh Audit (`public/models/creatures/*.glb`)**: `151/151` valid glTF2 binary GLBs (`0` failures), `0` NaN/Inf floats, `0` zero-weight vertices, `100%` bound skins (`5–13` bones), `4/4` active NLA clips (`Idle`, `Walk`, `Attack`, `Hit`) with non-zero actuation, `1,300,774` total vertices and `434,527` total triangles across the dex (low-poly range `348` `porygonjoe` – `9,112` `arcaninejoe`, median `2,644` `taurosjoe`), and `151/151` valid species PNG previews in `models/previews/*.png` (`164` total preview PNGs).
+- **Inverted-Normal Audit (`scripts/verify-glb-normals.py`)**: `OK: 151/151 GLB files have 0 inverted shells.`
+- **Face-Clipping & Bone-Mismatch Audit (`scripts/verify-glb-faces.py`)**: `OK: 151/151 GLB files have 0 face clipping or bone-mismatch defects.` (Strip-free integrated torso/plastron/belly paneling, zero horizontal chest bars, unobstructed Joe faces, and matching face/body bone weights across all 151 species.)
+- **Scale & Battle Camera Safety**: `targetHeight` in `src/data/creatures.js`, `src/data/gen1DexExtra.js`, and `dev/models/manifest.json` is 100% synced (`0` diffs) across `[0.52, 2.38]`, with `72/72` evolution edges strictly monotonic across `54` root chains and clean battle framing via `_setHeroCamera()` (`_baseFov = 38`, `giantExtra = maxH - 1.65`) in `src/battle/battleScene.js`.
 
+### Pokédex Scaling Lineup Highlights (`scale_lineup.png`)
+
+| Dex # | ID | Name | Pokédex `heightM` | Game `targetHeight` | Role / Framing Tier |
+| :---: | :--- | :--- | :---: | :---: | :--- |
+| `#050` | `diglettjoe` | Diglettjoe | `0.2m` | `0.52u` | Minimum dex floor |
+| `#010` | `caterpiejoe` | Caterpiejoe | `0.3m` | `0.58u` | Tiny early bug |
+| `#025` | `voltajoe` | Pikajoe | `0.4m` | `0.74u` | Compact mascot |
+| `#006` | `blazojoe` | Charizoe | `1.7m` | `1.74u` | Winged flagship (`giantExtra` threshold) |
+| `#003` | `florajoe` | Venusjoe | `2.0m` | `1.76u` | Broad quadruped starter |
+| `#150` | `omnijoe` | Mewtwojoe | `2.0m` | `1.88u` | Tall psychic legendary |
+| `#103` | `exeggutorjoe` | Exeggutorjoe | `2.0m` | `1.92u` | Tall palm canopy |
+| `#143` | `snorlaxjoe` | Snorlaxjoe | `2.1m` | `1.94u` | Heavyweight titan |
+| `#149` | `dracojoe` | Dragonjoe | `2.2m` | `1.96u` | Towering dragon |
+| `#130` | `gyaradosjoe` | Gyaradosjoe | `6.5m` | `2.24u` | Coiled sea serpent |
+| `#095` | `onixjoe` | Onixjoe | `8.8m` | `2.38u` | Colossal ceiling (`_setHeroCamera` verified) |
+
+- **Rebuilding Sheets**: Run `python scripts/build_dev_atlas.py` to regenerate all 5 atlas sheets, 3 comparison showcases, and `scale_lineup.png`.

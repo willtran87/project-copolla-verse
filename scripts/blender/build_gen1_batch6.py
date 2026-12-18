@@ -67,8 +67,8 @@ SPECS: list[dict] = [
             "inner": "#4a382d",
         },
         "preview": True,
-        "target_z": 0.62,
-        "ortho_scale": 1.88,
+        "target_z": 0.68,
+        "ortho_scale": 2.05,
         "face_ortho": 0.64,
     },
     {
@@ -151,7 +151,7 @@ SPECS: list[dict] = [
         },
         "preview": True,
         "target_z": 0.46,
-        "ortho_scale": 1.54,
+        "ortho_scale": 1.64,
     },
     {
         "id": "jolteonjoe",
@@ -254,8 +254,8 @@ SPECS: list[dict] = [
             "horn": "#f6f0dc",
         },
         "preview": True,
-        "target_z": 0.48,
-        "ortho_scale": 1.65,
+        "target_z": 0.50,
+        "ortho_scale": 1.78,
     },
     {
         "id": "kabutojoe",
@@ -320,8 +320,8 @@ SPECS: list[dict] = [
             "horn": "#ece6dc",
         },
         "preview": True,
-        "target_z": 0.52,
-        "ortho_scale": 1.82,
+        "target_z": 0.54,
+        "ortho_scale": 2.28,
     },
     {
         "id": "snorlaxjoe",
@@ -363,7 +363,7 @@ SPECS: list[dict] = [
         },
         "preview": True,
         "target_z": 0.56,
-        "ortho_scale": 1.82,
+        "ortho_scale": 2.10,
     },
     {
         "id": "zapdosjoe",
@@ -385,7 +385,7 @@ SPECS: list[dict] = [
         },
         "preview": True,
         "target_z": 0.56,
-        "ortho_scale": 1.82,
+        "ortho_scale": 2.15,
     },
     {
         "id": "moltresjoe",
@@ -407,7 +407,7 @@ SPECS: list[dict] = [
         },
         "preview": True,
         "target_z": 0.56,
-        "ortho_scale": 1.82,
+        "ortho_scale": 2.15,
     },
     {
         "id": "dratinijoe",

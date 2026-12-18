@@ -411,13 +411,6 @@ function ensureOpeningStyles() {
       color: #ff4b4b;
     }
 
-    .pkred-version-sub {
-      font-family: var(--font-pixel, 'Press Start 2P', 'Courier New', monospace);
-      font-size: clamp(8px, 1.05vw, 10px);
-      letter-spacing: 0.18em;
-      color: #181818;
-    }
-
     .pkred-title-footer {
       display: flex;
       flex-direction: column;
@@ -1228,8 +1221,7 @@ export class OpeningIntro {
             <sup class="pkred-logo-tm">TM</sup>
           </div>
           <div class="pkred-version-stack" id="pkred-title-version-stack" style="transform:translateX(120vw);">
-            <div class="pkred-version-banner"><span>Red</span> Version</div>
-            <div class="pkred-version-sub">ALL-JOE EDITION</div>
+            <div class="pkred-version-banner"><span>All-Joe</span> Version</div>
           </div>
         </div>
         <div class="pkred-title-footer">

@@ -5,7 +5,7 @@
     "name": "Bulbajoe",
     "heightM": 0.7,
     "targetHeight": 0.86,
-    "refPath": "dev/models/refs/001_bulbajoe.png"
+    "refPath": "dev/models/refs/001_bulbajoe.webp"
   },
   "ivysaurjoe": {
     "number": 2,
@@ -13,7 +13,7 @@
     "name": "Ivysaurjoe",
     "heightM": 1,
     "targetHeight": 1.12,
-    "refPath": "dev/models/refs/002_ivysaurjoe.png"
+    "refPath": "dev/models/refs/002_ivysaurjoe.webp"
   },
   "florajoe": {
     "number": 3,
@@ -21,7 +21,7 @@
     "name": "Venusjoe",
     "heightM": 2,
     "targetHeight": 1.76,
-    "refPath": "dev/models/refs/003_florajoe.png"
+    "refPath": "dev/models/refs/003_florajoe.webp"
   },
   "pyrojoe": {
     "number": 4,
@@ -29,7 +29,7 @@
     "name": "Charjoe",
     "heightM": 0.6,
     "targetHeight": 0.84,
-    "refPath": "dev/models/refs/004_pyrojoe.png"
+    "refPath": "dev/models/refs/004_pyrojoe.webp"
   },
   "charmeleonjoe": {
     "number": 5,
@@ -37,7 +37,7 @@
     "name": "Charmeleonjoe",
     "heightM": 1.1,
     "targetHeight": 1.18,
-    "refPath": "dev/models/refs/005_charmeleonjoe.png"
+    "refPath": "dev/models/refs/005_charmeleonjoe.webp"
   },
   "blazojoe": {
     "number": 6,
@@ -45,7 +45,7 @@
     "name": "Charizoe",
     "heightM": 1.7,
     "targetHeight": 1.74,
-    "refPath": "dev/models/refs/006_blazojoe.png"
+    "refPath": "dev/models/refs/006_blazojoe.webp"
   },
   "aquajoe": {
     "number": 7,
@@ -53,7 +53,7 @@
     "name": "Squirtjoe",
     "heightM": 0.5,
     "targetHeight": 0.78,
-    "refPath": "dev/models/refs/007_aquajoe.png"
+    "refPath": "dev/models/refs/007_aquajoe.webp"
   },
   "wartortlejoe": {
     "number": 8,
@@ -61,7 +61,7 @@
     "name": "Wartortlejoe",
     "heightM": 1,
     "targetHeight": 1.1,
-    "refPath": "dev/models/refs/008_wartortlejoe.png"
+    "refPath": "dev/models/refs/008_wartortlejoe.webp"
   },
   "hydrojoe": {
     "number": 9,
@@ -69,7 +69,7 @@
     "name": "Blastjoe",
     "heightM": 1.6,
     "targetHeight": 1.62,
-    "refPath": "dev/models/refs/009_hydrojoe.png"
+    "refPath": "dev/models/refs/009_hydrojoe.webp"
   },
   "caterpiejoe": {
     "number": 10,
@@ -77,7 +77,7 @@
     "name": "Caterpiejoe",
     "heightM": 0.3,
     "targetHeight": 0.58,
-    "refPath": "dev/models/refs/010_caterpiejoe.png"
+    "refPath": "dev/models/refs/010_caterpiejoe.webp"
   },
   "metapodjoe": {
     "number": 11,
@@ -85,7 +85,7 @@
     "name": "Metapodjoe",
     "heightM": 0.7,
     "targetHeight": 0.86,
-    "refPath": "dev/models/refs/011_metapodjoe.png"
+    "refPath": "dev/models/refs/011_metapodjoe.webp"
   },
   "butterfreejoe": {
     "number": 12,
@@ -93,7 +93,7 @@
     "name": "Butterfreejoe",
     "heightM": 1.1,
     "targetHeight": 1.18,
-    "refPath": "dev/models/refs/012_butterfreejoe.png"
+    "refPath": "dev/models/refs/012_butterfreejoe.webp"
   },
   "weedlejoe": {
     "number": 13,
@@ -101,7 +101,7 @@
     "name": "Weedlejoe",
     "heightM": 0.3,
     "targetHeight": 0.58,
-    "refPath": "dev/models/refs/013_weedlejoe.png"
+    "refPath": "dev/models/refs/013_weedlejoe.webp"
   },
   "kakunajoe": {
     "number": 14,
@@ -109,7 +109,7 @@
     "name": "Kakunajoe",
     "heightM": 0.6,
     "targetHeight": 0.82,
-    "refPath": "dev/models/refs/014_kakunajoe.png"
+    "refPath": "dev/models/refs/014_kakunajoe.webp"
   },
   "beedrilljoe": {
     "number": 15,
@@ -117,7 +117,7 @@
     "name": "Beedrilljoe",
     "heightM": 1,
     "targetHeight": 1.16,
-    "refPath": "dev/models/refs/015_beedrilljoe.png"
+    "refPath": "dev/models/refs/015_beedrilljoe.webp"
   },
   "aerojoe": {
     "number": 16,
@@ -125,7 +125,7 @@
     "name": "Pidgejoe",
     "heightM": 0.3,
     "targetHeight": 0.64,
-    "refPath": "dev/models/refs/016_aerojoe.png"
+    "refPath": "dev/models/refs/016_aerojoe.webp"
   },
   "pidgeottojoe": {
     "number": 17,
@@ -133,7 +133,7 @@
     "name": "Pidgeottojoe",
     "heightM": 1.1,
     "targetHeight": 1.18,
-    "refPath": "dev/models/refs/017_pidgeottojoe.png"
+    "refPath": "dev/models/refs/017_pidgeottojoe.webp"
   },
   "galejoe": {
     "number": 18,
@@ -141,7 +141,7 @@
     "name": "Pidgeotjoe",
     "heightM": 1.5,
     "targetHeight": 1.54,
-    "refPath": "dev/models/refs/018_galejoe.png"
+    "refPath": "dev/models/refs/018_galejoe.webp"
   },
   "rattatajoe": {
     "number": 19,
@@ -149,7 +149,7 @@
     "name": "Rattatajoe",
     "heightM": 0.3,
     "targetHeight": 0.6,
-    "refPath": "dev/models/refs/019_rattatajoe.png"
+    "refPath": "dev/models/refs/019_rattatajoe.webp"
   },
   "raticatejoe": {
     "number": 20,
@@ -157,7 +157,7 @@
     "name": "Raticatejoe",
     "heightM": 0.7,
     "targetHeight": 0.9,
-    "refPath": "dev/models/refs/020_raticatejoe.png"
+    "refPath": "dev/models/refs/020_raticatejoe.webp"
   },
   "spearowjoe": {
     "number": 21,
@@ -165,7 +165,7 @@
     "name": "Spearowjoe",
     "heightM": 0.3,
     "targetHeight": 0.62,
-    "refPath": "dev/models/refs/021_spearowjoe.png"
+    "refPath": "dev/models/refs/021_spearowjoe.webp"
   },
   "fearowjoe": {
     "number": 22,
@@ -173,7 +173,7 @@
     "name": "Fearowjoe",
     "heightM": 1.2,
     "targetHeight": 1.28,
-    "refPath": "dev/models/refs/022_fearowjoe.png"
+    "refPath": "dev/models/refs/022_fearowjoe.webp"
   },
   "ekansjoe": {
     "number": 23,
@@ -181,7 +181,7 @@
     "name": "Ekansjoe",
     "heightM": 2,
     "targetHeight": 0.94,
-    "refPath": "dev/models/refs/023_ekansjoe.png"
+    "refPath": "dev/models/refs/023_ekansjoe.webp"
   },
   "arbokjoe": {
     "number": 24,
@@ -189,7 +189,7 @@
     "name": "Arbokjoe",
     "heightM": 3.5,
     "targetHeight": 1.62,
-    "refPath": "dev/models/refs/024_arbokjoe.png"
+    "refPath": "dev/models/refs/024_arbokjoe.webp"
   },
   "voltajoe": {
     "number": 25,
@@ -197,7 +197,7 @@
     "name": "Pikajoe",
     "heightM": 0.4,
     "targetHeight": 0.74,
-    "refPath": "dev/models/refs/025_voltajoe.png"
+    "refPath": "dev/models/refs/025_voltajoe.webp"
   },
   "thundajoe": {
     "number": 26,
@@ -205,7 +205,7 @@
     "name": "Raijoe",
     "heightM": 0.8,
     "targetHeight": 1.0,
-    "refPath": "dev/models/refs/026_thundajoe.png"
+    "refPath": "dev/models/refs/026_thundajoe.webp"
   },
   "sandshrewjoe": {
     "number": 27,
@@ -213,7 +213,7 @@
     "name": "Sandshrewjoe",
     "heightM": 0.6,
     "targetHeight": 0.84,
-    "refPath": "dev/models/refs/027_sandshrewjoe.png"
+    "refPath": "dev/models/refs/027_sandshrewjoe.webp"
   },
   "sandslashjoe": {
     "number": 28,
@@ -221,7 +221,7 @@
     "name": "Sandslashjoe",
     "heightM": 1,
     "targetHeight": 1.14,
-    "refPath": "dev/models/refs/028_sandslashjoe.png"
+    "refPath": "dev/models/refs/028_sandslashjoe.webp"
   },
   "nidoranfjoe": {
     "number": 29,
@@ -229,7 +229,7 @@
     "name": "Nidoran\u2640joe",
     "heightM": 0.4,
     "targetHeight": 0.68,
-    "refPath": "dev/models/refs/029_nidoranfjoe.png"
+    "refPath": "dev/models/refs/029_nidoranfjoe.webp"
   },
   "nidorinajoe": {
     "number": 30,
@@ -237,7 +237,7 @@
     "name": "Nidorinajoe",
     "heightM": 0.8,
     "targetHeight": 1.0,
-    "refPath": "dev/models/refs/030_nidorinajoe.png"
+    "refPath": "dev/models/refs/030_nidorinajoe.webp"
   },
   "nidoqueenjoe": {
     "number": 31,
@@ -245,7 +245,7 @@
     "name": "Nidoqueenjoe",
     "heightM": 1.3,
     "targetHeight": 1.42,
-    "refPath": "dev/models/refs/031_nidoqueenjoe.png"
+    "refPath": "dev/models/refs/031_nidoqueenjoe.webp"
   },
   "nidoranjoe": {
     "number": 32,
@@ -253,7 +253,7 @@
     "name": "Nidoran\u2642joe",
     "heightM": 0.5,
     "targetHeight": 0.76,
-    "refPath": "dev/models/refs/032_nidoranjoe.png"
+    "refPath": "dev/models/refs/032_nidoranjoe.webp"
   },
   "nidojoe": {
     "number": 33,
@@ -261,7 +261,7 @@
     "name": "Nidojoe",
     "heightM": 0.9,
     "targetHeight": 1.04,
-    "refPath": "dev/models/refs/033_nidojoe.png"
+    "refPath": "dev/models/refs/033_nidojoe.webp"
   },
   "nidokingjoe": {
     "number": 34,
@@ -269,7 +269,7 @@
     "name": "Nidokingjoe",
     "heightM": 1.4,
     "targetHeight": 1.5,
-    "refPath": "dev/models/refs/034_nidokingjoe.png"
+    "refPath": "dev/models/refs/034_nidokingjoe.webp"
   },
   "clefairyjoe": {
     "number": 35,
@@ -277,7 +277,7 @@
     "name": "Clefairyjoe",
     "heightM": 0.6,
     "targetHeight": 0.84,
-    "refPath": "dev/models/refs/035_clefairyjoe.png"
+    "refPath": "dev/models/refs/035_clefairyjoe.webp"
   },
   "clefablejoe": {
     "number": 36,
@@ -285,7 +285,7 @@
     "name": "Clefablejoe",
     "heightM": 1.3,
     "targetHeight": 1.3,
-    "refPath": "dev/models/refs/036_clefablejoe.png"
+    "refPath": "dev/models/refs/036_clefablejoe.webp"
   },
   "vulpixjoe": {
     "number": 37,
@@ -293,7 +293,7 @@
     "name": "Vulpixjoe",
     "heightM": 0.6,
     "targetHeight": 0.84,
-    "refPath": "dev/models/refs/037_vulpixjoe.png"
+    "refPath": "dev/models/refs/037_vulpixjoe.webp"
   },
   "ninetalesjoe": {
     "number": 38,
@@ -301,7 +301,7 @@
     "name": "Ninetalesjoe",
     "heightM": 1.1,
     "targetHeight": 1.26,
-    "refPath": "dev/models/refs/038_ninetalesjoe.png"
+    "refPath": "dev/models/refs/038_ninetalesjoe.webp"
   },
   "jigglypuffjoe": {
     "number": 39,
@@ -309,7 +309,7 @@
     "name": "Jigglypuffjoe",
     "heightM": 0.5,
     "targetHeight": 0.76,
-    "refPath": "dev/models/refs/039_jigglypuffjoe.png"
+    "refPath": "dev/models/refs/039_jigglypuffjoe.webp"
   },
   "wigglytuffjoe": {
     "number": 40,
@@ -317,7 +317,7 @@
     "name": "Wigglytuffjoe",
     "heightM": 1,
     "targetHeight": 1.14,
-    "refPath": "dev/models/refs/040_wigglytuffjoe.png"
+    "refPath": "dev/models/refs/040_wigglytuffjoe.webp"
   },
   "zubatjoe": {
     "number": 41,
@@ -325,7 +325,7 @@
     "name": "Zubatjoe",
     "heightM": 0.8,
     "targetHeight": 0.84,
-    "refPath": "dev/models/refs/041_zubatjoe.png"
+    "refPath": "dev/models/refs/041_zubatjoe.webp"
   },
   "golbatjoe": {
     "number": 42,
@@ -333,7 +333,7 @@
     "name": "Golbatjoe",
     "heightM": 1.6,
     "targetHeight": 1.5,
-    "refPath": "dev/models/refs/042_golbatjoe.png"
+    "refPath": "dev/models/refs/042_golbatjoe.webp"
   },
   "oddishjoe": {
     "number": 43,
@@ -341,7 +341,7 @@
     "name": "Oddishjoe",
     "heightM": 0.5,
     "targetHeight": 0.76,
-    "refPath": "dev/models/refs/043_oddishjoe.png"
+    "refPath": "dev/models/refs/043_oddishjoe.webp"
   },
   "gloomjoe": {
     "number": 44,
@@ -349,7 +349,7 @@
     "name": "Gloomjoe",
     "heightM": 0.8,
     "targetHeight": 0.94,
-    "refPath": "dev/models/refs/044_gloomjoe.png"
+    "refPath": "dev/models/refs/044_gloomjoe.webp"
   },
   "vileplumejoe": {
     "number": 45,
@@ -357,7 +357,7 @@
     "name": "Vileplumejoe",
     "heightM": 1.2,
     "targetHeight": 1.24,
-    "refPath": "dev/models/refs/045_vileplumejoe.png"
+    "refPath": "dev/models/refs/045_vileplumejoe.webp"
   },
   "parasjoe": {
     "number": 46,
@@ -365,7 +365,7 @@
     "name": "Parasjoe",
     "heightM": 0.3,
     "targetHeight": 0.62,
-    "refPath": "dev/models/refs/046_parasjoe.png"
+    "refPath": "dev/models/refs/046_parasjoe.webp"
   },
   "parasectjoe": {
     "number": 47,
@@ -373,7 +373,7 @@
     "name": "Parasectjoe",
     "heightM": 1,
     "targetHeight": 1.1,
-    "refPath": "dev/models/refs/047_parasectjoe.png"
+    "refPath": "dev/models/refs/047_parasectjoe.webp"
   },
   "venonatjoe": {
     "number": 48,
@@ -381,7 +381,7 @@
     "name": "Venonatjoe",
     "heightM": 1,
     "targetHeight": 1.06,
-    "refPath": "dev/models/refs/048_venonatjoe.png"
+    "refPath": "dev/models/refs/048_venonatjoe.webp"
   },
   "venomothjoe": {
     "number": 49,
@@ -389,7 +389,7 @@
     "name": "Venomothjoe",
     "heightM": 1.5,
     "targetHeight": 1.48,
-    "refPath": "dev/models/refs/049_venomothjoe.png"
+    "refPath": "dev/models/refs/049_venomothjoe.webp"
   },
   "diglettjoe": {
     "number": 50,
@@ -397,7 +397,7 @@
     "name": "Diglettjoe",
     "heightM": 0.2,
     "targetHeight": 0.52,
-    "refPath": "dev/models/refs/050_diglettjoe.png"
+    "refPath": "dev/models/refs/050_diglettjoe.webp"
   },
   "dugtriojoe": {
     "number": 51,
@@ -405,7 +405,7 @@
     "name": "Dugtriojoe",
     "heightM": 0.7,
     "targetHeight": 0.86,
-    "refPath": "dev/models/refs/051_dugtriojoe.png"
+    "refPath": "dev/models/refs/051_dugtriojoe.webp"
   },
   "meowthjoe": {
     "number": 52,
@@ -413,7 +413,7 @@
     "name": "Meowthjoe",
     "heightM": 0.4,
     "targetHeight": 0.7,
-    "refPath": "dev/models/refs/052_meowthjoe.png"
+    "refPath": "dev/models/refs/052_meowthjoe.webp"
   },
   "persianjoe": {
     "number": 53,
@@ -421,7 +421,7 @@
     "name": "Persianjoe",
     "heightM": 1,
     "targetHeight": 1.18,
-    "refPath": "dev/models/refs/053_persianjoe.png"
+    "refPath": "dev/models/refs/053_persianjoe.webp"
   },
   "psyduckjoe": {
     "number": 54,
@@ -429,7 +429,7 @@
     "name": "Psyduckjoe",
     "heightM": 0.8,
     "targetHeight": 0.94,
-    "refPath": "dev/models/refs/054_psyduckjoe.png"
+    "refPath": "dev/models/refs/054_psyduckjoe.webp"
   },
   "golduckjoe": {
     "number": 55,
@@ -437,7 +437,7 @@
     "name": "Golduckjoe",
     "heightM": 1.7,
     "targetHeight": 1.58,
-    "refPath": "dev/models/refs/055_golduckjoe.png"
+    "refPath": "dev/models/refs/055_golduckjoe.webp"
   },
   "mankeyjoe": {
     "number": 56,
@@ -445,7 +445,7 @@
     "name": "Mankeyjoe",
     "heightM": 0.5,
     "targetHeight": 0.78,
-    "refPath": "dev/models/refs/056_mankeyjoe.png"
+    "refPath": "dev/models/refs/056_mankeyjoe.webp"
   },
   "primeapejoe": {
     "number": 57,
@@ -453,7 +453,7 @@
     "name": "Primeapejoe",
     "heightM": 1,
     "targetHeight": 1.16,
-    "refPath": "dev/models/refs/057_primeapejoe.png"
+    "refPath": "dev/models/refs/057_primeapejoe.webp"
   },
   "growlithejoe": {
     "number": 58,
@@ -461,7 +461,7 @@
     "name": "Growlithejoe",
     "heightM": 0.7,
     "targetHeight": 0.9,
-    "refPath": "dev/models/refs/058_growlithejoe.png"
+    "refPath": "dev/models/refs/058_growlithejoe.webp"
   },
   "arcaninejoe": {
     "number": 59,
@@ -469,7 +469,7 @@
     "name": "Arcaninejoe",
     "heightM": 1.9,
     "targetHeight": 1.78,
-    "refPath": "dev/models/refs/059_arcaninejoe.png"
+    "refPath": "dev/models/refs/059_arcaninejoe.webp"
   },
   "poliwagjoe": {
     "number": 60,
@@ -477,7 +477,7 @@
     "name": "Poliwagjoe",
     "heightM": 0.6,
     "targetHeight": 0.82,
-    "refPath": "dev/models/refs/060_poliwagjoe.png"
+    "refPath": "dev/models/refs/060_poliwagjoe.webp"
   },
   "poliwhirljoe": {
     "number": 61,
@@ -485,7 +485,7 @@
     "name": "Poliwhirljoe",
     "heightM": 1,
     "targetHeight": 1.12,
-    "refPath": "dev/models/refs/061_poliwhirljoe.png"
+    "refPath": "dev/models/refs/061_poliwhirljoe.webp"
   },
   "poliwrathjoe": {
     "number": 62,
@@ -493,7 +493,7 @@
     "name": "Poliwrathjoe",
     "heightM": 1.3,
     "targetHeight": 1.34,
-    "refPath": "dev/models/refs/062_poliwrathjoe.png"
+    "refPath": "dev/models/refs/062_poliwrathjoe.webp"
   },
   "abrajoe": {
     "number": 63,
@@ -501,7 +501,7 @@
     "name": "Abrajoe",
     "heightM": 0.9,
     "targetHeight": 0.96,
-    "refPath": "dev/models/refs/063_abrajoe.png"
+    "refPath": "dev/models/refs/063_abrajoe.webp"
   },
   "kadabrajoe": {
     "number": 64,
@@ -509,7 +509,7 @@
     "name": "Kadabrajoe",
     "heightM": 1.3,
     "targetHeight": 1.32,
-    "refPath": "dev/models/refs/064_kadabrajoe.png"
+    "refPath": "dev/models/refs/064_kadabrajoe.webp"
   },
   "psyjoe": {
     "number": 65,
@@ -517,7 +517,7 @@
     "name": "Alakajoe",
     "heightM": 1.5,
     "targetHeight": 1.52,
-    "refPath": "dev/models/refs/065_psyjoe.png"
+    "refPath": "dev/models/refs/065_psyjoe.webp"
   },
   "machopjoe": {
     "number": 66,
@@ -525,7 +525,7 @@
     "name": "Machopjoe",
     "heightM": 0.8,
     "targetHeight": 0.96,
-    "refPath": "dev/models/refs/066_machopjoe.png"
+    "refPath": "dev/models/refs/066_machopjoe.webp"
   },
   "machokejoe": {
     "number": 67,
@@ -533,7 +533,7 @@
     "name": "Machokejoe",
     "heightM": 1.5,
     "targetHeight": 1.46,
-    "refPath": "dev/models/refs/067_machokejoe.png"
+    "refPath": "dev/models/refs/067_machokejoe.webp"
   },
   "machampjoe": {
     "number": 68,
@@ -541,7 +541,7 @@
     "name": "Machampjoe",
     "heightM": 1.6,
     "targetHeight": 1.64,
-    "refPath": "dev/models/refs/068_machampjoe.png"
+    "refPath": "dev/models/refs/068_machampjoe.webp"
   },
   "bellsproutjoe": {
     "number": 69,
@@ -549,7 +549,7 @@
     "name": "Bellsproutjoe",
     "heightM": 0.7,
     "targetHeight": 0.88,
-    "refPath": "dev/models/refs/069_bellsproutjoe.png"
+    "refPath": "dev/models/refs/069_bellsproutjoe.webp"
   },
   "weepinbelljoe": {
     "number": 70,
@@ -557,7 +557,7 @@
     "name": "Weepinbelljoe",
     "heightM": 1,
     "targetHeight": 1.08,
-    "refPath": "dev/models/refs/070_weepinbelljoe.png"
+    "refPath": "dev/models/refs/070_weepinbelljoe.webp"
   },
   "victreebeljoe": {
     "number": 71,
@@ -565,7 +565,7 @@
     "name": "Victreebeljoe",
     "heightM": 1.7,
     "targetHeight": 1.56,
-    "refPath": "dev/models/refs/071_victreebeljoe.png"
+    "refPath": "dev/models/refs/071_victreebeljoe.webp"
   },
   "tentacooljoe": {
     "number": 72,
@@ -573,7 +573,7 @@
     "name": "Tentacooljoe",
     "heightM": 0.9,
     "targetHeight": 0.98,
-    "refPath": "dev/models/refs/072_tentacooljoe.png"
+    "refPath": "dev/models/refs/072_tentacooljoe.webp"
   },
   "tentacrueljoe": {
     "number": 73,
@@ -581,7 +581,7 @@
     "name": "Tentacrueljoe",
     "heightM": 1.6,
     "targetHeight": 1.56,
-    "refPath": "dev/models/refs/073_tentacrueljoe.png"
+    "refPath": "dev/models/refs/073_tentacrueljoe.webp"
   },
   "bouldajoe": {
     "number": 74,
@@ -589,7 +589,7 @@
     "name": "Geojoe",
     "heightM": 0.4,
     "targetHeight": 0.6,
-    "refPath": "dev/models/refs/074_bouldajoe.png"
+    "refPath": "dev/models/refs/074_bouldajoe.webp"
   },
   "gravelerjoe": {
     "number": 75,
@@ -597,7 +597,7 @@
     "name": "Gravelerjoe",
     "heightM": 1,
     "targetHeight": 1.12,
-    "refPath": "dev/models/refs/075_gravelerjoe.png"
+    "refPath": "dev/models/refs/075_gravelerjoe.webp"
   },
   "titanojoe": {
     "number": 76,
@@ -605,7 +605,7 @@
     "name": "Golemjoe",
     "heightM": 1.4,
     "targetHeight": 1.46,
-    "refPath": "dev/models/refs/076_titanojoe.png"
+    "refPath": "dev/models/refs/076_titanojoe.webp"
   },
   "ponytajoe": {
     "number": 77,
@@ -613,7 +613,7 @@
     "name": "Ponytajoe",
     "heightM": 1,
     "targetHeight": 1.16,
-    "refPath": "dev/models/refs/077_ponytajoe.png"
+    "refPath": "dev/models/refs/077_ponytajoe.webp"
   },
   "rapidashjoe": {
     "number": 78,
@@ -621,7 +621,7 @@
     "name": "Rapidashjoe",
     "heightM": 1.7,
     "targetHeight": 1.66,
-    "refPath": "dev/models/refs/078_rapidashjoe.png"
+    "refPath": "dev/models/refs/078_rapidashjoe.webp"
   },
   "slowpokejoe": {
     "number": 79,
@@ -629,7 +629,7 @@
     "name": "Slowpokejoe",
     "heightM": 1.2,
     "targetHeight": 1.0,
-    "refPath": "dev/models/refs/079_slowpokejoe.png"
+    "refPath": "dev/models/refs/079_slowpokejoe.webp"
   },
   "slowbrojoe": {
     "number": 80,
@@ -637,7 +637,7 @@
     "name": "Slowbrojoe",
     "heightM": 1.6,
     "targetHeight": 1.54,
-    "refPath": "dev/models/refs/080_slowbrojoe.png"
+    "refPath": "dev/models/refs/080_slowbrojoe.webp"
   },
   "magnemitejoe": {
     "number": 81,
@@ -645,7 +645,7 @@
     "name": "Magnemitejoe",
     "heightM": 0.3,
     "targetHeight": 0.64,
-    "refPath": "dev/models/refs/081_magnemitejoe.png"
+    "refPath": "dev/models/refs/081_magnemitejoe.webp"
   },
   "magnetonjoe": {
     "number": 82,
@@ -653,7 +653,7 @@
     "name": "Magnetonjoe",
     "heightM": 1,
     "targetHeight": 1.16,
-    "refPath": "dev/models/refs/082_magnetonjoe.png"
+    "refPath": "dev/models/refs/082_magnetonjoe.webp"
   },
   "farfetchdjoe": {
     "number": 83,
@@ -661,7 +661,7 @@
     "name": "Farfetch'djoe",
     "heightM": 0.8,
     "targetHeight": 0.94,
-    "refPath": "dev/models/refs/083_farfetchdjoe.png"
+    "refPath": "dev/models/refs/083_farfetchdjoe.webp"
   },
   "doduojoe": {
     "number": 84,
@@ -669,7 +669,7 @@
     "name": "Doduojoe",
     "heightM": 1.4,
     "targetHeight": 1.46,
-    "refPath": "dev/models/refs/084_doduojoe.png"
+    "refPath": "dev/models/refs/084_doduojoe.webp"
   },
   "dodriojoe": {
     "number": 85,
@@ -677,7 +677,7 @@
     "name": "Dodriojoe",
     "heightM": 1.8,
     "targetHeight": 1.74,
-    "refPath": "dev/models/refs/085_dodriojoe.png"
+    "refPath": "dev/models/refs/085_dodriojoe.webp"
   },
   "seeljoe": {
     "number": 86,
@@ -685,7 +685,7 @@
     "name": "Seeljoe",
     "heightM": 1.1,
     "targetHeight": 1.12,
-    "refPath": "dev/models/refs/086_seeljoe.png"
+    "refPath": "dev/models/refs/086_seeljoe.webp"
   },
   "dewgongjoe": {
     "number": 87,
@@ -693,7 +693,7 @@
     "name": "Dewgongjoe",
     "heightM": 1.7,
     "targetHeight": 1.54,
-    "refPath": "dev/models/refs/087_dewgongjoe.png"
+    "refPath": "dev/models/refs/087_dewgongjoe.webp"
   },
   "grimerjoe": {
     "number": 88,
@@ -701,7 +701,7 @@
     "name": "Grimerjoe",
     "heightM": 0.9,
     "targetHeight": 0.98,
-    "refPath": "dev/models/refs/088_grimerjoe.png"
+    "refPath": "dev/models/refs/088_grimerjoe.webp"
   },
   "mukjoe": {
     "number": 89,
@@ -709,7 +709,7 @@
     "name": "Mukjoe",
     "heightM": 1.2,
     "targetHeight": 1.28,
-    "refPath": "dev/models/refs/089_mukjoe.png"
+    "refPath": "dev/models/refs/089_mukjoe.webp"
   },
   "shellderjoe": {
     "number": 90,
@@ -717,7 +717,7 @@
     "name": "Shellderjoe",
     "heightM": 0.3,
     "targetHeight": 0.62,
-    "refPath": "dev/models/refs/090_shellderjoe.png"
+    "refPath": "dev/models/refs/090_shellderjoe.webp"
   },
   "cloysterjoe": {
     "number": 91,
@@ -725,7 +725,7 @@
     "name": "Cloysterjoe",
     "heightM": 1.5,
     "targetHeight": 1.5,
-    "refPath": "dev/models/refs/091_cloysterjoe.png"
+    "refPath": "dev/models/refs/091_cloysterjoe.webp"
   },
   "gastlyjoe": {
     "number": 92,
@@ -733,7 +733,7 @@
     "name": "Gastlyjoe",
     "heightM": 1.3,
     "targetHeight": 1.22,
-    "refPath": "dev/models/refs/092_gastlyjoe.png"
+    "refPath": "dev/models/refs/092_gastlyjoe.webp"
   },
   "haunterjoe": {
     "number": 93,
@@ -741,7 +741,7 @@
     "name": "Haunterjoe",
     "heightM": 1.6,
     "targetHeight": 1.46,
-    "refPath": "dev/models/refs/093_haunterjoe.png"
+    "refPath": "dev/models/refs/093_haunterjoe.webp"
   },
   "spectrajoe": {
     "number": 94,
@@ -749,7 +749,7 @@
     "name": "Gengarjoe",
     "heightM": 1.5,
     "targetHeight": 1.56,
-    "refPath": "dev/models/refs/094_spectrajoe.png"
+    "refPath": "dev/models/refs/094_spectrajoe.webp"
   },
   "onixjoe": {
     "number": 95,
@@ -757,7 +757,7 @@
     "name": "Onixjoe",
     "heightM": 8.8,
     "targetHeight": 2.38,
-    "refPath": "dev/models/refs/095_onixjoe.png"
+    "refPath": "dev/models/refs/095_onixjoe.webp"
   },
   "drowzeejoe": {
     "number": 96,
@@ -765,7 +765,7 @@
     "name": "Drowzeejoe",
     "heightM": 1,
     "targetHeight": 1.08,
-    "refPath": "dev/models/refs/096_drowzeejoe.png"
+    "refPath": "dev/models/refs/096_drowzeejoe.webp"
   },
   "hypnojoe": {
     "number": 97,
@@ -773,7 +773,7 @@
     "name": "Hypnojoe",
     "heightM": 1.6,
     "targetHeight": 1.56,
-    "refPath": "dev/models/refs/097_hypnojoe.png"
+    "refPath": "dev/models/refs/097_hypnojoe.webp"
   },
   "krabbyjoe": {
     "number": 98,
@@ -781,7 +781,7 @@
     "name": "Krabbyjoe",
     "heightM": 0.4,
     "targetHeight": 0.68,
-    "refPath": "dev/models/refs/098_krabbyjoe.png"
+    "refPath": "dev/models/refs/098_krabbyjoe.webp"
   },
   "kinglerjoe": {
     "number": 99,
@@ -789,7 +789,7 @@
     "name": "Kinglerjoe",
     "heightM": 1.3,
     "targetHeight": 1.32,
-    "refPath": "dev/models/refs/099_kinglerjoe.png"
+    "refPath": "dev/models/refs/099_kinglerjoe.webp"
   },
   "voltorbjoe": {
     "number": 100,
@@ -797,7 +797,7 @@
     "name": "Voltorbjoe",
     "heightM": 0.5,
     "targetHeight": 0.76,
-    "refPath": "dev/models/refs/100_voltorbjoe.png"
+    "refPath": "dev/models/refs/100_voltorbjoe.webp"
   },
   "electrodejoe": {
     "number": 101,
@@ -805,7 +805,7 @@
     "name": "Electrodejoe",
     "heightM": 1.2,
     "targetHeight": 1.2,
-    "refPath": "dev/models/refs/101_electrodejoe.png"
+    "refPath": "dev/models/refs/101_electrodejoe.webp"
   },
   "exeggcutejoe": {
     "number": 102,
@@ -813,7 +813,7 @@
     "name": "Exeggcutejoe",
     "heightM": 0.4,
     "targetHeight": 0.66,
-    "refPath": "dev/models/refs/102_exeggcutejoe.png"
+    "refPath": "dev/models/refs/102_exeggcutejoe.webp"
   },
   "exeggutorjoe": {
     "number": 103,
@@ -821,7 +821,7 @@
     "name": "Exeggutorjoe",
     "heightM": 2,
     "targetHeight": 1.92,
-    "refPath": "dev/models/refs/103_exeggutorjoe.png"
+    "refPath": "dev/models/refs/103_exeggutorjoe.webp"
   },
   "cubonejoe": {
     "number": 104,
@@ -829,7 +829,7 @@
     "name": "Cubonejoe",
     "heightM": 0.4,
     "targetHeight": 0.7,
-    "refPath": "dev/models/refs/104_cubonejoe.png"
+    "refPath": "dev/models/refs/104_cubonejoe.webp"
   },
   "marowakjoe": {
     "number": 105,
@@ -837,7 +837,7 @@
     "name": "Marowakjoe",
     "heightM": 1,
     "targetHeight": 1.14,
-    "refPath": "dev/models/refs/105_marowakjoe.png"
+    "refPath": "dev/models/refs/105_marowakjoe.webp"
   },
   "hitmonleejoe": {
     "number": 106,
@@ -845,7 +845,7 @@
     "name": "Hitmonleejoe",
     "heightM": 1.5,
     "targetHeight": 1.52,
-    "refPath": "dev/models/refs/106_hitmonleejoe.png"
+    "refPath": "dev/models/refs/106_hitmonleejoe.webp"
   },
   "hitmonchanjoe": {
     "number": 107,
@@ -853,7 +853,7 @@
     "name": "Hitmonchanjoe",
     "heightM": 1.4,
     "targetHeight": 1.46,
-    "refPath": "dev/models/refs/107_hitmonchanjoe.png"
+    "refPath": "dev/models/refs/107_hitmonchanjoe.webp"
   },
   "lickitungjoe": {
     "number": 108,
@@ -861,7 +861,7 @@
     "name": "Lickitungjoe",
     "heightM": 1.2,
     "targetHeight": 1.26,
-    "refPath": "dev/models/refs/108_lickitungjoe.png"
+    "refPath": "dev/models/refs/108_lickitungjoe.webp"
   },
   "koffingjoe": {
     "number": 109,
@@ -869,7 +869,7 @@
     "name": "Koffingjoe",
     "heightM": 0.6,
     "targetHeight": 0.84,
-    "refPath": "dev/models/refs/109_koffingjoe.png"
+    "refPath": "dev/models/refs/109_koffingjoe.webp"
   },
   "weezingjoe": {
     "number": 110,
@@ -877,7 +877,7 @@
     "name": "Weezingjoe",
     "heightM": 1.2,
     "targetHeight": 1.3,
-    "refPath": "dev/models/refs/110_weezingjoe.png"
+    "refPath": "dev/models/refs/110_weezingjoe.webp"
   },
   "rhyhornjoe": {
     "number": 111,
@@ -885,7 +885,7 @@
     "name": "Rhyhornjoe",
     "heightM": 1,
     "targetHeight": 1.14,
-    "refPath": "dev/models/refs/111_rhyhornjoe.png"
+    "refPath": "dev/models/refs/111_rhyhornjoe.webp"
   },
   "rhydonjoe": {
     "number": 112,
@@ -893,7 +893,7 @@
     "name": "Rhydonjoe",
     "heightM": 1.9,
     "targetHeight": 1.78,
-    "refPath": "dev/models/refs/112_rhydonjoe.png"
+    "refPath": "dev/models/refs/112_rhydonjoe.webp"
   },
   "chanseyjoe": {
     "number": 113,
@@ -901,7 +901,7 @@
     "name": "Chanseyjoe",
     "heightM": 1.1,
     "targetHeight": 1.2,
-    "refPath": "dev/models/refs/113_chanseyjoe.png"
+    "refPath": "dev/models/refs/113_chanseyjoe.webp"
   },
   "tangelajoe": {
     "number": 114,
@@ -909,7 +909,7 @@
     "name": "Tangelajoe",
     "heightM": 1,
     "targetHeight": 1.12,
-    "refPath": "dev/models/refs/114_tangelajoe.png"
+    "refPath": "dev/models/refs/114_tangelajoe.webp"
   },
   "kangaskhanjoe": {
     "number": 115,
@@ -917,7 +917,7 @@
     "name": "Kangaskhanjoe",
     "heightM": 2.2,
     "targetHeight": 1.86,
-    "refPath": "dev/models/refs/115_kangaskhanjoe.png"
+    "refPath": "dev/models/refs/115_kangaskhanjoe.webp"
   },
   "horseajoe": {
     "number": 116,
@@ -925,7 +925,7 @@
     "name": "Horseajoe",
     "heightM": 0.4,
     "targetHeight": 0.68,
-    "refPath": "dev/models/refs/116_horseajoe.png"
+    "refPath": "dev/models/refs/116_horseajoe.webp"
   },
   "seadrajoe": {
     "number": 117,
@@ -933,7 +933,7 @@
     "name": "Seadrajoe",
     "heightM": 1.2,
     "targetHeight": 1.24,
-    "refPath": "dev/models/refs/117_seadrajoe.png"
+    "refPath": "dev/models/refs/117_seadrajoe.webp"
   },
   "goldeenjoe": {
     "number": 118,
@@ -941,7 +941,7 @@
     "name": "Goldeenjoe",
     "heightM": 0.6,
     "targetHeight": 0.84,
-    "refPath": "dev/models/refs/118_goldeenjoe.png"
+    "refPath": "dev/models/refs/118_goldeenjoe.webp"
   },
   "seakingjoe": {
     "number": 119,
@@ -949,7 +949,7 @@
     "name": "Seakingjoe",
     "heightM": 1.3,
     "targetHeight": 1.28,
-    "refPath": "dev/models/refs/119_seakingjoe.png"
+    "refPath": "dev/models/refs/119_seakingjoe.webp"
   },
   "staryujoe": {
     "number": 120,
@@ -957,7 +957,7 @@
     "name": "Staryujoe",
     "heightM": 0.8,
     "targetHeight": 0.94,
-    "refPath": "dev/models/refs/120_staryujoe.png"
+    "refPath": "dev/models/refs/120_staryujoe.webp"
   },
   "starmiejoe": {
     "number": 121,
@@ -965,7 +965,7 @@
     "name": "Starmiejoe",
     "heightM": 1.1,
     "targetHeight": 1.2,
-    "refPath": "dev/models/refs/121_starmiejoe.png"
+    "refPath": "dev/models/refs/121_starmiejoe.webp"
   },
   "mrmimejoe": {
     "number": 122,
@@ -973,7 +973,7 @@
     "name": "Mr. Mimejoe",
     "heightM": 1.3,
     "targetHeight": 1.3,
-    "refPath": "dev/models/refs/122_mrmimejoe.png"
+    "refPath": "dev/models/refs/122_mrmimejoe.webp"
   },
   "scytherjoe": {
     "number": 123,
@@ -981,7 +981,7 @@
     "name": "Scytherjoe",
     "heightM": 1.5,
     "targetHeight": 1.5,
-    "refPath": "dev/models/refs/123_scytherjoe.png"
+    "refPath": "dev/models/refs/123_scytherjoe.webp"
   },
   "jynxjoe": {
     "number": 124,
@@ -989,7 +989,7 @@
     "name": "Jynxjoe",
     "heightM": 1.4,
     "targetHeight": 1.46,
-    "refPath": "dev/models/refs/124_jynxjoe.png"
+    "refPath": "dev/models/refs/124_jynxjoe.webp"
   },
   "electabuzzjoe": {
     "number": 125,
@@ -997,7 +997,7 @@
     "name": "Electabuzzjoe",
     "heightM": 1.1,
     "targetHeight": 1.26,
-    "refPath": "dev/models/refs/125_electabuzzjoe.png"
+    "refPath": "dev/models/refs/125_electabuzzjoe.webp"
   },
   "magmajoe": {
     "number": 126,
@@ -1005,7 +1005,7 @@
     "name": "Magmarjoe",
     "heightM": 1.3,
     "targetHeight": 1.36,
-    "refPath": "dev/models/refs/126_magmajoe.png"
+    "refPath": "dev/models/refs/126_magmajoe.webp"
   },
   "pinsirjoe": {
     "number": 127,
@@ -1013,7 +1013,7 @@
     "name": "Pinsirjoe",
     "heightM": 1.5,
     "targetHeight": 1.5,
-    "refPath": "dev/models/refs/127_pinsirjoe.png"
+    "refPath": "dev/models/refs/127_pinsirjoe.webp"
   },
   "taurosjoe": {
     "number": 128,
@@ -1021,7 +1021,7 @@
     "name": "Taurosjoe",
     "heightM": 1.4,
     "targetHeight": 1.46,
-    "refPath": "dev/models/refs/128_taurosjoe.png"
+    "refPath": "dev/models/refs/128_taurosjoe.webp"
   },
   "magikarpjoe": {
     "number": 129,
@@ -1029,7 +1029,7 @@
     "name": "Magikarpjoe",
     "heightM": 0.9,
     "targetHeight": 0.96,
-    "refPath": "dev/models/refs/129_magikarpjoe.png"
+    "refPath": "dev/models/refs/129_magikarpjoe.webp"
   },
   "gyaradosjoe": {
     "number": 130,
@@ -1037,7 +1037,7 @@
     "name": "Gyaradosjoe",
     "heightM": 6.5,
     "targetHeight": 2.24,
-    "refPath": "dev/models/refs/130_gyaradosjoe.png"
+    "refPath": "dev/models/refs/130_gyaradosjoe.webp"
   },
   "frostajoe": {
     "number": 131,
@@ -1045,7 +1045,7 @@
     "name": "Laprajoe",
     "heightM": 2.5,
     "targetHeight": 1.82,
-    "refPath": "dev/models/refs/131_frostajoe.png"
+    "refPath": "dev/models/refs/131_frostajoe.webp"
   },
   "dittojoe": {
     "number": 132,
@@ -1053,7 +1053,7 @@
     "name": "Dittojoe",
     "heightM": 0.3,
     "targetHeight": 0.58,
-    "refPath": "dev/models/refs/132_dittojoe.png"
+    "refPath": "dev/models/refs/132_dittojoe.webp"
   },
   "eeveejoe": {
     "number": 133,
@@ -1061,7 +1061,7 @@
     "name": "Eeveejoe",
     "heightM": 0.3,
     "targetHeight": 0.68,
-    "refPath": "dev/models/refs/133_eeveejoe.png"
+    "refPath": "dev/models/refs/133_eeveejoe.webp"
   },
   "vaporeonjoe": {
     "number": 134,
@@ -1069,7 +1069,7 @@
     "name": "Vaporeonjoe",
     "heightM": 1,
     "targetHeight": 1.14,
-    "refPath": "dev/models/refs/134_vaporeonjoe.png"
+    "refPath": "dev/models/refs/134_vaporeonjoe.webp"
   },
   "jolteonjoe": {
     "number": 135,
@@ -1077,7 +1077,7 @@
     "name": "Jolteonjoe",
     "heightM": 0.8,
     "targetHeight": 0.98,
-    "refPath": "dev/models/refs/135_jolteonjoe.png"
+    "refPath": "dev/models/refs/135_jolteonjoe.webp"
   },
   "flareonjoe": {
     "number": 136,
@@ -1085,7 +1085,7 @@
     "name": "Flareonjoe",
     "heightM": 0.9,
     "targetHeight": 1.04,
-    "refPath": "dev/models/refs/136_flareonjoe.png"
+    "refPath": "dev/models/refs/136_flareonjoe.webp"
   },
   "porygonjoe": {
     "number": 137,
@@ -1093,7 +1093,7 @@
     "name": "Porygonjoe",
     "heightM": 0.8,
     "targetHeight": 0.96,
-    "refPath": "dev/models/refs/137_porygonjoe.png"
+    "refPath": "dev/models/refs/137_porygonjoe.webp"
   },
   "omanytejoe": {
     "number": 138,
@@ -1101,7 +1101,7 @@
     "name": "Omanytejoe",
     "heightM": 0.4,
     "targetHeight": 0.7,
-    "refPath": "dev/models/refs/138_omanytejoe.png"
+    "refPath": "dev/models/refs/138_omanytejoe.webp"
   },
   "omastarjoe": {
     "number": 139,
@@ -1109,7 +1109,7 @@
     "name": "Omastarjoe",
     "heightM": 1,
     "targetHeight": 1.18,
-    "refPath": "dev/models/refs/139_omastarjoe.png"
+    "refPath": "dev/models/refs/139_omastarjoe.webp"
   },
   "kabutojoe": {
     "number": 140,
@@ -1117,7 +1117,7 @@
     "name": "Kabutojoe",
     "heightM": 0.5,
     "targetHeight": 0.76,
-    "refPath": "dev/models/refs/140_kabutojoe.png"
+    "refPath": "dev/models/refs/140_kabutojoe.webp"
   },
   "kabutopsjoe": {
     "number": 141,
@@ -1125,7 +1125,7 @@
     "name": "Kabutopsjoe",
     "heightM": 1.3,
     "targetHeight": 1.38,
-    "refPath": "dev/models/refs/141_kabutopsjoe.png"
+    "refPath": "dev/models/refs/141_kabutopsjoe.webp"
   },
   "aerodactyljoe": {
     "number": 142,
@@ -1133,7 +1133,7 @@
     "name": "Aerodactyljoe",
     "heightM": 1.8,
     "targetHeight": 1.68,
-    "refPath": "dev/models/refs/142_aerodactyljoe.png"
+    "refPath": "dev/models/refs/142_aerodactyljoe.webp"
   },
   "snorlaxjoe": {
     "number": 143,
@@ -1141,7 +1141,7 @@
     "name": "Snorlaxjoe",
     "heightM": 2.1,
     "targetHeight": 1.94,
-    "refPath": "dev/models/refs/143_snorlaxjoe.png"
+    "refPath": "dev/models/refs/143_snorlaxjoe.webp"
   },
   "articunojoe": {
     "number": 144,
@@ -1149,7 +1149,7 @@
     "name": "Articunojoe",
     "heightM": 1.7,
     "targetHeight": 1.68,
-    "refPath": "dev/models/refs/144_articunojoe.png"
+    "refPath": "dev/models/refs/144_articunojoe.webp"
   },
   "zapdosjoe": {
     "number": 145,
@@ -1157,7 +1157,7 @@
     "name": "Zapdosjoe",
     "heightM": 1.6,
     "targetHeight": 1.64,
-    "refPath": "dev/models/refs/145_zapdosjoe.png"
+    "refPath": "dev/models/refs/145_zapdosjoe.webp"
   },
   "moltresjoe": {
     "number": 146,
@@ -1165,7 +1165,7 @@
     "name": "Moltresjoe",
     "heightM": 2,
     "targetHeight": 1.82,
-    "refPath": "dev/models/refs/146_moltresjoe.png"
+    "refPath": "dev/models/refs/146_moltresjoe.webp"
   },
   "dratinijoe": {
     "number": 147,
@@ -1173,7 +1173,7 @@
     "name": "Dratinijoe",
     "heightM": 1.8,
     "targetHeight": 0.98,
-    "refPath": "dev/models/refs/147_dratinijoe.png"
+    "refPath": "dev/models/refs/147_dratinijoe.webp"
   },
   "dragonairjoe": {
     "number": 148,
@@ -1181,7 +1181,7 @@
     "name": "Dragonairjoe",
     "heightM": 4,
     "targetHeight": 1.68,
-    "refPath": "dev/models/refs/148_dragonairjoe.png"
+    "refPath": "dev/models/refs/148_dragonairjoe.webp"
   },
   "dracojoe": {
     "number": 149,
@@ -1189,7 +1189,7 @@
     "name": "Dragonjoe",
     "heightM": 2.2,
     "targetHeight": 1.96,
-    "refPath": "dev/models/refs/149_dracojoe.png"
+    "refPath": "dev/models/refs/149_dracojoe.webp"
   },
   "omnijoe": {
     "number": 150,
@@ -1197,7 +1197,7 @@
     "name": "Mewtwojoe",
     "heightM": 2,
     "targetHeight": 1.88,
-    "refPath": "dev/models/refs/150_omnijoe.png"
+    "refPath": "dev/models/refs/150_omnijoe.webp"
   },
   "mewjoe": {
     "number": 151,
@@ -1205,6 +1205,6 @@
     "name": "Mewjoe",
     "heightM": 0.4,
     "targetHeight": 0.74,
-    "refPath": "dev/models/refs/151_mewjoe.png"
+    "refPath": "dev/models/refs/151_mewjoe.webp"
   }
 }

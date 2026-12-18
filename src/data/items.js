@@ -7,6 +7,8 @@ export const ITEMS = {
     catchMult: 1.0,
     color: '#ef4444',
     desc: 'A standard capture orb with Joe’s calm seal. Reliable for wild Copollamons.',
+    modelUrl: '/models/items/joeball.glb',
+    iconUrl: '/models/items/icons/joeball.png',
   },
   great_joeball: {
     id: 'great_joeball',
@@ -16,6 +18,8 @@ export const ITEMS = {
     catchMult: 1.6,
     color: '#3b82f6',
     desc: 'A high-performance blue Joeball with a 1.6× catch multiplier.',
+    modelUrl: '/models/items/great_joeball.glb',
+    iconUrl: '/models/items/icons/great_joeball.png',
   },
   ultra_joeball: {
     id: 'ultra_joeball',
@@ -25,6 +29,8 @@ export const ITEMS = {
     catchMult: 2.3,
     color: '#eab308',
     desc: 'An elite gold-banded Joeball with a 2.3× catch multiplier for tough foes.',
+    modelUrl: '/models/items/ultra_joeball.glb',
+    iconUrl: '/models/items/icons/ultra_joeball.png',
   },
   master_joeball: {
     id: 'master_joeball',
@@ -35,6 +41,8 @@ export const ITEMS = {
     color: '#9333ea',
     notForSale: true,
     desc: 'The ultimate cosmic Joeball. Captures any wild Copollamon without fail.',
+    modelUrl: '/models/items/master_joeball.glb',
+    iconUrl: '/models/items/icons/master_joeball.png',
   },
   potion: {
     id: 'potion',
@@ -44,6 +52,8 @@ export const ITEMS = {
     heal: 28,
     color: '#38bdf8',
     desc: 'A soothing meadow spray that restores 28 HP to one Copollamon.',
+    modelUrl: '/models/items/potion.glb',
+    iconUrl: '/models/items/icons/potion.png',
   },
   super_potion: {
     id: 'super_potion',
@@ -53,6 +63,8 @@ export const ITEMS = {
     heal: 68,
     color: '#f43f5e',
     desc: 'An extra-strength tonic that restores 68 HP to one Copollamon.',
+    modelUrl: '/models/items/super_potion.glb',
+    iconUrl: '/models/items/icons/super_potion.png',
   },
   hyper_potion: {
     id: 'hyper_potion',
@@ -62,6 +74,8 @@ export const ITEMS = {
     heal: 120,
     color: '#ec4899',
     desc: 'A potent restorative spray that restores 120 HP to one Copollamon.',
+    modelUrl: '/models/items/hyper_potion.glb',
+    iconUrl: '/models/items/icons/hyper_potion.png',
   },
   max_potion: {
     id: 'max_potion',
@@ -71,6 +85,8 @@ export const ITEMS = {
     heal: 9999,
     color: '#db2777',
     desc: 'A supreme restorative spray that completely restores a Copollamon’s HP.',
+    modelUrl: '/models/items/max_potion.glb',
+    iconUrl: '/models/items/icons/max_potion.png',
   },
   full_restore: {
     id: 'full_restore',
@@ -82,6 +98,8 @@ export const ITEMS = {
     fullRestore: true,
     color: '#10b981',
     desc: 'Fully restores HP and cures all status conditions of one Copollamon.',
+    modelUrl: '/models/items/full_restore.glb',
+    iconUrl: '/models/items/icons/full_restore.png',
   },
   antidote: {
     id: 'antidote',
@@ -91,6 +109,8 @@ export const ITEMS = {
     curesStatusType: 'poison',
     color: '#a855f7',
     desc: 'An herbal remedy that cures Poison on one Copollamon.',
+    modelUrl: '/models/items/antidote.glb',
+    iconUrl: '/models/items/icons/antidote.png',
   },
   paralyze_heal: {
     id: 'paralyze_heal',
@@ -100,6 +120,8 @@ export const ITEMS = {
     curesStatusType: 'paralyze',
     color: '#eab308',
     desc: 'A tingling tonic that cures Paralysis on one Copollamon.',
+    modelUrl: '/models/items/paralyze_heal.glb',
+    iconUrl: '/models/items/icons/paralyze_heal.png',
   },
   burn_heal: {
     id: 'burn_heal',
@@ -109,6 +131,8 @@ export const ITEMS = {
     curesStatusType: 'burn',
     color: '#fb923c',
     desc: 'A cooling mist that cures a Burn on one Copollamon.',
+    modelUrl: '/models/items/burn_heal.glb',
+    iconUrl: '/models/items/icons/burn_heal.png',
   },
   awakening: {
     id: 'awakening',
@@ -118,6 +142,8 @@ export const ITEMS = {
     curesStatusType: 'sleep',
     color: '#60a5fa',
     desc: 'A crisp aromatic spray that wakes a sleeping Copollamon.',
+    modelUrl: '/models/items/awakening.glb',
+    iconUrl: '/models/items/icons/awakening.png',
   },
   full_heal: {
     id: 'full_heal',
@@ -127,6 +153,8 @@ export const ITEMS = {
     curesStatus: true,
     color: '#c084fc',
     desc: 'Cures all status conditions (Burn, Paralysis, Poison, Freeze, Sleep).',
+    modelUrl: '/models/items/full_heal.glb',
+    iconUrl: '/models/items/icons/full_heal.png',
   },
   ether: {
     id: 'ether',
@@ -136,6 +164,8 @@ export const ITEMS = {
     restorePp: 10,
     color: '#8b5cf6',
     desc: 'Restores 10 PP to the moves of one Copollamon.',
+    modelUrl: '/models/items/ether.glb',
+    iconUrl: '/models/items/icons/ether.png',
   },
   revive: {
     id: 'revive',
@@ -145,6 +175,8 @@ export const ITEMS = {
     revive: 0.5,
     color: '#facc15',
     desc: 'Revives a fainted Copollamon and restores 50% of its max HP.',
+    modelUrl: '/models/items/revive.glb',
+    iconUrl: '/models/items/icons/revive.png',
   },
   repel: {
     id: 'repel',
@@ -154,6 +186,8 @@ export const ITEMS = {
     repelSteps: 60,
     color: '#14b8a6',
     desc: 'Keeps weaker wild Copollamons away for 60 tall-grass steps.',
+    modelUrl: '/models/items/repel.glb',
+    iconUrl: '/models/items/icons/repel.png',
   },
   super_repel: {
     id: 'super_repel',
@@ -163,6 +197,8 @@ export const ITEMS = {
     repelSteps: 200,
     color: '#0d9488',
     desc: 'Prevents weak wild Copollamons from appearing for 200 tall-grass steps.',
+    modelUrl: '/models/items/super_repel.glb',
+    iconUrl: '/models/items/icons/super_repel.png',
   },
   max_repel: {
     id: 'max_repel',
@@ -172,6 +208,8 @@ export const ITEMS = {
     repelSteps: 250,
     color: '#0f766e',
     desc: 'Prevents weak wild Copollamons from appearing for 250 tall-grass steps.',
+    modelUrl: '/models/items/max_repel.glb',
+    iconUrl: '/models/items/icons/max_repel.png',
   },
   rare_candy: {
     id: 'rare_candy',
@@ -182,6 +220,8 @@ export const ITEMS = {
     rareCandy: true,
     color: '#38bdf8',
     desc: 'A concentrated energy sweet that raises one Copollamon’s level by 1.',
+    modelUrl: '/models/items/rare_candy.glb',
+    iconUrl: '/models/items/icons/rare_candy.png',
   },
   escape_rope: {
     id: 'escape_rope',
@@ -191,6 +231,8 @@ export const ITEMS = {
     escapeRope: true,
     color: '#d97706',
     desc: 'A sturdy braided rope that fast-travels you straight back to Pallet Town.',
+    modelUrl: '/models/items/escape_rope.glb',
+    iconUrl: '/models/items/icons/escape_rope.png',
   },
   joe_nugget: {
     id: 'joe_nugget',
@@ -201,6 +243,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#fbbf24',
     desc: 'A solid gold nugget stamped with Joe’s calm profile. Sell it at Joe-Mart for ₽2,500!',
+    modelUrl: '/models/items/joe_nugget.glb',
+    iconUrl: '/models/items/icons/joe_nugget.png',
   },
   tm01_lotus_whip: {
     id: 'tm01_lotus_whip',
@@ -211,6 +255,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#22c55e',
     desc: 'Teaches Solar Beam (Grass · 78 PWR Special) to compatible Copollamons.',
+    modelUrl: '/models/items/tm01_lotus_whip.glb',
+    iconUrl: '/models/items/icons/tm01_lotus_whip.png',
   },
   tm02_volt_surge: {
     id: 'tm02_volt_surge',
@@ -221,6 +267,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#eab308',
     desc: 'Teaches Thunderbolt (Electric · 80 PWR Special) to compatible Copollamons.',
+    modelUrl: '/models/items/tm02_volt_surge.glb',
+    iconUrl: '/models/items/icons/tm02_volt_surge.png',
   },
   tm03_draco_pulse: {
     id: 'tm03_draco_pulse',
@@ -231,6 +279,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#6366f1',
     desc: 'Teaches Dragon Rage (Dragon · 86 PWR Special) to compatible Copollamons.',
+    modelUrl: '/models/items/tm03_draco_pulse.glb',
+    iconUrl: '/models/items/icons/tm03_draco_pulse.png',
   },
   tm04_pay_day: {
     id: 'tm04_pay_day',
@@ -241,6 +291,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#f59e0b',
     desc: 'Teaches Pay Day (Normal · 45 PWR Physical, earns bonus coins) to Copollamons.',
+    modelUrl: '/models/items/tm04_pay_day.glb',
+    iconUrl: '/models/items/icons/tm04_pay_day.png',
   },
   tm05_hyper_beam: {
     id: 'tm05_hyper_beam',
@@ -251,6 +303,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#e11d48',
     desc: 'Teaches Hyper Beam (Normal · 135 PWR Special, recharges next turn) to Copollamons.',
+    modelUrl: '/models/items/tm05_hyper_beam.glb',
+    iconUrl: '/models/items/icons/tm05_hyper_beam.png',
   },
   tm34_bide: {
     id: 'tm34_bide',
@@ -261,6 +315,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#94a3b8',
     desc: 'Teaches Bide (Normal · 65 PWR Physical) — Pewter Gym reward.',
+    modelUrl: '/models/items/tm34_bide.glb',
+    iconUrl: '/models/items/icons/tm34_bide.png',
   },
   tm11_bubble_beam: {
     id: 'tm11_bubble_beam',
@@ -271,6 +327,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#0ea5e9',
     desc: 'Teaches Bubble Beam (Water · 65 PWR Special, may lower Speed) — Cerulean Gym reward.',
+    modelUrl: '/models/items/tm11_bubble_beam.glb',
+    iconUrl: '/models/items/icons/tm11_bubble_beam.png',
   },
   tm24_thunderbolt: {
     id: 'tm24_thunderbolt',
@@ -281,6 +339,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#eab308',
     desc: 'Teaches Thunderbolt (Electric · 90 PWR Special, may paralyze) — Vermilion Gym reward.',
+    modelUrl: '/models/items/tm24_thunderbolt.glb',
+    iconUrl: '/models/items/icons/tm24_thunderbolt.png',
   },
   tm21_mega_drain: {
     id: 'tm21_mega_drain',
@@ -291,6 +351,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#22c55e',
     desc: 'Teaches Mega Drain (Grass · 65 PWR Special, restores 50% HP) — Celadon Gym reward.',
+    modelUrl: '/models/items/tm21_mega_drain.glb',
+    iconUrl: '/models/items/icons/tm21_mega_drain.png',
   },
   tm06_toxic: {
     id: 'tm06_toxic',
@@ -301,6 +363,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#a21caf',
     desc: 'Teaches Toxic (Poison · Status, badly poisons the target) — Fuchsia Gym reward.',
+    modelUrl: '/models/items/tm06_toxic.glb',
+    iconUrl: '/models/items/icons/tm06_toxic.png',
   },
   tm46_psywave: {
     id: 'tm46_psywave',
@@ -311,6 +375,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#ec4899',
     desc: 'Teaches Psywave (Psychic · 75 PWR Special) — Saffron Gym reward.',
+    modelUrl: '/models/items/tm46_psywave.glb',
+    iconUrl: '/models/items/icons/tm46_psywave.png',
   },
   tm38_fire_blast: {
     id: 'tm38_fire_blast',
@@ -321,6 +387,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#f97316',
     desc: 'Teaches Fire Blast (Fire · 110 PWR Special, may burn) — Cinnabar Gym reward.',
+    modelUrl: '/models/items/tm38_fire_blast.glb',
+    iconUrl: '/models/items/icons/tm38_fire_blast.png',
   },
   tm27_fissure: {
     id: 'tm27_fissure',
@@ -331,6 +399,8 @@ export const ITEMS = {
     notForSale: true,
     color: '#b45309',
     desc: 'Teaches Fissure (Ground · 115 PWR Physical) — Viridian Gym reward.',
+    modelUrl: '/models/items/tm27_fissure.glb',
+    iconUrl: '/models/items/icons/tm27_fissure.png',
   },
   fire_stone: {
     id: 'fire_stone',
@@ -340,6 +410,8 @@ export const ITEMS = {
     color: '#f97316',
     icon: '🔥',
     desc: 'A peculiar stone that makes certain Fire-type species of Copollamon evolve.',
+    modelUrl: '/models/items/fire_stone.glb',
+    iconUrl: '/models/items/icons/fire_stone.png',
   },
   water_stone: {
     id: 'water_stone',
@@ -349,6 +421,8 @@ export const ITEMS = {
     color: '#0ea5e9',
     icon: '💧',
     desc: 'A peculiar stone that makes certain Water-type species of Copollamon evolve.',
+    modelUrl: '/models/items/water_stone.glb',
+    iconUrl: '/models/items/icons/water_stone.png',
   },
   thunder_stone: {
     id: 'thunder_stone',
@@ -358,6 +432,8 @@ export const ITEMS = {
     color: '#eab308',
     icon: '⚡',
     desc: 'A peculiar stone that makes certain Electric-type species of Copollamon evolve.',
+    modelUrl: '/models/items/thunder_stone.glb',
+    iconUrl: '/models/items/icons/thunder_stone.png',
   },
   leaf_stone: {
     id: 'leaf_stone',
@@ -367,6 +443,8 @@ export const ITEMS = {
     color: '#22c55e',
     icon: '🍃',
     desc: 'A peculiar stone that makes certain Grass-type species of Copollamon evolve.',
+    modelUrl: '/models/items/leaf_stone.glb',
+    iconUrl: '/models/items/icons/leaf_stone.png',
   },
   moon_stone: {
     id: 'moon_stone',
@@ -376,6 +454,8 @@ export const ITEMS = {
     color: '#a855f7',
     icon: '🌙',
     desc: 'A peculiar stone that makes certain nocturnal Copollamon species evolve.',
+    modelUrl: '/models/items/moon_stone.glb',
+    iconUrl: '/models/items/icons/moon_stone.png',
   },
   joe_link_cable: {
     id: 'joe_link_cable',
@@ -385,6 +465,8 @@ export const ITEMS = {
     color: '#6366f1',
     icon: '🔌',
     desc: 'A specialized Kanto link cable that triggers trade evolutions for Kadabrajoe, Machokejoe, Gravelerjoe, and Haunterjoe.',
+    modelUrl: '/models/items/joe_link_cable.glb',
+    iconUrl: '/models/items/icons/joe_link_cable.png',
   },
   town_map: {
     id: 'town_map',
@@ -395,6 +477,8 @@ export const ITEMS = {
     color: '#22c55e',
     icon: '🗺️',
     desc: 'A high-tech map of the Kanto region showing every town, route, wild habitat, and Fly target.',
+    modelUrl: '/models/items/town_map.glb',
+    iconUrl: '/models/items/icons/town_map.png',
   },
   oaks_parcel: {
     id: 'oaks_parcel',
@@ -405,6 +489,8 @@ export const ITEMS = {
     color: '#d97706',
     icon: '📦',
     desc: 'A custom Joeball prototype parcel addressed to Prof. Joe in Pallet Town.',
+    modelUrl: '/models/items/oaks_parcel.glb',
+    iconUrl: '/models/items/icons/oaks_parcel.png',
   },
   ss_ticket: {
     id: 'ss_ticket',
@@ -415,6 +501,8 @@ export const ITEMS = {
     color: '#0284c7',
     icon: '🎫',
     desc: 'A luxury boarding pass for the S.S. Anne anchored in Vermilion Harbor. Gifted by Bill Joe.',
+    modelUrl: '/models/items/ss_ticket.glb',
+    iconUrl: '/models/items/icons/ss_ticket.png',
   },
   silph_scope: {
     id: 'silph_scope',
@@ -425,6 +513,8 @@ export const ITEMS = {
     color: '#7c3aed',
     icon: '🔭',
     desc: 'High-tech optics from Silph Co. that identify spectral Copollamon in Copollamon Tower.',
+    modelUrl: '/models/items/silph_scope.glb',
+    iconUrl: '/models/items/icons/silph_scope.png',
   },
   poke_flute: {
     id: 'poke_flute',
@@ -435,6 +525,8 @@ export const ITEMS = {
     color: '#10b981',
     icon: '🪈',
     desc: 'A sweet-sounding flute gifted by Mr. Fuji Joe whose melody awakens sleeping Snorlaxjoe.',
+    modelUrl: '/models/items/poke_flute.glb',
+    iconUrl: '/models/items/icons/poke_flute.png',
   },
   secret_key: {
     id: 'secret_key',
@@ -445,6 +537,8 @@ export const ITEMS = {
     color: '#ef4444',
     icon: '🗝️',
     desc: 'The hidden key that unlocks Blaine Joe’s Cinnabar Island Gym.',
+    modelUrl: '/models/items/secret_key.glb',
+    iconUrl: '/models/items/icons/secret_key.png',
   },
   hm01_cut: {
     id: 'hm01_cut',
@@ -457,6 +551,8 @@ export const ITEMS = {
     color: '#22c55e',
     icon: '🌿',
     desc: 'Hidden Machine 01. Clears small thorny bushes blocking Kanto paths once you hold the Cascade Badge.',
+    modelUrl: '/models/items/hm01_cut.glb',
+    iconUrl: '/models/items/icons/hm01_cut.png',
   },
   hm02_fly: {
     id: 'hm02_fly',
@@ -469,6 +565,8 @@ export const ITEMS = {
     color: '#38bdf8',
     icon: '🦅',
     desc: 'Hidden Machine 02. Enables Town Map fast-travel between visited Kanto towns with the Thunder Badge.',
+    modelUrl: '/models/items/hm02_fly.glb',
+    iconUrl: '/models/items/icons/hm02_fly.png',
   },
   hm03_surf: {
     id: 'hm03_surf',
@@ -481,6 +579,8 @@ export const ITEMS = {
     color: '#0ea5e9',
     icon: '🌊',
     desc: 'Hidden Machine 03. Lets you ride across Kanto sea routes and rivers once you hold the Soul Badge.',
+    modelUrl: '/models/items/hm03_surf.glb',
+    iconUrl: '/models/items/icons/hm03_surf.png',
   },
   hm04_strength: {
     id: 'hm04_strength',
@@ -493,6 +593,8 @@ export const ITEMS = {
     color: '#d97706',
     icon: '🪨',
     desc: 'Hidden Machine 04. Grants power to push heavy cavern boulders once you hold the Rainbow Badge.',
+    modelUrl: '/models/items/hm04_strength.glb',
+    iconUrl: '/models/items/icons/hm04_strength.png',
   },
   hm05_flash: {
     id: 'hm05_flash',
@@ -505,6 +607,8 @@ export const ITEMS = {
     color: '#facc15',
     icon: '💡',
     desc: 'Hidden Machine 05. Illuminates pitch-black Rock Tunnel caverns once you hold the Boulder Badge.',
+    modelUrl: '/models/items/hm05_flash.glb',
+    iconUrl: '/models/items/icons/hm05_flash.png',
   },
   bicycle: {
     id: 'bicycle',
@@ -515,6 +619,8 @@ export const ITEMS = {
     color: '#ef4444',
     icon: '🚲',
     desc: 'A sleek Miracle Cycle folding bike for high-speed travel and Cycling Road access!',
+    modelUrl: '/models/items/bicycle.glb',
+    iconUrl: '/models/items/icons/bicycle.png',
   },
   bike_voucher: {
     id: 'bike_voucher',
@@ -525,6 +631,8 @@ export const ITEMS = {
     color: '#f59e0b',
     icon: '🎟️',
     desc: 'A voucher from the Vermilion Fan Club Chairman redeemable at Cerulean Bike Shop for a free Bicycle.',
+    modelUrl: '/models/items/bike_voucher.glb',
+    iconUrl: '/models/items/icons/bike_voucher.png',
   },
   fresh_water: {
     id: 'fresh_water',
@@ -535,6 +643,8 @@ export const ITEMS = {
     color: '#38bdf8',
     icon: '🥤',
     desc: 'Crisp mineral water from Celadon Dept. Store rooftop. A thirsty Saffron Gate Guard would love a sip!',
+    modelUrl: '/models/items/fresh_water.glb',
+    iconUrl: '/models/items/icons/fresh_water.png',
   },
   gold_teeth: {
     id: 'gold_teeth',
@@ -545,6 +655,8 @@ export const ITEMS = {
     color: '#eab308',
     icon: '🦷',
     desc: 'The Safari Zone Warden’s lost golden dentures. Return them to his house in Fuchsia City!',
+    modelUrl: '/models/items/gold_teeth.glb',
+    iconUrl: '/models/items/icons/gold_teeth.png',
   },
   old_amber: {
     id: 'old_amber',
@@ -555,6 +667,8 @@ export const ITEMS = {
     color: '#f59e0b',
     icon: '🟠',
     desc: 'Translucent amber from Pewter Museum containing ancient DNA. Revive it into Aerodactyljoe at Cinnabar Lab!',
+    modelUrl: '/models/items/old_amber.glb',
+    iconUrl: '/models/items/icons/old_amber.png',
   },
   helix_fossil: {
     id: 'helix_fossil',
@@ -565,6 +679,8 @@ export const ITEMS = {
     color: '#a8a29e',
     icon: '🐚',
     desc: 'A spiraling Mt. Moon fossil. Cinnabar Lab scientists can revive it into Omanytejoe!',
+    modelUrl: '/models/items/helix_fossil.glb',
+    iconUrl: '/models/items/icons/helix_fossil.png',
   },
   dome_fossil: {
     id: 'dome_fossil',
@@ -575,6 +691,8 @@ export const ITEMS = {
     color: '#78716c',
     icon: '🦀',
     desc: 'A hard-shelled Mt. Moon fossil. Cinnabar Lab scientists can revive it into Kabutojoe!',
+    modelUrl: '/models/items/dome_fossil.glb',
+    iconUrl: '/models/items/icons/dome_fossil.png',
   },
   card_key: {
     id: 'card_key',
@@ -585,6 +703,8 @@ export const ITEMS = {
     color: '#6366f1',
     icon: '💳',
     desc: 'Electronic Silph Co. security card that unlocks the boardroom doors on Silph Co. HQ.',
+    modelUrl: '/models/items/card_key.glb',
+    iconUrl: '/models/items/icons/card_key.png',
   },
   old_rod: {
     id: 'old_rod',
@@ -595,6 +715,8 @@ export const ITEMS = {
     color: '#854d0e',
     icon: '🎣',
     desc: 'A weathered fishing rod from the Vermilion Fishing Guru. Hooks Magikarpjoe in any Kanto water.',
+    modelUrl: '/models/items/old_rod.glb',
+    iconUrl: '/models/items/icons/old_rod.png',
   },
   good_rod: {
     id: 'good_rod',
@@ -605,6 +727,8 @@ export const ITEMS = {
     color: '#0284c7',
     icon: '🎣',
     desc: 'A reliable fishing rod from the Fuchsia Fishing Guru. Reels in Poliwagjoe, Goldeenjoe, and Krabbyjoe.',
+    modelUrl: '/models/items/good_rod.glb',
+    iconUrl: '/models/items/icons/good_rod.png',
   },
   super_rod: {
     id: 'super_rod',
@@ -615,10 +739,330 @@ export const ITEMS = {
     color: '#eab308',
     icon: '🎣',
     desc: 'The ultimate Kanto rod from the Route 12 Fishing Guru. Catches Tentacooljoe, Staryujoe, Slowpokejoe, and Dratinijoe!',
+    modelUrl: '/models/items/super_rod.glb',
+    iconUrl: '/models/items/icons/super_rod.png',
+  },
+
+  // --- Classic Gen-1 Extra Items (23) ---
+  safari_joeball: {
+    id: 'safari_joeball',
+    name: 'Safari Joeball',
+    category: 'ball',
+    price: 0,
+    notForSale: true,
+    catchMult: 1.5,
+    color: '#65a30d',
+    desc: 'A camo-patterned Joeball issued inside Fuchsia City’s Safari Zone.',
+    modelUrl: '/models/items/safari_joeball.glb',
+    iconUrl: '/models/items/icons/safari_joeball.png',
+  },
+  ice_heal: {
+    id: 'ice_heal',
+    name: 'Ice Heal',
+    category: 'medicine',
+    price: 250,
+    curesStatusType: 'freeze',
+    color: '#38bdf8',
+    desc: 'A warming defrost spray that melts Ice and unfreezes one Copollamon.',
+    modelUrl: '/models/items/ice_heal.glb',
+    iconUrl: '/models/items/icons/ice_heal.png',
+  },
+  max_revive: {
+    id: 'max_revive',
+    name: 'Max Revive',
+    category: 'medicine',
+    price: 4000,
+    notForSale: true,
+    revive: 1.0,
+    color: '#fde047',
+    desc: 'A radiant golden star crystal that revives a fainted Copollamon with full HP.',
+    modelUrl: '/models/items/max_revive.glb',
+    iconUrl: '/models/items/icons/max_revive.png',
+  },
+  max_ether: {
+    id: 'max_ether',
+    name: 'Max Ether',
+    category: 'medicine',
+    price: 2000,
+    notForSale: true,
+    restorePp: 99,
+    color: '#10b981',
+    desc: 'A crystal-emerald tonic that completely restores the PP of one depleted move.',
+    modelUrl: '/models/items/max_ether.glb',
+    iconUrl: '/models/items/icons/max_ether.png',
+  },
+  elixir: {
+    id: 'elixir',
+    name: 'Elixir',
+    category: 'medicine',
+    price: 3000,
+    notForSale: true,
+    restoreAllPp: 10,
+    color: '#6366f1',
+    desc: 'An indigo alchemical potion that restores 10 PP to all of a Copollamon’s moves.',
+    modelUrl: '/models/items/elixir.glb',
+    iconUrl: '/models/items/icons/elixir.png',
+  },
+  max_elixir: {
+    id: 'max_elixir',
+    name: 'Max Elixir',
+    category: 'medicine',
+    price: 4500,
+    notForSale: true,
+    restoreAllPp: 99,
+    color: '#ec4899',
+    desc: 'A winged royal elixir that fully restores PP for every move a Copollamon knows.',
+    modelUrl: '/models/items/max_elixir.glb',
+    iconUrl: '/models/items/icons/max_elixir.png',
+  },
+  soda_pop: {
+    id: 'soda_pop',
+    name: 'Soda Pop',
+    category: 'medicine',
+    price: 300,
+    heal: 60,
+    color: '#0ea5e9',
+    desc: 'A fizzy vending-machine soda that restores 60 HP to one Copollamon.',
+    modelUrl: '/models/items/soda_pop.glb',
+    iconUrl: '/models/items/icons/soda_pop.png',
+  },
+  lemonade: {
+    id: 'lemonade',
+    name: 'Lemonade',
+    category: 'medicine',
+    price: 350,
+    heal: 80,
+    color: '#facc15',
+    desc: 'A sweet, tart citrus drink from the Celadon roof that restores 80 HP.',
+    modelUrl: '/models/items/lemonade.glb',
+    iconUrl: '/models/items/icons/lemonade.png',
+  },
+  x_attack: {
+    id: 'x_attack',
+    name: 'X Attack',
+    category: 'battle',
+    price: 500,
+    battleStatBoost: { atk: 1 },
+    color: '#dc2626',
+    desc: 'Raises Attack by 1 stage during battle until the Copollamon switches out.',
+    modelUrl: '/models/items/x_attack.glb',
+    iconUrl: '/models/items/icons/x_attack.png',
+  },
+  x_defend: {
+    id: 'x_defend',
+    name: 'X Defend',
+    category: 'battle',
+    price: 550,
+    battleStatBoost: { def: 1 },
+    color: '#2563eb',
+    desc: 'Raises Defense by 1 stage during battle until the Copollamon switches out.',
+    modelUrl: '/models/items/x_defend.glb',
+    iconUrl: '/models/items/icons/x_defend.png',
+  },
+  x_speed: {
+    id: 'x_speed',
+    name: 'X Speed',
+    category: 'battle',
+    price: 350,
+    battleStatBoost: { spd: 1 },
+    color: '#eab308',
+    desc: 'Raises Speed by 1 stage during battle for decisive first strikes.',
+    modelUrl: '/models/items/x_speed.glb',
+    iconUrl: '/models/items/icons/x_speed.png',
+  },
+  x_special: {
+    id: 'x_special',
+    name: 'X Special',
+    category: 'battle',
+    price: 350,
+    battleStatBoost: { spAtk: 1, spDef: 1 },
+    color: '#a855f7',
+    desc: 'Raises Special Attack and Special Defense during the current battle.',
+    modelUrl: '/models/items/x_special.glb',
+    iconUrl: '/models/items/icons/x_special.png',
+  },
+  dire_hit: {
+    id: 'dire_hit',
+    name: 'Dire Hit',
+    category: 'battle',
+    price: 650,
+    battleFocusEnergy: true,
+    color: '#f97316',
+    desc: 'Sharpens focus in battle, sharply boosting critical-hit ratio.',
+    modelUrl: '/models/items/dire_hit.glb',
+    iconUrl: '/models/items/icons/dire_hit.png',
+  },
+  guard_spec: {
+    id: 'guard_spec',
+    name: 'Guard Spec.',
+    category: 'battle',
+    price: 700,
+    battleGuardSpec: true,
+    color: '#0d9488',
+    desc: 'Protects your active Copollamon from enemy stat reductions for 5 turns.',
+    modelUrl: '/models/items/guard_spec.glb',
+    iconUrl: '/models/items/icons/guard_spec.png',
+  },
+  joe_doll: {
+    id: 'joe_doll',
+    name: 'Joe Doll',
+    category: 'battle',
+    price: 1000,
+    escapeWild: true,
+    color: '#4ade80',
+    desc: 'An adorable plush decoy that guarantees an immediate escape from wild battles.',
+    modelUrl: '/models/items/joe_doll.glb',
+    iconUrl: '/models/items/icons/joe_doll.png',
+  },
+  hp_up: {
+    id: 'hp_up',
+    name: 'HP Up',
+    category: 'vitamin',
+    price: 9800,
+    vitaminStat: 'hp',
+    color: '#ef4444',
+    desc: 'A nutritious vitality tonic that permanently raises one Copollamon’s base HP.',
+    modelUrl: '/models/items/hp_up.glb',
+    iconUrl: '/models/items/icons/hp_up.png',
+  },
+  protein: {
+    id: 'protein',
+    name: 'Protein',
+    category: 'vitamin',
+    price: 9800,
+    vitaminStat: 'atk',
+    color: '#f97316',
+    desc: 'A strength supplement that permanently boosts one Copollamon’s Attack.',
+    modelUrl: '/models/items/protein.glb',
+    iconUrl: '/models/items/icons/protein.png',
+  },
+  iron: {
+    id: 'iron',
+    name: 'Iron',
+    category: 'vitamin',
+    price: 9800,
+    vitaminStat: 'def',
+    color: '#64748b',
+    desc: 'A mineral tonic that permanently fortifies one Copollamon’s Defense.',
+    modelUrl: '/models/items/iron.glb',
+    iconUrl: '/models/items/icons/iron.png',
+  },
+  carbos: {
+    id: 'carbos',
+    name: 'Carbos',
+    category: 'vitamin',
+    price: 9800,
+    vitaminStat: 'spd',
+    color: '#84cc16',
+    desc: 'An energy tonic that permanently raises one Copollamon’s Speed.',
+    modelUrl: '/models/items/carbos.glb',
+    iconUrl: '/models/items/icons/carbos.png',
+  },
+  calcium: {
+    id: 'calcium',
+    name: 'Calcium',
+    category: 'vitamin',
+    price: 9800,
+    vitaminStat: 'special',
+    color: '#0ea5e9',
+    desc: 'A cognitive elixir that permanently raises one Copollamon’s Special power.',
+    modelUrl: '/models/items/calcium.glb',
+    iconUrl: '/models/items/icons/calcium.png',
+  },
+  pp_up: {
+    id: 'pp_up',
+    name: 'PP Up',
+    category: 'vitamin',
+    price: 0,
+    notForSale: true,
+    ppUp: true,
+    color: '#9333ea',
+    desc: 'Slightly increases the maximum PP of a Copollamon’s moves.',
+    modelUrl: '/models/items/pp_up.glb',
+    iconUrl: '/models/items/icons/pp_up.png',
+  },
+  exp_all: {
+    id: 'exp_all',
+    name: 'EXP.ALL',
+    category: 'key',
+    price: 0,
+    notForSale: true,
+    color: '#dc2626',
+    icon: '📟',
+    desc: 'Silph telemetry unit from Prof. Joe’s Aide that shares battle Experience across your party.',
+    modelUrl: '/models/items/exp_all.glb',
+    iconUrl: '/models/items/icons/exp_all.png',
+  },
+  lift_key: {
+    id: 'lift_key',
+    name: 'Lift Key',
+    category: 'key',
+    price: 0,
+    notForSale: true,
+    color: '#fbbf24',
+    icon: '🔑',
+    desc: 'A brass security passkey that operates the hidden elevator inside Celadon Rocket Hideout.',
+    modelUrl: '/models/items/lift_key.glb',
+    iconUrl: '/models/items/icons/lift_key.png',
   },
 };
 
 export const ITEM_LIST = Object.values(ITEMS);
+
+export const EXTRA_KEY_ITEM_MODELS = [
+  {
+    id: 'running_shoes',
+    name: 'Running Shoes',
+    category: 'key',
+    price: 0,
+    notForSale: true,
+    color: '#ef4444',
+    icon: '👟',
+    desc: 'Sleek red-and-white athletic sneakers that let you dash across Kanto by holding Shift.',
+    modelUrl: '/models/items/running_shoes.glb',
+    iconUrl: '/models/items/icons/running_shoes.png',
+  },
+  {
+    id: 'joe_finder',
+    name: 'Joe-Finder',
+    category: 'key',
+    price: 0,
+    notForSale: true,
+    color: '#38bdf8',
+    icon: '📡',
+    desc: 'A handheld radar device from Prof. Joe’s Aide that pings buried hidden items nearby.',
+    modelUrl: '/models/items/joe_finder.glb',
+    iconUrl: '/models/items/icons/joe_finder.png',
+  },
+  {
+    id: 'coin_case',
+    name: 'Coin Case',
+    category: 'key',
+    price: 0,
+    notForSale: true,
+    color: '#f59e0b',
+    icon: '🪙',
+    desc: 'A metallic arcade case that holds Celadon Game Corner Coins for Slots and Prize Corner.',
+    modelUrl: '/models/items/coin_case.glb',
+    iconUrl: '/models/items/icons/coin_case.png',
+  },
+];
+
+export const ALL_ITEM_MODELS = [...ITEM_LIST, ...EXTRA_KEY_ITEM_MODELS];
+
+export const ITEM_MODELS_BY_ID = Object.fromEntries(ALL_ITEM_MODELS.map((x) => [x.id, x]));
+
+export function getItemModelUrl(itemId) {
+  const key = typeof itemId === 'object' ? itemId?.id : itemId;
+  if (!key) return null;
+  return ITEM_MODELS_BY_ID[key]?.modelUrl ?? null;
+}
+
+export function getItemIconUrl(itemId) {
+  const key = typeof itemId === 'object' ? itemId?.id : itemId;
+  if (!key) return null;
+  return ITEM_MODELS_BY_ID[key]?.iconUrl ?? null;
+}
 
 export function getSellPrice(itemId) {
   const item = typeof itemId === 'object' ? itemId : ITEMS[itemId];
@@ -640,6 +1084,7 @@ export const SHOP_ITEM_IDS = [
   'burn_heal',
   'awakening',
   'full_heal',
+  'ice_heal',
   'ether',
   'revive',
   'repel',

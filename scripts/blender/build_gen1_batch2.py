@@ -33,7 +33,7 @@ PARENT_DIR = os.path.dirname(SCRIPT_DIR)
 if PARENT_DIR not in sys.path:
     sys.path.insert(0, PARENT_DIR)
 
-from blender.gen1_archetypes import build_gen1_creature  # noqa: E402
+from blender.gen1_early_dispatch import build_early_creature as build_gen1_creature  # noqa: E402
 
 
 CREATURES: list[dict] = [
@@ -91,7 +91,7 @@ CREATURES: list[dict] = [
         "body_r": 0.23,
         "body_h": 0.46,
         "head_c": (0.0, -0.31, 0.68),
-        "head_s": (0.74, 0.72, 0.72),
+        "head_s": (0.82, 0.80, 0.80),
         "cowl_extra": 0.018,
         "palette": {
             "main": "#f7eab8",
@@ -103,8 +103,8 @@ CREATURES: list[dict] = [
         },
         "features": ["ears_tall", "crest_feather", "nine_tails"],
         "preview": True,
-        "target_z": 0.52,
-        "ortho_scale": 1.65,
+        "target_z": 0.56,
+        "ortho_scale": 1.88,
     },
     {
         "id": "jigglypuffjoe",
@@ -147,8 +147,8 @@ CREATURES: list[dict] = [
         },
         "features": ["forehead_curl", "ears_tall", "belly_plates"],
         "preview": True,
-        "target_z": 0.48,
-        "ortho_scale": 1.50,
+        "target_z": 0.56,
+        "ortho_scale": 1.66,
     },
     {
         "id": "zubatjoe",
@@ -261,8 +261,8 @@ CREATURES: list[dict] = [
         },
         "features": ["rafflesia_cap"],
         "preview": True,
-        "target_z": 0.45,
-        "ortho_scale": 1.50,
+        "target_z": 0.48,
+        "ortho_scale": 1.62,
     },
     {
         "id": "parasjoe",
@@ -278,10 +278,10 @@ CREATURES: list[dict] = [
             "hi": "#f4d878",
             "horn": "#f7e8c6",
         },
-        "features": ["mushroom_caps", "arms_claw"],
+        "features": ["mushroom_caps", "arms_pincer"],
         "preview": True,
         "target_z": 0.40,
-        "ortho_scale": 1.45,
+        "ortho_scale": 1.48,
     },
     {
         "id": "parasectjoe",
@@ -300,8 +300,8 @@ CREATURES: list[dict] = [
         },
         "features": ["big_mushroom", "arms_pincer"],
         "preview": True,
-        "target_z": 0.46,
-        "ortho_scale": 1.56,
+        "target_z": 0.50,
+        "ortho_scale": 1.66,
     },
     {
         "id": "venonatjoe",
@@ -384,18 +384,18 @@ CREATURES: list[dict] = [
         },
         "features": ["multi_heads"],
         "preview": True,
-        "target_z": 0.26,
-        "ortho_scale": 1.42,
-        "face_ortho": 0.78,
+        "target_z": 0.28,
+        "ortho_scale": 1.32,
+        "face_ortho": 0.70,
     },
     {
         "id": "meowthjoe",
         "title": "Meowth",
         "body_type": "biped",
         "body_profile": "biped_small",
-        "body_r": 0.20,
-        "body_h": 0.42,
-        "head_s": (0.82, 0.80, 0.80),
+        "body_r": 0.19,
+        "body_h": 0.40,
+        "head_s": (0.86, 0.84, 0.84),
         "cowl_extra": 0.018,
         "palette": {
             "main": "#f2e2c4",
@@ -415,10 +415,10 @@ CREATURES: list[dict] = [
         "title": "Persian",
         "body_type": "quadruped",
         "body_profile": "quad_equine",
-        "body_r": 0.22,
-        "body_h": 0.42,
-        "head_c": (0.0, -0.30, 0.63),
-        "head_s": (0.74, 0.72, 0.72),
+        "body_r": 0.21,
+        "body_h": 0.44,
+        "head_c": (0.0, -0.31, 0.65),
+        "head_s": (0.76, 0.74, 0.74),
         "cowl_extra": 0.018,
         "palette": {
             "main": "#f2e4c8",
@@ -467,7 +467,7 @@ CREATURES: list[dict] = [
         "body_r": 0.22,
         "body_h": 0.48,
         "head_c": (0.0, -0.05, 0.82),
-        "head_s": (0.76, 0.74, 0.74),
+        "head_s": (0.82, 0.80, 0.80),
         "cowl_extra": 0.018,
         "palette": {
             "main": "#3c7ed6",

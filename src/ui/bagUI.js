@@ -5,7 +5,7 @@ import { BADGES, BADGE_LIST } from '../data/trainers.js';
 import { HM_REQUIREMENTS } from '../data/kantoMapData.js';
 import { audio } from '../engine/audio.js';
 
-const { ITEMS, ITEM_LIST } = itemsData;
+const { ITEMS, ITEM_LIST, getItemIconUrl } = itemsData;
 const {
   SPECIES = {},
   TM_MOVES,
@@ -30,6 +30,15 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function renderItemIconHtml(itemId, name, fallbackEmoji = '📦') {
+  const rawUrl = typeof getItemIconUrl === 'function' ? getItemIconUrl(itemId) : null;
+  const iconSrc = rawUrl ? `./${String(rawUrl).replace(/^\/+/, '')}` : '';
+  if (!iconSrc) {
+    return `<span class="item-emoji-fallback">${fallbackEmoji}</span>`;
+  }
+  return `<img class="item-3d-thumb" src="${escapeHtml(iconSrc)}" alt="${escapeHtml(name || itemId)}" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline'" /><span class="item-emoji-fallback" style="display:none">${fallbackEmoji}</span>`;
 }
 
 export class BagUI {
@@ -127,6 +136,10 @@ export class BagUI {
     if (item.restorePp) {
       return Array.isArray(c.moves) && c.moves.some((m) => (m.pp ?? m.maxPp ?? 0) < (m.maxPp ?? 15));
     }
+    if (item.restoreAllPp) {
+      return Array.isArray(c.moves) && c.moves.some((m) => (m.pp ?? m.maxPp ?? 0) < (m.maxPp ?? 15));
+    }
+    if (item.vitaminStat || item.ppUp) return true;
     if (item.curesStatusType) {
       return c.status === item.curesStatusType;
     }
@@ -259,6 +272,33 @@ export class BagUI {
             targetMove.pp = Math.min(maxPp, (targetMove.pp ?? 0) + item.restorePp);
           }
         }
+        if (item.restoreAllPp && Array.isArray(c.moves)) {
+          for (const m of c.moves) {
+            const maxPp = m.maxPp ?? 15;
+            m.pp = Math.min(maxPp, (m.pp ?? 0) + item.restoreAllPp);
+          }
+        }
+        if (item.vitaminStat) {
+          if (item.vitaminStat === 'hp') {
+            c.maxHp = (c.maxHp || 20) + 4;
+            c.hp = Math.min(c.maxHp, (c.hp || 0) + 4);
+          } else if (item.vitaminStat === 'atk') {
+            c.atk = (c.atk || 10) + 3;
+          } else if (item.vitaminStat === 'def') {
+            c.def = (c.def || 10) + 3;
+          } else if (item.vitaminStat === 'spd') {
+            c.spd = (c.spd || 10) + 3;
+          } else if (item.vitaminStat === 'special') {
+            c.spAtk = (c.spAtk || 10) + 3;
+            c.spDef = (c.spDef || 10) + 3;
+          }
+        }
+        if (item.ppUp && Array.isArray(c.moves)) {
+          for (const m of c.moves) {
+            m.maxPp = Math.min(64, (m.maxPp ?? 15) + Math.max(1, Math.round((m.maxPp ?? 15) * 0.2)));
+            m.pp = Math.min(m.maxPp, (m.pp ?? m.maxPp) + 1);
+          }
+        }
       }
     }
 
@@ -322,7 +362,7 @@ export class BagUI {
       keyCards.push(`
         <div class="bag-key-card">
           <div class="bag-item-left">
-            <span class="bag-item-icon">🗺️</span>
+            <span class="bag-item-icon">${renderItemIconHtml('town_map', 'Town Map', '🗺️')}</span>
             <div>
               <div><strong>Town Map</strong></div>
               <div class="muted">View all Kanto cities, routes, Gyms &amp; Fly fast-travel.</div>
@@ -338,7 +378,7 @@ export class BagUI {
       keyCards.push(`
         <div class="bag-key-card">
           <div class="bag-item-left">
-            <span class="bag-item-icon">${bikeItem?.icon || '🚲'}</span>
+            <span class="bag-item-icon">${renderItemIconHtml('bicycle', bikeItem?.name || 'Bicycle', bikeItem?.icon || '🚲')}</span>
             <div>
               <div><strong>${escapeHtml(bikeItem?.name || 'Bicycle')}</strong></div>
               <div class="muted">${escapeHtml(bikeItem?.desc || 'A folding bike for high-speed travel and Cycling Road access!')}</div>
@@ -352,7 +392,7 @@ export class BagUI {
       keyCards.push(`
         <div class="bag-key-card">
           <div class="bag-item-left">
-            <span class="bag-item-icon">📡</span>
+            <span class="bag-item-icon">${renderItemIconHtml('joe_finder', 'Joe-Finder (Itemfinder)', '📡')}</span>
             <div>
               <div><strong>Joe-Finder (Itemfinder)</strong></div>
               <div class="muted">Pings buried hidden items nearby and highlights their direction!</div>
@@ -366,7 +406,7 @@ export class BagUI {
       keyCards.push(`
         <div class="bag-key-card">
           <div class="bag-item-left">
-            <span class="bag-item-icon">👟</span>
+            <span class="bag-item-icon">${renderItemIconHtml('running_shoes', 'Running Shoes', '👟')}</span>
             <div>
               <div><strong>Running Shoes</strong></div>
               <div class="muted">Hold <b>Shift</b> while exploring to dash across Kanto!</div>
@@ -379,7 +419,7 @@ export class BagUI {
     keyCards.push(`
       <div class="bag-key-card">
         <div class="bag-item-left">
-          <span class="bag-item-icon">🪙</span>
+          <span class="bag-item-icon">${renderItemIconHtml('coin_case', 'Coin Case', '🪙')}</span>
           <div>
             <div><strong>Coin Case</strong></div>
             <div class="muted">Spend Coins at the Joe-Corner Slot Machine &amp; Prize Counter!</div>
@@ -403,7 +443,7 @@ export class BagUI {
       keyCards.push(`
         <div class="bag-key-card">
           <div class="bag-item-left">
-            <span class="bag-item-icon">${item.icon || '💿'}</span>
+            <span class="bag-item-icon">${renderItemIconHtml(item.id, item.name, item.icon || '💿')}</span>
             <div>
               <div><strong>${escapeHtml(item.name)}</strong></div>
               <div class="muted">${escapeHtml(item.desc || '')}</div>
@@ -422,7 +462,7 @@ export class BagUI {
       keyCards.push(`
         <div class="bag-key-card">
           <div class="bag-item-left">
-            <span class="bag-item-icon">${item.icon || '🎣'}</span>
+            <span class="bag-item-icon">${renderItemIconHtml(item.id, item.name, item.icon || '🎣')}</span>
             <div>
               <div><strong>${escapeHtml(item.name)}</strong></div>
               <div class="muted">${escapeHtml(item.desc || '')}</div>
@@ -481,7 +521,7 @@ export class BagUI {
       keyCards.push(`
         <div class="bag-key-card">
           <div class="bag-item-left">
-            <span class="bag-item-icon">${item.icon || KEY_ICONS[item.id] || '🗝️'}</span>
+            <span class="bag-item-icon">${renderItemIconHtml(item.id, item.name, item.icon || KEY_ICONS[item.id] || '🗝️')}</span>
             <div>
               <div><strong>${escapeHtml(item.name)}</strong></div>
               <div class="muted">${escapeHtml(item.desc || 'Important story Key Item.')}</div>
@@ -495,9 +535,13 @@ export class BagUI {
     const badgesHtml = badgeList
       .map((b) => {
         const earned = this._hasBadge(badges, b.id);
+        const badgeIconUrl = b.iconUrl ? `./${String(b.iconUrl).replace(/^\/+/, '')}` : '';
+        const iconHtml = badgeIconUrl
+          ? `<img src="${escapeHtml(badgeIconUrl)}" alt="${escapeHtml(b.name)}" style="width:22px;height:22px;object-fit:contain;vertical-align:middle;${earned ? '' : 'filter:grayscale(1) opacity(0.35)'}" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline'" /><span style="display:none">${earned ? '🏅' : '🔒'}</span>`
+          : earned ? '🏅' : '🔒';
         return `
           <div class="bag-badge-chip ${earned ? 'earned' : 'locked'}" style="${earned && b.color ? `border-color:${b.color}` : ''}">
-            <span class="bag-badge-icon">${earned ? '🏅' : '🔒'}</span>
+            <span class="bag-badge-icon">${iconHtml}</span>
             <div>
               <div><strong>${escapeHtml(b.name)}</strong></div>
               <div class="muted">${earned ? `${escapeHtml(b.gym)} • Earned` : `Defeat ${escapeHtml(b.leader)}`}</div>
@@ -538,7 +582,7 @@ export class BagUI {
               return `
                 <div class="bag-key-card">
                   <div class="bag-item-left">
-                    <span class="bag-item-icon">${item.icon || '💎'}</span>
+                    <span class="bag-item-icon">${renderItemIconHtml(item.id, item.name, item.icon || '💎')}</span>
                     <div>
                       <div><strong>${escapeHtml(item.name)}</strong></div>
                       <div class="muted">${escapeHtml(item.desc || '')}${sellVal > 0 ? ` • Sell at Joe-Mart: ₽${sellVal.toLocaleString()}` : ''}</div>
@@ -554,7 +598,7 @@ export class BagUI {
       <div class="bag-key-pocket">
         <div class="bag-key-card">
           <div class="bag-item-left">
-            <span class="bag-item-icon">🪙</span>
+            <span class="bag-item-icon">${renderItemIconHtml('coin_case', 'Celadon Game Corner Coins', '🪙')}</span>
             <div>
               <div><strong>Celadon Game Corner Coins</strong></div>
               <div class="muted">Win Coins on the Slot Machine or redeem them for TMs &amp; rare Copollamons!</div>
@@ -591,7 +635,7 @@ export class BagUI {
         return `
           <button type="button" class="bag-item-btn ${selected ? 'selected' : ''}" data-bag-item="${escapeHtml(item.id)}">
             <div class="bag-item-left">
-              <span class="bag-item-icon">${item.icon || '💿'}</span>
+              <span class="bag-item-icon">${renderItemIconHtml(item.id, item.name, item.icon || '💿')}</span>
               <div>
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                   <strong>${escapeHtml(item.name)}</strong>
@@ -688,7 +732,7 @@ export class BagUI {
               ${count <= 0 ? 'disabled' : ''}
             >
               <div class="bag-item-left">
-                <span class="bag-item-icon">${icon}</span>
+                <span class="bag-item-icon">${renderItemIconHtml(item.id, item.name, icon)}</span>
                 <div>
                   <div><strong>${escapeHtml(item.name)}</strong></div>
                   <div class="muted">${escapeHtml(detailDesc)}</div>
@@ -829,7 +873,7 @@ export class BagUI {
       ? `
         <div class="bag-selected-banner">
           <div class="bag-selected-head">
-            <span>${escapeHtml(selectedItem.icon || '📦')} ${escapeHtml(selectedItem.name)}</span>
+            <span style="display:inline-flex;align-items:center;gap:6px">${renderItemIconHtml(selectedItem.id, selectedItem.name, selectedItem.icon || '📦')} ${escapeHtml(selectedItem.name)}</span>
             <span>×${bag[selectedItem.id] ?? 0}</span>
           </div>
           <div class="muted">${escapeHtml(selectedTmMove?.desc || selectedItem.desc || '')}</div>

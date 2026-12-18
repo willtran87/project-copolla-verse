@@ -22,8 +22,10 @@ import {
 import { instantiateModel } from '../engine/assetLoader.js';
 import { mergeStaticGroupMeshes } from '../engine/mergeStaticMeshes.js';
 import { SPECIES } from '../data/creatures.js';
+import { ITEMS, getItemModelUrl } from '../data/items.js';
 import { getDungeonEncounterZone, getEncounterZoneById, rollPokeredEncounter } from '../data/kantoEncounters.js';
 import * as trainersMod from '../data/trainers.js';
+import { POKERED_INTERIOR_TRAINERS } from '../data/pokeredInteriorExtras.js';
 import { audio } from '../engine/audio.js';
 import { CutsceneRunner } from './cutsceneRunner.js';
 import {
@@ -42,12 +44,17 @@ import {
 
 const {
   NPCS = {},
-  TRAINERS = {},
+  TRAINERS: BASE_TRAINERS = {},
   GYM_GUIDES = {},
   STORY_NPCS = [],
   STATIC_ENCOUNTERS = [],
   formatTrainerName = (tr) => (typeof tr === 'string' ? tr : tr?.name || 'Trainer'),
 } = trainersMod;
+
+const TRAINERS = {
+  ...BASE_TRAINERS,
+  ...POKERED_INTERIOR_TRAINERS,
+};
 
 const STAGE_Y = 210;
 const ROOM_SPACING_X = 40;
@@ -514,6 +521,8 @@ export class InteriorManager {
       } else if (ent.id === 'safari_gold_teeth') {
         const taken = this.state.storyFlags.has('got_gold_teeth') || this._hasKeyItem('gold_teeth');
         if (ent.mesh) ent.mesh.visible = !taken;
+      } else if (ent.kind === 'story_npc' && ent.mesh && ent.storyNpc?.storyFlag) {
+        ent.mesh.visible = !this.state.storyFlags.has(ent.storyNpc.storyFlag);
       }
     }
     if (room.mtMoonHelixMesh || room.mtMoonDomeMesh) {
@@ -2699,6 +2708,120 @@ export class InteriorManager {
     }
   }
 
+  _addInteriorItemOrb(
+    room,
+    { id, x, z, storyFlag, itemId, qty = 1, name, dialogue, color = 0xfacc15 }
+  ) {
+    const resolvedName = name || ITEMS[itemId]?.name || itemId;
+    const itemColorHex = ITEMS[itemId]?.color
+      ? Number.parseInt(String(ITEMS[itemId].color).replace('#', ''), 16)
+      : null;
+    const orbColor = Number.isFinite(itemColorHex) ? itemColorHex : color;
+    const isTaken = () => this.state.storyFlags.has(storyFlag);
+
+    const orbGroup = new THREE.Group();
+    orbGroup.position.set(x, 0, z);
+    orbGroup.visible = !isTaken();
+    room.group.add(orbGroup);
+    room._dynamicObjects?.push(orbGroup);
+
+    const ring = new THREE.Mesh(
+      getCylGeo(0.36, 0.38, 0.04, 16),
+      getEmissiveMat(0xffffff, orbColor, 0.45, { roughness: 0.3, metalness: 0.2 })
+    );
+    ring.position.y = 0.02;
+    orbGroup.add(ring);
+
+    const sphere = new THREE.Mesh(
+      getSphereGeo(0.24, 12, 10),
+      getEmissiveMat(orbColor, orbColor, 0.7, { roughness: 0.18, metalness: 0.25 })
+    );
+    sphere.position.y = 0.34;
+    sphere.castShadow = true;
+    orbGroup.add(sphere);
+    this._glowMeshes.push({ roomId: room.id, mesh: sphere });
+
+    this._dynamicSyncCallbacks.push(() => {
+      orbGroup.visible = !isTaken();
+    });
+
+    const orbData = {
+      id,
+      name: resolvedName,
+      storyFlag,
+      giftItemId: itemId,
+      giftQty: qty,
+      dialogue: dialogue || [
+        `{PLAYER} found ${qty > 1 ? `${qty}× ` : ''}${resolvedName}! Put it in the Bag!`,
+      ],
+    };
+    const ent = {
+      id,
+      kind: 'story_npc',
+      mesh: orbGroup,
+      npc: orbData,
+      storyNpc: orbData,
+      x,
+      z,
+      interactRadius: 2.0,
+      label: `Pick up ${resolvedName}${qty > 1 ? ` ×${qty}` : ''}`,
+      checkVisible: () => !isTaken(),
+    };
+    room.entities.push(ent);
+    return ent;
+  }
+
+  _addStoryNpc(
+    room,
+    {
+      id,
+      name,
+      modelUrl,
+      x,
+      z,
+      yaw = 0,
+      interactRadius = 2.5,
+      label,
+      storyFlag,
+      giftItemId,
+      giftQty,
+      giftKeyItemId,
+      giftSpeciesId,
+      giftLevel,
+      requiresKeyItemId,
+      dialogue,
+      dialogueSuccess,
+      dialogueDone,
+    }
+  ) {
+    const npcData = {
+      id,
+      name,
+      role: 'story',
+      modelUrl,
+      ...(storyFlag ? { storyFlag } : {}),
+      ...(giftItemId ? { giftItemId, giftQty: giftQty ?? 1 } : {}),
+      ...(giftKeyItemId ? { giftKeyItemId } : {}),
+      ...(giftSpeciesId ? { giftSpeciesId, giftLevel: giftLevel ?? 15 } : {}),
+      ...(requiresKeyItemId ? { requiresKeyItemId } : {}),
+      ...(dialogue ? { dialogue } : {}),
+      ...(dialogueSuccess ? { dialogueSuccess } : {}),
+      ...(dialogueDone ? { dialogueDone } : {}),
+    };
+    const ent = this._addNpcEntity(room, {
+      id,
+      kind: 'story_npc',
+      npc: npcData,
+      x,
+      z,
+      yaw,
+      label: label || `Talk to ${name}`,
+      interactRadius,
+    });
+    ent.storyNpc = npcData;
+    return ent;
+  }
+
   _populateRoomTrainers(room, fallbackCoords = {}) {
     const existingIds = new Set(room.entities.map((e) => e.id));
     const roomTrainers = Object.values(TRAINERS).filter(
@@ -3491,6 +3614,20 @@ export class InteriorManager {
     // Detailed Potted plant in SW corner
     this._addPottedPlant(room, -3.6, 2.8);
 
+    // Bedside starter Potion orb
+    this._addInteriorItemOrb(room, {
+      id: 'bedroom_pc_potion',
+      x: -2.0,
+      z: -1.6,
+      storyFlag: 'bedroom_pc_potion',
+      itemId: 'potion',
+      qty: 1,
+      name: 'Potion',
+      dialogue: [
+        'You found a spare POTION tucked beside your bed! Put it in your Bag!',
+      ],
+    });
+
     // Stairs Down to 1F
     this._addExitOrStairMat(room, 3.4, -2.6, {
       isStairs: true,
@@ -3716,6 +3853,30 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 5.1, {
       exitToOverworld: 'prof_lab',
     });
+
+    // Lab Aides studying Joedex & Copollamon evolution
+    this._addStoryNpc(room, {
+      id: 'lab_aide_1',
+      name: "Prof. Joe's Aide",
+      modelUrl: '/models/npcs/scientist_joe.glb',
+      x: -4.2,
+      z: 1.2,
+      yaw: Math.PI * 0.4,
+      dialogue: [
+        "I'm one of Prof. Joe's Lab Aides! Once you catch 10 species in your Joedex, visit my colleague in the Route 2 Gatehouse for HM05 Flash!",
+      ],
+    });
+    this._addStoryNpc(room, {
+      id: 'lab_aide_2',
+      name: 'Lab Researcher Joe',
+      modelUrl: '/models/npcs/scientist_joe.glb',
+      x: 4.2,
+      z: 1.4,
+      yaw: -Math.PI * 0.4,
+      dialogue: [
+        'Every Copollamon in Kanto wears Prof. Joe’s serene smile! Some species evolve with Evolution Stones or a Joe-Link Cable!',
+      ],
+    });
   }
 
   _buildJoeCenter(idx) {
@@ -3825,6 +3986,30 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 4.5, {
       exitToOverworld: 'joe_center',
     });
+
+    // Joe-Center Visitors
+    this._addStoryNpc(room, {
+      id: 'joe_center_visitor_1',
+      name: 'Lass Mia Joe',
+      modelUrl: '/models/npcs/lass_joe.glb',
+      x: -3.6,
+      z: 2.4,
+      yaw: 0.45,
+      dialogue: [
+        'Joe-Centers heal your entire party completely free of charge—and you can swap extra Copollamons in the PC Box anytime!',
+      ],
+    });
+    this._addStoryNpc(room, {
+      id: 'joe_center_visitor_2',
+      name: 'Traveler Arthur Joe',
+      modelUrl: '/models/npcs/mr_fuji.glb',
+      x: 3.6,
+      z: 2.6,
+      yaw: -0.45,
+      dialogue: [
+        'Always heal up before entering dark caverns like Mt. Moon or Rock Tunnel, {PLAYER}!',
+      ],
+    });
   }
 
   _buildJoeMart(idx) {
@@ -3912,6 +4097,19 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 3.9, {
       exitToOverworld: 'joe_mart',
     });
+
+    // Joe-Mart Patron
+    this._addStoryNpc(room, {
+      id: 'joe_mart_patron',
+      name: 'Shopper Elena Joe',
+      modelUrl: '/models/npcs/mama_joe.glb',
+      x: -2.6,
+      z: 2.2,
+      yaw: 0.5,
+      dialogue: [
+        'Don’t forget to stock up on Antidotes and Escape Ropes before exploring Viridian Forest or Mt. Moon!',
+      ],
+    });
   }
 
   _buildJoeCorner(idx) {
@@ -3989,6 +4187,30 @@ export class InteriorManager {
     // South Exit Mat
     this._addExitOrStairMat(room, 0, 4.1, {
       exitToOverworld: 'joe_corner',
+    });
+
+    // Game Corner Patrons
+    this._addStoryNpc(room, {
+      id: 'joe_corner_patron_1',
+      name: 'Ace Gamer Devon Joe',
+      modelUrl: '/models/npcs/cooltrainer_joe.glb',
+      x: -1.8,
+      z: 1.8,
+      yaw: Math.PI,
+      dialogue: [
+        'Whoa, these 3-reel Slots pay out big! Rumor has it Team Rocket uses a secret poster on the back wall!',
+      ],
+    });
+    this._addStoryNpc(room, {
+      id: 'joe_corner_patron_2',
+      name: 'Biker Gus Joe',
+      modelUrl: '/models/npcs/biker_joe.glb',
+      x: 2.4,
+      z: 2.0,
+      yaw: -Math.PI * 0.75,
+      dialogue: [
+        'Hey kid, keep an eye on that shady Rocket Grunt by the wall—nobody guards a poster for no reason!',
+      ],
     });
   }
 
@@ -4210,7 +4432,7 @@ export class InteriorManager {
         npc: {
           id: `guide_${cfg.id}`,
           name: guideData.name || 'Gym Guide Joe',
-          modelUrl: '/models/npcs/trainer_scout.glb',
+          modelUrl: guideData.modelUrl || '/models/npcs/trainer_scout.glb',
           dialogue: guideData.lines || [],
         },
         x: guideX,
@@ -4246,7 +4468,7 @@ export class InteriorManager {
       this._addTrainerById(room, cfg.leaderId, { x: 0, z: -4.8, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Pewter Gym Leader',
-        modelUrl: '/models/npcs/gym_leader_draco.glb',
+        modelUrl: '/models/npcs/brock_joe.glb',
       });
     } else if (cfg.propStyle === 'cerulean') {
       // Cerulean Gym: Solid indoor swimming pool basins + 3.2m central tile bridge
@@ -4267,17 +4489,17 @@ export class InteriorManager {
       this._addTrainerById(room, cfg.jrId, { x: -0.95, z: 1.8, yaw: 0.35, interactRadius: 2.4 }, {
         name: 'Jr. Trainer Diana Joe',
         title: 'Jr. Trainer',
-        modelUrl: '/models/npcs/trainer_scout.glb',
+        modelUrl: '/models/npcs/lass_joe.glb',
       });
       this._addTrainerById(room, 'cerulean_swimmer_1', { x: 0.95, z: -1.3, yaw: -0.35, interactRadius: 2.4 }, {
         name: 'Swimmer Luis Joe',
         title: 'Swimmer',
-        modelUrl: '/models/npcs/trainer_scout.glb',
+        modelUrl: '/models/npcs/swimmer_joe.glb',
       });
       this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.0, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Cerulean Gym Leader',
-        modelUrl: '/models/npcs/gym_leader_flora.glb',
+        modelUrl: '/models/npcs/misty_joe.glb',
       });
     } else if (cfg.propStyle === 'vermilion') {
       // Vermilion Gym: 15 Interactive Trash Cans (3x5 grid) + twin-switch electric barrier
@@ -4332,7 +4554,7 @@ export class InteriorManager {
       this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.2, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Vermilion Gym Leader',
-        modelUrl: '/models/npcs/gym_leader_volt.glb',
+        modelUrl: '/models/npcs/lt_surge_joe.glb',
       });
     } else if (cfg.propStyle === 'celadon') {
       // Celadon Gym: Greenhouse garden + interior Cuttable bushes blocking inner path
@@ -4373,12 +4595,12 @@ export class InteriorManager {
       this._addTrainerById(room, cfg.jrId, { x: -2.0, z: -0.4, yaw: 0.45, interactRadius: 2.4 }, {
         name: 'Jr. Trainer Beauty Joe',
         title: 'Jr. Trainer',
-        modelUrl: '/models/npcs/gym_leader_flora.glb',
+        modelUrl: '/models/npcs/lass_joe.glb',
       });
       this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.0, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Celadon Gym Leader',
-        modelUrl: '/models/npcs/gym_leader_flora.glb',
+        modelUrl: '/models/npcs/erika_joe.glb',
       });
     } else if (cfg.propStyle === 'fuchsia') {
       // Fuchsia Gym: Ninja Invisible Walls Maze with subtle floor-dot markers & 2.0m+ corridors
@@ -4417,7 +4639,7 @@ export class InteriorManager {
       this._addTrainerById(room, cfg.leaderId, { x: 0, z: -1.5, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Fuchsia Gym Leader',
-        modelUrl: '/models/npcs/gym_leader_draco.glb',
+        modelUrl: '/models/npcs/koga_joe.glb',
       });
     } else if (cfg.propStyle === 'saffron') {
       // Saffron Gym: 9-chamber teleporter warp pad network
@@ -4468,7 +4690,7 @@ export class InteriorManager {
       this._addTrainerById(room, cfg.leaderId, { x: 0, z: -1.0, yaw: 0, interactRadius: 2.6 }, {
         name: cfg.fallbackLeader,
         title: 'Saffron Gym Leader',
-        modelUrl: '/models/npcs/gym_leader_flora.glb',
+        modelUrl: '/models/npcs/sabrina_joe.glb',
       });
     } else if (cfg.propStyle === 'cinnabar') {
       // Cinnabar Gym: 4 sequential locked barrier chambers + 3 Quiz Machines
@@ -4536,7 +4758,7 @@ export class InteriorManager {
       this._addTrainerById(room, cfg.leaderId, { x: 0, z: -6.0, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Cinnabar Gym Leader',
-        modelUrl: '/models/npcs/gym_leader_volt.glb',
+        modelUrl: '/models/npcs/blaine_joe.glb',
       });
     } else if (cfg.propStyle === 'viridian') {
       // Viridian Gym: Spin Tile Arrow Floor Maze leading to Giovanni Joe
@@ -4577,7 +4799,7 @@ export class InteriorManager {
       this._addTrainerById(room, cfg.leaderId, { x: 0, z: -5.8, yaw: 0, interactRadius: 2.8 }, {
         name: cfg.fallbackLeader,
         title: 'Viridian Gym Leader',
-        modelUrl: '/models/npcs/gym_leader_draco.glb',
+        modelUrl: '/models/npcs/giovanni_joe.glb',
       });
     }
 
@@ -4608,7 +4830,7 @@ export class InteriorManager {
     this._addNpcEntity(room, {
       id: 'indigo_nurse',
       kind: 'heal',
-      npc: NPCS.nurse_joe || { id: 'nurse_joe', name: 'Nurse Joe', modelUrl: '/models/trainer.glb' },
+      npc: NPCS.nurse_joe || { id: 'nurse_joe', name: 'Nurse Joe', modelUrl: '/models/npcs/nurse_joe.glb' },
       x: -2.8,
       z: -2.7,
       yaw: 0,
@@ -4662,6 +4884,20 @@ export class InteriorManager {
     // South Exit Mat back to Indigo Plateau overworld
     this._addExitOrStairMat(room, 0, 4.6, {
       exitToOverworld: 'indigo_lobby',
+    });
+
+    // League Reception Guard
+    this._addStoryNpc(room, {
+      id: 'indigo_reception_guard',
+      name: 'League Reception Guard',
+      modelUrl: '/models/npcs/gate_guard.glb',
+      x: -2.4,
+      z: 1.6,
+      yaw: 0.45,
+      dialogue: [
+        'Welcome to Indigo Plateau, Challenger {PLAYER}! Beyond those golden pillars await the Elite Four and the Indigo Champion.',
+        'Heal your team with Nurse Joe and stock up on Full Restores and Revives before stepping through!',
+      ],
     });
   }
 
@@ -4724,10 +4960,10 @@ export class InteriorManager {
 
     // 4 Elite Four + Champion Rival arranged south -> north
     const leagueTrainers = [
-      { id: 'e4_lorelei', x: 0, z: 5.5, yaw: 0, name: 'Lorelei Joe', modelUrl: '/models/npcs/gym_leader_flora.glb' },
-      { id: 'e4_bruno', x: 0, z: 2.0, yaw: 0, name: 'Bruno Joe', modelUrl: '/models/npcs/gym_leader_volt.glb' },
-      { id: 'e4_agatha', x: 0, z: -1.5, yaw: 0, name: 'Agatha Joe', modelUrl: '/models/npcs/prof_copolla.glb' },
-      { id: 'e4_lance', x: 0, z: -5.0, yaw: 0, name: 'Lance Joe', modelUrl: '/models/npcs/gym_leader_draco.glb' },
+      { id: 'e4_lorelei', x: 0, z: 5.5, yaw: 0, name: 'Lorelei Joe', modelUrl: '/models/npcs/lorelei_joe.glb' },
+      { id: 'e4_bruno', x: 0, z: 2.0, yaw: 0, name: 'Bruno Joe', modelUrl: '/models/npcs/bruno_joe.glb' },
+      { id: 'e4_agatha', x: 0, z: -1.5, yaw: 0, name: 'Agatha Joe', modelUrl: '/models/npcs/agatha_joe.glb' },
+      { id: 'e4_lance', x: 0, z: -5.0, yaw: 0, name: 'Lance Joe', modelUrl: '/models/npcs/lance_joe.glb' },
       { id: 'champion_rival', x: 0, z: -9.2, yaw: 0, name: 'Champion {RIVAL}', modelUrl: '/models/npcs/rival.glb' },
     ];
     for (const lt of leagueTrainers) {
@@ -4791,7 +5027,7 @@ export class InteriorManager {
     const daisyData = this._getStoryNpcData('daisy_joe', {
       name: 'Daisy Joe',
       role: 'story',
-      modelUrl: '/models/npcs/gym_leader_flora.glb',
+      modelUrl: '/models/npcs/daisy_joe.glb',
       giftKeyItemId: 'town_map',
       storyFlag: 'got_town_map',
     });
@@ -4877,7 +5113,7 @@ export class InteriorManager {
         title: 'Channeler',
         sightRange: 4.5,
         encounterMusic: 'meetEvilTrainer',
-        modelUrl: '/models/npcs/gym_leader_flora.glb',
+        modelUrl: '/models/npcs/channeler_joe.glb',
       }
     );
     this._addTrainerById(
@@ -4889,7 +5125,7 @@ export class InteriorManager {
         title: 'Channeler',
         sightRange: 4.5,
         encounterMusic: 'meetEvilTrainer',
-        modelUrl: '/models/npcs/gym_leader_flora.glb',
+        modelUrl: '/models/npcs/channeler_joe.glb',
       }
     );
 
@@ -4922,14 +5158,14 @@ export class InteriorManager {
       room,
       'tower_rocket',
       { x: 0, z: -3.9, yaw: 0, interactRadius: 2.4 },
-      { sightRange: 4.5, encounterMusic: 'meetEvilTrainer', modelUrl: '/models/npcs/trainer_scout.glb' }
+      { sightRange: 4.5, encounterMusic: 'meetEvilTrainer', modelUrl: '/models/npcs/rocket_grunt.glb' }
     );
 
     // Mr. Fuji Joe rescued at the top altar
     const fujiData = this._getStoryNpcData('mr_fuji_joe', {
       name: 'Mr. Fuji Joe',
       role: 'story',
-      modelUrl: '/models/npcs/prof_copolla.glb',
+      modelUrl: '/models/npcs/mr_fuji.glb',
       giftKeyItemId: 'poke_flute',
       storyFlag: 'fuji_saved',
     });
@@ -4949,6 +5185,40 @@ export class InteriorManager {
 
     this._addExitOrStairMat(room, 0, 6.6, {
       exitToOverworld: 'pokemon_tower',
+    });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'pokemon_tower_escape_rope',
+      x: 3.2,
+      z: 5.2,
+      storyFlag: 'tower_escape_rope_taken',
+      itemId: 'escape_rope',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'pokemon_tower_awakening',
+      x: -2.8,
+      z: 0.8,
+      storyFlag: 'tower_awakening_taken',
+      itemId: 'awakening',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'pokemon_tower_rare_candy',
+      x: 2.8,
+      z: -1.6,
+      storyFlag: 'tower_rare_candy_taken',
+      itemId: 'rare_candy',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'pokemon_tower_joe_nugget',
+      x: -2.6,
+      z: -5.6,
+      storyFlag: 'tower_joe_nugget_taken',
+      itemId: 'joe_nugget',
+      qty: 1,
     });
   }
 
@@ -5035,7 +5305,7 @@ export class InteriorManager {
         title: 'Team Rocket',
         sightRange: 4.5,
         encounterMusic: 'meetEvilTrainer',
-        modelUrl: '/models/npcs/trainer_scout.glb',
+        modelUrl: '/models/npcs/rocket_grunt.glb',
       }
     );
 
@@ -5063,7 +5333,7 @@ export class InteriorManager {
         title: 'Team Rocket Boss',
         sightRange: 0,
         encounterMusic: 'meetEvilTrainer',
-        modelUrl: '/models/npcs/gym_leader_draco.glb',
+        modelUrl: '/models/npcs/giovanni_joe.glb',
       }
     );
 
@@ -5071,7 +5341,7 @@ export class InteriorManager {
     const presData = this._getStoryNpcData('silph_president', {
       name: 'Silph President Joe',
       role: 'story',
-      modelUrl: '/models/npcs/prof_copolla.glb',
+      modelUrl: '/models/npcs/scientist_joe.glb',
       giftItemId: 'master_joeball',
       giftQty: 1,
       giftSpeciesId: 'frostajoe',
@@ -5092,6 +5362,64 @@ export class InteriorManager {
 
     this._addExitOrStairMat(room, 0, 8.2, {
       exitToOverworld: 'silph_co',
+    });
+
+    // Silph Co. Lapras Employee in East Wing
+    this._addStoryNpc(room, {
+      id: 'silph_lapras_npc',
+      name: 'Silph Researcher Joe',
+      modelUrl: '/models/npcs/scientist_joe.glb',
+      x: 3.8,
+      z: -3.2,
+      yaw: -0.3,
+      storyFlag: 'silph_lapras_taken',
+      giftSpeciesId: 'frostajoe',
+      giftLevel: 15,
+      label: 'Talk to Silph Researcher (Laprajoe)',
+      dialogue: [
+        'We kept this gentle Lv.15 LAPRAJOE safe in our Silph Co. lab so Team Rocket wouldn’t steal it!',
+        'Please take care of it on your journey, {PLAYER}!',
+      ],
+      dialogueSuccess: [
+        '{PLAYER} received Lv.15 LAPRAJOE from the Silph Co. researcher! It makes a wonderful Surf partner!',
+      ],
+      dialogueDone: [
+        'Take good care of that Laprajoe, {PLAYER}! It loves swimming across Kanto’s sea routes!',
+      ],
+    });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'silph_co_hyper_potion',
+      x: -3.8,
+      z: 2.0,
+      storyFlag: 'silph_hyper_potion_taken',
+      itemId: 'hyper_potion',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'silph_co_max_repel',
+      x: -3.8,
+      z: -4.0,
+      storyFlag: 'silph_max_repel_taken',
+      itemId: 'max_repel',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'silph_co_rare_candy',
+      x: 3.8,
+      z: 2.4,
+      storyFlag: 'silph_rare_candy_taken',
+      itemId: 'rare_candy',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'silph_co_ultra_joeball',
+      x: -1.5,
+      z: -6.6,
+      storyFlag: 'silph_ultra_joeball_taken',
+      itemId: 'ultra_joeball',
+      qty: 2,
     });
   }
 
@@ -5189,6 +5517,45 @@ export class InteriorManager {
     this._addExitOrStairMat(room, 0, 6.6, {
       exitToOverworld: 'pokemon_mansion',
     });
+
+    // Mansion Trainers
+    this._addTrainerById(room, 'mansion_burglar_arnie', { x: 3.6, z: 3.4, yaw: -0.5, interactRadius: 2.5 });
+    this._addTrainerById(room, 'mansion_scientist_braydon', { x: -1.8, z: -0.4, yaw: 0.25, interactRadius: 2.5 });
+    this._addTrainerById(room, 'mansion_burglar_simon', { x: 4.2, z: -3.6, yaw: -0.4, interactRadius: 2.5 });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'pokemon_mansion_escape_rope',
+      x: -4.4,
+      z: 5.0,
+      storyFlag: 'mansion_escape_rope_taken',
+      itemId: 'escape_rope',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'pokemon_mansion_fire_stone',
+      x: 4.6,
+      z: -0.4,
+      storyFlag: 'mansion_fire_stone_taken',
+      itemId: 'fire_stone',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'pokemon_mansion_rare_candy',
+      x: -4.6,
+      z: -0.6,
+      storyFlag: 'mansion_rare_candy_taken',
+      itemId: 'rare_candy',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'pokemon_mansion_max_potion',
+      x: 0.0,
+      z: -6.1,
+      storyFlag: 'mansion_max_potion_taken',
+      itemId: 'max_potion',
+      qty: 1,
+    });
   }
 
   // ---------- Remaining Kanto Dungeons & Connectors ----------
@@ -5214,8 +5581,41 @@ export class InteriorManager {
 
     // Ancient Fossil Pedestal
     this._addBoxProp(room, 0.4, -4.8, 1.4, 0.85, 1.0, 0x78716c);
-    const helixMesh = this._addBoxProp(room, 0.05, -4.8, 0.38, 0.25, 0.38, 0xd6d3d1, { collide: false, yOffset: 0.85 });
-    const domeMesh = this._addBoxProp(room, 0.75, -4.8, 0.38, 0.25, 0.38, 0xa8a29e, { collide: false, yOffset: 0.85 });
+    const createFossilPedestalGroup = (x, z, placeholderColor, itemId) => {
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.85, z);
+      const placeholder = new THREE.Mesh(
+        getBoxGeo(0.24, 0.16, 0.24),
+        getStdMat(placeholderColor, 0.82, 0.05)
+      );
+      placeholder.position.y = 0.08;
+      placeholder.castShadow = true;
+      placeholder.receiveShadow = true;
+      grp.add(placeholder);
+      room.group.add(grp);
+
+      const url = getItemModelUrl(itemId);
+      if (url) {
+        instantiateModel(url, { targetHeight: 0.36 })
+          .then((inst) => {
+            if (!inst) return;
+            if (!this.rooms.has(room.id)) {
+              inst.dispose?.();
+              return;
+            }
+            if (placeholder.parent === grp) {
+              grp.remove(placeholder);
+            }
+            grp.add(inst.root);
+            if (!Array.isArray(room._propInstances)) room._propInstances = [];
+            room._propInstances.push(inst);
+          })
+          .catch(() => {});
+      }
+      return grp;
+    };
+    const helixMesh = createFossilPedestalGroup(0.05, -4.8, 0xd6d3d1, 'helix_fossil');
+    const domeMesh = createFossilPedestalGroup(0.75, -4.8, 0xa8a29e, 'dome_fossil');
     room.mtMoonHelixMesh = helixMesh;
     room.mtMoonDomeMesh = domeMesh;
     const syncMtMoonFossils = () => {
@@ -5284,6 +5684,40 @@ export class InteriorManager {
     // West Exit (Route 3) & East Exit (Route 4)
     this._addExitOrStairMat(room, -4.8, 6.5, { exitToOverworld: 'mt_moon' });
     this._addExitOrStairMat(room, 5.2, -6.3, { isStairs: true, stairsUp: true, exitToOverworld: 'mt_moon_east' });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'mt_moon_potion',
+      x: 4.8,
+      z: 5.2,
+      storyFlag: 'mtmoon_potion_taken',
+      itemId: 'potion',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'mt_moon_rare_candy',
+      x: -5.5,
+      z: 0.4,
+      storyFlag: 'mtmoon_rare_candy_taken',
+      itemId: 'rare_candy',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'mt_moon_escape_rope',
+      x: 5.2,
+      z: -1.2,
+      storyFlag: 'mtmoon_escape_rope_taken',
+      itemId: 'escape_rope',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'mt_moon_great_joeball',
+      x: -2.6,
+      z: -5.2,
+      storyFlag: 'mtmoon_great_joeball_taken',
+      itemId: 'great_joeball',
+      qty: 2,
+    });
   }
 
   _buildDiglettsCave(idx) {
@@ -5339,6 +5773,15 @@ export class InteriorManager {
 
     this._addExitOrStairMat(room, 0, -8.1, { isStairs: true, stairsUp: true, exitToOverworld: 'underground_5_6_n' });
     this._addExitOrStairMat(room, 0, 8.1, { exitToOverworld: 'underground_5_6_s' });
+
+    this._addInteriorItemOrb(room, {
+      id: 'underground_5_6_full_restore',
+      x: 1.6,
+      z: 0.0,
+      storyFlag: 'underground_5_6_full_restore_taken',
+      itemId: 'full_restore',
+      qty: 1,
+    });
   }
 
   _buildUnderground78(idx) {
@@ -5365,6 +5808,15 @@ export class InteriorManager {
 
     this._addExitOrStairMat(room, -7.8, 0, { isStairs: true, stairsUp: true, exitToOverworld: 'underground_7_8_w' });
     this._addExitOrStairMat(room, 7.8, 0, { isStairs: true, stairsUp: true, exitToOverworld: 'underground_7_8_e' });
+
+    this._addInteriorItemOrb(room, {
+      id: 'underground_7_8_joe_nugget',
+      x: 0.0,
+      z: 1.6,
+      storyFlag: 'underground_7_8_joe_nugget_taken',
+      itemId: 'joe_nugget',
+      qty: 1,
+    });
   }
 
   _buildSSAnne(idx) {
@@ -5393,7 +5845,7 @@ export class InteriorManager {
     const capData = this._getStoryNpcData('ss_anne_captain', {
       name: 'S.S. Anne Captain Joe',
       role: 'story',
-      modelUrl: '/models/npcs/prof_copolla.glb',
+      modelUrl: '/models/npcs/captain_joe.glb',
       giftKeyItemId: 'hm01_cut',
       storyFlag: 'got_hm01_cut',
     });
@@ -5410,6 +5862,36 @@ export class InteriorManager {
     capEnt.storyNpc = capData;
 
     this._addExitOrStairMat(room, 0, 7.5, { exitToOverworld: 'ss_anne' });
+
+    // S.S. Anne Deck & Cabin Trainers
+    this._addTrainerById(room, 'ss_anne_sailor_huey', { x: -2.6, z: 4.6, yaw: Math.PI * 0.25, interactRadius: 2.5 });
+    this._addTrainerById(room, 'ss_anne_gentleman_thomas', { x: 2.6, z: -1.2, yaw: -Math.PI * 0.35, interactRadius: 2.5 });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'ss_anne_ether',
+      x: 4.6,
+      z: 5.8,
+      storyFlag: 'ss_anne_ether_taken',
+      itemId: 'ether',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'ss_anne_rare_candy',
+      x: -4.6,
+      z: -1.4,
+      storyFlag: 'ss_anne_rare_candy_taken',
+      itemId: 'rare_candy',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'ss_anne_max_potion',
+      x: 4.5,
+      z: -5.8,
+      storyFlag: 'ss_anne_max_potion_taken',
+      itemId: 'max_potion',
+      qty: 1,
+    });
   }
 
   _buildRocketHideout(idx) {
@@ -5450,6 +5932,48 @@ export class InteriorManager {
       warpTo: 'joe_corner',
       spawnKey: 'from_hideout',
     });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'rocket_hideout_escape_rope',
+      x: 0.0,
+      z: 5.8,
+      storyFlag: 'hideout_escape_rope_taken',
+      itemId: 'escape_rope',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'rocket_hideout_hyper_potion',
+      x: -4.8,
+      z: 2.2,
+      storyFlag: 'hideout_hyper_potion_taken',
+      itemId: 'hyper_potion',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'rocket_hideout_rare_candy',
+      x: 4.6,
+      z: 1.4,
+      storyFlag: 'hideout_rare_candy_taken',
+      itemId: 'rare_candy',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'rocket_hideout_moon_stone',
+      x: -4.8,
+      z: -5.6,
+      storyFlag: 'hideout_moon_stone_taken',
+      itemId: 'moon_stone',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'rocket_hideout_joe_nugget',
+      x: 4.8,
+      z: -6.4,
+      storyFlag: 'hideout_joe_nugget_taken',
+      itemId: 'joe_nugget',
+      qty: 1,
+    });
   }
 
   _buildRockTunnel(idx) {
@@ -5474,6 +5998,37 @@ export class InteriorManager {
 
     this._addExitOrStairMat(room, -4.8, -7.4, { isStairs: true, stairsUp: true, exitToOverworld: 'rock_tunnel_n' });
     this._addExitOrStairMat(room, 4.8, 7.4, { exitToOverworld: 'rock_tunnel_s' });
+
+    // Rock Tunnel Trainers
+    this._addTrainerById(room, 'rock_tunnel_hiker_allen', { x: 2.4, z: -5.2, yaw: -0.4, interactRadius: 2.5 });
+    this._addTrainerById(room, 'rock_tunnel_super_nerd_ashton', { x: -4.2, z: 0.2, yaw: 0.4, interactRadius: 2.5 });
+    this._addTrainerById(room, 'rock_tunnel_jr_martha', { x: 2.2, z: 2.4, yaw: 0, interactRadius: 2.5 });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'rock_tunnel_escape_rope',
+      x: 5.4,
+      z: -6.0,
+      storyFlag: 'rock_tunnel_escape_rope_taken',
+      itemId: 'escape_rope',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'rock_tunnel_revive',
+      x: -5.6,
+      z: -1.8,
+      storyFlag: 'rock_tunnel_revive_taken',
+      itemId: 'revive',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'rock_tunnel_hyper_potion',
+      x: -5.4,
+      z: 6.2,
+      storyFlag: 'rock_tunnel_hyper_potion_taken',
+      itemId: 'hyper_potion',
+      qty: 1,
+    });
   }
 
   _buildPowerPlant(idx) {
@@ -5503,6 +6058,40 @@ export class InteriorManager {
 
     this._populateRoomStatics(room); // Spawns static_zapdos Lv.50
     this._addExitOrStairMat(room, 0, 6.8, { exitToOverworld: 'power_plant' });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'power_plant_thunder_stone',
+      x: -5.2,
+      z: 5.2,
+      storyFlag: 'power_plant_thunder_stone_taken',
+      itemId: 'thunder_stone',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'power_plant_rare_candy',
+      x: 5.2,
+      z: 5.2,
+      storyFlag: 'power_plant_rare_candy_taken',
+      itemId: 'rare_candy',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'power_plant_ultra_joeball',
+      x: -4.8,
+      z: -5.0,
+      storyFlag: 'power_plant_ultra_joeball_taken',
+      itemId: 'ultra_joeball',
+      qty: 2,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'power_plant_full_restore',
+      x: 4.8,
+      z: -5.0,
+      storyFlag: 'power_plant_full_restore_taken',
+      itemId: 'full_restore',
+      qty: 1,
+    });
   }
 
   _buildSafariSecretHouse(idx) {
@@ -5557,7 +6146,7 @@ export class InteriorManager {
     const attData = this._getStoryNpcData('safari_secret_house_attendant', {
       name: 'Secret House Attendant',
       role: 'story',
-      modelUrl: '/models/npcs/mart_clerk.glb',
+      modelUrl: '/models/npcs/safari_warden.glb',
       giftKeyItemId: 'hm03_surf',
       storyFlag: 'got_hm03_surf',
     });
@@ -5615,6 +6204,32 @@ export class InteriorManager {
     // East Exit (Route 20 East) & West Exit (Route 20 West)
     this._addExitOrStairMat(room, 4.8, 7.2, { exitToOverworld: 'seafoam_islands' });
     this._addExitOrStairMat(room, -4.8, 7.2, { exitToOverworld: 'seafoam_islands_w' });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'seafoam_water_stone',
+      x: -5.4,
+      z: 0.8,
+      storyFlag: 'seafoam_water_stone_taken',
+      itemId: 'water_stone',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'seafoam_ultra_joeball',
+      x: 5.4,
+      z: 0.8,
+      storyFlag: 'seafoam_ultra_joeball_taken',
+      itemId: 'ultra_joeball',
+      qty: 2,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'seafoam_full_restore',
+      x: 2.8,
+      z: -5.8,
+      storyFlag: 'seafoam_full_restore_taken',
+      itemId: 'full_restore',
+      qty: 1,
+    });
   }
 
   _buildVictoryRoad(idx) {
@@ -5659,6 +6274,37 @@ export class InteriorManager {
     // South Exit (Route 23) & North Exit (Indigo Plateau approach)
     this._addExitOrStairMat(room, -4.8, 7.8, { exitToOverworld: 'victory_road_s' });
     this._addExitOrStairMat(room, 4.8, -7.8, { isStairs: true, stairsUp: true, exitToOverworld: 'victory_road_n' });
+
+    // Victory Road Trainers
+    this._addTrainerById(room, 'victory_cooltrainer_naomi', { x: -2.2, z: 4.4, yaw: 0.3, interactRadius: 2.5 });
+    this._addTrainerById(room, 'victory_blackbelt_daisuke', { x: 4.6, z: 0.8, yaw: -0.35, interactRadius: 2.5 });
+    this._addTrainerById(room, 'victory_cooltrainer_rolando', { x: -3.8, z: -3.2, yaw: 0.4, interactRadius: 2.5 });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'victory_road_rare_candy',
+      x: 5.4,
+      z: 5.8,
+      storyFlag: 'victory_road_rare_candy_taken',
+      itemId: 'rare_candy',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'victory_road_full_restore',
+      x: -5.6,
+      z: 1.8,
+      storyFlag: 'victory_road_full_restore_taken',
+      itemId: 'full_restore',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'victory_road_tm05_hyper_beam',
+      x: -5.4,
+      z: -6.4,
+      storyFlag: 'victory_road_tm05_taken',
+      itemId: 'tm05_hyper_beam',
+      qty: 1,
+    });
   }
 
   _buildCeruleanCave(idx) {
@@ -5690,6 +6336,40 @@ export class InteriorManager {
 
     this._populateRoomStatics(room); // Spawns static_mewtwo Lv.70 (legendary)
     this._addExitOrStairMat(room, 0, 7.6, { exitToOverworld: 'cerulean_cave' });
+
+    // Floor item orbs
+    this._addInteriorItemOrb(room, {
+      id: 'cerulean_cave_max_potion',
+      x: -5.4,
+      z: 5.8,
+      storyFlag: 'cerulean_cave_max_potion_taken',
+      itemId: 'max_potion',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'cerulean_cave_ultra_joeball',
+      x: 5.4,
+      z: 5.8,
+      storyFlag: 'cerulean_cave_ultra_joeball_taken',
+      itemId: 'ultra_joeball',
+      qty: 3,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'cerulean_cave_rare_candy',
+      x: -5.4,
+      z: 0.0,
+      storyFlag: 'cerulean_cave_rare_candy_taken',
+      itemId: 'rare_candy',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'cerulean_cave_full_restore',
+      x: 5.4,
+      z: -5.6,
+      storyFlag: 'cerulean_cave_full_restore_taken',
+      itemId: 'full_restore',
+      qty: 1,
+    });
   }
 
   // ---------- All 13 Town Service Interiors ----------
@@ -5712,7 +6392,7 @@ export class InteriorManager {
     const sciData = this._getStoryNpcData('pewter_museum_scientist', {
       name: 'Pewter Museum Scientist',
       role: 'story',
-      modelUrl: '/models/npcs/prof_copolla.glb',
+      modelUrl: '/models/npcs/scientist_joe.glb',
       giftKeyItemId: 'old_amber',
       storyFlag: 'got_old_amber',
     });
@@ -5729,6 +6409,30 @@ export class InteriorManager {
     sciEnt.storyNpc = sciData;
 
     this._addExitOrStairMat(room, 0, 4.4, { exitToOverworld: 'pewter_museum' });
+
+    // Museum Visitors
+    this._addStoryNpc(room, {
+      id: 'pewter_museum_visitor_1',
+      name: 'Bug Catcher Leo Joe',
+      modelUrl: '/models/npcs/bug_catcher.glb',
+      x: -2.2,
+      z: 2.0,
+      yaw: 0.45,
+      dialogue: [
+        'Whoa! That ancient Kabutopsjoe fossil is huge! Someday scientists might even revive Copollamons from Old Amber!',
+      ],
+    });
+    this._addStoryNpc(room, {
+      id: 'pewter_museum_visitor_2',
+      name: 'Lass Clara Joe',
+      modelUrl: '/models/npcs/lass_joe.glb',
+      x: 2.2,
+      z: 2.0,
+      yaw: -0.45,
+      dialogue: [
+        'Did you see the Space Shuttle display and Moon Stone exhibit? They say Moon Stones fell right onto Mt. Moon!',
+      ],
+    });
   }
 
   _buildBikeShop(idx) {
@@ -5789,7 +6493,7 @@ export class InteriorManager {
     const chairData = this._getStoryNpcData('vermilion_fan_club_chairman', {
       name: 'Fan Club Chairman Joe',
       role: 'story',
-      modelUrl: '/models/npcs/prof_copolla.glb',
+      modelUrl: '/models/npcs/mr_fuji.glb',
       giftKeyItemId: 'bike_voucher',
       storyFlag: 'got_bike_voucher',
     });
@@ -5806,6 +6510,30 @@ export class InteriorManager {
     chairEnt.storyNpc = chairData;
 
     this._addExitOrStairMat(room, 0, 4.0, { exitToOverworld: 'vermilion_fan_club' });
+
+    // Fan Club Members
+    this._addStoryNpc(room, {
+      id: 'vermilion_fan_member_1',
+      name: 'Fan Club Member Daisy Joe',
+      modelUrl: '/models/npcs/daisy_joe.glb',
+      x: 2.8,
+      z: 0.4,
+      yaw: -Math.PI * 0.4,
+      dialogue: [
+        'I adore my Clefairyjoe’s calm Joe smile! Even when Chairman Joe goes on for hours about Rapidashjoe, we love listening!',
+      ],
+    });
+    this._addStoryNpc(room, {
+      id: 'vermilion_fan_member_2',
+      name: 'Super Nerd Oliver Joe',
+      modelUrl: '/models/npcs/super_nerd.glb',
+      x: -2.6,
+      z: -2.2,
+      yaw: 0.5,
+      dialogue: [
+        'Chairman Joe gives out a free Bike Voucher to anyone patient enough to hear his favorite Copollamon story!',
+      ],
+    });
   }
 
   _buildFightingDojo(idx) {
@@ -5820,6 +6548,19 @@ export class InteriorManager {
     this._addBoxProp(room, 0, -4.3, 4.4, 0.2, 2.0, 0x78350f, { collide: false });
 
     this._addTrainerById(room, 'karate_master', { x: 0, z: -1.2, yaw: 0, interactRadius: 2.6 });
+    this._addTrainerById(room, 'dojo_blackbelt_1', { x: -2.6, z: 1.4, yaw: 0.4, interactRadius: 2.5 });
+    this._addStoryNpc(room, {
+      id: 'dojo_disciple_npc',
+      name: 'Karate Disciple Kenji Joe',
+      modelUrl: '/models/npcs/blackbelt_joe.glb',
+      x: 2.6,
+      z: 1.4,
+      yaw: -0.4,
+      dialogue: [
+        'This Saffron Fighting Dojo used to be the city’s official Gym until Sabrina Joe’s Psychic Copollamons defeated us!',
+        'Beat Master Koichi Joe on the dais and he’ll let you choose either Hitmonleejoe or Hitmonchanjoe!',
+      ],
+    });
 
     // Hitmonleejoe & Hitmonchanjoe disciple pedestals
     const disciples = [
@@ -5922,6 +6663,41 @@ export class InteriorManager {
     });
 
     this._addExitOrStairMat(room, 0, 4.8, { exitToOverworld: 'celadon_dept' });
+
+    // Department Clerk & Rooftop Thirsty Girl
+    this._addStoryNpc(room, {
+      id: 'celadon_dept_guide',
+      name: 'Dept. Store Clerk Joe',
+      modelUrl: '/models/npcs/mart_clerk.glb',
+      x: -2.6,
+      z: 2.2,
+      yaw: 0.4,
+      dialogue: [
+        'Welcome to Celadon Dept. Store! We carry Evolution Stones, Hyper Potions, Ultra Joeballs, and a chilled Fresh Water vending machine on the rooftop!',
+      ],
+    });
+    this._addStoryNpc(room, {
+      id: 'celadon_dept_thirsty_girl',
+      name: 'Thirsty Rooftop Girl Joe',
+      modelUrl: '/models/npcs/lass_joe.glb',
+      x: 4.2,
+      z: -3.2,
+      yaw: -0.5,
+      requiresKeyItemId: 'fresh_water',
+      storyFlag: 'celadon_dept_thirsty_girl',
+      giftItemId: 'tm01_lotus_whip',
+      giftQty: 1,
+      label: 'Talk to Thirsty Rooftop Girl',
+      dialogue: [
+        'Whew, it’s sunny up here on the rooftop! I’m so thirsty... If you had a crisp FRESH WATER from the vending machine, I’d trade you my TM01 Solar Beam!',
+      ],
+      dialogueSuccess: [
+        'Oh! A crisp FRESH WATER?! Glug, glug... Ahh, that’s the best! Thank you, {PLAYER}—here is TM01 SOLAR BEAM as promised!',
+      ],
+      dialogueDone: [
+        'Thanks for the Fresh Water, {PLAYER}! Teach TM01 Solar Beam to a strong Grass Copollamon!',
+      ],
+    });
   }
 
   _buildCeladonMansion(idx) {
@@ -5976,6 +6752,41 @@ export class InteriorManager {
     room._pendingModels?.push(pEevee);
 
     this._addExitOrStairMat(room, 0, 4.4, { exitToOverworld: 'celadon_mansion' });
+
+    // Game Freak Director & Tea Lady
+    this._addStoryNpc(room, {
+      id: 'celadon_game_freak_director',
+      name: 'Game Freak Director Joe',
+      modelUrl: '/models/npcs/scientist_joe.glb',
+      x: -3.0,
+      z: 0.8,
+      yaw: 0.45,
+      dialogue: [
+        'I’m the Director here at Celadon Condominiums! When you’ve caught all 151 species in your Joedex, come show me your achievement!',
+        'Rumors say an unguarded Joeball holding a rare Lv.25 Eeveejoe rests on our rooftop terrace!',
+      ],
+    });
+    this._addStoryNpc(room, {
+      id: 'celadon_tea_lady',
+      name: 'Celadon Tea Lady Joe',
+      modelUrl: '/models/npcs/mama_joe.glb',
+      x: 3.0,
+      z: 0.8,
+      yaw: -0.45,
+      storyFlag: 'celadon_tea_gift',
+      giftKeyItemId: 'fresh_water',
+      label: 'Talk to Celadon Tea Lady',
+      dialogue: [
+        'Oh, hello dear! I just brewed fresh Celadon herbal tea—and I have an extra bottle of crisp FRESH WATER for your travels!',
+        'Those poor Saffron Gate Guards look awfully parched out in the sun!',
+      ],
+      dialogueSuccess: [
+        'Here you go, {PLAYER}—one bottle of FRESH WATER! Share a sip with the thirsty Saffron Gate Guards!',
+      ],
+      dialogueDone: [
+        'Always stay hydrated while exploring Kanto, dear! Saffron’s gates should welcome a kind trainer like you!',
+      ],
+    });
   }
 
   _buildRoute16FlyHouse(idx) {
@@ -5992,7 +6803,7 @@ export class InteriorManager {
     const girlData = this._getStoryNpcData('route16_fly_girl', {
       name: 'Secret House Girl Joe',
       role: 'story',
-      modelUrl: '/models/npcs/gym_leader_flora.glb',
+      modelUrl: '/models/npcs/lass_joe.glb',
       giftKeyItemId: 'hm02_fly',
       storyFlag: 'got_hm02_fly',
     });
@@ -6025,7 +6836,7 @@ export class InteriorManager {
     const aideData = this._getStoryNpcData('route2_flash_aide', {
       name: "Prof. Joe's Aide",
       role: 'story',
-      modelUrl: '/models/npcs/mart_clerk.glb',
+      modelUrl: '/models/npcs/scientist_joe.glb',
       requiresPokedexCaught: 10,
       giftKeyItemId: 'hm05_flash',
       storyFlag: 'got_hm05_flash',
@@ -6060,7 +6871,7 @@ export class InteriorManager {
     this._addNpcEntity(room, {
       id: 'daycare_host',
       kind: 'daycare',
-      npc: NPCS.daycare_host || { id: 'daycare_host', name: 'Daycare Joe', modelUrl: '/models/npcs/gym_leader_flora.glb' },
+      npc: NPCS.daycare_host || { id: 'daycare_host', name: 'Daycare Joe', modelUrl: '/models/npcs/mama_joe.glb' },
       x: 0,
       z: -2.2,
       yaw: 0,
@@ -6085,7 +6896,7 @@ export class InteriorManager {
     const wardenData = this._getStoryNpcData('safari_warden', {
       name: 'Safari Warden Joe',
       role: 'story',
-      modelUrl: '/models/npcs/prof_copolla.glb',
+      modelUrl: '/models/npcs/safari_warden.glb',
       requiresKeyItemId: 'gold_teeth',
       giftKeyItemId: 'hm04_strength',
       storyFlag: 'got_hm04_strength',
@@ -6121,7 +6932,7 @@ export class InteriorManager {
       name: 'Cinnabar Fossil Scientist',
       role: 'story',
       kindType: 'fossil_revive',
-      modelUrl: '/models/npcs/prof_copolla.glb',
+      modelUrl: '/models/npcs/scientist_joe.glb',
     });
     const sciEnt = this._addNpcEntity(room, {
       id: 'cinnabar_fossil_scientist',
@@ -6136,6 +6947,30 @@ export class InteriorManager {
     sciEnt.storyNpc = fossilSciData;
 
     this._addExitOrStairMat(room, 0, 4.4, { exitToOverworld: 'cinnabar_lab' });
+
+    // Cinnabar Lab Scientists
+    this._addStoryNpc(room, {
+      id: 'cinnabar_lab_scientist_1',
+      name: 'Lab Geneticist Dr. Joe',
+      modelUrl: '/models/npcs/scientist_joe.glb',
+      x: -3.4,
+      z: 0.8,
+      yaw: 0.5,
+      dialogue: [
+        'Our Cinnabar Research Lab extracts viable Copollamon DNA from Old Amber, Helix Fossils, and Dome Fossils!',
+      ],
+    });
+    this._addStoryNpc(room, {
+      id: 'cinnabar_lab_scientist_2',
+      name: 'Researcher Maya Joe',
+      modelUrl: '/models/npcs/scientist_joe.glb',
+      x: 3.4,
+      z: 0.8,
+      yaw: -0.5,
+      dialogue: [
+        'Dr. Fuji once founded this lab before moving to Lavender Town. Check the ruined Copollamon Mansion next door if Blaine Joe’s Gym is locked!',
+      ],
+    });
   }
 
   _buildBillsCottage(idx) {
@@ -6159,7 +6994,7 @@ export class InteriorManager {
     const billData = this._getStoryNpcData('bill_joe', {
       name: 'Bill Joe (Joemaniac)',
       role: 'story',
-      modelUrl: '/models/npcs/prof_copolla.glb',
+      modelUrl: '/models/npcs/bill_joe.glb',
       giftKeyItemId: 'ss_ticket',
       storyFlag: 'bill_helped',
     });
@@ -6232,7 +7067,7 @@ export class InteriorManager {
       npc: {
         id: 'fuji_house_volunteer',
         name: 'Volunteer Caretaker Joe',
-        modelUrl: '/models/npcs/gym_leader_flora.glb',
+        modelUrl: '/models/npcs/mama_joe.glb',
         dialogue: this.state.storyFlags.has('fuji_saved')
           ? volunteerAfterDialogue
           : volunteerBeforeDialogue,
@@ -6255,7 +7090,7 @@ export class InteriorManager {
       npc: {
         id: 'mr_fuji_home',
         name: 'Mr. Fuji Joe',
-        modelUrl: '/models/npcs/prof_copolla.glb',
+        modelUrl: '/models/npcs/mr_fuji.glb',
         dialogue: [
           'Thank you again for calming Copollamon Tower’s restless spirits, {PLAYER}!',
           'Please cherish every Copollamon you meet on your journey, and let the Joe-Flute guide your path.',
@@ -6329,6 +7164,32 @@ export class InteriorManager {
     // Two-way exit mats: South (Route 2 South Gate) & North (Route 2 North Gate)
     this._addExitOrStairMat(room, -4.5, 8.4, { exitToOverworld: 'viridian_forest_s' });
     this._addExitOrStairMat(room, -4.5, -7.8, { exitToOverworld: 'viridian_forest_n' });
+
+    // Floor item orbs matching ViridianForest.asm
+    this._addInteriorItemOrb(room, {
+      id: 'viridian_forest_antidote',
+      x: 5.8,
+      z: 6.4,
+      storyFlag: 'viridian_forest_antidote_taken',
+      itemId: 'antidote',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'viridian_forest_potion',
+      x: -5.6,
+      z: 1.9,
+      storyFlag: 'viridian_forest_potion_taken',
+      itemId: 'potion',
+      qty: 1,
+    });
+    this._addInteriorItemOrb(room, {
+      id: 'viridian_forest_joeball',
+      x: 6.0,
+      z: -2.0,
+      storyFlag: 'viridian_forest_joeball_taken',
+      itemId: 'joeball',
+      qty: 2,
+    });
   }
 
   _buildCeruleanTrashedHouse(idx) {

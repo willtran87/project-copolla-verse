@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { instantiateModel, preloadModel } from '../engine/assetLoader.js';
 import * as creaturesMod from '../data/creatures.js';
 import { getTypeEffectiveness } from '../data/types.js';
-import { ITEMS } from '../data/items.js';
+import { ITEMS, getItemModelUrl } from '../data/items.js';
 import * as trainersMod from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
 import { VFX_COLORS } from '../engine/vfx.js';
@@ -349,6 +349,9 @@ export class BattleScene {
     this.wildModel = null;
     this.trainerNpcModel = null;
     this.joeballModel = null;
+    this.activeItemProp = null;
+    this._itemPropAnim = null;
+    this._itemPropToken = 0;
 
     this.skyMesh = null;
     this.groundMesh = null;
@@ -964,6 +967,10 @@ export class BattleScene {
       }
     } else {
       preloadModel('/models/joeball.glb');
+      for (const ballId of ['joeball', 'great_joeball', 'ultra_joeball', 'master_joeball']) {
+        const ballUrl = getItemModelUrl(ballId);
+        if (ballUrl) preloadModel(ballUrl);
+      }
     }
 
     this._setHeroCamera();
@@ -1084,6 +1091,44 @@ export class BattleScene {
     }
   }
 
+  _clearActiveItemProp() {
+    this._itemPropToken = (this._itemPropToken || 0) + 1;
+    if (this.activeItemProp) {
+      this.group.remove(this.activeItemProp.root);
+      this.activeItemProp.dispose?.();
+      this.activeItemProp = null;
+    }
+    this._itemPropAnim = null;
+  }
+
+  _playBattleItemPop(itemId, targetPos) {
+    const modelUrl = getItemModelUrl(itemId);
+    if (!modelUrl || !this.active) return;
+    this._clearActiveItemProp();
+    const token = this._itemPropToken;
+    const baseX = targetPos?.x ?? PLAYER_POS.x;
+    const baseY = (targetPos?.y ?? PLAYER_POS.y) + 0.95;
+    const baseZ = (targetPos?.z ?? PLAYER_POS.z) + 0.45;
+    instantiateModel(modelUrl, { targetHeight: 0.45 })
+      .then((inst) => {
+        if (!inst) return;
+        if (!this.active || token !== this._itemPropToken) {
+          inst.dispose?.();
+          return;
+        }
+        inst.root.position.set(baseX, baseY, baseZ);
+        inst.root.scale.setScalar(0.85);
+        this.group.add(inst.root);
+        this.activeItemProp = inst;
+        this._itemPropAnim = {
+          elapsed: 0,
+          duration: 0.65,
+          baseY,
+        };
+      })
+      .catch(() => {});
+  }
+
   _clearModels() {
     for (const m of [this.playerModel, this.wildModel, this.trainerNpcModel, this.joeballModel]) {
       if (m) {
@@ -1095,6 +1140,7 @@ export class BattleScene {
     this.wildModel = null;
     this.trainerNpcModel = null;
     this.joeballModel = null;
+    this._clearActiveItemProp();
   }
 
   async _spawnPlayerModel(speciesId) {
@@ -3329,7 +3375,8 @@ export class BattleScene {
       this.group.remove(this.joeballModel.root);
       this.joeballModel.dispose?.();
     }
-    this.joeballModel = await instantiateModel('/models/joeball.glb', { targetHeight: 0.42 });
+    const ballModelUrl = getItemModelUrl(ballId) || '/models/joeball.glb';
+    this.joeballModel = await instantiateModel(ballModelUrl, { targetHeight: 0.42 });
     const startPos = this._ballStartPos.copy(PLAYER_POS);
     startPos.x -= 0.4;
     startPos.y += 1.3;
@@ -3642,6 +3689,7 @@ export class BattleScene {
         style: 'Heal',
         animOff: this.options?.battleAnims === false,
       });
+      this._playBattleItemPop(itemId, PLAYER_POS);
     }
     this._emitUI(`Used ${item.name} on ${targetName}: ${notes.join(', ')}!`);
     await this._wait(780);
@@ -4193,6 +4241,23 @@ export class BattleScene {
     this.wildModel?.update(dt);
     this.trainerNpcModel?.update(dt);
     this.joeballModel?.update(dt);
+    if (this.activeItemProp && this._itemPropAnim) {
+      this._itemPropAnim.elapsed += dt;
+      const p = Math.min(1, this._itemPropAnim.elapsed / this._itemPropAnim.duration);
+      this.activeItemProp.update?.(dt);
+      this.activeItemProp.root.rotation.y += dt * 4.2;
+      this.activeItemProp.root.position.y = this._itemPropAnim.baseY + Math.sin(p * Math.PI * 0.65) * 0.38;
+      const scalePop =
+        p < 0.2
+          ? 0.85 + (p / 0.2) * 0.25
+          : p > 0.8
+          ? Math.max(0.05, 1.1 * (1 - (p - 0.8) / 0.2))
+          : 1.1 - (p - 0.2) * 0.1;
+      this.activeItemProp.root.scale.setScalar(scalePop);
+      if (p >= 1) {
+        this._clearActiveItemProp();
+      }
+    }
 
     // Subtle faceted pad rim pulse
     const rimPulse = 0.52 + 0.16 * Math.sin(this._elapsed * 2.4);

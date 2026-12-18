@@ -28,6 +28,13 @@ const scripts = [
   path.join(ROOT, 'scripts', 'blender', 'build_npcs.py'),
   path.join(ROOT, 'scripts', 'blender', 'build_props.py'),
   path.join(ROOT, 'scripts', 'blender', 'build_world_props.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_extra_world_props.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_interior_props.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_badges.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_items_balls_meds.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_items_stones_tms.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_items_key_gear.py'),
+  path.join(ROOT, 'scripts', 'blender', 'build_items_gen1_extras.py'),
 ];
 
 for (const scriptPath of scripts) {
@@ -52,4 +59,40 @@ if (qaRes.status !== 0) {
   process.exit(qaRes.status ?? 1);
 }
 
-console.log('\nAll Blender models built, exported, and passed outward-normal QA.');
+const itemsDir = path.join(ROOT, 'public', 'models', 'items');
+const itemGlbs = fs.existsSync(itemsDir)
+  ? fs
+      .readdirSync(itemsDir)
+      .filter((name) => name.toLowerCase().endsWith('.glb'))
+      .sort()
+      .map((name) => path.join(itemsDir, name))
+  : [];
+const joeballGlb = path.join(ROOT, 'public', 'models', 'joeball.glb');
+if (fs.existsSync(joeballGlb)) {
+  itemGlbs.push(joeballGlb);
+}
+if (itemGlbs.length > 0) {
+  const itemQaRes = spawnSync(
+    'python',
+    [path.join(ROOT, 'scripts', 'verify-glb-normals.py'), ...itemGlbs],
+    {
+      cwd: ROOT,
+      stdio: 'inherit',
+    }
+  );
+  if (itemQaRes.status !== 0) {
+    console.error(`Item GLB outward-normal QA failed with code ${itemQaRes.status}`);
+    process.exit(itemQaRes.status ?? 1);
+  }
+}
+
+const faceQaRes = spawnSync('python', [path.join(ROOT, 'scripts', 'verify-glb-faces.py')], {
+  cwd: ROOT,
+  stdio: 'inherit',
+});
+if (faceQaRes.status !== 0) {
+  console.error(`GLB face-clipping QA failed with code ${faceQaRes.status}`);
+  process.exit(faceQaRes.status ?? 1);
+}
+
+console.log('\nAll Blender models built, exported, and passed outward-normal & face-clipping QA.');

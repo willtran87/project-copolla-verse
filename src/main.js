@@ -55,10 +55,6 @@ import {
   hasSave,
   addCreatureToCollection,
 } from './engine/saveSystem.js';
-import { Overworld, getDoorExitPosition } from './world/overworld.js';
-import { InteriorManager } from './world/interiors.js';
-import { MinimapRenderer } from './world/minimap.js';
-import { BattleScene } from './battle/battleScene.js';
 import { OpeningIntro } from './ui/openingIntro.js';
 import { ProfIntro } from './ui/profIntro.js';
 import { StarterSelect } from './ui/starterSelect.js';
@@ -72,7 +68,7 @@ const OPTIONS_STORAGE_KEY = 'copolla_verse_options_v1';
 const canvas = document.getElementById('game-canvas');
 const uiRoot = document.getElementById('ui-root');
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -161,10 +157,11 @@ let pendingNames = { playerName: 'JOE', rivalName: 'EVIL JOE' };
 let isBattleTransitioning = false;
 let isRoomTransitioning = false;
 
-let overworld;
-let interiors;
-let minimap;
-let battle;
+let overworld = null;
+let interiors = null;
+let minimap = null;
+let battle = null;
+let getDoorExitPosition = () => ({ x: PALLET_FLY_X, z: PALLET_FLY_Z, yaw: Math.PI });
 let openingIntro;
 let profIntro;
 let starterUI;
@@ -198,7 +195,7 @@ function createLoadingScreen() {
   el.className = 'loading-screen';
   el.innerHTML = `
     <div class="loading-card">
-      <div class="brand-badge">3D COPOLLAMON RPG • KANTO RED VERSION</div>
+      <div class="brand-badge">3D COPOLLAMON RPG • ALL-JOE VERSION</div>
       <h1 class="loading-logo">COPOLLAMON</h1>
       <div class="muted" id="loading-status">Preparing Kanto Region assets...</div>
       <div class="loading-bar-track">
@@ -208,6 +205,11 @@ function createLoadingScreen() {
         <span id="loading-count">0 / 0 models</span>
         <strong id="loading-pct">0%</strong>
       </div>
+      <div class="loading-start-wrap hidden" id="loading-start-wrap">
+        <button type="button" class="action-btn primary-cta loading-start-btn" id="btn-cold-start">
+          &#9654; POWER ON
+        </button>
+      </div>
     </div>
   `;
   uiRoot.appendChild(el);
@@ -216,26 +218,76 @@ function createLoadingScreen() {
   const pctEl = el.querySelector('#loading-pct');
   const countEl = el.querySelector('#loading-count');
   const statusEl = el.querySelector('#loading-status');
+  const startWrapEl = el.querySelector('#loading-start-wrap');
+  const startBtnEl = el.querySelector('#btn-cold-start');
   let hideToken = 0;
+  let waitingForStart = false;
 
   return {
     setProgress(loaded, total, label = null) {
+      if (waitingForStart) return;
       const pct = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : 100;
       if (fillEl) fillEl.style.width = `${pct}%`;
       if (pctEl) pctEl.textContent = `${pct}%`;
       if (countEl) countEl.textContent = `${loaded} / ${total} models`;
       if (statusEl && label) statusEl.textContent = label;
     },
+    waitForStart() {
+      this.show('Cartridge ready!');
+      waitingForStart = true;
+      if (fillEl) fillEl.style.width = '100%';
+      if (pctEl) pctEl.textContent = '100%';
+      if (countEl) countEl.textContent = 'Audio & visuals ready';
+      if (startWrapEl) startWrapEl.classList.remove('hidden');
+      if (startBtnEl) {
+        startBtnEl.disabled = false;
+        requestAnimationFrame(() => startBtnEl.focus?.());
+      }
+      return new Promise((resolve) => {
+        let settled = false;
+        const activate = async (e) => {
+          if (settled) return;
+          if (e) {
+            e.preventDefault?.();
+            e.stopPropagation?.();
+          }
+          settled = true;
+          waitingForStart = false;
+          if (startBtnEl) startBtnEl.disabled = true;
+          startBtnEl?.removeEventListener('click', onClick);
+          window.removeEventListener('keydown', onKeyDown, true);
+          await audio.ensureResumed();
+          audio.playBootChime();
+          await new Promise((r) => setTimeout(r, 220));
+          resolve();
+        };
+        const onClick = (e) => {
+          activate(e);
+        };
+        const onKeyDown = (e) => {
+          if (e.code === 'Enter' || e.code === 'Space') {
+            activate(e);
+          }
+        };
+        startBtnEl?.addEventListener('click', onClick);
+        window.addEventListener('keydown', onKeyDown, true);
+      });
+    },
     show(label = null) {
       hideToken += 1;
+      waitingForStart = false;
       if (!el.parentNode) {
         uiRoot.appendChild(el);
       }
+      if (startWrapEl) startWrapEl.classList.add('hidden');
+      if (startBtnEl) startBtnEl.disabled = false;
       el.classList.remove('hidden', 'fade-out');
       if (statusEl && label) statusEl.textContent = label;
     },
     async hide() {
       const token = ++hideToken;
+      waitingForStart = false;
+      if (startWrapEl) startWrapEl.classList.add('hidden');
       el.classList.add('fade-out');
       await new Promise((r) => setTimeout(r, 340));
       if (token !== hideToken) return;
@@ -593,7 +645,7 @@ const ensureBagUI = createLazySingleton(
           return;
         }
         audio.playItemfinderPing?.() ?? audio.playSelect?.();
-        const scan = overworld.scanHiddenItems();
+        const scan = overworld?.scanHiddenItems?.();
         if (!scan?.found) {
           hud.setToast('Joe-Finder: All hidden items in Copolla Region have been found!');
         } else if (scan.distance <= 2.2) {
@@ -644,9 +696,9 @@ const ensureBagUI = createLazySingleton(
       },
       onOpenMap: () => {
         if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') {
-          overworld.keys.clear();
-          interiors.keys.clear();
-          ensureTownMapUI().then((ui) => ui.open(state, overworld.getMinimapState()));
+          overworld?.keys?.clear();
+          interiors?.keys?.clear();
+          ensureTownMapUI().then((ui) => ui.open(state, overworld?.getMinimapState?.()));
         }
       },
       onClose: () => {
@@ -1014,6 +1066,12 @@ function applyOptions(nextOptions = {}, { persist = true } = {}) {
 
   const pixelRatio = merged.graphics === 'balanced' ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
   renderer.setPixelRatio(pixelRatio);
+  const shadowSize = merged.graphics === 'balanced' ? 1024 : 2048;
+  if (sun.shadow.mapSize.x !== shadowSize || sun.shadow.mapSize.y !== shadowSize) {
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  }
   overworld?.applyGraphicsQuality?.(merged.graphics);
 
   if (typeof merged.musicVol === 'number') {
@@ -1399,9 +1457,9 @@ function enterOpening() {
   state.mode = 'OPENING';
   setCameraFov(38);
   setSunShadowBounds(38);
-  overworld.setActive(false);
+  overworld?.setActive(false);
   interiors?.setActive(false);
-  battle.setActive(false);
+  battle?.setActive(false);
   battleUI.hide();
   hud.hide();
   profIntro?.hide();
@@ -1418,9 +1476,9 @@ function enterProfIntro() {
   setSunShadowBounds(38);
   openingIntro.hide();
   starterUI.hide();
-  overworld.setActive(false);
+  overworld?.setActive(false);
   interiors?.setActive(false);
-  battle.setActive(false);
+  battle?.setActive(false);
   hud.hide();
   audio.playMusic('meetProfOak');
   profIntro.show();
@@ -1434,9 +1492,9 @@ function enterStarterSelect() {
   setSunShadowBounds(38);
   openingIntro.hide();
   profIntro.hide();
-  overworld.setActive(false);
+  overworld?.setActive(false);
   interiors?.setActive(false);
-  battle.setActive(false);
+  battle?.setActive(false);
   hud.hide();
   audio.playMusic('lab');
   starterUI.show();
@@ -1450,7 +1508,7 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
   profIntro?.hide();
   starterUI?.hide();
   starterUI?.closeLabBallPreview?.();
-  battle.setActive(false);
+  battle?.setActive(false);
   battleUI.hide();
 
   state.mode = 'INTERIOR';
@@ -1519,9 +1577,9 @@ function enterOverworld() {
   profIntro?.hide();
   starterUI?.hide();
   starterUI?.closeLabBallPreview?.();
-  battle.setActive(false);
+  battle?.setActive(false);
   battleUI.hide();
-  overworld.setActive(true);
+  overworld?.setActive(true);
   hud.setInteriorMode(false);
   const px = overworld?.trainerPos?.x ?? PALLET_FLY_X;
   const pz = overworld?.trainerPos?.z ?? PALLET_FLY_Z;
@@ -3874,14 +3932,24 @@ async function boot() {
     loadingScreen.setProgress(loaded, total, 'Loading Opening Intro...');
   });
 
-  // Preload remaining core 19 story/battle creature GLBs + NPCs + trainers + world props in Phase 2
+  // Preload remaining core 19 story/battle creature GLBs + early-game/core NPCs + world props in Phase 2
   const coreCreatureUrls = CORE_PRELOAD_IDS.map((id) => SPECIES[id]?.modelUrl);
-  const npcUrls = Object.values(NPCS).map((n) => n.modelUrl);
-  const trainerUrls = Object.values(TRAINERS).map((t) => t.modelUrl);
+  const earlyNpcBasenames = new Set([
+    'mama_joe.glb',
+    'prof_copolla.glb',
+    'mart_clerk.glb',
+    'nurse_joe.glb',
+    'trainer_scout.glb',
+    'daisy_joe.glb',
+    'rival.glb',
+    'lass_joe.glb',
+  ]);
+  const earlyNpcUrls = [...Object.values(NPCS), ...Object.values(TRAINERS)]
+    .map((entry) => entry?.modelUrl)
+    .filter((url) => url && earlyNpcBasenames.has(url.split('/').pop()));
   const allWorldUrls = [
     ...coreCreatureUrls,
-    ...npcUrls,
-    ...trainerUrls,
+    ...earlyNpcUrls,
     '/models/trainer.glb',
     '/models/joeball.glb',
     '/models/props/tree_oak.glb',
@@ -3911,7 +3979,267 @@ async function boot() {
     }
   }
 
-  overworld = new Overworld(scene, camera, vfx, {
+  openingIntro = new OpeningIntro(scene, camera, vfx, uiRoot, {
+    onContinue: async () => {
+      if (isEnteringWorld) return;
+      isEnteringWorld = true;
+      try {
+        audio.unlock();
+        const saved = loadSave();
+        if (!saved || (!saved.party?.length && !saved.locationId)) return;
+        await ensureWorldReady('Loading Kanto Region...');
+        applySaveData(saved);
+        applyOptions(state.options, { persist: false });
+        overworld.setTrainerPosition(
+          state.playerPos?.x ?? PALLET_FLY_X,
+          state.playerPos?.z ?? PALLET_FLY_Z,
+          state.playerYaw ?? saved.playerYaw ?? Math.PI
+        );
+        if (saved.locationId && saved.locationId !== 'overworld') {
+          enterInterior(saved.locationId, saved.interiorPos || 'default', saved.returnDoorId || null);
+        } else {
+          enterOverworld();
+        }
+        hud.setToast(`Welcome back to Kanto, ${state.playerName}!`);
+        hud.render(state);
+      } finally {
+        isEnteringWorld = false;
+      }
+    },
+    onNewGame: async () => {
+      if (isEnteringWorld) return;
+      isEnteringWorld = true;
+      try {
+        audio.unlock();
+        await ensureWorldReady('Loading Kanto Region...');
+        enterProfIntro();
+      } finally {
+        isEnteringWorld = false;
+      }
+    },
+    onOptions: () => {
+      audio.unlock();
+      ensureOptionsUI().then((ui) => ui.open(state.options));
+    },
+    onReplayIntro: () => {
+      audio.unlock();
+    },
+  });
+
+  profIntro = new ProfIntro(scene, camera, uiRoot, {
+    onComplete: ({ playerName, rivalName }) => {
+      pendingNames = {
+        playerName: (playerName || 'JOE').trim() || 'JOE',
+        rivalName: (rivalName || 'EVIL JOE').trim() || 'EVIL JOE',
+      };
+      const keptOptions = { ...state.options };
+      clearSave();
+      applySaveData(createDefaultSave());
+      state.playerName = pendingNames.playerName;
+      state.rivalName = pendingNames.rivalName;
+      state.hasStarter = false;
+      state.labRivalDone = false;
+      state.bedroomPotionTaken = false;
+      state.starterId = null;
+      state.rivalStarterId = null;
+      state.party = [];
+      state.locationId = 'bedroom_2f';
+      state.interiorPos = null;
+      state.visitedLandmarks = ['pallet_town'];
+      state.options = keptOptions;
+      applyOptions(state.options, { persist: false });
+      overworld.setTrainerPosition(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
+      saveGame(false);
+      enterInterior('bedroom_2f', 'default');
+      hud.setToast(`Welcome home, ${state.playerName}! Head downstairs or check your PC!`);
+      hud.render(state);
+    },
+  });
+
+  starterUI = new StarterSelect(scene, camera, uiRoot, {
+    onNewGame: (starterId) => {
+      audio.unlock();
+      const keptOptions = { ...state.options };
+      clearSave();
+      applySaveData(createDefaultSave());
+      state.playerName = pendingNames.playerName || 'JOE';
+      state.rivalName = pendingNames.rivalName || 'EVIL JOE';
+      state.starterId = starterId;
+      state.rivalStarterId = getCounterStarter(starterId);
+      state.hasStarter = true;
+      state.locationId = 'overworld';
+      state.visitedLandmarks = ['pallet_town'];
+      state.options = keptOptions;
+      applyOptions(state.options, { persist: false });
+
+      const starter = createCreatureInstance(starterId, 5);
+      addCreatureToCollection(state, starter);
+      overworld.setTrainerPosition(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
+      saveGame(false);
+      enterOverworld();
+      hud.setToast(`${starter.name} joined ${state.playerName}'s adventure!`);
+      hud.render(state);
+
+      const rivalStarterName = SPECIES[state.rivalStarterId]?.name || 'Squirtjoe';
+      dialogueUI.show({
+        speaker: 'Prof. Joe',
+        lines: formatDialogueLines(
+          [
+            `You chose ${starter.name}! {RIVAL} grabbed ${rivalStarterName} and headed north! Take these 10 Joeballs and your Joedex!`,
+            'Explore Kanto to earn all 8 Gym Badges, then challenge the Indigo League!',
+          ],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        ),
+      });
+    },
+    onBackToTitle: () => {
+      enterOpening();
+    },
+  });
+
+  hud = new OverworldHUD(uiRoot, {
+    onOpenJoedex: () => {
+      if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+        audio.playSelect();
+        overworld?.keys?.clear();
+        interiors?.keys?.clear();
+        ensureJoedexUI().then((ui) => {
+          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+            ui.open(state);
+          }
+        });
+      }
+    },
+    onOpenBag: () => {
+      if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+        audio.playSelect();
+        overworld?.keys?.clear();
+        interiors?.keys?.clear();
+        ensureBagUI().then((ui) => {
+          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+            ui.open(state);
+          }
+        });
+      }
+    },
+    onOpenMenu: () => {
+      if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+        overworld?.keys?.clear();
+        interiors?.keys?.clear();
+        startMenuUI.open(state);
+      }
+    },
+    onSave: () => {
+      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') saveGame(true);
+    },
+    onToggleMute: (muted) => audio.setMuted(muted),
+    onToggleMusic: (muted) => audio.setMusicMuted?.(muted),
+    onInteract: () => {
+      if (state.mode === 'INTERIOR') interiors?.interact();
+      else overworld?.interact();
+    },
+    onHeal: () => handleInteract({ kind: 'heal' }),
+  });
+
+  battleUI = new BattleUI(uiRoot, {
+    onMove: (idx) => battle?.executeMove(idx),
+    onThrowBall: (ballId) => battle?.throwJoeball(ballId),
+    onUseItem: (itemId, targetPartyIdx) => {
+      if (typeof battle?.useItemInBattle === 'function') {
+        battle.useItemInBattle(itemId, targetPartyIdx);
+      }
+    },
+    onSwitch: (idx) => battle?.switchCreature(idx),
+    onRun: () => battle?.tryRun(),
+    onShiftResponse: (idx) => battle?.respondShiftPrompt?.(idx),
+  });
+
+  dialogueUI = new DialogueUI(uiRoot);
+
+  tradeOfferModal = createTradeOfferModal(uiRoot);
+  fossilChoiceModal = createFossilChoiceModal(uiRoot);
+  quizModal = createQuizModal(uiRoot);
+
+  startMenuUI = new StartMenuUI(uiRoot, {
+    onJoedex: () => {
+      overworld?.keys?.clear();
+      interiors?.keys?.clear();
+      ensureJoedexUI().then((ui) => ui.open(state, 'joedex'));
+    },
+    onParty: () => {
+      overworld?.keys?.clear();
+      interiors?.keys?.clear();
+      ensureJoedexUI().then((ui) => ui.open(state, 'party'));
+    },
+    onBag: () => {
+      overworld?.keys?.clear();
+      interiors?.keys?.clear();
+      ensureBagUI().then((ui) => ui.open(state));
+    },
+    onTownMap: () => {
+      overworld?.keys?.clear();
+      interiors?.keys?.clear();
+      if (hasKeyItem('town_map')) {
+        ensureTownMapUI().then((ui) => ui.open(state, overworld?.getMinimapState?.()));
+      } else {
+        audio.playDialog?.() ?? audio.playSelect();
+        const msg = formatDialogueLines(
+          ["You don't have a Town Map yet! Visit {RIVAL}'s sister Daisy Joe in Pallet Town!"],
+          { playerName: state.playerName, rivalName: state.rivalName }
+        )[0];
+        hud.setToast(msg);
+        dialogueUI.show({
+          speaker: 'Town Map',
+          lines: [msg],
+        });
+      }
+    },
+    onTrainerCard: () => {
+      overworld?.keys?.clear();
+      interiors?.keys?.clear();
+      ensureJoedexUI().then((ui) => ui.open(state, 'trainer'));
+    },
+    onSave: () => {
+      saveGame(true);
+    },
+    onOptions: () => {
+      overworld?.keys?.clear();
+      interiors?.keys?.clear();
+      ensureOptionsUI().then((ui) => ui.open(state.options));
+    },
+    onTitleScreen: () => {
+      saveGame(false);
+      enterOpening();
+    },
+    onClose: () => {
+      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
+    },
+  });
+
+  applyOptions(state.options, { persist: false });
+
+  await openingIntro.init();
+
+  async function prepareWorld() {
+    loadingScreen.setProgress(0, remainingWorldUrls.length, 'Loading Kanto Region...');
+    const [
+      _worldLoadResult,
+      { Overworld, getDoorExitPosition: realGetDoorExitPosition },
+      { InteriorManager },
+      { MinimapRenderer },
+      { BattleScene },
+    ] = await Promise.all([
+      preloadAllModels(remainingWorldUrls, (loaded, total) => {
+        loadingScreen.setProgress(loaded, total, 'Loading Kanto Region...');
+      }),
+      import('./world/overworld.js'),
+      import('./world/interiors.js'),
+      import('./world/minimap.js'),
+      import('./battle/battleScene.js'),
+    ]);
+    getDoorExitPosition = realGetDoorExitPosition;
+
+    overworld = new Overworld(scene, camera, vfx, {
     onTriggerEncounter: (spId, lvl, ref) => startWildEncounter(spId, lvl, ref, { mode: 'wild' }),
     onTrainerSpotted: (trainer) => {
       overworld.keys.clear();
@@ -4019,11 +4347,18 @@ async function boot() {
           playRoomFade(
             () => {
               enterInterior('prof_lab', 'default', 'prof_lab');
-              interiors?.playLabOakArrival?.({
-                showDialogue: (opts) => dialogueUI.show(opts),
-                playerName: state.playerName,
-                rivalName: state.rivalName,
-              });
+              interiors
+                ?.playLabOakArrival?.({
+                  showDialogue: (opts) => dialogueUI.show(opts),
+                  playerName: state.playerName,
+                  rivalName: state.rivalName,
+                })
+                ?.then?.(() => {
+                  ensureStateSet('storyFlags').add('oak_lab_escort_done');
+                  syncOverworldState();
+                  syncInteriorsState();
+                  saveGame(false);
+                });
             },
             { playSfx: false }
           );
@@ -4230,273 +4565,27 @@ async function boot() {
     },
   });
 
-  battle = new BattleScene(scene, camera, vfx, {
-    consumeJoeball: (ballId = 'joeball') => {
-      const count = state.bag?.[ballId] ?? 0;
-      if (count <= 0) return false;
-      state.bag[ballId] = count - 1;
-      return true;
-    },
-    consumeItem: (itemId) => {
-      const count = state.bag?.[itemId] ?? 0;
-      if (count <= 0) return false;
-      state.bag[itemId] = count - 1;
-      return true;
-    },
-    onBattleEnd: (res) => handleBattleEnd(res),
-  });
-
-  openingIntro = new OpeningIntro(scene, camera, vfx, uiRoot, {
-    onContinue: async () => {
-      if (isEnteringWorld) return;
-      isEnteringWorld = true;
-      try {
-        audio.unlock();
-        const saved = loadSave();
-        if (!saved || (!saved.party?.length && !saved.locationId)) return;
-        await ensureWorldReady('Loading Kanto Region...');
-        applySaveData(saved);
-        applyOptions(state.options, { persist: false });
-        overworld.setTrainerPosition(
-          state.playerPos?.x ?? PALLET_FLY_X,
-          state.playerPos?.z ?? PALLET_FLY_Z,
-          state.playerYaw ?? saved.playerYaw ?? Math.PI
-        );
-        if (saved.locationId && saved.locationId !== 'overworld') {
-          enterInterior(saved.locationId, saved.interiorPos || 'default', saved.returnDoorId || null);
-        } else {
-          enterOverworld();
-        }
-        hud.setToast(`Welcome back to Kanto, ${state.playerName}!`);
-        hud.render(state);
-      } finally {
-        isEnteringWorld = false;
-      }
-    },
-    onNewGame: async () => {
-      if (isEnteringWorld) return;
-      isEnteringWorld = true;
-      try {
-        audio.unlock();
-        await ensureWorldReady('Loading Kanto Region...');
-        enterProfIntro();
-      } finally {
-        isEnteringWorld = false;
-      }
-    },
-    onOptions: () => {
-      audio.unlock();
-      ensureOptionsUI().then((ui) => ui.open(state.options));
-    },
-    onReplayIntro: () => {
-      audio.unlock();
-    },
-  });
-
-  profIntro = new ProfIntro(scene, camera, uiRoot, {
-    onComplete: ({ playerName, rivalName }) => {
-      pendingNames = {
-        playerName: (playerName || 'JOE').trim() || 'JOE',
-        rivalName: (rivalName || 'EVIL JOE').trim() || 'EVIL JOE',
-      };
-      const keptOptions = { ...state.options };
-      clearSave();
-      applySaveData(createDefaultSave());
-      state.playerName = pendingNames.playerName;
-      state.rivalName = pendingNames.rivalName;
-      state.hasStarter = false;
-      state.labRivalDone = false;
-      state.bedroomPotionTaken = false;
-      state.starterId = null;
-      state.rivalStarterId = null;
-      state.party = [];
-      state.locationId = 'bedroom_2f';
-      state.interiorPos = null;
-      state.visitedLandmarks = ['pallet_town'];
-      state.options = keptOptions;
-      applyOptions(state.options, { persist: false });
-      overworld.setTrainerPosition(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
-      saveGame(false);
-      enterInterior('bedroom_2f', 'default');
-      hud.setToast(`Welcome home, ${state.playerName}! Head downstairs or check your PC!`);
-      hud.render(state);
-    },
-  });
-
-  starterUI = new StarterSelect(scene, camera, uiRoot, {
-    onNewGame: (starterId) => {
-      audio.unlock();
-      const keptOptions = { ...state.options };
-      clearSave();
-      applySaveData(createDefaultSave());
-      state.playerName = pendingNames.playerName || 'JOE';
-      state.rivalName = pendingNames.rivalName || 'EVIL JOE';
-      state.starterId = starterId;
-      state.rivalStarterId = getCounterStarter(starterId);
-      state.hasStarter = true;
-      state.locationId = 'overworld';
-      state.visitedLandmarks = ['pallet_town'];
-      state.options = keptOptions;
-      applyOptions(state.options, { persist: false });
-
-      const starter = createCreatureInstance(starterId, 5);
-      addCreatureToCollection(state, starter);
-      overworld.setTrainerPosition(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
-      saveGame(false);
-      enterOverworld();
-      hud.setToast(`${starter.name} joined ${state.playerName}'s adventure!`);
-      hud.render(state);
-
-      const rivalStarterName = SPECIES[state.rivalStarterId]?.name || 'Squirtjoe';
-      dialogueUI.show({
-        speaker: 'Prof. Joe',
-        lines: formatDialogueLines(
-          [
-            `You chose ${starter.name}! {RIVAL} grabbed ${rivalStarterName} and headed north! Take these 10 Joeballs and your Joedex!`,
-            'Explore Kanto to earn all 8 Gym Badges, then challenge the Indigo League!',
-          ],
-          { playerName: state.playerName, rivalName: state.rivalName }
-        ),
-      });
-    },
-    onBackToTitle: () => {
-      enterOpening();
-    },
-  });
-
-  hud = new OverworldHUD(uiRoot, {
-    onOpenJoedex: () => {
-      if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
-        audio.playSelect();
-        overworld.keys.clear();
-        interiors.keys.clear();
-        ensureJoedexUI().then((ui) => {
-          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
-            ui.open(state);
-          }
-        });
-      }
-    },
-    onOpenBag: () => {
-      if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
-        audio.playSelect();
-        overworld.keys.clear();
-        interiors.keys.clear();
-        ensureBagUI().then((ui) => {
-          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
-            ui.open(state);
-          }
-        });
-      }
-    },
-    onOpenMenu: () => {
-      if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
-        overworld.keys.clear();
-        interiors.keys.clear();
-        startMenuUI.open(state);
-      }
-    },
-    onSave: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') saveGame(true);
-    },
-    onToggleMute: (muted) => audio.setMuted(muted),
-    onToggleMusic: (muted) => audio.setMusicMuted?.(muted),
-    onInteract: () => {
-      if (state.mode === 'INTERIOR') interiors.interact();
-      else overworld.interact();
-    },
-    onHeal: () => handleInteract({ kind: 'heal' }),
-  });
-
-  minimap = new MinimapRenderer(hud.getMinimapCanvas());
-
-  battleUI = new BattleUI(uiRoot, {
-    onMove: (idx) => battle.executeMove(idx),
-    onThrowBall: (ballId) => battle.throwJoeball(ballId),
-    onUseItem: (itemId, targetPartyIdx) => {
-      if (typeof battle.useItemInBattle === 'function') {
-        battle.useItemInBattle(itemId, targetPartyIdx);
-      }
-    },
-    onSwitch: (idx) => battle.switchCreature(idx),
-    onRun: () => battle.tryRun(),
-    onShiftResponse: (idx) => battle.respondShiftPrompt?.(idx),
-  });
-
-  dialogueUI = new DialogueUI(uiRoot);
-
-  tradeOfferModal = createTradeOfferModal(uiRoot);
-  fossilChoiceModal = createFossilChoiceModal(uiRoot);
-  quizModal = createQuizModal(uiRoot);
-
-  startMenuUI = new StartMenuUI(uiRoot, {
-    onJoedex: () => {
-      overworld.keys.clear();
-      interiors.keys.clear();
-      ensureJoedexUI().then((ui) => ui.open(state, 'joedex'));
-    },
-    onParty: () => {
-      overworld.keys.clear();
-      interiors.keys.clear();
-      ensureJoedexUI().then((ui) => ui.open(state, 'party'));
-    },
-    onBag: () => {
-      overworld.keys.clear();
-      interiors.keys.clear();
-      ensureBagUI().then((ui) => ui.open(state));
-    },
-    onTownMap: () => {
-      overworld.keys.clear();
-      interiors.keys.clear();
-      if (hasKeyItem('town_map')) {
-        ensureTownMapUI().then((ui) => ui.open(state, overworld.getMinimapState()));
-      } else {
-        audio.playDialog?.() ?? audio.playSelect();
-        const msg = formatDialogueLines(
-          ["You don't have a Town Map yet! Visit {RIVAL}'s sister Daisy Joe in Pallet Town!"],
-          { playerName: state.playerName, rivalName: state.rivalName }
-        )[0];
-        hud.setToast(msg);
-        dialogueUI.show({
-          speaker: 'Town Map',
-          lines: [msg],
-        });
-      }
-    },
-    onTrainerCard: () => {
-      overworld.keys.clear();
-      interiors.keys.clear();
-      ensureJoedexUI().then((ui) => ui.open(state, 'trainer'));
-    },
-    onSave: () => {
-      saveGame(true);
-    },
-    onOptions: () => {
-      overworld.keys.clear();
-      interiors.keys.clear();
-      ensureOptionsUI().then((ui) => ui.open(state.options));
-    },
-    onTitleScreen: () => {
-      saveGame(false);
-      enterOpening();
-    },
-    onClose: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
-    },
-  });
-
-  overworld.setActive(false);
-  interiors.setActive(false);
-  battle.setActive(false);
-  applyOptions(state.options, { persist: false });
-
-  await openingIntro.init();
-
-  async function prepareWorld() {
-    loadingScreen.setProgress(0, remainingWorldUrls.length, 'Loading Kanto Region...');
-    await preloadAllModels(remainingWorldUrls, (loaded, total) => {
-      loadingScreen.setProgress(loaded, total, 'Loading Kanto Region...');
+    battle = new BattleScene(scene, camera, vfx, {
+      consumeJoeball: (ballId = 'joeball') => {
+        const count = state.bag?.[ballId] ?? 0;
+        if (count <= 0) return false;
+        state.bag[ballId] = count - 1;
+        return true;
+      },
+      consumeItem: (itemId) => {
+        const count = state.bag?.[itemId] ?? 0;
+        if (count <= 0) return false;
+        state.bag[itemId] = count - 1;
+        return true;
+      },
+      onBattleEnd: (res) => handleBattleEnd(res),
     });
+
+    minimap = new MinimapRenderer(hud.getMinimapCanvas());
+
+    overworld.setActive(false);
+    interiors.setActive(false);
+    battle.setActive(false);
 
     loadingScreen.setProgress(remainingWorldUrls.length, remainingWorldUrls.length, 'Building Kanto Region stages...');
     await Promise.all([
@@ -4960,11 +5049,17 @@ async function boot() {
         state.party = [];
         state.storyFlags.delete('oak_lab_escort_done');
         enterInterior('prof_lab', 'default', 'prof_lab');
-        return interiors.playLabOakArrival({
-          showDialogue: (opts) => dialogueUI.show(opts),
-          playerName: state.playerName,
-          rivalName: state.rivalName,
-        });
+        return interiors
+          .playLabOakArrival({
+            showDialogue: (opts) => dialogueUI.show(opts),
+            playerName: state.playerName,
+            rivalName: state.rivalName,
+          })
+          ?.then?.(() => {
+            ensureStateSet('storyFlags').add('oak_lab_escort_done');
+            syncOverworldState();
+            syncInteriorsState();
+          });
       },
       triggerViridianMartParcel: () => {
         openingIntro?.hide?.();
@@ -4978,7 +5073,11 @@ async function boot() {
         return null;
       },
       triggerPewterGuideEscort: () => {
-        state.badges.delete('boulder_badge');
+        if (state.badges instanceof Set) {
+          state.badges.delete('boulder_badge');
+        } else if (Array.isArray(state.badges)) {
+          state.badges = state.badges.filter((b) => b !== 'boulder_badge');
+        }
         overworld.badges?.delete?.('boulder_badge');
         const guide = overworld?.storyEntities?.find((s) => s.data?.id === 'pewter_guide');
         const gx = guide ? guide.origX : -132;
@@ -5139,6 +5238,23 @@ async function boot() {
         isEnteringWorld = false;
       }
     }
+  } else if (inspectSection && inspectSection.startsWith('world:')) {
+    const [wxStr, wzStr] = inspectSection.slice('world:'.length).split(',');
+    const wx = Number(wxStr);
+    const wz = Number(wzStr);
+    if (Number.isFinite(wx) && Number.isFinite(wz) && !isEnteringWorld) {
+      isEnteringWorld = true;
+      try {
+        await ensureWorldReady('Loading Kanto Region...');
+        state.hasStarter = true;
+        addKeyItem('town_map');
+        overworld.setTrainerPosition(wx, wz, Math.PI);
+        enterOverworld();
+        hud.render(state);
+      } finally {
+        isEnteringWorld = false;
+      }
+    }
   } else if (inspectSection && INSPECT_COORDS[inspectSection]) {
     if (!isEnteringWorld) {
       isEnteringWorld = true;
@@ -5158,7 +5274,8 @@ async function boot() {
       }
     }
   } else {
-    loadingScreen.hide();
+    await loadingScreen.waitForStart();
+    await loadingScreen.hide();
     enterOpening();
   }
 
@@ -5251,8 +5368,8 @@ async function boot() {
       }
       if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
         e.preventDefault();
-        overworld.keys.clear();
-        interiors.keys.clear();
+        overworld?.keys?.clear();
+        interiors?.keys?.clear();
         startMenuUI.open(state);
       }
       return;
@@ -5269,8 +5386,8 @@ async function boot() {
         audio.playSelect();
         startMenuUI.close();
       } else if (!isOverlayOpen()) {
-        overworld.keys.clear();
-        interiors.keys.clear();
+        overworld?.keys?.clear();
+        interiors?.keys?.clear();
         startMenuUI.open(state);
       }
     } else if (e.code === 'Tab') {
@@ -5280,8 +5397,8 @@ async function boot() {
         joedexUI.close();
       } else if (!isOverlayOpen()) {
         audio.playSelect();
-        overworld.keys.clear();
-        interiors.keys.clear();
+        overworld?.keys?.clear();
+        interiors?.keys?.clear();
         ensureJoedexUI().then((ui) => {
           if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
             ui.open(state);
@@ -5295,8 +5412,8 @@ async function boot() {
         bagUI.close();
       } else if (!isOverlayOpen()) {
         audio.playSelect();
-        overworld.keys.clear();
-        interiors.keys.clear();
+        overworld?.keys?.clear();
+        interiors?.keys?.clear();
         ensureBagUI().then((ui) => {
           if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
             ui.open(state);

@@ -2,51 +2,54 @@ import { SPECIES, SPECIES_LIST } from '../data/creatures.js';
 import { TYPE_COLORS, TYPES } from '../data/types.js';
 import './atlasViewer.css';
 
-const APP_ROOT_PATH = window.location.pathname.replace(/\/dev\/(?:models|atlas)(?:\/index\.html)?\/?$/i, '');
+const APP_ROOT_PATH = window.location.pathname.replace(
+  /\/dev(?:\/(?:copollamon|models|npcs|items|props|badges|vfx|audio|atlas|interior|world))?(?:\/index\.html)?\/?$/i,
+  ''
+);
 
 function appUrl(relPath) {
   const clean = String(relPath || '').replace(/^\/+/, '');
   return clean ? `${APP_ROOT_PATH}/${clean}` : `${APP_ROOT_PATH}/`;
 }
 
-/** Compiled PNG atlas, scale lineup, evidence, and comparison sheets generated under dev/models/. */
+/** Compiled WebP atlas, scale lineup, evidence, and comparison sheets generated under dev/models/. */
 const SHEET_GROUPS = [
   {
     label: 'Scale & Overhaul Evidence (6)',
     items: [
-      { id: 'scale_lineup', title: 'Battle-Scale Lineup (Tiny to Colossal)', sub: 'scale_lineup.png', src: appUrl('dev/models/scale_lineup.png') },
-      { id: 'evidence_core_starters', title: 'Evidence: Core Starters (6)', sub: 'evidence_core_starters.png', src: appUrl('dev/models/evidence_core_starters.png') },
-      { id: 'evidence_flagship_evos', title: 'Evidence: Flagship Evos (13)', sub: 'evidence_flagship_evos.png', src: appUrl('dev/models/evidence_flagship_evos.png') },
-      { id: 'evidence_title_icons', title: 'Evidence: Title & Iconic (12)', sub: 'evidence_title_icons.png', src: appUrl('dev/models/evidence_title_icons.png') },
-      { id: 'evidence_early_dex', title: 'Evidence: Early Dex #002–#080 (60)', sub: 'evidence_early_dex.png', src: appUrl('dev/models/evidence_early_dex.png') },
-      { id: 'evidence_late_dex', title: 'Evidence: Late Dex #081–#151 (60)', sub: 'evidence_late_dex.png', src: appUrl('dev/models/evidence_late_dex.png') },
+      { id: 'scale_lineup', title: 'Battle-Scale Lineup (Tiny to Colossal)', sub: 'scale_lineup.webp', src: appUrl('dev/models/scale_lineup.webp') },
+      { id: 'evidence_core_starters', title: 'Evidence: Core Starters (6)', sub: 'evidence_core_starters.webp', src: appUrl('dev/models/evidence_core_starters.webp') },
+      { id: 'evidence_flagship_evos', title: 'Evidence: Flagship Evos (13)', sub: 'evidence_flagship_evos.webp', src: appUrl('dev/models/evidence_flagship_evos.webp') },
+      { id: 'evidence_title_icons', title: 'Evidence: Title & Iconic (12)', sub: 'evidence_title_icons.webp', src: appUrl('dev/models/evidence_title_icons.webp') },
+      { id: 'evidence_early_dex', title: 'Evidence: Early Dex #002–#080 (60)', sub: 'evidence_early_dex.webp', src: appUrl('dev/models/evidence_early_dex.webp') },
+      { id: 'evidence_late_dex', title: 'Evidence: Late Dex #081–#151 (60)', sub: 'evidence_late_dex.webp', src: appUrl('dev/models/evidence_late_dex.webp') },
     ],
   },
   {
     label: 'Full-Dex Atlas (5)',
     items: [
-      { id: 'atlas_001_030', title: 'Atlas #001–#030', sub: 'atlas_001_030.png', src: appUrl('dev/models/atlas_001_030.png') },
-      { id: 'atlas_031_060', title: 'Atlas #031–#060', sub: 'atlas_031_060.png', src: appUrl('dev/models/atlas_031_060.png') },
-      { id: 'atlas_061_090', title: 'Atlas #061–#090', sub: 'atlas_061_090.png', src: appUrl('dev/models/atlas_061_090.png') },
-      { id: 'atlas_091_120', title: 'Atlas #091–#120', sub: 'atlas_091_120.png', src: appUrl('dev/models/atlas_091_120.png') },
-      { id: 'atlas_121_151', title: 'Atlas #121–#151', sub: 'atlas_121_151.png', src: appUrl('dev/models/atlas_121_151.png') },
+      { id: 'atlas_001_030', title: 'Atlas #001–#030', sub: 'atlas_001_030.webp', src: appUrl('dev/models/atlas_001_030.webp') },
+      { id: 'atlas_031_060', title: 'Atlas #031–#060', sub: 'atlas_031_060.webp', src: appUrl('dev/models/atlas_031_060.webp') },
+      { id: 'atlas_061_090', title: 'Atlas #061–#090', sub: 'atlas_061_090.webp', src: appUrl('dev/models/atlas_061_090.webp') },
+      { id: 'atlas_091_120', title: 'Atlas #091–#120', sub: 'atlas_091_120.webp', src: appUrl('dev/models/atlas_091_120.webp') },
+      { id: 'atlas_121_151', title: 'Atlas #121–#151', sub: 'atlas_121_151.webp', src: appUrl('dev/models/atlas_121_151.webp') },
     ],
   },
   {
     label: 'Comparison Showcases (3)',
     items: [
-      { id: 'comparison_showcase_1', title: 'Comparison Showcase 1', sub: 'comparison_showcase_1.png', src: appUrl('dev/models/comparison_showcase_1.png') },
-      { id: 'comparison_showcase_2', title: 'Comparison Showcase 2', sub: 'comparison_showcase_2.png', src: appUrl('dev/models/comparison_showcase_2.png') },
-      { id: 'comparison_showcase_3', title: 'Comparison Showcase 3', sub: 'comparison_showcase_3.png', src: appUrl('dev/models/comparison_showcase_3.png') },
+      { id: 'comparison_showcase_1', title: 'Comparison Showcase 1', sub: 'comparison_showcase_1.webp', src: appUrl('dev/models/comparison_showcase_1.webp') },
+      { id: 'comparison_showcase_2', title: 'Comparison Showcase 2', sub: 'comparison_showcase_2.webp', src: appUrl('dev/models/comparison_showcase_2.webp') },
+      { id: 'comparison_showcase_3', title: 'Comparison Showcase 3', sub: 'comparison_showcase_3.webp', src: appUrl('dev/models/comparison_showcase_3.webp') },
     ],
   },
   {
     label: 'Reference Overviews (4)',
     items: [
-      { id: 'ref_sheet_001_051', title: 'Gen-1 Refs #001–#051', sub: 'ref_sheet_001_051.png', src: appUrl('dev/models/ref_sheet_001_051.png') },
-      { id: 'ref_sheet_052_102', title: 'Gen-1 Refs #052–#102', sub: 'ref_sheet_052_102.png', src: appUrl('dev/models/ref_sheet_052_102.png') },
-      { id: 'ref_sheet_103_151', title: 'Gen-1 Refs #103–#151', sub: 'ref_sheet_103_151.png', src: appUrl('dev/models/ref_sheet_103_151.png') },
-      { id: 'ref_overhaul_targets', title: 'Overhaul Targets Sheet', sub: 'ref_overhaul_targets.png', src: appUrl('dev/models/ref_overhaul_targets.png') },
+      { id: 'ref_sheet_001_051', title: 'Gen-1 Refs #001–#051', sub: 'ref_sheet_001_051.webp', src: appUrl('dev/models/ref_sheet_001_051.webp') },
+      { id: 'ref_sheet_052_102', title: 'Gen-1 Refs #052–#102', sub: 'ref_sheet_052_102.webp', src: appUrl('dev/models/ref_sheet_052_102.webp') },
+      { id: 'ref_sheet_103_151', title: 'Gen-1 Refs #103–#151', sub: 'ref_sheet_103_151.webp', src: appUrl('dev/models/ref_sheet_103_151.webp') },
+      { id: 'ref_overhaul_targets', title: 'Overhaul Targets Sheet', sub: 'ref_overhaul_targets.webp', src: appUrl('dev/models/ref_overhaul_targets.webp') },
     ],
   },
 ];
@@ -81,7 +84,7 @@ function padDexNumber(num) {
 }
 
 function getDefaultRefUrl(sp) {
-  return appUrl(`dev/models/refs/${padDexNumber(sp.number)}_${sp.id}.png`);
+  return appUrl(`dev/models/refs/${padDexNumber(sp.number)}_${sp.id}.webp`);
 }
 
 function getPreviewUrl(sp) {
@@ -143,7 +146,11 @@ class DevAtlasViewer {
         </nav>
 
         <div class="at-nav">
-          <a class="mv-back-link" href="${escapeHtml(appUrl('dev/models/'))}">3D Models ↗</a>
+          <a class="mv-back-link" href="${escapeHtml(appUrl('dev/'))}">Dev Hub</a>
+          <a class="mv-back-link" href="${escapeHtml(appUrl('dev/copollamon/'))}">Copollamon 3D ↗</a>
+          <a class="mv-back-link" href="${escapeHtml(appUrl('dev/items/'))}">Items ↗</a>
+          <a class="mv-back-link" href="${escapeHtml(appUrl('dev/vfx/'))}">VFX ↗</a>
+          <a class="mv-back-link" href="${escapeHtml(appUrl('dev/audio/'))}">Audio ↗</a>
           <a class="mv-back-link" href="${escapeHtml(appUrl(''))}">← Game</a>
         </div>
       </header>
@@ -242,7 +249,7 @@ class DevAtlasViewer {
                   <button id="at-sheet-zoom-out" class="at-btn" type="button" title="Zoom out">−</button>
                   <span id="at-sheet-zoom-label" class="at-zoom-readout">Fit</span>
                   <button id="at-sheet-zoom-in" class="at-btn" type="button" title="Zoom in">+</button>
-                  <a id="at-sheet-raw" class="mv-back-link" href="#" target="_blank" rel="noopener">Open Raw PNG ↗</a>
+                  <a id="at-sheet-raw" class="mv-back-link" href="#" target="_blank" rel="noopener">Open Raw WebP ↗</a>
                 </div>
               </div>
               <div id="at-sheet-viewport" class="at-sheet-viewport is-fit">
@@ -266,7 +273,7 @@ class DevAtlasViewer {
             <div class="at-lightbox-actions">
               <button id="at-lb-prev" class="at-btn" type="button">◀ Prev</button>
               <button id="at-lb-next" class="at-btn" type="button">Next ▶</button>
-              <a id="at-lb-inspect" class="mv-back-link" href="${escapeHtml(appUrl('dev/models/'))}">Inspect 3D →</a>
+              <a id="at-lb-inspect" class="mv-back-link" href="${escapeHtml(appUrl('dev/copollamon/'))}">Inspect 3D →</a>
               <button id="at-lb-close" class="at-btn" type="button">Close (Esc)</button>
             </div>
           </div>
@@ -275,7 +282,7 @@ class DevAtlasViewer {
             <div class="at-lb-pane">
               <div class="at-lb-pane-head">
                 <span>Official Gen-1 Reference</span>
-                <a id="at-lb-ref-raw" href="#" target="_blank" rel="noopener">Raw PNG ↗</a>
+                <a id="at-lb-ref-raw" href="#" target="_blank" rel="noopener">Raw WebP ↗</a>
               </div>
               <div class="at-lb-img-box is-ref">
                 <img id="at-lb-ref-img" alt="Official Gen-1 reference artwork" />
@@ -606,7 +613,7 @@ class DevAtlasViewer {
               </div>
               <div class="at-card-actions">
                 <button type="button" class="at-btn" data-compare-id="${escapeHtml(sp.id)}">Compare</button>
-                <a class="at-inspect-link" href="${escapeHtml(`${appUrl('dev/models/')}?species=${encodeURIComponent(sp.id)}`)}">Inspect 3D →</a>
+                <a class="at-inspect-link" href="${escapeHtml(`${appUrl('dev/copollamon/')}?species=${encodeURIComponent(sp.id)}`)}">Inspect 3D →</a>
               </div>
             </div>
           </article>
@@ -697,7 +704,7 @@ class DevAtlasViewer {
     this.els.lbTypes.innerHTML = renderTypePills(sp);
     this.els.lbScale.textContent = scaleLabel || '—';
     this.els.lbScale.hidden = !scaleLabel;
-    this.els.lbInspect.href = `${appUrl('dev/models/')}?species=${encodeURIComponent(sp.id)}`;
+    this.els.lbInspect.href = `${appUrl('dev/copollamon/')}?species=${encodeURIComponent(sp.id)}`;
 
     this.els.lbRefRaw.href = refUrl;
     this.els.lbRefImg.src = refUrl;

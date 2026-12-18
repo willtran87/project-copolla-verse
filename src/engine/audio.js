@@ -397,6 +397,28 @@ class SoundEngine {
     }
   }
 
+  /** Unlock and await AudioContext resume from a user gesture so cold-start sound is immediately active. */
+  async ensureResumed() {
+    this.unlock();
+    if (!this.ctx || this._isHidden()) return false;
+    if (this.ctx.state === 'suspended') {
+      try {
+        await this.ctx.resume();
+      } catch {
+        // Ignore browser resume rejection
+      }
+    }
+    return this.ctx.state === 'running';
+  }
+
+  /** Classic crisp 2-note Game Boy power-on chime ("ba-ding!") on cold start. */
+  playBootChime() {
+    this.unlock();
+    this._tone(987.77, 0.07, 'pulse25', 0.11, 0);
+    this._tone(1318.51, 0.26, 'pulse25', 0.12, 0.07);
+    this._tone(1318.51, 0.24, 'triangle', 0.045, 0.07);
+  }
+
   setMuted(muted) {
     this.muted = Boolean(muted);
     if (this.sfxGain && this.ctx) {

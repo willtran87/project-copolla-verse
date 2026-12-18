@@ -97,7 +97,10 @@ function renderTypePills(sp) {
     .join('');
 }
 
-const APP_ROOT_PATH = window.location.pathname.replace(/\/dev\/(?:models|atlas)(?:\/index\.html)?\/?$/i, '');
+const APP_ROOT_PATH = window.location.pathname.replace(
+  /\/dev(?:\/(?:copollamon|models|npcs|items|props|badges|vfx|audio|atlas|interior|world))?(?:\/index\.html)?\/?$/i,
+  ''
+);
 
 function appUrl(relPath) {
   const clean = String(relPath || '').replace(/^\/+/, '');
@@ -233,8 +236,15 @@ class CopollomonModelViewer {
     this._initThree();
     this._bindEvents();
 
-    const requestedSpecies = new URLSearchParams(window.location.search).get('species');
-    const initialSpeciesId = requestedSpecies && SPECIES[requestedSpecies] ? requestedSpecies : SPECIES_LIST[0].id;
+    const requestedSpecies = new URLSearchParams(window.location.search).get('species')?.trim();
+    const reqLower = requestedSpecies?.toLowerCase();
+    const matchedSpecies =
+      (requestedSpecies && SPECIES[requestedSpecies]) ||
+      (reqLower &&
+        SPECIES_LIST.find(
+          (sp) => sp.id.toLowerCase() === reqLower || sp.name.toLowerCase() === reqLower || String(sp.number) === requestedSpecies
+        ));
+    const initialSpeciesId = matchedSpecies ? matchedSpecies.id : SPECIES_LIST[0].id;
     this.selectSpecies(initialSpeciesId);
     this._animate();
   }
@@ -245,13 +255,19 @@ class CopollomonModelViewer {
         <div class="mv-sidebar-header">
           <div class="mv-title-row">
             <div class="mv-title-group">
-              <h1 class="mv-title">Copollomon Models</h1>
+              <h1 class="mv-title">Copollamon</h1>
               <span class="mv-dev-badge">DEV</span>
             </div>
             <a class="mv-back-link" href="${escapeHtml(appUrl(''))}">← Game</a>
           </div>
           <div class="mv-sub-row">
-            <a class="mv-back-link" href="${escapeHtml(appUrl('dev/atlas/'))}">Atlas Viewer ↗</a>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <a class="mv-back-link" href="${escapeHtml(appUrl('dev/'))}">Dev Hub</a>
+              <a class="mv-back-link" href="${escapeHtml(appUrl('dev/npcs/'))}">NPCs ↗</a>
+              <a class="mv-back-link" href="${escapeHtml(appUrl('dev/items/'))}">Items ↗</a>
+              <a class="mv-back-link" href="${escapeHtml(appUrl('dev/vfx/'))}">VFX ↗</a>
+              <a class="mv-back-link" href="${escapeHtml(appUrl('dev/atlas/'))}">Atlas ↗</a>
+            </div>
             <span id="mv-count">0 / ${SPECIES_LIST.length}</span>
           </div>
         </div>
@@ -582,6 +598,10 @@ class CopollomonModelViewer {
     this._renderSidebar();
     this._scrollSelectedIntoView();
     this._loadActiveModel();
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('species', sp.id);
+    window.history.replaceState(null, '', url);
   }
 
   _setStatus(text, tone) {
