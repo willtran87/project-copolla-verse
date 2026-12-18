@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ALL_ITEM_MODELS, ITEM_MODELS_BY_ID, getSellPrice } from '../data/items.js';
+import { BADGE_LIST } from '../data/trainers.js';
 import { instantiateModel, preloadModel } from '../engine/assetLoader.js';
 import './modelViewer.css';
 
@@ -90,6 +91,26 @@ const BG_SWATCHES = [
   { id: 'light', label: 'Soft Light', hex: '#e2e8f0' },
 ];
 
+const BADGE_ENTRIES = BADGE_LIST.map((b) => ({
+  ...b,
+  id: b.id,
+  name: b.name,
+  category: 'badge',
+  price: 0,
+  notForSale: true,
+  color: b.color || '#a8a29e',
+  desc: b.desc || `Gym Badge awarded at ${b.gym || 'a Kanto Gym'}.`,
+  modelUrl: b.modelUrl || `/models/badges/${b.id}.glb`,
+  iconUrl: b.iconUrl || `/models/badges/icons/${b.id}.png`,
+}));
+
+// Every previewable model: items first, then the Gym Badges.
+const VIEWER_MODELS = [...ALL_ITEM_MODELS, ...BADGE_ENTRIES];
+const VIEWER_MODELS_BY_ID = {
+  ...ITEM_MODELS_BY_ID,
+  ...Object.fromEntries(BADGE_ENTRIES.map((b) => [b.id, b])),
+};
+
 const CATEGORY_META = {
   ball: { label: 'Joeball', bg: '#dc2626', text: '#fee2e2' },
   medicine: { label: 'Medicine', bg: '#0284c7', text: '#e0f2fe' },
@@ -99,18 +120,20 @@ const CATEGORY_META = {
   tm: { label: 'TM / HM', bg: '#059669', text: '#d1fae5' },
   treasure: { label: 'Treasure', bg: '#d97706', text: '#fef3c7' },
   key: { label: 'Key Item', bg: '#4f46e5', text: '#e0e7ff' },
+  badge: { label: 'Badge', bg: '#ca8a04', text: '#fef9c3' },
 };
 
 const CATEGORY_FILTERS = [
   { id: 'ALL', label: 'All' },
   { id: 'ball', label: 'Joeballs' },
   { id: 'medicine', label: 'Medicine' },
-  { id: 'battle', label: 'Battle' },
   { id: 'vitamin', label: 'Vitamins' },
+  { id: 'battle', label: 'Battle' },
   { id: 'stone', label: 'Stones' },
   { id: 'tm', label: 'TMs & HMs' },
   { id: 'treasure', label: 'Treasure' },
   { id: 'key', label: 'Key Items' },
+  { id: 'badge', label: 'Badges' },
 ];
 
 const TEXTURE_KEYS = [
@@ -133,6 +156,7 @@ function getItemCategoryDisplay(item) {
 function getItemPriceTag(item) {
   if (!item) return '';
   if (item.category === 'key' || item.hmId) return 'Key';
+  if (item.category === 'badge') return 'Gym Reward';
   if (item.category === 'treasure') {
     const sell = getSellPrice(item);
     return sell > 0 ? `Sell ₽${sell.toLocaleString()}` : 'Treasure';
@@ -145,6 +169,7 @@ function getItemEmojiFallback(item) {
   if (!item) return '📦';
   if (item.icon) return item.icon;
   if (item.category === 'ball') return '🔴';
+  if (item.category === 'badge') return '🏅';
   if (item.category === 'tm' || item.tmId) return '💿';
   if (item.category === 'treasure') return '💎';
   if (item.escapeRope) return '🪢';
@@ -297,7 +322,7 @@ class ItemDevViewer {
     this.rootEl = rootEl;
     this.searchQuery = '';
     this.categoryFilter = 'ALL';
-    this.selectedId = ALL_ITEM_MODELS[0]?.id || 'joeball';
+    this.selectedId = VIEWER_MODELS[0]?.id || 'joeball';
     this.scaleMode = 'game';
     this.lightingPreset = 'studio';
     this.bgId = 'slate';
@@ -324,7 +349,7 @@ class ItemDevViewer {
     this._bindEvents();
 
     const reqItem = new URLSearchParams(window.location.search).get('item');
-    const initialId = reqItem && ITEM_MODELS_BY_ID[reqItem] ? reqItem : this.selectedId;
+    const initialId = reqItem && VIEWER_MODELS_BY_ID[reqItem] ? reqItem : this.selectedId;
     this.selectModel(initialId);
     this._animate();
   }
@@ -347,7 +372,7 @@ class ItemDevViewer {
               <a class="mv-back-link" href="${escapeHtml(appUrl('dev/badges/'))}">Badges ↗</a>
               <a class="mv-back-link" href="${escapeHtml(appUrl('dev/copollamon/'))}">Copollamon ↗</a>
             </div>
-            <span id="iv-count">${ALL_ITEM_MODELS.length} / ${ALL_ITEM_MODELS.length}</span>
+            <span id="iv-count">${VIEWER_MODELS.length} / ${VIEWER_MODELS.length}</span>
           </div>
         </div>
 
@@ -391,7 +416,7 @@ class ItemDevViewer {
           <div class="mv-hud-actions">
             <span id="iv-status" class="mv-status-badge is-loading">Loading…</span>
             <select id="iv-select" class="mv-select mv-species-select" aria-label="Select item model">
-              ${ALL_ITEM_MODELS.map(
+              ${VIEWER_MODELS.map(
                 (item, idx) =>
                   `<option value="${escapeHtml(item.id)}">#${String(idx + 1).padStart(2, '0')} ${escapeHtml(item.name)}</option>`
               ).join('')}
@@ -615,7 +640,7 @@ class ItemDevViewer {
 
   _getFilteredModels() {
     const q = this.searchQuery.trim().toLowerCase();
-    return ALL_ITEM_MODELS.filter((item) => {
+    return VIEWER_MODELS.filter((item) => {
       if (!matchesCategory(item, this.categoryFilter)) return false;
       if (!q) return true;
       return (
@@ -628,7 +653,7 @@ class ItemDevViewer {
 
   _renderSidebar() {
     const filtered = this._getFilteredModels();
-    this.els.count.textContent = `${filtered.length} / ${ALL_ITEM_MODELS.length}`;
+    this.els.count.textContent = `${filtered.length} / ${VIEWER_MODELS.length}`;
     if (filtered.length === 0) {
       this.els.list.innerHTML = `<div class="mv-empty">No items match "${escapeHtml(this.searchQuery)}".</div>`;
       return;
@@ -669,18 +694,18 @@ class ItemDevViewer {
 
   _stepModel(delta) {
     const list = this._getFilteredModels();
-    const pool = list.length > 0 ? list : ALL_ITEM_MODELS;
+    const pool = list.length > 0 ? list : VIEWER_MODELS;
     const idx = pool.findIndex((item) => item.id === this.selectedId);
     const nextIdx = idx === -1 ? 0 : (idx + delta + pool.length) % pool.length;
     this.selectModel(pool[nextIdx].id);
   }
 
   selectModel(id) {
-    const item = ITEM_MODELS_BY_ID[id] || ALL_ITEM_MODELS[0];
+    const item = VIEWER_MODELS_BY_ID[id] || VIEWER_MODELS[0];
     if (!item) return;
     this.selectedId = item.id;
 
-    const indexNum = ALL_ITEM_MODELS.findIndex((x) => x.id === item.id) + 1;
+    const indexNum = VIEWER_MODELS.findIndex((x) => x.id === item.id) + 1;
     const numLabel = `#${String(Math.max(1, indexNum)).padStart(2, '0')}`;
     const cc = getItemCategoryDisplay(item);
     document.title = `${item.name} — Copollamon 3D Item Viewer`;
@@ -727,7 +752,7 @@ class ItemDevViewer {
   }
 
   async _loadActiveModel() {
-    const item = ITEM_MODELS_BY_ID[this.selectedId];
+    const item = VIEWER_MODELS_BY_ID[this.selectedId];
     if (!item) return;
 
     const token = ++this._loadToken;
@@ -876,7 +901,7 @@ class ItemDevViewer {
   }
 
   _renderInspector() {
-    const item = ITEM_MODELS_BY_ID[this.selectedId];
+    const item = VIEWER_MODELS_BY_ID[this.selectedId];
     if (!item) return;
 
     const d = this.currentDiagnostics;

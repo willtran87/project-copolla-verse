@@ -399,6 +399,7 @@ async function optimizeGlbFile(filePath, stats) {
   // 2-5. Transform primitive attributes
   for (const mesh of json.meshes || []) {
     for (const prim of mesh.primitives || []) {
+      if (prim.extensions?.KHR_draco_mesh_compression) continue;
       const attrs = prim.attributes || {};
 
       // WEIGHTS_0: FLOAT VEC4 -> normalized UNSIGNED_BYTE (4 B/v, exact sum 255)

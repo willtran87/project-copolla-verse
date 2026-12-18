@@ -1,6 +1,7 @@
 import { createCreatureInstance, getDisplayName } from '../data/creatures.js';
 import { addCreatureToCollection } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
+import { getItemIconUrl } from '../data/items.js';
 
 const REEL_SYMBOLS = ['😀', '7️⃣', '🔴', '🔥', '⚡'];
 // Slightly favorable reel strip so 2x 🔴 and matches feel rewarding like classic pokered slots
@@ -107,6 +108,15 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function renderPrizeIconHtml(prize) {
+  const fallback = `<span class="item-emoji-fallback">${escapeHtml(prize.icon || '🎁')}</span>`;
+  if (prize.kind !== 'item') return fallback;
+  const rawUrl = getItemIconUrl(prize.itemId);
+  if (!rawUrl) return fallback;
+  const src = `./${String(rawUrl).replace(/^\/+/, '')}`;
+  return `<img class="item-3d-thumb" src="${escapeHtml(src)}" alt="${escapeHtml(prize.name)}" loading="lazy" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline'" /><span class="item-emoji-fallback" style="display:none">${escapeHtml(prize.icon || '🎁')}</span>`;
 }
 
 export class SlotsUI {
@@ -433,7 +443,7 @@ export class SlotsUI {
           : `Lv.${p.level || 12} ${p.badge || 'Copollamon'}`;
       return `
         <div class="shop-item-row">
-          <div class="shop-item-icon">${p.icon}</div>
+          <div class="shop-item-icon">${renderPrizeIconHtml(p)}</div>
           <div class="shop-item-info">
             <div class="shop-item-top">
               <strong>${escapeHtml(p.name)}</strong>

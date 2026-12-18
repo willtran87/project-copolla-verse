@@ -135,12 +135,18 @@ async function loadDracoModule(jsPath, exportName) {
   ctx.global = ctx;
   vm.runInNewContext(code, ctx);
   const res = ctx[exportName]();
-  // gltf/draco_encoder.js returns the initialized module synchronously, whereas
-  // public/draco/draco_decoder.js returns Module.ready (a Promise).
-  if (res && (typeof res.Encoder === 'function' || typeof res.Decoder === 'function')) {
-    return res;
-  }
-  return await res;
+  const mod = await new Promise((resolve, reject) => {
+    if (res && typeof res.then === 'function') {
+      res.then((m) => {
+        if (m && typeof m.then === 'function') delete m.then;
+        resolve(m);
+      }, reject);
+    } else {
+      resolve(res);
+    }
+  });
+  if (mod && typeof mod.then === 'function') delete mod.then;
+  return mod;
 }
 
 function walkGlbs(dir) {

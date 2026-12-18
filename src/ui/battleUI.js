@@ -1508,8 +1508,14 @@ export class BattleUI {
       } else {
         this.el.querySelectorAll('[data-battle-item]').forEach((btn) => {
           const itemId = btn.dataset.battleItem;
+          const item = ITEMS[itemId];
           const count = bag[itemId] ?? 0;
-          const disabled = Boolean(busy || count <= 0 || (this.bagTab === 'balls' && isTrainer));
+          const disabled = Boolean(
+            busy ||
+              count <= 0 ||
+              (this.bagTab === 'balls' && isTrainer) ||
+              (item?.escapeWild && isTrainer)
+          );
           if (btn.disabled !== disabled) btn.disabled = disabled;
           const qtyEl = btn.querySelector('[data-role="bag-qty"]');
           const qtyText = `x${count}`;
@@ -1522,7 +1528,11 @@ export class BattleUI {
     }
 
     const totalBalls =
-      (bag.joeball ?? 0) + (bag.great_joeball ?? 0) + (bag.ultra_joeball ?? 0) + (bag.master_joeball ?? 0);
+      (bag.joeball ?? 0) +
+      (bag.great_joeball ?? 0) +
+      (bag.ultra_joeball ?? 0) +
+      (bag.master_joeball ?? 0) +
+      (bag.safari_joeball ?? 0);
     const defaultPrompt = `What will ${playerNameUpper} do?`;
     this._patchText('[data-role="battle-log"]', log || defaultPrompt);
 
@@ -1828,10 +1838,10 @@ export class BattleUI {
       const ballItems = ITEM_LIST.filter((i) => i.category === 'ball');
       const medItems = ITEM_LIST.filter(
         (i) =>
-          i.category === 'medicine' &&
+          (i.category === 'medicine' || i.category === 'battle') &&
           !i.rareCandy &&
           !i.repelSteps &&
-          (i.heal || i.revive || i.curesStatus || i.curesStatusType || i.restorePp)
+          (i.heal || i.revive || i.curesStatus || i.curesStatusType || i.restorePp || i.battleStat || i.escapeWild)
       );
 
       let bagBodyHtml = '';
@@ -1867,7 +1877,11 @@ export class BattleUI {
         const itemBtns = activeList
           .map((item) => {
             const count = bag[item.id] ?? 0;
-            const disabled = busy || count <= 0 || (this.bagTab === 'balls' && isTrainer);
+            const disabled =
+              busy ||
+              count <= 0 ||
+              (this.bagTab === 'balls' && isTrainer) ||
+              (item.escapeWild && isTrainer);
             return `
               <button class="battle-item-btn" data-battle-item="${item.id}" ${disabled ? 'disabled' : ''}>
                 <div class="battle-item-top">
@@ -1895,7 +1909,11 @@ export class BattleUI {
       bottomFrameInnerHtml = `<div class="pkred-subpanel">${bagBodyHtml}</div>`;
     } else {
       const totalBalls =
-        (bag.joeball ?? 0) + (bag.great_joeball ?? 0) + (bag.ultra_joeball ?? 0) + (bag.master_joeball ?? 0);
+        (bag.joeball ?? 0) +
+        (bag.great_joeball ?? 0) +
+        (bag.ultra_joeball ?? 0) +
+        (bag.master_joeball ?? 0) +
+        (bag.safari_joeball ?? 0);
       const defaultPrompt = `What will ${playerNameUpper} do?`;
       bottomFrameInnerHtml = `
         <div class="pkred-split">
@@ -2129,6 +2147,10 @@ export class BattleUI {
         if (item.category === 'ball') {
           this.subMenu = 'root';
           this.handlers.onThrowBall?.(itemId);
+        } else if (item.category === 'battle' || item.battleStat || item.escapeWild) {
+          this.pendingMedicineId = null;
+          this.subMenu = 'root';
+          this.handlers.onUseItem?.(itemId);
         } else {
           this.pendingMedicineId = itemId;
           this.render(this.lastState, this.lastParty, this.lastBag);

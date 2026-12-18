@@ -80,6 +80,12 @@ export class ShopUI {
     if (item.category === 'treasure') {
       return { cls: 'treasure-tag', label: 'Treasure', icon: item.icon || '💎' };
     }
+    if (item.category === 'vitamin') {
+      return { cls: 'treasure-tag', label: 'Vitamin', icon: item.icon || '💊' };
+    }
+    if (item.category === 'battle') {
+      return { cls: 'ball-tag', label: 'Battle', icon: item.icon || '⚔️' };
+    }
     if (item.escapeRope) {
       return { cls: 'heal-tag', label: 'Field', icon: item.icon || '🪢' };
     }

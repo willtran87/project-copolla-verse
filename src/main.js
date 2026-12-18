@@ -639,6 +639,10 @@ const ensureBagUI = createLazySingleton(
     return new BagUI(uiRoot, {
       onUseItem: (itemId, partyIdx) => useItemInOverworld(itemId, partyIdx),
       onTeachTm: (tmId, partyIdx) => teachTmInOverworld(tmId, partyIdx),
+      onChange: () => {
+        saveGame(false);
+        hud.render(state);
+      },
       onUseItemfinder: () => {
         if (state.mode !== 'OVERWORLD') {
           hud.setToast('Joe-Finder only works outdoors!');

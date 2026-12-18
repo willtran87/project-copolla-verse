@@ -967,7 +967,7 @@ export class BattleScene {
       }
     } else {
       preloadModel('/models/joeball.glb');
-      for (const ballId of ['joeball', 'great_joeball', 'ultra_joeball', 'master_joeball']) {
+      for (const ballId of ['joeball', 'great_joeball', 'ultra_joeball', 'master_joeball', 'safari_joeball']) {
         const ballUrl = getItemModelUrl(ballId);
         if (ballUrl) preloadModel(ballUrl);
       }
@@ -3561,15 +3561,99 @@ export class BattleScene {
     }
   }
 
+  _battleStatKeys(battleStat) {
+    switch (battleStat) {
+      case 'atk':
+        return ['atkStage'];
+      case 'def':
+        return ['defStage'];
+      case 'spd':
+        return ['spdStage'];
+      case 'sp':
+        return ['spAtkStage', 'spDefStage'];
+      case 'acc':
+        return ['accStage'];
+      default:
+        return [];
+    }
+  }
+
+  _applyBattleStatItem(item, target, notes) {
+    const labels = { atk: 'ATTACK', def: 'DEFENSE', spd: 'SPEED', sp: 'SPECIAL', acc: 'ACCURACY' };
+    if (item.battleStat === 'crit') {
+      this.playerVolatiles.focusEnergy = true;
+      notes.push('getting pumped (4× Crit Rate)');
+      return;
+    }
+    if (item.battleStat === 'guard') {
+      this.playerVolatiles.mist = 5;
+      notes.push('shrouded in Mist for 5 turns');
+      return;
+    }
+    let rose = false;
+    for (const key of this._battleStatKeys(item.battleStat)) {
+      const prev = typeof target[key] === 'number' ? target[key] : 0;
+      target[key] = Math.max(-6, Math.min(6, prev + 1));
+      if (target[key] !== prev) rose = true;
+    }
+    const label = labels[item.battleStat] || String(item.battleStat).toUpperCase();
+    notes.push(rose ? `${label} rose` : `${label} won't go any higher`);
+  }
+
+  async _finishWildEscape(message) {
+    audio.setLowHpAlarm?.(false);
+    clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
+    clearCreatureVolatiles(this.enemyVolatiles, this.wildCreature);
+    audio.playRun ? audio.playRun() : audio.playSelect();
+    this._emitUI(message);
+    await this._wait(550);
+    this.busy = false;
+    this.callbacks.onBattleEnd?.({
+      outcome: 'ran',
+      caughtCreature: null,
+      isNewSpecies: false,
+      rewardMoney: 0,
+      payDayCoins: this.payDayCoins,
+      badge: null,
+      tmReward: null,
+      evolutionsPending: this.evolutionsPending,
+      pendingMoveLearns: this.pendingMoveLearns,
+      trainerId: null,
+    });
+  }
+
   async useItemInBattle(itemId, targetPartyIdx) {
     if (this.busy || !this.active) return;
     const item = ITEMS[itemId];
-    const target = this.party[targetPartyIdx];
+    const activeOnly = Boolean(item?.battleStat || item?.escapeWild);
+    const target = this.party[targetPartyIdx] ?? (activeOnly ? this.playerCreature : null);
     if (!item || !target) return;
     const targetName = getDisplayName(target);
+    const stageKeys = this._battleStatKeys(item.battleStat);
 
     // Validate before consuming
-    if (item.revive) {
+    if (item.escapeWild) {
+      if (this.mode === 'trainer') {
+        this._emitUI("There's no running from a Trainer battle!");
+        return;
+      }
+    } else if (item.battleStat) {
+      if (target !== this.playerCreature || target.hp <= 0) {
+        this._emitUI(`${item.name} can only be used on the active Copollamon!`);
+        return;
+      }
+      const vol = this.playerVolatiles;
+      const capped =
+        item.battleStat === 'guard'
+          ? vol.mist > 0
+          : item.battleStat === 'crit'
+            ? vol.focusEnergy
+            : stageKeys.every((k) => (target[k] ?? 0) >= 6);
+      if (capped) {
+        this._emitUI(`It won't have any effect on ${targetName}!`);
+        return;
+      }
+    } else if (item.revive) {
       if (target.hp > 0) {
         this._emitUI(`${targetName} hasn't fainted!`);
         return;
@@ -3622,6 +3706,36 @@ export class BattleScene {
     this.playerVolatiles.flinched = false;
     this.enemyVolatiles.flinched = false;
     const notes = [];
+    if (item.escapeWild) {
+      this._playBattleItemPop(itemId, PLAYER_POS);
+      audio.playSelect?.();
+      this._emitUI(`Used ${item.name}! The wild foe was distracted by the decoy!`);
+      await this._wait(700);
+      await this._finishWildEscape('Got away safely!');
+      return;
+    }
+    if (item.battleStat) {
+      this._applyBattleStatItem(item, target, notes);
+      audio.playStatUp?.() ?? audio.playHeal();
+      const pPos = _tmpVecA.set(PLAYER_POS.x, PLAYER_POS.y + 0.75, PLAYER_POS.z);
+      this.battleVfx?.playStatusMove('statUp', pPos, pPos, {
+        style: 'Status',
+        animOff: this.options?.battleAnims === false,
+      });
+      this._playBattleItemPop(itemId, PLAYER_POS);
+      this._emitUI(`Used ${item.name} on ${targetName}: ${notes.join(', ')}!`);
+      await this._wait(780);
+      const statEnemyRes = await this._enemyTurn();
+      if (statEnemyRes === 'ended') return;
+      if (this.playerCreature.hp > 0) {
+        const statEndRes = await this._applyEndOfTurnStatus();
+        if (statEndRes === 'ended') return;
+        this._setHeroCamera();
+        this.busy = false;
+        this._emitUI(`What will ${getDisplayName(this.playerCreature)} do?`);
+      }
+      return;
+    }
     if (item.revive) {
       target.hp = Math.max(1, Math.round(target.maxHp * item.revive));
       target.status = null;
@@ -3662,7 +3776,16 @@ export class BattleScene {
       target.statusTurns = 0;
       notes.push(`cured ${item.curesStatusType}`);
     }
-    if (item.restorePp && Array.isArray(target.moves)) {
+    if (item.restorePp && item.restoreAllMoves && Array.isArray(target.moves)) {
+      let totalRestored = 0;
+      for (const m of target.moves) {
+        const maxPp = m.maxPp ?? 15;
+        const beforePp = m.pp ?? maxPp;
+        m.pp = Math.min(maxPp, beforePp + item.restorePp);
+        totalRestored += m.pp - beforePp;
+      }
+      notes.push(`restored ${totalRestored} PP across all moves`);
+    } else if (item.restorePp && Array.isArray(target.moves)) {
       let bestMove = null;
       let maxMissing = 0;
       for (const m of target.moves) {

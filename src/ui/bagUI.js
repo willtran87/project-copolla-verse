@@ -109,7 +109,7 @@ export class BagUI {
     if (tab === 'stones') return 'Select an Evolution Stone or Joe-Link Cable, then choose an ABLE! party Copollamon.';
     if (tab === 'tms') return 'Select an owned Gym TM, then choose a compatible party creature to teach.';
     if (tab === 'treasure') return 'Arcade Coins and rare Treasures like Joe-Nuggets (sell at Joe-Mart!).';
-    return 'Select a medicine item to heal, cure, restore PP, or use Repel / Escape Rope / Rare Candy.';
+    return 'Select a medicine item to heal, cure, restore PP, or use Vitamins, Repel, Escape Rope & Rare Candy. Battle items (X Attack, Dire Hit…) are used during battle.';
   }
 
   _hpClass(pct) {
@@ -136,10 +136,9 @@ export class BagUI {
     if (item.restorePp) {
       return Array.isArray(c.moves) && c.moves.some((m) => (m.pp ?? m.maxPp ?? 0) < (m.maxPp ?? 15));
     }
-    if (item.restoreAllPp) {
-      return Array.isArray(c.moves) && c.moves.some((m) => (m.pp ?? m.maxPp ?? 0) < (m.maxPp ?? 15));
-    }
-    if (item.vitaminStat || item.ppUp) return true;
+    if (item.category === 'battle') return false;
+    if (item.vitaminStat === 'pp') return this._ppUpEligible(c);
+    if (item.vitaminStat) return this._vitaminUses(c, item.vitaminStat) < this._vitaminLimit();
     if (item.curesStatusType) {
       return c.status === item.curesStatusType;
     }
@@ -176,30 +175,14 @@ export class BagUI {
       return;
     }
 
-    if (item.repelSteps) {
-      if (item.category === 'stone') {
-      const targetId = creaturesMod.getStoneEvolutionTarget?.(c.speciesId, itemId);
-      if (!targetId) return;
-      if (this.handlers.onUseItem) {
-        const ok = this.handlers.onUseItem(itemId, partyIdx);
-        if (ok === false) return;
-        if (this.isOpen) {
-          this.feedback = `Used ${item.name} on ${getDisplayName(c)}!`;
-          if ((this.state.bag?.[itemId] ?? 0) <= 0) this.selectedItemId = null;
-          this.render(this.state);
-        }
-        return;
-      }
-      this.state.bag[itemId] = Math.max(0, count - 1);
-      creaturesMod.evolveCreature?.(c, targetId);
-      audio.playEvolve?.() ?? audio.playLevelUp?.();
-      this.feedback = `${getDisplayName(c)} evolved!`;
-      if ((this.state.bag?.[itemId] ?? 0) <= 0) this.selectedItemId = null;
+    if (item.category === 'battle') {
+      this.feedback = `${item.name} can only be used during battle!`;
       if (this.isOpen) this.render(this.state);
       return;
     }
 
-    if (this.handlers.onUseItem) {
+    if (item.repelSteps) {
+      if (this.handlers.onUseItem) {
         const ok = this.handlers.onUseItem(itemId, partyIdx);
         if (ok === false) return;
       } else {
@@ -240,7 +223,15 @@ export class BagUI {
       return;
     }
 
-    if (this.handlers.onUseItem) {
+    // Vitamins & all-move PP restorers are resolved locally (single source of truth in this pocket).
+    const handledLocally = Boolean(item.vitaminStat || item.restoreAllMoves);
+    let localNote = '';
+    if (handledLocally) {
+      localNote = this._applyGen1Consumable(item, c) || '';
+      if (!localNote) return;
+      this.state.bag[itemId] = Math.max(0, count - 1);
+      this.handlers.onChange?.();
+    } else if (this.handlers.onUseItem) {
       const ok = this.handlers.onUseItem(itemId, partyIdx);
       if (ok === false) return;
     } else {
@@ -272,33 +263,6 @@ export class BagUI {
             targetMove.pp = Math.min(maxPp, (targetMove.pp ?? 0) + item.restorePp);
           }
         }
-        if (item.restoreAllPp && Array.isArray(c.moves)) {
-          for (const m of c.moves) {
-            const maxPp = m.maxPp ?? 15;
-            m.pp = Math.min(maxPp, (m.pp ?? 0) + item.restoreAllPp);
-          }
-        }
-        if (item.vitaminStat) {
-          if (item.vitaminStat === 'hp') {
-            c.maxHp = (c.maxHp || 20) + 4;
-            c.hp = Math.min(c.maxHp, (c.hp || 0) + 4);
-          } else if (item.vitaminStat === 'atk') {
-            c.atk = (c.atk || 10) + 3;
-          } else if (item.vitaminStat === 'def') {
-            c.def = (c.def || 10) + 3;
-          } else if (item.vitaminStat === 'spd') {
-            c.spd = (c.spd || 10) + 3;
-          } else if (item.vitaminStat === 'special') {
-            c.spAtk = (c.spAtk || 10) + 3;
-            c.spDef = (c.spDef || 10) + 3;
-          }
-        }
-        if (item.ppUp && Array.isArray(c.moves)) {
-          for (const m of c.moves) {
-            m.maxPp = Math.min(64, (m.maxPp ?? 15) + Math.max(1, Math.round((m.maxPp ?? 15) * 0.2)));
-            m.pp = Math.min(m.maxPp, (m.pp ?? m.maxPp) + 1);
-          }
-        }
       }
     }
 
@@ -307,11 +271,74 @@ export class BagUI {
     } else {
       audio.playHeal();
     }
-    this.feedback = `Used ${item.name} on ${getDisplayName(c)}!`;
+    this.feedback = localNote
+      ? `Used ${item.name} on ${getDisplayName(c)}: ${localNote}`
+      : `Used ${item.name} on ${getDisplayName(c)}!`;
     if ((this.state.bag?.[itemId] ?? 0) <= 0) {
       this.selectedItemId = null;
     }
     if (this.isOpen) this.render(this.state);
+  }
+
+  _vitaminLimit() {
+    return 10;
+  }
+
+  _vitaminUses(c, stat) {
+    return Number(c?.vitaminUses?.[stat]) || 0;
+  }
+
+  _ppUpEligible(c) {
+    return Array.isArray(c?.moves) && c.moves.some((m) => (m.ppUps ?? 0) < 3);
+  }
+
+  /**
+   * Applies a Vitamin / PP Up / all-move PP restorer. Returns a result note, or '' if nothing happened.
+   */
+  _applyGen1Consumable(item, c) {
+    if (!item || !c) return '';
+    if (item.restoreAllMoves && item.restorePp && Array.isArray(c.moves)) {
+      let restored = 0;
+      for (const m of c.moves) {
+        const maxPp = m.maxPp ?? 15;
+        const before = m.pp ?? maxPp;
+        m.pp = Math.min(maxPp, before + item.restorePp);
+        restored += m.pp - before;
+      }
+      return restored > 0 ? `restored ${restored} PP across all moves!` : '';
+    }
+    const stat = item.vitaminStat;
+    if (!stat) return '';
+    if (stat === 'pp') {
+      if (!this._ppUpEligible(c)) return '';
+      let boosted = 0;
+      for (const m of c.moves) {
+        if ((m.ppUps ?? 0) >= 3) continue;
+        const base = m.basePp ?? m.maxPp ?? 15;
+        m.basePp = base;
+        const gain = Math.max(1, Math.floor(base / 5));
+        m.maxPp = Math.min(64, (m.maxPp ?? base) + gain);
+        m.pp = Math.min(m.maxPp, (m.pp ?? m.maxPp) + gain);
+        m.ppUps = (m.ppUps ?? 0) + 1;
+        boosted += 1;
+      }
+      return boosted > 0 ? `max PP rose on ${boosted} move${boosted === 1 ? '' : 's'}!` : '';
+    }
+    if (this._vitaminUses(c, stat) >= this._vitaminLimit()) return '';
+    c.vitaminUses = { ...(c.vitaminUses || {}), [stat]: this._vitaminUses(c, stat) + 1 };
+    if (stat === 'hp') {
+      c.maxHp = (c.maxHp || 20) + 4;
+      c.hp = Math.min(c.maxHp, (c.hp || 0) + 4);
+      return 'max HP rose by 4!';
+    }
+    if (stat === 'atk') c.atk = (c.atk || 10) + 3;
+    else if (stat === 'def') c.def = (c.def || 10) + 3;
+    else if (stat === 'spd') c.spd = (c.spd || 10) + 3;
+    else if (stat === 'sp') {
+      c.spAtk = (c.spAtk || 10) + 3;
+      c.spDef = (c.spDef || 10) + 3;
+    } else return '';
+    return stat === 'sp' ? 'Sp.ATK and Sp.DEF rose!' : `${stat.toUpperCase()} rose!`;
   }
 
   _applyTm(tmItemId, partyIdx) {
@@ -413,6 +440,28 @@ export class BagUI {
             </div>
           </div>
           <span class="key-equipped-pill">Equipped</span>
+        </div>
+      `);
+    }
+    // The Joedex is gifted together with the starter, so a non-empty party implies ownership.
+    if (ownsKeyItem('joedex') || (state.party?.length ?? 0) > 0) {
+      const dexItem = itemsData.ITEM_MODELS_BY_ID?.joedex;
+      const caught =
+        state.joedexCaught instanceof Set
+          ? state.joedexCaught.size
+          : Array.isArray(state.joedexCaught)
+            ? state.joedexCaught.length
+            : 0;
+      keyCards.push(`
+        <div class="bag-key-card">
+          <div class="bag-item-left">
+            <span class="bag-item-icon">${renderItemIconHtml('joedex', 'Joedex', '📕')}</span>
+            <div>
+              <div><strong>Joedex</strong></div>
+              <div class="muted">${escapeHtml(dexItem?.desc || 'Prof. Joe’s handheld encyclopedia of every Copollamon you meet.')}</div>
+            </div>
+          </div>
+          <span class="key-equipped-pill">📕 ${caught} Caught</span>
         </div>
       `);
     }
@@ -598,7 +647,7 @@ export class BagUI {
       <div class="bag-key-pocket">
         <div class="bag-key-card">
           <div class="bag-item-left">
-            <span class="bag-item-icon">${renderItemIconHtml('coin_case', 'Celadon Game Corner Coins', '🪙')}</span>
+            <span class="bag-item-icon">${renderItemIconHtml('game_coin', 'Celadon Game Corner Coins', '🪙')}</span>
             <div>
               <div><strong>Celadon Game Corner Coins</strong></div>
               <div class="muted">Win Coins on the Slot Machine or redeem them for TMs &amp; rare Copollamons!</div>
@@ -658,6 +707,7 @@ export class BagUI {
       (keyItems instanceof Set ? keyItems.has(id) : Array.isArray(keyItems) && keyItems.includes(id)) ||
       (bag[id] ?? 0) > 0;
     const counts = { balls: 0, medicine: 0, stones: 0, tms: 0, key: 0, treasure: 0 };
+    if (ownsKey('joedex') || (state?.party?.length ?? 0) > 0) counts.key += 1;
     for (const item of ITEM_LIST) {
       const qty = bag[item.id] ?? 0;
       if (item.category === 'key') {
@@ -828,9 +878,10 @@ export class BagUI {
             `;
           } else {
             const usable = this._canUseOn(selectedItem, c);
+            const isBattleOnly = selectedItem.category === 'battle';
             actionBtnHtml = `<button type="button" class="action-btn ${usable ? 'heal-btn' : 'secondary'}" data-use-target="${idx}" ${
               usable ? '' : 'disabled'
-            }>Use</button>`;
+            } ${isBattleOnly ? 'title="Use during battle"' : ''}>${isBattleOnly ? 'Use during battle' : 'Use'}</button>`;
           }
         } else if (this.activeTab === 'tms' && selectedTmId) {
           const alreadyKnows = Boolean(
@@ -1011,6 +1062,10 @@ export class BagUI {
           this.feedback = 'Click "Use Escape Rope" to warp back to Pallet Town.';
         } else if (item?.repelSteps) {
           this.feedback = `Click "Use Repel" to ward off weak wild creatures for ${item.repelSteps} steps.`;
+        } else if (item?.category === 'battle') {
+          this.feedback = `${item.name} can only be used during battle — use it from the battle Bag menu!`;
+        } else if (item?.category === 'vitamin') {
+          this.feedback = `Choose a party creature to feed ${item.name} to.`;
         } else {
           this.feedback = `Choose a party creature to use ${item?.name} on.`;
         }
