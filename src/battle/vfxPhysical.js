@@ -25,48 +25,49 @@ function triggerPulse(ctx, fovDelta, dur) {
 
 function buildLowPolyFist(THREE, geos, fistMat, knuckleMat, cuffMat = null) {
   const g = new THREE.Group();
-  // Chiseled faceted hand bridge (tapered gauntlet instead of boxy cube)
+  // Chunky striking fist & knuckles cleanly forward at +Z (z > 0)
   const core = new THREE.Mesh(geos.fistSlab, fistMat);
-  core.scale.set(0.64, 0.54, 0.62);
+  core.position.z = 0.16;
+  core.scale.set(0.96, 0.86, 0.94);
   g.add(core);
 
   const bridge = new THREE.Mesh(getPalmGeo(geos), fistMat);
-  bridge.position.set(0, 0.02, 0.06);
-  bridge.scale.set(0.46, 0.36, 0.44);
+  bridge.position.set(0, 0.02, 0.26);
+  bridge.scale.set(0.58, 0.42, 0.36);
   g.add(bridge);
 
-  // Hexagonal tapered wrist / forearm
-  const forearm = new THREE.Mesh(geos.coneUnit, cuffMat || fistMat);
-  forearm.rotation.x = -Math.PI * 0.5;
-  forearm.position.z = -0.14;
-  forearm.scale.set(1.16, 0.92, 1.04);
-  g.add(forearm);
-
-  const collar = new THREE.Mesh(geos.drillRib, knuckleMat);
-  collar.position.z = -0.22;
-  collar.scale.setScalar(1.38);
-  g.add(collar);
-
-  // Prominent faceted knuckle ridge (4 angled knuckles + crest bar)
+  // Prominent faceted knuckle ridge at +Z front
   for (let i = 0; i < 4; i++) {
     const k = new THREE.Mesh(geos.octa, knuckleMat);
     const center = i === 1 || i === 2;
-    k.position.set(-0.15 + i * 0.1, center ? 0.07 : 0.04, center ? 0.28 : 0.24);
+    k.position.set(-0.19 + i * 0.125, center ? 0.07 : 0.04, center ? 0.48 : 0.44);
     k.rotation.x = 0.25;
-    k.scale.set(center ? 0.2 : 0.17, center ? 0.24 : 0.2, center ? 0.22 : 0.19);
+    k.scale.set(center ? 0.22 : 0.19, center ? 0.26 : 0.22, center ? 0.24 : 0.21);
     g.add(k);
   }
   const crest = new THREE.Mesh(getPalmGeo(geos), knuckleMat);
-  crest.position.set(0, 0.12, 0.18);
-  crest.scale.set(0.42, 0.12, 0.14);
+  crest.position.set(0, 0.14, 0.3);
+  crest.scale.set(0.48, 0.12, 0.14);
   g.add(crest);
 
-  // Angled thumb guard
+  // Angled thumb guard pointing forward (+Z)
   const thumb = new THREE.Mesh(geos.coneUnit, knuckleMat);
-  thumb.position.set(-0.24, 0.04, 0.04);
-  thumb.rotation.set(Math.PI * 0.36, 0, 0.46);
-  thumb.scale.set(0.55, 0.44, 0.55);
+  thumb.position.set(-0.32, 0.06, 0.18);
+  thumb.rotation.set(Math.PI * 0.36, 0, 0.52);
+  thumb.scale.set(0.52, 0.42, 0.52);
   g.add(thumb);
+
+  // Narrower wrist collar & tapered hexagonal forearm behind at -Z (z < 0)
+  const collar = new THREE.Mesh(geos.drillRib, knuckleMat);
+  collar.position.z = -0.14;
+  collar.scale.setScalar(1.15);
+  g.add(collar);
+
+  const forearm = new THREE.Mesh(geos.coneUnit, cuffMat || fistMat);
+  forearm.rotation.x = -Math.PI * 0.5;
+  forearm.position.z = -0.16;
+  forearm.scale.set(0.8, 0.86, 0.8);
+  g.add(forearm);
   return g;
 }
 
@@ -1352,44 +1353,93 @@ function handleDoubleslap(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
 function handlePound(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   const { THREE, geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
+  if (phase === 'windup') {
+    const tanMat = ctx.flatMat(0xfde68a, { roughness: 0.7 });
+    const bronzeMat = ctx.flatMat(0xd97706, { roughness: 0.65 });
+    const root = new THREE.Group();
+    root.position.copy(fromC).addScaledVector(dir, 0.85);
+    ctx.faceDir(root, dir);
+    const head = new THREE.Mesh(geos.fistSlab, tanMat);
+    head.scale.set(0.85, 0.75, 0.85);
+    const collar = new THREE.Mesh(geos.drillRib, bronzeMat);
+    collar.position.y = -0.25;
+    collar.rotation.x = Math.PI * 0.5;
+    root.add(head, collar);
+    ctx.add(root, 0.16 * durScale, (t) => {
+      root.rotation.x = -0.5 + t * 0.4;
+      root.scale.setScalar(Math.max(0.01, popEnv(t)));
+    });
+    return { handled: true };
+  }
   if (phase === 'travel') {
     const tanMat = ctx.flatMat(0xfde68a, { roughness: 0.7 });
-    const root = new THREE.Mesh(geos.fistSlab, tanMat);
-    root.scale.setScalar(0.75);
+    const bronzeMat = ctx.flatMat(0xd97706, { roughness: 0.65 });
+    const root = new THREE.Group();
+    const head = new THREE.Mesh(geos.fistSlab, tanMat);
+    head.scale.set(0.9, 0.78, 0.9);
+    const shaft = new THREE.Mesh(geos.cyl, bronzeMat);
+    shaft.position.y = -0.38;
+    shaft.scale.set(1.1, 0.7, 1.1);
+    const collar = new THREE.Mesh(geos.drillRib, bronzeMat);
+    collar.position.y = -0.18;
+    collar.rotation.x = Math.PI * 0.5;
+    root.add(head, shaft, collar);
     const dur = (animOff ? 0.07 : 0.18) * durScale;
     ctx.add(root, dur, (t) => {
       root.position.lerpVectors(fromC, toC, t);
-      root.position.y += Math.sin(t * Math.PI) * 0.45;
-      root.rotation.x = t * 5;
+      root.position.y += Math.sin(t * Math.PI) * 0.48;
+      root.rotation.x = t * 5.2;
     });
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    const malletMat = ctx.flatMat(0xfef3c7, { roughness: 0.72 });
+    const malletMat = ctx.flatMat(0xfef3c7, { roughness: 0.7 });
+    const bronzeMat = ctx.flatMat(0xd97706, { roughness: 0.62 });
     const ringMat = ctx.flatMat(0xfbbf24, { roughness: 0.65, side: THREE.DoubleSide, transparent: true, opacity: 0.8, dynamicOpacity: true });
     const root = new THREE.Group();
     root.position.copy(toC);
     ctx.faceDir(root, dir);
 
+    const mallet = new THREE.Group();
     const head = new THREE.Mesh(geos.fistSlab, malletMat);
-    head.scale.set(1.15, 0.92, 1.15);
+    head.scale.set(1.25, 0.96, 1.25);
+    const shaft = new THREE.Mesh(geos.cyl, bronzeMat);
+    shaft.position.y = -0.45;
+    shaft.scale.set(1.2, 0.75, 1.2);
+    const collar = new THREE.Mesh(geos.drillRib, bronzeMat);
+    collar.position.y = -0.22;
+    collar.rotation.x = Math.PI * 0.5;
+    mallet.add(head, shaft, collar);
+
     const ring = new THREE.Mesh(geos.ringHex, ringMat);
-    root.add(head, ring);
+    const chips = [];
+    for (let i = 0; i < (animOff ? 3 : 5); i++) {
+      const ch = new THREE.Mesh(geos.octa, i % 2 === 0 ? bronzeMat : malletMat);
+      ch.userData = { a: (i / (animOff ? 3 : 5)) * Math.PI * 2 };
+      root.add(ch);
+      chips.push(ch);
+    }
+    root.add(mallet, ring);
     ctx.add(
       root,
       0.34 * durScale,
       (t) => {
-        const thump = Math.min(1, t / 0.35);
-        head.position.y = (1 - thump) * 0.75;
+        const thump = Math.min(1, t / 0.34);
+        mallet.position.y = (1 - thump) * 0.82;
         const squash = t > 0.3 && t < 0.65 ? 1 + Math.sin(((t - 0.3) / 0.35) * Math.PI) * 0.25 : 1;
-        head.scale.set(1.15 * squash, 0.92 / squash, 1.15 * squash);
-        ring.scale.setScalar(0.45 + t * 1.15);
+        head.scale.set(1.25 * squash, 0.96 / squash, 1.25 * squash);
+        ring.scale.setScalar(0.45 + t * 1.3);
         ringMat.opacity = 0.8 * (1 - t);
+        for (const ch of chips) {
+          const r = 0.22 + t * 0.8;
+          ch.position.set(Math.cos(ch.userData.a) * r, Math.sin(t * Math.PI) * 0.35, Math.sin(ch.userData.a) * r);
+          ch.scale.setScalar(Math.max(0.01, 0.2 * (1 - t * 0.7)));
+        }
         root.scale.setScalar(fadeOut(t, 0.74));
       },
       [ringMat]
     );
-    triggerShake(ctx, animOff ? 0.05 : 0.16, 0.2 * durScale);
+    triggerShake(ctx, animOff ? 0.05 : 0.17, 0.2 * durScale);
     return { handled: true };
   }
   return null;
@@ -1576,11 +1626,11 @@ function handleMegapunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
     fist.scale.setScalar(1.24);
     const wake = new THREE.Mesh(geos.chevron, creamMat);
     wake.rotation.x = Math.PI * 0.5;
-    wake.position.z = -0.45;
+    wake.position.z = -0.78;
     const coneWake = new THREE.Mesh(geos.coneUnit, goldMat);
     coneWake.rotation.x = -Math.PI * 0.5;
-    coneWake.position.z = -0.35;
-    coneWake.scale.set(1.2, 1.35, 1.2);
+    coneWake.position.z = -0.64;
+    coneWake.scale.set(0.84, 0.96, 0.84);
     root.add(fist, wake, coneWake);
     const dur = (animOff ? 0.08 : 0.2) * durScale;
     ctx.add(root, dur, (t) => {
@@ -1675,10 +1725,10 @@ function handleFirepunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
     const fist = buildLowPolyFist(THREE, geos, crimMat, amberMat, crimMat);
     const tail = new THREE.Mesh(geos.flameTongue, amberMat);
     tail.rotation.x = -Math.PI * 0.5;
-    tail.position.z = -0.45;
+    tail.position.z = -0.72;
     const chev = new THREE.Mesh(geos.chevron, amberMat);
     chev.rotation.x = Math.PI * 0.5;
-    chev.position.z = -0.3;
+    chev.position.z = -0.62;
     root.add(fist, tail, chev);
     const dur = (animOff ? 0.08 : 0.19) * durScale;
     ctx.add(root, dur, (t) => {
@@ -1759,10 +1809,10 @@ function handleIcepunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     const fist = buildLowPolyFist(THREE, geos, cyanMat, frostMat, cyanMat);
     const shard = new THREE.Mesh(geos.spire, frostMat);
     shard.rotation.x = Math.PI * 0.5;
-    shard.position.z = 0.2;
+    shard.position.z = 0.28;
     const wake = new THREE.Mesh(geos.chevron, frostMat);
     wake.rotation.x = Math.PI * 0.5;
-    wake.position.z = -0.35;
+    wake.position.z = -0.66;
     root.add(fist, shard, wake);
     const dur = (animOff ? 0.08 : 0.19) * durScale;
     ctx.add(root, dur, (t) => {
@@ -1850,10 +1900,10 @@ function handleThunderpunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
     const fist = buildLowPolyFist(THREE, geos, yelMat, sparkMat, yelMat);
     const bolt = new THREE.Mesh(geos.bolt, sparkMat);
     bolt.rotation.x = Math.PI * 0.5;
-    bolt.position.z = -0.35;
+    bolt.position.z = -0.7;
     const chev = new THREE.Mesh(geos.chevron, sparkMat);
     chev.rotation.x = Math.PI * 0.5;
-    chev.position.z = -0.28;
+    chev.position.z = -0.6;
     root.add(fist, bolt, chev);
     const dur = (animOff ? 0.07 : 0.18) * durScale;
     ctx.add(root, dur, (t) => {
@@ -1916,7 +1966,7 @@ function handleDizzypunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
     const fist = buildLowPolyFist(THREE, geos, pinkMat, goldMat, pinkMat);
     const wake = new THREE.Mesh(geos.chevron, goldMat);
     wake.rotation.x = Math.PI * 0.5;
-    wake.position.z = -0.35;
+    wake.position.z = -0.64;
     root.add(fist, wake);
     const dur = (animOff ? 0.08 : 0.21) * durScale;
     ctx.add(root, dur, (t) => {
@@ -2008,10 +2058,10 @@ function handleCometpunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
       fist.scale.setScalar(0.75);
       const tail = new THREE.Mesh(geos.coneUnit, skyMat);
       tail.rotation.x = -Math.PI * 0.5;
-      tail.position.z = -0.35;
-      tail.scale.set(0.6, 0.9, 0.6);
+      tail.position.z = -0.58;
+      tail.scale.set(0.55, 0.85, 0.55);
       const st = new THREE.Mesh(geos.star, starMat);
-      st.position.z = 0.3;
+      st.position.z = 0.44;
       st.scale.setScalar(0.55);
       grp.add(fist, tail, st);
       grp.userData = {
@@ -2067,13 +2117,14 @@ function handleMachpunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
     root.position.copy(fromC);
     ctx.faceDir(root, dir);
     const fist = buildLowPolyFist(THREE, geos, cyanMat, whiteMat, cyanMat);
-    fist.scale.setScalar(0.88);
+    fist.scale.setScalar(0.92);
     const cone = new THREE.Mesh(geos.coneUnit, cyanMat);
-    cone.rotation.x = Math.PI * 0.5;
-    cone.scale.set(0.95, 1.5, 0.95);
+    cone.rotation.x = -Math.PI * 0.5;
+    cone.position.z = -0.58;
+    cone.scale.set(0.84, 1.25, 0.84);
     const wake = new THREE.Mesh(geos.chevron, whiteMat);
     wake.rotation.x = Math.PI * 0.5;
-    wake.position.z = -0.4;
+    wake.position.z = -0.7;
     root.add(fist, cone, wake);
     const dur = (animOff ? 0.055 : 0.115) * durScale;
     ctx.add(root, dur, (t) => root.position.lerpVectors(fromC, toC, t));
@@ -3078,23 +3129,42 @@ function handleTackle(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   const { THREE, geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
+    const creamMat = ctx.flatMat(0xfef3c7, { roughness: 0.7 });
     const dustMat = ctx.flatMat(0xd6d3d1, { roughness: 0.88 });
-    const p = new THREE.Mesh(geos.octa, dustMat);
-    p.position.copy(fromG).add(new THREE.Vector3(0, 0.12, 0));
-    ctx.add(p, 0.16 * durScale, (t) => p.scale.setScalar(Math.max(0.01, 0.35 * popEnv(t))));
+    const root = new THREE.Group();
+    root.position.copy(fromC).addScaledVector(dir, 0.75);
+    ctx.faceDir(root, dir);
+    const wedge = new THREE.Mesh(geos.chevron, creamMat);
+    wedge.rotation.x = Math.PI * 0.5;
+    const puff = new THREE.Mesh(geos.octa, dustMat);
+    puff.position.set(0, -0.35, -0.35);
+    puff.scale.setScalar(0.32);
+    root.add(wedge, puff);
+    ctx.add(root, 0.16 * durScale, (t) => root.scale.setScalar(Math.max(0.01, popEnv(t))));
     return { handled: true };
   }
   if (phase === 'travel') {
     const creamMat = ctx.flatMat(0xfef3c7, { roughness: 0.65 });
+    const amberMat = ctx.flatMat(0xfbbf24, { roughness: 0.62 });
     const dustMat = ctx.flatMat(0xd6d3d1, { roughness: 0.85 });
     const root = new THREE.Group();
-    const wedge = new THREE.Mesh(geos.chevron, creamMat);
+    const shield = new THREE.Mesh(geos.shieldPlate, creamMat);
+    shield.rotation.x = Math.PI * 0.5;
+    shield.position.z = 0.12;
+    shield.scale.set(1.15, 1.0, 1.15);
+    const wedge = new THREE.Mesh(geos.chevron, amberMat);
     wedge.rotation.x = Math.PI * 0.5;
-    wedge.scale.setScalar(1.3);
+    wedge.scale.setScalar(1.45);
+    for (const sx of [-0.42, 0.42]) {
+      const rib = new THREE.Mesh(getFeatherGeo(geos), creamMat);
+      rib.position.set(sx, 0, -0.22);
+      rib.rotation.y = sx > 0 ? -0.45 : 0.45;
+      root.add(rib);
+    }
     const puff = new THREE.Mesh(geos.octa, dustMat);
-    puff.position.z = -0.3;
-    puff.scale.setScalar(0.28);
-    root.add(wedge, puff);
+    puff.position.z = -0.42;
+    puff.scale.setScalar(0.32);
+    root.add(shield, wedge, puff);
     const dur = (animOff ? 0.07 : 0.18) * durScale;
     ctx.add(root, dur, (t) => {
       root.position.lerpVectors(fromC, toC, t);
@@ -3104,33 +3174,42 @@ function handleTackle(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   }
   if (phase === 'impact') {
     const creamMat = ctx.flatMat(0xfef3c7, { roughness: 0.65 });
-    const amberMat = ctx.flatMat(0xfacc15, { roughness: 0.65 });
+    const amberMat = ctx.flatMat(0xfacc15, { roughness: 0.62 });
+    const dustMat = ctx.flatMat(0xd6d3d1, { roughness: 0.88, side: THREE.DoubleSide, transparent: true, opacity: 0.78, dynamicOpacity: true });
     const root = new THREE.Group();
     root.position.copy(toC);
     ctx.faceDir(root, dir);
 
     const star = new THREE.Mesh(geos.star, creamMat);
-    star.scale.setScalar(1.18);
+    star.scale.setScalar(1.3);
+    const ring = new THREE.Mesh(geos.ringHex, dustMat);
     const streaks = [];
-    for (let i = 0; i < (animOff ? 3 : 5); i++) {
-      const ch = new THREE.Mesh(geos.chevron, i % 2 === 0 ? amberMat : creamMat);
-      const a = (i / (animOff ? 3 : 5)) * Math.PI * 2;
+    for (let i = 0; i < (animOff ? 3 : 6); i++) {
+      const ch = new THREE.Mesh(i % 2 === 0 ? geos.chevron : geos.octa, i % 2 === 0 ? amberMat : creamMat);
+      const a = (i / (animOff ? 3 : 6)) * Math.PI * 2;
       ch.userData = { a };
       ch.rotation.z = a - Math.PI * 0.5;
       root.add(ch);
       streaks.push(ch);
     }
-    root.add(star);
-    ctx.add(root, 0.34 * durScale, (t) => {
-      star.rotation.z = t * 4;
-      star.scale.setScalar(Math.max(0.01, 1.18 * popEnv(t)));
-      for (const ch of streaks) {
-        const r = 0.22 + t * 0.65;
-        ch.position.set(Math.cos(ch.userData.a) * r, Math.sin(ch.userData.a) * r, 0);
-        ch.scale.setScalar(Math.max(0.01, 0.64 * (1 - t * 0.65)));
-      }
-    });
-    triggerShake(ctx, animOff ? 0.05 : 0.15, 0.2 * durScale);
+    root.add(star, ring);
+    ctx.add(
+      root,
+      0.34 * durScale,
+      (t) => {
+        star.rotation.z = t * 5;
+        star.scale.setScalar(Math.max(0.01, 1.3 * popEnv(t)));
+        ring.scale.setScalar(0.4 + t * 1.45);
+        dustMat.opacity = 0.78 * (1 - t);
+        for (const ch of streaks) {
+          const r = 0.24 + t * 0.82;
+          ch.position.set(Math.cos(ch.userData.a) * r, Math.sin(ch.userData.a) * r, 0.08);
+          ch.scale.setScalar(Math.max(0.01, 0.64 * (1 - t * 0.65)));
+        }
+      },
+      [dustMat]
+    );
+    triggerShake(ctx, animOff ? 0.05 : 0.16, 0.2 * durScale);
     return { handled: true };
   }
   return null;
@@ -4718,13 +4797,20 @@ function handleRockthrow(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
   }
   if (phase === 'travel') {
     const rockMat = ctx.flatMat(0x78716c, { roughness: 0.92 });
+    const cragMat = ctx.flatMat(0xa8a29e, { roughness: 0.88 });
+    const root = new THREE.Group();
     const b = new THREE.Mesh(getBoulderGeo(geos), rockMat);
-    b.scale.setScalar(1.25);
+    b.scale.setScalar(1.3);
+    const crag = new THREE.Mesh(geos.pyramid, cragMat);
+    crag.position.set(0.18, 0.22, 0.14);
+    crag.rotation.z = -0.5;
+    crag.scale.setScalar(0.55);
+    root.add(b, crag);
     const dur = (animOff ? 0.1 : 0.24) * durScale;
-    ctx.add(b, dur, (t) => {
-      b.position.lerpVectors(fromC, toC, t);
-      b.position.y += Math.sin(t * Math.PI) * 1.15;
-      b.rotation.set(t * 7, t * 5, 0);
+    ctx.add(root, dur, (t) => {
+      root.position.lerpVectors(fromC, toC, t);
+      root.position.y += Math.sin(t * Math.PI) * 1.15;
+      root.rotation.set(t * 7, t * 5, 0);
     });
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
@@ -4765,12 +4851,30 @@ function handleRockslide(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
   }
   if (phase === 'travel') {
     const rockMat = ctx.flatMat(0x57534e, { roughness: 0.9 });
+    const dustMat = ctx.flatMat(0xa8a29e, { roughness: 0.88 });
     const root = new THREE.Group();
-    root.position.copy(toC).add(new THREE.Vector3(0, 1.85, 0));
-    const ring = makeFlatRingMesh(THREE, geos, rockMat);
-    root.add(ring);
+    root.position.copy(toC).add(new THREE.Vector3(0, 1.9, 0));
+    const portal = new THREE.Mesh(geos.torusCoil, dustMat);
+    portal.rotation.x = Math.PI * 0.5;
+    portal.scale.setScalar(1.65);
+    const falling = [];
+    for (let i = 0; i < 3; i++) {
+      const f = new THREE.Mesh(i === 1 ? geos.pyramid : getBoulderGeo(geos), rockMat);
+      f.position.set((i - 1) * 0.42, 0, (i % 2) * 0.25);
+      f.scale.setScalar(0.75);
+      root.add(f);
+      falling.push(f);
+    }
+    root.add(portal);
     const dur = (animOff ? 0.09 : 0.24) * durScale;
-    ctx.add(root, dur, (t) => ring.scale.setScalar(0.4 + popEnv(t) * 1.3));
+    ctx.add(root, dur, (t) => {
+      portal.rotation.z = t * 8;
+      portal.scale.setScalar(0.6 + popEnv(t) * 1.35);
+      for (const f of falling) {
+        f.position.y = -t * 1.25;
+        f.rotation.set(t * 6, t * 5, 0);
+      }
+    });
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
@@ -4783,10 +4887,10 @@ function handleRockslide(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
     const rocks = [];
     const rn = animOff ? 4 : 7;
     for (let i = 0; i < rn; i++) {
-      const r = new THREE.Mesh(getBoulderGeo(geos), i % 2 === 0 ? rockA : rockB);
+      const r = new THREE.Mesh(i % 3 === 0 ? geos.pyramid : getBoulderGeo(geos), i % 2 === 0 ? rockA : rockB);
       const a = (i / rn) * Math.PI * 2;
-      r.userData = { ox: Math.cos(a) * 0.55, oz: Math.sin(a) * 0.55, delay: i * 0.07 };
-      r.scale.setScalar(0.85 + (i % 3) * 0.25);
+      r.userData = { ox: Math.cos(a) * 0.62, oz: Math.sin(a) * 0.62, delay: i * 0.06 };
+      r.scale.setScalar(0.9 + (i % 3) * 0.25);
       root.add(r);
       rocks.push(r);
     }
@@ -4814,53 +4918,99 @@ function handleEarthquake(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
   const { THREE, geos } = ctx;
   if (phase === 'windup') {
     const earthMat = ctx.flatMat(0xb45309, { roughness: 0.9, side: THREE.DoubleSide });
+    const rockMat = ctx.flatMat(0x78350f, { roughness: 0.92 });
+    const root = new THREE.Group();
+    root.position.copy(fromG);
     const ring = makeFlatRingMesh(THREE, geos, earthMat);
-    ring.position.copy(fromG).add(new THREE.Vector3(0, 0.05, 0));
-    ctx.add(ring, 0.24 * durScale, (t) => ring.scale.setScalar(0.4 + t * 1.8));
+    ring.position.y = 0.05;
+    root.add(ring);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const crag = new THREE.Mesh(geos.pyramid, rockMat);
+      crag.position.set(Math.cos(a) * 0.68, 0.18, Math.sin(a) * 0.68);
+      crag.scale.set(0.55, 0.72, 0.55);
+      root.add(crag);
+    }
+    ctx.add(root, 0.24 * durScale, (t) => {
+      ring.scale.setScalar(0.5 + t * 1.75);
+      root.scale.setScalar(Math.max(0.01, popEnv(t)));
+    });
     triggerShake(ctx, animOff ? 0.06 : 0.14, 0.2 * durScale);
     return { handled: true };
   }
   if (phase === 'travel') {
-    const rockMat = ctx.flatMat(0x78350f, { roughness: 0.9 });
+    const rockA = ctx.flatMat(0x78350f, { roughness: 0.92 });
+    const rockB = ctx.flatMat(0x57534e, { roughness: 0.9 });
+    const dir = safeDir(fromG, toG, new THREE.Vector3());
+    const right = new THREE.Vector3(-dir.z, 0, dir.x);
     const root = new THREE.Group();
-    const slabs = [];
-    for (let i = 0; i < 4; i++) {
-      const s = new THREE.Mesh(geos.box, rockMat);
-      s.scale.set(0.45, 0.35, 0.45);
-      s.userData = { i };
-      root.add(s);
-      slabs.push(s);
+    const cols = [];
+    const n = animOff ? 4 : 6;
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.Group();
+      const col = new THREE.Mesh(i % 2 === 0 ? geos.pyramid : geos.spire, i % 2 === 0 ? rockA : rockB);
+      col.position.y = 0.25;
+      col.scale.set(0.65, 0.95, 0.65);
+      const bld = new THREE.Mesh(getBoulderGeo(geos), rockB);
+      bld.position.set(0, 0.12, 0);
+      bld.scale.setScalar(0.65);
+      g.add(col, bld);
+      g.userData = { i, side: (i % 2 === 0 ? 1 : -1) * 0.42 };
+      root.add(g);
+      cols.push(g);
     }
     const dur = (animOff ? 0.09 : 0.24) * durScale;
     const tmp = new THREE.Vector3();
     ctx.add(root, dur, (t) => {
-      for (const s of slabs) {
-        const u = clamp01(t * 1.2 - s.userData.i * 0.16);
+      for (const c of cols) {
+        const u = clamp01(t * 1.25 - c.userData.i * 0.11);
         tmp.lerpVectors(fromG, toG, u);
-        s.position.set(tmp.x, tmp.y + Math.sin(u * Math.PI) * 0.35, tmp.z);
-        s.rotation.x = u * 2.5;
+        c.position.set(tmp.x + right.x * c.userData.side, tmp.y, tmp.z + right.z * c.userData.side);
+        c.rotation.z = c.userData.side * 0.35;
+        c.scale.setScalar(Math.max(0.01, popEnv(u) * 1.15));
       }
     });
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    const plateMat = ctx.flatMat(0x78350f, { roughness: 0.92 });
+    const colMat = ctx.flatMat(0x78350f, { roughness: 0.92 });
     const slabMat = ctx.flatMat(0x57534e, { roughness: 0.9 });
-    const ringMat = ctx.flatMat(0xd97706, { roughness: 0.85, side: THREE.DoubleSide, transparent: true, opacity: 0.8, dynamicOpacity: true });
+    const crackMat = ctx.flatMat(0x334155, { roughness: 0.88 });
+    const ringMat = ctx.flatMat(0xd97706, { roughness: 0.85, side: THREE.DoubleSide, transparent: true, opacity: 0.82, dynamicOpacity: true });
     const root = new THREE.Group();
     root.position.copy(toG);
 
-    const plates = [];
-    const pn = animOff ? 4 : 6;
+    // Jagged sculpted tectonic rock columns (spires, pyramids & boulders) tilted outward
+    const cols = [];
+    const pn = animOff ? 5 : 8;
     for (let i = 0; i < pn; i++) {
-      const p = new THREE.Mesh(geos.box, i % 2 === 0 ? plateMat : slabMat);
       const a = (i / pn) * Math.PI * 2;
-      p.userData = { a };
-      p.position.set(Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72);
-      p.rotation.set(Math.sin(a) * 0.45, a, Math.cos(a) * 0.45);
-      p.scale.set(0.75, 0.28, 0.62);
-      root.add(p);
-      plates.push(p);
+      const g = new THREE.Group();
+      const geo = i % 3 === 0 ? geos.spire : i % 3 === 1 ? geos.pyramid : getBoulderGeo(geos);
+      const col = new THREE.Mesh(geo, i % 2 === 0 ? colMat : slabMat);
+      col.scale.set(0.95, 1.35 + (i % 3) * 0.35, 0.95);
+      g.add(col);
+      g.position.set(Math.cos(a) * (0.72 + (i % 2) * 0.32), 0, Math.sin(a) * (0.72 + (i % 2) * 0.32));
+      g.rotation.set(Math.sin(a) * 0.42, a, -Math.cos(a) * 0.42);
+      g.userData = { h: 0.32 + (i % 2) * 0.22 };
+      root.add(g);
+      cols.push(g);
+    }
+
+    // Fractured ground-rift zigzag cracks + flying earth octa shards
+    for (let i = 0; i < 3; i++) {
+      const z = new THREE.Mesh(geos.zigzag, crackMat);
+      z.rotation.set(-Math.PI * 0.5, 0, (i / 3) * Math.PI);
+      z.position.y = 0.05;
+      z.scale.setScalar(1.9);
+      root.add(z);
+    }
+    const shards = [];
+    for (let i = 0; i < (animOff ? 4 : 6); i++) {
+      const sh = new THREE.Mesh(geos.octa, i % 2 === 0 ? colMat : slabMat);
+      sh.userData = { a: (i / (animOff ? 4 : 6)) * Math.PI * 2 };
+      root.add(sh);
+      shards.push(sh);
     }
     const ring = makeFlatRingMesh(THREE, geos, ringMat);
     ring.position.y = 0.06;
@@ -4870,16 +5020,22 @@ function handleEarthquake(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
       0.52 * durScale,
       (t) => {
         const heave = Math.sin(Math.min(1, t * 1.35) * Math.PI);
-        for (let i = 0; i < plates.length; i++) {
-          plates[i].position.y = heave * (0.28 + (i % 2) * 0.16);
+        for (const c of cols) {
+          c.position.y = heave * c.userData.h;
+          c.scale.setScalar(Math.max(0.01, (0.65 + heave * 0.55) * fadeOut(t, 0.76)));
         }
-        ring.scale.setScalar(0.5 + t * 2.4);
-        ringMat.opacity = 0.8 * (1 - t);
-        root.scale.setScalar(fadeOut(t, 0.78));
+        for (const sh of shards) {
+          const r = 0.35 + t * 1.25;
+          sh.position.set(Math.cos(sh.userData.a) * r, Math.sin(t * Math.PI) * 0.75, Math.sin(sh.userData.a) * r);
+          sh.rotation.set(t * 8, t * 6, 0);
+          sh.scale.setScalar(Math.max(0.01, 0.28 * (1 - t * 0.7)));
+        }
+        ring.scale.setScalar(0.55 + t * 2.55);
+        ringMat.opacity = 0.82 * (1 - t);
       },
       [ringMat]
     );
-    triggerShake(ctx, animOff ? 0.1 : 0.3, 0.34 * durScale);
+    triggerShake(ctx, animOff ? 0.1 : 0.32, 0.34 * durScale);
     triggerPulse(ctx, -3.4, 0.3 * durScale);
     return { handled: true };
   }
@@ -4894,18 +5050,20 @@ function handleFissure(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     const zig = new THREE.Mesh(geos.zigzag, abyssMat);
     zig.position.copy(fromG).add(new THREE.Vector3(0, 0.08, 0));
     zig.rotation.x = -Math.PI * 0.5;
-    ctx.add(zig, 0.22 * durScale, (t) => zig.scale.setScalar(Math.max(0.01, 1.3 * popEnv(t))));
+    ctx.add(zig, 0.22 * durScale, (t) => zig.scale.setScalar(Math.max(0.01, 1.35 * popEnv(t))));
     return { handled: true };
   }
   if (phase === 'travel') {
     const darkMat = ctx.flatMat(0x334155, { roughness: 0.88 });
-    const fault = new THREE.Mesh(geos.box, darkMat);
-    fault.scale.set(0.28, 0.08, 1.2);
+    const fault = new THREE.Mesh(geos.zigzag, darkMat);
+    fault.rotation.x = -Math.PI * 0.5;
+    fault.scale.setScalar(1.6);
     const dur = (animOff ? 0.1 : 0.26) * durScale;
     ctx.add(fault, dur, (t) => {
       fault.position.lerpVectors(fromG, toG, t);
-      fault.position.y += 0.05;
+      fault.position.y += 0.06;
       ctx.faceDir(fault, dir);
+      fault.rotateX(-Math.PI * 0.5);
     });
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
@@ -4917,15 +5075,30 @@ function handleFissure(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     root.position.copy(toG);
     ctx.faceDir(root, dir);
 
-    const chasm = new THREE.Mesh(geos.box, darkMat);
-    chasm.position.y = 0.03;
-    chasm.scale.set(0.65, 0.08, 2.2);
-    const leftWall = new THREE.Mesh(geos.box, rockMat);
-    leftWall.position.set(-0.45, 0.14, 0);
-    leftWall.scale.set(0.55, 0.28, 2.2);
-    const rightWall = new THREE.Mesh(geos.box, rockMat);
-    rightWall.position.set(0.45, 0.14, 0);
-    rightWall.scale.set(0.55, 0.28, 2.2);
+    // Jagged fractured ground-rift zigzag fault line
+    const chasm = new THREE.Mesh(geos.zigzag, darkMat);
+    chasm.position.y = 0.05;
+    chasm.rotation.set(-Math.PI * 0.5, 0, Math.PI * 0.5);
+    chasm.scale.set(2.4, 1.5, 1.4);
+
+    // Sculpted parting canyon rock columns (pyramids & boulders, not box bricks)
+    const leftRocks = [];
+    const rightRocks = [];
+    for (let i = 0; i < 3; i++) {
+      const l = new THREE.Mesh(i === 1 ? getBoulderGeo(geos) : geos.pyramid, rockMat);
+      l.position.set(-0.35, 0.18, (i - 1) * 0.65);
+      l.rotation.z = 0.35;
+      l.scale.set(0.72, 0.95, 0.72);
+      root.add(l);
+      leftRocks.push(l);
+
+      const r = new THREE.Mesh(i === 1 ? getBoulderGeo(geos) : geos.pyramid, rockMat);
+      r.position.set(0.35, 0.18, (i - 1) * 0.65);
+      r.rotation.z = -0.35;
+      r.scale.set(0.72, 0.95, 0.72);
+      root.add(r);
+      rightRocks.push(r);
+    }
 
     const spires = [];
     const sn = animOff ? 4 : 6;
@@ -4935,14 +5108,14 @@ function handleFissure(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       root.add(sp);
       spires.push(sp);
     }
-    root.add(chasm, leftWall, rightWall);
-    ctx.add(root, 0.56 * durScale, (t) => {
+    root.add(chasm);
+    ctx.add(root, 0.52 * durScale, (t) => {
       const split = Math.min(1, t / 0.35);
-      chasm.scale.x = 0.2 + split * 0.85;
-      leftWall.position.x = -0.25 - split * 0.45;
-      rightWall.position.x = 0.25 + split * 0.45;
+      chasm.scale.y = 0.6 + split * 1.4;
+      for (const l of leftRocks) l.position.x = -0.25 - split * 0.52;
+      for (const r of rightRocks) r.position.x = 0.25 + split * 0.52;
       for (const sp of spires) {
-        sp.scale.set(0.85, Math.max(0.01, 1.35 * popEnv(t)), 0.85);
+        sp.scale.set(0.85, Math.max(0.01, 1.42 * popEnv(t)), 0.85);
       }
       root.scale.setScalar(fadeOut(t, 0.78));
     });
@@ -5406,9 +5579,10 @@ function handleFly(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
 function handleSwordsdance(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   const { THREE, geos } = ctx;
   if (phase !== 'status') return null;
-  const bladeMat = ctx.flatMat(0xe2e8f0, { roughness: 0.28, metalness: 0.72 });
-  const hiltMat = ctx.flatMat(0xf59e0b, { roughness: 0.42, metalness: 0.5 });
-  const ringMat = ctx.flatMat(0xfef08a, { roughness: 0.48, side: THREE.DoubleSide, transparent: true, opacity: 0.65, dynamicOpacity: true });
+  const bladeMat = ctx.flatMat(0xf1f5f9, { roughness: 0.26, metalness: 0.75 });
+  const hiltMat = ctx.flatMat(0xf59e0b, { roughness: 0.4, metalness: 0.55 });
+  const slashMat = ctx.flatMat(0xbae6fd, { roughness: 0.45, side: THREE.DoubleSide });
+  const ringMat = ctx.flatMat(0xfef08a, { roughness: 0.48, side: THREE.DoubleSide, transparent: true, opacity: 0.72, dynamicOpacity: true });
   const root = new THREE.Group();
   root.position.copy(fromG);
 
@@ -5418,33 +5592,44 @@ function handleSwordsdance(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
     const sw = new THREE.Group();
     const blade = new THREE.Mesh(geos.swordBlade, bladeMat);
     const guard = new THREE.Mesh(geos.swordGuard, hiltMat);
+    guard.scale.set(1.25, 1.15, 1.25);
     const grip = new THREE.Mesh(geos.cyl, hiltMat);
-    grip.position.y = -0.1;
-    grip.scale.set(0.38, 0.22, 0.38);
-    sw.add(blade, guard, grip);
+    grip.position.y = -0.11;
+    grip.scale.set(0.42, 0.24, 0.42);
+    const pommel = new THREE.Mesh(geos.octa, hiltMat);
+    pommel.position.y = -0.23;
+    pommel.scale.setScalar(0.11);
+    sw.add(blade, guard, grip, pommel);
     sw.userData = { a: (i / count) * Math.PI * 2 };
     root.add(sw);
     swords.push(sw);
   }
+  const slashRing = new THREE.Mesh(geos.torusCoil, slashMat);
+  slashRing.rotation.x = Math.PI * 0.5;
+  slashRing.position.y = 1.28;
+  slashRing.scale.setScalar(2.15);
   const ring = makeFlatRingMesh(THREE, geos, ringMat);
   ring.position.y = 0.08;
-  root.add(ring);
+  root.add(slashRing, ring);
 
   const dur = 0.54 * durScale;
   ctx.add(
     root,
     dur,
     (t) => {
-      const rise = Math.sin(t * Math.PI) * 0.65;
-      ring.scale.setScalar(1.25 + t * 0.55);
-      ringMat.opacity = 0.65 * (1 - t);
+      const rise = Math.sin(t * Math.PI) * 0.75;
+      ring.scale.setScalar(1.3 + t * 0.55);
+      ringMat.opacity = 0.72 * (1 - t);
+      slashRing.rotation.z = t * 12;
+      slashRing.position.y = 1.12 + rise * 0.55;
+      slashRing.scale.setScalar(Math.max(0.01, 2.15 * fadeOut(t, 0.78)));
       for (const sw of swords) {
         const a = sw.userData.a + t * Math.PI * 3.4;
-        const r = 1.32 * (1 - 0.12 * Math.sin(t * Math.PI));
-        sw.position.set(Math.cos(a) * r, 0.72 + rise, Math.sin(a) * r);
+        const r = 1.36 * (1 - 0.1 * Math.sin(t * Math.PI));
+        sw.position.set(Math.cos(a) * r, 0.98 + rise, Math.sin(a) * r);
         sw.rotation.y = -a;
-        sw.rotation.z = 0.22 * Math.sin(t * Math.PI * 2);
-        sw.scale.setScalar(Math.max(0.01, 1.12 * fadeOut(t, 0.78)));
+        sw.rotation.z = 0.26 * Math.sin(t * Math.PI * 2);
+        sw.scale.setScalar(Math.max(0.01, 1.45 * fadeOut(t, 0.78)));
       }
     },
     [ringMat]
@@ -5457,34 +5642,37 @@ function handleTailwhip(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   if (phase !== 'status') return null;
   const ribbonMat = ctx.flatMat(0xfef08a, { roughness: 0.62, side: THREE.DoubleSide });
   const starMat = ctx.flatMat(0xfacc15, { roughness: 0.5 });
+  const heartMat = ctx.flatMat(0xf472b6, { roughness: 0.55 });
   const root = new THREE.Group();
-  root.position.copy(fromC);
+  root.position.copy(fromC).add(new THREE.Vector3(0, 0.15, 0));
 
   const arcA = new THREE.Mesh(geos.crescent, ribbonMat);
   arcA.rotation.x = Math.PI * 0.5;
-  arcA.position.x = 0.28;
+  arcA.position.x = 0.34;
+  arcA.scale.setScalar(1.25);
   const arcB = new THREE.Mesh(geos.crescent, ribbonMat);
   arcB.rotation.x = Math.PI * 0.5;
   arcB.rotation.z = Math.PI;
-  arcB.position.x = -0.28;
-  const stars = [];
-  const n = animOff ? 2 : 4;
+  arcB.position.x = -0.34;
+  arcB.scale.setScalar(1.25);
+  const charms = [];
+  const n = animOff ? 3 : 5;
   for (let i = 0; i < n; i++) {
-    const s = new THREE.Mesh(geos.star, starMat);
+    const s = new THREE.Mesh(i % 2 === 0 ? geos.star : geos.heart, i % 2 === 0 ? starMat : heartMat);
     s.userData = { a: (i / n) * Math.PI * 2 };
     root.add(s);
-    stars.push(s);
+    charms.push(s);
   }
   root.add(arcA, arcB);
   const dur = 0.48 * durScale;
   ctx.add(root, dur, (t) => {
-    const wag = Math.sin(t * Math.PI * 5) * 0.48;
+    const wag = Math.sin(t * Math.PI * 5) * 0.52;
     arcA.rotation.z = wag;
     arcB.rotation.z = Math.PI + wag;
-    for (const s of stars) {
+    for (const s of charms) {
       const a = s.userData.a + t * 7;
-      s.position.set(Math.cos(a) * 0.72, Math.sin(t * 10 + a) * 0.22, Math.sin(a) * 0.72);
-      s.scale.setScalar(Math.max(0.01, 0.58 * popEnv(t)));
+      s.position.set(Math.cos(a) * 1.15, 0.2 + Math.sin(t * 10 + a) * 0.28, Math.sin(a) * 1.15);
+      s.scale.setScalar(Math.max(0.01, 0.68 * popEnv(t)));
     }
     root.scale.setScalar(fadeOut(t, 0.76));
   });
@@ -5499,17 +5687,26 @@ function handleSandattack(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
   const root = new THREE.Group();
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   const right = new THREE.Vector3(-dir.z, 0, dir.x);
+  const gust = new THREE.Mesh(geos.chevron, sandB);
+  gust.rotation.x = Math.PI * 0.5;
+  gust.scale.setScalar(1.35);
+  root.add(gust);
   const grains = [];
-  const n = animOff ? 6 : 10;
+  const n = animOff ? 6 : 12;
   for (let i = 0; i < n; i++) {
-    const g = new THREE.Mesh(geos.octa, i % 2 === 0 ? sandA : sandB);
-    g.userData = { spread: ((i / (n - 1)) - 0.5) * 1.15, h: 0.38 + (i % 3) * 0.16 };
+    const g = new THREE.Mesh(i % 3 === 0 ? getBoulderGeo(geos) : geos.octa, i % 2 === 0 ? sandA : sandB);
+    g.userData = { spread: ((i / (n - 1)) - 0.5) * 1.25, h: 0.42 + (i % 3) * 0.18 };
     root.add(g);
     grains.push(g);
   }
   const dur = 0.48 * durScale;
   const tmp = new THREE.Vector3();
   ctx.add(root, dur, (t) => {
+    gust.position.lerpVectors(fromG, toC, t);
+    gust.position.y += 0.18;
+    ctx.faceDir(gust, dir);
+    gust.rotateX(Math.PI * 0.5);
+    gust.scale.setScalar(Math.max(0.01, 1.35 * popEnv(t)));
     for (const g of grains) {
       tmp.lerpVectors(fromG, toC, t);
       g.position.set(
@@ -5518,7 +5715,7 @@ function handleSandattack(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
         tmp.z + right.z * g.userData.spread * t
       );
       g.rotation.set(t * 9, t * 7, 0);
-      g.scale.setScalar(Math.max(0.01, 0.22 * (1 - t * 0.55)));
+      g.scale.setScalar(Math.max(0.01, 0.24 * (1 - t * 0.55)));
     }
   });
   return { handled: true, travelMs: Math.round(dur * 1000) };
@@ -6190,11 +6387,16 @@ function handleLeer(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     root.add(b);
     beams.push(b);
   }
-  root.add(eyePair);
+  const lockRing = new THREE.Mesh(getReticleGeo(geos), eyeMat);
+  lockRing.position.copy(toC);
+  ctx.faceDir(lockRing, dir);
+  root.add(eyePair, lockRing);
   const dur = 0.46 * durScale;
   ctx.add(root, dur, (t) => {
     const pop = Math.max(0.01, popEnv(t));
     eyePair.scale.setScalar(1.25 * pop);
+    lockRing.rotation.z = t * 9;
+    lockRing.scale.setScalar(Math.max(0.01, (1.45 - t * 0.55) * pop));
     for (const b of beams) b.scale.set(0.42 * pop, dist, 0.42 * pop);
   });
   return { handled: true, travelMs: Math.round(dur * 1000) };

@@ -335,6 +335,95 @@ function createSandTexture() {
   });
 }
 
+function buildGridChunkGeometry({
+  width,
+  depth,
+  segX,
+  segZ,
+  vyGrid,
+  ix0,
+  ix1,
+  iz0,
+  iz1,
+  computeTriShade = null,
+}) {
+  const cols = segX + 1;
+  const segW = width / segX;
+  const segH = depth / segZ;
+  const halfW = width * 0.5;
+  const halfH = depth * 0.5;
+
+  const cellX = ix1 - ix0;
+  const cellZ = iz1 - iz0;
+  const vertCount = cellX * cellZ * 6;
+  const positions = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const colors = computeTriShade ? new Float32Array(vertCount * 3) : null;
+
+  let pOff = 0;
+  let uOff = 0;
+  let cOff = 0;
+
+  const writeTri = (gx0, gz0, gx1, gz1, gx2, gz2) => {
+    const x0 = gx0 * segW - halfW;
+    const z0 = gz0 * segH - halfH;
+    const y0 = vyGrid[gz0 * cols + gx0];
+
+    const x1 = gx1 * segW - halfW;
+    const z1 = gz1 * segH - halfH;
+    const y1 = vyGrid[gz1 * cols + gx1];
+
+    const x2 = gx2 * segW - halfW;
+    const z2 = gz2 * segH - halfH;
+    const y2 = vyGrid[gz2 * cols + gx2];
+
+    positions[pOff] = x0;
+    positions[pOff + 1] = y0;
+    positions[pOff + 2] = z0;
+    positions[pOff + 3] = x1;
+    positions[pOff + 4] = y1;
+    positions[pOff + 5] = z1;
+    positions[pOff + 6] = x2;
+    positions[pOff + 7] = y2;
+    positions[pOff + 8] = z2;
+    pOff += 9;
+
+    uvs[uOff] = gx0 / segX;
+    uvs[uOff + 1] = 1 - gz0 / segZ;
+    uvs[uOff + 2] = gx1 / segX;
+    uvs[uOff + 3] = 1 - gz1 / segZ;
+    uvs[uOff + 4] = gx2 / segX;
+    uvs[uOff + 5] = 1 - gz2 / segZ;
+    uOff += 6;
+
+    if (colors) {
+      const shade = computeTriShade((x0 + x1 + x2) / 3, (z0 + z1 + z2) / 3);
+      for (let v = 0; v < 9; v++) {
+        colors[cOff + v] = shade;
+      }
+      cOff += 9;
+    }
+  };
+
+  for (let gz = iz0; gz < iz1; gz++) {
+    for (let gx = ix0; gx < ix1; gx++) {
+      writeTri(gx, gz, gx, gz + 1, gx + 1, gz);
+      writeTri(gx, gz + 1, gx + 1, gz + 1, gx + 1, gz);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  if (colors) {
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 export function buildPokeredTerrainMesh({
   POKERED_W,
   POKERED_H,
@@ -354,21 +443,24 @@ export function buildPokeredTerrainMesh({
   const worldH = POKERED_H * TILE_SIZE; // 504
   const segX = 220;
   const segZ = 232;
+  const chunksX = 6;
+  const chunksZ = 6;
 
-  const indexedGeo = new THREE.PlaneGeometry(worldW, worldH, segX, segZ);
-  indexedGeo.rotateX(-Math.PI / 2);
-
-  const ipos = indexedGeo.attributes.position;
   const cols = segX + 1;
+  const segW = worldW / segX;
+  const segH = worldH / segZ;
+  const halfW = worldW * 0.5;
+  const halfH = worldH * 0.5;
+  const vyGrid = new Float32Array(cols * (segZ + 1));
+
   for (let gz = 0; gz <= segZ; gz++) {
+    const vz = gz * segH - halfH;
+    const tz = Math.max(0, Math.min(POKERED_H - 1, Math.floor((vz + halfH) / TILE_SIZE)));
     for (let gx = 0; gx <= segX; gx++) {
-      const idx = gz * cols + gx;
-      const vx = ipos.getX(idx);
-      const vz = ipos.getZ(idx);
+      const vx = gx * segW - halfW;
       let vy = getTerrainHeight(vx, vz);
 
-      const tx = Math.max(0, Math.min(POKERED_W - 1, Math.floor((vx + worldW * 0.5) / TILE_SIZE)));
-      const tz = Math.max(0, Math.min(POKERED_H - 1, Math.floor((vz + worldH * 0.5) / TILE_SIZE)));
+      const tx = Math.max(0, Math.min(POKERED_W - 1, Math.floor((vx + halfW) / TILE_SIZE)));
       const code = getPokeredTile(tx, tz);
       const mapInfo = getPokeredMapAt ? getPokeredMapAt(tx, tz) : null;
       const mapKey = mapInfo?.key || '';
@@ -379,14 +471,9 @@ export function buildPokeredTerrainMesh({
         const jitter = (hash2D(gx, gz, 41) - 0.5) * 0.068; // [-0.034, +0.034]
         vy += jitter;
       }
-      ipos.setY(idx, vy);
+      vyGrid[gz * cols + gx] = vy;
     }
   }
-  ipos.needsUpdate = true;
-
-  const geo = indexedGeo.toNonIndexed();
-  indexedGeo.dispose();
-  geo.computeVertexNormals();
 
   // Visual-only path promotion (never modifies pokeredWorldGrid collision data)
   const visualCode = new Uint8Array(POKERED_W * POKERED_H);
@@ -987,9 +1074,40 @@ vec3 pokeredComputeGrassCol(
       );
   };
 
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  mesh.userData.terrainTextures = [
+  const group = new THREE.Group();
+  group.name = 'PokeredTerrainChunks';
+
+  for (let cz = 0; cz < chunksZ; cz++) {
+    const iz0 = Math.floor((cz * segZ) / chunksZ);
+    const iz1 = Math.floor(((cz + 1) * segZ) / chunksZ);
+    for (let cx = 0; cx < chunksX; cx++) {
+      const ix0 = Math.floor((cx * segX) / chunksX);
+      const ix1 = Math.floor(((cx + 1) * segX) / chunksX);
+      const chunkGeo = buildGridChunkGeometry({
+        width: worldW,
+        depth: worldH,
+        segX,
+        segZ,
+        vyGrid,
+        ix0,
+        ix1,
+        iz0,
+        iz1,
+      });
+      const chunkMesh = new THREE.Mesh(chunkGeo, mat);
+      chunkMesh.name = `PokeredTerrainChunk_${cx}_${cz}`;
+      chunkMesh.receiveShadow = true;
+      chunkMesh.castShadow = false;
+      chunkMesh.frustumCulled = true;
+      chunkMesh.updateMatrix();
+      chunkMesh.matrixAutoUpdate = false;
+      group.add(chunkMesh);
+    }
+  }
+
+  group.updateMatrix();
+  group.matrixAutoUpdate = false;
+  group.userData.terrainTextures = [
     tileDataTex,
     grassTex,
     dirtTex,
@@ -998,7 +1116,7 @@ vec3 pokeredComputeGrassCol(
     turfTex,
     sandTex,
   ];
-  return mesh;
+  return group;
 }
 
 export function buildPokeredWaterMesh({
@@ -1018,21 +1136,16 @@ export function buildPokeredWaterMesh({
   const depth = 540;
   const segX = 78;
   const segZ = 80;
+  const chunksX = 6;
+  const chunksZ = 6;
 
-  const indexed = new THREE.PlaneGeometry(width, depth, segX, segZ);
-  indexed.rotateX(-Math.PI / 2);
-
-  const ipos = indexed.attributes.position;
   const cols = segX + 1;
+  const vyGrid = new Float32Array(cols * (segZ + 1));
   for (let gz = 0; gz <= segZ; gz++) {
     for (let gx = 0; gx <= segX; gx++) {
-      const idx = gz * cols + gx;
-      const vy = (hash2D(gx, gz, 25) - 0.5) * 0.055;
-      ipos.setY(idx, vy);
+      vyGrid[gz * cols + gx] = (hash2D(gx, gz, 25) - 0.5) * 0.055;
     }
   }
-  const geo = indexed.toNonIndexed();
-  indexed.dispose();
 
   // Compute exact Euclidean distance-to-land field (in tiles) across POKERED_W x POKERED_H
   const count = POKERED_W * POKERED_H;
@@ -1114,25 +1227,12 @@ export function buildPokeredWaterMesh({
   waterDistTex.generateMipmaps = false;
   waterDistTex.needsUpdate = true;
 
-  // Per-facet subtle low-poly brightness variation
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i += 3) {
-    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
-    const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+  const computeTriShade = (cx, cz) => {
     const { tx, tz } = worldToTile(cx, cz);
     const f1 = hash2D(tx, tz, 29);
     const f2 = hash2D(Math.round(cx * 2), Math.round(cz * 2), 31);
-    const shade = 0.94 + (f1 * 0.55 + f2 * 0.45) * 0.12;
-    for (let v = 0; v < 3; v++) {
-      const vi = (i + v) * 3;
-      colors[vi] = shade;
-      colors[vi + 1] = shade;
-      colors[vi + 2] = shade;
-    }
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
+    return 0.94 + (f1 * 0.55 + f2 * 0.45) * 0.12;
+  };
 
   const mat = new THREE.MeshPhongMaterial({
     vertexColors: true,
@@ -1224,9 +1324,66 @@ vec3 waterSrgbToLin(vec3 c) {
       );
   };
 
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0, SEA_Y, 0);
-  mesh.receiveShadow = Boolean(receiveShadow);
-  mesh.userData.waterTextures = [waterDistTex];
-  return mesh;
+  const group = new THREE.Group();
+  group.name = 'PokeredWaterChunks';
+  group.position.set(0, SEA_Y, 0);
+
+  const segW = width / segX;
+  const segH = depth / segZ;
+  const halfW = width * 0.5;
+  const halfH = depth * 0.5;
+
+  for (let cz = 0; cz < chunksZ; cz++) {
+    const iz0 = Math.floor((cz * segZ) / chunksZ);
+    const iz1 = Math.floor(((cz + 1) * segZ) / chunksZ);
+    const zMin = iz0 * segH - halfH;
+    const zMax = iz1 * segH - halfH;
+    const tz0 = Math.floor((zMin + worldH * 0.5) / TILE_SIZE) - 2;
+    const tz1 = Math.floor((zMax + worldH * 0.5) / TILE_SIZE) + 2;
+
+    for (let cx = 0; cx < chunksX; cx++) {
+      const ix0 = Math.floor((cx * segX) / chunksX);
+      const ix1 = Math.floor(((cx + 1) * segX) / chunksX);
+      const xMin = ix0 * segW - halfW;
+      const xMax = ix1 * segW - halfW;
+      const tx0 = Math.floor((xMin + worldW * 0.5) / TILE_SIZE) - 2;
+      const tx1 = Math.floor((xMax + worldW * 0.5) / TILE_SIZE) + 2;
+
+      let hasWater = false;
+      for (let tz = tz0; tz <= tz1 && !hasWater; tz++) {
+        for (let tx = tx0; tx <= tx1; tx++) {
+          const c = getPokeredTile(tx, tz);
+          if (c === TILE_CODES.WATER || c === TILE_CODES.VOID) {
+            hasWater = true;
+            break;
+          }
+        }
+      }
+      if (!hasWater) continue;
+
+      const chunkGeo = buildGridChunkGeometry({
+        width,
+        depth,
+        segX,
+        segZ,
+        vyGrid,
+        ix0,
+        ix1,
+        iz0,
+        iz1,
+        computeTriShade,
+      });
+      const chunkMesh = new THREE.Mesh(chunkGeo, mat);
+      chunkMesh.name = `PokeredWaterChunk_${cx}_${cz}`;
+      chunkMesh.receiveShadow = Boolean(receiveShadow);
+      chunkMesh.castShadow = false;
+      chunkMesh.frustumCulled = true;
+      chunkMesh.updateMatrix();
+      chunkMesh.matrixAutoUpdate = false;
+      group.add(chunkMesh);
+    }
+  }
+
+  group.userData.waterTextures = [waterDistTex];
+  return group;
 }

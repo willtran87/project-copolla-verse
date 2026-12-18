@@ -358,6 +358,7 @@ export class BattleArenaEnvironment {
     this.group.add(this.root);
 
     this._groundTexCache = new Map();
+    this._geoCache = new Map();
     this._geometries = [];
     this._materials = [];
     this._textures = [];
@@ -380,6 +381,15 @@ export class BattleArenaEnvironment {
 
   _trackGeo(geo) {
     this._geometries.push(geo);
+    return geo;
+  }
+
+  _getGeo(key, factory) {
+    let geo = this._geoCache.get(key);
+    if (!geo) {
+      geo = this._trackGeo(factory());
+      this._geoCache.set(key, geo);
+    }
     return geo;
   }
 
@@ -461,7 +471,7 @@ export class BattleArenaEnvironment {
     group.position.set(ox, oy, oz);
     group.scale.setScalar(scale);
 
-    const trunkGeo = this._trackGeo(new THREE.CylinderGeometry(0.22, 0.32, 1.5, 7));
+    const trunkGeo = this._getGeo('tree_trunk', () => new THREE.CylinderGeometry(0.22, 0.32, 1.5, 7));
     const trunkMat = this._trackMat(makeFlatMat({ color: 0x6b4423 }));
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);
     trunk.position.y = 0.75;
@@ -471,14 +481,17 @@ export class BattleArenaEnvironment {
       const leafColor = snow ? 0x2d5e4e : 0x2e7d32;
       const leafColorTop = snow ? 0x9fb8c7 : 0x4caf50;
       for (let i = 0; i < 3; i++) {
-        const coneGeo = this._trackGeo(new THREE.ConeGeometry(1.25 - i * 0.28, 1.45 - i * 0.15, 7));
+        const coneGeo = this._getGeo(
+          `tree_pine_cone_${i}`,
+          () => new THREE.ConeGeometry(1.25 - i * 0.28, 1.45 - i * 0.15, 7)
+        );
         const coneMat = this._trackMat(makeFlatMat({ color: i === 2 && snow ? leafColorTop : leafColor }));
         const cone = new THREE.Mesh(coneGeo, coneMat);
         cone.position.y = 1.65 + i * 0.88;
         group.add(cone);
       }
     } else {
-      const crownGeo = this._trackGeo(new THREE.DodecahedronGeometry(1.15, 0));
+      const crownGeo = this._getGeo('tree_oak_crown', () => new THREE.DodecahedronGeometry(1.15, 0));
       const crownMat = this._trackMat(makeFlatMat({ color: snow ? 0x8fb5a8 : 0x3b8c3f }));
       const crown = new THREE.Mesh(crownGeo, crownMat);
       crown.position.y = 2.25;
@@ -492,7 +505,7 @@ export class BattleArenaEnvironment {
 
   _addClouds(parent, color = 0xdbe6f0, count = 6, height = 8.2) {
     const cloudMat = this._trackMat(makeFlatMat({ color, roughness: 0.95 }));
-    const puffGeo = this._trackGeo(new THREE.DodecahedronGeometry(0.95, 0));
+    const puffGeo = this._getGeo('cloud_puff', () => new THREE.DodecahedronGeometry(0.95, 0));
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2 + 0.3;
       const radius = 16 + (i % 3) * 3.5;
@@ -527,7 +540,7 @@ export class BattleArenaEnvironment {
   }
 
   _addBoulder(parent, x, z, sx = 1.0, sy = 0.8, sz = 1.0, color = 0x7c746b) {
-    const geo = this._trackGeo(new THREE.DodecahedronGeometry(0.85, 0));
+    const geo = this._getGeo('boulder', () => new THREE.DodecahedronGeometry(0.85, 0));
     const mat = this._trackMat(makeFlatMat({ color, roughness: 0.92 }));
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(this.origin.x + x, this.origin.y + sy * 0.35, this.origin.z + z);
@@ -538,7 +551,7 @@ export class BattleArenaEnvironment {
   }
 
   _addGrassTuft(parent, x, z, color = 0x4ca64a, scale = 1) {
-    const bladeGeo = this._trackGeo(new THREE.ConeGeometry(0.11, 0.55, 4));
+    const bladeGeo = this._getGeo('grass_blade', () => new THREE.ConeGeometry(0.11, 0.55, 4));
     const mat = this._trackMat(makeFlatMat({ color }));
     const g = new THREE.Group();
     g.position.set(this.origin.x + x, this.origin.y, this.origin.z + z);
@@ -559,21 +572,30 @@ export class BattleArenaEnvironment {
     g.position.set(this.origin.x + x, this.origin.y + y, this.origin.z + z);
     g.rotation.y = rotY;
 
-    const rodGeo = this._trackGeo(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 8));
-    rodGeo.rotateZ(Math.PI / 2);
+    const rodGeo = this._getGeo('banner_rod', () => {
+      const geo = new THREE.CylinderGeometry(0.05, 0.05, 1.1, 8);
+      geo.rotateZ(Math.PI / 2);
+      return geo;
+    });
     const rodMat = this._trackMat(makeMat({ color: trimHex, metalness: 0.5, roughness: 0.35 }));
     const rod = new THREE.Mesh(rodGeo, rodMat);
     g.add(rod);
 
-    const clothGeo = this._trackGeo(new THREE.BoxGeometry(0.88, 2.2, 0.05));
-    clothGeo.translate(0, -1.12, 0);
+    const clothGeo = this._getGeo('banner_cloth', () => {
+      const geo = new THREE.BoxGeometry(0.88, 2.2, 0.05);
+      geo.translate(0, -1.12, 0);
+      return geo;
+    });
     const clothMat = this._trackMat(makeMat({ color: colorHex, roughness: 0.78 }));
     const cloth = new THREE.Mesh(clothGeo, clothMat);
     g.add(cloth);
 
-    const emblemGeo = this._trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.07, 16));
-    emblemGeo.rotateX(Math.PI / 2);
-    emblemGeo.translate(0, -0.95, 0);
+    const emblemGeo = this._getGeo('banner_emblem', () => {
+      const geo = new THREE.CylinderGeometry(0.22, 0.22, 0.07, 16);
+      geo.rotateX(Math.PI / 2);
+      geo.translate(0, -0.95, 0);
+      return geo;
+    });
     const emblem = new THREE.Mesh(emblemGeo, rodMat);
     g.add(emblem);
 
@@ -600,6 +622,51 @@ export class BattleArenaEnvironment {
     this._buildWaterBiome();
     this._buildFrostBiome();
     this._buildSummitBiome();
+    this._freezeStaticArenaMeshes();
+  }
+
+  _freezeStaticArenaMeshes() {
+    const dynamicOrAncestor = new Set();
+    const markWithAncestors = (obj) => {
+      let cur = obj;
+      while (cur) {
+        if (dynamicOrAncestor.has(cur)) break;
+        dynamicOrAncestor.add(cur);
+        if (cur === this.root) break;
+        cur = cur.parent;
+      }
+    };
+
+    dynamicOrAncestor.add(this.root);
+    for (const g of this.biomeGroups.values()) {
+      dynamicOrAncestor.add(g);
+    }
+
+    for (const c of this._clouds) {
+      markWithAncestors(c.group);
+    }
+    for (const item of this._swayItems) {
+      markWithAncestors(item.obj);
+    }
+    for (const f of this._brazierFlames) {
+      markWithAncestors(f.mesh);
+    }
+    for (const wr of this._waterRings) {
+      markWithAncestors(wr.ring);
+    }
+
+    for (const disc of this.contactShadows) {
+      disc.updateMatrix();
+      disc.matrixAutoUpdate = false;
+    }
+
+    for (const g of this.biomeGroups.values()) {
+      g.traverse((obj) => {
+        if (dynamicOrAncestor.has(obj)) return;
+        obj.updateMatrix();
+        obj.matrixAutoUpdate = false;
+      });
+    }
   }
 
   _buildMeadowBiome() {
@@ -611,7 +678,10 @@ export class BattleArenaEnvironment {
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       const r = 19.5 + (i % 2) * 3.5;
-      const hillGeo = this._trackGeo(new THREE.SphereGeometry(5.2 + (i % 3) * 1.4, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5));
+      const hillGeo = this._getGeo(
+        `meadow_hill_${i % 3}`,
+        () => new THREE.SphereGeometry(5.2 + (i % 3) * 1.4, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)
+      );
       const hill = new THREE.Mesh(hillGeo, i % 2 === 0 ? hillMat : hillMatFar);
       hill.position.set(this.origin.x + Math.cos(a) * r, this.origin.y - 0.1, this.origin.z + Math.sin(a) * r);
       hill.scale.set(1.3, 0.48 + (i % 3) * 0.12, 1.0);
@@ -772,16 +842,18 @@ export class BattleArenaEnvironment {
     g.add(backRail);
 
     // Side walls
+    const sideWallGeo = this._getGeo('lab_side_wall', () => new THREE.BoxGeometry(0.4, 6.2, 16.0));
+    const sideBaseGeo = this._getGeo('lab_side_base', () => new THREE.BoxGeometry(0.46, 1.45, 16.0));
     for (const [sx, rotY] of [
       [-9.0, 0],
       [11.0, 0],
     ]) {
-      const sideWall = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.4, 6.2, 16.0)), wallMat);
+      const sideWall = new THREE.Mesh(sideWallGeo, wallMat);
       sideWall.position.set(this.origin.x + sx, this.origin.y + 3.1, this.origin.z - 1.0);
       sideWall.rotation.y = rotY;
       g.add(sideWall);
 
-      const sideBase = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.46, 1.45, 16.0)), wainscotMat);
+      const sideBase = new THREE.Mesh(sideBaseGeo, wainscotMat);
       sideBase.position.set(this.origin.x + sx, this.origin.y + 0.72, this.origin.z - 1.0);
       g.add(sideBase);
     }
@@ -803,7 +875,10 @@ export class BattleArenaEnvironment {
       [0, 0, 0.1, 2.3],
     ];
     for (const [fx, fy, fw, fh] of frameParts) {
-      const bar = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(fw, fh, 0.14)), trimMat);
+      const bar = new THREE.Mesh(
+        this._getGeo(`lab_win_bar_${fw}_${fh}`, () => new THREE.BoxGeometry(fw, fh, 0.14)),
+        trimMat
+      );
       bar.position.set(this.origin.x + 0.6 + fx, this.origin.y + 3.65 + fy, this.origin.z - 8.5);
       g.add(bar);
     }
@@ -821,9 +896,10 @@ export class BattleArenaEnvironment {
     );
     tableCloth.position.y = 1.05;
     tableGroup.add(tableCloth);
+    const tableLegGeo = this._getGeo('lab_table_leg', () => new THREE.BoxGeometry(0.14, 0.92, 0.14));
     for (const lx of [-1.35, 1.35]) {
       for (const lz of [-0.46, 0.46]) {
-        const leg = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.14, 0.92, 0.14)), woodMat);
+        const leg = new THREE.Mesh(tableLegGeo, woodMat);
         leg.position.set(lx, 0.46, lz);
         tableGroup.add(leg);
       }
@@ -846,6 +922,7 @@ export class BattleArenaEnvironment {
 
     // Tall Research Bookshelves on back-left and side wall
     const shelfBookColors = [0xb93838, 0x2f6fa8, 0x3b8c52, 0xc7922c, 0x6b4c9a];
+    const shelfFrameGeo = this._getGeo('lab_shelf_frame', () => new THREE.BoxGeometry(2.4, 3.6, 0.72));
     for (const [bx, bz, rotY] of [
       [-6.5, -7.8, 0.08],
       [-8.3, -4.5, Math.PI / 2],
@@ -854,13 +931,13 @@ export class BattleArenaEnvironment {
       const shelf = new THREE.Group();
       shelf.position.set(this.origin.x + bx, this.origin.y, this.origin.z + bz);
       shelf.rotation.y = rotY;
-      const frame = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(2.4, 3.6, 0.72)), woodMat);
+      const frame = new THREE.Mesh(shelfFrameGeo, woodMat);
       frame.position.y = 1.8;
       shelf.add(frame);
       for (let row = 0; row < 3; row++) {
         for (let b = 0; b < 6; b++) {
           const book = new THREE.Mesh(
-            this._trackGeo(new THREE.BoxGeometry(0.28, 0.52 + (b % 2) * 0.1, 0.5)),
+            this._getGeo(`lab_book_${b % 2}`, () => new THREE.BoxGeometry(0.28, 0.52 + (b % 2) * 0.1, 0.5)),
             this._trackMat(makeMat({ color: shelfBookColors[(row * 6 + b) % shelfBookColors.length] }))
           );
           book.position.set(-0.82 + b * 0.33, 0.82 + row * 0.95, 0.18);
@@ -877,8 +954,9 @@ export class BattleArenaEnvironment {
     const deskTop = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(2.4, 0.14, 1.1)), darkMetalMat);
     deskTop.position.y = 0.95;
     deskGroup.add(deskTop);
+    const deskLegGeo = this._getGeo('lab_desk_leg', () => new THREE.BoxGeometry(0.12, 0.92, 0.85));
     for (const lx of [-1.0, 1.0]) {
-      const leg = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(0.12, 0.92, 0.85)), darkMetalMat);
+      const leg = new THREE.Mesh(deskLegGeo, darkMetalMat);
       leg.position.set(lx, 0.46, 0);
       deskGroup.add(leg);
     }
@@ -894,8 +972,9 @@ export class BattleArenaEnvironment {
     g.add(deskGroup);
 
     // Overhead ceiling beams & pendant lamps
+    const beamGeo = this._getGeo('lab_ceiling_beam', () => new THREE.BoxGeometry(20.5, 0.28, 0.36));
     for (const bz of [-3.5, -7.2]) {
-      const beam = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(20.5, 0.28, 0.36)), trimMat);
+      const beam = new THREE.Mesh(beamGeo, trimMat);
       beam.position.set(this.origin.x + 1.0, this.origin.y + 6.1, this.origin.z + bz);
       g.add(beam);
     }
@@ -910,11 +989,12 @@ export class BattleArenaEnvironment {
     const steelMat = this._trackMat(makeMat({ color: 0x3b4454, metalness: 0.5, roughness: 0.45 }));
 
     // Curved spectator bleachers along the back & sides
+    const stepGeo = this._getGeo('gym_bleacher_step', () => new THREE.BoxGeometry(3.2, 0.75, 1.35));
     for (let seg = 0; seg < 11; seg++) {
       const ang = -Math.PI * 0.92 + (seg / 10) * Math.PI * 1.1;
       for (let tier = 0; tier < 3; tier++) {
         const r = 10.6 + tier * 1.45;
-        const step = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(3.2, 0.75, 1.35)), tier % 2 === 0 ? stoneMat : seatMat);
+        const step = new THREE.Mesh(stepGeo, tier % 2 === 0 ? stoneMat : seatMat);
         step.position.set(this.origin.x + Math.cos(ang) * r, this.origin.y + 0.38 + tier * 0.68, this.origin.z + Math.sin(ang) * r);
         step.rotation.y = -ang + Math.PI / 2;
         g.add(step);
@@ -944,12 +1024,13 @@ export class BattleArenaEnvironment {
     truss.position.set(this.origin.x, this.origin.y + 6.9, this.origin.z);
     g.add(truss);
 
+    const lampGeo = this._getGeo('gym_lamp', () => new THREE.BoxGeometry(1.1, 0.35, 0.45));
     for (const [lx, lz] of [
       [-6.5, -6.5],
       [0, -9.2],
       [6.5, -6.5],
     ]) {
-      const lamp = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(1.1, 0.35, 0.45)), lampMat);
+      const lamp = new THREE.Mesh(lampGeo, lampMat);
       lamp.position.set(this.origin.x + lx, this.origin.y + 6.75, this.origin.z + lz);
       lamp.lookAt(this.origin.x, this.origin.y, this.origin.z);
       g.add(lamp);
@@ -981,7 +1062,10 @@ export class BattleArenaEnvironment {
       const pz = this.origin.z + Math.sin(a) * r;
       if (!isClearSightline(px, pz, this.origin)) continue;
       const h = 3.5 + (i % 4) * 1.4;
-      const col = new THREE.Mesh(this._trackGeo(new THREE.ConeGeometry(1.75 + (i % 2) * 0.6, h, 6)), i % 2 === 0 ? rockMat : spireMat);
+      const col = new THREE.Mesh(
+        this._getGeo(`cave_stalagmite_${i % 4}`, () => new THREE.ConeGeometry(1.75 + (i % 2) * 0.6, h, 6)),
+        i % 2 === 0 ? rockMat : spireMat
+      );
       col.position.set(px, this.origin.y + h * 0.45, pz);
       col.rotation.y = a;
       g.add(col);
@@ -1032,7 +1116,10 @@ export class BattleArenaEnvironment {
       if (!isClearSightline(px, pz, this.origin)) continue;
       const h = 2.8 + (i % 4) * 1.15;
       const mesa = new THREE.Mesh(
-        this._trackGeo(new THREE.CylinderGeometry(1.1 + (i % 2) * 0.5, 2.1 + (i % 3) * 0.4, h, 7)),
+        this._getGeo(
+          `rock_mesa_${i % 2}_${i % 3}_${i % 4}`,
+          () => new THREE.CylinderGeometry(1.1 + (i % 2) * 0.5, 2.1 + (i % 3) * 0.4, h, 7)
+        ),
         i % 2 === 0 ? mesaMat : spireMat
       );
       mesa.position.set(px, this.origin.y + h * 0.48, pz);
@@ -1067,7 +1154,10 @@ export class BattleArenaEnvironment {
       const pz = this.origin.z + Math.sin(a) * r;
       if (!isClearSightline(px, pz, this.origin)) continue;
       const h = 3.2 + (i % 4) * 1.4;
-      const spire = new THREE.Mesh(this._trackGeo(new THREE.ConeGeometry(1.5, h, 6)), basaltMat);
+      const spire = new THREE.Mesh(
+        this._getGeo(`ember_spire_${i % 4}`, () => new THREE.ConeGeometry(1.5, h, 6)),
+        basaltMat
+      );
       spire.position.set(px, this.origin.y + h * 0.45, pz);
       spire.rotation.y = a;
       g.add(spire);
@@ -1157,7 +1247,10 @@ export class BattleArenaEnvironment {
       if (!isClearSightline(px, pz, this.origin)) continue;
       if (i % 2 === 0) {
         const h = 2.6 + (i % 4) * 1.1;
-        const spire = new THREE.Mesh(this._trackGeo(new THREE.ConeGeometry(0.85, h, 5)), iceMat);
+        const spire = new THREE.Mesh(
+          this._getGeo(`frost_spire_${i % 4}`, () => new THREE.ConeGeometry(0.85, h, 5)),
+          iceMat
+        );
         spire.position.set(px, this.origin.y + h * 0.48, pz);
         spire.rotation.y = a;
         g.add(spire);
@@ -1166,12 +1259,16 @@ export class BattleArenaEnvironment {
       }
     }
 
+    const driftGeo = this._getGeo(
+      'frost_drift',
+      () => new THREE.SphereGeometry(2.1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5)
+    );
     for (const [sx, sz] of [
       [-6.5, -7.2],
       [6.4, -7.2],
       [8.2, 2.4],
     ]) {
-      const drift = new THREE.Mesh(this._trackGeo(new THREE.SphereGeometry(2.1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5)), snowMat);
+      const drift = new THREE.Mesh(driftGeo, snowMat);
       drift.position.set(this.origin.x + sx, this.origin.y - 0.05, this.origin.z + sz);
       drift.scale.set(1.4, 0.4, 1.0);
       g.add(drift);
@@ -1292,5 +1389,6 @@ export class BattleArenaEnvironment {
     this._materials.length = 0;
     this._textures.length = 0;
     this._groundTexCache.clear();
+    this._geoCache.clear();
   }
 }

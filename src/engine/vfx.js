@@ -1649,7 +1649,7 @@ export class VfxManager {
     } = opts;
 
     const from = toVec3(fromPos, new THREE.Vector3());
-    const to = toVec3(toPos, new THREE.Vector3());
+    const to = toVec3(toPos, _tmpVecA);
     const dir = new THREE.Vector3().subVectors(to, from);
     const rawLen = dir.length();
     const len = Math.max(0.25, rawLen);
@@ -1851,10 +1851,11 @@ export class VfxManager {
       indices[iBase + 9] = vBase + 4; indices[iBase + 10] = vBase + 6; indices[iBase + 11] = vBase + 7;
     }
 
-    const dir = new THREE.Vector3().subVectors(to, from);
+    const dir = _tmpVecA.subVectors(to, from);
     const rawLen = dir.length();
     const totalLen = Math.max(0.2, rawLen);
-    const dirNorm = rawLen < 1e-6 ? new THREE.Vector3(0, 1, 0) : dir.clone().divideScalar(rawLen);
+    const dirNorm = new THREE.Vector3(0, 1, 0);
+    if (rawLen >= 1e-6) dirNorm.copy(dir).divideScalar(rawLen);
     const refUp = Math.abs(dirNorm.y) > 0.9 ? X_AXIS : Y_AXIS;
     const basisU = new THREE.Vector3().crossVectors(dirNorm, refUp).normalize();
     const basisV = new THREE.Vector3().crossVectors(dirNorm, basisU).normalize();
@@ -1910,12 +1911,13 @@ export class VfxManager {
       for (let b = 0; b < branchCount; b++) {
         const startIdx = 1 + Math.floor(Math.random() * Math.max(1, segCount - 2));
         const startPt = mainPts[startIdx];
-        const branchDir = dirNorm.clone()
+        const branchDir = _tmpVecA
+          .copy(dirNorm)
           .addScaledVector(basisU, (Math.random() - 0.5) * 1.9)
           .addScaledVector(basisV, (Math.random() - 0.5) * 1.9)
           .normalize();
         const branchLen = totalLen * (0.24 + Math.random() * 0.28);
-        const endPt = startPt.clone().addScaledVector(branchDir, branchLen);
+        const endPt = _tmpVecB.copy(startPt).addScaledVector(branchDir, branchLen);
 
         for (let k = 0; k <= branchSegs; k++) {
           const bf = k / branchSegs;
@@ -2144,8 +2146,8 @@ export class VfxManager {
       onImpact = null,
     } = opts;
 
-    const from = toVec3(fromPos, new THREE.Vector3());
-    const to = toVec3(toPos, new THREE.Vector3());
+    const from = toVec3(fromPos, _tmpVecA);
+    const to = toVec3(toPos, _tmpVecB);
     const pal = resolvePalette(style);
     const cMain = toColor(color ?? pal[0], pal[0], new THREE.Color());
     const cCore = toColor(pal[2], 0xffffff, new THREE.Color());
@@ -2261,7 +2263,6 @@ export class VfxManager {
       let trailAccum = 0;
       let impacted = false;
       const prevPos = startPos.clone();
-      const tangent = new THREE.Vector3();
 
       this.activeEffects.push({
         type: 'projectile',
@@ -2284,9 +2285,9 @@ export class VfxManager {
           group.position.y += 4 * arcHeight * ft * (1 - ft);
 
           if (shape === 'shard' || shape === 'leaf') {
-            tangent.subVectors(group.position, prevPos);
-            if (tangent.lengthSq() > 1e-6) {
-              group.lookAt(group.position.x + tangent.x, group.position.y + tangent.y, group.position.z + tangent.z);
+            _tmpVecA.subVectors(group.position, prevPos);
+            if (_tmpVecA.lengthSq() > 1e-6) {
+              group.lookAt(group.position.x + _tmpVecA.x, group.position.y + _tmpVecA.y, group.position.z + _tmpVecA.z);
             }
             if (shape === 'leaf') {
               group.rotateZ(elapsedFlight * spin);

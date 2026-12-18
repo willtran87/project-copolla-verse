@@ -74,6 +74,8 @@ const ARENA_ORIGIN = new THREE.Vector3(0, 80, 0);
 const PLAYER_POS = new THREE.Vector3(-1.9, 80.02, 2.0);
 const WILD_POS = new THREE.Vector3(2.0, 80.02, -2.0);
 const TRAINER_NPC_POS = new THREE.Vector3(3.25, 80.02, -3.45);
+const _tmpVecA = new THREE.Vector3();
+const _tmpVecB = new THREE.Vector3();
 
 /** Orient `obj` around Y so its glTF front (+Z, from Blender -Y) faces `toPos`. */
 function faceTargetYaw(obj, fromPos, toPos) {
@@ -972,7 +974,7 @@ export class BattleScene {
       const isLegendary =
         this.mode === 'legendary' || Boolean(SPECIES[this.wildCreature.speciesId]?.isLegendary);
       this.battleVfx?.playSendOut(
-        WILD_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
+        _tmpVecA.set(WILD_POS.x, WILD_POS.y + 0.7, WILD_POS.z),
         this.wildCreature.type,
         { isLegendary, animOff }
       );
@@ -996,7 +998,7 @@ export class BattleScene {
     this.trainerNpcModel?.play?.('Challenge', { loop: THREE.LoopOnce });
     audio.playCreatureCry?.(this.wildCreature.speciesId);
     this.battleVfx?.playSendOut(
-      WILD_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
+      _tmpVecA.set(WILD_POS.x, WILD_POS.y + 0.7, WILD_POS.z),
       this.wildCreature.type,
       { isLegendary: Boolean(SPECIES[this.wildCreature.speciesId]?.isLegendary), animOff }
     );
@@ -1008,7 +1010,7 @@ export class BattleScene {
     this.playerModel?.triggerJuice?.('sendout');
     audio.playCreatureCry?.(this.playerCreature.speciesId);
     this.battleVfx?.playSendOut(
-      PLAYER_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
+      _tmpVecA.set(PLAYER_POS.x, PLAYER_POS.y + 0.7, PLAYER_POS.z),
       this.playerCreature.type,
       { isLegendary: Boolean(SPECIES[this.playerCreature.speciesId]?.isLegendary), animOff }
     );
@@ -1173,6 +1175,37 @@ export class BattleScene {
     defModel.triggerJuice?.(resolved);
   }
 
+  /** Resolve live world-space spawn origin from attacker's anatomical anchor bone, keeping contact spawns ahead of root. */
+  _resolveMoveFromPos(atkModel, anchorKind = 'mouth', atkBasePos = null, toPos = null, minForward = 0) {
+    const resolvedAnchor = anchorKind || 'mouth';
+    let pos = atkModel?.getAnchorWorldPos?.(resolvedAnchor, toPos);
+    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !Number.isFinite(pos.z)) {
+      const base = atkModel?.root?.position || atkBasePos || PLAYER_POS;
+      pos = base.clone();
+      pos.y += resolvedAnchor === 'ground' ? 0.02 : 0.75;
+    } else {
+      pos = pos.clone();
+    }
+
+    if (minForward > 0 && toPos) {
+      const rootPos = atkModel?.root?.position || atkBasePos;
+      if (rootPos) {
+        const horiz = _tmpVecA.set(toPos.x - rootPos.x, 0, toPos.z - rootPos.z);
+        const horizLen = horiz.length();
+        if (horizLen > 1e-4) {
+          horiz.divideScalar(horizLen);
+          const proj = (pos.x - rootPos.x) * horiz.x + (pos.z - rootPos.z) * horiz.z;
+          if (proj < minForward) {
+            const push = minForward - proj;
+            pos.x += horiz.x * push;
+            pos.z += horiz.z * push;
+          }
+        }
+      }
+    }
+    return pos;
+  }
+
   pulseArenaLight(colorHex = 0xffffff, dipAmount = 0.45, duration = 0.35) {
     if (!this.active) return;
     this._lightPulse = {
@@ -1199,12 +1232,14 @@ export class BattleScene {
 
   async _animateContactLunge(atkModel, fromBasePos, toBasePos, animOff, phase = 'forward') {
     if (!atkModel?.root || !fromBasePos || !toBasePos) return;
-    const targetPos = new THREE.Vector3().lerpVectors(fromBasePos, toBasePos, 0.46);
     const totalMs = animOff ? 40 : phase === 'forward' ? 115 : 135;
     const steps = animOff ? 3 : 8;
     const stepMs = Math.max(10, Math.round(totalMs / steps));
     const startPos = atkModel.root.position.clone();
-    const endPos = phase === 'forward' ? targetPos : fromBasePos.clone();
+    const endPos =
+      phase === 'forward'
+        ? new THREE.Vector3().lerpVectors(fromBasePos, toBasePos, 0.46)
+        : fromBasePos.clone();
     const keepY = startPos.y;
 
     for (let i = 1; i <= steps; i++) {
@@ -1480,10 +1515,11 @@ export class BattleScene {
 
     this.enemyUsedItemCount += 1;
     audio.playHeal?.();
+    _tmpVecA.set(WILD_POS.x, WILD_POS.y + 0.75, WILD_POS.z);
     this.battleVfx?.playStatusMove(
       'heal',
-      WILD_POS.clone().add(new THREE.Vector3(0, 0.75, 0)),
-      WILD_POS.clone().add(new THREE.Vector3(0, 0.75, 0)),
+      _tmpVecA,
+      _tmpVecA,
       { style: 'Heal', animOff: this.options?.battleAnims === false }
     );
     this._emitUI(
@@ -1708,8 +1744,9 @@ export class BattleScene {
         const flashCol = creature.status === 'burn' ? 0xf97316 : 0xa855f7;
         model?.flash(flashCol, 180);
         if (model) {
-          const mPos = model.root.position.clone().add(new THREE.Vector3(0, 0.7, 0));
-          this.battleVfx?.playStatusMove('statusInflict', mPos, mPos, {
+          _tmpVecA.copy(model.root.position);
+          _tmpVecA.y += 0.7;
+          this.battleVfx?.playStatusMove('statusInflict', _tmpVecA, _tmpVecA, {
             style: creature.status === 'burn' ? 'Fire' : 'Poison',
             animOff: this.options?.battleAnims === false,
           });
@@ -1736,10 +1773,14 @@ export class BattleScene {
         model?.flash(0x22c55e, 180);
         oppModel?.flash(0x4ade80, 150);
         if (model && oppModel) {
+          _tmpVecA.copy(model.root.position);
+          _tmpVecA.y += 0.65;
+          _tmpVecB.copy(oppModel.root.position);
+          _tmpVecB.y += 0.65;
           this.battleVfx?.playStatusMove(
             'drain',
-            model.root.position.clone().add(new THREE.Vector3(0, 0.65, 0)),
-            oppModel.root.position.clone().add(new THREE.Vector3(0, 0.65, 0)),
+            _tmpVecA,
+            _tmpVecB,
             { style: 'Grass', animOff: this.options?.battleAnims === false }
           );
         }
@@ -1913,9 +1954,10 @@ export class BattleScene {
     const animOff = this.options?.battleAnims === false;
     const atkBasePos = isPlayerAttack ? PLAYER_POS : WILD_POS;
     const defBasePos = isPlayerAttack ? WILD_POS : PLAYER_POS;
-    const fromPos = atkModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
-    const toPos = defModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
     const choreo = getSkillChoreography(move);
+    const toPos = defModel.root.position.clone();
+    toPos.y += 0.75;
+    let fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos);
 
     if (metaDepth === 0 && mid !== 'metronome' && mid !== 'mirror_move') {
       atkVol.lastMoveUsed = move;
@@ -2116,6 +2158,7 @@ export class BattleScene {
       } else {
         atkModel?.triggerJuice?.(choreo.windupJuice, choreo.windupOpts);
       }
+      fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos);
       this.battleVfx?.playChargeEffect(move, fromPos, toPos, { animOff });
       this._emitUI(chargeMsg);
       await this._wait(720);
@@ -2127,7 +2170,7 @@ export class BattleScene {
       atkVol.semiInvuln = null;
       if (atkModel?.root) {
         atkModel.root.position.y = ARENA_ORIGIN.y + 0.02;
-        fromPos.copy(atkModel.root.position).add(new THREE.Vector3(0, 0.75, 0));
+        fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos);
       }
     }
 
@@ -2153,6 +2196,7 @@ export class BattleScene {
     this._triggerSkillCameraAccent(move, 'windup', animOff);
     this.battleVfx?.playMoveWindup(move, fromPos, toPos, { animOff });
     await this._wait(270, true);
+    fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos);
 
     const isExplode = Boolean(
       move.explode ||
@@ -2757,6 +2801,9 @@ export class BattleScene {
       }
     };
 
+    const contactTravel = shouldTravel && travelStyle !== 'recoil_blast' && travelStyle !== 'hover_cast';
+    const minForward = contactTravel || this._isContactMove(move) ? 0.42 : 0;
+    fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos, minForward);
     if (choreo.castJuice) {
       atkModel?.triggerJuice?.(choreo.castJuice, choreo.castOpts);
     }
@@ -3205,7 +3252,8 @@ export class BattleScene {
   _inflictStatus(target, targetModel, effect) {
     target.status = effect;
     target.statusTurns = effect === 'sleep' ? 1 + Math.floor(Math.random() * 7) : 0;
-    const pos = targetModel.root.position.clone().add(new THREE.Vector3(0, 0.75, 0));
+    const pos = _tmpVecA.copy(targetModel.root.position);
+    pos.y += 0.75;
     const style =
       effect === 'burn'
         ? 'Fire'
@@ -3257,7 +3305,10 @@ export class BattleScene {
       this.joeballModel.dispose?.();
     }
     this.joeballModel = await instantiateModel('/models/joeball.glb', { targetHeight: 0.42 });
-    const startPos = PLAYER_POS.clone().add(new THREE.Vector3(-0.4, 1.3, 0.9));
+    const startPos = PLAYER_POS.clone();
+    startPos.x -= 0.4;
+    startPos.y += 1.3;
+    startPos.z += 0.9;
     this.joeballModel.root.position.copy(startPos);
     this.joeballModel.root.lookAt(this.camera.position.x, startPos.y, this.camera.position.z);
     this.group.add(this.joeballModel.root);
@@ -3265,22 +3316,22 @@ export class BattleScene {
     this.camTargetPos.set(0.3, ARENA_ORIGIN.y + 1.45, 0.9);
     this.camTargetLook.set(WILD_POS.x, ARENA_ORIGIN.y + 0.55, WILD_POS.z);
 
-    const apexPos = WILD_POS.clone().add(new THREE.Vector3(0, 1.35, 0));
+    const apexPos = WILD_POS.clone();
+    apexPos.y += 1.35;
     const animOff = this.options?.battleAnims === false;
     this.battleVfx?.playCaptureThrow(startPos, apexPos, { ballId, animOff });
     const steps = animOff ? 8 : 22;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
-      const p = new THREE.Vector3().lerpVectors(startPos, apexPos, t);
-      p.y += Math.sin(t * Math.PI) * 1.15;
-      this.joeballModel.root.position.copy(p);
+      this.joeballModel.root.position.lerpVectors(startPos, apexPos, t);
+      this.joeballModel.root.position.y += Math.sin(t * Math.PI) * 1.15;
       this.joeballModel.root.rotation.x += 0.28;
       await this._wait(16, true);
     }
 
     this.joeballModel.play('Open', { loop: THREE.LoopOnce });
     audio.playBallPoof?.();
-    this.battleVfx?.playCaptureAbsorb(WILD_POS.clone().add(new THREE.Vector3(0, 0.65, 0)), {
+    this.battleVfx?.playCaptureAbsorb(_tmpVecA.set(WILD_POS.x, WILD_POS.y + 0.65, WILD_POS.z), {
       ballId,
       animOff,
     });
@@ -3357,7 +3408,7 @@ export class BattleScene {
       this._emitUI(`Wobble${'.'.repeat(w + 1)}`);
       audio.playWobble();
       this.joeballModel.play('Wobble', { loop: THREE.LoopOnce });
-      this.battleVfx?.playCaptureWobble(groundOrbPos.clone().add(new THREE.Vector3(0, 0.25, 0)), w, {
+      this.battleVfx?.playCaptureWobble(_tmpVecA.set(groundOrbPos.x, groundOrbPos.y + 0.25, groundOrbPos.z), w, {
         animOff,
       });
       await this._wait(780, true);
@@ -3370,7 +3421,7 @@ export class BattleScene {
       audio.playBallClick?.();
       await this._wait(320, true);
       audio.playCatchSuccess();
-      this.battleVfx?.playCaptureSuccess(groundOrbPos.clone().add(new THREE.Vector3(0, 0.35, 0)), {
+      this.battleVfx?.playCaptureSuccess(_tmpVecA.set(groundOrbPos.x, groundOrbPos.y + 0.35, groundOrbPos.z), {
         animOff,
       });
       clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
@@ -3418,7 +3469,7 @@ export class BattleScene {
       this.joeballModel.play('Open', { loop: THREE.LoopOnce });
       this.wildModel.root.visible = true;
       this.wildModel.root.scale.setScalar(1);
-      this.battleVfx?.playCaptureBreakout(WILD_POS.clone().add(new THREE.Vector3(0, 0.65, 0)), {
+      this.battleVfx?.playCaptureBreakout(_tmpVecA.set(WILD_POS.x, WILD_POS.y + 0.65, WILD_POS.z), {
         animOff,
       });
       await this._wait(450, true);
@@ -3561,7 +3612,7 @@ export class BattleScene {
 
     audio.playHeal();
     if (target === this.playerCreature) {
-      const pPos = PLAYER_POS.clone().add(new THREE.Vector3(0, 0.75, 0));
+      const pPos = _tmpVecA.set(PLAYER_POS.x, PLAYER_POS.y + 0.75, PLAYER_POS.z);
       this.battleVfx?.playStatusMove('heal', pPos, pPos, {
         style: 'Heal',
         animOff: this.options?.battleAnims === false,
@@ -3592,7 +3643,7 @@ export class BattleScene {
     resetStages(this.playerCreature);
     this.participants.add(next.uid || next.speciesId);
 
-    this.battleVfx?.playSendOut(PLAYER_POS.clone().add(new THREE.Vector3(0, 0.7, 0)), next.type, {
+    this.battleVfx?.playSendOut(_tmpVecA.set(PLAYER_POS.x, PLAYER_POS.y + 0.7, PLAYER_POS.z), next.type, {
       isLegendary: Boolean(SPECIES[next.speciesId]?.isLegendary),
       animOff: this.options?.battleAnims === false,
     });
@@ -3811,9 +3862,8 @@ export class BattleScene {
   async _animateFaintDrop(model, speciesId, durationMs = 520) {
     audio.playFaint?.();
     const animOff = this.options?.battleAnims === false;
-    const faintPos = (model?.root?.position ? model.root.position.clone() : WILD_POS.clone()).add(
-      new THREE.Vector3(0, 0.65, 0)
-    );
+    const faintPos = _tmpVecA.copy(model?.root?.position || WILD_POS);
+    faintPos.y += 0.65;
     this.battleVfx?.playFaint(faintPos, SPECIES[speciesId]?.type || 'Normal', { animOff });
     if (!model?.root) {
       await this._wait(durationMs, true);
@@ -3971,7 +4021,7 @@ export class BattleScene {
       this._setHeroCamera();
       audio.playCreatureCry?.(this.wildCreature.speciesId);
       this.battleVfx?.playSendOut(
-        WILD_POS.clone().add(new THREE.Vector3(0, 0.7, 0)),
+        _tmpVecA.set(WILD_POS.x, WILD_POS.y + 0.7, WILD_POS.z),
         this.wildCreature.type,
         {
           isLegendary: Boolean(SPECIES[this.wildCreature.speciesId]?.isLegendary),

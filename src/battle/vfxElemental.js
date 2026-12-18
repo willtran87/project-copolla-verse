@@ -109,8 +109,46 @@ function spawnGroundRing(ctx, pos, color, rInner, rOuter, dur, maxScale = 1.65, 
   );
 }
 
-function windupOrigin(THREE, fromC, dir, dist = 0.85) {
+function windupOrigin(THREE, fromC, dir, dist = 0.65) {
   return new THREE.Vector3().copy(fromC).addScaledVector(dir, dist);
+}
+
+function spawnMuzzleBurst(ctx, fromC, dir, colorA, colorB, dur = 0.24, scale = 0.72) {
+  const THREE = ctx.THREE;
+  const { geos } = ctx;
+  const matA = ctx.flatMat(colorA, { roughness: 0.58 });
+  const matB = ctx.flatMat(colorB, { roughness: 0.55, side: THREE.DoubleSide });
+  const root = new THREE.Group();
+  root.position.copy(fromC);
+  ctx.faceDir(root, dir);
+  const star = new THREE.Mesh(geos.star, matA);
+  star.position.z = 0.12;
+  const ring = new THREE.Mesh(geos.ringHex, matB);
+  ring.position.z = 0.2;
+  const spikes = [];
+  for (let i = 0; i < 4; i++) {
+    const sp = new THREE.Mesh(geos.coneUnit, i % 2 === 0 ? matA : matB);
+    const a = (i / 4) * Math.PI * 2 + 0.35;
+    sp.position.set(Math.cos(a) * 0.18, Math.sin(a) * 0.18, 0.14);
+    sp.rotation.z = a - Math.PI * 0.5;
+    sp.rotation.x = 0.45;
+    root.add(sp);
+    spikes.push(sp);
+  }
+  root.add(star, ring);
+  ctx.add(
+    root,
+    dur,
+    (t) => {
+      const pop = Math.sin(t * Math.PI);
+      star.rotation.z = t * 12;
+      star.scale.setScalar(posScalar(scale * 1.1 * pop));
+      ring.rotation.z = -t * 9;
+      ring.scale.setScalar(posScalar(scale * (0.65 + t * 0.85) * pop));
+      for (const s of spikes) s.scale.setScalar(posScalar(scale * 0.65 * pop));
+    },
+    []
+  );
 }
 
 function spawnConvergeWindup(ctx, pos, dir, geo, colorA, colorB, dur, count = 4, radius = 0.68, scale = 0.36) {
@@ -188,11 +226,16 @@ function playEmber(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    const dir = safeDir(THREE, fromC, toC);
+    const dist = safeDist(fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xfacc15, 0xf97316, 0.24 * durScale, 0.58);
     const matCoal = ctx.flatMat(0xdc2626, { roughness: 0.85 });
     const matFlame = ctx.flatMat(0xf59e0b, { roughness: 0.78 });
-    const matSmoke = ctx.flatMat(0x475569, { roughness: 0.92 });
+    const matSmoke = ctx.flatMat(0x64748b, { roughness: 0.9 });
     const root = new THREE.Group();
-    const count = animOff ? 2 : 4;
+    root.position.copy(fromC);
+    ctx.faceDir(root, dir);
+    const count = animOff ? 3 : 6;
     const coals = [];
     for (let i = 0; i < count; i++) {
       const grp = new THREE.Group();
@@ -200,12 +243,12 @@ function playEmber(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       core.scale.setScalar(0.28);
       const tail = new THREE.Mesh(geos.flameTongue, matFlame);
       tail.position.set(0, 0.14, -0.14);
-      tail.scale.set(0.42, 0.52, 0.42);
+      tail.scale.set(0.45, 0.56, 0.45);
       const puff = new THREE.Mesh(geos.icosa, matSmoke);
       puff.position.set(0, 0.22, -0.22);
       puff.scale.setScalar(0.14);
       grp.add(core, tail, puff);
-      grp.userData = { delay: i * 0.08, side: (i % 2 === 0 ? 1 : -1) * 0.24, puff };
+      grp.userData = { delay: i * 0.055, side: ((i % 3) - 1) * 0.26, puff };
       root.add(grp);
       coals.push(grp);
     }
@@ -215,12 +258,10 @@ function playEmber(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       dur,
       (t) => {
         for (const c of coals) {
-          const lt = Math.min(1, Math.max(0, (t - c.userData.delay) / 0.76));
-          c.position.lerpVectors(fromC, toC, lt);
-          c.position.y += Math.sin(lt * Math.PI) * 0.62;
-          c.position.x += c.userData.side * Math.sin(lt * Math.PI);
+          const lt = Math.min(1, Math.max(0, (t - c.userData.delay) / 0.74));
+          c.position.set(c.userData.side * Math.sin(lt * Math.PI), Math.sin(lt * Math.PI) * 0.65, lt * dist);
           c.rotation.set(lt * 9, lt * 7, 0);
-          c.userData.puff.scale.setScalar(posScalar(0.18 * (1 - lt * 0.65)));
+          c.userData.puff.scale.setScalar(posScalar(0.18 * (1 - lt * 0.6)));
           c.visible = t >= c.userData.delay;
         }
       },
@@ -229,7 +270,7 @@ function playEmber(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    spawnBurst(ctx, toC, geos.octa, [0xf97316, 0xfacc15, 0x475569], animOff ? 4 : 6, 0.9, 0.65, 0.34 * durScale, 0.24, 9);
+    spawnBurst(ctx, toC, geos.octa, [0xf97316, 0xfacc15, 0x64748b], animOff ? 5 : 8, 0.95, 0.7, 0.34 * durScale, 0.26, 9);
     spawnGroundRing(ctx, toG, 0xea580c, 0.28, 0.55, 0.34 * durScale, 1.35);
     return { handled: true };
   }
@@ -245,67 +286,67 @@ function playFlamethrower(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
     return { handled: true };
   }
   if (phase === 'travel') {
-    const matOut = ctx.flatMat(0xcc4622, { roughness: 0.88 });
-    const matMid = ctx.flatMat(0xea580c, { roughness: 0.85 });
-    const matIn = ctx.flatMat(0xfacc15, { roughness: 0.8, emissive: 0xd97706, emissiveIntensity: 0.14 });
+    const dist = safeDist(fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xfacc15, 0xea580c, 0.28 * durScale, 0.85);
+    const matOut = ctx.flatMat(0xdc2626, { roughness: 0.84 });
+    const matMid = ctx.flatMat(0xf97316, { roughness: 0.8 });
+    const matIn = ctx.flatMat(0xfacc15, { roughness: 0.74, emissive: 0xd97706, emissiveIntensity: 0.14 });
     const root = new THREE.Group();
     root.position.copy(fromC);
-    const delta = new THREE.Vector3().subVectors(toC, fromC);
+    ctx.faceDir(root, dir);
+
+    // Dense continuous roaring conical stream of 20 overlapping flameTongue + coneUnit cones
     const flames = [];
-    const n = animOff ? 7 : 14;
+    const n = animOff ? 12 : 20;
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(geos.flameTongue, i % 3 === 0 ? matOut : i % 3 === 1 ? matMid : matIn);
-      m.userData = { frac: i / Math.max(1, n - 1), a: i * 1.25, rad: 0.14 + (i % 3) * 0.1, spin: i % 2 === 0 ? 6 : -6 };
-      ctx.faceDir(m, dir);
-      m.rotateX(Math.PI * 0.5);
+      const m = new THREE.Mesh(
+        i % 3 === 0 ? geos.coneUnit : geos.flameTongue,
+        i % 3 === 0 ? matOut : i % 3 === 1 ? matMid : matIn
+      );
+      m.rotation.x = Math.PI * 0.5;
+      m.userData = {
+        phase: i / n,
+        angle: i * 1.45,
+        coneScale: 0.12 + (i % 4) * 0.11,
+        spin: i % 2 === 0 ? 7 : -7,
+      };
       root.add(m);
       flames.push(m);
     }
-    const rings = [];
-    const rCount = animOff ? 2 : 3;
-    for (let i = 0; i < rCount; i++) {
-      const r = new THREE.Mesh(geos.torusCoil, matMid);
-      ctx.faceDir(r, dir);
-      r.userData = { frac: i / rCount };
-      root.add(r);
-      rings.push(r);
-    }
+
+    // Spiraling faceted ember shards along the fire cone
     const coals = [];
-    const cCount = animOff ? 3 : 6;
+    const cCount = animOff ? 5 : 10;
     for (let i = 0; i < cCount; i++) {
-      const c = new THREE.Mesh(geos.octa, i % 2 === 0 ? matOut : matIn);
-      c.userData = { frac: i / Math.max(1, cCount - 1), a: i * 1.9 };
+      const c = new THREE.Mesh(geos.octa, i % 2 === 0 ? matIn : matOut);
+      c.userData = { phase: i / cCount, angle: i * 1.9 + 0.5 };
       root.add(c);
       coals.push(c);
     }
+
     const dur = 0.44 * durScale;
     ctx.add(
       root,
       dur,
       (t) => {
+        const env = Math.sin(t * Math.PI);
+        const reach = Math.min(1, t / 0.28);
         for (const f of flames) {
-          const lt = Math.min(1, Math.max(0, t * 1.38 - f.userData.frac * 0.36));
-          const sw = f.userData.a + lt * 8;
-          const rad = f.userData.rad * (0.5 + Math.sin(lt * Math.PI) * 1.25);
-          f.position.copy(delta).multiplyScalar(lt);
-          f.position.x += Math.cos(sw) * rad;
-          f.position.y += Math.sin(sw) * rad * 0.72 + Math.sin(lt * Math.PI) * 0.12;
-          f.rotation.z = lt * f.userData.spin;
-          const sc = (0.72 + lt * 0.9) * (lt > 0.78 ? Math.max(0.01, (1 - lt) / 0.22) : 1);
-          f.scale.set(posScalar(sc * 0.95), posScalar(sc * 1.4), posScalar(sc * 0.95));
-        }
-        for (const r of rings) {
-          const lt = (t * 1.4 + r.userData.frac) % 1;
-          r.position.copy(delta).multiplyScalar(lt);
-          r.rotation.z = t * 10;
-          r.scale.setScalar(posScalar((0.35 + lt * 0.7) * Math.sin(t * Math.PI)));
+          const zFrac = ((f.userData.phase + t * 1.85) % 1) * reach;
+          const sw = f.userData.angle + t * 11;
+          const rad = f.userData.coneScale * (0.35 + zFrac * 1.15);
+          f.position.set(Math.cos(sw) * rad, Math.sin(sw) * rad * 0.85, zFrac * dist);
+          f.rotation.z = t * f.userData.spin;
+          const sc = (0.78 + zFrac * 1.15) * env;
+          f.scale.set(posScalar(sc * 1.05), posScalar(sc * 1.55), posScalar(sc * 1.05));
         }
         for (const c of coals) {
-          const lt = Math.min(1, Math.max(0, t * 1.32 - c.userData.frac * 0.32));
-          c.position.copy(delta).multiplyScalar(lt);
-          c.position.x += Math.cos(c.userData.a - lt * 9) * 0.28;
-          c.position.y += Math.sin(c.userData.a - lt * 9) * 0.28 + 0.18 * lt;
-          c.scale.setScalar(posScalar(0.2 * Math.sin(lt * Math.PI)));
+          const zFrac = ((c.userData.phase + t * 2.1) % 1) * reach;
+          const sw = c.userData.angle - t * 13;
+          const rad = 0.22 + zFrac * 0.46;
+          c.position.set(Math.cos(sw) * rad, Math.sin(sw) * rad, zFrac * dist);
+          c.rotation.set(t * 9, t * 11, 0);
+          c.scale.setScalar(posScalar(0.24 * env));
         }
       },
       []
@@ -313,35 +354,38 @@ function playFlamethrower(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    const matOut = ctx.flatMat(0xdc2626, { roughness: 0.85 });
-    const matIn = ctx.flatMat(0xfacc15, { roughness: 0.78 });
+    const matOut = ctx.flatMat(0xdc2626, { roughness: 0.84 });
+    const matMid = ctx.flatMat(0xf97316, { roughness: 0.8 });
+    const matIn = ctx.flatMat(0xfacc15, { roughness: 0.76 });
     const root = new THREE.Group();
     root.position.copy(toG);
     const crown = [];
-    const n = animOff ? 4 : 6;
+    const n = animOff ? 5 : 8;
     for (let i = 0; i < n; i++) {
-      const f = new THREE.Mesh(geos.flameTongue, i % 2 === 0 ? matOut : matIn);
+      const f = new THREE.Mesh(i % 2 === 0 ? geos.flameTongue : geos.coneUnit, i % 3 === 0 ? matOut : i % 3 === 1 ? matMid : matIn);
       const a = (i / n) * Math.PI * 2;
-      f.position.set(Math.cos(a) * 0.52, 0.38, Math.sin(a) * 0.52);
-      f.rotation.z = -Math.cos(a) * 0.38;
-      f.rotation.x = Math.sin(a) * 0.38;
+      f.position.set(Math.cos(a) * 0.56, 0.36, Math.sin(a) * 0.56);
+      f.rotation.z = -Math.cos(a) * 0.42;
+      f.rotation.x = Math.sin(a) * 0.42;
       root.add(f);
       crown.push(f);
     }
     const core = new THREE.Mesh(geos.icosa, matIn);
-    core.position.y = 0.55;
+    core.position.y = 0.62;
     root.add(core);
     ctx.add(
       root,
-      0.42 * durScale,
+      0.44 * durScale,
       (t) => {
         const pop = Math.sin(t * Math.PI);
-        core.scale.setScalar(posScalar(0.85 * pop));
-        for (const f of crown) f.scale.set(posScalar(0.95 * pop), posScalar(1.35 * pop), posScalar(0.95 * pop));
+        core.rotation.y = t * 7;
+        core.scale.setScalar(posScalar(0.95 * pop));
+        for (const f of crown) f.scale.set(posScalar(1.05 * pop), posScalar(1.5 * pop), posScalar(1.05 * pop));
       },
       []
     );
-    spawnGroundRing(ctx, toG, 0xea580c, 0.4, 0.82, 0.42 * durScale, 1.55);
+    spawnBurst(ctx, toC, geos.octa, [0xfacc15, 0xf97316], animOff ? 4 : 7, 1.15, 0.95, 0.42 * durScale, 0.24, 10);
+    spawnGroundRing(ctx, toG, 0xea580c, 0.4, 0.85, 0.44 * durScale, 1.65);
     return { handled: true };
   }
   return null;
@@ -496,30 +540,50 @@ function playFireblast(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    const dir = safeDir(THREE, fromC, toC);
+    const dist = safeDist(fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xfacc15, 0xdc2626, 0.28 * durScale, 0.92);
     const root = new THREE.Group();
+    root.position.copy(fromC);
+    ctx.faceDir(root, dir);
+    const proj = new THREE.Group();
     const sOut = new THREE.Mesh(geos.star, outMat);
     const sMid = new THREE.Mesh(geos.star, midMat);
     sMid.scale.set(0.78, 0.78, 1.2);
     const sIn = new THREE.Mesh(geos.star, inMat);
     sIn.scale.set(0.48, 0.48, 1.5);
-    root.add(sOut, sMid, sIn);
-    for (let i = 0; i < 4; i++) {
+    proj.add(sOut, sMid, sIn);
+    for (let i = 0; i < 6; i++) {
       const fin = new THREE.Mesh(geos.flameTongue, i % 2 === 0 ? outMat : midMat);
-      const a = (i / 4) * Math.PI * 2;
-      fin.position.set(Math.cos(a) * 0.34, Math.sin(a) * 0.34, -0.2);
+      const a = (i / 6) * Math.PI * 2;
+      fin.position.set(Math.cos(a) * 0.36, Math.sin(a) * 0.36, -0.2);
       fin.rotation.z = a - Math.PI * 0.5;
-      fin.scale.setScalar(0.65);
-      root.add(fin);
+      fin.scale.setScalar(0.68);
+      proj.add(fin);
+    }
+    root.add(proj);
+    const trail = [];
+    const tCount = animOff ? 4 : 6;
+    for (let i = 0; i < tCount; i++) {
+      const sp = new THREE.Mesh(geos.octa, i % 2 === 0 ? inMat : midMat);
+      sp.userData = { a: (i / tCount) * Math.PI * 2, delay: i * 0.045 };
+      root.add(sp);
+      trail.push(sp);
     }
     const dur = 0.4 * durScale;
     ctx.add(
       root,
       dur,
       (t) => {
-        root.position.lerpVectors(fromC, toC, t);
-        root.position.y += Math.sin(t * Math.PI) * 0.32;
-        root.rotation.z = t * Math.PI * 3.5;
-        root.scale.setScalar(posScalar((0.85 + t * 0.95) * 1.25));
+        proj.position.set(0, Math.sin(t * Math.PI) * 0.32, t * dist);
+        proj.rotation.z = t * Math.PI * 3.5;
+        proj.scale.setScalar(posScalar((0.88 + t * 0.92) * 1.25));
+        for (const sp of trail) {
+          const lt = Math.min(1, Math.max(0, (t - sp.userData.delay) / 0.7));
+          sp.position.set(Math.cos(sp.userData.a + lt * 8) * 0.32, Math.sin(sp.userData.a + lt * 8) * 0.32, lt * dist);
+          sp.scale.setScalar(posScalar(0.24 * Math.sin(lt * Math.PI)));
+          sp.visible = t >= sp.userData.delay;
+        }
       },
       []
     );
@@ -591,6 +655,7 @@ function playWatergun(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, dir, 0xe0f2fe, 0x0ea5e9, 0.22 * durScale, 0.72);
     const jetMat = ctx.flatMat(0x0ea5e9, { roughness: 0.32 });
     const sheathMat = ctx.flatMat(0x7dd3fc, { roughness: 0.3, transparent: true, opacity: 0.38, depthWrite: false });
     const tipMat = ctx.flatMat(0x38bdf8, { roughness: 0.35 });
@@ -608,11 +673,19 @@ function playWatergun(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     tip.scale.setScalar(0.75);
     root.add(shaft, sheath, tip);
     const collars = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const c = new THREE.Mesh(geos.ringHex, ringMat);
-      c.position.z = ((i + 0.5) / 4 - 0.5) * dist;
+      c.position.z = ((i + 0.5) / 6 - 0.5) * dist;
       root.add(c);
       collars.push(c);
+    }
+    const streamDrops = [];
+    const dCount = animOff ? 4 : 8;
+    for (let i = 0; i < dCount; i++) {
+      const d = new THREE.Mesh(geos.drop || geos.octa, i % 2 === 0 ? ringMat : tipMat);
+      d.userData = { ph: i / dCount, a: i * 1.4 };
+      root.add(d);
+      streamDrops.push(d);
     }
     const dur = 0.28 * durScale;
     ctx.add(
@@ -620,13 +693,19 @@ function playWatergun(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       dur,
       (t) => {
         const pulse = Math.sin(t * Math.PI);
-        shaft.scale.set(posScalar(2.2 * pulse), dist, posScalar(2.2 * pulse));
-        sheath.scale.set(posScalar(3.2 * pulse), dist, posScalar(3.2 * pulse));
+        shaft.scale.set(posScalar(2.3 * pulse), dist, posScalar(2.3 * pulse));
+        sheath.scale.set(posScalar(3.3 * pulse), dist, posScalar(3.3 * pulse));
         shaft.rotation.y = t * 8;
-        tip.scale.setScalar(posScalar(0.78 * pulse));
+        tip.scale.setScalar(posScalar(0.8 * pulse));
         for (let i = 0; i < collars.length; i++) {
           collars[i].rotation.z = t * 9 * (i % 2 === 0 ? 1 : -1);
-          collars[i].scale.setScalar(posScalar(0.48 * pulse));
+          collars[i].scale.setScalar(posScalar(0.5 * pulse));
+        }
+        for (const d of streamDrops) {
+          const z = ((d.userData.ph + t * 1.7) % 1 - 0.5) * dist;
+          const a = d.userData.a + t * 11;
+          d.position.set(Math.cos(a) * 0.22, Math.sin(a) * 0.22, z);
+          d.scale.setScalar(posScalar(0.2 * pulse));
         }
       },
       []
@@ -634,7 +713,7 @@ function playWatergun(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    spawnBurst(ctx, toC, geos.drop || geos.octa, [0x38bdf8, 0xe0f2fe], animOff ? 5 : 8, 1.15, 0.72, 0.36 * durScale, 0.28, 7);
+    spawnBurst(ctx, toC, geos.drop || geos.octa, [0x38bdf8, 0xe0f2fe], animOff ? 6 : 10, 1.2, 0.78, 0.36 * durScale, 0.28, 7);
     spawnGroundRing(ctx, toG, 0x0ea5e9, 0.32, 0.62, 0.36 * durScale, 1.45);
     return { handled: true };
   }
@@ -673,6 +752,7 @@ function playHydropump(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, dir, 0xe0f2fe, 0x0284c7, 0.28 * durScale, 0.96);
     const jetMat = ctx.flatMat(0x0ea5e9, { roughness: 0.32 });
     const deepMat = ctx.flatMat(0x0369a1, { roughness: 0.42 });
     const mistMat = ctx.flatMat(0x7dd3fc, { roughness: 0.3, transparent: true, opacity: 0.36, depthWrite: false });
@@ -693,12 +773,20 @@ function playHydropump(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     helix.add(jetA, jetB);
     root.add(helix, jetCore, mistSheath);
     const collars = [];
-    const cCount = animOff ? 4 : 6;
+    const cCount = animOff ? 5 : 8;
     for (let i = 0; i < cCount; i++) {
       const c = new THREE.Mesh(geos.torusCoil, ringMat);
       c.position.z = ((i + 0.5) / cCount - 0.5) * dist;
       root.add(c);
       collars.push(c);
+    }
+    const spray = [];
+    const sCount = animOff ? 4 : 8;
+    for (let i = 0; i < sCount; i++) {
+      const d = new THREE.Mesh(geos.drop || geos.octa, i % 2 === 0 ? ringMat : jetMat);
+      d.userData = { ph: i / sCount, a: i * 1.2 };
+      root.add(d);
+      spray.push(d);
     }
     const dur = 0.42 * durScale;
     ctx.add(
@@ -711,13 +799,19 @@ function playHydropump(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
         jetB.position.set(-jetA.position.x, -jetA.position.y, 0);
         jetA.scale.set(posScalar(2.8 * pulse), dist, posScalar(2.8 * pulse));
         jetB.scale.set(posScalar(2.4 * pulse), dist, posScalar(2.4 * pulse));
-        jetCore.scale.set(posScalar(1.7 * pulse), dist, posScalar(1.7 * pulse));
-        mistSheath.scale.set(posScalar(4.8 * pulse), dist, posScalar(4.8 * pulse));
+        jetCore.scale.set(posScalar(1.8 * pulse), dist, posScalar(1.8 * pulse));
+        mistSheath.scale.set(posScalar(4.9 * pulse), dist, posScalar(4.9 * pulse));
         for (let i = 0; i < collars.length; i++) {
           const shift = ((t * 1.45 + i / cCount) % 1) - 0.5;
           collars[i].position.z = shift * dist;
           collars[i].rotation.z = t * 11 * (i % 2 === 0 ? 1 : -1);
-          collars[i].scale.setScalar(posScalar((0.62 + (i % 2) * 0.24) * pulse));
+          collars[i].scale.setScalar(posScalar((0.64 + (i % 2) * 0.24) * pulse));
+        }
+        for (const d of spray) {
+          const z = ((d.userData.ph + t * 1.9) % 1 - 0.5) * dist;
+          const a = d.userData.a + t * 12;
+          d.position.set(Math.cos(a) * 0.34, Math.sin(a) * 0.34, z);
+          d.scale.setScalar(posScalar(0.24 * pulse));
         }
       },
       []
@@ -730,11 +824,11 @@ function playHydropump(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     const root = new THREE.Group();
     root.position.copy(toG);
     const crown = [];
-    const n = animOff ? 5 : 8;
+    const n = animOff ? 6 : 10;
     for (let i = 0; i < n; i++) {
       const s = new THREE.Mesh(geos.spire, i % 2 === 0 ? waveMat : foamMat);
       const a = (i / n) * Math.PI * 2;
-      s.position.set(Math.cos(a) * 0.65, 0.05, Math.sin(a) * 0.65);
+      s.position.set(Math.cos(a) * 0.68, 0.05, Math.sin(a) * 0.68);
       s.rotation.z = -Math.cos(a) * 0.48;
       s.rotation.x = Math.sin(a) * 0.48;
       root.add(s);
@@ -750,11 +844,11 @@ function playHydropump(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
         const p = Math.sin(t * Math.PI);
         ring.scale.setScalar(posScalar(0.5 + t * 1.55));
         ring.position.y = 0.14 + t * 0.65;
-        for (const s of crown) s.scale.set(0.88, posScalar(0.35 + p * 1.45), 0.88);
+        for (const s of crown) s.scale.set(0.88, posScalar(0.35 + p * 1.5), 0.88);
       },
       []
     );
-    spawnBurst(ctx, toC, geos.drop || geos.octa, [0x38bdf8, 0xe0f2fe], animOff ? 4 : 8, 1.35, 1.05, 0.44 * durScale, 0.32, 6);
+    spawnBurst(ctx, toC, geos.drop || geos.octa, [0x38bdf8, 0xe0f2fe], animOff ? 5 : 9, 1.4, 1.1, 0.44 * durScale, 0.32, 6);
     spawnGroundRing(ctx, toG, 0x0284c7, 0.45, 0.92, 0.46 * durScale, 1.85);
     return { handled: true };
   }
@@ -791,16 +885,21 @@ function playBubble(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    const dir = safeDir(THREE, fromC, toC);
+    const dist = safeDist(fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xbae6fd, 0x38bdf8, 0.22 * durScale, 0.55);
     const m1 = ctx.flatMat(0x38bdf8, { roughness: 0.24 });
     const m2 = ctx.flatMat(0x67e8f9, { roughness: 0.24 });
     const m3 = ctx.flatMat(0xe0f2fe, { roughness: 0.28 });
     const mats = [m1, m2, m3];
     const root = new THREE.Group();
-    const n = animOff ? 4 : 6;
+    root.position.copy(fromC);
+    ctx.faceDir(root, dir);
+    const n = animOff ? 5 : 8;
     const bubbles = [];
     for (let i = 0; i < n; i++) {
       const b = new THREE.Mesh(geos.icosa, mats[i % mats.length]);
-      b.userData = { delay: i * 0.055, sy: ((i % 3) - 1) * 0.2, sx: (i % 2 === 0 ? 1 : -1) * 0.22, sc: 0.24 + (i % 3) * 0.07 };
+      b.userData = { delay: i * 0.042, sy: ((i % 3) - 1) * 0.22, sx: (i % 2 === 0 ? 1 : -1) * 0.24, sc: 0.26 + (i % 3) * 0.07 };
       root.add(b);
       bubbles.push(b);
     }
@@ -810,10 +909,8 @@ function playBubble(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       dur,
       (t) => {
         for (const b of bubbles) {
-          const lt = Math.min(1, Math.max(0, (t - b.userData.delay) / 0.74));
-          b.position.lerpVectors(fromC, toC, lt);
-          b.position.y += b.userData.sy + Math.sin(lt * Math.PI * 2) * 0.22;
-          b.position.x += b.userData.sx * Math.sin(lt * Math.PI);
+          const lt = Math.min(1, Math.max(0, (t - b.userData.delay) / 0.72));
+          b.position.set(b.userData.sx * Math.sin(lt * Math.PI), b.userData.sy + Math.sin(lt * Math.PI * 2) * 0.22, lt * dist);
           b.rotation.set(lt * 4, lt * 5, 0);
           b.scale.setScalar(posScalar(b.userData.sc * (0.75 + Math.sin(lt * Math.PI) * 0.55)));
           b.visible = t >= b.userData.delay;
@@ -824,7 +921,7 @@ function playBubble(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    spawnBurst(ctx, toC, geos.octa, [0xe0f2fe, 0x67e8f9, 0x38bdf8], animOff ? 5 : 8, 0.95, 0.65, 0.32 * durScale, 0.2, 8);
+    spawnBurst(ctx, toC, geos.octa, [0xe0f2fe, 0x67e8f9, 0x38bdf8], animOff ? 6 : 10, 1.0, 0.7, 0.32 * durScale, 0.22, 8);
     spawnGroundRing(ctx, toG, 0x7dd3fc, 0.28, 0.5, 0.32 * durScale, 1.3);
     return { handled: true };
   }
@@ -840,37 +937,43 @@ function playBubblebeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
-    const beamMat = ctx.flatMat(0x0284c7, { roughness: 0.38 });
+    spawnMuzzleBurst(ctx, fromC, dir, 0xe0f2fe, 0x38bdf8, 0.24 * durScale, 0.68);
+    const beamMat = ctx.flatMat(0x0284c7, { roughness: 0.38, transparent: true, opacity: 0.42, depthWrite: false });
     const bubMatA = ctx.flatMat(0x38bdf8, { roughness: 0.25 });
     const bubMatB = ctx.flatMat(0xbae6fd, { roughness: 0.28 });
     const dist = safeDist(fromC, toC);
     const root = new THREE.Group();
+    root.position.copy(fromC);
+    ctx.faceDir(root, dir);
     const guide = new THREE.Mesh(geos.cyl, beamMat);
-    guide.position.copy(fromC).lerp(toC, 0.5);
-    ctx.faceDir(guide, dir);
-    guide.rotateX(Math.PI * 0.5);
-    guide.scale.set(0.55, dist, 0.55);
+    guide.position.z = dist * 0.5;
+    guide.rotation.x = Math.PI * 0.5;
+    guide.scale.set(0.75, dist, 0.75);
     root.add(guide);
-    const n = animOff ? 5 : 9;
+    const n = animOff ? 6 : 12;
     const train = [];
     for (let i = 0; i < n; i++) {
+      const grp = new THREE.Group();
       const b = new THREE.Mesh(geos.icosa, i % 2 === 0 ? bubMatA : bubMatB);
-      b.userData = { delay: i * 0.036, off: ((i % 3) - 1) * 0.09, sc: 0.26 + (i % 2) * 0.08 };
-      root.add(b);
-      train.push(b);
+      const highlight = new THREE.Mesh(geos.octa, bubMatB);
+      highlight.position.set(0.12, 0.14, 0.1);
+      highlight.scale.setScalar(0.28);
+      grp.add(b, highlight);
+      grp.userData = { delay: i * 0.028, offY: ((i % 3) - 1) * 0.1, offX: (i % 2 === 0 ? 1 : -1) * 0.08, sc: 0.28 + (i % 2) * 0.08 };
+      root.add(grp);
+      train.push(grp);
     }
     const dur = 0.38 * durScale;
     ctx.add(
       root,
       dur,
       (t) => {
-        guide.scale.set(posScalar(0.55 * Math.sin(t * Math.PI)), dist, posScalar(0.55 * Math.sin(t * Math.PI)));
+        guide.scale.set(posScalar(0.85 * Math.sin(t * Math.PI)), dist, posScalar(0.85 * Math.sin(t * Math.PI)));
         for (const b of train) {
           const lt = Math.min(1, Math.max(0, (t - b.userData.delay) / 0.68));
-          b.position.lerpVectors(fromC, toC, lt);
-          b.position.y += b.userData.off * Math.sin(lt * Math.PI * 3);
+          b.position.set(b.userData.offX * Math.sin(lt * Math.PI * 3), b.userData.offY * Math.sin(lt * Math.PI * 3), lt * dist);
           b.rotation.z = lt * 8;
-          b.scale.setScalar(posScalar(b.userData.sc * (0.85 + Math.sin(lt * Math.PI) * 0.4)));
+          b.scale.setScalar(posScalar(b.userData.sc * (0.85 + Math.sin(lt * Math.PI) * 0.42)));
           b.visible = t >= b.userData.delay;
         }
       },
@@ -894,7 +997,7 @@ function playBubblebeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       },
       []
     );
-    spawnBurst(ctx, toC, geos.drop || geos.octa, [0x38bdf8, 0xe0f2fe], animOff ? 6 : 10, 1.35, 0.8, 0.36 * durScale, 0.24, 8);
+    spawnBurst(ctx, toC, geos.drop || geos.octa, [0x38bdf8, 0xe0f2fe], animOff ? 6 : 12, 1.4, 0.85, 0.36 * durScale, 0.26, 8);
     spawnGroundRing(ctx, toG, 0x38bdf8, 0.38, 0.72, 0.36 * durScale, 1.65);
     return { handled: true };
   }
@@ -917,26 +1020,32 @@ function playSurf(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     const root = new THREE.Group();
     root.position.copy(fromG);
     ctx.faceDir(root, dir);
-    for (const sx of [-0.55, 0.55]) {
+    for (const sx of [-0.58, 0.58]) {
       const w = new THREE.Mesh(geos.wave, sx < 0 ? waveMat : crestMat);
       w.rotation.y = Math.PI * 0.5;
-      w.position.set(sx, 0.54, 0);
+      w.position.set(sx, 0.56, 0);
       root.add(w);
     }
-    const slabs = animOff ? 4 : 7;
+    const slabs = animOff ? 5 : 10;
     for (let i = 0; i < slabs; i++) {
       const frac = i / Math.max(1, slabs - 1) - 0.5;
       const slab = new THREE.Mesh(i % 2 === 0 ? geos.box : geos.icosa, foamMat);
-      slab.position.set(frac * 1.85, 1.05 + (i % 2) * 0.14, 0.26);
+      slab.position.set(frac * 2.0, 1.08 + (i % 2) * 0.14, 0.26);
       slab.scale.set(0.34, 0.22, 0.34);
       root.add(slab);
     }
-    for (const sx of [-1.05, 1.05]) {
+    for (const sx of [-1.1, 1.1]) {
       const fin = new THREE.Mesh(geos.crescent, crestMat);
-      fin.position.set(sx, 0.45, 0.1);
+      fin.position.set(sx, 0.48, 0.12);
       fin.rotation.y = sx > 0 ? -0.5 : 0.5;
-      fin.scale.setScalar(0.62);
+      fin.scale.setScalar(0.68);
       root.add(fin);
+    }
+    for (let i = 0; i < (animOff ? 4 : 8); i++) {
+      const dr = new THREE.Mesh(geos.drop || geos.octa, i % 2 === 0 ? foamMat : crestMat);
+      dr.position.set(((i % 4) - 1.5) * 0.52, 0.32 + (i % 2) * 0.32, 0.65);
+      dr.scale.setScalar(0.24);
+      root.add(dr);
     }
     const dur = 0.42 * durScale;
     ctx.add(
@@ -944,7 +1053,7 @@ function playSurf(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       dur,
       (t) => {
         root.position.lerpVectors(fromG, toG, t);
-        const s = 0.65 + 0.65 * Math.sin(t * Math.PI * 0.85);
+        const s = 0.68 + 0.68 * Math.sin(t * Math.PI * 0.85);
         root.scale.set(posScalar(s), posScalar(s), posScalar(s));
       },
       []
@@ -984,25 +1093,33 @@ function playWaterfall(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
-    const colMat = ctx.flatMat(0x0284c7, { roughness: 0.38, side: THREE.DoubleSide });
-    const foamMat = ctx.flatMat(0xe0f2fe, { roughness: 0.55 });
+    const colMat = ctx.flatMat(0x0284c7, { roughness: 0.38 });
+    const jacketMat = ctx.flatMat(0x7dd3fc, { roughness: 0.32, transparent: true, opacity: 0.38, depthWrite: false });
+    const foamMat = ctx.flatMat(0xe0f2fe, { roughness: 0.55, side: THREE.DoubleSide });
     const root = new THREE.Group();
     root.position.copy(toG);
     const pillar = new THREE.Mesh(geos.cyl, colMat);
     pillar.position.y = 1.35;
-    const sheath = new THREE.Mesh(geos.tornadoRing, foamMat);
-    sheath.position.y = 1.65;
-    sheath.rotation.x = Math.PI;
+    const jacket = new THREE.Mesh(geos.cyl, jacketMat);
+    jacket.position.y = 1.35;
+    const tiers = [];
+    for (let i = 0; i < 3; i++) {
+      const sheath = new THREE.Mesh(geos.tornadoRing, i % 2 === 0 ? foamMat : colMat);
+      sheath.position.y = 0.85 + i * 0.55;
+      sheath.rotation.x = Math.PI;
+      root.add(sheath);
+      tiers.push(sheath);
+    }
     const drops = [];
-    const n = animOff ? 4 : 7;
+    const n = animOff ? 6 : 10;
     for (let i = 0; i < n; i++) {
       const d = new THREE.Mesh(geos.drop || geos.octa, i % 2 === 0 ? foamMat : colMat);
       const a = (i / n) * Math.PI * 2;
-      d.userData = { x: Math.cos(a) * 0.45, z: Math.sin(a) * 0.45, phase: i / n };
+      d.userData = { x: Math.cos(a) * 0.48, z: Math.sin(a) * 0.48, phase: i / n };
       root.add(d);
       drops.push(d);
     }
-    root.add(pillar, sheath);
+    root.add(pillar, jacket);
     const dur = 0.4 * durScale;
     ctx.add(
       root,
@@ -1011,15 +1128,19 @@ function playWaterfall(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
         const rise = Math.min(1, t / 0.35);
         const slam = t > 0.35 ? (t - 0.35) / 0.65 : 0;
         const w = 1.15 * Math.sin(t * Math.PI);
-        pillar.scale.set(posScalar(5.2 * w), 2.7 * rise, posScalar(5.2 * w));
+        pillar.scale.set(posScalar(4.4 * w), 2.7 * rise, posScalar(4.4 * w));
+        jacket.scale.set(posScalar(6.2 * w), 2.7 * rise, posScalar(6.2 * w));
         pillar.position.y = 2.6 - slam * 1.45;
-        sheath.position.y = 2.7 - slam * 2.1;
-        sheath.rotation.y = t * 8;
-        sheath.scale.setScalar(posScalar(1.35 * w));
+        jacket.position.y = pillar.position.y;
+        for (let i = 0; i < tiers.length; i++) {
+          tiers[i].position.y = 2.6 - slam * 1.9 - i * 0.35;
+          tiers[i].rotation.y = t * (i % 2 === 0 ? 9 : -11);
+          tiers[i].scale.setScalar(posScalar((1.25 + i * 0.14) * w));
+        }
         for (const d of drops) {
           const lt = (t * 1.6 + d.userData.phase) % 1;
           d.position.set(d.userData.x, 2.5 - lt * 2.4, d.userData.z);
-          d.scale.setScalar(posScalar(0.3 * Math.sin(t * Math.PI)));
+          d.scale.setScalar(posScalar(0.32 * Math.sin(t * Math.PI)));
         }
       },
       []
@@ -1073,15 +1194,17 @@ function playThundershock(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
   if (phase === 'travel') {
     const dir = safeDir(THREE, fromC, toC);
     const dist = safeDist(fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xfef08a, 0xfacc15, 0.22 * durScale, 0.56);
     const root = new THREE.Group();
     root.position.copy(fromC).lerp(toC, 0.5);
     ctx.faceDir(root, dir);
     const arcs = [];
-    for (let i = 0; i < 3; i++) {
-      const a = new THREE.Mesh(i === 1 ? geos.bolt : geos.zigzag, i % 2 === 0 ? boltMat : sparkMat);
-      a.userData = { sx: (i - 1) * 0.24, sy: (i === 1 ? 0.16 : -0.14) };
+    const n = animOff ? 3 : 5;
+    for (let i = 0; i < n; i++) {
+      const a = new THREE.Mesh(i % 2 === 1 ? geos.bolt : geos.zigzag, i % 2 === 0 ? boltMat : sparkMat);
+      a.userData = { sx: (i - (n - 1) * 0.5) * 0.18, sy: (i % 2 === 0 ? 0.15 : -0.14) };
       a.rotation.y = Math.PI * 0.5;
-      a.scale.set(dist * 0.92, 0.55, 0.55);
+      a.scale.set(dist * 0.94, 0.58, 0.58);
       root.add(a);
       arcs.push(a);
     }
@@ -1092,10 +1215,10 @@ function playThundershock(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
       (t) => {
         const pop = Math.sin(t * Math.PI);
         for (let i = 0; i < arcs.length; i++) {
-          const j = Math.sin(t * 48 + i * 2.1) * 0.12;
+          const j = Math.sin(t * 48 + i * 2.1) * 0.14;
           arcs[i].position.set(arcs[i].userData.sx + j, arcs[i].userData.sy - j, 0);
           arcs[i].rotation.x = t * 16 * (i % 2 === 0 ? 1 : -1);
-          arcs[i].scale.set(dist * 0.92, posScalar(0.58 * pop), posScalar(0.58 * pop));
+          arcs[i].scale.set(dist * 0.94, posScalar(0.6 * pop), posScalar(0.6 * pop));
         }
       },
       []
@@ -1103,7 +1226,7 @@ function playThundershock(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    spawnBurst(ctx, toC, geos.zigzag, [0xfacc15, 0xfef08a], animOff ? 3 : 4, 0.72, 0.55, 0.28 * durScale, 0.42, 12);
+    spawnBurst(ctx, toC, geos.zigzag, [0xfacc15, 0xfef08a], animOff ? 4 : 6, 0.85, 0.62, 0.28 * durScale, 0.45, 12);
     spawnGroundRing(ctx, toG, 0xeab308, 0.24, 0.46, 0.28 * durScale, 1.25);
     return { handled: true };
   }
@@ -1121,29 +1244,39 @@ function playThunderbolt(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
   }
   if (phase === 'travel') {
     const dir = safeDir(THREE, fromC, toC);
+    const dist = safeDist(fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xfef9c3, 0xeab308, 0.24 * durScale, 0.78);
     const root = new THREE.Group();
-    // Sky-to-target golden lightning spear
+    // Sky-to-target golden lightning spear (3-blade interlocking core)
     const spear = new THREE.Group();
     spear.position.copy(toC).add(new THREE.Vector3(0, 1.15, 0));
     const boltA = new THREE.Mesh(geos.bolt, boltMat);
-    boltA.scale.set(1.05, 1.85, 1.05);
+    boltA.scale.set(1.1, 1.9, 1.1);
     const boltB = new THREE.Mesh(geos.bolt, tipMat);
     boltB.rotation.y = Math.PI * 0.5;
-    boltB.scale.set(0.75, 1.75, 0.75);
+    boltB.scale.set(0.85, 1.8, 0.85);
+    const boltC = new THREE.Mesh(geos.bolt, boltMat);
+    boltC.rotation.y = Math.PI * 0.25;
+    boltC.scale.set(0.8, 1.7, 0.8);
     const tip = new THREE.Mesh(geos.spire, tipMat);
     tip.position.y = -0.35;
     tip.rotation.x = Math.PI;
-    tip.scale.set(1.1, 1.2, 1.1);
-    spear.add(boltA, boltB, tip);
+    tip.scale.set(1.15, 1.25, 1.15);
+    spear.add(boltA, boltB, boltC, tip);
     root.add(spear);
 
-    // Bridging arc from caster
-    const bridge = new THREE.Mesh(geos.zigzag, tipMat);
-    bridge.position.copy(fromC).lerp(toC, 0.5);
-    ctx.faceDir(bridge, dir);
-    bridge.rotateY(Math.PI * 0.5);
-    bridge.scale.set(safeDist(fromC, toC) * 0.9, 0.6, 0.6);
-    root.add(bridge);
+    // 3 bridging zigzag arcs from caster
+    const bridges = [];
+    for (let i = 0; i < 3; i++) {
+      const br = new THREE.Mesh(geos.zigzag, i === 1 ? boltMat : tipMat);
+      br.position.copy(fromC).lerp(toC, 0.5);
+      br.position.y += (i - 1) * 0.16;
+      ctx.faceDir(br, dir);
+      br.rotateY(Math.PI * 0.5);
+      br.scale.set(dist * 0.92, 0.65, 0.65);
+      root.add(br);
+      bridges.push(br);
+    }
 
     const dur = 0.3 * durScale;
     ctx.add(
@@ -1155,7 +1288,11 @@ function playThunderbolt(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
         spear.rotation.y = t * 10;
         const fade = t > 0.7 ? Math.max(0.01, (1 - t) / 0.3) : 1;
         spear.scale.setScalar(posScalar(fade));
-        bridge.scale.set(safeDist(fromC, toC) * 0.9, posScalar(0.6 * Math.sin(t * Math.PI)), posScalar(0.6 * Math.sin(t * Math.PI)));
+        const bPop = posScalar(0.65 * Math.sin(t * Math.PI));
+        for (let i = 0; i < bridges.length; i++) {
+          bridges[i].rotation.x = t * 14 * (i % 2 === 0 ? 1 : -1);
+          bridges[i].scale.set(dist * 0.92, bPop, bPop);
+        }
       },
       []
     );
@@ -1164,12 +1301,12 @@ function playThunderbolt(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
   if (phase === 'impact') {
     const root = new THREE.Group();
     root.position.copy(toG);
-    const n = animOff ? 4 : 6;
+    const n = animOff ? 5 : 8;
     const spikes = [];
     for (let i = 0; i < n; i++) {
       const s = new THREE.Mesh(i % 2 === 0 ? geos.bolt : geos.fang, i % 2 === 0 ? boltMat : tipMat);
       const a = (i / n) * Math.PI * 2;
-      s.position.set(Math.cos(a) * 0.65, 0.25, Math.sin(a) * 0.65);
+      s.position.set(Math.cos(a) * 0.68, 0.25, Math.sin(a) * 0.68);
       s.rotation.z = -Math.cos(a) * 0.55;
       s.rotation.x = Math.sin(a) * 0.55;
       root.add(s);
@@ -1180,7 +1317,7 @@ function playThunderbolt(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
       0.38 * durScale,
       (t) => {
         const pop = Math.sin(t * Math.PI);
-        for (const s of spikes) s.scale.setScalar(posScalar(0.85 * pop));
+        for (const s of spikes) s.scale.setScalar(posScalar(0.9 * pop));
       },
       []
     );
@@ -1248,20 +1385,20 @@ function playThunder(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     }
     root.add(anvil);
 
-    // Giant 5-fork skybolt
+    // Giant 7-fork skybolt + crackling zigzags
     const bolts = [];
     const mainBolt = new THREE.Mesh(geos.bolt, boltMat);
     mainBolt.position.set(0, 1.48, 0);
-    mainBolt.scale.set(1.35, 2.25, 1.35);
+    mainBolt.scale.set(1.4, 2.3, 1.4);
     root.add(mainBolt);
     bolts.push(mainBolt);
-    for (let i = 0; i < 4; i++) {
-      const fork = new THREE.Mesh(geos.bolt, i % 2 === 0 ? flashMat : boltMat);
-      const a = (i / 4) * Math.PI * 2 + 0.35;
-      fork.position.set(Math.cos(a) * 0.42, 1.22, Math.sin(a) * 0.42);
-      fork.rotation.z = -Math.cos(a) * 0.38;
-      fork.rotation.x = Math.sin(a) * 0.38;
-      fork.scale.set(0.75, 1.55, 0.75);
+    for (let i = 0; i < 6; i++) {
+      const fork = new THREE.Mesh(i % 3 === 2 ? geos.zigzag : geos.bolt, i % 2 === 0 ? flashMat : boltMat);
+      const a = (i / 6) * Math.PI * 2 + 0.35;
+      fork.position.set(Math.cos(a) * 0.48, 1.18 + (i % 2) * 0.25, Math.sin(a) * 0.48);
+      fork.rotation.z = -Math.cos(a) * 0.42;
+      fork.rotation.x = Math.sin(a) * 0.42;
+      fork.scale.set(0.82, 1.55, 0.82);
       root.add(fork);
       bolts.push(fork);
     }
@@ -1284,8 +1421,8 @@ function playThunder(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   }
   if (phase === 'impact') {
     spawnGroundRing(ctx, toG, 0xfacc15, 0.55, 1.12, 0.48 * durScale, 1.95);
-    spawnGroundRing(ctx, toG, 0x334155, 0.32, 0.7, 0.48 * durScale, 1.65);
-    spawnBurst(ctx, toG, geos.boulder || geos.octa, [0x475569, 0xfacc15], animOff ? 4 : 7, 1.45, 0.95, 0.46 * durScale, 0.3, 8);
+    spawnGroundRing(ctx, toG, 0x475569, 0.32, 0.7, 0.48 * durScale, 1.65);
+    spawnBurst(ctx, toG, geos.boulder || geos.octa, [0x475569, 0xfacc15], animOff ? 5 : 8, 1.45, 0.95, 0.46 * durScale, 0.3, 8);
     return { handled: true };
   }
   return null;
@@ -1468,22 +1605,31 @@ function playIcebeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, dir, 0xe0f2fe, 0x22d3ee, 0.24 * durScale, 0.74);
     const dist = safeDist(fromC, toC);
     const root = new THREE.Group();
     root.position.copy(fromC).lerp(toC, 0.5);
     ctx.faceDir(root, dir);
-    const beam = new THREE.Mesh(geos.cyl, iceMat);
+    const beam = new THREE.Mesh(geos.cyl, tipMat);
     beam.rotation.x = Math.PI * 0.5;
     const jacket = new THREE.Mesh(geos.cyl, jacketMat);
     jacket.rotation.x = Math.PI * 0.5;
     root.add(beam, jacket);
     const ribs = [];
-    const n = animOff ? 4 : 6;
+    const n = animOff ? 5 : 8;
     for (let i = 0; i < n; i++) {
-      const r = new THREE.Mesh(i % 2 === 0 ? (geos.snowflake || geos.star) : geos.zigzag, tipMat);
+      const r = new THREE.Mesh(i % 2 === 0 ? (geos.snowflake || geos.star) : geos.zigzag, i % 2 === 0 ? tipMat : iceMat);
       r.position.z = ((i + 0.5) / n - 0.5) * dist;
       root.add(r);
       ribs.push(r);
+    }
+    const shards = [];
+    const sCount = animOff ? 4 : 6;
+    for (let i = 0; i < sCount; i++) {
+      const sh = new THREE.Mesh(geos.octa, tipMat);
+      sh.userData = { ph: i / sCount, a: i * 1.3 };
+      root.add(sh);
+      shards.push(sh);
     }
     const dur = 0.34 * durScale;
     ctx.add(
@@ -1492,10 +1638,17 @@ function playIcebeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       (t) => {
         const p = Math.sin(t * Math.PI);
         beam.scale.set(posScalar(2.4 * p), dist, posScalar(2.4 * p));
-        jacket.scale.set(posScalar(3.8 * p), dist, posScalar(3.8 * p));
+        jacket.scale.set(posScalar(3.9 * p), dist, posScalar(3.9 * p));
         for (let i = 0; i < ribs.length; i++) {
           ribs[i].rotation.z = t * 9 * (i % 2 === 0 ? 1 : -1);
-          ribs[i].scale.setScalar(posScalar(0.65 * p));
+          ribs[i].scale.setScalar(posScalar(0.68 * p));
+        }
+        for (const sh of shards) {
+          const z = ((sh.userData.ph + t * 1.5) % 1 - 0.5) * dist;
+          const a = sh.userData.a + t * 11;
+          sh.position.set(Math.cos(a) * 0.32, Math.sin(a) * 0.32, z);
+          sh.rotation.set(t * 9, t * 7, 0);
+          sh.scale.setScalar(posScalar(0.22 * p));
         }
       },
       []
@@ -1506,14 +1659,14 @@ function playIcebeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     const root = new THREE.Group();
     root.position.copy(toG);
     const spires = [];
-    const n = animOff ? 4 : 6;
+    const n = animOff ? 5 : 8;
     for (let i = 0; i < n; i++) {
       const sp = new THREE.Mesh(geos.spire, i % 2 === 0 ? iceMat : tipMat);
       const a = (i / n) * Math.PI * 2;
-      sp.position.set(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6);
+      sp.position.set(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62);
       sp.rotation.z = -Math.cos(a) * 0.24;
       sp.rotation.x = Math.sin(a) * 0.24;
-      sp.userData = { h: 0.9 + (i % 3) * 0.22 };
+      sp.userData = { h: 0.95 + (i % 3) * 0.24 };
       root.add(sp);
       spires.push(sp);
     }
@@ -1554,25 +1707,28 @@ function playBlizzard(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   }
   if (phase === 'travel') {
     const dir = safeDir(THREE, fromC, toC);
+    const dist = safeDist(fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xf0f9ff, 0x38bdf8, 0.26 * durScale, 0.85);
     const root = new THREE.Group();
+    root.position.copy(fromC);
+    ctx.faceDir(root, dir);
     const flakes = [];
-    const n = animOff ? 6 : 10;
+    const n = animOff ? 8 : 14;
     for (let i = 0; i < n; i++) {
       const f = new THREE.Mesh(i % 2 === 0 ? (geos.snowflake || geos.star) : geos.octa, i % 2 === 0 ? snowMat : iceMat);
       f.userData = {
-        delay: i * 0.032,
-        sx: ((i % 3) - 1) * 0.55,
-        sy: (Math.floor(i / 3) - 1) * 0.38,
+        delay: i * 0.025,
+        sx: ((i % 3) - 1) * 0.58,
+        sy: (Math.floor(i / 3) % 3 - 1) * 0.38,
       };
       root.add(f);
       flakes.push(f);
     }
     const sheets = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const s = new THREE.Mesh(geos.tornadoRing, iceMat);
-      ctx.faceDir(s, dir);
-      s.rotateX(Math.PI * 0.5);
-      s.userData = { frac: i / 3 };
+      s.rotation.x = Math.PI * 0.5;
+      s.userData = { frac: i / 4 };
       root.add(s);
       sheets.push(s);
     }
@@ -1583,18 +1739,16 @@ function playBlizzard(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       (t) => {
         for (const f of flakes) {
           const lt = Math.min(1, Math.max(0, (t - f.userData.delay) / 0.72));
-          f.position.lerpVectors(fromC, toC, lt);
-          f.position.x += f.userData.sx * Math.sin(lt * Math.PI * 2);
-          f.position.y += f.userData.sy + Math.cos(lt * Math.PI * 2) * 0.22;
+          f.position.set(f.userData.sx * Math.sin(lt * Math.PI * 2), f.userData.sy + Math.cos(lt * Math.PI * 2) * 0.22, lt * dist);
           f.rotation.set(lt * 8, lt * 10, lt * 7);
-          f.scale.setScalar(posScalar(0.36 * Math.sin(lt * Math.PI)));
+          f.scale.setScalar(posScalar(0.38 * Math.sin(lt * Math.PI)));
           f.visible = t >= f.userData.delay;
         }
         for (const s of sheets) {
-          const lt = (t * 1.3 + s.userData.frac) % 1;
-          s.position.lerpVectors(fromC, toC, lt);
+          const lt = (t * 1.35 + s.userData.frac) % 1;
+          s.position.set(0, 0, lt * dist);
           s.rotation.z = t * 11;
-          s.scale.setScalar(posScalar(0.95 * Math.sin(t * Math.PI)));
+          s.scale.setScalar(posScalar(0.98 * Math.sin(t * Math.PI)));
         }
       },
       []
@@ -1604,7 +1758,7 @@ function playBlizzard(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   if (phase === 'impact') {
     const root = new THREE.Group();
     root.position.copy(toG);
-    const n = animOff ? 5 : 8;
+    const n = animOff ? 6 : 10;
     const monoliths = [];
     for (let i = 0; i < n; i++) {
       const sp = new THREE.Mesh(geos.spire, i % 2 === 0 ? iceMat : snowMat);
@@ -1613,13 +1767,13 @@ function playBlizzard(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       sp.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
       sp.rotation.z = -Math.cos(a) * 0.25;
       sp.rotation.x = Math.sin(a) * 0.25;
-      sp.userData = { h: 1.05 + (i % 3) * 0.28 };
+      sp.userData = { h: 1.1 + (i % 3) * 0.28 };
       root.add(sp);
       monoliths.push(sp);
     }
     ctx.add(
       root,
-      0.56 * durScale,
+      0.54 * durScale,
       (t) => {
         const pop = Math.min(1, t / 0.22);
         const fade = t > 0.72 ? Math.max(0.01, (1 - t) / 0.28) : 1;
@@ -1627,8 +1781,8 @@ function playBlizzard(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       },
       []
     );
-    spawnBurst(ctx, toC, geos.snowflake || geos.star, [0xf0f9ff, 0x38bdf8], animOff ? 4 : 7, 1.35, 1.0, 0.52 * durScale, 0.32, 9);
-    spawnGroundRing(ctx, toG, 0x7dd3fc, 0.45, 0.95, 0.54 * durScale, 1.9);
+    spawnBurst(ctx, toC, geos.snowflake || geos.star, [0xf0f9ff, 0x38bdf8], animOff ? 5 : 8, 1.35, 1.0, 0.5 * durScale, 0.34, 9);
+    spawnGroundRing(ctx, toG, 0x7dd3fc, 0.45, 0.95, 0.52 * durScale, 1.9);
     return { handled: true };
   }
   return null;
@@ -1862,23 +2016,24 @@ function playVinewhip(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   if (phase === 'travel') {
     const dir = safeDir(THREE, fromC, toC);
     const len = safeDist(fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xa3e635, 0x16a34a, 0.22 * durScale, 0.56);
     const root = new THREE.Group();
     root.position.copy(fromC);
     ctx.faceDir(root, dir);
     const segs = [];
-    const n = 7;
+    const n = 10;
     for (let i = 0; i < n; i++) {
       const grp = new THREE.Group();
       const seg = new THREE.Mesh(i === n - 1 ? geos.coneUnit : geos.cyl, i === n - 1 ? tipMat : vineMat);
       seg.rotation.x = Math.PI * 0.5;
-      if (i === n - 1) seg.scale.set(0.65, 0.85, 0.65);
-      else seg.scale.set(0.72 - i * 0.06, (len / n) * 1.15, 0.72 - i * 0.06);
+      if (i === n - 1) seg.scale.set(0.68, 0.9, 0.68);
+      else seg.scale.set(0.84 - i * 0.045, (len / n) * 1.18, 0.84 - i * 0.045);
       grp.add(seg);
       if (i > 0 && i < n - 1 && i % 2 === 1) {
         const barb = new THREE.Mesh(geos.leaf, tipMat);
-        barb.position.set(i % 4 === 1 ? 0.14 : -0.14, 0, 0);
+        barb.position.set(i % 4 === 1 ? 0.16 : -0.16, 0, 0);
         barb.rotation.z = i % 4 === 1 ? -0.7 : 0.7;
-        barb.scale.setScalar(0.58);
+        barb.scale.setScalar(0.64);
         grp.add(barb);
       }
       grp.position.z = ((i + 0.5) / n) * len;
@@ -1892,9 +2047,9 @@ function playVinewhip(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       (t) => {
         const snap = Math.sin(t * Math.PI);
         for (let i = 0; i < segs.length; i++) {
-          const ph = i * 0.7 - t * 15;
-          segs[i].position.x = Math.sin(ph) * 0.24 * snap * (i / n);
-          segs[i].position.y = Math.cos(ph) * 0.15 * snap * (i / n);
+          const ph = i * 0.65 - t * 16;
+          segs[i].position.x = Math.sin(ph) * 0.26 * snap * (i / n);
+          segs[i].position.y = Math.cos(ph) * 0.16 * snap * (i / n);
         }
         const grow = Math.min(1, t / 0.34);
         const fade = t > 0.75 ? Math.max(0.01, (1 - t) / 0.25) : 1;
@@ -2032,13 +2187,18 @@ function playRazorleaf(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    const dir = safeDir(THREE, fromC, toC);
+    const dist = safeDist(fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xa3e635, 0x22c55e, 0.22 * durScale, 0.65);
     const root = new THREE.Group();
+    root.position.copy(fromC);
+    ctx.faceDir(root, dir);
     const leaves = [];
-    const n = animOff ? 4 : 7;
+    const n = animOff ? 6 : 10;
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(geos.leaf, i % 2 === 0 ? leafMat : edgeMat);
-      m.userData = { delay: i * 0.05, spread: (i - (n - 1) * 0.5) * 0.22 };
-      m.scale.setScalar(0.95);
+      m.userData = { delay: i * 0.036, spread: (i - (n - 1) * 0.5) * 0.18, sy: (i % 2 === 0 ? 1 : -1) * 0.14 };
+      m.scale.setScalar(1.0);
       root.add(m);
       leaves.push(m);
     }
@@ -2049,10 +2209,8 @@ function playRazorleaf(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       (t) => {
         for (const lf of leaves) {
           const lt = Math.min(1, Math.max(0, (t - lf.userData.delay) / 0.72));
-          lf.position.lerpVectors(fromC, toC, lt);
-          lf.position.x += lf.userData.spread * Math.sin(lt * Math.PI);
-          lf.position.y += Math.sin(lt * Math.PI) * 0.32;
-          lf.rotation.y = lt * 16;
+          lf.position.set(lf.userData.spread * Math.sin(lt * Math.PI), lf.userData.sy * Math.sin(lt * Math.PI) + Math.sin(lt * Math.PI) * 0.28, lt * dist);
+          lf.rotation.y = lt * 18;
           lf.rotation.x = 0.85;
           lf.visible = t >= lf.userData.delay;
         }
@@ -2062,8 +2220,8 @@ function playRazorleaf(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    spawnBurst(ctx, toC, geos.crescent, [0x4ade80, 0xa3e635], 3, 0.75, 0.55, 0.3 * durScale, 0.52, 10);
-    spawnBurst(ctx, toC, geos.leaf, [0x22c55e], animOff ? 3 : 5, 1.05, 0.65, 0.32 * durScale, 0.72, 12);
+    spawnBurst(ctx, toC, geos.crescent, [0x4ade80, 0xa3e635], 4, 0.8, 0.58, 0.3 * durScale, 0.56, 10);
+    spawnBurst(ctx, toC, geos.leaf, [0x22c55e, 0xa3e635], animOff ? 4 : 8, 1.15, 0.72, 0.32 * durScale, 0.78, 12);
     return { handled: true };
   }
   return null;
@@ -2177,6 +2335,7 @@ function playSolarbeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   if (phase === 'travel') {
     const dir = safeDir(THREE, fromC, toC);
     const dist = safeDist(fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xfef08a, 0x4ade80, 0.28 * durScale, 0.96);
     const root = new THREE.Group();
     root.position.copy(fromC).lerp(toC, 0.5);
     ctx.faceDir(root, dir);
@@ -2186,12 +2345,20 @@ function playSolarbeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     outerBeam.rotation.x = Math.PI * 0.5;
     root.add(coreBeam, outerBeam);
     const apertures = [];
-    const n = animOff ? 3 : 6;
+    const n = animOff ? 5 : 8;
     for (let i = 0; i < n; i++) {
       const s = new THREE.Mesh(i % 2 === 0 ? geos.star12 : geos.ringHex, rayMat);
       s.position.z = ((i + 0.5) / n - 0.5) * dist;
       root.add(s);
       apertures.push(s);
+    }
+    const motes = [];
+    const mCount = animOff ? 4 : 8;
+    for (let i = 0; i < mCount; i++) {
+      const p = new THREE.Mesh(geos.pyramid, i % 2 === 0 ? rayMat : beamMat);
+      p.userData = { ph: i / mCount, a: (i / mCount) * Math.PI * 2 };
+      root.add(p);
+      motes.push(p);
     }
     const dur = 0.42 * durScale;
     ctx.add(
@@ -2199,11 +2366,18 @@ function playSolarbeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       dur,
       (t) => {
         const w = Math.sin(t * Math.PI) * 1.25;
-        coreBeam.scale.set(posScalar(3.4 * w), dist, posScalar(3.4 * w));
-        outerBeam.scale.set(posScalar(4.8 * w), dist, posScalar(4.8 * w));
+        coreBeam.scale.set(posScalar(3.6 * w), dist, posScalar(3.6 * w));
+        outerBeam.scale.set(posScalar(5.2 * w), dist, posScalar(5.2 * w));
         for (let i = 0; i < apertures.length; i++) {
           apertures[i].rotation.z = t * 9 * (i % 2 === 0 ? 1 : -1);
-          apertures[i].scale.setScalar(posScalar((0.85 + i * 0.1) * w));
+          apertures[i].scale.setScalar(posScalar((0.88 + (i % 3) * 0.1) * w));
+        }
+        for (const p of motes) {
+          const z = ((p.userData.ph + t * 1.6) % 1 - 0.5) * dist;
+          const a = p.userData.a + t * 12;
+          p.position.set(Math.cos(a) * 0.36 * w, Math.sin(a) * 0.36 * w, z);
+          p.rotation.set(t * 9, t * 11, a);
+          p.scale.setScalar(posScalar(0.32 * w));
         }
       },
       []
@@ -2211,7 +2385,7 @@ function playSolarbeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    spawnBurst(ctx, toC, geos.spire, [0xfef08a, 0x4ade80, 0xeab308], animOff ? 5 : 8, 1.35, 1.1, 0.46 * durScale, 0.9, 6);
+    spawnBurst(ctx, toC, geos.spire, [0xfef08a, 0x4ade80, 0xeab308], animOff ? 6 : 10, 1.4, 1.15, 0.46 * durScale, 0.95, 6);
     spawnGroundRing(ctx, toG, 0xfacc15, 0.45, 0.96, 0.46 * durScale, 1.85);
     return { handled: true };
   }
@@ -2238,15 +2412,28 @@ function playAbsorb(ctx, phase, fromG, fromC, toG, toC, durScale) {
     return { handled: true };
   }
   if (phase === 'travel') {
-    const ping = new THREE.Mesh(geos.octa, mat);
+    const dir = safeDir(THREE, fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0x86efac, 0x22c55e, 0.2 * durScale, 0.48);
+    const root = new THREE.Group();
+    const pings = [];
+    for (let i = 0; i < 3; i++) {
+      const p = new THREE.Mesh(geos.octa, mat);
+      p.userData = { delay: i * 0.05 };
+      root.add(p);
+      pings.push(p);
+    }
     const dur = 0.24 * durScale;
     ctx.add(
-      ping,
+      root,
       dur,
       (t) => {
-        ping.position.lerpVectors(fromC, toC, t);
-        ping.rotation.y = t * 8;
-        ping.scale.setScalar(posScalar(0.24 * Math.sin(t * Math.PI)));
+        for (const p of pings) {
+          const lt = Math.min(1, Math.max(0, (t - p.userData.delay) / 0.72));
+          p.position.lerpVectors(fromC, toC, lt);
+          p.rotation.y = lt * 8;
+          p.scale.setScalar(posScalar(0.24 * Math.sin(lt * Math.PI)));
+          p.visible = t >= p.userData.delay;
+        }
       },
       []
     );
@@ -2255,9 +2442,9 @@ function playAbsorb(ctx, phase, fromG, fromC, toG, toC, durScale) {
   if (phase === 'impact') {
     const root = new THREE.Group();
     const drops = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 8; i++) {
       const d = new THREE.Mesh(geos.drop || geos.octa, mat);
-      d.userData = { delay: i * 0.06, arc: (i - 2) * 0.16 };
+      d.userData = { delay: i * 0.045, arc: (i - 3.5) * 0.14 };
       root.add(d);
       drops.push(d);
     }
@@ -2268,10 +2455,10 @@ function playAbsorb(ctx, phase, fromG, fromC, toG, toC, durScale) {
         for (const d of drops) {
           const lt = Math.min(1, Math.max(0, (t - d.userData.delay) / 0.74));
           d.position.lerpVectors(toC, fromC, lt);
-          d.position.y += Math.sin(lt * Math.PI) * 0.44;
+          d.position.y += Math.sin(lt * Math.PI) * 0.48;
           d.position.x += d.userData.arc * Math.sin(lt * Math.PI);
           d.rotation.y = lt * 7;
-          d.scale.setScalar(posScalar(0.26 * Math.sin(lt * Math.PI)));
+          d.scale.setScalar(posScalar(0.28 * Math.sin(lt * Math.PI)));
           d.visible = t >= d.userData.delay;
         }
       },
@@ -2294,6 +2481,7 @@ function playMegadrain(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, dir, 0xa7f3d0, 0x22c55e, 0.24 * durScale, 0.62);
     const dist = safeDist(fromC, toC);
     const root = new THREE.Group();
     root.position.copy(fromC).lerp(toC, 0.5);
@@ -2312,8 +2500,8 @@ function playMegadrain(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
         root.rotation.z = t * 12;
         sA.position.set(Math.cos(t * 10) * 0.14, Math.sin(t * 10) * 0.14, 0);
         sB.position.set(-sA.position.x, -sA.position.y, 0);
-        sA.scale.set(posScalar(0.85 * p), dist, posScalar(0.85 * p));
-        sB.scale.set(posScalar(0.85 * p), dist, posScalar(0.85 * p));
+        sA.scale.set(posScalar(1.0 * p), dist, posScalar(1.0 * p));
+        sB.scale.set(posScalar(1.0 * p), dist, posScalar(1.0 * p));
       },
       []
     );
@@ -2321,11 +2509,11 @@ function playMegadrain(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   }
   if (phase === 'impact') {
     const root = new THREE.Group();
-    const n = animOff ? 4 : 7;
+    const n = animOff ? 6 : 10;
     const orbs = [];
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(i % 2 === 0 ? geos.octa : (geos.drop || geos.octa), i % 2 === 0 ? emMat : jadeMat);
-      m.userData = { delay: i * 0.05, a: (i / n) * Math.PI * 2 };
+      m.userData = { delay: i * 0.036, a: (i / n) * Math.PI * 2 };
       root.add(m);
       orbs.push(m);
     }
@@ -2336,11 +2524,11 @@ function playMegadrain(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
         for (const o of orbs) {
           const lt = Math.min(1, Math.max(0, (t - o.userData.delay) / 0.72));
           o.position.lerpVectors(toC, fromC, lt);
-          const r = 0.36 * Math.sin(lt * Math.PI);
+          const r = 0.38 * Math.sin(lt * Math.PI);
           o.position.x += Math.cos(o.userData.a + lt * 10) * r;
-          o.position.y += Math.sin(o.userData.a + lt * 10) * r + Math.sin(lt * Math.PI) * 0.25;
+          o.position.y += Math.sin(o.userData.a + lt * 10) * r + Math.sin(lt * Math.PI) * 0.28;
           o.rotation.y = lt * 9;
-          o.scale.setScalar(posScalar(0.3 * Math.sin(lt * Math.PI)));
+          o.scale.setScalar(posScalar(0.32 * Math.sin(lt * Math.PI)));
           o.visible = t >= o.userData.delay;
         }
       },
@@ -2372,6 +2560,7 @@ function playGigadrain(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, safeDir(THREE, fromC, toC), 0xfacc15, 0x16a34a, 0.24 * durScale, 0.72);
     const root = new THREE.Group();
     root.position.copy(toG);
     const funnel = new THREE.Mesh(geos.tornadoRing, emMat);
@@ -2387,9 +2576,9 @@ function playGigadrain(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       (t) => {
         const pop = Math.sin(t * Math.PI);
         funnel.rotation.y = -t * 14;
-        funnel.scale.setScalar(posScalar(1.25 * pop));
+        funnel.scale.setScalar(posScalar(1.3 * pop));
         collar.rotation.z = t * 10;
-        collar.scale.setScalar(posScalar(1.1 * pop));
+        collar.scale.setScalar(posScalar(1.15 * pop));
       },
       []
     );
@@ -2397,11 +2586,11 @@ function playGigadrain(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   }
   if (phase === 'impact') {
     const root = new THREE.Group();
-    const n = animOff ? 6 : 10;
+    const n = animOff ? 8 : 14;
     const orbs = [];
     for (let i = 0; i < n; i++) {
       const o = new THREE.Mesh(i % 2 === 0 ? geos.icosa : geos.octa, i % 3 === 0 ? goldMat : emMat);
-      o.userData = { delay: i * 0.04, a: (i / n) * Math.PI * 2, rad: 0.45 + (i % 3) * 0.14 };
+      o.userData = { delay: i * 0.028, a: (i / n) * Math.PI * 2, rad: 0.48 + (i % 3) * 0.14 };
       root.add(o);
       orbs.push(o);
     }
@@ -2415,9 +2604,9 @@ function playGigadrain(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
           const a = o.userData.a + lt * 13;
           const r = o.userData.rad * Math.sin(lt * Math.PI);
           o.position.x += Math.cos(a) * r;
-          o.position.y += Math.sin(a) * r + Math.sin(lt * Math.PI) * 0.35;
+          o.position.y += Math.sin(a) * r + Math.sin(lt * Math.PI) * 0.38;
           o.rotation.set(lt * 8, lt * 10, 0);
-          o.scale.setScalar(posScalar(0.36 * Math.sin(lt * Math.PI)));
+          o.scale.setScalar(posScalar(0.38 * Math.sin(lt * Math.PI)));
           o.visible = t >= o.userData.delay;
         }
       },
@@ -2528,19 +2717,27 @@ function playLeechseed(ctx, phase, fromG, fromC, toG, toC, durScale) {
     return { handled: true };
   }
   if (phase === 'status' || phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, safeDir(THREE, fromC, toC), 0x84cc16, 0x22c55e, 0.22 * durScale, 0.5);
     const root = new THREE.Group();
     const seed = new THREE.Mesh(geos.eggGeo, seedMat);
-    seed.scale.setScalar(0.55);
+    seed.scale.setScalar(0.58);
     root.add(seed);
+    const flecks = [];
+    for (let i = 0; i < 4; i++) {
+      const fl = new THREE.Mesh(geos.leaf, leafMat);
+      fl.userData = { delay: i * 0.04, sx: (i % 2 === 0 ? 1 : -1) * 0.16 };
+      root.add(fl);
+      flecks.push(fl);
+    }
     const sprouts = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 8; i++) {
       const grp = new THREE.Group();
       const lf = new THREE.Mesh(geos.leaf, leafMat);
       const fang = new THREE.Mesh(geos.fang, seedMat);
       fang.position.y = -0.1;
       grp.add(lf, fang);
-      const a = (i / 5) * Math.PI * 2;
-      grp.position.set(toG.x + Math.cos(a) * 0.54, toG.y + 0.28, toG.z + Math.sin(a) * 0.54);
+      const a = (i / 8) * Math.PI * 2;
+      grp.position.set(toG.x + Math.cos(a) * 0.58, toG.y + 0.3, toG.z + Math.sin(a) * 0.58);
       grp.rotation.y = -a;
       grp.rotation.x = 0.55;
       root.add(grp);
@@ -2553,13 +2750,22 @@ function playLeechseed(ctx, phase, fromG, fromC, toG, toC, durScale) {
       (t) => {
         const flyT = Math.min(1, t / 0.44);
         seed.position.lerpVectors(fromC, toC, flyT);
-        seed.position.y += Math.sin(flyT * Math.PI) * 0.75;
+        seed.position.y += Math.sin(flyT * Math.PI) * 0.78;
         seed.rotation.set(flyT * 8, flyT * 6, 0);
         seed.visible = t < 0.48;
+        for (const fl of flecks) {
+          const lt = Math.min(1, Math.max(0, (flyT - fl.userData.delay) / 0.8));
+          fl.position.lerpVectors(fromC, toC, lt);
+          fl.position.y += Math.sin(lt * Math.PI) * 0.65;
+          fl.position.x += fl.userData.sx;
+          fl.rotation.y = lt * 12;
+          fl.scale.setScalar(posScalar(0.45 * Math.sin(lt * Math.PI)));
+          fl.visible = t < 0.48 && flyT >= fl.userData.delay;
+        }
         const sproutT = Math.max(0, (t - 0.4) / 0.6);
         for (const s of sprouts) {
           s.visible = t >= 0.4;
-          s.scale.setScalar(posScalar(Math.sin(sproutT * Math.PI) * 1.2));
+          s.scale.setScalar(posScalar(Math.sin(sproutT * Math.PI) * 1.25));
         }
       },
       []
@@ -2751,31 +2957,32 @@ function playSpore(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'status' || phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, safeDir(THREE, fromC, toC), 0xfef08a, 0xa3e635, 0.2 * durScale, 0.52);
     const root = new THREE.Group();
     root.position.copy(toG);
     const umbrella = new THREE.Group();
     umbrella.position.y = 1.35;
     const cap = new THREE.Mesh(geos.mushroomCap || geos.shellDome, capMat);
-    cap.scale.setScalar(1.25);
+    cap.scale.setScalar(1.3);
     const stalk = new THREE.Mesh(geos.cyl, spotMat);
     stalk.position.y = -0.28;
     stalk.scale.set(2.2, 0.52, 2.2);
     umbrella.add(cap, stalk);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
       const spot = new THREE.Mesh(geos.icosa, spotMat);
-      spot.position.set(Math.cos(a) * 0.42, 0.24, Math.sin(a) * 0.42);
+      spot.position.set(Math.cos(a) * 0.44, 0.24, Math.sin(a) * 0.44);
       spot.scale.setScalar(0.18);
       umbrella.add(spot);
     }
     root.add(umbrella);
 
     const spores = [];
-    const n = animOff ? 7 : 12;
+    const n = animOff ? 9 : 16;
     for (let i = 0; i < n; i++) {
       const s = new THREE.Mesh(geos.octa, i % 3 === 0 ? limeMat : goldMat);
       const a = (i / n) * Math.PI * 2;
-      s.userData = { a, r: 0.32 + (i % 3) * 0.22, y0: 1.25 - (i % 3) * 0.1 };
+      s.userData = { a, r: 0.32 + (i % 3) * 0.24, y0: 1.25 - (i % 3) * 0.1 };
       root.add(s);
       spores.push(s);
     }
@@ -2786,12 +2993,12 @@ function playSpore(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       (t) => {
         const pop = Math.sin(t * Math.PI);
         umbrella.rotation.y = t * 3.5;
-        umbrella.scale.setScalar(posScalar(0.95 * pop));
+        umbrella.scale.setScalar(posScalar(0.98 * pop));
         for (const s of spores) {
           const a = s.userData.a + t * 5;
           s.position.set(Math.cos(a) * (s.userData.r + t * 0.25), s.userData.y0 - t * 1.15, Math.sin(a) * (s.userData.r + t * 0.25));
           s.rotation.y = t * 8;
-          s.scale.setScalar(posScalar(0.2 * pop));
+          s.scale.setScalar(posScalar(0.22 * pop));
         }
       },
       []
@@ -3019,27 +3226,46 @@ function playSludgebomb(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    const dir = safeDir(THREE, fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xa3e635, 0x7e22ce, 0.22 * durScale, 0.65);
     const root = new THREE.Group();
-    const bomb = new THREE.Mesh(geos.icosa, purpMat);
-    bomb.scale.setScalar(0.76);
-    root.add(bomb);
-    for (let i = 0; i < 6; i++) {
+    const bomb = new THREE.Group();
+    const core = new THREE.Mesh(geos.icosa, purpMat);
+    core.scale.setScalar(0.8);
+    bomb.add(core);
+    for (let i = 0; i < 8; i++) {
       const sp = new THREE.Mesh(geos.coneUnit, toxicMat);
-      const a = (i / 6) * Math.PI * 2;
-      sp.position.set(Math.cos(a) * 0.32, (i % 2 === 0 ? 0.14 : -0.14), Math.sin(a) * 0.32);
+      const a = (i / 8) * Math.PI * 2;
+      sp.position.set(Math.cos(a) * 0.34, (i % 2 === 0 ? 0.16 : -0.16), Math.sin(a) * 0.34);
       sp.rotation.z = -Math.cos(a) * 1.1;
       sp.rotation.x = Math.sin(a) * 1.1;
-      sp.scale.set(0.4, 0.5, 0.4);
-      root.add(sp);
+      sp.scale.set(0.42, 0.54, 0.42);
+      bomb.add(sp);
+    }
+    root.add(bomb);
+    const trail = [];
+    for (let i = 0; i < 4; i++) {
+      const dr = new THREE.Mesh(geos.drop || geos.octa, i % 2 === 0 ? toxicMat : purpMat);
+      dr.userData = { delay: i * 0.06, off: (i % 2 === 0 ? 1 : -1) * 0.16 };
+      root.add(dr);
+      trail.push(dr);
     }
     const dur = 0.38 * durScale;
     ctx.add(
       root,
       dur,
       (t) => {
-        root.position.lerpVectors(fromC, toC, t);
-        root.position.y += Math.sin(t * Math.PI) * 0.85;
-        root.rotation.set(t * 6, t * 8, 0);
+        bomb.position.lerpVectors(fromC, toC, t);
+        bomb.position.y += Math.sin(t * Math.PI) * 0.85;
+        bomb.rotation.set(t * 6, t * 8, 0);
+        for (const dr of trail) {
+          const lt = Math.min(1, Math.max(0, (t - dr.userData.delay) / 0.72));
+          dr.position.lerpVectors(fromC, toC, lt);
+          dr.position.y += Math.sin(lt * Math.PI) * 0.75;
+          dr.position.x += dr.userData.off;
+          dr.scale.setScalar(posScalar(0.24 * Math.sin(lt * Math.PI)));
+          dr.visible = t >= dr.userData.delay;
+        }
       },
       []
     );
@@ -3054,7 +3280,7 @@ function playSludgebomb(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     ring.position.y = 0.08;
     root.add(puddle, ring);
     const blobs = [];
-    const n = animOff ? 4 : 6;
+    const n = animOff ? 5 : 8;
     for (let i = 0; i < n; i++) {
       const b = new THREE.Mesh(geos.icosa, i % 2 === 0 ? purpMat : toxicMat);
       const a = (i / n) * Math.PI * 2;
@@ -3067,11 +3293,11 @@ function playSludgebomb(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       0.46 * durScale,
       (t) => {
         const pop = Math.sin(t * Math.PI);
-        puddle.scale.set(1.45 + t * 0.55, posScalar(0.65 * pop), 1.45 + t * 0.55);
-        ring.scale.setScalar(posScalar(0.55 + t * 1.3));
+        puddle.scale.set(1.55 + t * 0.55, posScalar(0.65 * pop), 1.55 + t * 0.55);
+        ring.scale.setScalar(posScalar(0.55 + t * 1.35));
         for (const b of blobs) {
-          b.position.set(Math.cos(b.userData.a) * b.userData.r * (0.3 + t), Math.sin(t * Math.PI) * 0.82, Math.sin(b.userData.a) * b.userData.r * (0.3 + t));
-          b.scale.setScalar(posScalar(0.32 * (1 - t * 0.55)));
+          b.position.set(Math.cos(b.userData.a) * b.userData.r * (0.3 + t), Math.sin(t * Math.PI) * 0.85, Math.sin(b.userData.a) * b.userData.r * (0.3 + t));
+          b.scale.setScalar(posScalar(0.34 * (1 - t * 0.55)));
         }
       },
       []
@@ -3426,15 +3652,23 @@ function playConfusion(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, dir, 0xec4899, 0xd8b4fe, 0.2 * durScale, 0.55);
     const root = new THREE.Group();
     const ripples = [];
-    const n = animOff ? 2 : 3;
+    const n = animOff ? 3 : 5;
     for (let i = 0; i < n; i++) {
       const r = new THREE.Mesh(i % 2 === 0 ? (geos.reticleRing || geos.ringHex) : geos.ringHex, i % 2 === 0 ? magMat : lilacMat);
       ctx.faceDir(r, dir);
-      r.userData = { delay: i * 0.08 };
+      r.userData = { delay: i * 0.055 };
       root.add(r);
       ripples.push(r);
+    }
+    const motes = [];
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(geos.octa, i % 2 === 0 ? magMat : lilacMat);
+      m.userData = { a: (i / 4) * Math.PI * 2, delay: i * 0.05 };
+      root.add(m);
+      motes.push(m);
     }
     const dur = 0.34 * durScale;
     ctx.add(
@@ -3446,8 +3680,16 @@ function playConfusion(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
           r.position.lerpVectors(fromC, toC, lt);
           r.rotation.x += 0.08;
           r.rotation.z = lt * 9;
-          r.scale.setScalar(posScalar((0.55 + lt * 0.55) * Math.sin(lt * Math.PI)));
+          r.scale.setScalar(posScalar((0.58 + lt * 0.58) * Math.sin(lt * Math.PI)));
           r.visible = t >= r.userData.delay;
+        }
+        for (const m of motes) {
+          const lt = Math.min(1, Math.max(0, (t - m.userData.delay) / 0.74));
+          m.position.lerpVectors(fromC, toC, lt);
+          m.position.y += Math.sin(m.userData.a + lt * 9) * 0.28;
+          m.position.x += Math.cos(m.userData.a + lt * 9) * 0.28;
+          m.scale.setScalar(posScalar(0.22 * Math.sin(lt * Math.PI)));
+          m.visible = t >= m.userData.delay;
         }
       },
       []
@@ -3499,6 +3741,7 @@ function playPsybeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, dir, 0xfacc15, 0xec4899, 0.24 * durScale, 0.74);
     const mats = cols.map((c) => ctx.flatMat(c, { roughness: 0.55, side: THREE.DoubleSide }));
     const sheathMat = ctx.flatMat(0xec4899, { roughness: 0.45, transparent: true, opacity: 0.36, depthWrite: false });
     const dist = safeDist(fromC, toC);
@@ -3511,12 +3754,19 @@ function playPsybeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     sheath.rotation.x = Math.PI * 0.5;
     root.add(shaft, sheath);
     const rings = [];
-    const n = animOff ? 5 : 9;
+    const n = animOff ? 7 : 12;
     for (let i = 0; i < n; i++) {
       const r = new THREE.Mesh(i % 2 === 0 ? geos.torusCoil : geos.ringHex, mats[i % mats.length]);
       r.position.z = ((i + 0.5) / n - 0.5) * dist;
       root.add(r);
       rings.push(r);
+    }
+    const shards = [];
+    for (let i = 0; i < (animOff ? 3 : 6); i++) {
+      const s = new THREE.Mesh(geos.octa, mats[i % mats.length]);
+      s.userData = { ph: i / 6, a: i * 1.4 };
+      root.add(s);
+      shards.push(s);
     }
     const dur = 0.36 * durScale;
     ctx.add(
@@ -3524,13 +3774,19 @@ function playPsybeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       dur,
       (t) => {
         const p = Math.sin(t * Math.PI);
-        shaft.scale.set(posScalar(2.1 * p), dist, posScalar(2.1 * p));
-        sheath.scale.set(posScalar(3.3 * p), dist, posScalar(3.3 * p));
+        shaft.scale.set(posScalar(2.3 * p), dist, posScalar(2.3 * p));
+        sheath.scale.set(posScalar(3.5 * p), dist, posScalar(3.5 * p));
         for (let i = 0; i < rings.length; i++) {
-          rings[i].position.x = Math.cos(t * 14 + i) * 0.14;
-          rings[i].position.y = Math.sin(t * 14 + i) * 0.14;
+          rings[i].position.x = Math.cos(t * 14 + i) * 0.16;
+          rings[i].position.y = Math.sin(t * 14 + i) * 0.16;
           rings[i].rotation.z = t * 12 * (i % 2 === 0 ? 1 : -1);
-          rings[i].scale.setScalar(posScalar(0.6 * p));
+          rings[i].scale.setScalar(posScalar(0.64 * p));
+        }
+        for (const s of shards) {
+          const z = ((s.userData.ph + t * 1.6) % 1 - 0.5) * dist;
+          const a = s.userData.a + t * 12;
+          s.position.set(Math.cos(a) * 0.32 * p, Math.sin(a) * 0.32 * p, z);
+          s.scale.setScalar(posScalar(0.24 * p));
         }
       },
       []
@@ -3573,12 +3829,14 @@ function playPsychic(ctx, phase, fromG, fromC, toG, toC, durScale) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, safeDir(THREE, fromC, toC), 0xec4899, 0x38bdf8, 0.22 * durScale, 0.65);
     const root = new THREE.Group();
     root.position.copy(toC);
     const tilts = [
       [0.45, 0.2, 0],
       [-0.5, 0, 0.45],
       [0.15, -0.55, -0.35],
+      [0.72, 0.4, -0.25],
     ];
     const rings = tilts.map((rot, i) => {
       const r = new THREE.Mesh(geos.torusCoil, i === 0 ? matA : i === 1 ? matB : matC);
@@ -3586,9 +3844,18 @@ function playPsychic(ctx, phase, fromG, fromC, toG, toC, durScale) {
       root.add(r);
       return r;
     });
-    const cage = new THREE.Mesh(geos.ringEdge, matB);
-    cage.rotation.x = Math.PI * 0.5;
-    root.add(cage);
+    const cageA = new THREE.Mesh(geos.ringEdge, matB);
+    cageA.rotation.x = Math.PI * 0.5;
+    const cageB = new THREE.Mesh(geos.ringEdge, matA);
+    cageB.rotation.z = Math.PI * 0.35;
+    root.add(cageA, cageB);
+    const prisms = [];
+    for (let i = 0; i < 6; i++) {
+      const p = new THREE.Mesh(geos.octa, i % 2 === 0 ? matA : matB);
+      p.userData = { a: (i / 6) * Math.PI * 2 };
+      root.add(p);
+      prisms.push(p);
+    }
     const dur = 0.44 * durScale;
     ctx.add(
       root,
@@ -3598,10 +3865,18 @@ function playPsychic(ctx, phase, fromG, fromC, toG, toC, durScale) {
         rings.forEach((r, i) => {
           r.rotation.x += (i % 2 === 0 ? 1 : -1) * 0.14;
           r.rotation.y += (i === 1 ? -1 : 1) * 0.18;
-          r.scale.setScalar(posScalar((1.05 + i * 0.24) * pulse));
+          r.scale.setScalar(posScalar((1.0 + i * 0.2) * pulse));
         });
-        cage.rotation.z = -t * 10;
-        cage.scale.setScalar(posScalar(1.3 * pulse));
+        cageA.rotation.z = -t * 10;
+        cageB.rotation.y = t * 10;
+        cageA.scale.setScalar(posScalar(1.3 * pulse));
+        cageB.scale.setScalar(posScalar(1.15 * pulse));
+        for (const p of prisms) {
+          const a = p.userData.a + t * 8;
+          p.position.set(Math.cos(a) * 0.85, Math.sin(a * 2) * 0.3, Math.sin(a) * 0.85);
+          p.rotation.y = a * 2;
+          p.scale.setScalar(posScalar(0.24 * pulse));
+        }
       },
       []
     );
@@ -3797,13 +4072,20 @@ function playNightshade(ctx, phase, fromG, fromC, toG, toC, durScale) {
       spectre.add(eye);
     }
     const claws = [];
-    for (let i = -1; i <= 1; i++) {
+    for (let i = -2; i <= 2; i++) {
       const cl = new THREE.Mesh(geos.clawTri || geos.swordBlade, clawMat);
-      cl.position.set(i * 0.26, 0.95, 0.45);
+      cl.position.set(i * 0.22, 0.95, 0.48);
       cl.rotation.set(0.7, 0, -0.45);
-      cl.scale.set(1.2, 1.35, 1.2);
+      cl.scale.set(1.25, 1.4, 1.25);
       root.add(cl);
       claws.push(cl);
+    }
+    const wisps = [];
+    for (let i = 0; i < 4; i++) {
+      const w = new THREE.Mesh(geos.flameTongue, i % 2 === 0 ? clawMat : cloakMat);
+      w.userData = { a: (i / 4) * Math.PI * 2 };
+      root.add(w);
+      wisps.push(w);
     }
     root.add(spectre);
     const dur = 0.48 * durScale;
@@ -3819,6 +4101,11 @@ function playNightshade(ctx, phase, fromG, fromC, toG, toC, durScale) {
           cl.position.x += (slashT - 0.5) * 0.04;
           cl.position.y = 1.15 - slashT * 0.55;
           cl.scale.setScalar(posScalar(Math.sin(slashT * Math.PI) * 1.3));
+        }
+        for (const w of wisps) {
+          const a = w.userData.a + t * 7;
+          w.position.set(Math.cos(a) * 0.75, 0.5 + t * 0.75, Math.sin(a) * 0.75);
+          w.scale.setScalar(posScalar(0.75 * pop));
         }
       },
       []
@@ -3985,32 +4272,52 @@ function playShadowball(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    const dir = safeDir(THREE, fromC, toC);
+    spawnMuzzleBurst(ctx, fromC, dir, 0xa855f7, 0x312e81, 0.22 * durScale, 0.72);
     const root = new THREE.Group();
+    const ball = new THREE.Group();
     const core = new THREE.Mesh(geos.icosa, darkMat);
-    core.scale.setScalar(0.68);
+    core.scale.setScalar(0.7);
     const aura = new THREE.Mesh(geos.octa, vioMat);
-    aura.scale.setScalar(0.95);
-    root.add(core, aura);
+    aura.scale.setScalar(0.98);
+    ball.add(core, aura);
     const crescents = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const c = new THREE.Mesh(geos.crescent, i % 2 === 0 ? ringMat : darkMat);
-      c.userData = { a: (i / 3) * Math.PI * 2 };
-      c.scale.setScalar(0.55);
-      root.add(c);
+      c.userData = { a: (i / 4) * Math.PI * 2 };
+      c.scale.setScalar(0.58);
+      ball.add(c);
       crescents.push(c);
+    }
+    root.add(ball);
+    const wisps = [];
+    const wCount = animOff ? 3 : 6;
+    for (let i = 0; i < wCount; i++) {
+      const w = new THREE.Mesh(geos.octa, i % 2 === 0 ? ringMat : darkMat);
+      w.userData = { delay: i * 0.045, off: (i % 2 === 0 ? 1 : -1) * 0.18 };
+      root.add(w);
+      wisps.push(w);
     }
     const dur = 0.34 * durScale;
     ctx.add(
       root,
       dur,
       (t) => {
-        root.position.lerpVectors(fromC, toC, t);
+        ball.position.lerpVectors(fromC, toC, t);
         core.rotation.y = t * 9;
         aura.rotation.x = -t * 11;
         for (const c of crescents) {
           const a = c.userData.a + t * 12;
-          c.position.set(Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0);
+          c.position.set(Math.cos(a) * 0.44, Math.sin(a) * 0.44, 0);
           c.rotation.z = a;
+        }
+        for (const w of wisps) {
+          const lt = Math.min(1, Math.max(0, (t - w.userData.delay) / 0.72));
+          w.position.lerpVectors(fromC, toC, lt);
+          w.position.y += Math.sin(lt * Math.PI) * 0.24;
+          w.position.x += w.userData.off * Math.sin(lt * Math.PI * 2);
+          w.scale.setScalar(posScalar(0.24 * Math.sin(lt * Math.PI)));
+          w.visible = t >= w.userData.delay;
         }
       },
       []
@@ -4018,7 +4325,7 @@ function playShadowball(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    spawnBurst(ctx, toC, geos.octa, [0x312e81, 0x7e22ce, 0xa855f7], animOff ? 5 : 8, 1.15, 0.85, 0.38 * durScale, 0.28, 10);
+    spawnBurst(ctx, toC, geos.octa, [0x312e81, 0x7e22ce, 0xa855f7], animOff ? 6 : 10, 1.25, 0.9, 0.38 * durScale, 0.3, 10);
     spawnGroundRing(ctx, toG, 0x5b21b6, 0.35, 0.72, 0.38 * durScale, 1.55);
     return { handled: true };
   }
@@ -4307,18 +4614,51 @@ function playHyperbeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   if (phase === 'travel') {
     const dist = safeDist(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(fromC).lerp(toC, 0.5);
+    root.position.copy(fromC);
     ctx.faceDir(root, dir);
+
+    // Roaring faceted muzzle star-burst right at fromC
+    const muzzle = new THREE.Group();
+    muzzle.position.z = 0.16;
+    const mStar12 = new THREE.Mesh(geos.star12, coreMat);
+    const mStar5 = new THREE.Mesh(geos.star, beamMat);
+    mStar5.position.z = 0.08;
+    muzzle.add(mStar12, mStar5);
+    for (let i = 0; i < 6; i++) {
+      const f = new THREE.Mesh(geos.coneUnit, i % 2 === 0 ? coreMat : beamMat);
+      const a = (i / 6) * Math.PI * 2;
+      f.position.set(Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0.12);
+      f.rotation.z = a - Math.PI * 0.5;
+      f.rotation.x = 0.5;
+      f.scale.setScalar(0.55);
+      muzzle.add(f);
+    }
+    root.add(muzzle);
+
+    // Vivid golden-amber core + translucent crimson outer jacket
     const core = new THREE.Mesh(geos.cyl, coreMat);
     core.rotation.x = Math.PI * 0.5;
+    core.position.z = dist * 0.5;
     const jacket = new THREE.Mesh(geos.cyl, jacketMat);
     jacket.rotation.x = Math.PI * 0.5;
+    jacket.position.z = dist * 0.5;
     root.add(core, jacket);
+
+    // Twisting faceted helical ribbon prisms spiraling around the golden core
+    const ribbons = [];
+    const hCount = animOff ? 6 : 12;
+    for (let i = 0; i < hCount; i++) {
+      const p = new THREE.Mesh(i % 2 === 0 ? geos.pyramid : geos.spire, i % 3 === 0 ? coreMat : beamMat);
+      p.userData = { ph: i / hCount, a: (i / hCount) * Math.PI * 4, strand: i % 2 === 0 ? 1 : -1 };
+      root.add(p);
+      ribbons.push(p);
+    }
+
     const rings = [];
-    const n = animOff ? 4 : 7;
+    const n = animOff ? 4 : 6;
     for (let i = 0; i < n; i++) {
       const r = new THREE.Mesh(i % 2 === 0 ? geos.ringHex : geos.star12, ringMat);
-      r.position.z = ((i + 0.5) / n - 0.5) * dist;
+      r.position.z = ((i + 0.5) / n) * dist;
       root.add(r);
       rings.push(r);
     }
@@ -4328,8 +4668,18 @@ function playHyperbeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       dur,
       (t) => {
         const pulse = Math.sin(t * Math.PI);
+        muzzle.rotation.z = t * 14;
+        muzzle.scale.setScalar(posScalar(1.15 * pulse));
         core.scale.set(posScalar(4.6 * pulse), dist, posScalar(4.6 * pulse));
-        jacket.scale.set(posScalar(6.2 * pulse), dist, posScalar(6.2 * pulse));
+        jacket.scale.set(posScalar(6.4 * pulse), dist, posScalar(6.4 * pulse));
+        for (const p of ribbons) {
+          const zFrac = (p.userData.ph + t * 1.45) % 1;
+          const a = p.userData.a + t * 14 * p.userData.strand;
+          const rad = 0.44 * pulse;
+          p.position.set(Math.cos(a) * rad, Math.sin(a) * rad, zFrac * dist);
+          p.rotation.set(t * 9, t * 11, a);
+          p.scale.setScalar(posScalar(0.42 * pulse));
+        }
         for (let i = 0; i < rings.length; i++) {
           rings[i].scale.setScalar(posScalar((0.88 + (i % 3) * 0.16) * pulse));
           rings[i].rotation.z = t * 10 * (i % 2 === 0 ? 1 : -1);
@@ -4342,15 +4692,18 @@ function playHyperbeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
   if (phase === 'impact') {
     const root = new THREE.Group();
     root.position.copy(toG);
-    const diamond = new THREE.Mesh(geos.octa, beamMat);
-    diamond.position.y = 0.72;
-    root.add(diamond);
+    const diamond = new THREE.Mesh(geos.octa, coreMat);
+    diamond.position.y = 0.78;
+    const shock = new THREE.Mesh(geos.torusCoil, beamMat);
+    shock.rotation.x = Math.PI * 0.5;
+    shock.position.y = 0.25;
+    root.add(diamond, shock);
     const shards = [];
-    const n = animOff ? 5 : 8;
+    const n = animOff ? 6 : 10;
     for (let i = 0; i < n; i++) {
-      const s = new THREE.Mesh(geos.spire, i % 2 === 0 ? jacketMat : ringMat);
+      const s = new THREE.Mesh(i % 2 === 0 ? geos.spire : geos.pyramid, i % 3 === 0 ? coreMat : i % 3 === 1 ? beamMat : ringMat);
       const a = (i / n) * Math.PI * 2;
-      s.position.set(Math.cos(a) * 0.65, 0, Math.sin(a) * 0.65);
+      s.position.set(Math.cos(a) * 0.7, 0, Math.sin(a) * 0.7);
       s.rotation.z = -Math.cos(a) * 0.48;
       s.rotation.x = Math.sin(a) * 0.48;
       root.add(s);
@@ -4361,9 +4714,11 @@ function playHyperbeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       0.5 * durScale,
       (t) => {
         const pop = Math.sin(t * Math.PI);
-        diamond.rotation.y = t * 9;
-        diamond.scale.setScalar(posScalar(1.35 * pop));
-        for (const s of shards) s.scale.set(posScalar(0.95 * pop), posScalar(1.45 * pop), posScalar(0.95 * pop));
+        diamond.rotation.y = t * 10;
+        diamond.scale.setScalar(posScalar(1.45 * pop));
+        shock.scale.setScalar(posScalar(0.55 + t * 1.65));
+        shock.position.y = 0.18 + t * 0.55;
+        for (const s of shards) s.scale.set(posScalar(1.0 * pop), posScalar(1.55 * pop), posScalar(1.0 * pop));
       },
       []
     );
@@ -4561,10 +4916,13 @@ function playDragonrage(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true };
   }
   if (phase === 'travel') {
+    spawnMuzzleBurst(ctx, fromC, dir, 0xf59e0b, 0x4338ca, 0.24 * durScale, 0.78);
+    const dist = safeDist(fromC, toC);
     const root = new THREE.Group();
+    root.position.copy(fromC);
+    ctx.faceDir(root, dir);
     const crest = new THREE.Group();
-    ctx.faceDir(crest, dir);
-    for (const s of [-0.3, 0.3]) {
+    for (const s of [-0.32, 0.32]) {
       const h = new THREE.Mesh(geos.dragonHorn || geos.fang, goldMat);
       h.position.set(s, 0.2, 0.15);
       h.rotation.z = s > 0 ? -0.35 : 0.35;
@@ -4572,11 +4930,10 @@ function playDragonrage(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     }
     root.add(crest);
     const stream = [];
-    const n = animOff ? 4 : 6;
+    const n = animOff ? 7 : 12;
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(i % 2 === 0 ? geos.flameTongue : geos.torusCoil, i % 2 === 0 ? flameMat : indigoMat);
-      ctx.faceDir(m, dir);
-      m.userData = { delay: i * 0.045 };
+      const m = new THREE.Mesh(i % 3 === 0 ? geos.torusCoil : geos.flameTongue, i % 3 === 0 ? indigoMat : i % 3 === 1 ? flameMat : goldMat);
+      m.userData = { delay: i * 0.028, rad: (i % 3) * 0.12, a: i * 1.3 };
       root.add(m);
       stream.push(m);
     }
@@ -4585,12 +4942,12 @@ function playDragonrage(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
       root,
       dur,
       (t) => {
-        crest.position.lerpVectors(fromC, toC, Math.min(1, t * 1.15));
+        crest.position.set(0, 0, Math.min(1, t * 1.15) * dist);
         for (const s of stream) {
-          const lt = Math.min(1, Math.max(0, (t - s.userData.delay) / 0.72));
-          s.position.lerpVectors(fromC, toC, lt);
-          s.rotation.z = lt * 10;
-          s.scale.setScalar(posScalar(0.85 * Math.sin(lt * Math.PI)));
+          const lt = Math.min(1, Math.max(0, (t - s.userData.delay) / 0.7));
+          s.position.set(Math.cos(s.userData.a + lt * 10) * s.userData.rad, Math.sin(s.userData.a + lt * 10) * s.userData.rad, lt * dist);
+          s.rotation.z = lt * 11;
+          s.scale.setScalar(posScalar(0.9 * Math.sin(lt * Math.PI)));
           s.visible = t >= s.userData.delay;
         }
       },
@@ -4599,7 +4956,7 @@ function playDragonrage(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
     return { handled: true, travelMs: Math.round(dur * 1000) };
   }
   if (phase === 'impact') {
-    spawnBurst(ctx, toG, geos.flameTongue, [0x4338ca, 0xf59e0b, 0xea580c], animOff ? 4 : 6, 1.15, 0.95, 0.42 * durScale, 0.95, 6);
+    spawnBurst(ctx, toG, geos.flameTongue, [0x4338ca, 0xf59e0b, 0xea580c], animOff ? 5 : 8, 1.2, 1.0, 0.42 * durScale, 1.0, 6);
     spawnGroundRing(ctx, toG, 0x4338ca, 0.4, 0.85, 0.42 * durScale, 1.65);
     return { handled: true };
   }

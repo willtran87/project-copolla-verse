@@ -386,6 +386,7 @@ export class BattleVfxController {
     this._shared = null;
     this._shaderAnchorGroup = null;
     this._anchorMaterials = [];
+    this._statusMatCache = new Map();
     this.bespoke = new BespokeSkillVfx(this);
   }
 
@@ -566,7 +567,7 @@ export class BattleVfxController {
     if (isCenter) {
       return {
         center: p.clone(),
-        ground: new THREE.Vector3(p.x, p.y - 0.72, p.z),
+        ground: new THREE.Vector3(p.x, groundY !== null ? groundY + 0.02 : p.y - 0.72, p.z),
       };
     }
     return {
@@ -3259,11 +3260,23 @@ export class BattleVfxController {
     }
   }
 
+  /** Get or create a shared static status/field material; cached materials skip per-toggle disposal. */
+  _getStatusMat(key, factory) {
+    let mat = this._statusMatCache.get(key);
+    if (!mat) {
+      mat = factory();
+      mat._sharedStatusMat = true;
+      this._statusMatCache.set(key, mat);
+    }
+    return mat;
+  }
+
   _buildStatusVisual(status) {
     const shared = this._ensureShared();
     const group = new THREE.Group();
 
     if (status === 'freeze') {
+      // Opacity is animated per active side in _updateSidePersistent, so keep mat uncached.
       const mat = new THREE.MeshLambertMaterial({
         color: 0x22d3ee,
         emissive: 0x0284c7,
@@ -3273,11 +3286,15 @@ export class BattleVfxController {
         opacity: 0.52,
         depthWrite: false,
       });
-      const edgeMat = new THREE.LineBasicMaterial({
-        color: 0xecfeff,
-        transparent: true,
-        opacity: 0.9,
-      });
+      const edgeMat = this._getStatusMat(
+        'freeze-edge',
+        () =>
+          new THREE.LineBasicMaterial({
+            color: 0xecfeff,
+            transparent: true,
+            opacity: 0.9,
+          })
+      );
       const prism = new THREE.Mesh(shared.icePrismGeo, mat);
       prism.position.y = 0.62;
       prism.add(new THREE.LineSegments(shared.icePrismEdgeGeo, edgeMat));
@@ -3301,19 +3318,23 @@ export class BattleVfxController {
         prism,
         shards,
         dispose: () => {
-          mat.dispose();
-          edgeMat.dispose();
+          if (!mat._sharedStatusMat) mat.dispose();
+          if (!edgeMat._sharedStatusMat) edgeMat.dispose();
         },
       };
     }
 
     if (status === 'burn') {
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xff551a,
-        transparent: true,
-        opacity: 0.92,
-        depthWrite: false,
-      });
+      const mat = this._getStatusMat(
+        'burn',
+        () =>
+          new THREE.MeshBasicMaterial({
+            color: 0xff551a,
+            transparent: true,
+            opacity: 0.92,
+            depthWrite: false,
+          })
+      );
       const embers = [];
       for (let i = 0; i < 6; i++) {
         const m = new THREE.Mesh(shared.emberGeo, mat);
@@ -3325,18 +3346,24 @@ export class BattleVfxController {
         group,
         mat,
         embers,
-        dispose: () => mat.dispose(),
+        dispose: () => {
+          if (!mat._sharedStatusMat) mat.dispose();
+        },
       };
     }
 
     if (status === 'poison' || status === 'toxic') {
       const color = status === 'toxic' ? 0xa3e635 : 0xc084fc;
-      const mat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 0.84,
-        depthWrite: false,
-      });
+      const mat = this._getStatusMat(
+        status,
+        () =>
+          new THREE.MeshBasicMaterial({
+            color,
+            transparent: true,
+            opacity: 0.84,
+            depthWrite: false,
+          })
+      );
       const bubbles = [];
       for (let i = 0; i < 6; i++) {
         const b = new THREE.Mesh(shared.bubbleGeo, mat);
@@ -3348,17 +3375,23 @@ export class BattleVfxController {
         group,
         mat,
         bubbles,
-        dispose: () => mat.dispose(),
+        dispose: () => {
+          if (!mat._sharedStatusMat) mat.dispose();
+        },
       };
     }
 
     if (status === 'sleep') {
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xa5f3fc,
-        transparent: true,
-        opacity: 0.88,
-        depthWrite: false,
-      });
+      const mat = this._getStatusMat(
+        'sleep',
+        () =>
+          new THREE.MeshBasicMaterial({
+            color: 0xa5f3fc,
+            transparent: true,
+            opacity: 0.88,
+            depthWrite: false,
+          })
+      );
       const motes = [];
       for (let i = 0; i < 4; i++) {
         const m = new THREE.Mesh(shared.moteGeo, mat);
@@ -3370,11 +3403,14 @@ export class BattleVfxController {
         group,
         mat,
         motes,
-        dispose: () => mat.dispose(),
+        dispose: () => {
+          if (!mat._sharedStatusMat) mat.dispose();
+        },
       };
     }
 
     if (status === 'paralyze') {
+      // Opacity is animated per active side in _updateSidePersistent, so keep mat uncached.
       const mat = new THREE.MeshBasicMaterial({
         color: 0xfacc15,
         transparent: true,
@@ -3382,11 +3418,15 @@ export class BattleVfxController {
         side: THREE.DoubleSide,
         depthWrite: false,
       });
-      const edgeMat = new THREE.LineBasicMaterial({
-        color: 0xfef9c3,
-        transparent: true,
-        opacity: 0.92,
-      });
+      const edgeMat = this._getStatusMat(
+        'paralyze-edge',
+        () =>
+          new THREE.LineBasicMaterial({
+            color: 0xfef9c3,
+            transparent: true,
+            opacity: 0.92,
+          })
+      );
       const ring = new THREE.Mesh(shared.ringGeo, mat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.06;
@@ -3399,8 +3439,8 @@ export class BattleVfxController {
         edgeMat,
         ring,
         dispose: () => {
-          mat.dispose();
-          edgeMat.dispose();
+          if (!mat._sharedStatusMat) mat.dispose();
+          if (!edgeMat._sharedStatusMat) edgeMat.dispose();
         },
       };
     }
@@ -3411,19 +3451,28 @@ export class BattleVfxController {
   _buildBarrierVisual(colorHex, accentHex, basePos, otherPos, forwardDist, heightY) {
     const shared = this._ensureShared();
     const group = new THREE.Group();
+    // uTime uniform is offset per barrier instance, so keep mat uncached.
     const mat = makeHexBarrierMaterial(colorHex, accentHex);
-    const rimMat = new THREE.MeshBasicMaterial({
-      color: accentHex,
-      transparent: true,
-      opacity: 0.88,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const edgeMat = new THREE.LineBasicMaterial({
-      color: accentHex,
-      transparent: true,
-      opacity: 0.95,
-    });
+    const rimMat = this._getStatusMat(
+      `barrier-rim:${accentHex}`,
+      () =>
+        new THREE.MeshBasicMaterial({
+          color: accentHex,
+          transparent: true,
+          opacity: 0.88,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+    );
+    const edgeMat = this._getStatusMat(
+      `barrier-edge:${accentHex}`,
+      () =>
+        new THREE.LineBasicMaterial({
+          color: accentHex,
+          transparent: true,
+          opacity: 0.95,
+        })
+    );
 
     const shieldPivot = new THREE.Group();
     const face = new THREE.Mesh(shared.barrierGeo, mat);
@@ -3452,9 +3501,9 @@ export class BattleVfxController {
       disc: shieldPivot,
       baseY: heightY,
       dispose: () => {
-        mat.dispose();
-        rimMat.dispose();
-        edgeMat.dispose();
+        if (!mat._sharedStatusMat) mat.dispose();
+        if (!rimMat._sharedStatusMat) rimMat.dispose();
+        if (!edgeMat._sharedStatusMat) edgeMat.dispose();
       },
     };
   }
@@ -3462,14 +3511,18 @@ export class BattleVfxController {
   _buildLeechSeedVisual() {
     const shared = this._ensureShared();
     const group = new THREE.Group();
-    const mat = new THREE.MeshLambertMaterial({
-      color: 0x4ade80,
-      emissive: 0x22c55e,
-      emissiveIntensity: 0.55,
-      flatShading: true,
-      transparent: true,
-      opacity: 0.94,
-    });
+    const mat = this._getStatusMat(
+      'leechseed',
+      () =>
+        new THREE.MeshLambertMaterial({
+          color: 0x4ade80,
+          emissive: 0x22c55e,
+          emissiveIntensity: 0.55,
+          flatShading: true,
+          transparent: true,
+          opacity: 0.94,
+        })
+    );
     const seeds = [];
     for (let i = 0; i < 3; i++) {
       const m = new THREE.Mesh(shared.seedGeo, mat);
@@ -3480,21 +3533,27 @@ export class BattleVfxController {
       group,
       mat,
       seeds,
-      dispose: () => mat.dispose(),
+      dispose: () => {
+        if (!mat._sharedStatusMat) mat.dispose();
+      },
     };
   }
 
   _buildConfusedVisual() {
     const shared = this._ensureShared();
     const group = new THREE.Group();
-    const mat = new THREE.MeshLambertMaterial({
-      color: 0xfef08a,
-      emissive: 0xfacc15,
-      emissiveIntensity: 0.75,
-      flatShading: true,
-      transparent: true,
-      opacity: 0.95,
-    });
+    const mat = this._getStatusMat(
+      'confused',
+      () =>
+        new THREE.MeshLambertMaterial({
+          color: 0xfef08a,
+          emissive: 0xfacc15,
+          emissiveIntensity: 0.75,
+          flatShading: true,
+          transparent: true,
+          opacity: 0.95,
+        })
+    );
     const stars = [];
     for (let i = 0; i < 3; i++) {
       const m = new THREE.Mesh(shared.confusedStarGeo, mat);
@@ -3505,13 +3564,16 @@ export class BattleVfxController {
       group,
       mat,
       stars,
-      dispose: () => mat.dispose(),
+      dispose: () => {
+        if (!mat._sharedStatusMat) mat.dispose();
+      },
     };
   }
 
   _buildFocusVisual() {
     const shared = this._ensureShared();
     const group = new THREE.Group();
+    // Opacity is animated per active side in _updateSidePersistent, so keep mat uncached.
     const mat = new THREE.MeshBasicMaterial({
       color: 0xf97316,
       transparent: true,
@@ -3519,11 +3581,15 @@ export class BattleVfxController {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const edgeMat = new THREE.LineBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.9,
-    });
+    const edgeMat = this._getStatusMat(
+      'focus-edge',
+      () =>
+        new THREE.LineBasicMaterial({
+          color: 0xfef08a,
+          transparent: true,
+          opacity: 0.9,
+        })
+    );
     const ring = new THREE.Mesh(shared.ringGeo, mat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.05;
@@ -3535,8 +3601,8 @@ export class BattleVfxController {
       edgeMat,
       ring,
       dispose: () => {
-        mat.dispose();
-        edgeMat.dispose();
+        if (!mat._sharedStatusMat) mat.dispose();
+        if (!edgeMat._sharedStatusMat) edgeMat.dispose();
       },
     };
   }
@@ -3544,6 +3610,7 @@ export class BattleVfxController {
   _buildMistVisual() {
     const shared = this._ensureShared();
     const group = new THREE.Group();
+    // Opacity is animated per active side in _updateSidePersistent, so keep mat uncached.
     const mat = new THREE.MeshBasicMaterial({
       color: 0xbae6fd,
       transparent: true,
@@ -3551,11 +3618,15 @@ export class BattleVfxController {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const edgeMat = new THREE.LineBasicMaterial({
-      color: 0xe0f2fe,
-      transparent: true,
-      opacity: 0.75,
-    });
+    const edgeMat = this._getStatusMat(
+      'mist-edge',
+      () =>
+        new THREE.LineBasicMaterial({
+          color: 0xe0f2fe,
+          transparent: true,
+          opacity: 0.75,
+        })
+    );
     const ring = new THREE.Mesh(shared.ringGeo, mat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.08;
@@ -3568,8 +3639,8 @@ export class BattleVfxController {
       edgeMat,
       ring,
       dispose: () => {
-        mat.dispose();
-        edgeMat.dispose();
+        if (!mat._sharedStatusMat) mat.dispose();
+        if (!edgeMat._sharedStatusMat) edgeMat.dispose();
       },
     };
   }
@@ -3773,6 +3844,10 @@ export class BattleVfxController {
       mat?.dispose?.();
     }
     this._anchorMaterials = [];
+    for (const mat of this._statusMatCache.values()) {
+      mat?.dispose?.();
+    }
+    this._statusMatCache.clear();
     if (this._shared) {
       for (const geo of Object.values(this._shared)) {
         geo?.dispose?.();

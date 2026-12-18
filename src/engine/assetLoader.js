@@ -234,6 +234,27 @@ function resolveAssetUrl(url) {
 
 const _skillAxis = new THREE.Vector3();
 const _skillQuat = new THREE.Quaternion();
+const _anchorRootPos = new THREE.Vector3();
+const _anchorFwd = new THREE.Vector3();
+const _anchorTmpA = new THREE.Vector3();
+const _anchorTmpB = new THREE.Vector3();
+const _anchorQuat = new THREE.Quaternion();
+
+function holdEnv(u) {
+  const t = Math.max(0, Math.min(1, u));
+  if (t < 0.18) {
+    const x = t / 0.18;
+    return x * x * (3 - 2 * x);
+  }
+  if (t <= 0.74) return 1;
+  const x = (1 - t) / 0.26;
+  return x * x * (3 - 2 * x);
+}
+
+function phaseHold(u, start, end) {
+  if (u <= start || u >= end) return 0;
+  return holdEnv((u - start) / (end - start));
+}
 
 function addBoneAxisRot(bone, ax, ay, az, rad) {
   if (!bone || Math.abs(rad) < 1e-5) return;
@@ -665,9 +686,12 @@ export async function instantiateModel(
 
     if (kind === 'tail_whip') {
       const wag = Math.sin(u * Math.PI * 4) * env * inten;
-      addBoneRot(bBody, 0, wag * 0.30, wag * 0.18);
-      addBoneRot(bTail, 0, wag * 1.12, 0);
-      addBoneRot(bTail2, 0, wag * 1.02, 0);
+      addBoneRot(bBody, 0.10 * env, wag * 0.52, wag * 0.26);
+      addBoneRot(bHead, 0, -wag * 0.24, 0);
+      addBoneRot(bArmL, -0.35 * env, 0, 0.55 * env);
+      addBoneRot(bArmR, -0.35 * env, 0, -0.55 * env);
+      addBoneRot(bTail, -0.18 * env, wag * 1.35, 0);
+      addBoneRot(bTail2, -0.15 * env, wag * 1.25, 0);
     } else if (kind === 'wing_sweep') {
       const flap = Math.sin(u * Math.PI * 3) * env * inten;
       const wL = bWingL || bArmL;
@@ -699,40 +723,40 @@ export async function instantiateModel(
     } else if (kind === 'punch_flurry') {
       const hits = Math.max(1, Math.min(5, Number(opts.hits) || 3));
       if (hits === 1) {
-        const cock = u < 0.30 ? Math.sin((u / 0.30) * Math.PI) : 0;
-        const drive = u >= 0.30 ? Math.sin(((u - 0.30) / 0.70) * Math.PI) : 0;
-        addBoneRot(bBody, 0.28 * drive * inten, (-0.48 * cock + 0.72 * drive) * inten, -0.14 * drive);
-        addBoneRot(bHead, (-0.14 * cock + 0.12 * drive) * inten, (0.20 * cock - 0.28 * drive) * inten, 0);
-        addBoneRot(bArmR, (0.76 * cock - 1.56 * drive) * inten, 0, (0.22 * cock - 0.32 * drive));
-        addBoneRot(bArmL, (-0.28 * cock + 0.45 * drive) * inten, 0, 0.56 * env);
-        if (bFxA) setBoneScale(bFxA, 1 + 0.42 * drive * inten);
-        if (bFxB) setBoneScale(bFxB, 1 + 0.42 * drive * inten);
+        const cock = u < 0.26 ? Math.sin((u / 0.26) * Math.PI) : 0;
+        const drive = phaseHold(u, 0.26, 1.0);
+        addBoneRot(bBody, 0.26 * drive * inten, (-0.96 * cock + 1.13 * drive) * inten, -0.18 * drive);
+        addBoneRot(bHead, (-0.16 * cock + 0.14 * drive) * inten, (0.32 * cock - 0.42 * drive) * inten, 0);
+        addBoneRot(bArmR, (0.85 * cock - 1.48 * drive) * inten, 0, (0.28 * cock - 0.35 * drive));
+        addBoneRot(bArmL, (-0.30 * cock + 0.52 * drive) * inten, 0, 0.65 * env);
+        if (bFxA) setBoneScale(bFxA, 1 + 0.48 * drive * inten);
+        if (bFxB) setBoneScale(bFxB, 1 + 0.48 * drive * inten);
       } else {
         const jab = Math.sin(u * Math.PI * hits * 2) * env * inten;
-        addBoneRot(bBody, 0.22 * env, jab * 0.52, -jab * 0.14);
-        addBoneRot(bHead, 0.10 * env, -jab * 0.26, 0);
-        addBoneRot(bArmR, -0.82 * env - jab * 1.48, 0, -0.34 * env);
-        addBoneRot(bArmL, -0.82 * env + jab * 1.48, 0, 0.34 * env);
-        if (bFxA) setBoneScale(bFxA, 1 + 0.38 * env * inten);
-        if (bFxB) setBoneScale(bFxB, 1 + 0.38 * env * inten);
+        addBoneRot(bBody, 0.22 * env, jab * 0.72, -jab * 0.18);
+        addBoneRot(bHead, 0.10 * env, -jab * 0.34, 0);
+        addBoneRot(bArmR, -0.85 * env - jab * 1.45, 0, -0.38 * env);
+        addBoneRot(bArmL, -0.85 * env + jab * 1.45, 0, 0.38 * env);
+        if (bFxA) setBoneScale(bFxA, 1 + 0.42 * env * inten);
+        if (bFxB) setBoneScale(bFxB, 1 + 0.42 * env * inten);
       }
     } else if (kind === 'kick_strike' || kind === 'kick_spin') {
       const alt = Math.sin(u * Math.PI * 2);
       const kickL = Math.max(0, alt) * env * inten;
       const kickR = Math.max(0, -alt) * env * inten;
       const isSpin = kind === 'kick_spin';
-      addBoneRot(bBody, (isSpin ? -0.30 : -0.24) * env, isSpin ? 0.32 * env : 0, isSpin ? 0.22 * env : 0);
-      addBoneRot(bHead, -0.22 * env, isSpin ? -0.25 * env : 0, 0);
-      addBoneRot(bLegL, (isSpin ? -1.42 * env * inten : -1.25 * kickL), 0, 0.26 * env);
-      addBoneRot(bLegR, (isSpin ? -0.45 * env : -1.25 * kickR), 0, -0.26 * env);
-      addBoneRot(bLegBL, isSpin ? 0.52 * env : 0.42 * kickL, 0, 0);
-      addBoneRot(bLegBR, isSpin ? -0.30 * env : 0.42 * kickR, 0, 0);
-      addBoneRot(bArmL, -0.52 * env, 0, (isSpin ? 0.88 : 0.65) * env);
-      addBoneRot(bArmR, -0.52 * env, 0, -(isSpin ? 0.88 : 0.65) * env);
-      addBoneRot(bWingL, 0, 0, (isSpin ? 0.92 : 0.62) * env);
-      addBoneRot(bWingR, 0, 0, -(isSpin ? 0.92 : 0.62) * env);
-      if (isSpin && bFxA) setBoneScale(bFxA, 1 + 0.40 * env * inten);
-      if (isSpin && bFxB) setBoneScale(bFxB, 1 + 0.40 * env * inten);
+      addBoneRot(bBody, (isSpin ? -0.32 : -0.24) * env, isSpin ? 0.38 * env : 0, isSpin ? 0.26 * env : 0);
+      addBoneRot(bHead, -0.24 * env, isSpin ? -0.28 * env : 0, 0);
+      addBoneRot(bLegL, (isSpin ? -1.45 * env * inten : -1.25 * kickL), 0, 0.32 * env);
+      addBoneRot(bLegR, (isSpin ? -0.45 * env : -1.25 * kickR), 0, -0.32 * env);
+      addBoneRot(bLegBL, isSpin ? 0.56 * env : 0.42 * kickL, 0, 0);
+      addBoneRot(bLegBR, isSpin ? -0.32 * env : 0.42 * kickR, 0, 0);
+      addBoneRot(bArmL, -0.58 * env, 0, (isSpin ? 1.05 : 0.70) * env);
+      addBoneRot(bArmR, -0.58 * env, 0, -(isSpin ? 1.05 : 0.70) * env);
+      addBoneRot(bWingL, 0, 0, (isSpin ? 1.10 : 0.65) * env);
+      addBoneRot(bWingR, 0, 0, -(isSpin ? 1.10 : 0.65) * env);
+      if (isSpin && bFxA) setBoneScale(bFxA, 1 + 0.44 * env * inten);
+      if (isSpin && bFxB) setBoneScale(bFxB, 1 + 0.44 * env * inten);
     } else if (kind === 'beam_brace' || kind === 'cannon_brace') {
       const inhale = u < 0.24 ? Math.sin((u / 0.24) * Math.PI) : 0;
       const fire = u >= 0.24 ? Math.sin(((u - 0.24) / 0.76) * Math.PI) : 0;
@@ -756,9 +780,10 @@ export async function instantiateModel(
       if (bBulb) setBoneScale(bBulb, 1 + 0.22 * fire * inten);
     } else if (kind === 'metronome_wag') {
       const wag = Math.sin(u * Math.PI * 6) * env * inten;
-      addBoneRot(bArmR, -1.10 * env, 0, -0.40 * env + wag * 0.90);
-      addBoneRot(bHead, 0.15 * Math.abs(wag), wag * 0.30, wag * 0.26);
-      addBoneRot(bBody, 0, wag * 0.15, wag * 0.10);
+      addBoneRot(bArmR, -1.35 * env, 0, -0.45 * env + wag * 1.05);
+      addBoneRot(bArmL, 0.25 * env, 0, 0.45 * env);
+      addBoneRot(bHead, 0.14 * Math.abs(wag), wag * 0.34, wag * 0.32);
+      addBoneRot(bBody, 0, wag * 0.24, wag * 0.18);
     } else if (kind === 'sleep_rest') {
       const breath = Math.sin(u * Math.PI * 2) * 0.08;
       const sway = Math.sin(u * Math.PI * 2) * 0.10 * env;
@@ -776,17 +801,18 @@ export async function instantiateModel(
       addBoneRot(bWingR, 0, 0, 0.55 * env);
     } else if (kind === 'psychic_levitate') {
       const sway = Math.sin(u * Math.PI * 2) * env;
-      addBoneRot(bHead, -0.20 * env, sway * 0.18, 0);
-      addBoneRot(bArmL, -0.75 * env, 0, 0.65 * env);
-      addBoneRot(bArmR, -0.75 * env, 0, -0.65 * env);
-      addBoneRot(bWingL, 0, 0, 0.42 * env);
-      addBoneRot(bWingR, 0, 0, -0.42 * env);
+      addBoneRot(bBody, -0.14 * env, sway * 0.22, sway * 0.14);
+      addBoneRot(bHead, -0.26 * env, sway * 0.28, -sway * 0.14);
+      addBoneRot(bArmL, -0.85 * env, 0, 0.95 * env);
+      addBoneRot(bArmR, -0.85 * env, 0, -0.95 * env);
+      addBoneRot(bWingL, 0, 0, 0.85 * env);
+      addBoneRot(bWingR, 0, 0, -0.85 * env);
       if (bWisps) {
-        addBoneRot(bWisps, 0, u * Math.PI * 2, sway * 0.25);
-        setBoneScale(bWisps, 1 + 0.24 * env * inten);
+        addBoneRot(bWisps, 0, u * Math.PI * 2, sway * 0.30);
+        setBoneScale(bWisps, 1 + 0.34 * env * inten);
       }
-      if (bFxA) setBoneScale(bFxA, 1 + 0.22 * env * inten);
-      if (bFxB) setBoneScale(bFxB, 1 + 0.22 * env * inten);
+      if (bFxA) setBoneScale(bFxA, 1 + 0.32 * env * inten);
+      if (bFxB) setBoneScale(bFxB, 1 + 0.32 * env * inten);
     } else if (kind === 'roar_shout' || kind === 'taunt_wiggle') {
       const osc = Math.sin(u * Math.PI * 4) * env;
       addBoneRot(bHead, (-0.34 * env + 0.22 * osc) * inten, osc * 0.24, 0);
@@ -800,29 +826,31 @@ export async function instantiateModel(
         addBoneRot(bArmL, 0, 0, -0.35 * env);
         addBoneRot(bArmR, 0, 0, 0.35 * env);
       } else {
-        addBoneRot(bHead, -0.32 * env * inten, 0, 0);
-        addBoneRot(bBody, -0.16 * env * inten, 0, 0);
-        addBoneRot(bArmL, -0.95 * env * inten, 0, 0.65 * env);
-        addBoneRot(bArmR, -0.95 * env * inten, 0, -0.65 * env);
-        addBoneRot(bWingL, 0, 0, 0.72 * env);
-        addBoneRot(bWingR, 0, 0, -0.72 * env);
+        const isSky = kind === 'sky_call';
+        addBoneRot(bHead, (isSky ? -0.48 : -0.34) * env * inten, 0, 0);
+        addBoneRot(bNeck, (isSky ? -0.34 : -0.20) * env * inten, 0, 0);
+        addBoneRot(bBody, (isSky ? -0.26 : -0.18) * env * inten, 0, 0);
+        addBoneRot(bArmL, (isSky ? -1.35 : -1.05) * env * inten, 0, (isSky ? 0.78 : 0.70) * env);
+        addBoneRot(bArmR, (isSky ? -1.35 : -1.05) * env * inten, 0, -(isSky ? 0.78 : 0.70) * env);
+        addBoneRot(bWingL, 0, 0, (isSky ? 1.05 : 0.78) * env);
+        addBoneRot(bWingR, 0, 0, -(isSky ? 1.05 : 0.78) * env);
       }
     } else if (kind === 'heavy_slam' || kind === 'seismic_quake' || kind === 'seismic_toss') {
-      const lift = u < 0.45 ? Math.sin((u / 0.45) * Math.PI) : 0;
-      const slam = u >= 0.45 ? Math.sin(((u - 0.45) / 0.55) * Math.PI) : 0;
-      addBoneRot(bBody, (-0.32 * lift + 0.38 * slam) * inten, 0, 0);
-      addBoneRot(bNeck, (-0.20 * lift + 0.22 * slam) * inten, 0, 0);
-      addBoneRot(bHead, (-0.28 * lift + 0.28 * slam) * inten, 0, 0);
-      addBoneRot(bArmL, (-1.35 * lift + 0.64 * slam) * inten, 0, (0.68 * lift + 0.35 * slam) * inten);
-      addBoneRot(bArmR, (-1.35 * lift + 0.64 * slam) * inten, 0, (-0.68 * lift - 0.35 * slam) * inten);
-      addBoneRot(bWingL, 0, 0, (0.92 * lift - 0.35 * slam) * inten);
-      addBoneRot(bWingR, 0, 0, (-0.92 * lift + 0.35 * slam) * inten);
-      addBoneRot(bLegL, (-0.52 * lift + 0.20 * slam), 0, 0);
-      addBoneRot(bLegR, (-0.52 * lift + 0.20 * slam), 0, 0);
-      addBoneRot(bLegBL, (-0.42 * lift + 0.20 * slam), 0, 0);
-      addBoneRot(bLegBR, (-0.42 * lift + 0.20 * slam), 0, 0);
-      if (bFxA) setBoneScale(bFxA, 1 + (0.20 * lift + 0.54 * slam) * inten);
-      if (bFxB) setBoneScale(bFxB, 1 + (0.20 * lift + 0.54 * slam) * inten);
+      const lift = phaseHold(u, 0.0, 0.44);
+      const slam = phaseHold(u, 0.44, 1.0);
+      addBoneRot(bBody, (-0.34 * lift + 0.38 * slam) * inten, 0, 0);
+      addBoneRot(bNeck, (-0.22 * lift + 0.22 * slam) * inten, 0, 0);
+      addBoneRot(bHead, (-0.30 * lift + 0.28 * slam) * inten, 0, 0);
+      addBoneRot(bArmL, (-1.38 * lift + 0.68 * slam) * inten, 0, (0.76 * lift + 0.38 * slam) * inten);
+      addBoneRot(bArmR, (-1.38 * lift + 0.68 * slam) * inten, 0, (-0.76 * lift - 0.38 * slam) * inten);
+      addBoneRot(bWingL, 0, 0, (1.02 * lift - 0.40 * slam) * inten);
+      addBoneRot(bWingR, 0, 0, (-1.02 * lift + 0.40 * slam) * inten);
+      addBoneRot(bLegL, (-0.58 * lift + 0.24 * slam), 0, 0);
+      addBoneRot(bLegR, (-0.58 * lift + 0.24 * slam), 0, 0);
+      addBoneRot(bLegBL, (-0.48 * lift + 0.24 * slam), 0, 0);
+      addBoneRot(bLegBR, (-0.48 * lift + 0.24 * slam), 0, 0);
+      if (bFxA) setBoneScale(bFxA, 1 + (0.24 * lift + 0.58 * slam) * inten);
+      if (bFxB) setBoneScale(bFxB, 1 + (0.24 * lift + 0.58 * slam) * inten);
     } else if (kind === 'growth_swell') {
       addBoneRot(bHead, -0.35 * env * inten, 0, 0);
       addBoneRot(bBody, -0.16 * env * inten, 0, 0);
@@ -833,16 +861,16 @@ export async function instantiateModel(
       if (bBulb) setBoneScale(bBulb, 1 + 0.36 * env * inten, 1 + 0.42 * env * inten, 1 + 0.36 * env * inten);
     } else if (kind === 'splash_flop') {
       const hop3 = Math.sin(u * Math.PI * 6) * env * inten;
-      addBoneRot(bBody, 0.22 * hop3, hop3 * 0.28, hop3 * 0.40);
-      addBoneRot(bHead, -0.20 * env, -hop3 * 0.25, 0);
-      addBoneRot(bArmL, -0.55 * env, 0, 0.80 * env + hop3 * 0.55);
-      addBoneRot(bArmR, -0.55 * env, 0, -0.80 * env - hop3 * 0.55);
-      addBoneRot(extArmL, 0, 0, 0.75 * env + hop3 * 0.55);
-      addBoneRot(extArmR, 0, 0, -0.75 * env - hop3 * 0.55);
-      addBoneRot(bTail, 0, hop3 * 0.85, 0);
+      addBoneRot(bBody, 0.26 * hop3, hop3 * 0.34, hop3 * 0.48);
+      addBoneRot(bHead, -0.24 * env, -hop3 * 0.30, 0);
+      addBoneRot(bArmL, -0.62 * env, 0, 1.02 * env + hop3 * 0.62);
+      addBoneRot(bArmR, -0.62 * env, 0, -1.02 * env - hop3 * 0.62);
+      addBoneRot(extArmL, 0, 0, 0.95 * env + hop3 * 0.62);
+      addBoneRot(extArmR, 0, 0, -0.95 * env - hop3 * 0.62);
+      addBoneRot(bTail, 0, hop3 * 1.05, 0);
       if (bSplash) {
-        addBoneRot(bSplash, 0, hop3 * 0.45, hop3 * 0.35);
-        setBoneScale(bSplash, 1 + 0.42 * env * inten, 1 + 0.26 * Math.abs(hop3), 1 + 0.42 * env * inten);
+        addBoneRot(bSplash, 0, hop3 * 0.52, hop3 * 0.42);
+        setBoneScale(bSplash, 1 + 0.55 * env * inten, 1 + 0.34 * Math.abs(hop3), 1 + 0.55 * env * inten);
       }
     } else if (kind === 'acid_melt') {
       const wob = Math.sin(u * Math.PI * 6) * env;
@@ -905,11 +933,11 @@ export async function instantiateModel(
       addBoneRot(bArmR, -0.25 * env, 0, -0.25 * env);
     } else if (kind === 'sing_sway') {
       const sw = Math.sin(u * Math.PI * 4) * env;
-      addBoneRot(bHead, 0.08 * env, sw * 0.20, sw * 0.26);
-      addBoneRot(bBody, 0, sw * 0.16, sw * 0.14);
-      addBoneRot(bArmL, -0.45 * env + sw * 0.35, 0, 0.45 * env);
-      addBoneRot(bArmR, -0.45 * env - sw * 0.35, 0, -0.45 * env);
-      addBoneRot(bTail, 0, sw * 0.45, 0);
+      addBoneRot(bHead, -0.10 * env, sw * 0.28, sw * 0.34);
+      addBoneRot(bBody, 0, sw * 0.24, sw * 0.22);
+      addBoneRot(bArmL, -0.62 * env + sw * 0.45, 0, 0.68 * env);
+      addBoneRot(bArmR, -0.62 * env - sw * 0.45, 0, -0.68 * env);
+      addBoneRot(bTail, 0, sw * 0.62, 0);
     } else if (kind === 'berserk_thrash') {
       const fl = Math.sin(u * Math.PI * 8) * env * inten;
       addBoneRot(bBody, 0.14 * env, fl * 0.30, Math.sin(u * Math.PI * 6) * 0.18 * env);
@@ -957,23 +985,23 @@ export async function instantiateModel(
       addBoneRot(bArmL, -0.55 * env, 0, 0.55 * env);
       addBoneRot(bArmR, -0.55 * env, 0, -0.55 * env);
     } else if (kind === 'beam_recoil_blast') {
-      const brace = u < 0.22 ? Math.sin((u / 0.22) * Math.PI) : 0;
-      const blast = u >= 0.22 ? Math.sin(((u - 0.22) / 0.78) * Math.PI) : 0;
+      const brace = u < 0.20 ? Math.sin((u / 0.20) * Math.PI) : 0;
+      const blast = phaseHold(u, 0.20, 1.0);
       const tremor = Math.sin(u * Math.PI * 24) * 0.11 * blast;
-      addBoneRot(bBody, (0.24 * brace - 0.52 * blast) * inten + tremor * 0.6, 0, 0);
-      addBoneRot(bNeck, (-0.26 * brace - 0.36 * blast) * inten, 0, 0);
-      addBoneRot(bHead, (-0.32 * brace - 0.44 * blast) * inten + tremor, 0, 0);
-      addBoneRot(bArmL, (0.42 * brace - 0.72 * blast) * inten, 0, 1.12 * blast * inten);
-      addBoneRot(bArmR, (0.42 * brace - 0.72 * blast) * inten, 0, -1.12 * blast * inten);
-      addBoneRot(bWingL, 0, 0, 1.08 * blast * inten);
-      addBoneRot(bWingR, 0, 0, -1.08 * blast * inten);
+      addBoneRot(bBody, (0.26 * brace - 0.38 * blast) * inten + tremor * 0.6, 0, 0);
+      addBoneRot(bNeck, (-0.28 * brace - 0.34 * blast) * inten, 0, 0);
+      addBoneRot(bHead, (-0.34 * brace - 0.42 * blast) * inten + tremor, 0, 0);
+      addBoneRot(bArmL, (0.45 * brace - 0.72 * blast) * inten, 0, 1.15 * blast * inten);
+      addBoneRot(bArmR, (0.45 * brace - 0.72 * blast) * inten, 0, -1.15 * blast * inten);
+      addBoneRot(bWingL, 0, 0, 1.15 * blast * inten);
+      addBoneRot(bWingR, 0, 0, -1.15 * blast * inten);
       addBoneRot(bLegL, -0.45 * blast, 0, 0);
       addBoneRot(bLegR, -0.45 * blast, 0, 0);
       addBoneRot(bLegBL, 0.42 * blast, 0, 0);
       addBoneRot(bLegBR, 0.42 * blast, 0, 0);
-      addBoneRot(bCanL, (-0.36 * brace + 0.82 * blast) * inten + tremor * 2.2, 0, 0);
-      addBoneRot(bCanR, (-0.36 * brace + 0.82 * blast) * inten + tremor * 2.2, 0, 0);
-      const bFxSc = 1 + (0.32 * brace + 0.72 * blast) * inten;
+      addBoneRot(bCanL, (-0.36 * brace + 0.85 * blast) * inten + tremor * 2.2, 0, 0);
+      addBoneRot(bCanR, (-0.36 * brace + 0.85 * blast) * inten + tremor * 2.2, 0, 0);
+      const bFxSc = 1 + (0.32 * brace + 0.74 * blast) * inten;
       if (bFlameA) {
         addBoneRot(bFlameA, tremor * 2.4, tremor * 2.0, 0);
         setBoneScale(bFlameA, bFxSc, bFxSc * 1.18, bFxSc);
@@ -984,27 +1012,27 @@ export async function instantiateModel(
       }
       if (bFxA) setBoneScale(bFxA, bFxSc, bFxSc, bFxSc);
       if (bFxB) setBoneScale(bFxB, bFxSc, bFxSc, bFxSc);
-      if (bBoltFx) setBoneScale(bBoltFx, 1 + 0.56 * blast * inten);
-      if (bBulb) setBoneScale(bBulb, 1 + (0.28 * brace + 0.45 * blast) * inten);
+      if (bBoltFx) setBoneScale(bBoltFx, 1 + 0.58 * blast * inten);
+      if (bBulb) setBoneScale(bBulb, 1 + (0.28 * brace + 0.46 * blast) * inten);
     } else if (kind === 'breath_sweep') {
-      const inh = u < 0.22 ? Math.sin((u / 0.22) * Math.PI) : 0;
-      const p = u >= 0.22 ? (u - 0.22) / 0.78 : 0;
-      const exh = u >= 0.22 ? Math.sin(p * Math.PI) : 0;
-      const sweep = u >= 0.22 ? Math.sin(p * Math.PI * 2 - Math.PI * 0.5) * exh : 0;
-      addBoneRot(bBody, (-0.24 * inh + 0.22 * exh) * inten, sweep * 0.40 * inten, -sweep * 0.12);
-      addBoneRot(bNeck, (-0.38 * inh + 0.42 * exh) * inten, sweep * 0.46 * inten, 0);
-      addBoneRot(bHead, (-0.46 * inh + 0.28 * exh) * inten, sweep * 0.88 * inten, sweep * 0.24 * inten);
-      addBoneRot(bArmL, -0.46 * exh, 0, 0.84 * exh * inten);
-      addBoneRot(bArmR, -0.46 * exh, 0, -0.84 * exh * inten);
-      addBoneRot(bWingL, 0, 0, 0.86 * exh * inten);
-      addBoneRot(bWingR, 0, 0, -0.86 * exh * inten);
+      const inh = u < 0.20 ? Math.sin((u / 0.20) * Math.PI) : 0;
+      const p = u >= 0.20 ? (u - 0.20) / 0.80 : 0;
+      const exh = phaseHold(u, 0.20, 1.0);
+      const sweep = u >= 0.20 ? Math.sin(p * Math.PI * 2 - Math.PI * 0.5) * exh : 0;
+      addBoneRot(bBody, (-0.24 * inh + 0.24 * exh) * inten, sweep * 0.46 * inten, -sweep * 0.14);
+      addBoneRot(bNeck, (-0.38 * inh + 0.40 * exh) * inten, sweep * 0.52 * inten, 0);
+      addBoneRot(bHead, (-0.46 * inh + 0.26 * exh) * inten, sweep * 0.72 * inten, sweep * 0.24 * inten);
+      addBoneRot(bArmL, -0.46 * exh, 0, 0.88 * exh * inten);
+      addBoneRot(bArmR, -0.46 * exh, 0, -0.88 * exh * inten);
+      addBoneRot(bWingL, 0, 0, 0.90 * exh * inten);
+      addBoneRot(bWingR, 0, 0, -0.90 * exh * inten);
       const swSc = 1 + 0.58 * exh * inten;
       if (bFlameA) {
-        addBoneRot(bFlameA, 0.24 * exh, sweep * 0.78, 0);
+        addBoneRot(bFlameA, 0.24 * exh, sweep * 0.80, 0);
         setBoneScale(bFlameA, swSc, swSc * 1.15, swSc);
       }
       if (bFlameB) {
-        addBoneRot(bFlameB, 0.24 * exh, sweep * 0.78, 0);
+        addBoneRot(bFlameB, 0.24 * exh, sweep * 0.80, 0);
         setBoneScale(bFlameB, swSc, swSc * 1.15, swSc);
       }
       if (bFxA) setBoneScale(bFxA, swSc);
@@ -1043,24 +1071,24 @@ export async function instantiateModel(
         setBoneScale(bFxB, elSc);
       }
     } else if (kind === 'thunder_summon') {
-      const rise = u < 0.50 ? Math.sin((u / 0.50) * Math.PI * 0.85) : 0;
-      const slam = u >= 0.50 ? Math.sin(((u - 0.50) / 0.50) * Math.PI) : 0;
-      addBoneRot(bBody, (-0.28 * rise + 0.36 * slam) * inten, 0, 0);
-      addBoneRot(bNeck, (-0.32 * rise + 0.22 * slam) * inten, 0, 0);
-      addBoneRot(bHead, (-0.44 * rise + 0.28 * slam) * inten, 0, 0);
-      addBoneRot(bArmL, (-1.35 * rise + 0.55 * slam) * inten, 0, (0.55 * rise + 0.45 * slam) * inten);
-      addBoneRot(bArmR, (-1.35 * rise + 0.55 * slam) * inten, 0, (-0.55 * rise - 0.45 * slam) * inten);
-      addBoneRot(bWingL, 0, 0, 0.95 * rise * inten);
-      addBoneRot(bWingR, 0, 0, -0.95 * rise * inten);
+      const rise = phaseHold(u, 0.0, 0.62);
+      const slam = phaseHold(u, 0.62, 1.0);
+      addBoneRot(bBody, (-0.30 * rise + 0.36 * slam) * inten, 0, 0);
+      addBoneRot(bNeck, (-0.34 * rise + 0.22 * slam) * inten, 0, 0);
+      addBoneRot(bHead, (-0.48 * rise + 0.28 * slam) * inten, 0, 0);
+      addBoneRot(bArmL, (-1.35 * rise + 0.58 * slam) * inten, 0, (0.72 * rise + 0.45 * slam) * inten);
+      addBoneRot(bArmR, (-1.35 * rise + 0.58 * slam) * inten, 0, (-0.72 * rise - 0.45 * slam) * inten);
+      addBoneRot(bWingL, 0, 0, 1.12 * rise * inten);
+      addBoneRot(bWingR, 0, 0, -1.12 * rise * inten);
       addBoneRot(bLegL, -0.42 * slam, 0, 0);
       addBoneRot(bLegR, -0.42 * slam, 0, 0);
       addBoneRot(bLegBL, -0.35 * slam, 0, 0);
       addBoneRot(bLegBR, -0.35 * slam, 0, 0);
-      const thSc = 1 + (0.36 * rise + 0.58 * slam) * inten;
-      if (bBoltFx) setBoneScale(bBoltFx, thSc, thSc * 1.15, thSc);
+      const thSc = 1 + (0.42 * rise + 0.62 * slam) * inten;
+      if (bBoltFx) setBoneScale(bBoltFx, thSc, thSc * 1.18, thSc);
       if (bFxA) setBoneScale(bFxA, thSc);
       if (bFxB) setBoneScale(bFxB, thSc);
-      if (bSplash) setBoneScale(bSplash, thSc, 1 + 0.35 * slam * inten, thSc);
+      if (bSplash) setBoneScale(bSplash, thSc, 1 + 0.42 * slam * inten, thSc);
     } else if (kind === 'whip_snap') {
       const hits = Math.max(1, Math.min(4, Number(opts.hits) || 2));
       const sw = Math.sin(u * Math.PI * hits * 2) * env * inten;
@@ -1095,18 +1123,18 @@ export async function instantiateModel(
       addBoneRot(bArmL, -0.65 * cEnv * inten, (-0.55 * open + 0.95 * clamp) * inten, (0.95 * open - 0.72 * clamp) * inten);
       addBoneRot(bArmR, -0.65 * cEnv * inten, (0.55 * open - 0.95 * clamp) * inten, (-0.95 * open + 0.72 * clamp) * inten);
     } else if (kind === 'uppercut_drive') {
-      const coil = u < 0.32 ? Math.sin((u / 0.32) * Math.PI) : 0;
-      const drive = u >= 0.32 ? Math.sin(((u - 0.32) / 0.68) * Math.PI) : 0;
-      addBoneRot(bBody, (0.38 * coil - 0.32 * drive) * inten, (-0.60 * coil + 0.92 * drive) * inten, -0.24 * drive);
-      addBoneRot(bHead, (-0.22 * coil - 0.34 * drive) * inten, (0.28 * coil - 0.40 * drive) * inten, 0);
-      addBoneRot(bArmR, (0.72 * coil - 1.82 * drive) * inten, 0, (0.32 * coil - 0.30 * drive) * inten);
-      addBoneRot(bArmL, (-0.45 * coil + 0.58 * drive) * inten, 0, 0.68 * drive);
-      addBoneRot(bWingL, 0, 0, 0.72 * drive);
-      addBoneRot(bWingR, 0, 0, -0.72 * drive);
+      const coil = u < 0.26 ? Math.sin((u / 0.26) * Math.PI) : 0;
+      const drive = phaseHold(u, 0.26, 1.0);
+      addBoneRot(bBody, (0.36 * coil - 0.32 * drive) * inten, (-0.96 * coil + 1.13 * drive) * inten, -0.26 * drive);
+      addBoneRot(bHead, (-0.22 * coil - 0.34 * drive) * inten, (0.42 * coil - 0.48 * drive) * inten, 0);
+      addBoneRot(bArmR, (0.76 * coil - 1.52 * drive) * inten, 0, (0.32 * coil - 0.34 * drive) * inten);
+      addBoneRot(bArmL, (-0.45 * coil + 0.62 * drive) * inten, 0, 0.75 * drive);
+      addBoneRot(bWingL, 0, 0, 0.82 * drive);
+      addBoneRot(bWingR, 0, 0, -0.82 * drive);
       addBoneRot(bLegL, -0.58 * coil, 0, 0);
       addBoneRot(bLegR, -0.58 * coil, 0, 0);
-      if (bFxA) setBoneScale(bFxA, 1 + 0.52 * drive * inten);
-      if (bFxB) setBoneScale(bFxB, 1 + 0.52 * drive * inten);
+      if (bFxA) setBoneScale(bFxA, 1 + 0.56 * drive * inten);
+      if (bFxB) setBoneScale(bFxB, 1 + 0.56 * drive * inten);
     } else if (kind === 'chop_cleave') {
       const lift = u < 0.48 ? Math.sin(Math.min(1, u / 0.34) * Math.PI * 0.5) * (1 - Math.max(0, (u - 0.34) / 0.14) * 0.15) : 0;
       const cleave = u >= 0.46 ? Math.sin(((u - 0.46) / 0.54) * Math.PI) : 0;
@@ -1223,23 +1251,23 @@ export async function instantiateModel(
     } else if (kind === 'spore_shake') {
       const sh = Math.sin(u * Math.PI * 10) * env * inten;
       const hop = Math.abs(Math.sin(u * Math.PI * 3)) * env;
-      addBoneRot(bBody, 0.14 * env, sh * 0.24, sh * 0.26);
-      addBoneRot(bHead, 0.10 * env, sh * 0.32, -sh * 0.34);
-      addBoneRot(bArmL, -0.35 * env, 0, 0.55 * env + sh * 0.35);
-      addBoneRot(bArmR, -0.35 * env, 0, -0.55 * env + sh * 0.35);
-      addBoneRot(extArmL, -0.30 * env, 0, 0.55 * env + sh * 0.35);
-      addBoneRot(extArmR, -0.30 * env, 0, -0.55 * env + sh * 0.35);
+      addBoneRot(bBody, 0.14 * env, sh * 0.32, sh * 0.34);
+      addBoneRot(bHead, 0.10 * env, sh * 0.38, -sh * 0.38);
+      addBoneRot(bArmL, -0.45 * env, 0, 0.75 * env + sh * 0.42);
+      addBoneRot(bArmR, -0.45 * env, 0, -0.75 * env + sh * 0.42);
+      addBoneRot(extArmL, -0.40 * env, 0, 0.75 * env + sh * 0.42);
+      addBoneRot(extArmR, -0.40 * env, 0, -0.75 * env + sh * 0.42);
       if (bBulb) {
-        addBoneRot(bBulb, sh * 0.28, sh * 0.42, sh * 0.38);
-        setBoneScale(bBulb, 1 + 0.28 * env * inten, 1 + 0.22 * hop * inten, 1 + 0.28 * env * inten);
+        addBoneRot(bBulb, sh * 0.34, sh * 0.48, sh * 0.44);
+        setBoneScale(bBulb, 1 + 0.36 * env * inten, 1 + 0.28 * hop * inten, 1 + 0.36 * env * inten);
       }
-      const spSc = 1 + 0.40 * env * inten;
+      const spSc = 1 + 0.48 * env * inten;
       if (bGasA) {
-        addBoneRot(bGasA, 0, sh * 0.6, 0);
+        addBoneRot(bGasA, 0, sh * 0.65, 0);
         setBoneScale(bGasA, spSc);
       }
       if (bGasB) {
-        addBoneRot(bGasB, 0, -sh * 0.6, 0);
+        addBoneRot(bGasB, 0, -sh * 0.65, 0);
         setBoneScale(bGasB, spSc);
       }
       if (bWisps) setBoneScale(bWisps, spSc);
@@ -1263,15 +1291,15 @@ export async function instantiateModel(
       if (bFxA) setBoneScale(bFxA, pSc);
       if (bFxB) setBoneScale(bFxB, pSc);
     } else if (kind === 'psychic_pulse') {
-      const gather = u < 0.42 ? Math.sin((u / 0.42) * Math.PI) : 0;
-      const push = u >= 0.42 ? Math.sin(((u - 0.42) / 0.58) * Math.PI) : 0;
-      addBoneRot(bBody, (-0.22 * gather + 0.26 * push) * inten, 0, 0);
-      addBoneRot(bHead, (-0.36 * gather + 0.22 * push) * inten, 0, 0);
-      addBoneRot(bArmL, (-0.95 * gather - 1.22 * push) * inten, 0, (0.82 * gather + 0.18 * push) * inten);
-      addBoneRot(bArmR, (-0.95 * gather - 1.22 * push) * inten, 0, (-0.82 * gather - 0.18 * push) * inten);
-      addBoneRot(bWingL, 0, 0, (0.65 * gather + 0.85 * push) * inten);
-      addBoneRot(bWingR, 0, 0, (-0.65 * gather - 0.85 * push) * inten);
-      const psSc = 1 + (0.28 * gather + 0.52 * push) * inten;
+      const gather = u < 0.34 ? Math.sin((u / 0.34) * Math.PI) : 0;
+      const push = phaseHold(u, 0.34, 1.0);
+      addBoneRot(bBody, (-0.26 * gather + 0.26 * push) * inten, 0, 0);
+      addBoneRot(bHead, (-0.42 * gather + 0.22 * push) * inten, 0, 0);
+      addBoneRot(bArmL, (-1.05 * gather - 1.32 * push) * inten, 0, (0.95 * gather + 0.30 * push) * inten);
+      addBoneRot(bArmR, (-1.05 * gather - 1.32 * push) * inten, 0, (-0.95 * gather - 0.30 * push) * inten);
+      addBoneRot(bWingL, 0, 0, (0.85 * gather + 1.02 * push) * inten);
+      addBoneRot(bWingR, 0, 0, (-0.85 * gather - 1.02 * push) * inten);
+      const psSc = 1 + (0.34 * gather + 0.58 * push) * inten;
       if (bWisps) {
         addBoneRot(bWisps, 0, u * Math.PI * 2, 0);
         setBoneScale(bWisps, psSc);
@@ -1282,10 +1310,12 @@ export async function instantiateModel(
       if (bFxB) setBoneScale(bFxB, psSc);
     } else if (kind === 'shadow_loom') {
       const sway = Math.sin(u * Math.PI * 3) * env;
-      addBoneRot(bBody, 0.22 * env * inten, sway * 0.24, sway * 0.18);
-      addBoneRot(bHead, 0.26 * env * inten, -sway * 0.22, 0);
-      addBoneRot(bArmL, -0.85 * env * inten, 0.25 * env, 0.72 * env);
-      addBoneRot(bArmR, -0.85 * env * inten, -0.25 * env, -0.72 * env);
+      addBoneRot(bBody, 0.20 * env * inten, sway * 0.32, sway * 0.24);
+      addBoneRot(bHead, 0.24 * env * inten, -sway * 0.28, 0);
+      addBoneRot(bArmL, -0.95 * env * inten, 0.30 * env, 0.88 * env);
+      addBoneRot(bArmR, -0.95 * env * inten, -0.30 * env, -0.88 * env);
+      addBoneRot(bWingL, 0, 0, 0.88 * env);
+      addBoneRot(bWingR, 0, 0, -0.88 * env);
       const shSc = 1 + 0.54 * env * inten;
       if (bGasA) {
         addBoneRot(bGasA, sway * 0.4, u * Math.PI * 2, -sway * 0.4);
@@ -1362,14 +1392,14 @@ export async function instantiateModel(
       if (bFxB) setBoneScale(bFxB, hSc);
     } else if (kind === 'taunt_pose') {
       const sway = Math.sin(u * Math.PI * 4) * env * inten;
-      addBoneRot(bBody, 0.20 * env, sway * 0.34, sway * 0.26);
-      addBoneRot(bHead, -0.16 * env, -sway * 0.24, -sway * 0.22);
-      addBoneRot(bArmL, -0.42 * env, 0, 0.58 * env + sway * 0.25);
-      addBoneRot(bArmR, -0.42 * env, 0, -0.58 * env + sway * 0.25);
-      addBoneRot(bTail, -0.35 * env, sway * 0.95, 0);
-      addBoneRot(bTail2, -0.25 * env, sway * 0.85, 0);
-      addBoneRot(bEarL, 0, 0, 0.24 * env + sway * 0.20);
-      addBoneRot(bEarR, 0, 0, -0.24 * env + sway * 0.20);
+      addBoneRot(bBody, 0.22 * env, sway * 0.44, sway * 0.34);
+      addBoneRot(bHead, -0.18 * env, -sway * 0.32, -sway * 0.28);
+      addBoneRot(bArmL, -0.52 * env, 0, 0.78 * env + sway * 0.32);
+      addBoneRot(bArmR, -0.52 * env, 0, -0.78 * env + sway * 0.32);
+      addBoneRot(bTail, -0.40 * env, sway * 1.10, 0);
+      addBoneRot(bTail2, -0.30 * env, sway * 1.00, 0);
+      addBoneRot(bEarL, 0, 0, 0.28 * env + sway * 0.24);
+      addBoneRot(bEarR, 0, 0, -0.28 * env + sway * 0.24);
     } else if (kind === 'hit_burn_flail') {
       const fl = Math.sin(u * Math.PI * 10) * env * inten;
       addBoneRot(bBody, -0.18 * env, fl * 0.26, fl * 0.22);
@@ -1612,6 +1642,119 @@ export async function instantiateModel(
     play(clips[0].name);
   }
 
+  const getAnchorWorldPos = (anchorKind = 'mouth', targetPos = null) => {
+    root.updateMatrixWorld(true);
+    root.getWorldPosition(_anchorRootPos);
+
+    if (targetPos && typeof targetPos.x === 'number' && typeof targetPos.z === 'number') {
+      const dx = targetPos.x - _anchorRootPos.x;
+      const dz = targetPos.z - _anchorRootPos.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 1e-5) {
+        _anchorFwd.set(dx / len, 0, dz / len);
+      } else {
+        root.getWorldQuaternion(_anchorQuat);
+        _anchorFwd.set(0, 0, 1).applyQuaternion(_anchorQuat);
+        _anchorFwd.y = 0;
+        if (_anchorFwd.lengthSq() > 1e-8) _anchorFwd.normalize();
+        else _anchorFwd.set(0, 0, 1);
+      }
+    } else {
+      root.getWorldQuaternion(_anchorQuat);
+      _anchorFwd.set(0, 0, 1).applyQuaternion(_anchorQuat);
+      _anchorFwd.y = 0;
+      if (_anchorFwd.lengthSq() > 1e-8) _anchorFwd.normalize();
+      else _anchorFwd.set(0, 0, 1);
+    }
+
+    const kind = String(anchorKind || 'mouth').toLowerCase();
+    const out = new THREE.Vector3();
+
+    const resolveCenter = () => {
+      const bBody = findBone('Body', 'Mid');
+      if (bBody) {
+        bBody.getWorldPosition(out);
+      } else {
+        out.copy(_anchorRootPos);
+        out.y += 0.72;
+      }
+      return out;
+    };
+
+    const resolveMouth = () => {
+      const bHead = findBone('Head');
+      if (bHead) {
+        bHead.getWorldPosition(out);
+        out.addScaledVector(_anchorFwd, 0.36);
+      } else {
+        out.copy(_anchorRootPos).addScaledVector(_anchorFwd, 0.45);
+        out.y += 0.78;
+      }
+      return out;
+    };
+
+    if (kind === 'ground') {
+      out.copy(_anchorRootPos);
+      out.y += 0.02;
+      return out;
+    }
+    if (kind === 'center') {
+      return resolveCenter();
+    }
+    if (kind === 'tail') {
+      const bTail = findBone('Tail2', 'Tail', 'Tail1');
+      if (bTail) {
+        bTail.getWorldPosition(out);
+      } else {
+        out.copy(_anchorRootPos).addScaledVector(_anchorFwd, -0.42);
+        out.y += 0.55;
+      }
+      return out;
+    }
+    if (kind === 'wing') {
+      const bWingL = findBone('Wing.L', 'WingL');
+      const bWingR = findBone('Wing.R', 'WingR');
+      if (bWingL && bWingR) {
+        bWingL.getWorldPosition(_anchorTmpA);
+        bWingR.getWorldPosition(_anchorTmpB);
+        out.copy(_anchorTmpA).add(_anchorTmpB).multiplyScalar(0.5);
+        return out;
+      }
+      if (bWingL || bWingR) {
+        (bWingL || bWingR).getWorldPosition(out);
+        return out;
+      }
+      return resolveCenter();
+    }
+    if (kind === 'cannon') {
+      const bCanL = findBone('Cannon.L', 'CannonL');
+      const bCanR = findBone('Cannon.R', 'CannonR');
+      if (bCanL && bCanR) {
+        bCanL.getWorldPosition(_anchorTmpA);
+        bCanR.getWorldPosition(_anchorTmpB);
+        out.copy(_anchorTmpA).add(_anchorTmpB).multiplyScalar(0.5);
+        return out;
+      }
+      if (bCanL || bCanR) {
+        (bCanL || bCanR).getWorldPosition(out);
+        return out;
+      }
+      return resolveMouth();
+    }
+    if (kind === 'hand' || kind === 'fist') {
+      const bHand = findBone('Arm.R', 'ArmR', 'Vine.R', 'Fin.R', 'Arm.L', 'ArmL', 'Vine.L', 'Fin.L', 'Head');
+      if (bHand) {
+        bHand.getWorldPosition(out);
+        out.addScaledVector(_anchorFwd, 0.38);
+      } else {
+        out.copy(_anchorRootPos).addScaledVector(_anchorFwd, 0.48);
+        out.y += 0.72;
+      }
+      return out;
+    }
+    return resolveMouth();
+  };
+
   return {
     root,
     model: sceneClone,
@@ -1621,6 +1764,7 @@ export async function instantiateModel(
     isFallback: Boolean(entry.isFallback),
     play,
     triggerJuice,
+    getAnchorWorldPos,
     update(dt) {
       if (disposed) return;
       if (mixer) mixer.update(dt);
@@ -1686,7 +1830,7 @@ export async function instantiateModel(
 
       if (hasJuice) {
         const u = Math.min(1, Math.max(0, 1 - juiceTimer / Math.max(1e-4, juiceDuration)));
-        const env = Math.sin(u * Math.PI);
+        const env = holdEnv(u);
         const intenRaw = Number(juiceOpts.intensity);
         const inten = Number.isFinite(intenRaw) && intenRaw > 0 ? Math.min(2.5, intenRaw) : 1.0;
 
@@ -1763,12 +1907,12 @@ export async function instantiateModel(
             rx += 0.05 * settle;
           }
         } else if (juiceKind === 'sky_call') {
-          py += 0.22 * env * inten;
-          rx -= 0.30 * env * inten;
-          ry += Math.sin(u * Math.PI * 2) * 0.18 * env * inten;
-          sy *= 1 + 0.10 * env * inten;
-          sx *= 1 - 0.04 * env * inten;
-          sz *= 1 - 0.04 * env * inten;
+          py += 0.44 * env * inten;
+          rx -= 0.34 * env * inten;
+          ry += Math.sin(u * Math.PI * 2) * 0.22 * env * inten;
+          sy *= 1 + 0.12 * env * inten;
+          sx *= 1 - 0.05 * env * inten;
+          sz *= 1 - 0.05 * env * inten;
         } else if (juiceKind === 'dash_rush') {
           if (u < 0.18) {
             const w = Math.sin((u / 0.18) * Math.PI);
@@ -1786,38 +1930,35 @@ export async function instantiateModel(
             sz *= 1 + 0.10 * d;
           }
         } else if (juiceKind === 'heavy_slam') {
-          if (u < 0.48) {
-            const p = u / 0.48;
-            py += 0.64 * Math.sin(p * Math.PI * 0.85) * inten;
-            rx -= 0.24 * Math.sin(p * Math.PI) * inten;
+          if (u < 0.44) {
+            const p = u / 0.44;
+            py += 0.68 * Math.sin(p * Math.PI * 0.85) * inten;
+            rx -= 0.26 * Math.sin(p * Math.PI) * inten;
             pz += 0.24 * p * inten;
-          } else if (u < 0.76) {
-            const p = (u - 0.48) / 0.28;
-            const slam = Math.sin(p * Math.PI);
-            pz += (0.24 + 0.54 * slam) * inten;
-            rx += 0.40 * slam * inten;
-            sy *= 1 - 0.28 * slam * inten;
-            sx *= 1 + 0.18 * slam * inten;
-            sz *= 1 + 0.18 * slam * inten;
           } else {
-            const settle = Math.sin(((u - 0.76) / 0.24) * Math.PI) * 0.3;
-            py += 0.08 * settle;
+            const slam = phaseHold(u, 0.44, 1.0);
+            pz += (0.24 + 0.50 * slam) * inten;
+            rx += 0.38 * slam * inten;
+            sy *= 1 - 0.26 * slam * inten;
+            sx *= 1 + 0.24 * slam * inten;
+            sz *= 1 + 0.24 * slam * inten;
           }
         } else if (juiceKind === 'seismic_quake') {
-          if (u < 0.36) {
-            const hop = Math.sin((u / 0.36) * Math.PI);
-            py += 0.54 * hop * inten;
-            sy *= 1 + 0.16 * hop;
-            sx *= 1 - 0.08 * hop;
-            sz *= 1 - 0.08 * hop;
+          if (u < 0.42) {
+            const hop = Math.sin((u / 0.42) * Math.PI * 0.9);
+            py += 0.68 * hop * inten;
+            sy *= 1 + 0.14 * hop;
+            sx *= 1 - 0.07 * hop;
+            sz *= 1 - 0.07 * hop;
           } else {
-            const p = (u - 0.36) / 0.64;
-            const stomp = Math.abs(Math.sin(p * Math.PI * 2));
-            py += 0.11 * stomp * (1 - p) * inten;
-            px += Math.sin(p * Math.PI * 16) * 0.11 * (1 - p) * inten;
-            sy *= 1 - 0.26 * (1 - stomp) * (1 - p) * inten;
-            sx *= 1 + 0.16 * (1 - stomp) * (1 - p) * inten;
-            sz *= 1 + 0.16 * (1 - stomp) * (1 - p) * inten;
+            const p = (u - 0.42) / 0.58;
+            const slam = phaseHold(u, 0.42, 0.92);
+            const rumble = Math.sin(p * Math.PI * 16) * 0.11 * (1 - p);
+            py += 0.06 * Math.abs(Math.sin(p * Math.PI * 2)) * (1 - p) * inten;
+            px += rumble * inten;
+            sy *= 1 - 0.26 * slam * inten;
+            sx *= 1 + 0.24 * slam * inten;
+            sz *= 1 + 0.24 * slam * inten;
           }
         } else if (juiceKind === 'ram_charge') {
           if (u < 0.24) {
@@ -1843,28 +1984,27 @@ export async function instantiateModel(
         } else if (juiceKind === 'punch_flurry') {
           const hits = Math.max(1, Math.min(5, Number(juiceOpts.hits) || 3));
           if (hits === 1) {
-            if (u < 0.30) {
-              const w = Math.sin((u / 0.30) * Math.PI);
-              ry -= 0.60 * w * inten;
+            if (u < 0.26) {
+              const w = Math.sin((u / 0.26) * Math.PI);
+              ry -= 0.72 * w * inten;
               pz -= 0.22 * w * inten;
             } else {
-              const p = Math.sin(((u - 0.30) / 0.70) * Math.PI);
-              ry += 0.76 * p * inten;
-              pz += 0.80 * p * inten;
-              rx += 0.28 * p * inten;
+              const p = phaseHold(u, 0.26, 1.0);
+              ry += 0.88 * p * inten;
+              pz += 0.78 * p * inten;
+              rx += 0.26 * p * inten;
             }
           } else {
             const jab = Math.sin(u * Math.PI * hits * 2);
             pz += (0.48 + 0.22 * Math.abs(Math.sin(u * Math.PI * hits))) * env * inten;
-            ry += jab * 0.52 * env * inten;
-            px += jab * 0.12 * env * inten;
+            ry += jab * 0.64 * env * inten;
+            px += jab * 0.14 * env * inten;
             rx += 0.18 * env * inten;
           }
         } else if (juiceKind === 'kick_spin') {
-          const smoothU = u * u * (3 - 2 * u);
-          py += 0.50 * env * inten;
+          py += 0.52 * env * inten;
           pz += 0.56 * env * inten;
-          ry += Math.PI * 2 * smoothU;
+          ry += Math.PI * 2 * u;
           rz += 0.28 * env * inten;
         } else if (juiceKind === 'kick_strike') {
           py += 0.20 * env * inten;
@@ -1885,12 +2025,12 @@ export async function instantiateModel(
           }
         } else if (juiceKind === 'spin_vortex') {
           if (juiceOpts.tuck) {
-            sy *= 1 - 0.20 * env * inten;
-            sx *= 1 + 0.10 * env * inten;
-            sz *= 1 + 0.10 * env * inten;
+            sy *= 1 - 0.22 * env * inten;
+            sx *= 1 + 0.12 * env * inten;
+            sz *= 1 + 0.12 * env * inten;
             ry += u * Math.PI * 6;
           } else {
-            py += 0.16 * env * inten;
+            py += 0.26 * env * inten;
             ry += u * Math.PI * 4;
             sy *= 1 + 0.08 * env;
             sx *= 1 - 0.06 * env;
@@ -1909,9 +2049,9 @@ export async function instantiateModel(
           }
         } else if (juiceKind === 'psychic_levitate') {
           const pulse = Math.sin(u * Math.PI * 6) * env;
-          py += 0.28 * env * inten;
-          ry += Math.sin(u * Math.PI * 2) * 0.22 * env * inten;
-          rz += Math.sin(u * Math.PI * 2) * 0.12 * env * inten;
+          py += 0.44 * env * inten;
+          ry += Math.sin(u * Math.PI * 2) * 0.28 * env * inten;
+          rz += Math.sin(u * Math.PI * 2) * 0.16 * env * inten;
           sx *= 1 + 0.06 * pulse;
           sy *= 1 + 0.06 * pulse;
           sz *= 1 + 0.06 * pulse;
@@ -1946,10 +2086,10 @@ export async function instantiateModel(
           }
         } else if (juiceKind === 'splash_flop') {
           const hop3 = Math.abs(Math.sin(u * Math.PI * 3));
-          py += 0.30 * hop3 * inten;
-          rz += Math.sin(u * Math.PI * 6) * 0.42 * inten;
-          rx += Math.cos(u * Math.PI * 3) * 0.24 * inten;
-          sy *= 1 + 0.14 * (hop3 - 0.4);
+          py += 0.38 * hop3 * inten;
+          rz += Math.sin(u * Math.PI * 6) * 0.52 * inten;
+          rx += Math.cos(u * Math.PI * 3) * 0.26 * inten;
+          sy *= 1 + 0.16 * (hop3 - 0.4);
         } else if (juiceKind === 'taunt_wiggle' || juiceKind === 'roar_shout') {
           const wig = Math.sin(u * Math.PI * 4);
           ry += wig * 0.34 * env * inten;
@@ -1957,9 +2097,9 @@ export async function instantiateModel(
           py += Math.abs(wig) * 0.08 * env * inten;
         } else if (juiceKind === 'tail_whip') {
           const wag = Math.sin(u * Math.PI * 4);
-          ry += wag * 0.38 * env * inten;
-          pz += 0.14 * env * inten;
-          py += 0.06 * env;
+          ry += wag * 0.48 * env * inten;
+          pz += 0.22 * env * inten;
+          py += 0.08 * env;
         } else if (juiceKind === 'wing_sweep') {
           const fl = Math.sin(u * Math.PI * 3);
           py += (0.24 + 0.08 * fl) * env * inten;
@@ -1967,8 +2107,9 @@ export async function instantiateModel(
           pz -= 0.10 * env * inten;
         } else if (juiceKind === 'metronome_wag') {
           const wag = Math.sin(u * Math.PI * 6);
-          rz += wag * 0.14 * env * inten;
-          py += Math.abs(wag) * 0.05 * env;
+          rz += wag * 0.22 * env * inten;
+          ry += wag * 0.16 * env * inten;
+          py += Math.abs(wag) * 0.08 * env;
         } else if (juiceKind === 'sleep_rest') {
           const breath = Math.sin(u * Math.PI * 2);
           sy *= 1 + 0.08 * breath;
@@ -2048,9 +2189,9 @@ export async function instantiateModel(
           px += Math.sin(u * Math.PI * 28) * 0.025 * env * inten;
         } else if (juiceKind === 'sing_sway') {
           const sw = Math.sin(u * Math.PI * 4) * env;
-          rz += sw * 0.22 * inten;
-          ry += sw * 0.18 * inten;
-          py += Math.abs(sw) * 0.14 * inten;
+          rz += sw * 0.28 * inten;
+          ry += sw * 0.24 * inten;
+          py += Math.abs(sw) * 0.18 * inten;
         } else if (juiceKind === 'berserk_thrash') {
           const fl = Math.sin(u * Math.PI * 8) * env;
           const stomp = Math.abs(Math.sin(u * Math.PI * 4)) * env;
@@ -2193,38 +2334,37 @@ export async function instantiateModel(
           sx *= 1 + 0.08 * env * inten;
           sz *= 1 + 0.08 * env * inten;
         } else if (juiceKind === 'beam_recoil_blast') {
-          if (u < 0.22) {
-            const brace = Math.sin((u / 0.22) * Math.PI);
-            pz += 0.20 * brace * inten;
+          if (u < 0.20) {
+            const brace = Math.sin((u / 0.20) * Math.PI);
+            pz += 0.18 * brace * inten;
             sy *= 1 - 0.16 * brace;
-            sx *= 1 + 0.11 * brace;
-            sz *= 1 + 0.11 * brace;
+            sx *= 1 + 0.12 * brace;
+            sz *= 1 + 0.12 * brace;
           } else {
-            const p = (u - 0.22) / 0.78;
-            const rec = Math.sin(p * Math.PI);
-            pz -= 0.72 * rec * inten;
-            rx -= 0.38 * rec * inten;
-            py += 0.14 * rec;
-            px += Math.sin(u * Math.PI * 24) * 0.045 * rec * inten;
-            sx *= 1 + 0.16 * rec;
-            sy *= 1 - 0.16 * rec;
-            sz *= 1 - 0.12 * rec;
+            const rec = phaseHold(u, 0.20, 1.0);
+            pz -= 0.44 * rec * inten;
+            rx -= 0.26 * rec * inten;
+            py += 0.12 * rec;
+            px += Math.sin(u * Math.PI * 24) * 0.04 * rec * inten;
+            sx *= 1 + 0.14 * rec;
+            sy *= 1 - 0.12 * rec;
+            sz *= 1 - 0.10 * rec;
           }
         } else if (juiceKind === 'breath_sweep') {
-          if (u < 0.22) {
-            const inh = Math.sin((u / 0.22) * Math.PI);
-            pz -= 0.20 * inh * inten;
+          if (u < 0.20) {
+            const inh = Math.sin((u / 0.20) * Math.PI);
+            pz -= 0.18 * inh * inten;
             rx -= 0.18 * inh * inten;
             sx *= 1 + 0.14 * inh;
             sy *= 1 + 0.10 * inh;
             sz *= 1 + 0.14 * inh;
           } else {
-            const p = (u - 0.22) / 0.78;
-            const exh = Math.sin(p * Math.PI);
+            const p = (u - 0.20) / 0.80;
+            const exh = phaseHold(u, 0.20, 1.0);
             const sweep = Math.sin(p * Math.PI * 2 - Math.PI * 0.5) * exh;
-            pz += 0.36 * exh * inten;
-            rx += 0.22 * exh * inten;
-            ry += sweep * 0.52 * inten;
+            pz += 0.30 * exh * inten;
+            rx += 0.24 * exh * inten;
+            ry += sweep * 0.46 * inten;
             rz -= sweep * 0.14 * inten;
           }
         } else if (juiceKind === 'electric_surge') {
@@ -2236,7 +2376,7 @@ export async function instantiateModel(
             px += Math.sin(u * Math.PI * 30) * 0.04 * ch * inten;
             py -= 0.04 * ch;
           } else {
-            const rel = Math.sin(((u - 0.40) / 0.60) * Math.PI);
+            const rel = phaseHold(u, 0.40, 1.0);
             pz += 0.34 * rel * inten;
             py += 0.16 * rel * inten;
             rx -= 0.12 * rel * inten;
@@ -2246,22 +2386,22 @@ export async function instantiateModel(
             sz *= 1 - 0.07 * rel;
           }
         } else if (juiceKind === 'thunder_summon') {
-          if (u < 0.50) {
-            const rise = Math.sin((u / 0.50) * Math.PI * 0.85);
-            py += 0.44 * rise * inten;
-            rx -= 0.24 * rise * inten;
+          if (u < 0.62) {
+            const rise = phaseHold(u, 0.0, 0.62);
+            py += 0.46 * rise * inten;
+            rx -= 0.30 * rise * inten;
             sy *= 1 + 0.14 * rise * inten;
             sx *= 1 - 0.06 * rise;
             sz *= 1 - 0.06 * rise;
           } else {
-            const p = (u - 0.50) / 0.50;
-            const slam = Math.sin(p * Math.PI);
+            const p = (u - 0.62) / 0.38;
+            const slam = phaseHold(u, 0.62, 1.0);
             py += 0.10 * (1 - p) * inten;
-            pz += 0.24 * slam * inten;
+            pz += 0.26 * slam * inten;
             rx += 0.28 * slam * inten;
-            sy *= 1 - 0.20 * slam * inten;
-            sx *= 1 + 0.12 * slam * inten;
-            sz *= 1 + 0.12 * slam * inten;
+            sy *= 1 - 0.22 * slam * inten;
+            sx *= 1 + 0.14 * slam * inten;
+            sz *= 1 + 0.14 * slam * inten;
           }
         } else if (juiceKind === 'whip_snap') {
           const hits = Math.max(1, Math.min(4, Number(juiceOpts.hits) || 2));
@@ -2288,19 +2428,19 @@ export async function instantiateModel(
           sx *= 1 + (0.14 * open - 0.14 * clamp) * inten;
           sz *= 1 + 0.12 * clamp * inten;
         } else if (juiceKind === 'uppercut_drive') {
-          if (u < 0.32) {
-            const coil = Math.sin((u / 0.32) * Math.PI);
+          if (u < 0.26) {
+            const coil = Math.sin((u / 0.26) * Math.PI);
             py -= 0.08 * coil * inten;
             pz -= 0.22 * coil * inten;
-            ry -= 0.56 * coil * inten;
+            ry -= 0.72 * coil * inten;
             sy *= 1 - 0.24 * coil * inten;
             sx *= 1 + 0.14 * coil;
             sz *= 1 + 0.14 * coil;
           } else {
-            const drive = Math.sin(((u - 0.32) / 0.68) * Math.PI);
+            const drive = phaseHold(u, 0.26, 1.0);
             py += 0.58 * drive * inten;
             pz += 0.72 * drive * inten;
-            ry += 0.78 * drive * inten;
+            ry += 0.88 * drive * inten;
             rx -= 0.22 * drive * inten;
             sy *= 1 + 0.26 * drive * inten;
             sx *= 1 - 0.11 * drive;
@@ -2430,24 +2570,23 @@ export async function instantiateModel(
         } else if (juiceKind === 'spore_shake') {
           const sh = Math.sin(u * Math.PI * 10) * env;
           const hop = Math.abs(Math.sin(u * Math.PI * 3)) * env;
-          py += 0.24 * hop * inten;
-          rz += sh * 0.24 * inten;
-          ry += sh * 0.22 * inten;
-          px += sh * 0.08 * inten;
-          sy *= 1 + 0.12 * (hop - 0.3);
+          py += 0.30 * hop * inten;
+          rz += sh * 0.30 * inten;
+          ry += sh * 0.28 * inten;
+          px += sh * 0.10 * inten;
+          sy *= 1 + 0.14 * (hop - 0.3);
         } else if (juiceKind === 'petal_pirouette') {
-          const smoothU = u * u * (3 - 2 * u);
           const bob = Math.abs(Math.sin(u * Math.PI * 3)) * env;
-          ry += Math.PI * 2 * smoothU * inten;
-          py += (0.32 * env + 0.10 * bob) * inten;
-          rz += 0.28 * env * inten;
+          ry += Math.PI * 2 * u * inten;
+          py += (0.36 * env + 0.10 * bob) * inten;
+          rz += 0.26 * env * inten;
           rx += Math.sin(u * Math.PI * 2) * 0.16 * env;
         } else if (juiceKind === 'psychic_pulse') {
-          const gather = u < 0.42 ? Math.sin((u / 0.42) * Math.PI) : 0;
-          const push = u >= 0.42 ? Math.sin(((u - 0.42) / 0.58) * Math.PI) : 0;
-          py += 0.26 * env * inten;
-          rx += (-0.20 * gather + 0.22 * push) * inten;
-          pz += 0.34 * push * inten;
+          const gather = u < 0.34 ? Math.sin((u / 0.34) * Math.PI) : 0;
+          const push = phaseHold(u, 0.34, 1.0);
+          py += 0.44 * env * inten;
+          rx += (-0.22 * gather + 0.24 * push) * inten;
+          pz += 0.36 * push * inten;
           sy *= 1 + (0.12 * gather + 0.10 * push) * inten;
           sx *= 1 + 0.10 * push;
           sz *= 1 + 0.10 * push;
@@ -2456,9 +2595,9 @@ export async function instantiateModel(
           sy *= 1 + 0.24 * env * inten;
           sx *= 1 - 0.10 * env;
           sz *= 1 - 0.10 * env;
-          py += 0.18 * env * inten;
-          rz += sway * 0.18 * inten;
-          ry += sway * 0.22 * inten;
+          py += 0.44 * env * inten;
+          rz += sway * 0.22 * inten;
+          ry += sway * 0.28 * inten;
           rx += 0.12 * env;
         } else if (juiceKind === 'dragon_roar') {
           if (u < 0.30) {
@@ -2491,11 +2630,11 @@ export async function instantiateModel(
           ry += Math.sin(u * Math.PI * 2) * 0.16 * env;
         } else if (juiceKind === 'taunt_pose') {
           const sway = Math.sin(u * Math.PI * 4) * env;
-          rx += 0.18 * env * inten;
-          pz += 0.16 * env * inten;
-          ry += sway * 0.32 * inten;
-          rz += sway * 0.24 * inten;
-          py += Math.abs(sway) * 0.08 * inten;
+          rx += 0.22 * env * inten;
+          pz += 0.20 * env * inten;
+          ry += sway * 0.42 * inten;
+          rz += sway * 0.32 * inten;
+          py += Math.abs(sway) * 0.12 * inten;
         } else if (juiceKind === 'hit_burn_flail') {
           const fl = Math.sin(u * Math.PI * 10) * env;
           const hop = Math.abs(Math.sin(u * Math.PI * 4)) * env;

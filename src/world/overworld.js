@@ -514,6 +514,7 @@ export class Overworld {
 
     this.obstacles = [];
     this.instancedBatches = [];
+    this.staticChunkObjects = [];
     this.props = [];
     this.wildCreatures = [];
     this.npcEntities = [];
@@ -609,6 +610,7 @@ export class Overworld {
     this._lastCullX = Infinity;
     this._lastCullZ = Infinity;
     this._camDesiredPos = new THREE.Vector3();
+    this._scratchVec3 = new THREE.Vector3();
     this._scratchDummy = new THREE.Object3D();
     this._scratchMat4 = new THREE.Matrix4();
     this._archGeos = new Map();
@@ -697,6 +699,7 @@ export class Overworld {
     await this._spawnStaticEncounters();
     this._bindInput();
     this._installInspectHook();
+    this._updateVisibilityCulling(true);
   }
 
   setActive(isActive) {
@@ -766,10 +769,14 @@ export class Overworld {
         }
         self._promptKey = '';
         self._updateInteractionPrompt();
+        self._lastCullX = Infinity;
+        self._lastCullZ = Infinity;
+        self._updateVisibilityCulling(true);
         return this.getState();
       },
       setTopDown(enabled, height = 60) {
         self._inspectTopDown = enabled ? { height: Number(height) || 60 } : null;
+        self._updateVisibilityCulling(true);
         self._snapCamera();
         return Boolean(self._inspectTopDown);
       },
@@ -831,8 +838,10 @@ export class Overworld {
       this.trainer.root.rotation.y = this.trainerYaw;
       this.trainer.play('Idle');
     }
+    this._lastCullX = Infinity;
+    this._lastCullZ = Infinity;
+    this._updateVisibilityCulling(true);
     if (this.active) {
-      this._updateVisibilityCulling(true);
       this._snapCamera();
     }
   }
@@ -926,7 +935,10 @@ export class Overworld {
       }
     }
     if (this.pondMesh) {
-      this.pondMesh.receiveShadow = q === 'high';
+      const receiveWaterShadow = q === 'high';
+      this.pondMesh.traverse((o) => {
+        if (o.isMesh) o.receiveShadow = receiveWaterShadow;
+      });
     }
     if (!this.grassSwayEnabled) {
       this._resetGrassSway();
@@ -1316,6 +1328,7 @@ uniform float uGrassSwayAmp;`
     this._lastCullZ = pz;
 
     const showAll = Boolean(this._inspectTopDown);
+    const cullDist = 75;
     for (let i = 0; i < this.instancedBatches.length; i++) {
       const inst = this.instancedBatches[i];
       const b = inst.userData?.chunkBounds;
@@ -1325,8 +1338,24 @@ uniform float uGrassSwayAmp;`
       } else {
         const dx = b.cx - px;
         const dz = b.cz - pz;
-        const lim = b.r + 75;
+        const lim = b.r + cullDist;
         inst.visible = dx * dx + dz * dz <= lim * lim;
+      }
+    }
+    for (let i = 0; i < this.staticChunkObjects.length; i++) {
+      const entry = this.staticChunkObjects[i];
+      if (!entry.obj) continue;
+      if (entry.isVisible && !entry.isVisible()) {
+        entry.obj.visible = false;
+        continue;
+      }
+      if (showAll) {
+        entry.obj.visible = true;
+      } else {
+        const dx = entry.cx - px;
+        const dz = entry.cz - pz;
+        const lim = entry.r + cullDist;
+        entry.obj.visible = dx * dx + dz * dz <= lim * lim;
       }
     }
 
@@ -1683,6 +1712,8 @@ uniform float uGrassSwayAmp;`
       inst.userData.chunkBounds = { cx, cz, r: radius };
       inst.computeBoundingSphere?.();
       inst.computeBoundingBox?.();
+      inst.updateMatrix();
+      inst.matrixAutoUpdate = false;
       this.group.add(inst);
       this.instancedBatches.push(inst);
       if (isGrass) {
@@ -1715,6 +1746,24 @@ uniform float uGrassSwayAmp;`
     });
   }
 
+  _freezeStaticTree(root) {
+    if (!root) return;
+    root.updateMatrixWorld(true);
+    root.traverse((obj) => {
+      obj.matrixAutoUpdate = false;
+    });
+  }
+
+  _registerStaticGroup(grp, cx, cz, r = 8, { freezeRoot = true, isVisible = null } = {}) {
+    if (!grp) return;
+    this._freezeStaticTree(grp);
+    if (!freezeRoot) {
+      grp.matrixAutoUpdate = true;
+    }
+    this.group.add(grp);
+    this.staticChunkObjects.push({ obj: grp, cx, cz, r, isVisible });
+  }
+
   _buildLedges() {
     buildDetailedLedges({
       POKERED_LEDGES,
@@ -1726,6 +1775,7 @@ uniform float uGrassSwayAmp;`
       stdMat: this._stdMat.bind(this),
       group: this.group,
       graphicsQuality: this.graphicsQuality,
+      registerStaticChunk: (grp, cx, cz, r) => this._registerStaticGroup(grp, cx, cz, r),
     });
   }
 
@@ -1904,7 +1954,7 @@ uniform float uGrassSwayAmp;`
       grp.add(baseCap);
     }
 
-    this.group.add(grp);
+    this._registerStaticGroup(grp, px, pz, 8);
   }
 
   _buildUndergroundPortal(lm, foot = null) {
@@ -2041,7 +2091,7 @@ uniform float uGrassSwayAmp;`
       grp.add(st);
     }
 
-    this.group.add(grp);
+    this._registerStaticGroup(grp, px, pz, Math.hypot(width, depth) * 0.5 + 4);
   }
 
   _buildSSAnneShip(x, z) {
@@ -2137,7 +2187,10 @@ uniform float uGrassSwayAmp;`
       isActive: () => !this.storyFlags.has('ss_anne_departed'),
     };
     shipGrp.visible = !this.storyFlags.has('ss_anne_departed');
-    this.group.add(shipGrp);
+    this._registerStaticGroup(shipGrp, x, z + 3.2, 12, {
+      freezeRoot: false,
+      isVisible: () => !this.storyFlags.has('ss_anne_departed'),
+    });
     this.obstacles.push(this.ssAnneObstacle);
   }
 
@@ -2958,6 +3011,8 @@ uniform float uGrassSwayAmp;`
         }
       });
       instMesh.instanceMatrix.needsUpdate = true;
+      instMesh.updateMatrix();
+      instMesh.matrixAutoUpdate = false;
       this.group.add(instMesh);
       this.instancedBatches.push(instMesh);
       if (isGrass) {
@@ -3008,6 +3063,8 @@ uniform float uGrassSwayAmp;`
         instMesh.setMatrixAt(i, mat4);
       }
       instMesh.instanceMatrix.needsUpdate = true;
+      instMesh.updateMatrix();
+      instMesh.matrixAutoUpdate = false;
       this.group.add(instMesh);
       this.instancedBatches.push(instMesh);
       if (isGrass) {
@@ -3777,7 +3834,7 @@ uniform float uGrassSwayAmp;`
         });
       }
 
-      this.group.add(grp);
+      this._registerStaticGroup(grp, x, z, Math.hypot(width, depth) * 0.5 + 4);
       if (!skipObstacle) {
         if (boxCollider && typeof boxCollider.hw === 'number' && typeof boxCollider.hd === 'number') {
           this.obstacles.push({ x, z, hw: boxCollider.hw, hd: boxCollider.hd });
@@ -4369,7 +4426,7 @@ uniform float uGrassSwayAmp;`
       grp.add(band);
     }
 
-    this.group.add(grp);
+    this._registerStaticGroup(grp, x, z, Math.hypot(width, depth) * 0.5 + 4);
     if (!skipObstacle) {
       if (boxCollider && typeof boxCollider.hw === 'number' && typeof boxCollider.hd === 'number') {
         this.obstacles.push({ x, z, hw: boxCollider.hw, hd: boxCollider.hd });
@@ -5286,7 +5343,7 @@ uniform float uGrassSwayAmp;`
         this._ledgeJump = null;
         this.trainer.play('Idle');
         this.vfx?.spawnBurst(
-          this.trainerPos.clone().add(new THREE.Vector3(0, 0.25, 0)),
+          this._scratchVec3.copy(this.trainerPos).setY(this.trainerPos.y + 0.25),
           'Normal',
           8,
           2.2,

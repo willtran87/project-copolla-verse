@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
 /**
- * Creates a PBR material factory matching Blender GLB MeshStandardMaterial shading
- * while preserving the existing `_stdMat(color, opts)` signature and caching behavior.
+ * Creates a Lambert material factory matching the existing `stdMat(color, opts)`
+ * signature and caching behavior while ignoring PBR roughness/metalness so
+ * shared overworld architecture materials deduplicate across chunks.
  */
 export function createCoherentMaterialFactory(cachedMat) {
   return (color, opts = {}) => {
@@ -12,21 +13,15 @@ export function createCoherentMaterialFactory(cachedMat) {
       emissiveIntensity = 0.0,
       transparent = false,
       opacity = 1.0,
-      roughness = 0.78,
-      metalness = 0.04,
     } = opts;
-    const r = Number(roughness).toFixed(3);
-    const m = Number(metalness).toFixed(3);
     const ei = Number(emissiveIntensity).toFixed(3);
     const op = Number(opacity).toFixed(3);
-    const key = `std:${color}:${flatShading ? 1 : 0}:${emissive}:${ei}:${transparent ? 1 : 0}:${op}:${r}:${m}`;
+    const key = `lambert:${color}:${flatShading ? 1 : 0}:${emissive}:${ei}:${transparent ? 1 : 0}:${op}`;
     return cachedMat(
       key,
       () =>
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshLambertMaterial({
           color,
-          roughness,
-          metalness,
           flatShading,
           emissive,
           emissiveIntensity,
@@ -1049,6 +1044,10 @@ export function buildDetailedGateArches({
       grp.add(finial);
     }
 
+    grp.traverse((obj) => {
+      obj.updateMatrix();
+      obj.matrixAutoUpdate = false;
+    });
     group.add(grp);
   }
 }

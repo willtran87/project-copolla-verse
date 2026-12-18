@@ -96,14 +96,24 @@ export default defineConfig({
           if (normalized.includes('/node_modules/three/') || normalized.endsWith('/node_modules/three')) {
             return 'three-vendor';
           }
+          if (normalized.endsWith('/src/data/pokeredGen1Data.js')) {
+            return 'pokered-gen1';
+          }
+          if (normalized.endsWith('/src/data/pokeredMusicData.js')) {
+            return 'pokered-music';
+          }
           if (normalized.includes('/src/data/')) {
-            return 'pokered-data';
+            return 'pokered-world-data';
+          }
+          if (
+            normalized.endsWith('/src/battle/vfxPhysical.js') ||
+            normalized.endsWith('/src/battle/vfxElemental.js')
+          ) {
+            return 'battle-vfx-data';
           }
           if (
             normalized.includes('/src/battle/') ||
-            normalized.endsWith('/src/engine/vfx.js') ||
-            normalized.endsWith('/src/engine/battleVfx.js') ||
-            normalized.endsWith('/src/engine/bespokeVfx.js')
+            normalized.endsWith('/src/engine/vfx.js')
           ) {
             return 'battle-engine';
           }

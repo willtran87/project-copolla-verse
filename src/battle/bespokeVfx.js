@@ -1,8 +1,55 @@
 import * as THREE from 'three';
-import { PHYSICAL_KEYS, playPhysicalVfx } from './vfxPhysical.js';
-import { ELEMENTAL_KEYS, playElementalVfx } from './vfxElemental.js';
+
+const PHYSICAL_KEYS = new Set([
+  'bite', 'crunch', 'hyperfang', 'superfang', 'lick',
+  'vicegrip', 'clamp', 'guillotine', 'crabhammer', 'scratch', 'slash', 'cut', 'furyswipes', 'karatechop', 'doubleslap', 'pound', 'wrap', 'bind', 'constrict',
+  'megapunch', 'firepunch', 'icepunch', 'thunderpunch', 'dizzypunch', 'cometpunch', 'machpunch',
+  'megakick', 'highjumpkick', 'hijumpkick', 'jumpkick', 'rollingkick', 'lowkick', 'doublekick',
+  'horndrill', 'drillpeck', 'hornattack', 'peck', 'furyattack', 'pinmissile', 'twineedle', 'spikecannon', 'poisonsting',
+  'tackle', 'takedown', 'doubleedge', 'slam', 'strength', 'struggle', 'thrash', 'rage', 'bide', 'counter', 'submission', 'seismictoss', 'stomp', 'bodyslam', 'headbutt', 'skullbash', 'quickattack', 'boneclub', 'bonemerang', 'payday', 'barrage', 'eggbomb', 'swift', 'explosion', 'selfdestruct',
+  'rockthrow', 'rockslide', 'earthquake', 'fissure', 'dig', 'gust', 'whirlwind', 'razorwind', 'wingattack', 'skyattack', 'fly',
+  'swordsdance', 'tailwhip', 'sandattack', 'stringshot', 'doubleteam', 'splash', 'sharpen', 'focusenergy', 'agility', 'minimize', 'substitute', 'metronome', 'mimic', 'mirrormove', 'transform', 'conversion', 'growl', 'roar', 'screech', 'supersonic', 'leer', 'glare', 'sing', 'lovelykiss', 'disable', 'harden', 'withdraw', 'defensecurl', 'recover', 'softboiled', 'rest', 'flash',
+]);
+
+const ELEMENTAL_KEYS = new Set([
+  'ember', 'flamethrower', 'firespin', 'fireblast',
+  'watergun', 'hydropump', 'bubble', 'bubblebeam', 'surf', 'waterfall',
+  'thundershock', 'thunderbolt', 'thunder', 'thunderwave', 'voltsurge',
+  'icebeam', 'blizzard', 'aurorabeam', 'mist', 'haze',
+  'vinewhip', 'lotuswhip', 'razorleaf', 'petaldance', 'solarbeam', 'absorb', 'megadrain', 'gigadrain', 'leechlife', 'leechseed', 'sleeppowder', 'poisonpowder', 'stunspore', 'spore', 'growth',
+  'acid', 'sludge', 'sludgebomb', 'smog', 'poisongas', 'toxic', 'smokescreen', 'acidarmor',
+  'confusion', 'psybeam', 'psychic', 'psywave', 'hypnosis', 'nightshade', 'dreameater', 'confuseray', 'shadowball', 'meditate', 'amnesia', 'barrier', 'reflect', 'lightscreen', 'teleport',
+  'hyperbeam', 'sonicboom', 'triattack', 'dragonrage', 'dragonbreath', 'dracopulse', 'outrage', 'twister',
+]);
 
 export const BESPOKE_SIGNATURE_KEYS = new Set([...PHYSICAL_KEYS, ...ELEMENTAL_KEYS]);
+
+let _playPhysicalVfx = null;
+let _playElementalVfx = null;
+let _bespokeLoadPromise = null;
+
+/** Lazily load bespoke physical and elemental move VFX modules once. */
+export function ensureBespokeVfxLoaded() {
+  if (_playPhysicalVfx && _playElementalVfx) {
+    return Promise.resolve(true);
+  }
+  if (!_bespokeLoadPromise) {
+    _bespokeLoadPromise = Promise.all([
+      import('./vfxPhysical.js'),
+      import('./vfxElemental.js'),
+    ])
+      .then(([physMod, elemMod]) => {
+        _playPhysicalVfx = physMod.playPhysicalVfx;
+        _playElementalVfx = elemMod.playElementalVfx;
+        return true;
+      })
+      .catch((err) => {
+        _bespokeLoadPromise = null;
+        throw err;
+      });
+  }
+  return _bespokeLoadPromise;
+}
 
 function normalizeKey(raw) {
   return String(raw || '')
@@ -403,6 +450,7 @@ export class BespokeSkillVfx {
 
   prewarm() {
     this._ensureGeos();
+    ensureBespokeVfxLoaded().catch(() => {});
   }
 
   _ensureGeos() {
@@ -625,7 +673,7 @@ export class BespokeSkillVfx {
       geo = new THREE.RingGeometry(rInner, rOuter, 8);
       this._ringGeoCache.set(key, geo);
     }
-    const mat = this._flatMat(color, { roughness: 0.7, side: THREE.DoubleSide });
+    const mat = this._flatMat(color, { side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI * 0.5;
     return mesh;
@@ -706,6 +754,11 @@ export class BespokeSkillVfx {
     const key = cleanMoveKey(move, opts);
     if (!key || !BESPOKE_SIGNATURE_KEYS.has(key)) return null;
 
+    if (!_playPhysicalVfx || !_playElementalVfx) {
+      ensureBespokeVfxLoaded().catch(() => {});
+      return null;
+    }
+
     const animOff = Boolean(opts.animOff);
     const durScale = animOff ? 0.34 : 1.0;
     const fromSplit = this._split(fromPos, true);
@@ -713,7 +766,7 @@ export class BespokeSkillVfx {
     const ctx = this._getCtx();
 
     if (PHYSICAL_KEYS.has(key)) {
-      return playPhysicalVfx(
+      return _playPhysicalVfx(
         ctx,
         phase,
         key,
@@ -727,7 +780,7 @@ export class BespokeSkillVfx {
       );
     }
     if (ELEMENTAL_KEYS.has(key)) {
-      return playElementalVfx(
+      return _playElementalVfx(
         ctx,
         phase,
         key,

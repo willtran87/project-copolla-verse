@@ -469,6 +469,7 @@ export function buildDetailedLedges({
   stdMat,
   group,
   graphicsQuality = 'high',
+  registerStaticChunk = null,
 }) {
   const highQuality = graphicsQuality === 'high';
 
@@ -603,7 +604,21 @@ export function buildDetailedLedges({
 
     grp.position.set(ledge.x, baseY - 0.06, ledge.z);
     grp.rotation.y = Math.atan2(ledge.dirX || 0, ledge.dirZ ?? 1);
-    group.add(grp);
+    for (let mi = 0; mi < grp.children.length; mi++) {
+      const m = grp.children[mi];
+      m.updateMatrix();
+      m.matrixAutoUpdate = false;
+    }
+    if (typeof registerStaticChunk === 'function') {
+      const cx = ledge.x;
+      const cz = ledge.z;
+      const r = Math.max(w, 2) * 0.5 + 2;
+      registerStaticChunk(grp, cx, cz, r);
+    } else {
+      grp.updateMatrix();
+      grp.matrixAutoUpdate = false;
+      group.add(grp);
+    }
   }
 }
 

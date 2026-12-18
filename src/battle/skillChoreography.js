@@ -19,6 +19,16 @@ function normalizeIdKey(move) {
     .replace(/[^a-z0-9]/g, '');
 }
 
+export const VALID_ANCHORS = new Set([
+  'mouth',
+  'cannon',
+  'hand',
+  'tail',
+  'wing',
+  'center',
+  'ground',
+]);
+
 function entry(
   windupJuice,
   travelStyle = 'none',
@@ -31,6 +41,7 @@ function entry(
     statusOpts = {},
     clip = 'Attack',
     timeScale = 1.15,
+    anchor = 'mouth',
   } = {}
 ) {
   return {
@@ -44,51 +55,62 @@ function entry(
     statusOpts: Object.keys(statusOpts).length > 0 ? statusOpts : windupOpts,
     clip,
     timeScale,
+    anchor: VALID_ANCHORS.has(anchor) ? anchor : 'mouth',
   };
 }
 
 // Explicit bespoke choreography profiles for all 176 Gen 1 / TM / custom skills
 const EXPLICIT_SKILLS = {
   // Biting / Fangs
-  bite: entry('head_snap', 'pounce_chomp', 'hit_bite_recoil', { castJuice: 'chomp_lunge', timeScale: 1.25 }),
+  bite: entry('head_snap', 'pounce_chomp', 'hit_bite_recoil', { castJuice: 'chomp_lunge', timeScale: 1.25, anchor: 'mouth' }),
   crunch: entry('head_snap', 'pounce_chomp', 'hit_bite_recoil', {
     windupOpts: { intensity: 1.2 },
     castJuice: 'chomp_lunge',
     castOpts: { intensity: 1.25 },
     timeScale: 1.2,
+    anchor: 'mouth',
   }),
   hyperfang: entry('ram_charge', 'pounce_chomp', 'hit_bite_recoil', {
     windupOpts: { intensity: 1.2 },
     castJuice: 'chomp_lunge',
     castOpts: { intensity: 1.3 },
     timeScale: 1.3,
+    anchor: 'mouth',
   }),
   superfang: entry('head_snap', 'pounce_chomp', 'hit_pierce_jolt', {
     windupOpts: { intensity: 1.25 },
     castJuice: 'chomp_lunge',
     castOpts: { intensity: 1.3 },
     timeScale: 1.25,
+    anchor: 'mouth',
   }),
-  lick: entry('taunt_pose', 'chomp', 'hit_flinch', { castJuice: 'chomp_lunge', timeScale: 1.25 }),
+  lick: entry('taunt_pose', 'chomp', 'hit_flinch', { castJuice: 'chomp_lunge', timeScale: 1.25, anchor: 'mouth' }),
 
   // Clamping / Pincers
   vicegrip: entry('pincer_clamp', 'lunge', 'hit_bind', {
     windupOpts: { hits: 2 },
     castJuice: 'pincer_clamp',
     timeScale: 1.2,
+    anchor: 'hand',
   }),
-  clamp: entry('shell_fortress', 'pounce_chomp', 'hit_bind', { castJuice: 'pincer_clamp', timeScale: 1.15 }),
+  clamp: entry('shell_fortress', 'pounce_chomp', 'hit_bind', {
+    castJuice: 'pincer_clamp',
+    timeScale: 1.15,
+    anchor: 'hand',
+  }),
   guillotine: entry('pincer_clamp', 'leap_slam', 'hit_slash_reel', {
     windupOpts: { intensity: 1.3 },
     castJuice: 'chop_cleave',
     castOpts: { intensity: 1.35 },
     timeScale: 1.3,
+    anchor: 'hand',
   }),
   crabhammer: entry('heavy_slam', 'leap_slam', 'hit_crush', {
     windupOpts: { intensity: 1.2 },
     castJuice: 'chop_cleave',
     castOpts: { intensity: 1.3 },
     timeScale: 1.2,
+    anchor: 'hand',
   }),
 
   // Punches & Chops & Slaps
@@ -96,50 +118,60 @@ const EXPLICIT_SKILLS = {
     windupOpts: { hits: 1 },
     castJuice: 'chop_cleave',
     timeScale: 1.15,
+    anchor: 'hand',
   }),
   karatechop: entry('power_up', 'taunt_stride', 'hit_slash_reel', {
     castJuice: 'chop_cleave',
     timeScale: 1.25,
+    anchor: 'hand',
   }),
   doubleslap: entry('taunt_pose', 'taunt_stride', 'hit_flinch', {
     castJuice: 'slap_combo',
     castOpts: { hits: 3 },
     timeScale: 1.35,
+    anchor: 'hand',
   }),
   cometpunch: entry('dash_rush', 'lunge', 'hit_pierce_jolt', {
     castJuice: 'punch_flurry',
     castOpts: { hits: 4 },
     timeScale: 1.4,
+    anchor: 'hand',
   }),
   megapunch: entry('fortify_tuck', 'uppercut_leap', 'hit_launch_up', {
     castJuice: 'uppercut_drive',
     castOpts: { intensity: 1.3 },
     timeScale: 1.2,
+    anchor: 'hand',
   }),
   firepunch: entry('power_up', 'uppercut_leap', 'hit_burn_flail', {
     castJuice: 'uppercut_drive',
     castOpts: { intensity: 1.2 },
     timeScale: 1.25,
+    anchor: 'hand',
   }),
   icepunch: entry('fortify_tuck', 'uppercut_leap', 'hit_freeze', {
     castJuice: 'uppercut_drive',
     castOpts: { intensity: 1.2 },
     timeScale: 1.25,
+    anchor: 'hand',
   }),
   thunderpunch: entry('electric_surge', 'uppercut_leap', 'hit_shock', {
     castJuice: 'uppercut_drive',
     castOpts: { intensity: 1.2 },
     timeScale: 1.25,
+    anchor: 'hand',
   }),
   dizzypunch: entry('taunt_pose', 'uppercut_leap', 'hit_confuse_spin', {
     castJuice: 'uppercut_drive',
     castOpts: { hits: 2 },
     timeScale: 1.25,
+    anchor: 'hand',
   }),
   machpunch: entry('shadow_clone', 'uppercut_leap', 'hit_launch_up', {
     castJuice: 'uppercut_drive',
     castOpts: { intensity: 1.15 },
     timeScale: 1.45,
+    anchor: 'hand',
   }),
 
   // Kicks
@@ -147,11 +179,13 @@ const EXPLICIT_SKILLS = {
     castJuice: 'kick_strike',
     clip: 'Idle',
     timeScale: 1.35,
+    anchor: 'hand',
   }),
   jumpkick: entry('sky_drop', 'spin_kick', 'hit_launch_up', {
     castJuice: 'kick_spin',
     clip: 'Idle',
     timeScale: 1.3,
+    anchor: 'hand',
   }),
   highjumpkick: entry('sky_drop', 'spin_kick', 'hit_launch_up', {
     windupOpts: { intensity: 1.2 },
@@ -159,6 +193,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.3 },
     clip: 'Idle',
     timeScale: 1.35,
+    anchor: 'hand',
   }),
   hijumpkick: entry('sky_drop', 'spin_kick', 'hit_launch_up', {
     windupOpts: { intensity: 1.2 },
@@ -166,16 +201,19 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.3 },
     clip: 'Idle',
     timeScale: 1.35,
+    anchor: 'hand',
   }),
   rollingkick: entry('spin_vortex', 'spin_kick', 'hit_heavy', {
     castJuice: 'kick_spin',
     clip: 'Idle',
     timeScale: 1.3,
+    anchor: 'hand',
   }),
   lowkick: entry('low_sweep', 'low_sweep_dash', 'hit_trip', {
     castJuice: 'low_sweep',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'ground',
   }),
   megakick: entry('power_up', 'spin_kick', 'hit_launch_up', {
     windupOpts: { intensity: 1.2 },
@@ -183,16 +221,19 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.35 },
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'hand',
   }),
 
   // Drills / Horns / Pecking
   hornattack: entry('head_snap', 'corkscrew_ram', 'hit_pierce_jolt', {
     castJuice: 'horn_skew',
     timeScale: 1.25,
+    anchor: 'mouth',
   }),
   furyattack: entry('web_spit', 'lunge', 'hit_pierce_jolt', {
     castJuice: 'horn_skew',
     timeScale: 1.4,
+    anchor: 'mouth',
   }),
   horndrill: entry('ram_charge', 'corkscrew_ram', 'hit_pierce_jolt', {
     windupOpts: { drill: true, intensity: 1.25 },
@@ -200,16 +241,19 @@ const EXPLICIT_SKILLS = {
     castOpts: { drill: true, intensity: 1.35 },
     clip: 'Idle',
     timeScale: 1.35,
+    anchor: 'mouth',
   }),
   peck: entry('head_snap', 'lunge', 'hit_pierce_jolt', {
     castJuice: 'horn_skew',
     timeScale: 1.3,
+    anchor: 'mouth',
   }),
   drillpeck: entry('dive_tuck', 'corkscrew_ram', 'hit_pierce_jolt', {
     castJuice: 'horn_skew',
     castOpts: { drill: true, intensity: 1.25 },
     clip: 'Idle',
     timeScale: 1.35,
+    anchor: 'mouth',
   }),
 
   // Slashes / Claws / Blades
@@ -218,87 +262,102 @@ const EXPLICIT_SKILLS = {
     castJuice: 'claw_swipe',
     castOpts: { hits: 2 },
     timeScale: 1.25,
+    anchor: 'hand',
   }),
   cut: entry('claw_swipe', 'taunt_stride', 'hit_slash_reel', {
     windupOpts: { hits: 2 },
     castJuice: 'chop_cleave',
     timeScale: 1.3,
+    anchor: 'hand',
   }),
   slash: entry('claw_swipe', 'taunt_stride', 'hit_slash_reel', {
     windupOpts: { hits: 2 },
     castJuice: 'claw_x_slash',
     castOpts: { intensity: 1.25 },
     timeScale: 1.3,
+    anchor: 'hand',
   }),
   furyswipes: entry('claw_swipe', 'lunge', 'hit_slash_reel', {
     windupOpts: { hits: 4 },
     castJuice: 'claw_x_slash',
     castOpts: { hits: 4 },
     timeScale: 1.4,
+    anchor: 'hand',
   }),
 
   // Heavy Physical / Slams / Charges / Throws
-  tackle: entry('ram_charge', 'lunge', 'hit', { castJuice: 'ram_charge', timeScale: 1.15 }),
+  tackle: entry('ram_charge', 'lunge', 'hit', { castJuice: 'ram_charge', timeScale: 1.15, anchor: 'center' }),
   quickattack: entry('shadow_clone', 'taunt_stride', 'hit_flinch', {
     castJuice: 'taunt_pose',
     clip: 'Idle',
     timeScale: 1.5,
+    anchor: 'center',
   }),
-  headbutt: entry('head_snap', 'ram_drill', 'hit_flinch', { castJuice: 'horn_skew', timeScale: 1.2 }),
+  headbutt: entry('head_snap', 'ram_drill', 'hit_flinch', { castJuice: 'horn_skew', timeScale: 1.2, anchor: 'mouth' }),
   bodyslam: entry('sky_drop', 'leap_slam', 'hit_crush', {
     castJuice: 'heavy_slam',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'center',
   }),
-  slam: entry('tail_whip', 'leap_slam', 'hit_heavy', { castJuice: 'heavy_slam', timeScale: 1.2 }),
+  slam: entry('tail_whip', 'leap_slam', 'hit_heavy', { castJuice: 'heavy_slam', timeScale: 1.2, anchor: 'tail' }),
   stomp: entry('sky_drop', 'stomp_quake', 'hit_crush', {
     castJuice: 'seismic_quake',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'ground',
   }),
   takedown: entry('ram_charge', 'corkscrew_ram', 'hit_heavy', {
     castJuice: 'horn_skew',
     castOpts: { intensity: 1.2 },
     timeScale: 1.25,
+    anchor: 'center',
   }),
   doubleedge: entry('ram_charge', 'corkscrew_ram', 'hit_crush', {
     windupOpts: { intensity: 1.25 },
     castJuice: 'heavy_slam',
     castOpts: { intensity: 1.35 },
     timeScale: 1.3,
+    anchor: 'center',
   }),
   thrash: entry('berserk_thrash', 'dash_zigzag', 'hit_heavy', {
     windupOpts: { intensity: 1.15 },
     castJuice: 'berserk_thrash',
     castOpts: { intensity: 1.25 },
     timeScale: 1.3,
+    anchor: 'hand',
   }),
-  rage: entry('dragon_roar', 'lunge', 'hit_heavy', { castJuice: 'berserk_thrash', timeScale: 1.25 }),
-  struggle: entry('berserk_thrash', 'lunge', 'hit', { castJuice: 'berserk_thrash', timeScale: 1.2 }),
+  rage: entry('dragon_roar', 'lunge', 'hit_heavy', { castJuice: 'berserk_thrash', timeScale: 1.25, anchor: 'mouth' }),
+  struggle: entry('berserk_thrash', 'lunge', 'hit', { castJuice: 'berserk_thrash', timeScale: 1.2, anchor: 'hand' }),
   skullbash: entry('fortify_tuck', 'corkscrew_ram', 'hit_crush', {
     windupOpts: { tuck: true },
     castJuice: 'horn_skew',
     castOpts: { intensity: 1.3 },
     timeScale: 1.25,
+    anchor: 'mouth',
   }),
   submission: entry('coil_constrict', 'seismic_toss', 'hit_launch_up', {
     castJuice: 'seismic_toss',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'hand',
   }),
   seismictoss: entry('boulder_heave', 'seismic_toss', 'hit_launch_up', {
     castJuice: 'seismic_toss',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'hand',
   }),
   counter: entry('mirror_guard', 'lunge', 'hit_heavy', {
     castJuice: 'uppercut_drive',
     timeScale: 1.25,
+    anchor: 'hand',
   }),
   strength: entry('boulder_heave', 'leap_slam', 'hit_launch_up', {
     castJuice: 'heavy_slam',
     castOpts: { intensity: 1.25 },
     timeScale: 1.15,
+    anchor: 'hand',
   }),
   bide: entry('shell_fortress', 'lunge', 'hit_heavy', {
     castJuice: 'heavy_slam',
@@ -306,6 +365,7 @@ const EXPLICIT_SKILLS = {
     statusJuice: 'shell_fortress',
     clip: 'Idle',
     timeScale: 1.1,
+    anchor: 'center',
   }),
 
   // Self-destruct / Explosion
@@ -315,6 +375,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.35 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'center',
   }),
   explosion: entry('self_detonate', 'none', 'hit_launch_up', {
     windupOpts: { intensity: 1.5 },
@@ -322,66 +383,79 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.5 },
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'center',
   }),
 
   // Bones / Projectiles / Lobs
   boneclub: entry('arm_throw', 'lunge', 'hit_heavy', {
     castJuice: 'chop_cleave',
     timeScale: 1.2,
+    anchor: 'hand',
   }),
   bonemerang: entry('arm_throw', 'whip_lash', 'hit_pierce_jolt', {
     castJuice: 'bone_boomerang',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'hand',
   }),
   rockthrow: entry('boulder_heave', 'toss_heave', 'hit_heavy', {
     castJuice: 'boulder_heave',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'hand',
   }),
   rockslide: entry('seismic_quake', 'toss_heave', 'hit_crush', {
     castJuice: 'boulder_heave',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'ground',
   }),
   barrage: entry('lob_toss', 'toss_heave', 'hit_flinch', {
     castJuice: 'boulder_heave',
     clip: 'Idle',
     timeScale: 1.3,
+    anchor: 'hand',
   }),
   eggbomb: entry('arm_throw', 'toss_heave', 'hit_burn_flail', {
     castJuice: 'boulder_heave',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'hand',
   }),
   payday: entry('taunt_pose', 'toss_heave', 'hit_flinch', {
     castJuice: 'bone_boomerang',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'hand',
   }),
   swift: entry('lob_toss', 'toss_heave', 'hit_pierce_jolt', {
     castJuice: 'bone_boomerang',
     clip: 'Idle',
     timeScale: 1.3,
+    anchor: 'hand',
   }),
   pinmissile: entry('web_spit', 'recoil_blast', 'hit_pierce_jolt', {
     castJuice: 'web_spit',
     clip: 'Idle',
     timeScale: 1.35,
+    anchor: 'mouth',
   }),
   twineedle: entry('dash_rush', 'dash_zigzag', 'hit_pierce_jolt', {
     castJuice: 'claw_x_slash',
     timeScale: 1.4,
+    anchor: 'hand',
   }),
   spikecannon: entry('fortify_tuck', 'recoil_blast', 'hit_pierce_jolt', {
     castJuice: 'web_spit',
     clip: 'Idle',
     timeScale: 1.35,
+    anchor: 'cannon',
   }),
   poisonsting: entry('web_spit', 'none', 'hit_poison_hunch', {
     castJuice: 'horn_skew',
     clip: 'Idle',
     timeScale: 1.3,
+    anchor: 'mouth',
   }),
 
   // Ground / Quake / Burrow
@@ -391,6 +465,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.35 },
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'ground',
   }),
   fissure: entry('dig_drill', 'stomp_quake', 'hit_trip', {
     windupOpts: { intensity: 1.4 },
@@ -398,11 +473,13 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.5 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'ground',
   }),
   dig: entry('dig_drill', 'burrow_pop', 'hit_launch_up', {
     castJuice: 'uppercut_drive',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'ground',
   }),
 
   // Flying / Wind
@@ -410,27 +487,32 @@ const EXPLICIT_SKILLS = {
     castJuice: 'wing_sweep',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'wing',
   }),
   whirlwind: entry('wing_sweep', 'none', 'hit_gust_blown', {
     castJuice: 'wing_sweep',
     statusJuice: 'wing_sweep',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'wing',
   }),
   razorwind: entry('wing_sweep', 'none', 'hit_gust_blown', {
     castJuice: 'claw_x_slash',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'wing',
   }),
   wingattack: entry('wing_sweep', 'sky_soar', 'hit_gust_blown', {
     castJuice: 'dive_tuck',
     clip: 'Idle',
     timeScale: 1.3,
+    anchor: 'wing',
   }),
   fly: entry('sky_drop', 'sky_soar', 'hit_heavy', {
     castJuice: 'dive_tuck',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'wing',
   }),
   skyattack: entry('sky_call', 'sky_soar', 'hit_launch_up', {
     windupOpts: { intensity: 1.2 },
@@ -438,11 +520,13 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.35 },
     clip: 'Idle',
     timeScale: 1.3,
+    anchor: 'wing',
   }),
   twister: entry('wing_sweep', 'orbit_dance', 'hit_gust_blown', {
     castJuice: 'spin_vortex',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'wing',
   }),
 
   // Fire
@@ -450,11 +534,13 @@ const EXPLICIT_SKILLS = {
     castJuice: 'spit_lob',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'mouth',
   }),
   flamethrower: entry('cannon_brace', 'beam_step', 'hit_burn_flail', {
     castJuice: 'breath_sweep',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'mouth',
   }),
   fireblast: entry('cannon_brace', 'recoil_blast', 'hit_burn_flail', {
     windupOpts: { intensity: 1.2 },
@@ -462,11 +548,13 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.3 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'mouth',
   }),
   firespin: entry('spin_vortex', 'orbit_dance', 'hit_burn_flail', {
     castJuice: 'petal_pirouette',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'mouth',
   }),
 
   // Water
@@ -474,17 +562,20 @@ const EXPLICIT_SKILLS = {
     castJuice: 'bubble_puff',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'cannon',
   }),
   bubble: entry('bubble_puff', 'none', 'hit_splash_stagger', {
     castJuice: 'bubble_puff',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'mouth',
   }),
   bubblebeam: entry('bubble_puff', 'beam_step', 'hit_splash_stagger', {
     castJuice: 'bubble_puff',
     castOpts: { intensity: 1.2 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'cannon',
   }),
   hydropump: entry('cannon_brace', 'recoil_blast', 'hit_splash_stagger', {
     windupOpts: { intensity: 1.2 },
@@ -492,6 +583,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.3 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'cannon',
   }),
   surf: entry('sky_call', 'hover_cast', 'hit_splash_stagger', {
     windupOpts: { intensity: 1.2 },
@@ -499,10 +591,12 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.2 },
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'wing',
   }),
   waterfall: entry('ram_charge', 'leap_slam', 'hit_splash_stagger', {
     castJuice: 'dive_tuck',
     timeScale: 1.25,
+    anchor: 'center',
   }),
 
   // Electric
@@ -510,6 +604,7 @@ const EXPLICIT_SKILLS = {
     castJuice: 'electric_surge',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'center',
   }),
   thunderbolt: entry('electric_surge', 'none', 'hit_shock', {
     windupOpts: { intensity: 1.15 },
@@ -517,6 +612,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.25 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'cannon',
   }),
   thunder: entry('sky_call', 'hover_cast', 'hit_shock', {
     windupOpts: { intensity: 1.25 },
@@ -524,11 +620,13 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.35 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'wing',
   }),
   thunderwave: entry('electric_surge', 'none', 'hit_shock', {
     statusJuice: 'electric_surge',
     clip: 'Idle',
     timeScale: 1.1,
+    anchor: 'center',
   }),
   voltsurge: entry('electric_surge', 'beam_step', 'hit_shock', {
     windupOpts: { intensity: 1.2 },
@@ -536,6 +634,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.25 },
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'cannon',
   }),
 
   // Ice
@@ -543,11 +642,13 @@ const EXPLICIT_SKILLS = {
     castJuice: 'breath_sweep',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'cannon',
   }),
   aurorabeam: entry('beam_brace', 'beam_step', 'hit_freeze', {
     castJuice: 'breath_sweep',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'mouth',
   }),
   blizzard: entry('sky_call', 'hover_cast', 'hit_freeze', {
     windupOpts: { intensity: 1.2 },
@@ -555,6 +656,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.3 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'wing',
   }),
 
   // Grass
@@ -564,6 +666,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { hits: 2 },
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'tail',
   }),
   lotuswhip: entry('whip_snap', 'whip_lash', 'hit_bind', {
     windupOpts: { hits: 2 },
@@ -571,16 +674,19 @@ const EXPLICIT_SKILLS = {
     castOpts: { hits: 2 },
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'tail',
   }),
   razorleaf: entry('lob_toss', 'whip_lash', 'hit_slash_reel', {
     castJuice: 'whip_snap',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'hand',
   }),
   petaldance: entry('sing_sway', 'orbit_dance', 'hit_confuse_spin', {
     castJuice: 'petal_pirouette',
     clip: 'Idle',
     timeScale: 1.3,
+    anchor: 'center',
   }),
   solarbeam: entry('psychic_levitate', 'recoil_blast', 'hit_heavy', {
     windupOpts: { intensity: 1.25 },
@@ -588,11 +694,13 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.35 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'cannon',
   }),
   absorb: entry('drain_siphon', 'none', 'hit_drain_wilt', {
     castJuice: 'drain_siphon',
     clip: 'Idle',
     timeScale: 1.1,
+    anchor: 'center',
   }),
   megadrain: entry('drain_siphon', 'none', 'hit_drain_wilt', {
     windupOpts: { intensity: 1.15 },
@@ -600,6 +708,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.2 },
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'center',
   }),
   gigadrain: entry('drain_siphon', 'none', 'hit_drain_wilt', {
     windupOpts: { intensity: 1.25 },
@@ -607,6 +716,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.35 },
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'center',
   }),
 
   // Psychic / Ghost / Dragon / Beams
@@ -614,11 +724,13 @@ const EXPLICIT_SKILLS = {
     castJuice: 'psychic_pulse',
     clip: 'Idle',
     timeScale: 1.1,
+    anchor: 'center',
   }),
   psybeam: entry('beam_brace', 'beam_step', 'hit_confuse_spin', {
     castJuice: 'psychic_pulse',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'mouth',
   }),
   psychic: entry('psychic_levitate', 'hover_cast', 'hit_psychic', {
     windupOpts: { intensity: 1.25 },
@@ -626,26 +738,31 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.3 },
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'center',
   }),
   psywave: entry('psychic_levitate', 'hover_cast', 'hit_psychic', {
     castJuice: 'psychic_pulse',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'center',
   }),
   dreameater: entry('dream_cower', 'hover_cast', 'hit_drain_wilt', {
     castJuice: 'shadow_loom',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'center',
   }),
   nightshade: entry('dream_cower', 'hover_cast', 'hit_cower_glare', {
     castJuice: 'shadow_loom',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'center',
   }),
   shadowball: entry('shadow_loom', 'toss_heave', 'hit_psychic', {
     castJuice: 'psychic_pulse',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'hand',
   }),
   hyperbeam: entry('cannon_brace', 'recoil_blast', 'hit_crush', {
     windupOpts: { intensity: 1.3 },
@@ -653,21 +770,25 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.45 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'cannon',
   }),
   sonicboom: entry('wing_sweep', 'recoil_blast', 'hit_gust_blown', {
     castJuice: 'beam_recoil_blast',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'mouth',
   }),
   dragonrage: entry('dragon_roar', 'recoil_blast', 'hit_burn_flail', {
     castJuice: 'beam_recoil_blast',
     clip: 'Idle',
     timeScale: 1.25,
+    anchor: 'mouth',
   }),
   dragonbreath: entry('dragon_roar', 'beam_step', 'hit_burn_flail', {
     castJuice: 'breath_sweep',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'mouth',
   }),
   dracopulse: entry('dragon_roar', 'beam_step', 'hit_heavy', {
     windupOpts: { intensity: 1.15 },
@@ -675,6 +796,7 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.25 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'mouth',
   }),
   outrage: entry('dragon_roar', 'orbit_dance', 'hit_heavy', {
     windupOpts: { intensity: 1.25 },
@@ -682,11 +804,13 @@ const EXPLICIT_SKILLS = {
     castOpts: { intensity: 1.3 },
     clip: 'Idle',
     timeScale: 1.35,
+    anchor: 'mouth',
   }),
   triattack: entry('beam_brace', 'recoil_blast', 'hit_shock', {
     castJuice: 'beam_recoil_blast',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'mouth',
   }),
 
   // Poison / Binding
@@ -694,96 +818,104 @@ const EXPLICIT_SKILLS = {
     castJuice: 'sludge_heave',
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'mouth',
   }),
   sludge: entry('sludge_heave', 'none', 'hit_poison_hunch', {
     castJuice: 'sludge_heave',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'mouth',
   }),
   sludgebomb: entry('sludge_heave', 'toss_heave', 'hit_poison_hunch', {
     castJuice: 'boulder_heave',
     castOpts: { intensity: 1.2 },
     clip: 'Idle',
     timeScale: 1.2,
+    anchor: 'mouth',
   }),
   smog: entry('sludge_heave', 'none', 'hit_poison_hunch', {
     castJuice: 'breath_sweep',
     clip: 'Idle',
     timeScale: 1.1,
+    anchor: 'mouth',
   }),
   leechlife: entry('drain_siphon', 'chomp', 'hit_drain_wilt', {
     castJuice: 'chomp_lunge',
     timeScale: 1.2,
+    anchor: 'mouth',
   }),
   wrap: entry('coil_constrict', 'lunge', 'hit_bind', {
     castJuice: 'coil_constrict',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'tail',
   }),
   bind: entry('coil_constrict', 'lunge', 'hit_bind', {
     castJuice: 'coil_constrict',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'tail',
   }),
   constrict: entry('coil_constrict', 'lunge', 'hit_bind', {
     castJuice: 'coil_constrict',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'tail',
   }),
 
   // Status / Stat / Flair
-  swordsdance: entry('spin_vortex', 'none', 'hit', { statusJuice: 'petal_pirouette', clip: 'Idle', timeScale: 1.25 }),
-  harden: entry('shell_fortress', 'none', 'hit', { statusJuice: 'shell_fortress', clip: 'Idle', timeScale: 1.1 }),
-  withdraw: entry('shell_tuck', 'none', 'hit', { statusJuice: 'shell_fortress', clip: 'Idle', timeScale: 1.1 }),
-  defensecurl: entry('shell_tuck', 'none', 'hit', { statusJuice: 'shell_tuck', clip: 'Idle', timeScale: 1.1 }),
-  acidarmor: entry('acid_melt', 'none', 'hit', { statusJuice: 'acid_melt', clip: 'Idle', timeScale: 1.1 }),
-  minimize: entry('warp_stretch', 'none', 'hit', { statusJuice: 'warp_stretch', statusOpts: { morph: true, shrink: true }, clip: 'Idle', timeScale: 1.15 }),
-  barrier: entry('mirror_guard', 'none', 'hit', { statusJuice: 'mirror_guard', clip: 'Idle', timeScale: 1.0 }),
-  reflect: entry('mirror_guard', 'none', 'hit', { statusJuice: 'mirror_guard', clip: 'Idle', timeScale: 1.0 }),
-  lightscreen: entry('mirror_guard', 'none', 'hit', { statusJuice: 'mirror_guard', clip: 'Idle', timeScale: 1.0 }),
-  amnesia: entry('sing_sway', 'none', 'hit_confuse_spin', { statusJuice: 'sing_sway', clip: 'Idle', timeScale: 1.0 }),
-  meditate: entry('psychic_levitate', 'none', 'hit', { statusJuice: 'psychic_levitate', clip: 'Idle', timeScale: 1.0 }),
-  agility: entry('shadow_clone', 'none', 'hit', { statusJuice: 'shadow_clone', clip: 'Idle', timeScale: 1.35 }),
-  doubleteam: entry('shadow_clone', 'none', 'hit', { statusJuice: 'shadow_clone', clip: 'Idle', timeScale: 1.4 }),
-  growth: entry('growth_swell', 'none', 'hit', { statusJuice: 'growth_swell', clip: 'Idle', timeScale: 1.1 }),
-  sharpen: entry('power_up', 'none', 'hit', { statusJuice: 'power_up', clip: 'Idle', timeScale: 1.15 }),
-  focusenergy: entry('power_up', 'none', 'hit', { statusJuice: 'power_up', clip: 'Idle', timeScale: 1.15 }),
-  recover: entry('heal_bloom', 'none', 'hit', { statusJuice: 'heal_bloom', clip: 'Idle', timeScale: 1.0 }),
-  softboiled: entry('heal_bloom', 'none', 'hit', { statusJuice: 'heal_bloom', clip: 'Idle', timeScale: 1.0 }),
-  rest: entry('sleep_rest', 'none', 'hit', { statusJuice: 'sleep_rest', clip: 'Idle', timeScale: 0.9 }),
-  splash: entry('splash_flop', 'none', 'hit', { statusJuice: 'splash_flop', clip: 'Idle', timeScale: 1.2 }),
-  growl: entry('roar_shout', 'none', 'hit_cower_glare', { statusJuice: 'roar_shout', clip: 'Idle', timeScale: 1.1 }),
-  tailwhip: entry('taunt_pose', 'none', 'hit_cower_glare', { statusJuice: 'tail_whip', clip: 'Idle', timeScale: 1.15 }),
-  leer: entry('ear_glare', 'none', 'hit_cower_glare', { statusJuice: 'ear_glare', clip: 'Idle', timeScale: 1.1 }),
-  screech: entry('dragon_roar', 'none', 'hit_cower_glare', { statusJuice: 'roar_shout', clip: 'Idle', timeScale: 1.25 }),
-  sing: entry('sing_sway', 'none', 'hit_sleep_nod', { statusJuice: 'sing_sway', clip: 'Idle', timeScale: 1.0 }),
-  lovelykiss: entry('kiss_blow', 'none', 'hit_sleep_nod', { statusJuice: 'kiss_blow', clip: 'Idle', timeScale: 1.1 }),
-  supersonic: entry('roar_shout', 'none', 'hit_confuse_spin', { statusJuice: 'roar_shout', clip: 'Idle', timeScale: 1.2 }),
-  glare: entry('ear_glare', 'none', 'hit_cower_glare', { statusJuice: 'ear_glare', clip: 'Idle', timeScale: 1.1 }),
-  hypnosis: entry('dream_cower', 'none', 'hit_sleep_nod', { statusJuice: 'dream_cower', clip: 'Idle', timeScale: 1.05 }),
-  confuseray: entry('psychic_pulse', 'none', 'hit_confuse_spin', { statusJuice: 'psychic_pulse', clip: 'Idle', timeScale: 1.1 }),
-  disable: entry('shadow_loom', 'none', 'hit_cower_glare', { statusJuice: 'shadow_loom', clip: 'Idle', timeScale: 1.1 }),
-  teleport: entry('warp_stretch', 'none', 'hit', { statusJuice: 'warp_stretch', clip: 'Idle', timeScale: 1.2 }),
-  transform: entry('warp_stretch', 'none', 'hit', { statusJuice: 'warp_stretch', statusOpts: { morph: true }, clip: 'Idle', timeScale: 1.1 }),
-  conversion: entry('warp_stretch', 'none', 'hit', { statusJuice: 'warp_stretch', statusOpts: { morph: true }, clip: 'Idle', timeScale: 1.1 }),
-  metronome: entry('metronome_wag', 'none', 'hit', { statusJuice: 'metronome_wag', clip: 'Idle', timeScale: 1.2 }),
-  mimic: entry('taunt_pose', 'none', 'hit', { statusJuice: 'taunt_pose', clip: 'Idle', timeScale: 1.1 }),
-  mirrormove: entry('mirror_guard', 'none', 'hit', { statusJuice: 'mirror_guard', clip: 'Idle', timeScale: 1.15 }),
-  substitute: entry('heal_bloom', 'none', 'hit', { statusJuice: 'heal_bloom', clip: 'Idle', timeScale: 1.1 }),
-  mist: entry('sky_call', 'none', 'hit_freeze', { statusJuice: 'sky_call', clip: 'Idle', timeScale: 1.0 }),
-  haze: entry('sky_call', 'none', 'hit_gust_blown', { statusJuice: 'sky_call', clip: 'Idle', timeScale: 1.05 }),
-  flash: entry('electric_surge', 'none', 'hit_cower_glare', { statusJuice: 'electric_surge', clip: 'Idle', timeScale: 1.15 }),
-  roar: entry('dragon_roar', 'none', 'hit_cower_glare', { statusJuice: 'dragon_roar', clip: 'Idle', timeScale: 1.2 }),
-  stringshot: entry('web_spit', 'none', 'hit_bind', { statusJuice: 'web_spit', clip: 'Idle', timeScale: 1.1 }),
-  sandattack: entry('low_sweep', 'none', 'hit_cower_glare', { statusJuice: 'low_sweep', clip: 'Idle', timeScale: 1.15 }),
-  smokescreen: entry('sludge_heave', 'none', 'hit_cower_glare', { statusJuice: 'sludge_heave', clip: 'Idle', timeScale: 1.15 }),
-  leechseed: entry('web_spit', 'none', 'hit_drain_wilt', { statusJuice: 'web_spit', clip: 'Idle', timeScale: 1.1 }),
-  poisonpowder: entry('spore_shake', 'none', 'hit_poison_hunch', { statusJuice: 'spore_shake', clip: 'Idle', timeScale: 1.1 }),
-  sleeppowder: entry('spore_shake', 'none', 'hit_sleep_nod', { statusJuice: 'spore_shake', clip: 'Idle', timeScale: 1.05 }),
-  stunspore: entry('spore_shake', 'none', 'hit_shock', { statusJuice: 'spore_shake', clip: 'Idle', timeScale: 1.1 }),
-  spore: entry('spore_shake', 'none', 'hit_sleep_nod', { statusJuice: 'spore_shake', clip: 'Idle', timeScale: 1.05 }),
-  poisongas: entry('sludge_heave', 'none', 'hit_poison_hunch', { statusJuice: 'sludge_heave', clip: 'Idle', timeScale: 1.05 }),
-  toxic: entry('sludge_heave', 'none', 'hit_poison_hunch', { statusJuice: 'sludge_heave', clip: 'Idle', timeScale: 1.1 }),
+  swordsdance: entry('spin_vortex', 'none', 'hit', { statusJuice: 'petal_pirouette', clip: 'Idle', timeScale: 1.25, anchor: 'center' }),
+  harden: entry('shell_fortress', 'none', 'hit', { statusJuice: 'shell_fortress', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  withdraw: entry('shell_tuck', 'none', 'hit', { statusJuice: 'shell_fortress', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  defensecurl: entry('shell_tuck', 'none', 'hit', { statusJuice: 'shell_tuck', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  acidarmor: entry('acid_melt', 'none', 'hit', { statusJuice: 'acid_melt', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  minimize: entry('warp_stretch', 'none', 'hit', { statusJuice: 'warp_stretch', statusOpts: { morph: true, shrink: true }, clip: 'Idle', timeScale: 1.15, anchor: 'center' }),
+  barrier: entry('mirror_guard', 'none', 'hit', { statusJuice: 'mirror_guard', clip: 'Idle', timeScale: 1.0, anchor: 'center' }),
+  reflect: entry('mirror_guard', 'none', 'hit', { statusJuice: 'mirror_guard', clip: 'Idle', timeScale: 1.0, anchor: 'center' }),
+  lightscreen: entry('mirror_guard', 'none', 'hit', { statusJuice: 'mirror_guard', clip: 'Idle', timeScale: 1.0, anchor: 'center' }),
+  amnesia: entry('sing_sway', 'none', 'hit_confuse_spin', { statusJuice: 'sing_sway', clip: 'Idle', timeScale: 1.0, anchor: 'center' }),
+  meditate: entry('psychic_levitate', 'none', 'hit', { statusJuice: 'psychic_levitate', clip: 'Idle', timeScale: 1.0, anchor: 'center' }),
+  agility: entry('shadow_clone', 'none', 'hit', { statusJuice: 'shadow_clone', clip: 'Idle', timeScale: 1.35, anchor: 'center' }),
+  doubleteam: entry('shadow_clone', 'none', 'hit', { statusJuice: 'shadow_clone', clip: 'Idle', timeScale: 1.4, anchor: 'center' }),
+  growth: entry('growth_swell', 'none', 'hit', { statusJuice: 'growth_swell', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  sharpen: entry('power_up', 'none', 'hit', { statusJuice: 'power_up', clip: 'Idle', timeScale: 1.15, anchor: 'center' }),
+  focusenergy: entry('power_up', 'none', 'hit', { statusJuice: 'power_up', clip: 'Idle', timeScale: 1.15, anchor: 'center' }),
+  recover: entry('heal_bloom', 'none', 'hit', { statusJuice: 'heal_bloom', clip: 'Idle', timeScale: 1.0, anchor: 'center' }),
+  softboiled: entry('heal_bloom', 'none', 'hit', { statusJuice: 'heal_bloom', clip: 'Idle', timeScale: 1.0, anchor: 'center' }),
+  rest: entry('sleep_rest', 'none', 'hit', { statusJuice: 'sleep_rest', clip: 'Idle', timeScale: 0.9, anchor: 'center' }),
+  splash: entry('splash_flop', 'none', 'hit', { statusJuice: 'splash_flop', clip: 'Idle', timeScale: 1.2, anchor: 'ground' }),
+  growl: entry('roar_shout', 'none', 'hit_cower_glare', { statusJuice: 'roar_shout', clip: 'Idle', timeScale: 1.1, anchor: 'mouth' }),
+  tailwhip: entry('taunt_pose', 'none', 'hit_cower_glare', { statusJuice: 'tail_whip', clip: 'Idle', timeScale: 1.15, anchor: 'tail' }),
+  leer: entry('ear_glare', 'none', 'hit_cower_glare', { statusJuice: 'ear_glare', clip: 'Idle', timeScale: 1.1, anchor: 'mouth' }),
+  screech: entry('dragon_roar', 'none', 'hit_cower_glare', { statusJuice: 'roar_shout', clip: 'Idle', timeScale: 1.25, anchor: 'mouth' }),
+  sing: entry('sing_sway', 'none', 'hit_sleep_nod', { statusJuice: 'sing_sway', clip: 'Idle', timeScale: 1.0, anchor: 'mouth' }),
+  lovelykiss: entry('kiss_blow', 'none', 'hit_sleep_nod', { statusJuice: 'kiss_blow', clip: 'Idle', timeScale: 1.1, anchor: 'mouth' }),
+  supersonic: entry('roar_shout', 'none', 'hit_confuse_spin', { statusJuice: 'roar_shout', clip: 'Idle', timeScale: 1.2, anchor: 'mouth' }),
+  glare: entry('ear_glare', 'none', 'hit_cower_glare', { statusJuice: 'ear_glare', clip: 'Idle', timeScale: 1.1, anchor: 'mouth' }),
+  hypnosis: entry('dream_cower', 'none', 'hit_sleep_nod', { statusJuice: 'dream_cower', clip: 'Idle', timeScale: 1.05, anchor: 'center' }),
+  confuseray: entry('psychic_pulse', 'none', 'hit_confuse_spin', { statusJuice: 'psychic_pulse', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  disable: entry('shadow_loom', 'none', 'hit_cower_glare', { statusJuice: 'shadow_loom', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  teleport: entry('warp_stretch', 'none', 'hit', { statusJuice: 'warp_stretch', clip: 'Idle', timeScale: 1.2, anchor: 'center' }),
+  transform: entry('warp_stretch', 'none', 'hit', { statusJuice: 'warp_stretch', statusOpts: { morph: true }, clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  conversion: entry('warp_stretch', 'none', 'hit', { statusJuice: 'warp_stretch', statusOpts: { morph: true }, clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  metronome: entry('metronome_wag', 'none', 'hit', { statusJuice: 'metronome_wag', clip: 'Idle', timeScale: 1.2, anchor: 'hand' }),
+  mimic: entry('taunt_pose', 'none', 'hit', { statusJuice: 'taunt_pose', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  mirrormove: entry('mirror_guard', 'none', 'hit', { statusJuice: 'mirror_guard', clip: 'Idle', timeScale: 1.15, anchor: 'center' }),
+  substitute: entry('heal_bloom', 'none', 'hit', { statusJuice: 'heal_bloom', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  mist: entry('sky_call', 'none', 'hit_freeze', { statusJuice: 'sky_call', clip: 'Idle', timeScale: 1.0, anchor: 'center' }),
+  haze: entry('sky_call', 'none', 'hit_gust_blown', { statusJuice: 'sky_call', clip: 'Idle', timeScale: 1.05, anchor: 'center' }),
+  flash: entry('electric_surge', 'none', 'hit_cower_glare', { statusJuice: 'electric_surge', clip: 'Idle', timeScale: 1.15, anchor: 'center' }),
+  roar: entry('dragon_roar', 'none', 'hit_cower_glare', { statusJuice: 'dragon_roar', clip: 'Idle', timeScale: 1.2, anchor: 'mouth' }),
+  stringshot: entry('web_spit', 'none', 'hit_bind', { statusJuice: 'web_spit', clip: 'Idle', timeScale: 1.1, anchor: 'mouth' }),
+  sandattack: entry('low_sweep', 'none', 'hit_cower_glare', { statusJuice: 'low_sweep', clip: 'Idle', timeScale: 1.15, anchor: 'ground' }),
+  smokescreen: entry('sludge_heave', 'none', 'hit_cower_glare', { statusJuice: 'sludge_heave', clip: 'Idle', timeScale: 1.15, anchor: 'mouth' }),
+  leechseed: entry('web_spit', 'none', 'hit_drain_wilt', { statusJuice: 'web_spit', clip: 'Idle', timeScale: 1.1, anchor: 'hand' }),
+  poisonpowder: entry('spore_shake', 'none', 'hit_poison_hunch', { statusJuice: 'spore_shake', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  sleeppowder: entry('spore_shake', 'none', 'hit_sleep_nod', { statusJuice: 'spore_shake', clip: 'Idle', timeScale: 1.05, anchor: 'center' }),
+  stunspore: entry('spore_shake', 'none', 'hit_shock', { statusJuice: 'spore_shake', clip: 'Idle', timeScale: 1.1, anchor: 'center' }),
+  spore: entry('spore_shake', 'none', 'hit_sleep_nod', { statusJuice: 'spore_shake', clip: 'Idle', timeScale: 1.05, anchor: 'center' }),
+  poisongas: entry('sludge_heave', 'none', 'hit_poison_hunch', { statusJuice: 'sludge_heave', clip: 'Idle', timeScale: 1.05, anchor: 'mouth' }),
+  toxic: entry('sludge_heave', 'none', 'hit_poison_hunch', { statusJuice: 'sludge_heave', clip: 'Idle', timeScale: 1.1, anchor: 'mouth' }),
 };
 
 /**
@@ -805,6 +937,7 @@ export function getSkillChoreography(move) {
       statusOpts: { ...explicit.statusOpts },
       clip: explicit.clip,
       timeScale: explicit.timeScale,
+      anchor: explicit.anchor || 'mouth',
     };
   }
 
@@ -816,7 +949,7 @@ export function getSkillChoreography(move) {
   // Smart status fallback
   if (cat === 'status' || power <= 0) {
     if (m.selfHeal) {
-      return entry('heal_bloom', 'none', 'hit', { statusJuice: 'heal_bloom', clip: 'Idle', timeScale: 1.0 });
+      return entry('heal_bloom', 'none', 'hit', { statusJuice: 'heal_bloom', clip: 'Idle', timeScale: 1.0, anchor: 'center' });
     }
     if (m.statBoost) {
       const hasDef = Boolean(m.statBoost.def || m.statBoost.spDef);
@@ -829,24 +962,25 @@ export function getSkillChoreography(move) {
           statusOpts: hasDef ? { tuck: true } : {},
           clip: 'Idle',
           timeScale: 1.1,
+          anchor: 'center',
         }
       );
     }
     if (m.targetStatDrop) {
-      return entry('taunt_pose', 'none', 'hit_cower_glare', { statusJuice: 'taunt_pose', clip: 'Idle', timeScale: 1.1 });
+      return entry('taunt_pose', 'none', 'hit_cower_glare', { statusJuice: 'taunt_pose', clip: 'Idle', timeScale: 1.1, anchor: 'mouth' });
     }
     if (m.statusEffect === 'paralyze') {
-      return entry('electric_surge', 'none', 'hit_shock', { statusJuice: 'electric_surge', clip: 'Idle', timeScale: 1.1 });
+      return entry('electric_surge', 'none', 'hit_shock', { statusJuice: 'electric_surge', clip: 'Idle', timeScale: 1.1, anchor: 'center' });
     }
     if (m.statusEffect === 'sleep' || m.confuseChance) {
-      return entry('psychic_levitate', 'none', 'hit_confuse_spin', { statusJuice: 'psychic_pulse', clip: 'Idle', timeScale: 1.05 });
+      return entry('psychic_levitate', 'none', 'hit_confuse_spin', { statusJuice: 'psychic_pulse', clip: 'Idle', timeScale: 1.05, anchor: 'center' });
     }
-    return entry('lob_toss', 'none', 'hit_flinch', { statusJuice: 'lob_toss', clip: 'Idle', timeScale: 1.1 });
+    return entry('lob_toss', 'none', 'hit_flinch', { statusJuice: 'lob_toss', clip: 'Idle', timeScale: 1.1, anchor: 'center' });
   }
 
   // Smart attacking fallbacks
   if (m.drain) {
-    return entry('drain_siphon', 'none', 'hit_drain_wilt', { castJuice: 'drain_siphon', clip: 'Idle', timeScale: 1.15 });
+    return entry('drain_siphon', 'none', 'hit_drain_wilt', { castJuice: 'drain_siphon', clip: 'Idle', timeScale: 1.15, anchor: 'center' });
   }
   if (m.multiHit) {
     return entry('slash_combo', 'lunge', 'hit_slash_reel', {
@@ -854,35 +988,40 @@ export function getSkillChoreography(move) {
       castJuice: 'claw_x_slash',
       castOpts: { hits: 3 },
       timeScale: 1.35,
+      anchor: 'hand',
     });
   }
 
   if (cat === 'physical') {
     if (mType === 'Flying') {
-      return entry('sky_call', 'sky_soar', 'hit_gust_blown', { castJuice: 'dive_tuck', clip: 'Idle', timeScale: 1.25 });
+      return entry('sky_call', 'sky_soar', 'hit_gust_blown', { castJuice: 'dive_tuck', clip: 'Idle', timeScale: 1.25, anchor: 'wing' });
     }
     if (mType === 'Ground' || mType === 'Rock') {
-      return entry('seismic_quake', 'stomp_quake', 'hit_heavy', { castJuice: 'boulder_heave', clip: 'Idle', timeScale: 1.2 });
+      return entry('seismic_quake', 'stomp_quake', 'hit_heavy', { castJuice: 'boulder_heave', clip: 'Idle', timeScale: 1.2, anchor: 'ground' });
+    }
+    if (/tail/i.test(nameKey) || /tail/i.test(idKey)) {
+      return entry('tail_whip', 'lunge', 'hit_heavy', { castJuice: 'heavy_slam', timeScale: 1.2, anchor: 'tail' });
     }
     if (power >= 95) {
-      return entry('heavy_slam', 'leap_slam', 'hit_crush', { castJuice: 'heavy_slam', timeScale: 1.2 });
+      return entry('heavy_slam', 'leap_slam', 'hit_crush', { castJuice: 'heavy_slam', timeScale: 1.2, anchor: 'hand' });
     }
-    return entry('dash_rush', 'lunge', 'hit', { castJuice: 'attack', timeScale: 1.2 });
+    return entry('dash_rush', 'lunge', 'hit', { castJuice: 'attack', timeScale: 1.2, anchor: 'hand' });
   }
 
   if (mType === 'Electric') {
-    return entry('electric_surge', 'none', 'hit_shock', { castJuice: 'electric_surge', clip: 'Idle', timeScale: 1.2 });
+    return entry('electric_surge', 'none', 'hit_shock', { castJuice: 'electric_surge', clip: 'Idle', timeScale: 1.2, anchor: 'cannon' });
   }
   if (mType === 'Ice') {
-    return entry('beam_brace', 'beam_step', 'hit_freeze', { castJuice: 'breath_sweep', clip: 'Idle', timeScale: 1.15 });
+    return entry('beam_brace', 'beam_step', 'hit_freeze', { castJuice: 'breath_sweep', clip: 'Idle', timeScale: 1.15, anchor: 'cannon' });
   }
   if (mType === 'Psychic' || mType === 'Ghost') {
-    return entry('psychic_levitate', 'hover_cast', 'hit_psychic', { castJuice: 'psychic_pulse', clip: 'Idle', timeScale: 1.15 });
+    return entry('psychic_levitate', 'hover_cast', 'hit_psychic', { castJuice: 'psychic_pulse', clip: 'Idle', timeScale: 1.15, anchor: 'center' });
   }
   return entry('beam_brace', power >= 90 ? 'recoil_blast' : 'beam_step', power >= 90 ? 'hit_heavy' : 'hit', {
     castJuice: power >= 90 ? 'beam_recoil_blast' : 'breath_sweep',
     clip: 'Idle',
     timeScale: 1.15,
+    anchor: 'mouth',
   });
 }
 
@@ -1182,7 +1321,7 @@ export function animateSkillTrajectory(
               : THREE.MathUtils.lerp(startRot.z, baseRot.z, easeOut) + Math.sin(t * Math.PI) * 0.12;
         }
       } else if (travelStyle === 'orbit_dance') {
-        const u = phase === 'forward' ? easeInOut : easeInOut;
+        const u = easeInOut;
         atkModel.root.position.lerpVectors(startPos, endPos, u);
         if (phase === 'forward') {
           const ang = t * Math.PI * 2;
@@ -1293,7 +1432,7 @@ export function animateSkillTrajectory(
           }
         }
       } else if (travelStyle === 'taunt_stride') {
-        const u = phase === 'forward' ? easeInOut : easeInOut;
+        const u = easeInOut;
         atkModel.root.position.lerpVectors(startPos, endPos, u);
         if (phase === 'forward') {
           const env = Math.sin(t * Math.PI);

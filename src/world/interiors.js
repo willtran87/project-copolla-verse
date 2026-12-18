@@ -43,6 +43,24 @@ function getBoxGeo(w, h, d) {
   return geo;
 }
 
+const _floorGeoCache = new Map();
+function getFloorBoxGeo(w, h, d, repX, repZ) {
+  const key = `${w}_${h}_${d}_${repX}_${repZ}`;
+  let geo = _floorGeoCache.get(key);
+  if (!geo) {
+    geo = new THREE.BoxGeometry(w, h, d);
+    if (repX !== 1 || repZ !== 1) {
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) * repX, uv.getY(i) * repZ);
+      }
+      uv.needsUpdate = true;
+    }
+    _floorGeoCache.set(key, geo);
+  }
+  return geo;
+}
+
 const _cylGeoCache = new Map();
 function getCylGeo(rt, rb, h, segs = 12) {
   const key = `${rt}_${rb}_${h}_${segs}`;
@@ -84,114 +102,140 @@ function buildWallAndFloorMats(floorColor, wallColor, trimColor) {
   };
 }
 
-const _checkeredCanvasCache = new Map();
-function createCheckeredFloorTexture(colorA, colorB, cells = 8) {
-  const key = `${colorA}_${colorB}_${cells}`;
-  let canvas = _checkeredCanvasCache.get(key);
-  if (!canvas) {
-    const size = 256;
-    canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    const step = size / cells;
-    for (let y = 0; y < cells; y++) {
-      for (let x = 0; x < cells; x++) {
-        ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
-        ctx.fillRect(x * step, y * step, step, step);
-      }
-    }
-    _checkeredCanvasCache.set(key, canvas);
+const _proceduralTexCache = new Map();
+
+function getMemoizedProceduralTexture(key, buildCanvas, configureTex) {
+  let tex = _proceduralTexCache.get(key);
+  if (!tex) {
+    const canvas = buildCanvas();
+    tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    if (configureTex) configureTex(tex);
+    _proceduralTexCache.set(key, tex);
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
   return tex;
+}
+
+function createCheckeredFloorTexture(colorA, colorB, cells = 8) {
+  return getMemoizedProceduralTexture(
+    `createCheckeredFloorTexture:${colorA}|${colorB}|${cells}`,
+    () => {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const step = size / cells;
+      for (let y = 0; y < cells; y++) {
+        for (let x = 0; x < cells; x++) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? colorA : colorB;
+          ctx.fillRect(x * step, y * step, step, step);
+        }
+      }
+      return canvas;
+    },
+    (tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+    }
+  );
 }
 
 function createWoodFloorTexture(plankA = '#c99660', plankB = '#b8824b', seam = '#8c5d30') {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const rows = 8;
-  const rowH = size / rows;
-  for (let r = 0; r < rows; r++) {
-    ctx.fillStyle = r % 2 === 0 ? plankA : plankB;
-    ctx.fillRect(0, r * rowH, size, rowH);
-    ctx.fillStyle = seam;
-    ctx.fillRect(0, r * rowH, size, 2);
-    const offset = (r % 2) * 64;
-    ctx.fillRect((offset + 128) % size, r * rowH, 2, rowH);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  return getMemoizedProceduralTexture(
+    `createWoodFloorTexture:${plankA}|${plankB}|${seam}`,
+    () => {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const rows = 8;
+      const rowH = size / rows;
+      for (let r = 0; r < rows; r++) {
+        ctx.fillStyle = r % 2 === 0 ? plankA : plankB;
+        ctx.fillRect(0, r * rowH, size, rowH);
+        ctx.fillStyle = seam;
+        ctx.fillRect(0, r * rowH, size, 2);
+        const offset = (r % 2) * 64;
+        ctx.fillRect((offset + 128) % size, r * rowH, 2, rowH);
+      }
+      return canvas;
+    },
+    (tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+    }
+  );
 }
 
 function createForestFloorTexture() {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#15803d';
-  ctx.fillRect(0, 0, size, size);
-  const cells = 16;
-  const step = size / cells;
-  for (let y = 0; y < cells; y++) {
-    for (let x = 0; x < cells; x++) {
-      const n = (x * 17 + y * 31) % 7;
-      ctx.fillStyle = n < 2 ? '#166534' : n < 5 ? '#15803d' : '#16a34a';
-      ctx.fillRect(x * step, y * step, step, step);
-      if ((x + y) % 3 === 0) {
-        ctx.fillStyle = '#22c55e';
-        ctx.fillRect(x * step + 4, y * step + 5, 3, 3);
+  return getMemoizedProceduralTexture(
+    'createForestFloorTexture',
+    () => {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(0, 0, size, size);
+      const cells = 16;
+      const step = size / cells;
+      for (let y = 0; y < cells; y++) {
+        for (let x = 0; x < cells; x++) {
+          const n = (x * 17 + y * 31) % 7;
+          ctx.fillStyle = n < 2 ? '#166534' : n < 5 ? '#15803d' : '#16a34a';
+          ctx.fillRect(x * step, y * step, step, step);
+          if ((x + y) % 3 === 0) {
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(x * step + 4, y * step + 5, 3, 3);
+          }
+          if ((x * 3 + y * 5) % 11 === 0) {
+            ctx.fillStyle = '#14532d';
+            ctx.fillRect(x * step + 9, y * step + 10, 4, 3);
+          }
+        }
       }
-      if ((x * 3 + y * 5) % 11 === 0) {
-        ctx.fillStyle = '#14532d';
-        ctx.fillRect(x * step + 9, y * step + 10, 4, 3);
-      }
+      return canvas;
+    },
+    (tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
     }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+  );
 }
 
+let _alertSpriteMat = null;
 function createAlertSprite() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 96;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#ef4444';
-  ctx.beginPath();
-  ctx.arc(48, 48, 38, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = '#ffffff';
-  ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '900 54px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('!', 48, 50);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.SpriteMaterial({
-    map: tex,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  });
-  const sprite = new THREE.Sprite(mat);
+  if (!_alertSpriteMat) {
+    const tex = getMemoizedProceduralTexture('createAlertSprite', () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(48, 48, 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 54px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 48, 50);
+      return canvas;
+    });
+    _alertSpriteMat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+  }
+  const sprite = new THREE.Sprite(_alertSpriteMat);
   sprite.scale.set(0.78, 0.78, 0.78);
   sprite.renderOrder = 999;
   sprite.visible = false;
@@ -233,6 +277,7 @@ export class InteriorManager {
     this._promptKey = '';
     this._boundListeners = false;
     this._camDesiredPos = new THREE.Vector3();
+    this._scratchVec3 = new THREE.Vector3();
 
     this.state = {
       hasStarter: false,
@@ -1639,7 +1684,13 @@ export class InteriorManager {
             this.trainer.root.rotation.y = this.trainerYaw;
             this.trainer.play('Idle');
             audio.playStairs?.() ?? audio.playSelect?.();
-            this.vfx?.spawnBurst?.(this.trainerPos.clone().add(new THREE.Vector3(0, 1.0, 0)), 'Psychic', 20, 3.0, 0.55);
+            this.vfx?.spawnBurst?.(
+              this._scratchVec3.set(this.trainerPos.x, this.trainerPos.y + 1.0, this.trainerPos.z),
+              'Psychic',
+              20,
+              3.0,
+              0.55
+            );
             this._snapCamera();
             this._promptKey = '';
             this._updateInteractionPrompt();
@@ -2036,10 +2087,15 @@ export class InteriorManager {
       wallColor || 0xf1f5f9,
       trimColor || 0x475569
     );
+    let floorGeo;
     if (floorTex) {
-      floorTex.repeat.set(Math.max(2, Math.round(halfW)), Math.max(2, Math.round(halfD)));
+      const repX = Math.max(2, Math.round(halfW));
+      const repZ = Math.max(2, Math.round(halfD));
       floorMat.map = floorTex;
       floorMat.color.setHex(0xffffff);
+      floorGeo = getFloorBoxGeo(halfW * 2, 0.08, halfD * 2, repX, repZ);
+    } else {
+      floorGeo = getBoxGeo(halfW * 2, 0.08, halfD * 2);
     }
 
     // Dark void plinth beneath room
@@ -2051,7 +2107,7 @@ export class InteriorManager {
     grp.add(basePlinth);
 
     // Floor
-    const floor = new THREE.Mesh(getBoxGeo(halfW * 2, 0.08, halfD * 2), floorMat);
+    const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.position.y = -0.04;
     floor.receiveShadow = true;
     grp.add(floor);
@@ -2248,6 +2304,7 @@ export class InteriorManager {
       stopTiles: [],
       spawns: { default: { x: 0, z: halfD - 1.3, yaw: Math.PI } },
       _pendingModels: [],
+      _dynamicObjects: [],
     };
     this.rooms.set(id, room);
     return room;
@@ -2351,6 +2408,7 @@ export class InteriorManager {
     if (checkVisible) {
       container.visible = Boolean(checkVisible());
       room.group.add(container);
+      room._dynamicObjects?.push(container);
       this._dynamicSyncCallbacks.push(() => {
         container.visible = Boolean(checkVisible());
       });
@@ -2499,6 +2557,7 @@ export class InteriorManager {
     tileGroup.position.set(x, 0.02, z);
     tileGroup.rotation.y = yaw;
     room.group.add(tileGroup);
+    room._dynamicObjects?.push(tileGroup);
 
     const base = new THREE.Mesh(getBoxGeo(1.05, 0.03, 1.05), getStdMat(0x334155, 0.65));
     tileGroup.add(base);
@@ -2535,6 +2594,7 @@ export class InteriorManager {
     const grp = new THREE.Group();
     grp.position.set(x, 0, z);
     room.group.add(grp);
+    room._dynamicObjects?.push(grp);
 
     const trunk = new THREE.Mesh(getCylGeo(0.16, 0.22, 0.5, 8), getStdMat(0x78350f, 0.85));
     trunk.position.y = 0.25;
@@ -2577,6 +2637,7 @@ export class InteriorManager {
     const grp = new THREE.Group();
     grp.position.set(x, 0, z);
     room.group.add(grp);
+    room._dynamicObjects?.push(grp);
 
     const rockMat = getStdMat(0x78716c, 0.86);
     const rimMat = getStdMat(0x57534e, 0.88);
@@ -2651,6 +2712,7 @@ export class InteriorManager {
     );
     beam.position.set(x, 0.8, z);
     room.group.add(beam);
+    room._dynamicObjects?.push(beam);
     this._glowMeshes.push({ roomId: room.id, mesh: beam });
 
     const checkActive = () => !checkOpenFn();
@@ -3439,6 +3501,60 @@ export class InteriorManager {
     return registry;
   }
 
+  _freezeStaticRoomMeshes(room) {
+    if (!room?.group) return;
+    const dynamicOrAncestor = new Set();
+    const markWithAncestors = (obj) => {
+      let cur = obj;
+      while (cur) {
+        if (dynamicOrAncestor.has(cur)) break;
+        dynamicOrAncestor.add(cur);
+        if (cur === room.group) break;
+        cur = cur.parent;
+      }
+    };
+    const markSubtreeAndAncestors = (obj) => {
+      if (!obj) return;
+      markWithAncestors(obj);
+      obj.traverse((child) => {
+        dynamicOrAncestor.add(child);
+      });
+    };
+
+    dynamicOrAncestor.add(room.group);
+
+    if (Array.isArray(room.entities)) {
+      for (const ent of room.entities) {
+        if (ent.inst?.root) markSubtreeAndAncestors(ent.inst.root);
+        if (ent.mesh) markSubtreeAndAncestors(ent.mesh);
+        if (ent.ring) markSubtreeAndAncestors(ent.ring);
+        if (ent.alertSprite) markSubtreeAndAncestors(ent.alertSprite);
+      }
+    }
+
+    for (let i = 0; i < this._glowMeshes.length; i++) {
+      const g = this._glowMeshes[i];
+      if (g.roomId === room.id && g.mesh) {
+        markSubtreeAndAncestors(g.mesh);
+      }
+    }
+
+    if (room.mtMoonHelixMesh) markSubtreeAndAncestors(room.mtMoonHelixMesh);
+    if (room.mtMoonDomeMesh) markSubtreeAndAncestors(room.mtMoonDomeMesh);
+
+    if (Array.isArray(room._dynamicObjects)) {
+      for (const obj of room._dynamicObjects) {
+        markSubtreeAndAncestors(obj);
+      }
+    }
+
+    room.group.traverse((obj) => {
+      if (dynamicOrAncestor.has(obj)) return;
+      obj.updateMatrix();
+      obj.matrixAutoUpdate = false;
+    });
+  }
+
   ensureRoomBuilt(roomId) {
     if (!roomId) return null;
     if (this.rooms.has(roomId)) {
@@ -3451,6 +3567,7 @@ export class InteriorManager {
     if (room) {
       this._syncRoomEntities(room);
       this._refreshDynamicVisuals();
+      this._freezeStaticRoomMeshes(room);
     }
     return room;
   }
