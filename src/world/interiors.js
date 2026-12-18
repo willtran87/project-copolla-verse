@@ -28,9 +28,16 @@ import { ITEMS, getItemModelUrl } from '../data/items.js';
 import { getDungeonEncounterZone, getEncounterZoneById, rollPokeredEncounter } from '../data/kantoEncounters.js';
 import * as trainersMod from '../data/trainers.js';
 import { POKERED_INTERIOR_TRAINERS } from '../data/pokeredInteriorExtras.js';
+// Namespace import so a missing/late `POKERED_INTERIOR_HIDDEN_ITEMS` export never breaks Vite/Node linking.
+import * as extraItemsMod from '../data/pokeredExtraItems.js';
 import { audio } from '../engine/audio.js';
 import { POKERED_DUNGEON_ORDER, POKERED_DUNGEONS, DUNGEON_TILES } from '../data/pokeredDungeonData.js';
+import { POKERED_INTERIOR_ORDER, POKERED_INTERIORS, INTERIOR_TILES } from '../data/pokeredInteriorData.js';
+import { POKERED_PARITY_ORDER, POKERED_PARITY_MAPS } from '../data/pokeredParityData.js';
 import { buildExactPokeredDungeon, tileToLocal, localToTile } from './dungeonBuilder.js';
+import { buildExactPokeredInterior } from './pokeredInteriorBuilder.js';
+import { buildExactPokeredParityRoom } from './pokeredParityBuilder.js';
+import { HERO_URLS, attachRoomGlb } from './interiorHeroProps.js';
 import { CutsceneRunner } from './cutsceneRunner.js';
 import {
   playLabOakArrival,
@@ -195,6 +202,8 @@ export class InteriorManager {
     this.warpCooldown = 0;
     this.encounterCooldown = 0;
     this.stepAccum = 0;
+    this._poisonStepAccum = 0;
+    this._safariStepAccum = 0;
     this._spinSlide = null;
     this._spinCooldown = 0;
     this._spawnWarpLock = null;
@@ -202,9 +211,11 @@ export class InteriorManager {
     this._elevatorOrigin = {
       rocket_hideout: { roomId: 'rocket_hideout', spawnKey: 'warp_2' },
       silph_co: { roomId: 'silph_co', spawnKey: 'warp_3' },
+      celadon_dept: { roomId: 'celadon_dept', spawnKey: 'warp_5' },
     };
     this._elevatorModalEl = null;
     this._trainerAlertPending = false;
+    this._hubEntered = new Set();
     this._trainerApproach = null;
     this.currentPrompt = null;
     this._promptKey = '';
@@ -427,16 +438,24 @@ export class InteriorManager {
       this._rivalBallPicked = false;
       this._rivalLabDeparting = false;
       if (this._rivalLabEntity) {
-        this._rivalLabEntity.x = -2.2;
-        this._rivalLabEntity.z = 1.4;
-        this._rivalLabEntity.yaw = 0.45;
-        this._rivalLabEntity.inst?.root?.position?.set(-2.2, 0, 1.4);
+        if (this._rivalLabEntity.homeX === undefined) {
+          this._rivalLabEntity.homeX = this._rivalLabEntity.x;
+          this._rivalLabEntity.homeZ = this._rivalLabEntity.z;
+          this._rivalLabEntity.homeYaw = this._rivalLabEntity.yaw ?? 0;
+        }
+        const hx = this._rivalLabEntity.homeX;
+        const hz = this._rivalLabEntity.homeZ;
+        const hyaw = this._rivalLabEntity.homeYaw;
+        this._rivalLabEntity.x = hx;
+        this._rivalLabEntity.z = hz;
+        this._rivalLabEntity.yaw = hyaw;
+        this._rivalLabEntity.inst?.root?.position?.set(hx, 0, hz);
         if (this._rivalLabEntity.inst?.root) {
-          this._rivalLabEntity.inst.root.rotation.y = 0.45;
+          this._rivalLabEntity.inst.root.rotation.y = hyaw;
         }
         if (this._rivalLabEntity.obstacleRef) {
-          this._rivalLabEntity.obstacleRef.x = -2.2;
-          this._rivalLabEntity.obstacleRef.z = 1.4;
+          this._rivalLabEntity.obstacleRef.x = hx;
+          this._rivalLabEntity.obstacleRef.z = hz;
         }
       }
     }
@@ -502,6 +521,7 @@ export class InteriorManager {
       } else if ((ent.kind === 'legendary' || ent.kind === 'static_encounter') && ent.staticId) {
         ent.defeated = this.state.defeatedStatics.has(ent.staticId);
         if (ent.inst?.root) ent.inst.root.visible = !ent.defeated;
+        if (ent.mesh) ent.mesh.visible = !ent.defeated;
         if (ent.ring) ent.ring.visible = !ent.defeated;
       } else if (ent.kind === 'cut_bush') {
         const cleared = this.state.cutBushesCleared.has(ent.id) || this.state.storyFlags.has(`cut_${ent.id}`);
@@ -708,9 +728,12 @@ export class InteriorManager {
     if (!boulderId) return;
     this.state.pushedBoulders.add(boulderId);
     this.state.storyFlags.add(`pushed_${boulderId}`);
+    let hostRoomId = null;
+    let droppedEnt = null;
     for (const r of this.rooms.values()) {
       for (const ent of r.entities) {
         if (ent.kind === 'strength_boulder' && ent.id === boulderId) {
+          hostRoomId = r.id;
           const tx = ent.pushedX !== undefined ? ent.pushedX : ent.origX;
           const tz = ent.pushedZ !== undefined ? ent.pushedZ : ent.origZ;
           const ty = ent.pushedY !== undefined ? ent.pushedY : ent.origY;
@@ -721,14 +744,58 @@ export class InteriorManager {
             ent.obstacleRef.x = tx;
             ent.obstacleRef.z = tz;
           }
+          if (ent.dropsToHole) droppedEnt = ent;
         }
       }
     }
+    this._handleBoulderPuzzleFlags(boulderId, hostRoomId, droppedEnt);
     audio.playBump?.();
     this._refreshDynamicVisuals();
     if (this.active) {
       this._promptKey = '';
       this._updateInteractionPrompt();
+    }
+  }
+
+  /**
+   * Boulder side-effects for Seafoam Islands (hole drops -> B4F current) and
+   * Victory Road (pressure switches). Flags:
+   *  - `seafoam_boulder_dropped_<boulderId>` (+ `seafoam_b4f_current_stopped` once both B3F boulders fell)
+   *  - `victory_road_<1f|2f|3f>_switch`
+   */
+  _handleBoulderPuzzleFlags(boulderId, hostRoomId, droppedEnt) {
+    if (!hostRoomId) return;
+    const flags = this.state.storyFlags;
+    const toast = (msg) => {
+      this.callbacks.onToast?.(msg);
+      this.callbacks.onPuzzleEvent?.({ roomId: hostRoomId, boulderId, message: msg });
+    };
+
+    if (hostRoomId.startsWith('seafoam_islands') && droppedEnt) {
+      const dropFlag = `seafoam_boulder_dropped_${boulderId}`;
+      if (!flags.has(dropFlag)) {
+        flags.add(dropFlag);
+        if (droppedEnt.mesh) droppedEnt.mesh.visible = false;
+        const b3a = flags.has('seafoam_boulder_dropped_seafoam_islands_b3f_boulder_5');
+        const b3b = flags.has('seafoam_boulder_dropped_seafoam_islands_b3f_boulder_6');
+        if (hostRoomId === 'seafoam_islands_b3f' && b3a && b3b) {
+          flags.add('seafoam_b4f_current_stopped');
+          toast('The boulders plugged the current below — the rushing water on B4F calms down!');
+        } else if (hostRoomId === 'seafoam_islands_b3f') {
+          toast('SPLASH! The boulder sank into the current below...');
+        } else {
+          toast('The boulder fell down the hole with a loud THUD!');
+        }
+      }
+    }
+
+    const vrFloor = { victory_road: '1f', victory_road_2f: '2f', victory_road_3f: '3f' }[hostRoomId];
+    if (vrFloor) {
+      const swFlag = `victory_road_${vrFloor}_switch`;
+      if (!flags.has(swFlag)) {
+        flags.add(swFlag);
+        toast('CLICK! The boulder pressed the floor switch — a rock gate rumbles open!');
+      }
     }
   }
 
@@ -866,6 +933,10 @@ export class InteriorManager {
       const src = POKERED_DUNGEONS[prevRoomId];
       const ew = src?.warps?.find((w) => w.isElevatorTrigger);
       if (ew) this._elevatorOrigin.silph_co = { roomId: prevRoomId, spawnKey: `warp_${ew.idx}` };
+    } else if (roomId === 'celadon_dept_elevator' && prevRoomId && prevRoomId !== 'celadon_dept_elevator') {
+      const src = POKERED_INTERIORS[prevRoomId];
+      const ew = src?.warps?.find((w) => w.isElevatorTrigger);
+      if (ew) this._elevatorOrigin.celadon_dept = { roomId: prevRoomId, spawnKey: `warp_${ew.idx}` };
     }
 
     const room = this.ensureRoomBuilt(roomId);
@@ -887,9 +958,11 @@ export class InteriorManager {
       this.currentReturnDoorId = returnDoorId;
     } else if (spawnKeyOrPos === 'keep' && prevRoomId === roomId && this.currentReturnDoorId) {
       // Preserve existing returnDoorId when resuming the same interior
-    } else if (!POKERED_DUNGEONS[roomId]) {
+    } else if (!POKERED_DUNGEONS[roomId] && !POKERED_INTERIORS[roomId] && !POKERED_PARITY_MAPS[roomId]) {
       this.currentReturnDoorId = roomId;
     }
+
+    this._updateParityHubTracking(roomId, prevRoomId, returnDoorId, spawnKeyOrPos);
 
     if (roomId === 'vermilion_gym' && !this._vermilionSolved && spawnKeyOrPos !== 'keep') {
       this._initVermilionTrashPuzzle();
@@ -906,6 +979,8 @@ export class InteriorManager {
     this._spawnWarpLock = null;
     this._healPadActive = false;
     this.stepAccum = 0;
+    this._poisonStepAccum = 0;
+    this._safariStepAccum = 0;
     this.warpCooldown = 0.45;
     this.encounterCooldown = 0.65;
 
@@ -1351,6 +1426,14 @@ export class InteriorManager {
             { label: 'B2F', roomId: 'rocket_hideout_b2f' },
             { label: 'B4F', roomId: 'rocket_hideout_b4f' },
           ]
+        : complex === 'celadon_dept'
+        ? [
+            { label: '1F', roomId: 'celadon_dept' },
+            { label: '2F', roomId: 'celadon_dept_2f' },
+            { label: '3F', roomId: 'celadon_dept_3f' },
+            { label: '4F', roomId: 'celadon_dept_4f' },
+            { label: '5F', roomId: 'celadon_dept_5f' },
+          ]
         : [
             { label: '1F', roomId: 'silph_co' },
             { label: '2F', roomId: 'silph_co_2f' },
@@ -1372,7 +1455,12 @@ export class InteriorManager {
     card.style.cssText =
       'background:#0f172a;border:2px solid #94a3b8;border-radius:10px;padding:16px;min-width:220px;max-width:280px;color:#f8fafc;box-shadow:0 16px 40px rgba(0,0,0,0.45);';
     const title = document.createElement('div');
-    title.textContent = complex === 'rocket_hideout' ? 'Hideout Elevator' : 'Silph Co. Elevator';
+    title.textContent =
+      complex === 'rocket_hideout'
+        ? 'Hideout Elevator'
+        : complex === 'celadon_dept'
+        ? 'Dept. Store Elevator'
+        : 'Silph Co. Elevator';
     title.style.cssText = 'font-weight:700;font-size:15px;margin-bottom:10px;text-align:center;';
     card.appendChild(title);
 
@@ -1385,7 +1473,7 @@ export class InteriorManager {
       this._elevatorModalEl = null;
     };
     const choose = (fl) => {
-      const spec = POKERED_DUNGEONS[fl.roomId];
+      const spec = POKERED_DUNGEONS[fl.roomId] || POKERED_INTERIORS[fl.roomId];
       const ew = spec?.warps?.find((w) => w.isElevatorTrigger);
       const spawnKey = ew ? `warp_${ew.idx}` : 'default';
       this._elevatorOrigin[complex] = { roomId: fl.roomId, spawnKey };
@@ -1429,20 +1517,29 @@ export class InteriorManager {
     this._elevatorModalEl = overlay;
   }
 
-  _isDungeonTileSolid(t) {
+  _isDungeonTileSolid(t, room = null) {
     if (
-      t === DUNGEON_TILES.VOID ||
-      t === DUNGEON_TILES.WALL ||
-      t === DUNGEON_TILES.PROP
+      t === INTERIOR_TILES.VOID ||
+      t === INTERIOR_TILES.WALL ||
+      t === INTERIOR_TILES.PROP ||
+      t === INTERIOR_TILES.COUNTER ||
+      t === INTERIOR_TILES.TABLE ||
+      t === INTERIOR_TILES.SHELF ||
+      t === INTERIOR_TILES.INVISIBLE_WALL ||
+      t === INTERIOR_TILES.TRASH_CAN
     ) {
       return true;
     }
-    if (t === DUNGEON_TILES.WATER) {
+    // CUT_BUSH (26), QUIZ_GATE (28), and HIDDEN_STAIRS (29) are not solid in tileGrid:
+    // CUT_BUSH & QUIZ_GATE use dynamic _addCutBush / _addLaserBarrier colliders; HIDDEN_STAIRS is walkable.
+    if (t === INTERIOR_TILES.WATER) {
       return !(this._hasKeyItem('hm03_surf') && this._hasBadge('soul_badge'));
     }
-    if (t === DUNGEON_TILES.GATE_A) return !this._mansionSwitchState;
-    if (t === DUNGEON_TILES.GATE_B) return Boolean(this._mansionSwitchState);
-    if (t === DUNGEON_TILES.CARD_DOOR) {
+    if (t === INTERIOR_TILES.GATE_A) {
+      return room?.id === 'vermilion_gym' ? !this._vermilionSolved : !this._mansionSwitchState;
+    }
+    if (t === INTERIOR_TILES.GATE_B) return Boolean(this._mansionSwitchState);
+    if (t === INTERIOR_TILES.CARD_DOOR) {
       return !(this._silphCardDoorOpen || this.state.storyFlags.has('silph_card_door_open'));
     }
     return false;
@@ -1460,7 +1557,7 @@ export class InteriorManager {
         const pz = az + (bz - az) * t;
         const { tx, ty } = localToTile(grid, px, pz);
         if (tx < 0 || ty < 0 || tx >= grid.w || ty >= grid.h) return false;
-        if (this._isDungeonTileSolid(grid.tiles[ty * grid.w + tx])) return false;
+        if (this._isDungeonTileSolid(grid.tiles[ty * grid.w + tx], room)) return false;
       }
     }
     if (!Array.isArray(room.boxes)) return true;
@@ -1712,7 +1809,7 @@ export class InteriorManager {
                 const ny = cy + dy;
                 if (nx < 0 || ny < 0 || nx >= grid.w || ny >= grid.h) break;
                 const nt = grid.tiles[ny * grid.w + nx];
-                if (this._isDungeonTileSolid(nt)) break;
+                if (this._isDungeonTileSolid(nt, room)) break;
                 cx = nx;
                 cy = ny;
                 if (
@@ -1750,7 +1847,7 @@ export class InteriorManager {
       }
 
       // Check Pokemon Tower 5F Purified Heal Pad
-      if (room.tileGrid) {
+      if (room.tileGrid && room.id === 'pokemon_tower_5f') {
         const lx = this.trainerPos.x - room.offsetX;
         const lz = this.trainerPos.z;
         const { tx, ty } = localToTile(room.tileGrid, lx, lz);
@@ -1762,7 +1859,6 @@ export class InteriorManager {
           room.tileGrid.tiles[ty * room.tileGrid.w + tx] === DUNGEON_TILES.HEAL_PAD;
         if (onHeal && !this._healPadActive) {
           this._healPadActive = true;
-          audio.playHeal?.() ?? audio.playBadge?.();
           this.vfx?.spawnBurst?.(
             this._scratchVec3.set(this.trainerPos.x, this.trainerPos.y + 0.9, this.trainerPos.z),
             'Psychic',
@@ -1799,6 +1895,31 @@ export class InteriorManager {
     // Keep dynamic barriers/visuals synced
     this._refreshDynamicVisuals();
 
+    // Poison 4-step (~5.0m) & Safari Zone 1-step (~1.25m) distance ticks
+    if (movedDist > 0 && !this._spinSlide) {
+      this._poisonStepAccum += movedDist;
+      while (this._poisonStepAccum >= 5.0) {
+        this._poisonStepAccum -= 5.0;
+        this.callbacks.onPoisonStep?.();
+        if (!this.active) return;
+      }
+      if (
+        room.id === 'safari_zone_center' ||
+        room.id === 'safari_zone_east' ||
+        room.id === 'safari_zone_north' ||
+        room.id === 'safari_zone_west'
+      ) {
+        this._safariStepAccum += movedDist;
+        while (this._safariStepAccum >= 1.25) {
+          this._safariStepAccum -= 1.25;
+          this.callbacks.onSafariStep?.();
+          if (!this.active) return;
+        }
+      } else {
+        this._safariStepAccum = 0;
+      }
+    }
+
     // Dungeon wild encounters while walking
     if (
       room.isDungeon &&
@@ -1825,6 +1946,8 @@ export class InteriorManager {
         this.stepAccum += movedDist;
         if (this.stepAccum >= 4.8) {
           this.stepAccum = 0;
+    this._poisonStepAccum = 0;
+    this._safariStepAccum = 0;
           const zone = getDungeonEncounterZone(room.id) || getEncounterZoneById(room.id);
           if (zone) {
             const rateProb = Math.min(0.75, Math.max(0.18, ((zone.encounterRate ?? 15) / 256) * 4.2));
@@ -1965,10 +2088,16 @@ export class InteriorManager {
                 return;
               }
             }
+            const hubWarp = this._resolveParityHubExitWarp(room.id, w.exitToOverworld);
+            if (hubWarp && this.callbacks.onRequestWarp) {
+              this.callbacks.onRequestWarp(hubWarp);
+              return;
+            }
             const isSharedRoom = room.id === 'joe_center' || room.id === 'joe_mart';
             const exitDoorId = isSharedRoom
               ? this.currentReturnDoorId || w.exitToOverworld
               : w.exitToOverworld;
+            this._hubEntered.delete(room.id);
             this.callbacks.onExitToOverworld?.(exitDoorId);
             return;
           }
@@ -1982,6 +2111,9 @@ export class InteriorManager {
             } else if (room.id === 'silph_co_elevator' && this._elevatorOrigin.silph_co) {
               nextRoom = this._elevatorOrigin.silph_co.roomId;
               nextSpawn = this._elevatorOrigin.silph_co.spawnKey || 'default';
+            } else if (room.id === 'celadon_dept_elevator' && this._elevatorOrigin.celadon_dept) {
+              nextRoom = this._elevatorOrigin.celadon_dept.roomId;
+              nextSpawn = this._elevatorOrigin.celadon_dept.spawnKey || 'default';
             }
             this.callbacks.onRequestWarp?.({ toRoom: nextRoom, spawnKey: nextSpawn });
             return;
@@ -2005,6 +2137,84 @@ export class InteriorManager {
       camTarget.y + 0.5,
       camTarget.z - 0.2
     );
+  }
+
+  /** Normalized hidden-item list for an interior room (reads `POKERED_INTERIOR_HIDDEN_ITEMS[roomId]` gracefully). */
+  _getInteriorHiddenItems(room = this.rooms.get(this.activeRoomId)) {
+    if (!room) return [];
+    const table = extraItemsMod.POKERED_INTERIOR_HIDDEN_ITEMS || {};
+    const raw = table[room.id];
+    const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
+    if (!list.length) return [];
+    const cache = (room._hiddenItemCache ||= new Map());
+    const out = [];
+    for (const h of list) {
+      if (!h || !h.id) continue;
+      let norm = cache.get(h.id);
+      if (!norm) {
+        let x = Number.isFinite(h.x) ? h.x : null;
+        let z = Number.isFinite(h.z) ? h.z : null;
+        const tg = room.tileGrid;
+        if ((x === null || z === null) && tg && Number.isFinite(h.tx) && Number.isFinite(h.ty)) {
+          const ts = tg.tileSize || 1.25;
+          x = (h.tx + 0.5) * ts - tg.halfW;
+          z = (h.ty + 0.5) * ts - tg.halfD;
+        }
+        if (x === null || z === null) continue;
+        norm = {
+          ...h,
+          x,
+          z,
+          qty: h.qty ?? 1,
+          itemName: h.itemName || ITEMS[h.itemId]?.name || String(h.itemId || 'item').replace(/_/g, ' ').toUpperCase(),
+        };
+        cache.set(h.id, norm);
+      }
+      out.push(norm);
+    }
+    return out;
+  }
+
+  _isInteriorHiddenItemFound(h) {
+    const f = this.state.storyFlags;
+    return f.has(h.id) || f.has(`interior_hidden_item_${h.id}`);
+  }
+
+  /** Call after the player collects an interior hidden item (stores `<id>` + `interior_hidden_item_<id>` story flags). */
+  markInteriorHiddenItemCollected(hiddenId) {
+    if (!hiddenId) return;
+    this.state.storyFlags.add(hiddenId);
+    this.state.storyFlags.add(`interior_hidden_item_${hiddenId}`);
+    this._promptKey = '';
+    this.currentPrompt = null;
+    if (this.active) this._updateInteractionPrompt();
+  }
+
+  /** Itemfinder (joe_finder) helper: nearest uncollected hidden item in the active interior. */
+  findNearestInteriorHiddenItem() {
+    const room = this.rooms.get(this.activeRoomId);
+    if (!room) return null;
+    const lx = this.trainerPos.x - room.offsetX;
+    const lz = this.trainerPos.z;
+    let nearest = null;
+    let nearestDist = Infinity;
+    for (const h of this._getInteriorHiddenItems(room)) {
+      if (this._isInteriorHiddenItemFound(h)) continue;
+      const d = Math.hypot(h.x - lx, h.z - lz);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = h;
+      }
+    }
+    if (!nearest) return null;
+    let dirLabel = 'Right here';
+    if (nearestDist > 2.2) {
+      const deg = (Math.atan2(nearest.x - lx, -(nearest.z - lz)) * 180) / Math.PI;
+      const norm = ((deg % 360) + 360) % 360;
+      const dirs = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'];
+      dirLabel = dirs[Math.round(norm / 45) % 8];
+    }
+    return { item: nearest, dist: Math.round(nearestDist * 10) / 10, dirLabel };
   }
 
   _updateInteractionPrompt() {
@@ -2221,6 +2431,8 @@ export class InteriorManager {
           };
         } else {
           const rawLabel = ent.label || `Talk to ${ent.npc?.name || 'NPC'}`;
+          const storyNpc = ent.storyNpc || (ent.kind === 'story_npc' ? ent.npc || null : null);
+          const requiresItemId = ent.requiresItemId ?? storyNpc?.requiresItemId ?? ent.npc?.requiresItemId ?? null;
           best = {
             kind: ent.kind,
             id: ent.id,
@@ -2228,13 +2440,44 @@ export class InteriorManager {
               .replace(/\{PLAYER\}/gi, safePlayer)
               .replace(/\{RIVAL\}/gi, (this.state.rivalName || 'EVIL JOE').toUpperCase()),
             npc: ent.npc || null,
-            storyNpc: ent.storyNpc || (ent.kind === 'story_npc' ? ent.npc || null : null),
+            storyNpc,
+            ...(ent.tab !== undefined ? { tab: ent.tab } : {}),
+            ...(ent.shopId !== undefined ? { shopId: ent.shopId } : {}),
+            ...(ent.trade !== undefined ? { trade: ent.trade } : {}),
+            ...(requiresItemId ? { requiresItemId } : {}),
           };
         }
       }
     }
 
-    const nextKey = best ? `${best.kind}:${best.id}:${best.defeated ? 1 : 0}:${best.canCut ? 1 : 0}:${best.canPush ? 1 : 0}:${best.solved ? 1 : 0}` : '';
+    // Interior hidden items (Itemfinder spots) when no entity is closer
+    {
+      const hiddenLim = Math.min(bestDist, 1.65);
+      for (const h of this._getInteriorHiddenItems(room)) {
+        if (this._isInteriorHiddenItemFound(h)) continue;
+        const d = Math.hypot(lx - h.x, lz - h.z);
+        if (d < hiddenLim) {
+          bestDist = d;
+          best = {
+            kind: 'hidden_item',
+            id: h.id,
+            itemId: h.itemId,
+            qty: h.qty,
+            itemName: h.itemName,
+            label: 'Pick up Hidden Item',
+            interior: true,
+            roomId: room.id,
+            item: h,
+            hiddenItem: h,
+          };
+          break;
+        }
+      }
+    }
+
+    const nextKey = best
+      ? `${best.kind}:${best.id}:${best.defeated ? 1 : 0}:${best.canCut ? 1 : 0}:${best.canPush ? 1 : 0}:${best.solved ? 1 : 0}:${best.tab || ''}:${best.shopId || ''}`
+      : '';
     if (nextKey !== this._promptKey) {
       this._promptKey = nextKey;
       this.currentPrompt = best;
@@ -2270,7 +2513,7 @@ export class InteriorManager {
           if (cx < 0 || cy < 0 || cx >= grid.w || cy >= grid.h) {
             solid = true;
           } else {
-            solid = this._isDungeonTileSolid(grid.tiles[cy * grid.w + cx]);
+            solid = this._isDungeonTileSolid(grid.tiles[cy * grid.w + cx], room);
           }
           if (!solid) continue;
           const bx = (cx + 0.5) * S - grid.halfW;
@@ -3043,12 +3286,16 @@ export class InteriorManager {
     crown.position.y = 0.72;
     crown.castShadow = true;
     grp.add(crown);
+    const procBush = [trunk, crown];
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2;
       const lobe = new THREE.Mesh(getSphereGeo(0.28, 8, 6), thornMat);
       lobe.position.set(Math.cos(a) * 0.34, 0.65, Math.sin(a) * 0.34);
       grp.add(lobe);
+      procBush.push(lobe);
     }
+    // Real cut_bush.glb replaces the procedural spheres once loaded (visibility still follows the group)
+    attachRoomGlb(this, room, grp, HERO_URLS.cutBush, { h: 1.0, hide: procBush, fallbackColor: 0x166534 });
 
     const isVisible = () =>
       !this.state.cutBushesCleared.has(id) && !this.state.storyFlags.has(`cut_${id}`);
@@ -3277,6 +3524,14 @@ export class InteriorManager {
     sphere.castShadow = true;
     orbGroup.add(sphere);
     this._glowMeshes.push({ roomId: room.id, mesh: sphere });
+    // Real item_orb.glb on the item-tinted ring (glowing sphere stays as the load-failure fallback)
+    orbGroup.userData.itemOrbGlb = true;
+    attachRoomGlb(this, room, orbGroup, HERO_URLS.itemOrb, {
+      h: 0.46,
+      y: 0.08,
+      hide: [sphere],
+      fallbackColor: orbColor,
+    });
 
     this._dynamicSyncCallbacks.push(() => {
       orbGroup.visible = !isTaken();
@@ -3326,6 +3581,8 @@ export class InteriorManager {
       giftSpeciesId,
       giftLevel,
       requiresKeyItemId,
+      requiresItemId,
+      requiresPokedexCaught,
       dialogue,
       dialogueSuccess,
       dialogueDone,
@@ -3341,6 +3598,8 @@ export class InteriorManager {
       ...(giftKeyItemId ? { giftKeyItemId } : {}),
       ...(giftSpeciesId ? { giftSpeciesId, giftLevel: giftLevel ?? 15 } : {}),
       ...(requiresKeyItemId ? { requiresKeyItemId } : {}),
+      ...(requiresItemId ? { requiresItemId } : {}),
+      ...(requiresPokedexCaught ? { requiresPokedexCaught } : {}),
       ...(dialogue ? { dialogue } : {}),
       ...(dialogueSuccess ? { dialogueSuccess } : {}),
       ...(dialogueDone ? { dialogueDone } : {}),
@@ -3409,17 +3668,35 @@ export class InteriorManager {
     );
   }
 
-  _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true, gymId = null, guide = null, checkVisible = null }) {
+  _addNpcEntity(room, { id, kind, npc, x, z, yaw = 0, label, interactRadius = 2.6, collide = true, gymId = null, guide = null, checkVisible = null, tab = undefined, shopId = undefined, trade = undefined, requiresItemId = undefined, targetHeight = 1.6 }) {
     let obstacleRef = null;
     if (collide) {
       obstacleRef = { x, z, radius: 0.52, ...(checkVisible ? { checkVisible } : {}) };
       room.circles.push(obstacleRef);
     }
-    const ent = { id, kind, npc, inst: null, x, z, yaw, interactRadius, label, gymId, guide, obstacleRef, checkVisible };
+    const ent = {
+      id,
+      kind,
+      npc,
+      inst: null,
+      x,
+      z,
+      yaw,
+      interactRadius,
+      label,
+      gymId,
+      guide,
+      obstacleRef,
+      checkVisible,
+      ...(tab !== undefined ? { tab } : {}),
+      ...(shopId !== undefined ? { shopId } : {}),
+      ...(trade !== undefined ? { trade } : {}),
+      ...(requiresItemId !== undefined ? { requiresItemId } : {}),
+    };
     room.entities.push(ent);
 
     const p = instantiateModel(npc.modelUrl || '/models/npcs/prof_copolla.glb', {
-      targetHeight: 1.6,
+      targetHeight,
       fallbackColor: 0x38bdf8,
     }).then((inst) => {
       ent.inst = inst;
@@ -3966,7 +4243,48 @@ export class InteriorManager {
     }
   }
 
-  // ---------- Build All 46 Kanto Interiors (Lazy Registry) ----------
+  // ---------- Build All 111 Exact Kanto Interiors & Dungeons (Lazy Registry) ----------
+
+  _fixEliteFourRoomEntities(room, roomId, spec) {
+    if (!room) return;
+    if (roomId === 'indigo_league') {
+      const movedBosses = new Set(['e4_bruno', 'e4_agatha', 'e4_lance', 'champion_rival']);
+      const removedObstacles = new Set();
+      room.entities = room.entities.filter((ent) => {
+        if (!movedBosses.has(ent.id)) return true;
+        if (ent.inst?.root) room.group.remove(ent.inst.root);
+        if (ent.obstacleRef) removedObstacles.add(ent.obstacleRef);
+        return false;
+      });
+      if (removedObstacles.size > 0) {
+        room.circles = room.circles.filter((c) => !removedObstacles.has(c));
+      }
+      return;
+    }
+
+    const e4BossMap = {
+      brunos_room: { id: 'e4_bruno', sprite: 'SPRITE_BRUNO' },
+      agathas_room: { id: 'e4_agatha', sprite: 'SPRITE_AGATHA' },
+      lances_room: { id: 'e4_lance', sprite: 'SPRITE_LANCE' },
+      champions_room: { id: 'champion_rival', sprite: 'SPRITE_BLUE' },
+    };
+    const cfg = e4BossMap[roomId];
+    if (!cfg || !TRAINERS[cfg.id]) return;
+    if (room.entities.some((e) => e.id === cfg.id)) return;
+
+    const obj = (spec?.objectEvents || []).find(
+      (o) => o.sprite === cfg.sprite || o.trainerClass
+    );
+    const tx = obj ? obj.x : Math.floor((spec?.w || 10) * 0.5);
+    const ty = obj ? obj.y : 2;
+    const pt = room.tileGrid ? tileToLocal(room.tileGrid, tx, ty) : { x: 0, z: -2 };
+    this._addTrainerById(room, cfg.id, {
+      x: pt.x,
+      z: pt.z,
+      yaw: 0,
+      interactRadius: 2.7,
+    });
+  }
 
   _createRoomRegistry() {
     const registry = new Map();
@@ -3974,46 +4292,112 @@ export class InteriorManager {
       registry.set(id, { idx, build });
     };
 
-    register('bedroom_2f', 0, (idx) => this._buildBedroom2F(idx));
-    register('house_1f', 1, (idx) => this._buildHouse1F(idx));
-    register('prof_lab', 2, (idx) => this._buildProfLab(idx));
-    register('joe_center', 3, (idx) => this._buildJoeCenter(idx));
-    register('joe_mart', 4, (idx) => this._buildJoeMart(idx));
-    register('joe_corner', 5, (idx) => this._buildJoeCorner(idx));
-
-    const gymConfigs = this._getKantoGymConfigs();
-    for (let i = 0; i < gymConfigs.length; i++) {
-      const cfg = gymConfigs[i];
-      register(cfg.id, 6 + i, (idx) => this._buildKantoGym(idx, cfg));
+    let nextIdx = 0;
+    for (const roomId of POKERED_INTERIOR_ORDER) {
+      const spec = POKERED_INTERIORS[roomId];
+      if (!spec) continue;
+      register(roomId, nextIdx++, (idx) => {
+        const room = buildExactPokeredInterior(this, roomId, idx, spec);
+        this._fixEliteFourRoomEntities(room, roomId, spec);
+        return room;
+      });
     }
 
-    register('indigo_lobby', 14, (idx) => this._buildIndigoLobby(idx));
-    register('indigo_league', 15, (idx) => this._buildIndigoLeague(idx));
-    register('rival_house', 16, (idx) => this._buildRivalHouse(idx));
-    register('safari_secret_house', 17, (idx) => this._buildSafariSecretHouse(idx));
-    register('pewter_museum', 18, (idx) => this._buildPewterMuseum(idx));
-    register('bike_shop', 19, (idx) => this._buildBikeShop(idx));
-    register('vermilion_fan_club', 20, (idx) => this._buildVermilionFanClub(idx));
-    register('fighting_dojo', 21, (idx) => this._buildFightingDojo(idx));
-    register('celadon_dept', 22, (idx) => this._buildCeladonDept(idx));
-    register('celadon_mansion', 23, (idx) => this._buildCeladonMansion(idx));
-    register('route16_fly_house', 24, (idx) => this._buildRoute16FlyHouse(idx));
-    register('route2_aide_house', 25, (idx) => this._buildRoute2AideHouse(idx));
-    register('route5_daycare', 26, (idx) => this._buildRoute5Daycare(idx));
-    register('warden_house', 27, (idx) => this._buildWardenHouse(idx));
-    register('cinnabar_lab', 28, (idx) => this._buildCinnabarLab(idx));
-    register('bills_cottage', 29, (idx) => this._buildBillsCottage(idx));
-    register('fuji_house', 30, (idx) => this._buildFujiHouse(idx));
-    register('cerulean_trashed_house', 31, (idx) => this._buildCeruleanTrashedHouse(idx));
-
-    let nextIdx = 32;
     for (const dungeonId of POKERED_DUNGEON_ORDER) {
       const spec = POKERED_DUNGEONS[dungeonId];
       if (!spec) continue;
       register(dungeonId, nextIdx++, (idx) => buildExactPokeredDungeon(this, dungeonId, idx, spec));
     }
 
+    for (const parityId of POKERED_PARITY_ORDER) {
+      const spec = POKERED_PARITY_MAPS[parityId];
+      if (!spec) continue;
+      register(parityId, nextIdx++, (idx) => buildExactPokeredParityRoom(this, parityId, idx, spec));
+    }
+
     return registry;
+  }
+
+  _updateParityHubTracking(roomId, prevRoomId, returnDoorId, spawnKeyOrPos) {
+    if (roomId === 'vermilion_dock') {
+      this._hubEntered.add('ss_anne');
+    } else if (roomId === 'ss_anne') {
+      const fromDockOrShip =
+        prevRoomId === 'vermilion_dock' ||
+        returnDoorId === 'vermilion_dock' ||
+        (prevRoomId && prevRoomId.startsWith('ss_anne_')) ||
+        (prevRoomId === 'ss_anne' && spawnKeyOrPos === 'keep');
+      if (!fromDockOrShip) this._hubEntered.delete('ss_anne');
+    } else if (roomId === 'viridian_forest_south_gate' || roomId === 'viridian_forest_north_gate') {
+      this._hubEntered.add('viridian_forest');
+    } else if (roomId === 'viridian_forest') {
+      const fromGate =
+        prevRoomId === 'viridian_forest_south_gate' ||
+        prevRoomId === 'viridian_forest_north_gate' ||
+        returnDoorId === 'viridian_forest_south_gate' ||
+        returnDoorId === 'viridian_forest_north_gate';
+      if (!fromGate && prevRoomId !== 'viridian_forest') this._hubEntered.delete('viridian_forest');
+    } else if (roomId === 'digletts_cave_route2' || roomId === 'digletts_cave_route11') {
+      this._hubEntered.add('digletts_cave');
+    } else if (roomId === 'digletts_cave') {
+      const fromHut =
+        prevRoomId === 'digletts_cave_route2' ||
+        prevRoomId === 'digletts_cave_route11' ||
+        returnDoorId === 'digletts_cave_route2' ||
+        returnDoorId === 'digletts_cave_route11';
+      if (!fromHut && prevRoomId !== 'digletts_cave') this._hubEntered.delete('digletts_cave');
+    } else if (roomId === 'underground_path_route5' || roomId === 'underground_path_route6') {
+      this._hubEntered.add('underground_5_6');
+    } else if (roomId === 'underground_5_6') {
+      const fromHut =
+        prevRoomId === 'underground_path_route5' ||
+        prevRoomId === 'underground_path_route6' ||
+        returnDoorId === 'underground_path_route5' ||
+        returnDoorId === 'underground_path_route6';
+      if (!fromHut && prevRoomId !== 'underground_5_6') this._hubEntered.delete('underground_5_6');
+    } else if (roomId === 'underground_path_route7' || roomId === 'underground_path_route8') {
+      this._hubEntered.add('underground_7_8');
+    } else if (roomId === 'underground_7_8') {
+      const fromHut =
+        prevRoomId === 'underground_path_route7' ||
+        prevRoomId === 'underground_path_route8' ||
+        returnDoorId === 'underground_path_route7' ||
+        returnDoorId === 'underground_path_route8';
+      if (!fromHut && prevRoomId !== 'underground_7_8') this._hubEntered.delete('underground_7_8');
+    } else if (roomId && roomId.startsWith('safari_zone_')) {
+      this._hubEntered.add('safari_secret_house');
+    } else if (roomId === 'safari_secret_house') {
+      if (prevRoomId !== 'safari_zone_west' && prevRoomId !== 'safari_secret_house') {
+        this._hubEntered.delete('safari_secret_house');
+      }
+    }
+  }
+
+  _resolveParityHubExitWarp(roomId, exitToOverworld) {
+    if (!this._hubEntered.has(roomId)) return null;
+    if (roomId === 'ss_anne' && (exitToOverworld === 'ss_anne' || exitToOverworld === 'vermilion_dock')) {
+      return { toRoom: 'vermilion_dock', spawnKey: 'warp_1' };
+    }
+    if (roomId === 'viridian_forest') {
+      if (exitToOverworld === 'viridian_forest_s') return { toRoom: 'viridian_forest_south_gate', spawnKey: 'warp_0' };
+      if (exitToOverworld === 'viridian_forest_n') return { toRoom: 'viridian_forest_north_gate', spawnKey: 'warp_2' };
+    }
+    if (roomId === 'digletts_cave') {
+      if (exitToOverworld === 'digletts_cave') return { toRoom: 'digletts_cave_route2', spawnKey: 'warp_2' };
+      if (exitToOverworld === 'digletts_cave_s') return { toRoom: 'digletts_cave_route11', spawnKey: 'warp_2' };
+    }
+    if (roomId === 'underground_5_6') {
+      if (exitToOverworld === 'underground_5_6_n') return { toRoom: 'underground_path_route5', spawnKey: 'warp_2' };
+      if (exitToOverworld === 'underground_5_6_s') return { toRoom: 'underground_path_route6', spawnKey: 'warp_2' };
+    }
+    if (roomId === 'underground_7_8') {
+      if (exitToOverworld === 'underground_7_8_w') return { toRoom: 'underground_path_route7', spawnKey: 'warp_2' };
+      if (exitToOverworld === 'underground_7_8_e') return { toRoom: 'underground_path_route8', spawnKey: 'warp_2' };
+    }
+    if (roomId === 'safari_secret_house' && exitToOverworld === 'safari_secret_house') {
+      return { toRoom: 'safari_zone_west', spawnKey: 'warp_6' };
+    }
+    return null;
   }
 
   _freezeStaticRoomMeshes(room) {

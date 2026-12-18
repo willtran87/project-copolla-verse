@@ -14,6 +14,22 @@ import {
 } from './dungeonStyles.js';
 import { DUNGEON_TILES, decodeDungeonTiles } from '../data/pokeredDungeonData.js';
 import { ITEMS } from '../data/items.js';
+import {
+  POKERED_ALL_INTERIOR_TRAINERS,
+  POWER_PLANT_VOLTORB_TRAPS,
+} from '../data/pokeredAllTrainers.js';
+import { buildFacetedStrengthBoulder } from './interiorStyles.js';
+import { instantiateModel } from '../engine/assetLoader.js';
+import { HERO_URLS, placeGlbInstances } from './interiorHeroProps.js';
+
+// S.S. Anne cabins / crew quarters that get real ship_bunk.glb bunks
+const SS_ANNE_BUNK_ROOMS = new Set(['ss_anne_1f_rooms', 'ss_anne_2f_rooms', 'ss_anne_b1f_rooms', 'ss_anne_b1f']);
+import {
+  getBiomePropGeometries,
+  getCavernWallSet,
+  getTintedCavernMats,
+  getCavernWallMat,
+} from './dungeonBiomeProps.js';
 
 export const DUNGEON_TILE_SIZE = 1.25;
 const S = DUNGEON_TILE_SIZE;
@@ -781,6 +797,38 @@ function buildWaterWhirlpool(parentGroup, x, z, style) {
   }
 }
 
+/**
+ * Loads a real .glb into `parent` (safe fallback: if the model fails to load, the procedural
+ * placeholder stays). `hide` meshes are hidden once the model is attached. The promise is
+ * registered in room._pendingModels so room warm-up waits on it, like interiors.js does.
+ */
+function attachGlb(interiors, room, parent, url, { targetHeight = 0.4, y = 0, hide = [], fallbackColor = 0x94a3b8, onLoad = null } = {}) {
+  if (!url || typeof instantiateModel !== 'function') return null;
+  let p;
+  try {
+    p = instantiateModel(url, { targetHeight, fallbackColor })
+      .then((inst) => {
+        if (!inst?.root) return null;
+        if (interiors.rooms && !interiors.rooms.has(room.id)) {
+          inst.dispose?.();
+          return null;
+        }
+        inst.root.position.y = y;
+        parent.add(inst.root);
+        for (const m of hide) if (m) m.visible = false;
+        if (!Array.isArray(room._propInstances)) room._propInstances = [];
+        room._propInstances.push(inst);
+        if (onLoad) onLoad(inst);
+        return inst;
+      })
+      .catch(() => null);
+  } catch {
+    return null;
+  }
+  room._pendingModels?.push(p);
+  return p;
+}
+
 function addMansionSwitchStatue(interiors, room, x, z, idx) {
   const grp = new THREE.Group();
   grp.position.set(x, 0, z);
@@ -790,21 +838,34 @@ function addMansionSwitchStatue(interiors, room, x, z, idx) {
   const statueMat = getStdMat(0xc084fc, { roughness: 0.62, metalness: 0.08, flatShading: true });
   const btnMat = getStdMat(0xef4444, { roughness: 0.5, metalness: 0.12, flatShading: true });
 
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.44, 0.84), plinthMat);
-  base.position.y = 0.22;
+  // Stepped octagonal plinth
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.22, 8), plinthMat);
+  base.position.y = 0.11;
   base.castShadow = true;
   base.receiveShadow = true;
   grp.add(base);
+  const base2 = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.22, 8), plinthMat);
+  base2.position.y = 0.33;
+  base2.castShadow = true;
+  base2.receiveShadow = true;
+  grp.add(base2);
 
+  // Procedural placeholder (hidden once the real Mewtwo statue model loads)
   const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), statueMat);
-  torso.position.y = 0.82;
+  torso.position.y = 0.88;
   torso.scale.set(0.95, 1.35, 0.9);
   torso.castShadow = true;
   grp.add(torso);
+  attachGlb(interiors, room, grp, '/models/props/mewtwo_statue.glb', {
+    targetHeight: 1.45,
+    y: 0.44,
+    hide: [torso],
+    fallbackColor: 0xc084fc,
+  });
 
   const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 8), btnMat);
   btn.rotation.x = Math.PI * 0.5;
-  btn.position.set(0, 0.28, 0.43);
+  btn.position.set(0, 0.32, 0.39);
   grp.add(btn);
 
   room.circles.push({ x, z, radius: 0.48 });
@@ -819,8 +880,9 @@ function addMansionSwitchStatue(interiors, room, x, z, idx) {
   });
 }
 
-function addFossilDisplayPair(room, hx, hz, dx, dz) {
+function addFossilDisplayPair(interiors, room, hx, hz, dx, dz) {
   const pedMat = getStdMat(0x57534e, { roughness: 0.86, flatShading: true });
+  const pedTopMat = getStdMat(0x78716c, { roughness: 0.82, flatShading: true });
   const helixMat = getStdMat(0xd6d3d1, { roughness: 0.72, flatShading: true });
   const domeMat = getStdMat(0xa8a29e, { roughness: 0.76, flatShading: true });
 
@@ -830,25 +892,332 @@ function addFossilDisplayPair(room, hx, hz, dx, dz) {
     room.group.add(grp);
     room._dynamicObjects.push(grp);
 
-    const ped = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.48, 0.76), pedMat);
-    ped.position.y = 0.24;
-    ped.castShadow = true;
-    ped.receiveShadow = true;
-    grp.add(ped);
+    // Sculpted stepped stone pedestal (3-tier octagonal drum + carved cap)
+    const tiers = [
+      [0.40, 0.46, 0.16, 0.08, pedMat],
+      [0.30, 0.36, 0.24, 0.28, pedMat],
+      [0.36, 0.30, 0.07, 0.435, pedTopMat],
+    ];
+    for (const [rt, rb, h, y, mat] of tiers) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 8), mat);
+      m.position.y = y;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      grp.add(m);
+    }
 
+    // Fossil group (kept as the cutscene-facing mesh: .visible toggles hide the whole display piece)
+    const fosGrp = new THREE.Group();
+    fosGrp.position.y = 0.47;
+    grp.add(fosGrp);
     const fos = new THREE.Mesh(
-      isHelix ? new THREE.DodecahedronGeometry(0.26, 0) : new THREE.OctahedronGeometry(0.26, 0),
+      isHelix ? new THREE.DodecahedronGeometry(0.2, 0) : new THREE.OctahedronGeometry(0.2, 0),
       isHelix ? helixMat : domeMat
     );
-    fos.position.y = 0.68;
+    fos.position.y = 0.2;
     fos.scale.set(1.1, 0.75, 1.1);
     fos.castShadow = true;
-    grp.add(fos);
-    return fos;
+    fosGrp.add(fos);
+    attachGlb(interiors, room, fosGrp, isHelix ? '/models/items/helix_fossil.glb' : '/models/items/dome_fossil.glb', {
+      targetHeight: 0.4,
+      y: 0.02,
+      hide: [fos],
+      fallbackColor: isHelix ? 0xd6d3d1 : 0xa8a29e,
+    });
+    return fosGrp;
   };
 
   room.mtMoonHelixMesh = makePedestal(hx, hz, true);
   room.mtMoonDomeMesh = makePedestal(dx, dz, false);
+}
+
+function addPowerPlantVoltorbTraps(interiors, room, spec) {
+  for (const trap of POWER_PLANT_VOLTORB_TRAPS) {
+    const p = tileToLocal(spec, trap.tx, trap.ty);
+    const isActive = () => !interiors.state.defeatedStatics.has(trap.id);
+
+    const orbGrp = new THREE.Group();
+    orbGrp.position.set(p.x, 0, p.z);
+    orbGrp.visible = isActive();
+    room.group.add(orbGrp);
+    room._dynamicObjects.push(orbGrp);
+
+    const ring = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.34, 0.36, 0.04, 14),
+      getStdMat(0xe2e8f0, { roughness: 0.45, flatShading: true })
+    );
+    ring.position.y = 0.02;
+    orbGrp.add(ring);
+
+    const topShell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      getStdMat(0xef4444, { roughness: 0.32, metalness: 0.15, flatShading: true })
+    );
+    topShell.position.y = 0.32;
+    topShell.castShadow = true;
+    orbGrp.add(topShell);
+
+    const botShell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
+      getStdMat(0xf8fafc, { roughness: 0.35, metalness: 0.1, flatShading: true })
+    );
+    botShell.position.y = 0.32;
+    botShell.castShadow = true;
+    orbGrp.add(botShell);
+
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.246, 0.246, 0.045, 14),
+      getStdMat(0x1e293b, { roughness: 0.45, flatShading: true })
+    );
+    band.position.y = 0.32;
+    orbGrp.add(band);
+
+    const button = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.065, 0.05, 10),
+      getEmissiveMat(0xf8fafc, 0xfacc15, 0.35, { roughness: 0.25, flatShading: true })
+    );
+    button.rotation.x = Math.PI * 0.5;
+    button.position.set(0, 0.32, 0.23);
+    orbGrp.add(button);
+
+    // Real Joeball model (disguised Voltorb/Electrode trap); procedural shells remain as safe fallback
+    attachGlb(interiors, room, orbGrp, '/models/items/joeball.glb', {
+      targetHeight: 0.5,
+      y: 0.07,
+      hide: [topShell, botShell, band, button],
+      fallbackColor: 0xef4444,
+    });
+
+    room.circles.push({
+      x: p.x,
+      z: p.z,
+      radius: 0.36,
+      checkVisible: isActive,
+    });
+
+    interiors._dynamicSyncCallbacks.push(() => {
+      orbGrp.visible = isActive();
+    });
+
+    room.entities.push({
+      id: trap.id,
+      kind: 'static_encounter',
+      staticId: trap.id,
+      speciesId: trap.speciesId,
+      level: trap.level,
+      zone: spec.title || 'Power Plant',
+      name: trap.name,
+      mesh: orbGrp,
+      x: p.x,
+      z: p.z,
+      interactRadius: 2.1,
+      defeated: !isActive(),
+      checkVisible: isActive,
+      label: 'Inspect suspicious Joeball',
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dungeon puzzles: Seafoam boulder drops + B4F current, Victory Road switches
+// ---------------------------------------------------------------------------
+
+/**
+ * Seafoam Islands boulders that fall down holes / into the current.
+ * `hole` = exact HOLE tile (pokered Seafoam*HolesCoords); `sinkInPlace` = boulder sinks into the B3F current.
+ * Flags set on push (see interiors.markBoulderPushed): `seafoam_boulder_dropped_<id>`,
+ * and `seafoam_b4f_current_stopped` once both B3F boulders fell.
+ */
+const SEAFOAM_BOULDER_DROPS = {
+  seafoam_islands_boulder_1: { hole: { x: 17, y: 6 } },
+  seafoam_islands_boulder_2: { hole: { x: 24, y: 6 } },
+  seafoam_islands_b1f_boulder_1: { hole: { x: 18, y: 6 } },
+  seafoam_islands_b1f_boulder_2: { hole: { x: 23, y: 6 } },
+  seafoam_islands_b3f_boulder_5: { sinkInPlace: true },
+  seafoam_islands_b3f_boulder_6: { sinkInPlace: true },
+};
+
+const SEAFOAM_B4F_CURRENT = {
+  // pokered SeafoamIslandsB4F .Coords strong-current tiles
+  tiles: [
+    { x: 4, y: 14 },
+    { x: 5, y: 14 },
+  ],
+  // Resting spots (water pocket just south of the B4F blockers) for the two dropped B3F boulders
+  rest: [
+    { id: 'seafoam_islands_b3f_boulder_5', x: 4, y: 16 },
+    { id: 'seafoam_islands_b3f_boulder_6', x: 5, y: 16 },
+  ],
+};
+
+/**
+ * Victory Road floor switches (pokered `.SwitchCoords`) and the rock gates (ReplaceTileBlock 2x2 steps)
+ * they open. Flag: `victory_road_<1f|2f|3f>_switch` (set when any boulder on that floor is pushed).
+ * Gates were verified (BFS) never to cut off a warp or all boulders, so the puzzle cannot softlock.
+ */
+const VICTORY_ROAD_PUZZLES = {
+  victory_road: { key: '1f', switches: [{ x: 17, y: 13 }], gates: [{ x: 8, y: 12 }] },
+  victory_road_2f: {
+    key: '2f',
+    switches: [
+      { x: 1, y: 16 },
+      { x: 9, y: 16 },
+    ],
+    gates: [
+      { x: 6, y: 8 },
+      { x: 22, y: 14 },
+    ],
+  },
+  victory_road_3f: { key: '3f', switches: [{ x: 3, y: 5 }], gates: [{ x: 6, y: 10 }] },
+};
+
+function buildVictoryRoadPuzzle(interiors, room, spec, cfg) {
+  const flagName = `victory_road_${cfg.key}_switch`;
+  const isOpen = () => interiors.state.storyFlags.has(flagName);
+
+  for (const sw of cfg.switches) {
+    const p = tileToLocal(spec, sw.x, sw.y);
+    const pad = new THREE.Group();
+    pad.position.set(p.x, 0, p.z);
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(S * 0.44, S * 0.5, 0.07, 8),
+      getStdMat(0x334155, { roughness: 0.82, metalness: 0.12, flatShading: true })
+    );
+    base.position.y = 0.035;
+    base.receiveShadow = true;
+    pad.add(base);
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(S * 0.34, S * 0.37, 0.05, 8),
+      getStdMat(0x1e293b, { roughness: 0.7, metalness: 0.2, flatShading: true })
+    );
+    rim.position.y = 0.085;
+    pad.add(rim);
+    const red = new THREE.Mesh(
+      new THREE.CylinderGeometry(S * 0.24, S * 0.26, 0.04, 8),
+      getEmissiveMat(0xef4444, 0xef4444, 0.7, { roughness: 0.35, flatShading: true })
+    );
+    red.position.y = 0.12;
+    const green = new THREE.Mesh(
+      new THREE.CylinderGeometry(S * 0.24, S * 0.26, 0.04, 8),
+      getEmissiveMat(0x22c55e, 0x22c55e, 0.8, { roughness: 0.35, flatShading: true })
+    );
+    green.position.y = 0.1;
+    pad.add(red);
+    pad.add(green);
+    room.group.add(pad);
+    room._dynamicObjects?.push(pad);
+    const sync = () => {
+      const open = isOpen();
+      red.visible = !open;
+      green.visible = open;
+      rim.position.y = open ? 0.06 : 0.085;
+    };
+    sync();
+    interiors._dynamicSyncCallbacks.push(sync);
+  }
+
+  const rockMat = getStdMat(0x6b6460, { roughness: 0.9, metalness: 0.03, flatShading: true });
+  const rockMat2 = getStdMat(0x4b4540, { roughness: 0.92, metalness: 0.03, flatShading: true });
+  const rubbleGeo = sharedGeo('vrGateRock', () => new THREE.DodecahedronGeometry(0.62, 0));
+  for (const g of cfg.gates) {
+    const c = tileToLocal(spec, g.x + 0.5, g.y + 0.5);
+    const gate = new THREE.Group();
+    gate.position.set(c.x, 0, c.z);
+    const offs = [
+      [-0.5, -0.5, 1.0, 1.3],
+      [0.5, -0.5, 0.95, 1.15],
+      [-0.5, 0.5, 0.92, 1.2],
+      [0.5, 0.5, 1.02, 1.35],
+      [0, 0, 0.8, 1.6],
+    ];
+    offs.forEach(([ox, oz, sc, ht], i) => {
+      const rock = new THREE.Mesh(rubbleGeo, i % 2 ? rockMat2 : rockMat);
+      rock.scale.set(sc * (S / 1.25), ht * 0.62, sc * (S / 1.25));
+      rock.position.set(ox * S, ht * 0.4, oz * S);
+      rock.rotation.y = i * 0.9;
+      rock.castShadow = true;
+      rock.receiveShadow = true;
+      gate.add(rock);
+    });
+    room.group.add(gate);
+    room._dynamicObjects?.push(gate);
+    const sync = () => {
+      gate.visible = !isOpen();
+    };
+    sync();
+    interiors._dynamicSyncCallbacks.push(sync);
+    room.boxes.push({ x: c.x, z: c.z, hw: S, hd: S, checkActive: () => !isOpen() });
+  }
+}
+
+function buildSeafoamB4FCurrent(interiors, room, spec) {
+  const flags = interiors.state.storyFlags;
+  const stopped = () => flags.has('seafoam_b4f_current_stopped');
+
+  // Rushing-water current barrier (translucent aqua column + north-pointing chevrons)
+  const pts = SEAFOAM_B4F_CURRENT.tiles.map((t) => tileToLocal(spec, t.x, t.y));
+  const cx = (pts[0].x + pts[pts.length - 1].x) * 0.5;
+  const cz = (pts[0].z + pts[pts.length - 1].z) * 0.5;
+  const cur = new THREE.Group();
+  cur.position.set(cx, 0, cz);
+  const waterMat = getEmissiveMat(0x7dd3fc, 0x38bdf8, 0.45, {
+    roughness: 0.2,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.38,
+    flatShading: true,
+  });
+  const column = new THREE.Mesh(new THREE.BoxGeometry(S * pts.length, 0.9, S), waterMat);
+  column.position.y = 0.46;
+  cur.add(column);
+  const chevMat = getEmissiveMat(0xe0f2fe, 0xbae6fd, 0.6, { roughness: 0.3, flatShading: true });
+  const chevGeo = sharedGeo('seafoamCurrentChevron', () => {
+    const g = new THREE.ConeGeometry(0.13, 0.42, 4);
+    g.rotateX(-Math.PI / 2); // tip points north (-z)
+    return g;
+  });
+  for (let i = 0; i < pts.length; i++) {
+    for (let k = 0; k < 2; k++) {
+      const ch = new THREE.Mesh(chevGeo, chevMat);
+      ch.position.set((i - (pts.length - 1) * 0.5) * S, 0.12 + k * 0.5, (k - 0.5) * 0.5);
+      cur.add(ch);
+    }
+  }
+  room.group.add(cur);
+  room._dynamicObjects?.push(cur);
+  interiors._glowMeshes?.push({ roomId: room.id, mesh: column });
+  cur.visible = !stopped();
+  interiors._dynamicSyncCallbacks.push(() => {
+    cur.visible = !stopped();
+  });
+  room.boxes.push({
+    x: cx,
+    z: cz,
+    hw: (S * pts.length) * 0.5,
+    hd: S * 0.55,
+    checkActive: () => !stopped(),
+  });
+
+  // Dropped B3F boulders resting safely beside the blockers (decor only, no collider)
+  for (const r of SEAFOAM_B4F_CURRENT.rest) {
+    const p = tileToLocal(spec, r.x, r.y);
+    const rg = new THREE.Group();
+    rg.position.set(p.x, -0.1, p.z);
+    buildFacetedStrengthBoulder(rg, 0x94a3b8, 0x64748b);
+    room.group.add(rg);
+    room._dynamicObjects?.push(rg);
+    const flag = `seafoam_boulder_dropped_${r.id}`;
+    rg.visible = flags.has(flag);
+    interiors._dynamicSyncCallbacks.push(() => {
+      rg.visible = flags.has(flag);
+    });
+  }
+}
+
+function buildDungeonPuzzles(interiors, room, spec) {
+  const vr = VICTORY_ROAD_PUZZLES[room.id];
+  if (vr) buildVictoryRoadPuzzle(interiors, room, spec, vr);
+  if (room.id === 'seafoam_islands_b4f') buildSeafoamB4FCurrent(interiors, room, spec);
 }
 
 function populateCanonicalDungeonEntities(interiors, room, spec) {
@@ -876,6 +1245,18 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
       );
       badge.position.y = 0.32;
       grp.add(badge);
+      const cardRing = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.34, 0.37, 0.05, 10),
+        getStdMat(0xe2e8f0, { roughness: 0.5, metalness: 0.2, flatShading: true })
+      );
+      cardRing.position.y = 0.025;
+      grp.add(cardRing);
+      attachGlb(interiors, room, grp, '/models/items/card_key.glb', {
+        targetHeight: 0.38,
+        y: 0.3,
+        hide: [badge],
+        fallbackColor: 0xf59e0b,
+      });
       grp.visible = !taken();
       interiors._dynamicSyncCallbacks.push(() => {
         grp.visible = !taken();
@@ -922,6 +1303,13 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
       orb.position.y = 0.36;
       orb.castShadow = true;
       orbGrp.add(orb);
+      // Real key-item model hovering above the slim ring plinth (procedural gem is the fallback)
+      attachGlb(interiors, room, orbGrp, `/models/items/${item.itemId}.glb`, {
+        targetHeight: 0.4,
+        y: 0.32,
+        hide: [orb],
+        fallbackColor: 0xf59e0b,
+      });
 
       interiors._dynamicSyncCallbacks.push(() => {
         orbGrp.visible = !isTaken();
@@ -949,7 +1337,7 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
       continue;
     }
 
-    interiors._addInteriorItemOrb(room, {
+    const ballEnt = interiors._addInteriorItemOrb(room, {
       id: item.id,
       storyFlag: item.id,
       itemId: item.itemId,
@@ -957,14 +1345,37 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
       x: p.x,
       z: p.z,
     });
+    // Swap the generic glowing sphere for the real item_orb.glb prop (visibility still follows story flags
+    // because the ball group itself is toggled by the interiors sync callbacks).
+    if (ballEnt?.mesh && !ballEnt.mesh.userData?.itemOrbGlb) {
+      const sphere = ballEnt.mesh.children?.[1];
+      attachGlb(interiors, room, ballEnt.mesh, '/models/props/item_orb.glb', {
+        targetHeight: 0.46,
+        y: 0.08,
+        hide: sphere ? [sphere] : [],
+        fallbackColor: 0xfacc15,
+      });
+    }
   }
 
-  // Canonical Strength boulders
+  // Canonical Strength boulders (Seafoam holes / B3F current plugs and Victory Road hole drops fall away)
   for (const b of spec.boulders || []) {
     const start = tileToLocal(spec, b.x, b.y);
-    const destTile = findPushDestination(tiles, w, h, b.x, b.y);
+    const sf = SEAFOAM_BOULDER_DROPS[b.id];
+    const destTile = sf ? (sf.hole || { x: b.x, y: b.y }) : findPushDestination(tiles, w, h, b.x, b.y);
     const dest = tileToLocal(spec, destTile.x, destTile.y);
-    interiors._addStrengthBoulder(room, b.id, start.x, start.z, dest.x, dest.z, 0);
+    const drops = Boolean(sf) || tileAt(tiles, w, h, destTile.x, destTile.y) === DUNGEON_TILES.HOLE;
+    const bEnt = interiors._addStrengthBoulder(room, b.id, start.x, start.z, dest.x, dest.z, drops ? -1.2 : 0);
+    if (drops && bEnt) {
+      bEnt.dropsToHole = true;
+      const isGone = () =>
+        interiors.state.pushedBoulders.has(b.id) || interiors.state.storyFlags.has(`pushed_${b.id}`);
+      if (bEnt.mesh) {
+        interiors._dynamicSyncCallbacks.push(() => {
+          bEnt.mesh.visible = !isGone();
+        });
+      }
+    }
   }
 
   // Room-specific canonical story entities, bosses & trainers
@@ -981,37 +1392,11 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
     case 'mt_moon_b2f': {
       const nerd = placeAt(12, 8);
       const rocket = placeAt(11, 16);
-      const r2 = placeAt(15, 22);
-      const r3 = placeAt(29, 11);
       const hPos = tileToLocal(spec, 13, 6);
       const dPos = tileToLocal(spec, 12, 6);
       interiors._addTrainerById(room, 'super_nerd_moon', { x: nerd.x, z: nerd.z, yaw: 0 });
       interiors._addTrainerById(room, 'mtmoon_rocket', { x: rocket.x, z: rocket.z, yaw: 0 });
-      interiors._addNpcEntity(room, {
-        id: 'mt_moon_rocket_guard_a',
-        modelUrl: '/models/npcs/rocket_grunt.glb',
-        x: r2.x,
-        z: r2.z,
-        yaw: 0,
-        npc: {
-          id: 'mt_moon_rocket_guard_a',
-          name: 'Team Rocket Grunt',
-          dialogue: ['We are excavating rare Moon Stones down here! Back off!'],
-        },
-      });
-      interiors._addNpcEntity(room, {
-        id: 'mt_moon_rocket_guard_b',
-        modelUrl: '/models/npcs/rocket_grunt.glb',
-        x: r3.x,
-        z: r3.z,
-        yaw: Math.PI,
-        npc: {
-          id: 'mt_moon_rocket_guard_b',
-          name: 'Team Rocket Grunt',
-          dialogue: ['The boss wants every fossil in Mt. Moon shipped to Celadon!'],
-        },
-      });
-      addFossilDisplayPair(room, hPos.x, hPos.z, dPos.x, dPos.z);
+      addFossilDisplayPair(interiors, room, hPos.x, hPos.z, dPos.x, dPos.z);
       const fossData = interiors._getStoryNpcData('mtmoon_fossils', {
         id: 'mtmoon_fossils',
         name: 'Mt. Moon Fossils',
@@ -1191,6 +1576,55 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
       interiors._addTrainerById(room, 'silph_rival', { x: rv.x, z: rv.z, yaw: Math.PI });
       break;
     }
+    case 'silph_co_9f': {
+      // Canonical 9F heal spot: friendly Silph nurse (pokered object_event 3,14) beside the rest bed
+      const np = placeAt(3, 14);
+      interiors._addNpcEntity(room, {
+        id: 'silph_nurse',
+        kind: 'silph_heal',
+        x: np.x,
+        z: np.z,
+        yaw: 0,
+        interactRadius: 2.6,
+        label: 'Rest & Heal Party (Silph 9F)',
+        npc: {
+          id: 'silph_nurse',
+          name: 'Silph Nurse Joe',
+          role: 'heal',
+          modelUrl: '/models/npcs/nurse_joe.glb',
+          dialogue: [
+            'You look tired! You should take a quick rest in this bed.',
+            "Don't give up, {PLAYER}! Your Copollamon are good as new!",
+          ],
+        },
+      });
+      const bp = tileToLocal(spec, 5, 14);
+      const bed = new THREE.Group();
+      bed.position.set(bp.x, 0, bp.z);
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.74, 0.2, 1.08),
+        getStdMat(0xe2e8f0, { roughness: 0.55, metalness: 0.2, flatShading: true })
+      );
+      frame.position.y = 0.2;
+      const mattress = new THREE.Mesh(
+        new THREE.BoxGeometry(0.66, 0.12, 0.98),
+        getStdMat(0x5eead4, { roughness: 0.8, flatShading: true })
+      );
+      mattress.position.y = 0.36;
+      const pillow = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.1, 0.22),
+        getStdMat(0xf8fafc, { roughness: 0.85, flatShading: true })
+      );
+      pillow.position.set(0, 0.46, 0.34);
+      for (const m of [frame, mattress, pillow]) {
+        m.castShadow = true;
+        m.receiveShadow = true;
+        bed.add(m);
+      }
+      room.group.add(bed);
+      room._dynamicObjects?.push(bed);
+      break;
+    }
     case 'silph_co_11f': {
       const gp = placeAt(6, 9);
       const pp = placeAt(7, 5);
@@ -1268,11 +1702,30 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
       });
       break;
     }
+    case 'power_plant': {
+      addPowerPlantVoltorbTraps(interiors, room, spec);
+      break;
+    }
     default:
       break;
   }
 
+  // Spawn compiled Gen 1 dungeon trainers (deduplicated against existing room.entities)
+  const existingTrainerIds = new Set(room.entities.map((e) => e.id));
+  for (const tr of POKERED_ALL_INTERIOR_TRAINERS[room.id] || []) {
+    if (!tr || existingTrainerIds.has(tr.id)) continue;
+    existingTrainerIds.add(tr.id);
+    const p = tileToLocal(spec, tr.tx, tr.ty);
+    interiors._addTrainerEntity(room, tr, {
+      x: p.x,
+      z: p.z,
+      yaw: typeof tr.yaw === 'number' ? tr.yaw : 0,
+      interactRadius: 2.4,
+    });
+  }
+
   interiors._populateRoomStatics(room);
+  buildDungeonPuzzles(interiors, room, spec);
 }
 
 export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
@@ -1280,7 +1733,8 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
   const halfW = (spec.w * S) * 0.5;
   const halfD = (spec.h * S) * 0.5;
   const style = getDungeonStyle(spec, roomId);
-  const { pal, mats } = style;
+  const { pal } = style;
+  const mats = style.tileset === 'CAVERN' ? getTintedCavernMats(style) : style.mats;
   const tiles = decodeDungeonTiles(roomId);
 
   const grp = new THREE.Group();
@@ -1339,6 +1793,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
   const waterCurbXforms = [];
   const propPrimaryXforms = [];
   const propSecondaryXforms = [];
+  const propTertiaryXforms = [];
   const propCabinetXforms = [];
   const propDividerXforms = [];
   const propEmissiveXforms = [];
@@ -1360,6 +1815,13 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
 
   const portalTiles = [];
   const emissivePropCoords = new Set();
+  // Landmark hero GLB buckets (one InstancedMesh set per model, no matter how many tiles use it)
+  const heroBuckets = new Map();
+  const pushHero = (url, h, placement) => {
+    const key = `${url}|${h}`;
+    if (!heroBuckets.has(key)) heroBuckets.set(key, { url, h, placements: [] });
+    heroBuckets.get(key).placements.push(placement);
+  };
 
   const isForest = spec.tileset === 'FOREST';
   const isCavern = spec.tileset === 'CAVERN';
@@ -1407,8 +1869,8 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
           const ox = (hash2D(tx + 3, ty) - 0.5) * 0.14;
           const oz = (hash2D(tx, ty + 7) - 0.5) * 0.14;
           treeTrunkXforms.push({ x: x + ox, y: 0.45 * hSc, z: z + oz, ry: yaw, sx: hSc, sy: hSc, sz: hSc });
-          if (Math.floor(jitter * 10) % 3 === 0) {
-            treeOakXforms.push({ x: x + ox, y: 0, z: z + oz, ry: yaw, sx: hSc, sy: hSc, sz: hSc });
+          if (hash2D(tx + 17, ty + 29) < 0.44) {
+            treeOakXforms.push({ x: x + ox, y: 0, z: z + oz, ry: yaw, sx: hSc * 1.06, sy: hSc * (0.94 + jitter * 0.1), sz: hSc * 1.06 });
           } else {
             treePineXforms.push({ x: x + ox, y: 0, z: z + oz, ry: yaw, sx: hSc, sy: hSc, sz: hSc });
           }
@@ -1635,8 +2097,9 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
               propCabinetXforms.push({ x, y: 0, z, ry: yaw });
             } else if (hasOpenFront && !onOuterBorder && hash2D(tx, ty) > 0.80 && !hasAdjEmissive) {
               emissivePropCoords.add(`${tx},${ty}`);
-              propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
-              propEmissiveXforms.push({ x, y: 0, z, ry: yaw });
+              // Landmark generator (power_generator.glb) aligned to its prop run instead of a generic console
+              const axisYaw = wT === DUNGEON_TILES.PROP || eT === DUNGEON_TILES.PROP ? 0 : nT === DUNGEON_TILES.PROP || sT === DUNGEON_TILES.PROP ? Math.PI * 0.5 : yaw;
+              pushHero(HERO_URLS.powerGenerator, 1.05, { x, z, yaw: axisYaw });
             } else {
               propSecondaryXforms.push({ x, y: 0, z, ry: yaw });
             }
@@ -1646,8 +2109,13 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
               propCabinetXforms.push({ x, y: 0, z, ry: yaw });
             } else if (hasOpenFront && !onOuterBorder && hash2D(tx, ty) > 0.76 && !hasAdjEmissive) {
               emissivePropCoords.add(`${tx},${ty}`);
-              propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
-              propEmissiveXforms.push({ x, y: 0, z, ry: yaw });
+              if (spec.complex === 'silph_co') {
+                // Silph Co. server racks (silph_server_rack.glb) replace the sparse generic terminals
+                pushHero(HERO_URLS.silphServerRack, 1.8, { x, z, yaw });
+              } else {
+                propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
+                propEmissiveXforms.push({ x, y: 0, z, ry: yaw });
+              }
             } else if (!bordersWallOrVoid && propNeighborCount >= 1 && (tx + ty) % 2 === 0) {
               propDividerXforms.push({ x, y: 0, z, ry: yaw });
             } else if (bordersWallOrVoid) {
@@ -1664,7 +2132,25 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
           const yaw = orientClean
             ? getPropFacingYaw(tiles, spec.w, spec.h, tx, ty, 0)
             : Math.floor(jitter * 4) * (Math.PI * 0.5);
-          if (jitter > 0.48) {
+          if (spec.tileset === 'SHIP') {
+            if (roomId === 'ss_anne_kitchen' && jitter < 0.5) {
+              pushHero(HERO_URLS.galleyStove, 1.5, { x, z, yaw });
+            } else if (jitter <= 0.34 && SS_ANNE_BUNK_ROOMS.has(roomId)) {
+              pushHero(HERO_URLS.shipBunk, 1.1, { x, z, yaw });
+            } else if (jitter > 0.62) propSecondaryXforms.push({ x, y: 0, z, ry: yaw });
+            else if (jitter > 0.34) propTertiaryXforms.push({ x, y: 0, z, ry: yaw });
+            else propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
+          } else if (spec.tileset === 'CEMETERY' || isForest) {
+            if (jitter > 0.78) propTertiaryXforms.push({ x, y: 0, z, ry: yaw });
+            else if (jitter > 0.44) propSecondaryXforms.push({ x, y: 0, z, ry: yaw });
+            else if (spec.tileset === 'CEMETERY') pushHero(HERO_URLS.towerGravestone, 1.15, { x, z, yaw });
+            else propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
+          } else if (spec.complex === 'pokemon_mansion') {
+            if (jitter > 0.86 && roomId === 'pokemon_mansion_b1f') pushHero(HERO_URLS.cryoTank, 1.35, { x, z, yaw });
+            else if (jitter > 0.86) propTertiaryXforms.push({ x, y: 0, z, ry: yaw });
+            else if (jitter > 0.5) propSecondaryXforms.push({ x, y: 0, z, ry: yaw });
+            else propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
+          } else if (jitter > 0.48) {
             propSecondaryXforms.push({ x, y: 0, z, ry: yaw });
           } else {
             propPrimaryXforms.push({ x, y: 0, z, ry: yaw });
@@ -1806,11 +2292,13 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
       );
     }
   } else if (isCavern) {
+    const wallSet = getCavernWallSet(style);
+    const biomeWallMat = getCavernWallMat();
     if (cavernPlinthXforms.length) {
       buildInstancedLayer(
         grp,
         sharedGeo('cavernPlinth', () => new THREE.BoxGeometry(S * 1.004, 0.50, S * 1.004)),
-        getStdMat(pal.curb, { roughness: 0.92, metalness: 0.02, flatShading: true }),
+        getStdMat(wallSet.plinthColor, { roughness: 0.92, metalness: 0.02, flatShading: true }),
         cavernPlinthXforms,
         null,
         { castShadow: false, receiveShadow: true }
@@ -1819,8 +2307,8 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
     if (wallEdgeXforms.length) {
       buildInstancedLayer(
         grp,
-        sharedGeo('cavernCliffGeo', () => buildFacetedRockGeo(0.56, 0.78, 1.0, 7, 2, 0.16, 0.07, 13)),
-        mats.wall,
+        wallSet.cliffGeo,
+        biomeWallMat,
         wallEdgeXforms,
         null,
         { castShadow: true, receiveShadow: true }
@@ -1829,8 +2317,8 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
     if (cavernSpireXforms.length) {
       buildInstancedLayer(
         grp,
-        sharedGeo('cavernSpireGeo', () => buildFacetedRockGeo(0.10, 0.44, 1.0, 6, 1, 0.18, 0.06, 47)),
-        getStdMat(pal.wallCap, { roughness: 0.9, metalness: 0.03, flatShading: true }),
+        wallSet.spireGeo,
+        biomeWallMat,
         cavernSpireXforms,
         null,
         { castShadow: true, receiveShadow: true }
@@ -2000,10 +2488,11 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
   if (
     propPrimaryXforms.length ||
     propSecondaryXforms.length ||
+    propTertiaryXforms.length ||
     propCabinetXforms.length ||
     propDividerXforms.length
   ) {
-    const propInfo = getPropGeometries(style);
+    const propInfo = getBiomePropGeometries(style);
     const propMat = getStdMat(0xffffff, {
       roughness: 0.78,
       metalness: 0.08,
@@ -2019,6 +2508,16 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
         propInfo.secondaryGeo || propInfo.primaryGeo,
         propMat,
         propSecondaryXforms,
+        null,
+        { castShadow: true, receiveShadow: true }
+      );
+    }
+    if (propTertiaryXforms.length) {
+      buildInstancedLayer(
+        grp,
+        propInfo.tertiaryGeo || propInfo.secondaryGeo || propInfo.primaryGeo,
+        propMat,
+        propTertiaryXforms,
         null,
         { castShadow: true, receiveShadow: true }
       );
@@ -2351,7 +2850,47 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
     });
   }
 
+  // Pokémon Tower memorial garden: sparse tower_gravestone.glb markers on fully-open floor tiles only
+  // (all 8 neighbours plain FLOOR) so no corridor can ever be pinched shut.
+  if (spec.tileset === 'CEMETERY') {
+    const memorial = { url: HERO_URLS.towerGravestone, h: 1.15, placements: [], avoid: true };
+    const memorialCands = [];
+    for (let my = 1; my < spec.h - 1; my++) {
+      for (let mx = 1; mx < spec.w - 1; mx++) {
+        if (tiles[my * spec.w + mx] !== DUNGEON_TILES.FLOOR) continue;
+        let open = true;
+        for (let oy = -1; oy <= 1 && open; oy++) {
+          for (let ox = -1; ox <= 1; ox++) {
+            if ((ox || oy) && tileAt(tiles, spec.w, spec.h, mx + ox, my + oy) !== DUNGEON_TILES.FLOOR) {
+              open = false;
+              break;
+            }
+          }
+        }
+        if (open) memorialCands.push([mx, my]);
+      }
+    }
+    // Keep roughly 6 markers per cramped floor, ~16 in the big 1F lobby
+    const keepRatio = Math.min(0.5, 16 / Math.max(1, memorialCands.length));
+    for (const [mx, my] of memorialCands) {
+      if (hash2D(mx * 5 + 1, my * 3 + 2) >= keepRatio) continue;
+      const mp = tileToLocal(spec, mx, my);
+      memorial.placements.push({ x: mp.x, z: mp.z, yaw: (hash2D(mx, my + 9) - 0.5) * 0.5 });
+    }
+    if (memorial.placements.length) heroBuckets.set('memorial', memorial);
+  }
+
   interiors.rooms.set(roomId, room);
   populateCanonicalDungeonEntities(interiors, room, spec);
+  // Landmark hero GLBs: each model loads once and is instanced across every tile that uses it
+  for (const b of heroBuckets.values()) {
+    let placements = b.placements;
+    if (b.avoid) {
+      const blockers = [...room.entities, ...room.warps];
+      placements = placements.filter((pl) => !blockers.some((e) => Math.hypot((e.x ?? 1e9) - pl.x, (e.z ?? 1e9) - pl.z) < 1.9));
+      for (const pl of placements) room.circles.push({ x: pl.x, z: pl.z, radius: 0.42 });
+    }
+    placeGlbInstances(interiors, room, grp, b.url, placements, { h: b.h });
+  }
   return room;
 }

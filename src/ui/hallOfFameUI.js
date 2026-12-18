@@ -56,8 +56,7 @@ export class HallOfFameUI {
   rollCredits() {
     if (!this.isOpen || !this.state) return;
     this.phase = 'credits';
-    audio.stopMusic?.();
-    audio.playMusic?.('credits');
+    audio.playMusic?.('credits', { fadeOut: 0.45, fadeIn: 0.55, restart: true });
     this.render();
   }
 

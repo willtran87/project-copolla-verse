@@ -50,7 +50,7 @@ export const POKERED_INTERIOR_TRAINERS = {
     interiorId: 'rock_tunnel',
     sightRange: 4.5,
     encounterMusic: 'meetFemaleTrainer',
-    modelUrl: '/models/npcs/lass_joe.glb',
+    modelUrl: '/models/npcs/picnicker_joe.glb',
     rewardMoney: 440,
     party: [
       { speciesId: 'oddishjoe', level: 22 },
@@ -207,7 +207,7 @@ export const POKERED_INTERIOR_TRAINERS = {
     interiorId: 'ss_anne',
     sightRange: 4.0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/sailor_joe.glb',
     rewardMoney: 600,
     party: [
       { speciesId: 'tentacooljoe', level: 18 },
@@ -229,7 +229,7 @@ export const POKERED_INTERIOR_TRAINERS = {
     interiorId: 'ss_anne',
     sightRange: 4.0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/mr_fuji.glb',
+    modelUrl: '/models/npcs/gentleman_joe.glb',
     rewardMoney: 1470,
     party: [
       { speciesId: 'growlithejoe', level: 19 },

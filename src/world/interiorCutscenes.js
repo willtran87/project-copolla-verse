@@ -25,6 +25,20 @@ function getPlayerLocalPos(interiors, room) {
   };
 }
 
+function roomTileToLocal(room, tx, ty, fallbackX = 0, fallbackZ = 0) {
+  if (!room?.tileGrid) return { x: fallbackX, z: fallbackZ };
+  const S = room.tileGrid.tileSize || 1.25;
+  return {
+    x: (tx + 0.5) * S - room.tileGrid.halfW,
+    z: (ty + 0.5) * S - room.tileGrid.halfD,
+  };
+}
+
+function getRoomExitLocal(room, fallbackX = 0, fallbackZ = 4.5) {
+  const exitW = room?.warps?.find((w) => w.kind === 'exit') || room?.warps?.[0];
+  return exitW ? { x: exitW.x, z: exitW.z } : { x: fallbackX, z: fallbackZ };
+}
+
 function createPlayerWorldActor(interiors) {
   return {
     inst: interiors.trainer,
@@ -87,17 +101,35 @@ export async function playLabOakArrival(
   const rName = rivalName || interiors.state?.rivalName;
   const stageY = interiors.trainerPos?.y || DEFAULT_STAGE_Y;
   const playerActor = createPlayerWorldActor(interiors);
+  const S = room.tileGrid?.tileSize || 1.25;
+
+  const profHome = prof
+    ? {
+        x: prof.homeX ?? prof.x,
+        z: prof.homeZ ?? prof.z,
+      }
+    : roomTileToLocal(room, 5, 2, 0.625, -4.375);
+  if (prof && prof.homeX === undefined) {
+    prof.homeX = profHome.x;
+    prof.homeZ = profHome.z;
+  }
+
+  const exitPt = getRoomExitLocal(room, -0.625, 6.875);
+  const profStartZ = exitPt.z - S;
+  const playerStartX = exitPt.x;
+  const playerStartZ = exitPt.z;
+  const playerStopZ = rival ? rival.z + S : profHome.z + S * 2;
 
   interiors._labOakArriving = true;
   interiors.keys?.clear?.();
   interiors.trainer?.play?.('Idle');
 
   if (prof) {
-    prof.x = 0;
-    prof.z = 3.4;
+    prof.x = profHome.x;
+    prof.z = profStartZ;
     prof.yaw = Math.PI;
     if (prof.inst?.root) {
-      prof.inst.root.position.set(0, 0, 3.4);
+      prof.inst.root.position.set(profHome.x, 0, profStartZ);
       prof.inst.root.rotation.y = Math.PI;
       prof.inst.root.scale.set(1, 1, 1);
       prof.inst.root.visible = true;
@@ -106,11 +138,11 @@ export async function playLabOakArrival(
   }
 
   if (interiors.trainerPos) {
-    interiors.trainerPos.set(room.offsetX + 0, stageY, 4.4);
+    interiors.trainerPos.set(room.offsetX + playerStartX, stageY, playerStartZ);
   }
   interiors.trainerYaw = Math.PI;
   if (interiors.trainer?.root) {
-    interiors.trainer.root.position.set(room.offsetX + 0, stageY, 4.4);
+    interiors.trainer.root.position.set(room.offsetX + playerStartX, stageY, playerStartZ);
     interiors.trainer.root.rotation.y = Math.PI;
   }
 
@@ -124,14 +156,14 @@ export async function playLabOakArrival(
       const walkSpecs = [
         {
           actor: playerActor,
-          waypoints: [{ x: room.offsetX + 0, z: -1.6 }],
+          waypoints: [{ x: room.offsetX + playerStartX, z: playerStopZ }],
           opts: { speed: 4.0, maxTime: 4.5, getGroundY: () => stageY },
         },
       ];
       if (prof) {
         walkSpecs.unshift({
           actor: prof,
-          waypoints: [{ x: 0, z: -3.8 }],
+          waypoints: [{ x: profHome.x, z: profHome.z }],
           opts: { speed: 4.0, maxTime: 4.5 },
         });
       }
@@ -143,7 +175,7 @@ export async function playLabOakArrival(
       }
       await ctx.turnActor(playerActor, Math.PI, 0.14);
       if (rival) {
-        await ctx.faceTarget(rival, 0, -3.8, 0.16);
+        await ctx.faceTarget(rival, profHome.x, profHome.z, 0.16);
       }
 
       await ctx.dialogue(showDialogue, {
@@ -164,11 +196,11 @@ export async function playLabOakArrival(
     });
   } finally {
     if (prof) {
-      prof.x = 0;
-      prof.z = -3.8;
+      prof.x = profHome.x;
+      prof.z = profHome.z;
       prof.yaw = 0;
       if (prof.inst?.root) {
-        prof.inst.root.position.set(0, 0, -3.8);
+        prof.inst.root.position.set(profHome.x, 0, profHome.z);
         prof.inst.root.rotation.y = 0;
         prof.inst.root.visible = true;
       }
@@ -197,6 +229,15 @@ export async function playLabStarterRivalPick(
 
   const pName = playerName || interiors.state?.playerName;
   const rName = rivalName || interiors.state?.rivalName;
+  const S = room.tileGrid?.tileSize || 1.25;
+  const rivalHome = {
+    x: rival.homeX ?? rival.x ?? -0.625,
+    z: rival.homeZ ?? rival.z ?? -3.125,
+  };
+  if (rival.homeX === undefined) {
+    rival.homeX = rivalHome.x;
+    rival.homeZ = rivalHome.z;
+  }
 
   interiors._rivalBallPicked = false;
   if (ball?.inst?.root) {
@@ -206,22 +247,23 @@ export async function playLabStarterRivalPick(
     rival.inst.root.visible = true;
     rival.inst.root.scale.set(1, 1, 1);
   }
-  rival.x = -2.2;
-  rival.z = 1.4;
-  rival.yaw = 0.45;
-  rival.inst?.root?.position?.set(-2.2, 0, 1.4);
-  if (rival.inst?.root) rival.inst.root.rotation.y = 0.45;
+  rival.x = rivalHome.x;
+  rival.z = rivalHome.z;
+  rival.yaw = 0;
+  rival.inst?.root?.position?.set(rivalHome.x, 0, rivalHome.z);
+  if (rival.inst?.root) rival.inst.root.rotation.y = 0;
   syncEntityObstacle(rival);
 
-  const ballX = typeof ball?.x === 'number' ? ball.x : 2.4;
+  const ballX = typeof ball?.x === 'number' ? ball.x : rivalHome.x + S * 2;
+  const ballZ = typeof ball?.z === 'number' ? ball.z : rivalHome.z;
+  const approachZ = ballZ + S;
 
   await interiors.cutscene.run(async (ctx) => {
     await ctx.walkActor(
       rival,
       [
-        { x: -0.6, z: 1.4 },
-        { x: -0.6, z: -0.5 },
-        { x: ballX, z: -0.5 },
+        { x: rivalHome.x, z: approachZ },
+        { x: ballX, z: approachZ },
       ],
       { speed: 4.4, maxTime: 4.5 }
     );
@@ -252,8 +294,8 @@ export async function playLabStarterRivalPick(
     await ctx.walkActor(
       rival,
       [
-        { x: -0.4, z: 0.4 },
-        { x: 0, z: 1.6 },
+        { x: rivalHome.x, z: approachZ },
+        { x: rivalHome.x, z: rivalHome.z },
       ],
       { speed: 4.2, maxTime: 3.5 }
     );
@@ -357,15 +399,18 @@ export async function playLabRivalExit(interiors) {
       await ctx.turnActor(rival, 0, 0.14);
 
       const { lx, lz } = getPlayerLocalPos(interiors, room);
+      const exitPt = getRoomExitLocal(room, 0, 6.875);
+      const aisleLeft = roomTileToLocal(room, 4, 10, -0.625, 5.625);
+      const aisleRight = roomTileToLocal(room, 5, 10, 0.625, 5.625);
       const waypoints = [];
       if (Math.abs(lx - rival.x) < 1.1 && lz > rival.z - 0.5) {
-        const dodgeX = Math.abs(lx - 1.1) < 0.7 ? -1.1 : 1.1;
+        const dodgeX = Math.abs(lx - aisleRight.x) < 0.7 ? aisleLeft.x : aisleRight.x;
         waypoints.push(
-          { x: dodgeX, z: Math.min(4.4, rival.z + 0.5) },
-          { x: dodgeX, z: Math.min(4.6, lz + 1.1) }
+          { x: dodgeX, z: Math.min(exitPt.z - 1.25, rival.z + 0.6) },
+          { x: dodgeX, z: Math.min(exitPt.z - 0.8, lz + 1.1) }
         );
       }
-      waypoints.push({ x: 0, z: 5.1 });
+      waypoints.push({ x: exitPt.x, z: exitPt.z });
 
       await ctx.walkActor(rival, waypoints, { speed: 4.6, maxTime: 4.0 });
       await ctx.vanishActor(rival, {
@@ -404,13 +449,19 @@ export async function playLabParcelRivalScene(
   const rName = rivalName || interiors.state?.rivalName;
   const rivalModel = TRAINERS?.rival_lab?.modelUrl || '/models/npcs/rival.glb';
   const profEnt = findRoomEntity(room, 'prof_copolla');
+  const S = room.tileGrid?.tileSize || 1.25;
+  const exitPt = getRoomExitLocal(room, 0, 6.875);
+  const centerAisleX = profEnt ? profEnt.x - S * 0.5 : 0;
+  const standPt = profEnt
+    ? { x: profEnt.x - S, z: profEnt.z + S }
+    : roomTileToLocal(room, 4, 3, -0.625, -3.125);
 
   await interiors.cutscene.run(async (ctx) => {
     interiors.audio?.playDoorEnter?.();
     const tempRival = await ctx.spawnTempActor(room.group, rivalModel, {
-      x: 0,
+      x: exitPt.x,
       y: 0,
-      z: 5.1,
+      z: exitPt.z,
       yaw: Math.PI,
       targetHeight: 1.62,
       fallbackColor: 0xf43f5e,
@@ -419,8 +470,8 @@ export async function playLabParcelRivalScene(
     await ctx.walkActor(
       tempRival,
       [
-        { x: 0, z: 1.4 },
-        { x: -1.35, z: -1.6 },
+        { x: centerAisleX, z: 0 },
+        { x: standPt.x, z: standPt.z },
       ],
       { speed: 4.5, maxTime: 4.5 }
     );
@@ -458,8 +509,8 @@ export async function playLabParcelRivalScene(
     await ctx.walkActor(
       tempRival,
       [
-        { x: -0.9, z: 1.4 },
-        { x: 0, z: 5.1 },
+        { x: centerAisleX, z: 0 },
+        { x: exitPt.x, z: exitPt.z },
       ],
       { speed: 4.7, maxTime: 4.5 }
     );
@@ -510,12 +561,14 @@ export async function playViridianMartParcelScene(
       lines: formatLines(['Hey! You came from Pallet Town? Wait right there!'], pName),
     });
 
-    const targetLocalX = clerk ? Math.max(-1.1, clerk.x + 2.3) : -1.1;
-    const targetLocalZ = clerk ? clerk.z : -1.5;
+    const S = room.tileGrid?.tileSize || 1.25;
+    const { lx } = getPlayerLocalPos(interiors, room);
+    const targetLocalX = clerk ? clerk.x + S * 2 : -1.875;
+    const targetLocalZ = clerk ? clerk.z : 1.875;
     await ctx.walkActor(
       playerActor,
       [
-        { x: room.offsetX + targetLocalX, z: 0.4 },
+        { x: room.offsetX + lx, z: targetLocalZ },
         { x: room.offsetX + targetLocalX, z: targetLocalZ },
       ],
       { speed: 4.2, maxTime: 4.0, getGroundY: () => stageY }
@@ -696,15 +749,23 @@ export async function playIndoorTrainerDeparture(interiors, trainerId) {
         });
       } else if (trainerId === 'corner_poster_grunt') {
         await ctx.turnActor(ent, 0, 0.14);
+        const aisleTop = roomTileToLocal(room, 9, 6, ent.x, ent.z + 1.25);
+        const aisleAlt = roomTileToLocal(room, 10, 6, ent.x + 1.25, ent.z + 1.25);
+        const aisleBottom = roomTileToLocal(room, 9, 16, ent.x, 4.1);
+        const exitPt = getRoomExitLocal(room, 0, 4.1);
         const waypoints = [];
-        if (Math.abs(lx - ent.x) < 1.1 && lz > ent.z - 0.5 && lz < 1.5) {
-          const dodgeX = lx >= ent.x ? 3.5 : 5.0;
+        if (Math.abs(lx - ent.x) < 1.1 && lz > ent.z - 0.5 && lz < aisleBottom.z) {
+          const dodgeX = Math.abs(lx - aisleAlt.x) < 0.7 ? aisleTop.x : aisleAlt.x;
           waypoints.push(
-            { x: dodgeX, z: ent.z + 0.6 },
-            { x: dodgeX, z: Math.min(1.5, lz + 1.1) }
+            { x: dodgeX, z: aisleTop.z },
+            { x: dodgeX, z: Math.min(aisleBottom.z, lz + 1.1) }
           );
         }
-        waypoints.push({ x: 4.3, z: 1.5 }, { x: 0, z: 4.1 });
+        waypoints.push(
+          { x: aisleTop.x, z: aisleBottom.z },
+          { x: exitPt.x, z: aisleBottom.z },
+          { x: exitPt.x, z: exitPt.z }
+        );
         await ctx.walkActor(ent, waypoints, { speed: 4.6, maxTime: 4.5 });
         await ctx.vanishActor(ent, {
           duration: 0.3,
@@ -775,6 +836,11 @@ export async function playBillTransformation(
   const clef = findRoomEntity(room, 'bill_clefairy');
   const human = findRoomEntity(room, 'bill_joe');
   const stageY = interiors.trainerPos?.y || DEFAULT_STAGE_Y;
+  const leftCap = roomTileToLocal(room, 1, 2, -3.125, -1.875);
+  const leftApproach = roomTileToLocal(room, 1, 3, -3.125, -0.625);
+  const midApproach = roomTileToLocal(room, 4, 3, 0.625, -0.625);
+  const rightCap = roomTileToLocal(room, 6, 2, 3.125, -1.875);
+  const billHome = roomTileToLocal(room, 4, 4, 0.625, 0.625);
 
   interiors._billTransforming = false;
   interiors._billHumanRevealed = false;
@@ -803,7 +869,7 @@ export async function playBillTransformation(
       });
 
       if (clef) {
-        await ctx.walkActor(clef, [{ x: -3.0, z: -2.4 }], { speed: 4.0, maxTime: 3.0 });
+        await ctx.walkActor(clef, [midApproach, leftApproach, leftCap], { speed: 4.0, maxTime: 4.0 });
         await ctx.turnActor(clef, 0, 0.15);
         interiors._billTransforming = true;
         await ctx.vanishActor(clef, {
@@ -818,7 +884,7 @@ export async function playBillTransformation(
       await ctx.wait(0.25);
 
       interiors.vfx?.spawnBurst?.(
-        new THREE.Vector3(room.offsetX + 3.0, stageY + 0.9, -2.4),
+        new THREE.Vector3(room.offsetX + rightCap.x, stageY + 0.9, rightCap.z),
         'Psychic',
         28,
         3.6,
@@ -828,17 +894,17 @@ export async function playBillTransformation(
 
       interiors._billHumanRevealed = true;
       if (human) {
-        human.x = 3.0;
-        human.z = -2.4;
+        human.x = rightCap.x;
+        human.z = rightCap.z;
         human.yaw = 0;
         if (human.inst?.root) {
-          human.inst.root.position.set(3.0, 0, -2.4);
+          human.inst.root.position.set(rightCap.x, 0, rightCap.z);
           human.inst.root.rotation.y = 0;
           human.inst.root.scale.set(1, 1, 1);
           human.inst.root.visible = true;
         }
         syncEntityObstacle(human);
-        await ctx.walkActor(human, [{ x: 0, z: -2.2 }], { speed: 4.0, maxTime: 3.0 });
+        await ctx.walkActor(human, [{ x: billHome.x, z: rightCap.z }, billHome], { speed: 4.0, maxTime: 3.5 });
         await ctx.turnActor(human, 0, 0.16);
         syncEntityObstacle(human);
       }
@@ -865,11 +931,11 @@ export async function playBillTransformation(
       clef.inst.root.scale.set(1, 1, 1);
     }
     if (human) {
-      human.x = 0;
-      human.z = -2.2;
+      human.x = billHome.x;
+      human.z = billHome.z;
       human.yaw = 0;
       if (human.inst?.root) {
-        human.inst.root.position.set(0, 0, -2.2);
+        human.inst.root.position.set(billHome.x, 0, billHome.z);
         human.inst.root.rotation.y = 0;
         human.inst.root.scale.set(1, 1, 1);
         human.inst.root.visible = true;
@@ -941,7 +1007,7 @@ export async function playChampionOakEntrance(
     onEnterHallOfFame?.();
     return;
   }
-  const room = await ensureRoomReady(interiors, 'indigo_league');
+  const room = await ensureRoomReady(interiors, 'champions_room');
   if (!room || !interiors.trainer) {
     onEnterHallOfFame?.();
     return;
@@ -952,30 +1018,37 @@ export async function playChampionOakEntrance(
   const stageY = interiors.trainerPos?.y || DEFAULT_STAGE_Y;
   const playerActor = createPlayerWorldActor(interiors);
   const rivalEnt = findRoomEntity(room, 'champion_rival');
+  const S = room.tileGrid?.tileSize || 1.25;
+  const southEntrance = roomTileToLocal(room, 3, 7, -0.625, 4.375);
+  const northLeft = roomTileToLocal(room, 3, 1, -0.625, -3.125);
+  const northRight = roomTileToLocal(room, 4, 1, 0.625, -3.125);
 
   let wasCancelled = false;
   await interiors.cutscene.run(async (ctx) => {
     const oak = await ctx.spawnTempActor(room.group, '/models/npcs/prof_copolla.glb', {
-      x: 0,
+      x: southEntrance.x,
       y: 0,
-      z: -5.6,
+      z: southEntrance.z,
       yaw: Math.PI,
       targetHeight: 1.6,
       fallbackColor: 0x38bdf8,
     });
 
+    const { lx, lz } = getPlayerLocalPos(interiors, room);
+    const oakStandX = lx >= 0 ? Math.max(northLeft.x - S, lx - S) : Math.min(northRight.x + S, lx + S);
+    const oakStandZ = Math.min(southEntrance.z - S, lz + 0.35);
+
     interiors.cutscene.setCameraTarget?.({
       x: room.offsetX,
       y: stageY,
-      z: -7.2,
+      z: (lz + southEntrance.z) * 0.5,
     });
 
-    await ctx.walkActor(oak, [{ x: -1.35, z: -7.6 }], {
+    await ctx.walkActor(oak, [{ x: oakStandX, z: oakStandZ }], {
       speed: 4.4,
       maxTime: 3.5,
     });
 
-    const { lx, lz } = getPlayerLocalPos(interiors, room);
     await Promise.all([
       ctx.faceTarget(oak, lx, lz, 0.16),
       ctx.faceTarget(playerActor, room.offsetX + oak.x, oak.z, 0.16),
@@ -984,7 +1057,7 @@ export async function playChampionOakEntrance(
     interiors.cutscene.setCameraTarget?.({
       x: room.offsetX,
       y: stageY,
-      z: -8.4,
+      z: lz - 0.6,
     });
 
     await ctx.dialogue(showDialogue, {
@@ -1004,7 +1077,8 @@ export async function playChampionOakEntrance(
     });
 
     if (rivalEnt) {
-      await ctx.walkActor(rivalEnt, [{ x: 1.8, z: -9.2 }], {
+      const asidePt = roomTileToLocal(room, 5, 2, 1.875, -1.875);
+      await ctx.walkActor(rivalEnt, [asidePt], {
         speed: 3.6,
         maxTime: 2.5,
       });
@@ -1015,12 +1089,12 @@ export async function playChampionOakEntrance(
     await ctx.walkParallel([
       {
         actor: oak,
-        waypoints: [{ x: -0.8, z: -10.0 }],
+        waypoints: [northLeft],
         opts: { speed: 3.6, maxTime: 3.5 },
       },
       {
         actor: playerActor,
-        waypoints: [{ x: room.offsetX + 0, z: -10.0 }],
+        waypoints: [{ x: room.offsetX + northRight.x, z: northRight.z }],
         opts: { speed: 3.6, maxTime: 3.5, getGroundY: () => stageY },
       },
     ]);

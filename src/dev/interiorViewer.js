@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { InteriorManager } from '../world/interiors.js';
 import { POKERED_DUNGEON_ORDER, POKERED_DUNGEONS } from '../data/pokeredDungeonData.js';
+import { POKERED_INTERIOR_ORDER, POKERED_INTERIORS } from '../data/pokeredInteriorData.js';
+import { POKERED_PARITY_ORDER, POKERED_PARITY_MAPS } from '../data/pokeredParityData.js';
 import { VfxManager } from '../engine/vfx.js';
 import './interiorViewer.css';
 
@@ -61,6 +63,111 @@ const LIGHTING_PRESETS = {
   },
 };
 
+const INTERIOR_CATEGORY_OVERRIDES = {
+  prof_lab: 'services',
+  joe_center: 'services',
+  joe_mart: 'services',
+  joe_corner: 'services',
+  joe_corner_prize_room: 'services',
+  pewter_museum: 'services',
+  pewter_museum_2f: 'services',
+  celadon_dept: 'services',
+  celadon_dept_2f: 'services',
+  celadon_dept_3f: 'services',
+  celadon_dept_4f: 'services',
+  celadon_dept_5f: 'services',
+  celadon_dept_roof: 'services',
+  celadon_dept_elevator: 'services',
+  cinnabar_lab: 'services',
+  cinnabar_lab_trade_room: 'services',
+  cinnabar_lab_metronome_room: 'services',
+  cinnabar_lab_fossil_room: 'services',
+  bike_shop: 'services',
+  route5_daycare: 'services',
+  fighting_dojo: 'gyms',
+  indigo_lobby: 'gyms',
+  indigo_league: 'gyms',
+  brunos_room: 'gyms',
+  agathas_room: 'gyms',
+  lances_room: 'gyms',
+  champions_room: 'gyms',
+  hall_of_fame: 'gyms',
+};
+
+const INTERIOR_NAME_OVERRIDES = {
+  bedroom_2f: "Joe's Room 2F",
+  house_1f: "Joe's House 1F",
+  prof_lab: "Prof. Joe's Lab",
+  rival_house: "Evil Joe's House",
+  joe_center: 'Joe-Center',
+  joe_mart: 'Joe-Mart',
+  joe_corner: 'Celadon Game Corner',
+  joe_corner_prize_room: 'Game Corner Prize Exchange',
+  pewter_gym: 'Pewter City Gym',
+  cerulean_gym: 'Cerulean City Gym',
+  vermilion_gym: 'Vermilion City Gym',
+  celadon_gym: 'Celadon City Gym',
+  fuchsia_gym: 'Fuchsia City Gym',
+  saffron_gym: 'Saffron City Gym',
+  cinnabar_gym: 'Cinnabar Island Gym',
+  viridian_gym: 'Viridian City Gym',
+  fighting_dojo: 'Saffron Fighting Dojo',
+  indigo_lobby: 'Indigo Plateau Lobby',
+  indigo_league: "Elite Four · Lorelei's Room",
+  brunos_room: "Elite Four · Bruno's Room",
+  agathas_room: "Elite Four · Agatha's Room",
+  lances_room: "Elite Four · Lance's Room",
+  champions_room: 'Indigo Champion Chamber',
+  hall_of_fame: 'Indigo Hall of Fame',
+  pewter_museum: 'Pewter Museum of Science 1F',
+  pewter_museum_2f: 'Pewter Museum of Science 2F',
+  celadon_dept: 'Celadon Dept. Store 1F',
+  celadon_dept_2f: 'Celadon Dept. Store 2F',
+  celadon_dept_3f: 'Celadon Dept. Store 3F',
+  celadon_dept_4f: 'Celadon Dept. Store 4F',
+  celadon_dept_5f: 'Celadon Dept. Store 5F',
+  celadon_dept_roof: 'Celadon Dept. Store Roof',
+  celadon_dept_elevator: 'Celadon Dept. Store Elevator',
+  celadon_mansion: 'Celadon Condominiums 1F',
+  celadon_mansion_2f: 'Celadon Condominiums 2F',
+  celadon_mansion_3f: 'Celadon Condominiums 3F',
+  celadon_mansion_roof: 'Celadon Condominiums Roof',
+  celadon_mansion_roof_house: 'Celadon Condo Roof House',
+  cinnabar_lab: 'Cinnabar Research Lab',
+  cinnabar_lab_trade_room: 'Cinnabar Lab · Trade Room',
+  cinnabar_lab_metronome_room: 'Cinnabar Lab · R&D Room',
+  cinnabar_lab_fossil_room: 'Cinnabar Lab · Fossil Room',
+  bike_shop: 'Miracle Cycle Bike Shop',
+  vermilion_fan_club: 'Copollamon Fan Club',
+  route16_fly_house: 'Route 16 Secret House',
+  route2_aide_house: 'Route 2 Aide House',
+  route5_daycare: 'Route 5 Daycare',
+  warden_house: "Safari Warden's House",
+  safari_secret_house: 'Safari Zone Secret House',
+  bills_cottage: "Bill's Sea Cottage",
+  fuji_house: "Mr. Fuji's Volunteer House",
+  cerulean_trashed_house: 'Cerulean Trashed House',
+};
+
+function inferInteriorCat(id) {
+  if (INTERIOR_CATEGORY_OVERRIDES[id]) return INTERIOR_CATEGORY_OVERRIDES[id];
+  if (id.endsWith('_gym')) return 'gyms';
+  return 'houses';
+}
+
+const EXACT_INTERIOR_META = Object.fromEntries(
+  POKERED_INTERIOR_ORDER.map((id) => [
+    id,
+    {
+      name:
+        INTERIOR_NAME_OVERRIDES[id] ||
+        POKERED_INTERIORS[id]?.title ||
+        id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      cat: inferInteriorCat(id),
+    },
+  ])
+);
+
 const DUNGEON_META = Object.fromEntries(
   POKERED_DUNGEON_ORDER.map((id) => [
     id,
@@ -68,40 +175,66 @@ const DUNGEON_META = Object.fromEntries(
   ])
 );
 
+const PARITY_SERVICE_IDS = new Set([
+  'safari_zone_gate',
+  'safari_zone_center_rest_house',
+  'safari_zone_east_rest_house',
+  'safari_zone_north_rest_house',
+  'safari_zone_west_rest_house',
+  'vermilion_dock',
+  'celadon_diner',
+  'celadon_hotel',
+  'viridian_forest_south_gate',
+  'viridian_forest_north_gate',
+  'route2_gate',
+  'digletts_cave_route2',
+  'digletts_cave_route11',
+  'underground_path_route5',
+  'underground_path_route6',
+  'underground_path_route7',
+  'underground_path_route8',
+  'route5_gate',
+  'route6_gate',
+  'route7_gate',
+  'route8_gate',
+  'route11_gate_1f',
+  'route11_gate_2f',
+  'route12_gate_1f',
+  'route12_gate_2f',
+  'route15_gate_1f',
+  'route15_gate_2f',
+  'route16_gate_1f',
+  'route16_gate_2f',
+  'route18_gate_1f',
+  'route18_gate_2f',
+  'route22_gate',
+  'trade_center',
+  'colosseum',
+]);
+
+function inferParityCat(id, spec) {
+  if (spec?.isDungeon) return 'dungeons';
+  if (PARITY_SERVICE_IDS.has(id)) return 'services';
+  return 'houses';
+}
+
+const PARITY_META = Object.fromEntries(
+  POKERED_PARITY_ORDER.map((id) => {
+    const spec = POKERED_PARITY_MAPS[id];
+    return [
+      id,
+      {
+        name: spec?.title || id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        cat: inferParityCat(id, spec),
+      },
+    ];
+  })
+);
+
 const ROOM_META = {
-  bedroom_2f: { name: "Joe's Room 2F", cat: 'houses' },
-  house_1f: { name: "Joe's House 1F", cat: 'houses' },
-  prof_lab: { name: "Prof. Joe's Lab", cat: 'services' },
-  joe_center: { name: 'Joe-Center', cat: 'services' },
-  joe_mart: { name: 'Joe-Mart', cat: 'services' },
-  joe_corner: { name: 'Celadon Game Corner', cat: 'services' },
-  pewter_gym: { name: 'Pewter City Gym', cat: 'gyms' },
-  cerulean_gym: { name: 'Cerulean City Gym', cat: 'gyms' },
-  vermilion_gym: { name: 'Vermilion City Gym', cat: 'gyms' },
-  celadon_gym: { name: 'Celadon City Gym', cat: 'gyms' },
-  fuchsia_gym: { name: 'Fuchsia City Gym', cat: 'gyms' },
-  saffron_gym: { name: 'Saffron City Gym', cat: 'gyms' },
-  cinnabar_gym: { name: 'Cinnabar Island Gym', cat: 'gyms' },
-  viridian_gym: { name: 'Viridian City Gym', cat: 'gyms' },
-  indigo_lobby: { name: 'Indigo Plateau Lobby', cat: 'gyms' },
-  indigo_league: { name: 'Indigo League Chamber', cat: 'gyms' },
-  fighting_dojo: { name: 'Saffron Fighting Dojo', cat: 'gyms' },
-  rival_house: { name: "Evil Joe's House", cat: 'houses' },
-  safari_secret_house: { name: 'Safari Zone Secret House', cat: 'houses' },
-  pewter_museum: { name: 'Pewter Museum of Science', cat: 'services' },
-  bike_shop: { name: 'Miracle Cycle Bike Shop', cat: 'services' },
-  vermilion_fan_club: { name: 'Copollamon Fan Club', cat: 'houses' },
-  celadon_dept: { name: 'Celadon Dept. Store', cat: 'services' },
-  celadon_mansion: { name: 'Celadon Condominiums', cat: 'houses' },
-  route16_fly_house: { name: 'Route 16 Secret House', cat: 'houses' },
-  route2_aide_house: { name: 'Route 2 Aide House', cat: 'houses' },
-  route5_daycare: { name: 'Route 5 Daycare', cat: 'services' },
-  warden_house: { name: "Safari Warden's House", cat: 'houses' },
-  cinnabar_lab: { name: 'Cinnabar Research Lab', cat: 'services' },
-  bills_cottage: { name: "Bill's Sea Cottage", cat: 'houses' },
-  fuji_house: { name: "Mr. Fuji's Volunteer House", cat: 'houses' },
-  cerulean_trashed_house: { name: 'Cerulean Trashed House', cat: 'houses' },
+  ...EXACT_INTERIOR_META,
   ...DUNGEON_META,
+  ...PARITY_META,
 };
 
 const CATEGORIES = [

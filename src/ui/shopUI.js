@@ -42,6 +42,8 @@ export class ShopUI {
     this.state = null;
     this.activeMode = 'buy'; // 'buy' | 'sell'
     this.activeFilter = 'all'; // 'all' | 'ball' | 'supplies'
+    this.shopTitle = '🏪 Copolla Joe-Mart';
+    this.customItemIds = null;
     this.feedbackMsg = '';
 
     this.el.addEventListener('click', (e) => {
@@ -52,12 +54,20 @@ export class ShopUI {
     });
   }
 
-  open(state) {
+  open(state, opts = {}) {
     this.isOpen = true;
     this.state = state;
     this.activeMode = 'buy';
     this.activeFilter = 'all';
-    this.feedbackMsg = 'Welcome to Joe-Mart! Stock up on Joeballs, Medicine & Field gear — or sell spare items!';
+    const rawTitle = typeof opts?.title === 'string' && opts.title.trim() ? opts.title.trim() : 'Copolla Joe-Mart';
+    this.shopTitle = /^\p{Extended_Pictographic}/u.test(rawTitle) ? rawTitle : `🏪 ${rawTitle}`;
+    this.customItemIds = Array.isArray(opts?.itemIds)
+      ? opts.itemIds.filter((id) => typeof id === 'string' && Boolean(ITEMS[id]))
+      : null;
+    this.feedbackMsg =
+      opts?.title
+        ? `Welcome to ${rawTitle}! Browse supplies below or sell spare items.`
+        : 'Welcome to Joe-Mart! Stock up on Joeballs, Medicine & Field gear — or sell spare items!';
     this.el.classList.remove('hidden');
     this.render(state);
   }
@@ -79,6 +89,12 @@ export class ShopUI {
     }
     if (item.category === 'treasure') {
       return { cls: 'treasure-tag', label: 'Treasure', icon: item.icon || '💎' };
+    }
+    if (item.category === 'stone') {
+      return { cls: 'treasure-tag', label: 'Evo Stone', icon: item.icon || '💎' };
+    }
+    if (item.category === 'tm' || item.tmId) {
+      return { cls: 'treasure-tag', label: 'TM', icon: item.icon || '💿' };
     }
     if (item.category === 'vitamin') {
       return { cls: 'treasure-tag', label: 'Vitamin', icon: item.icon || '💊' };
@@ -153,7 +169,15 @@ export class ShopUI {
   }
 
   _renderBuyList(money) {
-    const visibleIds = SHOP_ITEM_IDS.filter((id) => {
+    let baseIds = SHOP_ITEM_IDS;
+    if (Array.isArray(this.customItemIds)) {
+      const allowSet = new Set(this.customItemIds);
+      const fromShop = SHOP_ITEM_IDS.filter((id) => allowSet.has(id));
+      const extra = this.customItemIds.filter((id) => !fromShop.includes(id));
+      baseIds = [...fromShop, ...extra];
+    }
+
+    const visibleIds = baseIds.filter((id) => {
       const item = ITEMS[id];
       if (!item || item.notForSale || item.price <= 0) return false;
       if (this.activeFilter === 'ball') return item.category === 'ball';
@@ -161,16 +185,18 @@ export class ShopUI {
       return true;
     });
 
-    const rowsHtml = visibleIds
-      .map((id) => {
-        const item = ITEMS[id];
-        if (!item) return '';
-        const owned = this._getOwned(id);
-        const canBuy1 = money >= item.price;
-        const canBuy5 = money >= item.price * 5;
-        const badge = this._getItemBadge(item);
+    const rowsHtml =
+      visibleIds.length > 0
+        ? visibleIds
+            .map((id) => {
+              const item = ITEMS[id];
+              if (!item) return '';
+              const owned = this._getOwned(id);
+              const canBuy1 = money >= item.price;
+              const canBuy5 = money >= item.price * 5;
+              const badge = this._getItemBadge(item);
 
-        return `
+              return `
           <div class="shop-item-row">
             <div class="shop-item-icon">${renderItemIconHtml(item.id, item.name, badge.icon)}</div>
             <div class="shop-item-info">
@@ -190,8 +216,9 @@ export class ShopUI {
             </div>
           </div>
         `;
-      })
-      .join('');
+            })
+            .join('')
+        : `<div class="pc-empty muted">No items available in this category at this counter.</div>`;
 
     return `
       <div class="dex-tab-row" style="margin-bottom:12px">
@@ -278,10 +305,10 @@ export class ShopUI {
         : this._renderBuyList(money);
 
     this.el.innerHTML = `
-      <div class="modal-card shop-card" role="dialog" aria-label="Copolla Joe-Mart">
+      <div class="modal-card shop-card" role="dialog" aria-label="${escapeHtml(this.shopTitle)}">
         <div class="modal-header">
           <div>
-            <h2>🏪 Copolla Joe-Mart</h2>
+            <h2>${escapeHtml(this.shopTitle)}</h2>
             <div class="muted">${escapeHtml(this.feedbackMsg)}</div>
           </div>
           <div class="modal-header-right">

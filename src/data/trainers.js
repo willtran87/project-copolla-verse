@@ -325,7 +325,7 @@ export const NPCS = {
     x: 0,
     z: -6.4,
     yaw: 0,
-    modelUrl: '/models/npcs/scientist_joe.glb',
+    modelUrl: '/models/npcs/silph_president.glb',
     label: 'Talk to Silph Co. President Joe',
     dialogue: [
       'Thank you for driving Team Rocket away from Saffron! Please accept our secret Master Joeball and this loyal Lv.15 Laprajoe!',
@@ -390,7 +390,7 @@ export const TRAINERS = {
     interiorId: 'pewter_gym',
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/camper_joe.glb',
     rewardMoney: 220,
     party: [
       { speciesId: 'diglettjoe', level: 11 },
@@ -441,7 +441,7 @@ export const TRAINERS = {
     interiorId: 'cerulean_gym',
     sightRange: 0,
     encounterMusic: 'meetFemaleTrainer',
-    modelUrl: '/models/npcs/lass_joe.glb',
+    modelUrl: '/models/npcs/picnicker_joe.glb',
     rewardMoney: 380,
     party: [{ speciesId: 'goldeenjoe', level: 19 }],
     dialogueBefore: [
@@ -489,7 +489,7 @@ export const TRAINERS = {
     interiorId: 'vermilion_gym',
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/camper_joe.glb',
     rewardMoney: 500,
     party: [
       { speciesId: 'voltorbjoe', level: 20 },
@@ -542,7 +542,7 @@ export const TRAINERS = {
     interiorId: 'celadon_gym',
     sightRange: 0,
     encounterMusic: 'meetFemaleTrainer',
-    modelUrl: '/models/npcs/lass_joe.glb',
+    modelUrl: '/models/npcs/picnicker_joe.glb',
     rewardMoney: 480,
     party: [
       { speciesId: 'bulbajoe', level: 24 },
@@ -594,7 +594,7 @@ export const TRAINERS = {
     interiorId: 'fuchsia_gym',
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/camper_joe.glb',
     rewardMoney: 1190,
     party: [
       { speciesId: 'drowzeejoe', level: 34 },
@@ -647,7 +647,7 @@ export const TRAINERS = {
     interiorId: 'saffron_gym',
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/camper_joe.glb',
     rewardMoney: 680,
     party: [
       { speciesId: 'mrmimejoe', level: 34 },
@@ -700,7 +700,7 @@ export const TRAINERS = {
     interiorId: 'cinnabar_gym',
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/camper_joe.glb',
     rewardMoney: 3240,
     party: [
       { speciesId: 'growlithejoe', level: 36 },
@@ -754,7 +754,7 @@ export const TRAINERS = {
     interiorId: 'viridian_gym',
     sightRange: 0,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/camper_joe.glb',
     rewardMoney: 1365,
     party: [
       { speciesId: 'nidojoe', level: 39 },
@@ -1477,7 +1477,7 @@ export const TRAINERS = {
     yaw: Math.PI * 0.5,
     sightRange: 5,
     encounterMusic: 'meetMaleTrainer',
-    modelUrl: '/models/npcs/trainer_scout.glb',
+    modelUrl: '/models/npcs/camper_joe.glb',
     rewardMoney: 320,
     party: [
       { speciesId: 'aquajoe', level: 16 },
@@ -2227,7 +2227,7 @@ export const STORY_NPCS = [
     name: 'Silph President Joe',
     role: 'story',
     interiorId: 'silph_co',
-    modelUrl: '/models/npcs/scientist_joe.glb',
+    modelUrl: '/models/npcs/silph_president.glb',
     x: 0,
     z: -6.4,
     yaw: 0,

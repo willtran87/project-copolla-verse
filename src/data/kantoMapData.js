@@ -45,14 +45,14 @@ function pt(tx, tz) {
 }
 
 function findWarp(mapKey, destMap, warpIndex) {
-  return (
-    POKERED_WARPS.find(
-      (w) =>
-        w.mapKey === mapKey &&
-        w.destMap === destMap &&
-        (warpIndex == null || w.warpIndex === warpIndex)
-    ) || null
+  const matches = POKERED_WARPS.filter(
+    (w) =>
+      w.mapKey === mapKey &&
+      w.destMap === destMap &&
+      (warpIndex == null || w.warpIndex === warpIndex)
   );
+  if (matches.length <= 1) return matches[0] || null;
+  return matches.find((w) => isWalkableTileCode(getPokeredTile(w.tx, w.tz))) || matches[0];
 }
 
 function resolveWalkableExit(tx, tz, preferDir = 's') {
@@ -64,12 +64,26 @@ function resolveWalkableExit(tx, tz, preferDir = 's') {
           [tx + 1, tz, -Math.PI * 0.5],
           [tx - 1, tz, Math.PI * 0.5],
         ]
-      : [
-          [tx, tz + 1, 0],
-          [tx, tz - 1, Math.PI],
-          [tx + 1, tz, -Math.PI * 0.5],
-          [tx - 1, tz, Math.PI * 0.5],
-        ];
+      : preferDir === 'e'
+        ? [
+            [tx + 1, tz, Math.PI * 0.5],
+            [tx - 1, tz, -Math.PI * 0.5],
+            [tx, tz + 1, 0],
+            [tx, tz - 1, Math.PI],
+          ]
+        : preferDir === 'w'
+          ? [
+              [tx - 1, tz, -Math.PI * 0.5],
+              [tx + 1, tz, Math.PI * 0.5],
+              [tx, tz + 1, 0],
+              [tx, tz - 1, Math.PI],
+            ]
+          : [
+              [tx, tz + 1, 0],
+              [tx, tz - 1, Math.PI],
+              [tx + 1, tz, -Math.PI * 0.5],
+              [tx - 1, tz, Math.PI * 0.5],
+            ];
   for (const [ex, ez, yaw] of candidates) {
     if (isWalkableTileCode(getPokeredTile(ex, ez))) {
       const pos = tileToWorld(ex, ez);
@@ -556,12 +570,16 @@ export const KANTO_DOORS = [
   // Viridian City
   makeDoor({ doorId: 'joe_center', roomId: 'joe_center', label: 'Viridian Joe-Center', mapKey: 'ViridianCity', destMap: 'VIRIDIAN_POKECENTER', warpIndex: 1, kind: 'center' }),
   makeDoor({ doorId: 'joe_mart', roomId: 'joe_mart', label: 'Viridian Joe-Mart', mapKey: 'ViridianCity', destMap: 'VIRIDIAN_MART', warpIndex: 1, kind: 'mart' }),
+  makeDoor({ doorId: 'viridian_school_house', roomId: 'viridian_school_house', label: 'Viridian Trainer School', mapKey: 'ViridianCity', destMap: 'VIRIDIAN_SCHOOL_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'viridian_nickname_house', roomId: 'viridian_nickname_house', label: 'Viridian Nickname House', mapKey: 'ViridianCity', destMap: 'VIRIDIAN_NICKNAME_HOUSE', warpIndex: 1, kind: 'house' }),
   makeDoor({ doorId: 'viridian_gym', roomId: 'viridian_gym', label: 'Viridian Gym', mapKey: 'ViridianCity', destMap: 'VIRIDIAN_GYM', warpIndex: 1, kind: 'gym' }),
 
-  // Route 2 (Viridian Forest Gates + East Cut Spur)
-  makeDoor({ doorId: 'viridian_forest_s', roomId: 'viridian_forest', label: 'Viridian Forest (South Gate)', mapKey: 'Route2', destMap: 'VIRIDIAN_FOREST_SOUTH_GATE', warpIndex: 3, kind: 'cave' }),
-  makeDoor({ doorId: 'viridian_forest_n', roomId: 'viridian_forest', label: 'Viridian Forest (North Gate)', mapKey: 'Route2', destMap: 'VIRIDIAN_FOREST_NORTH_GATE', warpIndex: 2, kind: 'cave', preferDir: 'n' }),
-  makeDoor({ doorId: 'digletts_cave', roomId: 'digletts_cave', label: "Diglettjoe's Cave (North)", mapKey: 'Route2', destMap: 'DIGLETTS_CAVE_ROUTE_2', warpIndex: 1, kind: 'cave' }),
+  // Route 2 (Viridian Forest Gates, Route 2 Gatehouse, Diglett's Cave Hut, Aide House)
+  makeDoor({ doorId: 'viridian_forest_s', roomId: 'viridian_forest_south_gate', label: 'Viridian Forest (South Gate)', mapKey: 'Route2', destMap: 'VIRIDIAN_FOREST_SOUTH_GATE', warpIndex: 3, kind: 'cave' }),
+  makeDoor({ doorId: 'viridian_forest_n', roomId: 'viridian_forest_north_gate', label: 'Viridian Forest (North Gate)', mapKey: 'Route2', destMap: 'VIRIDIAN_FOREST_NORTH_GATE', warpIndex: 2, kind: 'cave', preferDir: 'n' }),
+  makeDoor({ doorId: 'route2_gate_n', roomId: 'route2_gate', label: 'Route 2 Gatehouse (North)', mapKey: 'Route2', destMap: 'ROUTE_2_GATE', warpIndex: 2, kind: 'house', preferDir: 'n' }),
+  makeDoor({ doorId: 'route2_gate_s', roomId: 'route2_gate', label: 'Route 2 Gatehouse (South)', mapKey: 'Route2', destMap: 'ROUTE_2_GATE', warpIndex: 3, kind: 'house' }),
+  makeDoor({ doorId: 'digletts_cave', roomId: 'digletts_cave_route2', label: "Diglettjoe's Cave (North)", mapKey: 'Route2', destMap: 'DIGLETTS_CAVE_ROUTE_2', warpIndex: 1, kind: 'cave' }),
   makeDoor({ doorId: 'route2_aide_house', roomId: 'route2_aide_house', label: 'Route 2 Aide House', mapKey: 'Route2', destMap: 'ROUTE_2_TRADE_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Pewter City
@@ -569,6 +587,8 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'joe_mart_pewter', roomId: 'joe_mart', label: 'Pewter Joe-Mart', mapKey: 'PewterCity', destMap: 'PEWTER_MART', warpIndex: 1, kind: 'mart' }),
   makeDoor({ doorId: 'pewter_gym', roomId: 'pewter_gym', label: 'Pewter Gym', mapKey: 'PewterCity', destMap: 'PEWTER_GYM', warpIndex: 1, kind: 'gym' }),
   makeDoor({ doorId: 'pewter_museum', roomId: 'pewter_museum', label: 'Pewter Museum of Science', mapKey: 'PewterCity', destMap: 'MUSEUM_1F', warpIndex: 1, kind: 'museum' }),
+  makeDoor({ doorId: 'pewter_nidoran_house', roomId: 'pewter_nidoran_house', label: 'Pewter Nidoran House', mapKey: 'PewterCity', destMap: 'PEWTER_NIDORAN_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'pewter_speech_house', roomId: 'pewter_speech_house', label: 'Pewter Town House', mapKey: 'PewterCity', destMap: 'PEWTER_SPEECH_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Route 4 & Mt. Moon
   makeDoor({ doorId: 'joe_center_mtmoon', roomId: 'joe_center', label: 'Mt. Moon Joe-Center', mapKey: 'Route4', destMap: 'MT_MOON_POKECENTER', warpIndex: 1, kind: 'center' }),
@@ -580,6 +600,9 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'joe_mart_cerulean', roomId: 'joe_mart', label: 'Cerulean Joe-Mart', mapKey: 'CeruleanCity', destMap: 'CERULEAN_MART', warpIndex: 1, kind: 'mart' }),
   makeDoor({ doorId: 'cerulean_gym', roomId: 'cerulean_gym', label: 'Cerulean Gym', mapKey: 'CeruleanCity', destMap: 'CERULEAN_GYM', warpIndex: 1, kind: 'gym' }),
   makeDoor({ doorId: 'bike_shop', roomId: 'bike_shop', label: 'Miracle Cycle Bike Shop', mapKey: 'CeruleanCity', destMap: 'BIKE_SHOP', warpIndex: 1, kind: 'shop' }),
+  makeDoor({ doorId: 'cerulean_trade_house', roomId: 'cerulean_trade_house', label: 'Cerulean Trade House', mapKey: 'CeruleanCity', destMap: 'CERULEAN_TRADE_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'cerulean_badge_house', roomId: 'cerulean_badge_house', label: 'Cerulean Badge House (Front)', mapKey: 'CeruleanCity', destMap: 'CERULEAN_BADGE_HOUSE', warpIndex: 2, kind: 'house' }),
+  makeDoor({ doorId: 'cerulean_badge_house_back', roomId: 'cerulean_badge_house', label: 'Cerulean Badge House (Back)', mapKey: 'CeruleanCity', destMap: 'CERULEAN_BADGE_HOUSE', warpIndex: 1, kind: 'house', preferDir: 'n' }),
   makeDoor({ doorId: 'cerulean_trashed_house', roomId: 'cerulean_trashed_house', label: 'Burgled House (Front)', mapKey: 'CeruleanCity', destMap: 'CERULEAN_TRASHED_HOUSE', warpIndex: 1, kind: 'house' }),
   makeDoor({ doorId: 'cerulean_trashed_back', roomId: 'cerulean_trashed_house', label: 'Burgled House (Backyard)', mapKey: 'CeruleanCity', destMap: 'CERULEAN_TRASHED_HOUSE', warpIndex: 3, kind: 'house', preferDir: 'n' }),
 
@@ -589,22 +612,38 @@ export const KANTO_DOORS = [
 
   // Route 5 / 6
   makeDoor({ doorId: 'route5_daycare', roomId: 'route5_daycare', label: 'Route 5 Copollamon Daycare', mapKey: 'Route5', destMap: 'DAYCARE', warpIndex: 1, kind: 'house' }),
-  makeDoor({ doorId: 'underground_5_6_n', roomId: 'underground_5_6', label: 'Underground Path (Route 5)', mapKey: 'Route5', destMap: 'UNDERGROUND_PATH_ROUTE_5', warpIndex: 1, kind: 'underground' }),
-  makeDoor({ doorId: 'underground_5_6_s', roomId: 'underground_5_6', label: 'Underground Path (Route 6)', mapKey: 'Route6', destMap: 'UNDERGROUND_PATH_ROUTE_6', warpIndex: 1, kind: 'underground' }),
+  makeDoor({ doorId: 'route5_gate_n', roomId: 'route5_gate', label: 'Route 5 Saffron Gate (North)', mapKey: 'Route5', destMap: 'ROUTE_5_GATE', warpIndex: 4, kind: 'house', preferDir: 'n' }),
+  makeDoor({ doorId: 'route5_gate_s', roomId: 'route5_gate', label: 'Route 5 Saffron Gate (South)', mapKey: 'Route5', destMap: 'ROUTE_5_GATE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'underground_5_6_n', roomId: 'underground_path_route5', label: 'Underground Path (Route 5)', mapKey: 'Route5', destMap: 'UNDERGROUND_PATH_ROUTE_5', warpIndex: 1, kind: 'underground' }),
+  makeDoor({ doorId: 'route6_gate_n', roomId: 'route6_gate', label: 'Route 6 Saffron Gate (North)', mapKey: 'Route6', destMap: 'ROUTE_6_GATE', warpIndex: 3, kind: 'house', preferDir: 'n' }),
+  makeDoor({ doorId: 'route6_gate_s', roomId: 'route6_gate', label: 'Route 6 Saffron Gate (South)', mapKey: 'Route6', destMap: 'ROUTE_6_GATE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'underground_5_6_s', roomId: 'underground_path_route6', label: 'Underground Path (Route 6)', mapKey: 'Route6', destMap: 'UNDERGROUND_PATH_ROUTE_6', warpIndex: 1, kind: 'underground' }),
 
   // Vermilion City
   makeDoor({ doorId: 'joe_center_vermilion', roomId: 'joe_center', label: 'Vermilion Joe-Center', mapKey: 'VermilionCity', destMap: 'VERMILION_POKECENTER', warpIndex: 1, kind: 'center' }),
   makeDoor({ doorId: 'joe_mart_vermilion', roomId: 'joe_mart', label: 'Vermilion Joe-Mart', mapKey: 'VermilionCity', destMap: 'VERMILION_MART', warpIndex: 1, kind: 'mart' }),
   makeDoor({ doorId: 'vermilion_gym', roomId: 'vermilion_gym', label: 'Vermilion Gym', mapKey: 'VermilionCity', destMap: 'VERMILION_GYM', warpIndex: 1, kind: 'gym' }),
   makeDoor({ doorId: 'vermilion_fan_club', roomId: 'vermilion_fan_club', label: 'Copollamon Fan Club', mapKey: 'VermilionCity', destMap: 'POKEMON_FAN_CLUB', warpIndex: 1, kind: 'house' }),
-  makeDoor({ doorId: 'ss_anne', roomId: 'ss_anne', label: 'S.S. Anne Cruise Ship', mapKey: 'VermilionCity', destMap: 'VERMILION_DOCK', warpIndex: 1, kind: 'ship', preferDir: 'n', txOffset: 0.5 }),
+  makeDoor({ doorId: 'vermilion_pidgey_house', roomId: 'vermilion_pidgey_house', label: 'Vermilion Pidgey House', mapKey: 'VermilionCity', destMap: 'VERMILION_PIDGEY_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'vermilion_old_rod_house', roomId: 'vermilion_old_rod_house', label: 'Vermilion Fishing Guru', mapKey: 'VermilionCity', destMap: 'VERMILION_OLD_ROD_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'vermilion_trade_house', roomId: 'vermilion_trade_house', label: 'Vermilion Trade House', mapKey: 'VermilionCity', destMap: 'VERMILION_TRADE_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'ss_anne', roomId: 'vermilion_dock', label: 'Vermilion Harbor Dock', mapKey: 'VermilionCity', destMap: 'VERMILION_DOCK', warpIndex: 1, kind: 'ship', preferDir: 'n', txOffset: 0.5 }),
 
-  // Route 11
-  makeDoor({ doorId: 'digletts_cave_s', roomId: 'digletts_cave', label: "Diglettjoe's Cave (South)", mapKey: 'Route11', destMap: 'DIGLETTS_CAVE_ROUTE_11', warpIndex: 1, kind: 'cave' }),
+  // Route 11 & Route 12
+  makeDoor({ doorId: 'digletts_cave_s', roomId: 'digletts_cave_route11', label: "Diglettjoe's Cave (South)", mapKey: 'Route11', destMap: 'DIGLETTS_CAVE_ROUTE_11', warpIndex: 1, kind: 'cave' }),
+  makeDoor({ doorId: 'route11_gate_1f_w', roomId: 'route11_gate_1f', label: 'Route 11 Gatehouse (West)', mapKey: 'Route11', destMap: 'ROUTE_11_GATE_1F', warpIndex: 1, kind: 'house', preferDir: 'w' }),
+  makeDoor({ doorId: 'route11_gate_1f_e', roomId: 'route11_gate_1f', label: 'Route 11 Gatehouse (East)', mapKey: 'Route11', destMap: 'ROUTE_11_GATE_1F', warpIndex: 3, kind: 'house', preferDir: 'e' }),
+  makeDoor({ doorId: 'route12_gate_1f_n', roomId: 'route12_gate_1f', label: 'Route 12 Gatehouse (North)', mapKey: 'Route12', destMap: 'ROUTE_12_GATE_1F', warpIndex: 1, kind: 'house', preferDir: 'n' }),
+  makeDoor({ doorId: 'route12_gate_1f_s', roomId: 'route12_gate_1f', label: 'Route 12 Gatehouse (South)', mapKey: 'Route12', destMap: 'ROUTE_12_GATE_1F', warpIndex: 3, kind: 'house' }),
+  makeDoor({ doorId: 'route12_super_rod_house', roomId: 'route12_super_rod_house', label: 'Route 12 Fishing Guru House', mapKey: 'Route12', destMap: 'ROUTE_12_SUPER_ROD_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Route 7 / 8
-  makeDoor({ doorId: 'underground_7_8_w', roomId: 'underground_7_8', label: 'Underground Path (Route 7)', mapKey: 'Route7', destMap: 'UNDERGROUND_PATH_ROUTE_7', warpIndex: 1, kind: 'underground' }),
-  makeDoor({ doorId: 'underground_7_8_e', roomId: 'underground_7_8', label: 'Underground Path (Route 8)', mapKey: 'Route8', destMap: 'UNDERGROUND_PATH_ROUTE_8', warpIndex: 1, kind: 'underground' }),
+  makeDoor({ doorId: 'route7_gate_w', roomId: 'route7_gate', label: 'Route 7 Saffron Gate (West)', mapKey: 'Route7', destMap: 'ROUTE_7_GATE', warpIndex: 1, kind: 'house', preferDir: 'w' }),
+  makeDoor({ doorId: 'route7_gate_e', roomId: 'route7_gate', label: 'Route 7 Saffron Gate (East)', mapKey: 'Route7', destMap: 'ROUTE_7_GATE', warpIndex: 3, kind: 'house', preferDir: 'e' }),
+  makeDoor({ doorId: 'underground_7_8_w', roomId: 'underground_path_route7', label: 'Underground Path (Route 7)', mapKey: 'Route7', destMap: 'UNDERGROUND_PATH_ROUTE_7', warpIndex: 1, kind: 'underground' }),
+  makeDoor({ doorId: 'route8_gate_w', roomId: 'route8_gate', label: 'Route 8 Saffron Gate (West)', mapKey: 'Route8', destMap: 'ROUTE_8_GATE', warpIndex: 1, kind: 'house', preferDir: 'w' }),
+  makeDoor({ doorId: 'route8_gate_e', roomId: 'route8_gate', label: 'Route 8 Saffron Gate (East)', mapKey: 'Route8', destMap: 'ROUTE_8_GATE', warpIndex: 3, kind: 'house', preferDir: 'e' }),
+  makeDoor({ doorId: 'underground_7_8_e', roomId: 'underground_path_route8', label: 'Underground Path (Route 8)', mapKey: 'Route8', destMap: 'UNDERGROUND_PATH_ROUTE_8', warpIndex: 1, kind: 'underground' }),
 
   // Saffron City
   makeDoor({ doorId: 'joe_center_saffron', roomId: 'joe_center', label: 'Saffron Joe-Center', mapKey: 'SaffronCity', destMap: 'SAFFRON_POKECENTER', warpIndex: 1, kind: 'center' }),
@@ -612,6 +651,9 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'saffron_gym', roomId: 'saffron_gym', label: 'Saffron Gym', mapKey: 'SaffronCity', destMap: 'SAFFRON_GYM', warpIndex: 1, kind: 'gym' }),
   makeDoor({ doorId: 'fighting_dojo', roomId: 'fighting_dojo', label: 'Saffron Fighting Dojo', mapKey: 'SaffronCity', destMap: 'FIGHTING_DOJO', warpIndex: 1, kind: 'dojo' }),
   makeDoor({ doorId: 'silph_co', roomId: 'silph_co', label: 'Silph Co. HQ', mapKey: 'SaffronCity', destMap: 'SILPH_CO_1F', warpIndex: 1, kind: 'lab' }),
+  makeDoor({ doorId: 'copycats_house_1f', roomId: 'copycats_house_1f', label: "Copycat's House", mapKey: 'SaffronCity', destMap: 'COPYCATS_HOUSE_1F', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'saffron_pidgey_house', roomId: 'saffron_pidgey_house', label: 'Saffron Pidgey House', mapKey: 'SaffronCity', destMap: 'SAFFRON_PIDGEY_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'mr_psychics_house', roomId: 'mr_psychics_house', label: "Mr. Psychic's House", mapKey: 'SaffronCity', destMap: 'MR_PSYCHICS_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Celadon City
   makeDoor({ doorId: 'joe_center_celadon', roomId: 'joe_center', label: 'Celadon Joe-Center', mapKey: 'CeladonCity', destMap: 'CELADON_POKECENTER', warpIndex: 1, kind: 'center' }),
@@ -619,9 +661,18 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'joe_corner', roomId: 'joe_corner', label: 'Celadon Game Corner', mapKey: 'CeladonCity', destMap: 'GAME_CORNER', warpIndex: 1, kind: 'corner' }),
   makeDoor({ doorId: 'celadon_mansion', roomId: 'celadon_mansion', label: 'Celadon Condominiums', mapKey: 'CeladonCity', destMap: 'CELADON_MANSION_1F', warpIndex: 1, kind: 'house' }),
   makeDoor({ doorId: 'celadon_gym', roomId: 'celadon_gym', label: 'Celadon Gym', mapKey: 'CeladonCity', destMap: 'CELADON_GYM', warpIndex: 1, kind: 'gym' }),
+  makeDoor({ doorId: 'celadon_diner', roomId: 'celadon_diner', label: 'Celadon Diner', mapKey: 'CeladonCity', destMap: 'CELADON_DINER', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'celadon_chief_house', roomId: 'celadon_chief_house', label: 'Celadon Team Rocket House', mapKey: 'CeladonCity', destMap: 'CELADON_CHIEF_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'celadon_hotel', roomId: 'celadon_hotel', label: 'Celadon Hotel', mapKey: 'CeladonCity', destMap: 'CELADON_HOTEL', warpIndex: 1, kind: 'house' }),
 
-  // Route 16
+  // Route 16 & Route 18 Cycling Gates
   makeDoor({ doorId: 'route16_fly_house', roomId: 'route16_fly_house', label: 'Route 16 Secret House', mapKey: 'Route16', destMap: 'ROUTE_16_FLY_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'route16_gate_1f_w', roomId: 'route16_gate_1f', label: 'Route 16 Cycling Gate (West)', mapKey: 'Route16', destMap: 'ROUTE_16_GATE_1F', warpIndex: 1, kind: 'house', preferDir: 'w' }),
+  makeDoor({ doorId: 'route16_gate_1f_e', roomId: 'route16_gate_1f', label: 'Route 16 Cycling Gate (East)', mapKey: 'Route16', destMap: 'ROUTE_16_GATE_1F', warpIndex: 3, kind: 'house', preferDir: 'e' }),
+  makeDoor({ doorId: 'route16_gate_1f_w_upper', roomId: 'route16_gate_1f', label: 'Route 16 Cycling Gate (Upper West)', mapKey: 'Route16', destMap: 'ROUTE_16_GATE_1F', warpIndex: 5, kind: 'house', preferDir: 'w' }),
+  makeDoor({ doorId: 'route16_gate_1f_e_upper', roomId: 'route16_gate_1f', label: 'Route 16 Cycling Gate (Upper East)', mapKey: 'Route16', destMap: 'ROUTE_16_GATE_1F', warpIndex: 7, kind: 'house', preferDir: 'e' }),
+  makeDoor({ doorId: 'route18_gate_1f_w', roomId: 'route18_gate_1f', label: 'Route 18 Cycling Gate (West)', mapKey: 'Route18', destMap: 'ROUTE_18_GATE_1F', warpIndex: 1, kind: 'house', preferDir: 'w' }),
+  makeDoor({ doorId: 'route18_gate_1f_e', roomId: 'route18_gate_1f', label: 'Route 18 Cycling Gate (East)', mapKey: 'Route18', destMap: 'ROUTE_18_GATE_1F', warpIndex: 3, kind: 'house', preferDir: 'e' }),
 
   // Route 10
   makeDoor({ doorId: 'joe_center_r10', roomId: 'joe_center', label: 'Route 10 Joe-Center', mapKey: 'Route10', destMap: 'ROCK_TUNNEL_POKECENTER', warpIndex: 1, kind: 'center' }),
@@ -634,13 +685,21 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'joe_mart_lavender', roomId: 'joe_mart', label: 'Lavender Joe-Mart', mapKey: 'LavenderTown', destMap: 'LAVENDER_MART', warpIndex: 1, kind: 'mart' }),
   makeDoor({ doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Copollamon Tower', mapKey: 'LavenderTown', destMap: 'POKEMON_TOWER_1F', warpIndex: 1, kind: 'tower' }),
   makeDoor({ doorId: 'fuji_house', roomId: 'fuji_house', label: "Mr. Fuji's Volunteer House", mapKey: 'LavenderTown', destMap: 'MR_FUJIS_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'lavender_cubone_house', roomId: 'lavender_cubone_house', label: 'Lavender Cubone House', mapKey: 'LavenderTown', destMap: 'LAVENDER_CUBONE_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'name_raters_house', roomId: 'name_raters_house', label: "Name Rater's House", mapKey: 'LavenderTown', destMap: 'NAME_RATERS_HOUSE', warpIndex: 1, kind: 'house' }),
 
-  // Fuchsia City & Safari Zone
+  // Fuchsia City, Route 15 Gate & Safari Zone
   makeDoor({ doorId: 'joe_center_fuchsia', roomId: 'joe_center', label: 'Fuchsia Joe-Center', mapKey: 'FuchsiaCity', destMap: 'FUCHSIA_POKECENTER', warpIndex: 1, kind: 'center' }),
   makeDoor({ doorId: 'joe_mart_fuchsia', roomId: 'joe_mart', label: 'Fuchsia Joe-Mart', mapKey: 'FuchsiaCity', destMap: 'FUCHSIA_MART', warpIndex: 1, kind: 'mart' }),
   makeDoor({ doorId: 'fuchsia_gym', roomId: 'fuchsia_gym', label: 'Fuchsia Gym', mapKey: 'FuchsiaCity', destMap: 'FUCHSIA_GYM', warpIndex: 1, kind: 'gym' }),
   makeDoor({ doorId: 'warden_house', roomId: 'warden_house', label: "Safari Warden's House", mapKey: 'FuchsiaCity', destMap: 'WARDENS_HOUSE', warpIndex: 1, kind: 'house' }),
-  makeDoor({ doorId: 'safari_secret_house', roomId: 'safari_secret_house', label: 'Safari Zone Secret House', mapKey: 'FuchsiaCity', destMap: 'SAFARI_ZONE_GATE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'safari_secret_house', roomId: 'safari_zone_gate', label: 'Safari Zone Gate', mapKey: 'FuchsiaCity', destMap: 'SAFARI_ZONE_GATE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'fuchsia_bills_grandpas_house', roomId: 'fuchsia_bills_grandpas_house', label: "Bill's Grandpa's House", mapKey: 'FuchsiaCity', destMap: 'FUCHSIA_BILLS_GRANDPAS_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'fuchsia_meeting_room', roomId: 'fuchsia_meeting_room', label: 'Safari Meeting Room', mapKey: 'FuchsiaCity', destMap: 'FUCHSIA_MEETING_ROOM', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'fuchsia_good_rod_house', roomId: 'fuchsia_good_rod_house', label: 'Fishing Brother House (Front)', mapKey: 'FuchsiaCity', destMap: 'FUCHSIA_GOOD_ROD_HOUSE', warpIndex: 2, kind: 'house' }),
+  makeDoor({ doorId: 'fuchsia_good_rod_house_back', roomId: 'fuchsia_good_rod_house', label: 'Fishing Brother House (Back)', mapKey: 'FuchsiaCity', destMap: 'FUCHSIA_GOOD_ROD_HOUSE', warpIndex: 1, kind: 'house', preferDir: 'n' }),
+  makeDoor({ doorId: 'route15_gate_1f_w', roomId: 'route15_gate_1f', label: 'Route 15 Gatehouse (West)', mapKey: 'Route15', destMap: 'ROUTE_15_GATE_1F', warpIndex: 1, kind: 'house', preferDir: 'w' }),
+  makeDoor({ doorId: 'route15_gate_1f_e', roomId: 'route15_gate_1f', label: 'Route 15 Gatehouse (East)', mapKey: 'Route15', destMap: 'ROUTE_15_GATE_1F', warpIndex: 3, kind: 'house', preferDir: 'e' }),
 
   // Route 20
   makeDoor({ doorId: 'seafoam_islands', roomId: 'seafoam_islands', label: 'Seafoam Islands (East)', mapKey: 'Route20', destMap: 'SEAFOAM_ISLANDS_1F', warpIndex: 3, kind: 'cave' }),
@@ -653,7 +712,9 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'pokemon_mansion', roomId: 'pokemon_mansion', label: 'Copollamon Mansion', mapKey: 'CinnabarIsland', destMap: 'POKEMON_MANSION_1F', warpIndex: 2, kind: 'lab' }),
   makeDoor({ doorId: 'cinnabar_lab', roomId: 'cinnabar_lab', label: 'Cinnabar Research Lab', mapKey: 'CinnabarIsland', destMap: 'CINNABAR_LAB', warpIndex: 1, kind: 'lab' }),
 
-  // Route 23 / Indigo Plateau
+  // Route 22 / Route 23 / Indigo Plateau
+  makeDoor({ doorId: 'route22_gate_s', roomId: 'route22_gate', label: 'Route 22 League Badge Gate (South)', mapKey: 'Route22', destMap: 'ROUTE_22_GATE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'route22_gate_n', roomId: 'route22_gate', label: 'Route 22 League Badge Gate (North)', mapKey: 'Route23', destMap: 'ROUTE_22_GATE', warpIndex: 3, kind: 'house', preferDir: 'n' }),
   makeDoor({ doorId: 'victory_road_s', roomId: 'victory_road', label: 'Victory Road (South)', mapKey: 'Route23', destMap: 'VICTORY_ROAD_1F', warpIndex: 1, kind: 'cave' }),
   makeDoor({ doorId: 'victory_road_n', roomId: 'victory_road', label: 'Victory Road (North)', mapKey: 'Route23', destMap: 'VICTORY_ROAD_2F', warpIndex: 2, kind: 'cave' }),
   makeDoor({ doorId: 'indigo_lobby', roomId: 'indigo_lobby', label: 'Indigo Plateau League Hall', mapKey: 'IndigoPlateau', destMap: 'INDIGO_PLATEAU_LOBBY', warpIndex: 1, kind: 'summit', txOffset: 0.5 }),

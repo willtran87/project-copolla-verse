@@ -73,39 +73,54 @@ const WARP_DEST_TO_DOOR = {
   OAKS_LAB: { doorId: 'prof_lab', roomId: 'prof_lab', label: "Prof. Joe's Lab", kind: 'lab' },
   VIRIDIAN_POKECENTER: { doorId: 'joe_center', roomId: 'joe_center', label: 'Viridian Joe-Center', kind: 'center' },
   VIRIDIAN_MART: { doorId: 'joe_mart', roomId: 'joe_mart', label: 'Viridian Joe-Mart', kind: 'mart' },
+  VIRIDIAN_SCHOOL_HOUSE: { doorId: 'viridian_school_house', roomId: 'viridian_school_house', label: 'Viridian Trainer School', kind: 'house' },
+  VIRIDIAN_NICKNAME_HOUSE: { doorId: 'viridian_nickname_house', roomId: 'viridian_nickname_house', label: 'Viridian Nickname House', kind: 'house' },
   VIRIDIAN_GYM: { doorId: 'viridian_gym', roomId: 'viridian_gym', label: 'Viridian Gym', kind: 'gym' },
   PEWTER_POKECENTER: { doorId: 'joe_center_pewter', roomId: 'joe_center', label: 'Pewter Joe-Center', kind: 'center' },
   PEWTER_MART: { doorId: 'joe_mart_pewter', roomId: 'joe_mart', label: 'Pewter Joe-Mart', kind: 'mart' },
   PEWTER_GYM: { doorId: 'pewter_gym', roomId: 'pewter_gym', label: 'Pewter Gym', kind: 'gym' },
   MUSEUM_1F: { doorId: 'pewter_museum', roomId: 'pewter_museum', label: 'Pewter Museum of Science', kind: 'museum' },
+  PEWTER_NIDORAN_HOUSE: { doorId: 'pewter_nidoran_house', roomId: 'pewter_nidoran_house', label: 'Pewter Nidoran House', kind: 'house' },
+  PEWTER_SPEECH_HOUSE: { doorId: 'pewter_speech_house', roomId: 'pewter_speech_house', label: 'Pewter Town House', kind: 'house' },
   MT_MOON_POKECENTER: { doorId: 'joe_center_mtmoon', roomId: 'joe_center', label: 'Mt. Moon Joe-Center', kind: 'center' },
   MT_MOON_1F: { doorId: 'mt_moon', roomId: 'mt_moon', label: 'Mt. Moon', kind: 'cave' },
   CERULEAN_POKECENTER: { doorId: 'joe_center_cerulean', roomId: 'joe_center', label: 'Cerulean Joe-Center', kind: 'center' },
   CERULEAN_MART: { doorId: 'joe_mart_cerulean', roomId: 'joe_mart', label: 'Cerulean Joe-Mart', kind: 'mart' },
   CERULEAN_GYM: { doorId: 'cerulean_gym', roomId: 'cerulean_gym', label: 'Cerulean Gym', kind: 'gym' },
   BIKE_SHOP: { doorId: 'bike_shop', roomId: 'bike_shop', label: 'Miracle Cycle Bike Shop', kind: 'shop' },
+  CERULEAN_TRADE_HOUSE: { doorId: 'cerulean_trade_house', roomId: 'cerulean_trade_house', label: 'Cerulean Trade House', kind: 'house' },
+  CERULEAN_BADGE_HOUSE: { doorId: 'cerulean_badge_house', roomId: 'cerulean_badge_house', label: 'Cerulean Badge House', kind: 'house' },
   BILLS_HOUSE: { doorId: 'bills_cottage', roomId: 'bills_cottage', label: "Bill's Sea Cottage", kind: 'house' },
   CERULEAN_CAVE_1F: { doorId: 'cerulean_cave', roomId: 'cerulean_cave', label: 'Cerulean Cave', kind: 'cave' },
   DAYCARE: { doorId: 'route5_daycare', roomId: 'route5_daycare', label: 'Route 5 Copollamon Daycare', kind: 'house' },
-  UNDERGROUND_PATH_ROUTE_5: { doorId: 'underground_5_6_n', roomId: 'underground_5_6', label: 'Underground Path (Route 5)', kind: 'underground' },
-  UNDERGROUND_PATH_ROUTE_6: { doorId: 'underground_5_6_s', roomId: 'underground_5_6', label: 'Underground Path (Route 6)', kind: 'underground' },
-  UNDERGROUND_PATH_ROUTE_7: { doorId: 'underground_7_8_w', roomId: 'underground_7_8', label: 'Underground Path (Route 7)', kind: 'underground' },
-  UNDERGROUND_PATH_ROUTE_8: { doorId: 'underground_7_8_e', roomId: 'underground_7_8', label: 'Underground Path (Route 8)', kind: 'underground' },
+  UNDERGROUND_PATH_ROUTE_5: { doorId: 'underground_5_6_n', roomId: 'underground_path_route5', label: 'Underground Path (Route 5)', kind: 'underground' },
+  UNDERGROUND_PATH_ROUTE_6: { doorId: 'underground_5_6_s', roomId: 'underground_path_route6', label: 'Underground Path (Route 6)', kind: 'underground' },
+  UNDERGROUND_PATH_ROUTE_7: { doorId: 'underground_7_8_w', roomId: 'underground_path_route7', label: 'Underground Path (Route 7)', kind: 'underground' },
+  UNDERGROUND_PATH_ROUTE_8: { doorId: 'underground_7_8_e', roomId: 'underground_path_route8', label: 'Underground Path (Route 8)', kind: 'underground' },
   VERMILION_POKECENTER: { doorId: 'joe_center_vermilion', roomId: 'joe_center', label: 'Vermilion Joe-Center', kind: 'center' },
   VERMILION_MART: { doorId: 'joe_mart_vermilion', roomId: 'joe_mart', label: 'Vermilion Joe-Mart', kind: 'mart' },
   VERMILION_GYM: { doorId: 'vermilion_gym', roomId: 'vermilion_gym', label: 'Vermilion Gym', kind: 'gym' },
   POKEMON_FAN_CLUB: { doorId: 'vermilion_fan_club', roomId: 'vermilion_fan_club', label: 'Copollamon Fan Club', kind: 'house' },
-  VERMILION_DOCK: { doorId: 'ss_anne', roomId: 'ss_anne', label: 'S.S. Anne Cruise Ship', kind: 'ship' },
+  VERMILION_PIDGEY_HOUSE: { doorId: 'vermilion_pidgey_house', roomId: 'vermilion_pidgey_house', label: 'Vermilion Pidgey House', kind: 'house' },
+  VERMILION_OLD_ROD_HOUSE: { doorId: 'vermilion_old_rod_house', roomId: 'vermilion_old_rod_house', label: 'Vermilion Fishing Guru', kind: 'house' },
+  VERMILION_TRADE_HOUSE: { doorId: 'vermilion_trade_house', roomId: 'vermilion_trade_house', label: 'Vermilion Trade House', kind: 'house' },
+  VERMILION_DOCK: { doorId: 'ss_anne', roomId: 'vermilion_dock', label: 'Vermilion Harbor Dock', kind: 'ship' },
   SAFFRON_POKECENTER: { doorId: 'joe_center_saffron', roomId: 'joe_center', label: 'Saffron Joe-Center', kind: 'center' },
   SAFFRON_MART: { doorId: 'joe_mart_saffron', roomId: 'joe_mart', label: 'Saffron Joe-Mart', kind: 'mart' },
   SAFFRON_GYM: { doorId: 'saffron_gym', roomId: 'saffron_gym', label: 'Saffron Gym', kind: 'gym' },
   FIGHTING_DOJO: { doorId: 'fighting_dojo', roomId: 'fighting_dojo', label: 'Saffron Fighting Dojo', kind: 'dojo' },
   SILPH_CO_1F: { doorId: 'silph_co', roomId: 'silph_co', label: 'Silph Co. HQ', kind: 'lab' },
+  COPYCATS_HOUSE_1F: { doorId: 'copycats_house_1f', roomId: 'copycats_house_1f', label: "Copycat's House", kind: 'house' },
+  SAFFRON_PIDGEY_HOUSE: { doorId: 'saffron_pidgey_house', roomId: 'saffron_pidgey_house', label: 'Saffron Pidgey House', kind: 'house' },
+  MR_PSYCHICS_HOUSE: { doorId: 'mr_psychics_house', roomId: 'mr_psychics_house', label: "Mr. Psychic's House", kind: 'house' },
   CELADON_POKECENTER: { doorId: 'joe_center_celadon', roomId: 'joe_center', label: 'Celadon Joe-Center', kind: 'center' },
   CELADON_MART_1F: { doorId: 'celadon_dept', roomId: 'celadon_dept', label: 'Celadon Dept. Store', kind: 'mart' },
   GAME_CORNER: { doorId: 'joe_corner', roomId: 'joe_corner', label: 'Celadon Game Corner', kind: 'corner' },
   CELADON_MANSION_1F: { doorId: 'celadon_mansion', roomId: 'celadon_mansion', label: 'Celadon Condominiums', kind: 'house' },
   CELADON_GYM: { doorId: 'celadon_gym', roomId: 'celadon_gym', label: 'Celadon Gym', kind: 'gym' },
+  CELADON_DINER: { doorId: 'celadon_diner', roomId: 'celadon_diner', label: 'Celadon Diner', kind: 'house' },
+  CELADON_CHIEF_HOUSE: { doorId: 'celadon_chief_house', roomId: 'celadon_chief_house', label: 'Celadon Team Rocket House', kind: 'house' },
+  CELADON_HOTEL: { doorId: 'celadon_hotel', roomId: 'celadon_hotel', label: 'Celadon Hotel', kind: 'house' },
   ROCK_TUNNEL_POKECENTER: { doorId: 'joe_center_r10', roomId: 'joe_center', label: 'Route 10 Joe-Center', kind: 'center' },
   ROCK_TUNNEL_1F: { doorId: 'rock_tunnel_n', roomId: 'rock_tunnel', label: 'Rock Tunnel', kind: 'cave' },
   POWER_PLANT: { doorId: 'power_plant', roomId: 'power_plant', label: 'Kanto Power Plant', kind: 'lab' },
@@ -113,17 +128,37 @@ const WARP_DEST_TO_DOOR = {
   LAVENDER_MART: { doorId: 'joe_mart_lavender', roomId: 'joe_mart', label: 'Lavender Joe-Mart', kind: 'mart' },
   POKEMON_TOWER_1F: { doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Copollamon Tower', kind: 'tower' },
   MR_FUJIS_HOUSE: { doorId: 'fuji_house', roomId: 'fuji_house', label: "Mr. Fuji's Volunteer House", kind: 'house' },
+  LAVENDER_CUBONE_HOUSE: { doorId: 'lavender_cubone_house', roomId: 'lavender_cubone_house', label: 'Lavender Cubone House', kind: 'house' },
+  NAME_RATERS_HOUSE: { doorId: 'name_raters_house', roomId: 'name_raters_house', label: "Name Rater's House", kind: 'house' },
   FUCHSIA_POKECENTER: { doorId: 'joe_center_fuchsia', roomId: 'joe_center', label: 'Fuchsia Joe-Center', kind: 'center' },
   FUCHSIA_MART: { doorId: 'joe_mart_fuchsia', roomId: 'joe_mart', label: 'Fuchsia Joe-Mart', kind: 'mart' },
   FUCHSIA_GYM: { doorId: 'fuchsia_gym', roomId: 'fuchsia_gym', label: 'Fuchsia Gym', kind: 'gym' },
   WARDENS_HOUSE: { doorId: 'warden_house', roomId: 'warden_house', label: "Safari Warden's House", kind: 'house' },
+  SAFARI_ZONE_GATE: { doorId: 'safari_secret_house', roomId: 'safari_zone_gate', label: 'Safari Zone Gate', kind: 'house' },
+  FUCHSIA_BILLS_GRANDPAS_HOUSE: { doorId: 'fuchsia_bills_grandpas_house', roomId: 'fuchsia_bills_grandpas_house', label: "Bill's Grandpa's House", kind: 'house' },
+  FUCHSIA_MEETING_ROOM: { doorId: 'fuchsia_meeting_room', roomId: 'fuchsia_meeting_room', label: 'Safari Meeting Room', kind: 'house' },
+  FUCHSIA_GOOD_ROD_HOUSE: { doorId: 'fuchsia_good_rod_house', roomId: 'fuchsia_good_rod_house', label: 'Fishing Brother House', kind: 'house' },
   CINNABAR_POKECENTER: { doorId: 'joe_center_cinnabar', roomId: 'joe_center', label: 'Cinnabar Joe-Center', kind: 'center' },
   CINNABAR_MART: { doorId: 'joe_mart_cinnabar', roomId: 'joe_mart', label: 'Cinnabar Joe-Mart', kind: 'mart' },
   CINNABAR_GYM: { doorId: 'cinnabar_gym', roomId: 'cinnabar_gym', label: 'Cinnabar Gym', kind: 'gym' },
   POKEMON_MANSION_1F: { doorId: 'pokemon_mansion', roomId: 'pokemon_mansion', label: 'Copollamon Mansion', kind: 'lab' },
   CINNABAR_LAB: { doorId: 'cinnabar_lab', roomId: 'cinnabar_lab', label: 'Cinnabar Research Lab', kind: 'lab' },
-  DIGLETTS_CAVE_ROUTE_2: { doorId: 'digletts_cave', roomId: 'digletts_cave', label: "Diglettjoe's Cave (North)", kind: 'cave' },
-  DIGLETTS_CAVE_ROUTE_11: { doorId: 'digletts_cave_s', roomId: 'digletts_cave', label: "Diglettjoe's Cave (South)", kind: 'cave' },
+  VIRIDIAN_FOREST_SOUTH_GATE: { doorId: 'viridian_forest_s', roomId: 'viridian_forest_south_gate', label: 'Viridian Forest (South Gate)', kind: 'cave' },
+  VIRIDIAN_FOREST_NORTH_GATE: { doorId: 'viridian_forest_n', roomId: 'viridian_forest_north_gate', label: 'Viridian Forest (North Gate)', kind: 'cave' },
+  ROUTE_2_GATE: { doorId: 'route2_gate_s', roomId: 'route2_gate', label: 'Route 2 Gatehouse', kind: 'house' },
+  ROUTE_5_GATE: { doorId: 'route5_gate_s', roomId: 'route5_gate', label: 'Route 5 Saffron Gate', kind: 'house' },
+  ROUTE_6_GATE: { doorId: 'route6_gate_s', roomId: 'route6_gate', label: 'Route 6 Saffron Gate', kind: 'house' },
+  ROUTE_7_GATE: { doorId: 'route7_gate_w', roomId: 'route7_gate', label: 'Route 7 Saffron Gate', kind: 'house' },
+  ROUTE_8_GATE: { doorId: 'route8_gate_w', roomId: 'route8_gate', label: 'Route 8 Saffron Gate', kind: 'house' },
+  ROUTE_11_GATE_1F: { doorId: 'route11_gate_1f_w', roomId: 'route11_gate_1f', label: 'Route 11 Gatehouse', kind: 'house' },
+  ROUTE_12_GATE_1F: { doorId: 'route12_gate_1f_s', roomId: 'route12_gate_1f', label: 'Route 12 Gatehouse', kind: 'house' },
+  ROUTE_12_SUPER_ROD_HOUSE: { doorId: 'route12_super_rod_house', roomId: 'route12_super_rod_house', label: 'Route 12 Fishing Guru House', kind: 'house' },
+  ROUTE_15_GATE_1F: { doorId: 'route15_gate_1f_w', roomId: 'route15_gate_1f', label: 'Route 15 Gatehouse', kind: 'house' },
+  ROUTE_16_GATE_1F: { doorId: 'route16_gate_1f_w', roomId: 'route16_gate_1f', label: 'Route 16 Cycling Gate', kind: 'house' },
+  ROUTE_18_GATE_1F: { doorId: 'route18_gate_1f_w', roomId: 'route18_gate_1f', label: 'Route 18 Cycling Gate', kind: 'house' },
+  ROUTE_22_GATE: { doorId: 'route22_gate_s', roomId: 'route22_gate', label: 'Route 22 League Badge Gate', kind: 'house' },
+  DIGLETTS_CAVE_ROUTE_2: { doorId: 'digletts_cave', roomId: 'digletts_cave_route2', label: "Diglettjoe's Cave (North)", kind: 'cave' },
+  DIGLETTS_CAVE_ROUTE_11: { doorId: 'digletts_cave_s', roomId: 'digletts_cave_route11', label: "Diglettjoe's Cave (South)", kind: 'cave' },
   ROUTE_2_TRADE_HOUSE: { doorId: 'route2_aide_house', roomId: 'route2_aide_house', label: 'Route 2 Aide House', kind: 'house' },
   ROUTE_16_FLY_HOUSE: { doorId: 'route16_fly_house', roomId: 'route16_fly_house', label: 'Route 16 Secret House', kind: 'house' },
   SEAFOAM_ISLANDS_1F: { doorId: 'seafoam_islands', roomId: 'seafoam_islands', label: 'Seafoam Islands', kind: 'cave' },
@@ -608,6 +643,7 @@ export class Overworld {
     this.draggingOrbit = false;
     this.lastPointerX = 0;
     this.stepAccum = 0;
+    this.poisonStepAccum = 0;
     this.grassStepAccum = 0;
     this.repelStepAccum = 0;
     this.repelSteps = 0;
@@ -616,6 +652,7 @@ export class Overworld {
     this.doorCooldown = 0;
     this._guardCooldown = 0;
     this._pewterGuideCooldown = 0;
+    this._cyclingWarnCooldown = 0;
     this.hasStarter = true;
     this.nearShrine = false;
     this.currentZoneName = 'Pallet Town';
@@ -906,6 +943,7 @@ export class Overworld {
     this.setTrainerPosition(respawn.x, respawn.z, respawn.yaw);
     this.encounterCooldown = 2.5;
     this.stepAccum = 0;
+    this.poisonStepAccum = 0;
     this.grassStepAccum = 0;
     this._clearTrainerApproach();
     this._ledgeJump = null;
@@ -917,6 +955,7 @@ export class Overworld {
     this._clearTrainerApproach();
     this._ledgeJump = null;
     this.stepAccum = 0;
+    this.poisonStepAccum = 0;
     this.grassStepAccum = 0;
     this.encounterCooldown = 2.0;
 
@@ -5765,6 +5804,41 @@ uniform float uGrassSwayAmp;`
       });
     }
 
+    // Viridian City Old Man (catching demo) — stands on the open lawn just east of the
+    // north road (tile 21,5 of ViridianCity) so he never blocks the Route 2 path or any door.
+    const viridianRect = POKERED_MAP_RECTS.find((m) => m.key === 'ViridianCity');
+    if (MAP_ALIGNED && viridianRect) {
+      const pt = tileToWorld(viridianRect.tx + 21, viridianRect.tz + 5);
+      const ox = Number(pt.x.toFixed(2));
+      const oz = Number(pt.z.toFixed(2));
+      this.obstacles.push({ x: ox, z: oz, radius: 0.5 });
+      this.npcEntities.push({
+        _entityKind: 'npc',
+        data: {
+          id: 'viridian_old_man_tutorial',
+          name: 'Old Man',
+          kind: 'old_man_tutorial',
+          label: 'Talk to Old Man (Catching Demo)',
+          modelUrl: '/models/npcs/mr_fuji.glb',
+          x: ox,
+          z: oz,
+          yaw: -Math.PI * 0.5,
+        },
+        kind: 'old_man_tutorial',
+        inst: null,
+        _loadingModel: false,
+        _spawnModel: () =>
+          instantiateModel('/models/npcs/mr_fuji.glb', {
+            targetHeight: 1.6,
+            fallbackColor: 0xa8a29e,
+          }),
+        x: ox,
+        y: getEffectiveGroundHeight(ox, oz),
+        z: oz,
+        yaw: -Math.PI * 0.5,
+      });
+    }
+
     const trainerList = Array.isArray(TRAINERS) ? TRAINERS : Object.values(TRAINERS || {});
     for (const tr of trainerList) {
       if (tr?.interiorId) continue;
@@ -6118,7 +6192,8 @@ uniform float uGrassSwayAmp;`
       promptKind === 'shop' ||
       promptKind === 'trade' ||
       promptKind === 'daycare' ||
-      promptKind === 'slots'
+      promptKind === 'slots' ||
+      promptKind === 'old_man_tutorial'
     ) {
       const ent = this.npcEntities.find((n) => n.data?.id === promptId);
       if (ent) this._faceEntityTowardPlayer(ent);
@@ -6200,6 +6275,7 @@ uniform float uGrassSwayAmp;`
     this.doorCooldown = Math.max(0, this.doorCooldown - dt);
     this._guardCooldown = Math.max(0, this._guardCooldown - dt);
     this._pewterGuideCooldown = Math.max(0, this._pewterGuideCooldown - dt);
+    this._cyclingWarnCooldown = Math.max(0, this._cyclingWarnCooldown - dt);
 
     if (this._ledgeJump) {
       const j = this._ledgeJump;
@@ -6245,7 +6321,7 @@ uniform float uGrassSwayAmp;`
       const curPx = this.trainerPos.x;
       const curPz = this.trainerPos.z;
       const onCyclingRoad = !this.surfActive && this._isOnCyclingRoad(curPx, curPz);
-      const cyclingDriftZ = onCyclingRoad && forward <= 0 ? 2.2 * dt : 0;
+      const cyclingDriftZ = onCyclingRoad && this.bikeActive && forward <= 0 ? 2.8 * dt : 0;
 
       if (len > 0.01 || cyclingDriftZ > 0) {
         if (len > 0.01) {
@@ -6356,6 +6432,24 @@ uniform float uGrassSwayAmp;`
           }
 
           const resolved = this._resolveCollisions(targetX, targetZ, 0.36);
+
+          if (
+            !this.surfActive &&
+            !this.bikeActive &&
+            !this.keyItems.has('bicycle') &&
+            this._isOnCyclingRoad(resolved.x, resolved.z)
+          ) {
+            if (this._cyclingWarnCooldown <= 0) {
+              this._cyclingWarnCooldown = 2.5;
+              audio.playBump?.();
+              this.callbacks.onCyclingRoadBlocked?.();
+            }
+            if (!onCyclingRoad) {
+              resolved.x = curPx;
+              resolved.z = curPz;
+            }
+          }
+
           const movedDist = Math.hypot(
             resolved.x - this.trainerPos.x,
             resolved.z - this.trainerPos.z
@@ -6429,6 +6523,11 @@ uniform float uGrassSwayAmp;`
             while (this.stepAccum >= 1.8) {
               this.stepAccum -= 1.8;
               this.callbacks.onPlayerStep?.();
+            }
+            this.poisonStepAccum += movedDist;
+            while (this.poisonStepAccum >= TILE_SIZE * 4) {
+              this.poisonStepAccum -= TILE_SIZE * 4;
+              this.callbacks.onPoisonStep?.();
             }
           }
 
@@ -7073,6 +7172,8 @@ uniform float uGrassSwayAmp;`
             ? `Visit Joe-Daycare (${n.data.name || 'Daycare Joe'})`
             : n.kind === 'slots'
             ? `Play Joe-Corner Slots (${n.data.name || 'Dealer Joe'})`
+            : n.kind === 'old_man_tutorial'
+            ? n.data.label || 'Talk to Old Man (Catching Demo)'
             : `Talk to ${n.data.name || 'NPC'}`;
         best = {
           kind: n.kind,

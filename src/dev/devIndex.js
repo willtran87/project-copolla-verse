@@ -6,6 +6,8 @@ import { BESPOKE_SIGNATURE_KEYS } from '../battle/bespokeVfx.js';
 import { POKERED_MUSIC_DATA } from '../data/pokeredMusicData.js';
 import { POKERED_MAP_RECTS, POKERED_W, POKERED_H } from '../data/pokeredWorldGrid.js';
 import { POKERED_DUNGEON_ORDER } from '../data/pokeredDungeonData.js';
+import { POKERED_INTERIOR_ORDER } from '../data/pokeredInteriorData.js';
+import { POKERED_PARITY_ORDER } from '../data/pokeredParityData.js';
 import './devIndex.css';
 
 const APP_ROOT_PATH = window.location.pathname.replace(
@@ -26,8 +28,9 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-const INTERIOR_COUNT = 32 + POKERED_DUNGEON_ORDER.length;
-const NPC_MODEL_COUNT = 41;
+const INTERIOR_COUNT =
+  POKERED_INTERIOR_ORDER.length + POKERED_DUNGEON_ORDER.length + POKERED_PARITY_ORDER.length;
+const NPC_MODEL_COUNT = 57;
 const TRACK_COUNT = Object.keys(POKERED_MUSIC_DATA).length + 2;
 const townCount = POKERED_MAP_RECTS.filter((m) => !m.id.startsWith('route_')).length;
 const routeCount = POKERED_MAP_RECTS.length - townCount;
@@ -92,6 +95,9 @@ const DEV_TOOLS = [
       { label: 'Giovanni Joe', href: 'dev/npcs/?npc=giovanni_joe' },
       { label: 'Lance Joe', href: 'dev/npcs/?npc=lance_joe' },
       { label: 'Team Rocket', href: 'dev/npcs/?npc=rocket_grunt' },
+      { label: 'Sailor Joe', href: 'dev/npcs/?npc=sailor_joe' },
+      { label: 'Silph President', href: 'dev/npcs/?npc=silph_president' },
+      { label: 'Copycat Joe', href: 'dev/npcs/?npc=copycat_joe' },
     ],
   },
   {

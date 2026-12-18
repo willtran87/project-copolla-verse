@@ -1,7 +1,80 @@
 import * as THREE from 'three';
 import { SPECIES, SPECIES_LIST, getDisplayName } from '../data/creatures.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
-import { BADGES, BADGE_LIST } from '../data/trainers.js';
+import { BADGES, BADGE_LIST, STATIC_ENCOUNTERS } from '../data/trainers.js';
+import {
+  KANTO_ENCOUNTER_ZONES,
+  DUNGEON_ENCOUNTER_ZONES,
+  FISHING_ENCOUNTERS,
+} from '../data/kantoEncounters.js';
+import { POKERED_IN_GAME_TRADES } from '../data/pokeredTrades.js';
+
+const ROD_LABELS = { old_rod: 'Old Rod', good_rod: 'Good Rod', super_rod: 'Super Rod' };
+
+let _speciesHabitatsCache = null;
+
+/** Cached speciesId -> [{ label, kind }] built from wild zones, fishing, statics and NPC trades. */
+function getSpeciesHabitats() {
+  if (_speciesHabitatsCache) return _speciesHabitatsCache;
+  const map = new Map();
+  const seen = new Set();
+  const add = (speciesId, label, kind) => {
+    if (!speciesId || !label) return;
+    const key = `${speciesId}|${kind}|${label}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (!map.has(speciesId)) map.set(speciesId, []);
+    map.get(speciesId).push({ label, kind });
+  };
+  const scanZones = (zones, defaultKind) => {
+    for (const zone of zones || []) {
+      const kind = zone.isDungeon ? 'cave' : zone.isWater ? 'water' : defaultKind;
+      const label = zone.name || zone.id;
+      const ids = zone.pool || (zone.slots || []).map((s) => s.speciesId);
+      for (const id of ids) add(id, label, kind);
+    }
+  };
+  try {
+    scanZones(KANTO_ENCOUNTER_ZONES, 'grass');
+    scanZones(DUNGEON_ENCOUNTER_ZONES, 'cave');
+    for (const [rod, entries] of Object.entries(FISHING_ENCOUNTERS || {})) {
+      for (const e of entries) add(e.speciesId, `Fishing · ${ROD_LABELS[rod] || rod}`, 'fishing');
+    }
+    for (const s of STATIC_ENCOUNTERS || []) {
+      add(s.speciesId, s.zone ? `${s.zone} (Lv.${s.level})` : `Static Encounter (Lv.${s.level})`, 'static');
+    }
+    for (const t of POKERED_IN_GAME_TRADES || []) {
+      add(t.giveSpeciesId, `NPC Trade · ${t.npcName || 'Trader'} (for ${t.wantName || t.wantSpeciesId})`, 'trade');
+    }
+  } catch (err) {
+    console.warn('[Joedex] habitat map build failed', err);
+  }
+  _speciesHabitatsCache = map;
+  return map;
+}
+
+const HABITAT_KIND_STYLE = {
+  grass: ['🌿', '#2e7d32'],
+  cave: ['⛰️', '#6d4c41'],
+  water: ['🌊', '#1565c0'],
+  fishing: ['🎣', '#00838f'],
+  static: ['⭐', '#ef6c00'],
+  trade: ['🔁', '#6a1b9a'],
+};
+
+function escapeHabitatLabel(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderHabitatSection(speciesId) {
+  const list = getSpeciesHabitats().get(speciesId) || [];
+  const pill = (icon, color, text) =>
+    `<span class="habitat-pill" style="display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid ${color};color:${color};background:rgba(255,255,255,0.06);font-size:10px;line-height:1.4;">${icon} ${escapeHabitatLabel(text)}</span>`;
+  const pills = list.length
+    ? list.map((h) => { const [icon, color] = HABITAT_KIND_STYLE[h.kind] || ['📍', '#888']; return pill(icon, color, h.label); }).join('')
+    : pill('🎁', '#9e9e9e', 'Special / Gift / Evolution Only');
+  return `<div class="dex-meta dex-habitat-map"><strong>Habitat / Area:</strong><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;max-height:84px;overflow-y:auto;">${pills}</div></div>`;
+}
 import { instantiateModel } from '../engine/assetLoader.js';
 import { audio } from '../engine/audio.js';
 
@@ -104,6 +177,7 @@ export class JoedexUI {
         this.selectedSpeciesId = filtered[nextIdx].id;
         this.activePreviewAnim = 'Idle';
         audio.playSelect();
+        this._playSpeciesCry(this.selectedSpeciesId);
         this.render();
         if (this._scrollRafId) cancelAnimationFrame(this._scrollRafId);
         this._scrollRafId = requestAnimationFrame(() => {
@@ -362,9 +436,19 @@ export class JoedexUI {
         audio.playSelect();
         this.selectedSpeciesId = btn.dataset.species;
         this.activePreviewAnim = 'Idle';
+        this._playSpeciesCry(this.selectedSpeciesId);
         this.render();
       });
     });
+  }
+
+  /** Play the Gen 1 cry for a caught or seen species (silent for unseen entries). */
+  _playSpeciesCry(speciesId) {
+    if (!speciesId) return;
+    const caught = this.state?.joedexCaught;
+    const seen = this.state?.joedexSeen;
+    if (!caught?.has?.(speciesId) && !seen?.has?.(speciesId)) return;
+    audio.playCry?.(speciesId);
   }
 
   _updateDexListOnly() {
@@ -573,6 +657,7 @@ export class JoedexUI {
               </div>
               <p>${isCaught ? sp.lore : `Explore ${sp.habitat} to encounter and catch this Copollamon!`}</p>
               <div class="dex-meta"><strong>Habitat:</strong> ${sp.habitat}</div>
+              ${renderHabitatSection(sp.id)}
               <div class="dex-meta"><strong>Evolution:</strong> ${isCaught ? evoNote : '???'}</div>
               <div class="starter-stats">
                 <span>HP <b>${sp.baseStats.hp}</b></span>
@@ -667,7 +752,7 @@ export class JoedexUI {
     });
 
     this.el.querySelector('#btn-play-cry')?.addEventListener('click', () => {
-      audio.playCreatureCry?.(sp.id);
+      audio.playCry?.(sp.id);
     });
 
     const mount = this.el.querySelector('#dex-canvas-mount');

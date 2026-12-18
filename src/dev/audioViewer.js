@@ -26,10 +26,10 @@ const TRACK_LABELS = {
   intro: { title: 'Intro Battle Theme', category: 'Events', tempo: 98, loop: false, channels: 3 },
   title: { title: 'Title Screen Theme', category: 'Events', tempo: 144, loop: true, channels: 4 },
   pallet: { title: 'Pallet Town', category: 'Towns', desc: 'Peaceful home town theme' },
-  route1: { title: 'Route 1 (Pallet–Viridian)', category: 'Routes' },
-  route2: { title: 'Route 2 / Route 3 North', category: 'Routes' },
-  route3: { title: 'Routes 3–10', category: 'Routes' },
-  route24: { title: 'Route 24 / Nugget Bridge', category: 'Routes' },
+  route1: { title: 'Routes 1–2 / Underground Paths', category: 'Routes' },
+  route2: { title: 'Routes 24–25 / Nugget Bridge', category: 'Routes' },
+  route3: { title: 'Routes 3–10, 16–22', category: 'Routes' },
+  route24: { title: 'Routes 11–15 / Silence Bridge', category: 'Routes' },
   city: { title: 'Pewter / Viridian / Saffron', category: 'Towns' },
   cerulean: { title: 'Cerulean / Fuchsia City', category: 'Towns' },
   vermilion: { title: 'Vermilion City', category: 'Towns' },
@@ -37,22 +37,23 @@ const TRACK_LABELS = {
   lavender: { title: 'Lavender Town', category: 'Towns' },
   cinnabar: { title: 'Cinnabar Island', category: 'Towns' },
   lab: { title: "Prof. Joe's Lab", category: 'Interiors' },
-  center: { title: 'Copollamon Joe-Center', category: 'Interiors' },
-  gym: { title: 'Kanto Gym Hall', category: 'Interiors' },
+  center: { title: 'Copollamon Joe-Center / Dept. Store', category: 'Interiors' },
+  gym: { title: "Kanto Gym Hall / Lorelei's Room", category: 'Interiors' },
   gamecorner: { title: 'Celadon Game Corner', category: 'Interiors' },
-  cave: { title: 'Mt. Moon / Rock Tunnel / Victory Road', category: 'Dungeons' },
-  forest: { title: 'Viridian Forest', category: 'Dungeons' },
-  pokemonTower: { title: 'Copollamon Tower', category: 'Dungeons' },
+  cave: { title: "Rocket Hideout / Power Plant / Cerulean Cave / Bruno", category: 'Dungeons' },
+  forest: { title: "Viridian Forest / Diglett's Cave / Seafoam", category: 'Dungeons' },
+  dungeon3: { title: 'Mt. Moon / Rock Tunnel / Victory Road', category: 'Dungeons' },
+  pokemonTower: { title: "Copollamon Tower / Agatha's Room", category: 'Dungeons' },
   silphCo: { title: 'Silph Co. HQ', category: 'Dungeons' },
-  safariZone: { title: 'Evolution / Safari Zone', category: 'Events' },
+  safariZone: { title: 'Safari Zone / Evolution', category: 'Events' },
   cinnabarMansion: { title: 'Copollamon Mansion', category: 'Dungeons' },
-  indigo: { title: 'Indigo Plateau League', category: 'Dungeons' },
+  indigo: { title: 'Indigo Plateau / Route 23 / League', category: 'Dungeons' },
   surfing: { title: 'HM03 Ocean Surfing', category: 'Routes' },
   bikeRiding: { title: 'Miracle Cycle Biking', category: 'Routes' },
   ssAnne: { title: 'S.S. Anne Cruise Ship', category: 'Interiors' },
-  battle: { title: 'Wild Copollamon Battle', category: 'Battles' },
+  battle: { title: 'Wild & Legendary Battle', category: 'Battles' },
   trainerBattle: { title: 'Trainer Battle', category: 'Battles' },
-  gymBattle: { title: 'Gym Leader Battle', category: 'Battles' },
+  gymBattle: { title: 'Gym Leader / Elite Four Battle', category: 'Battles' },
   champion: { title: 'Final Champion Battle', category: 'Battles' },
   victory: { title: 'Wild Battle Victory', category: 'Events' },
   trainerVictory: { title: 'Trainer Battle Victory', category: 'Events' },
@@ -65,6 +66,9 @@ const TRACK_LABELS = {
   meetMaleTrainer: { title: 'Trainer Eyes Meet (Scout)', category: 'Events' },
   meetFemaleTrainer: { title: 'Trainer Eyes Meet (Lass)', category: 'Events' },
   meetEvilTrainer: { title: 'Trainer Eyes Meet (Rocket)', category: 'Events' },
+  museumGuy: { title: 'Pewter Guide Escort', category: 'Events' },
+  jigglypuff: { title: "Jigglypuff's Song", category: 'Events' },
+  unusedSong: { title: 'Unused Track (Gen 1)', category: 'Events' },
 };
 
 const ALL_TRACKS = [
@@ -92,10 +96,19 @@ const SFX_GROUPS = [
       { label: 'Super Effective', fn: () => audio.playSuperEffective?.() },
       { label: 'Not Very Effective', fn: () => audio.playNotVeryEffective?.() },
       { label: 'Critical Hit', fn: () => audio.playCrit?.() },
+      { label: 'Miss / Whiff', fn: () => audio.playMiss?.() },
       { label: 'Wild Encounter', fn: () => audio.playEncounter?.() },
       { label: 'Stat Up', fn: () => audio.playStatUp?.() },
       { label: 'Stat Down', fn: () => audio.playStatDown?.() },
-      { label: 'Status Effect', fn: () => audio.playStatus?.('burn') },
+      { label: 'Status Effect', fn: () => audio.playStatus?.('generic') },
+      { label: 'Burn Status', fn: () => audio.playStatus?.('burn') },
+      { label: 'Poison Status', fn: () => audio.playStatus?.('poison') },
+      { label: 'Paralyze Status', fn: () => audio.playStatus?.('paralyze') },
+      { label: 'Sleep Status', fn: () => audio.playStatus?.('sleep') },
+      { label: 'Freeze Status', fn: () => audio.playStatus?.('freeze') },
+      { label: 'Beam Travel', fn: () => audio.playMoveTravel?.('beam', 'Electric', 0.65) },
+      { label: 'Earthquake Rumble', fn: () => audio.playMoveTravel?.('earth', 'Ground', 0.8) },
+      { label: 'Explosion Boom', fn: () => audio.playMoveImpactAccent?.('explosion', 'Normal', { isExplode: true }) },
       { label: 'Poison Tick', fn: () => audio.playPoisonTick?.() },
       { label: 'Faint Drop', fn: () => audio.playFaint?.() },
       { label: 'Run / Escape', fn: () => audio.playRun?.() },
@@ -112,6 +125,7 @@ const SFX_GROUPS = [
       { label: 'Catch Success!', fn: () => audio.playCatchSuccess?.() },
       { label: 'Break Out Fail', fn: () => audio.playCatchFail?.() },
       { label: 'EXP Tick', fn: () => audio.playExpTick?.() },
+      { label: 'EXP Bar Fill', fn: () => audio.playExpFill?.(700) },
       { label: 'Level Up!', fn: () => audio.playLevelUp?.() },
       { label: 'Evolution Fanfare', fn: () => audio.playEvolve?.() },
       { label: 'Badge Earned!', fn: () => audio.playBadge?.() },
@@ -180,7 +194,7 @@ class AudioStudioApp {
     audio.setMusicVolume?.(this.musicVol);
     audio.setSfxVolume?.(this.sfxVol);
     this.activeTrackId = trackId;
-    audio.playMusic(trackId);
+    audio.playMusic(trackId, { fadeOut: 0.08, fadeIn: 0.08, restart: true });
     const url = new URL(window.location.href);
     url.searchParams.set('track', trackId);
     window.history.replaceState(null, '', url);
@@ -189,7 +203,7 @@ class AudioStudioApp {
 
   _stopTrack() {
     this.activeTrackId = null;
-    audio.stopMusic?.();
+    audio.stopMusic?.({ fadeOut: 0.12 });
     this._render();
   }
 
