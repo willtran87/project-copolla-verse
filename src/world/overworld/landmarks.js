@@ -287,8 +287,8 @@ export const landmarksMethods = {
     const placeFittedGlb = async (url, lm, foot, targetHeight, fallbackColor) => {
       const entry = await preloadModel(url);
       const inst = await instantiateModel(url, { targetHeight, fallbackColor });
-      const labAlignX = lm.id === 'prof_lab' ? -0.16 : 0;
-      const px = (foot ? foot.cx : lm.x) + labAlignX;
+      const door = lm.doorId ? this.doors.find((d) => d.doorId === lm.doorId) : null;
+      let px = foot ? foot.cx : lm.x;
       const pz = foot ? foot.cz : lm.z;
       if (foot && entry && !entry.isFallback && entry.rawSize) {
         const s = entry.rawSize.y > 1e-4 ? targetHeight / entry.rawSize.y : 1;
@@ -297,6 +297,15 @@ export const landmarksMethods = {
         const sx = curW > foot.w ? foot.w / curW : 1;
         const sz = curD > foot.d ? foot.d / curD : 1;
         inst.root.scale.set(sx, 1, sz);
+        // Align doorway center to exact functional warp tile within footprint margin (no neighbor clipping)
+        if (door && lm.id === 'prof_lab') {
+          const finalW = curW * sx;
+          const maxShift = Math.max(0, (foot.w - finalW) * 0.5);
+          const desiredShift = door.x - foot.cx;
+          px = foot.cx + Math.max(-maxShift, Math.min(maxShift, desiredShift));
+        }
+      } else if (lm.id === 'prof_lab') {
+        px = door ? door.x : px - 0.16;
       }
       inst.root.position.set(px, getEffectiveGroundHeight(px, pz) - 0.04, pz);
       this.group.add(inst.root);
@@ -313,10 +322,41 @@ export const landmarksMethods = {
           }
         : {};
 
+    const addGlbEntranceApron = (lm, foot, runnerColor) => {
+      if (!foot || !lm.doorId) return;
+      const door = this.doors.find((d) => d.doorId === lm.doorId);
+      if (!door) return;
+      const gapX = foot.cx - door.x;
+      if (Math.abs(gapX) <= 0.21) return;
+      const minX = Math.min(door.x, foot.cx) - 0.68;
+      const maxX = Math.max(door.x, foot.cx) + 0.68;
+      const ax = (minX + maxX) * 0.5;
+      const az = door.z;
+      const ay = getEffectiveGroundHeight(ax, az);
+      const apronGrp = new THREE.Group();
+      apronGrp.position.set(ax, ay, az);
+      const pad = new THREE.Mesh(
+        this._boxGeo(maxX - minX, 0.06, 0.92),
+        this._stdMat(0x94a3b8, { flatShading: true, roughness: 0.9 })
+      );
+      pad.position.y = -0.002;
+      pad.receiveShadow = true;
+      apronGrp.add(pad);
+      const runner = new THREE.Mesh(
+        this._boxGeo(maxX - minX - 0.24, 0.02, 0.56),
+        this._stdMat(runnerColor, { flatShading: true, roughness: 0.82 })
+      );
+      runner.position.y = 0.036;
+      runner.receiveShadow = true;
+      apronGrp.add(runner);
+      this._registerStaticGroup(apronGrp, ax, az, 6);
+    };
+
     for (const lm of this.landmarks) {
       if (lm.kind === 'center') {
         const foot = claimBuildingFootprint(lm, 4, 4);
         await placeFittedGlb('/models/props/joecenter.glb', lm, foot, 4.2, 0xf43f5e);
+        addGlbEntranceApron(lm, foot, 0xb91c1c);
         if (typeof document !== 'undefined') {
           const sx = foot ? foot.cx : lm.x;
           const sz = (foot ? foot.cz : lm.z) + (foot ? foot.d * 0.5 : 1.75) + 0.08;
@@ -401,6 +441,7 @@ export const landmarksMethods = {
         } else {
           const foot = claimBuildingFootprint(lm, 4, 4);
           await placeFittedGlb('/models/props/joemart.glb', lm, foot, 4.0, 0x3b82f6);
+          addGlbEntranceApron(lm, foot, 0x1d4ed8);
           if (typeof document !== 'undefined') {
             const sx = foot ? foot.cx : lm.x;
             const sz = (foot ? foot.cz : lm.z) + (foot ? foot.d * 0.5 : 1.7) + 0.08;
