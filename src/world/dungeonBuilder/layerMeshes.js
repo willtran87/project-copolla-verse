@@ -506,17 +506,18 @@ export function buildDungeonFeatureLayers(ctx) {
     stopBaseXforms, stopCoreXforms, spinBaseXforms, spinArrowXforms,
   } = ctx;
 
-  // Stylized multi-blade tall grass tufts
+  // Stylized multi-blade tall grass tufts (procedural fallback hidden once tall_grass.glb loads)
+  let grassTuftFallback = null;
   if (grassPadXforms.length) {
     buildInstancedLayer(
       grp,
-      sharedGeo('tallGrassPad', () => new THREE.BoxGeometry(S * 1.002, 0.024, S * 1.002)),
-      getStdMat(0x14532d, { roughness: 0.9, flatShading: true }),
+      sharedGeo('tallGrassPad', () => new THREE.BoxGeometry(S * 1.002, 0.012, S * 1.002)),
+      getStdMat(0x1b5e30, { roughness: 0.9, flatShading: true }),
       grassPadXforms,
       null,
       { castShadow: false, receiveShadow: true }
     );
-    buildInstancedLayer(
+    grassTuftFallback = buildInstancedLayer(
       grp,
       getTallGrassTuftGeo(S),
       getStdMat(0xffffff, { roughness: 0.74, metalness: 0.02, flatShading: true, vertexColors: true }),
@@ -791,4 +792,6 @@ export function buildDungeonFeatureLayers(ctx) {
       spinArrowXforms
     );
   }
+
+  return { grassTuftFallback };
 }

@@ -12,6 +12,7 @@ import { getWallThemeConfig, getWallSurfaceMaterial } from './wallTextures.js';
 import { decorateArchitecturalWalls } from './wallDetailBuilder.js';
 import {
   HERO_URLS,
+  buildOverworldStyleGrassPlacements,
   getHeroLayout,
   placeHeroLayout,
   placeGlbInstances,
@@ -589,9 +590,18 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
   }
 
   if (grassPadXforms.length) {
-    const grassPadColor = isSafariPark ? 0x1f6229 : 0x14532d;
-    buildInstancedLayer(grp, sharedGeo('tallGrassPad', () => new THREE.BoxGeometry(S * 1.002, 0.024, S * 1.002)), getStdMat(grassPadColor, { roughness: 0.9, flatShading: true }), grassPadXforms);
-    buildInstancedLayer(grp, getTallGrassTuftGeo(S), getStdMat(0xffffff, { roughness: 0.74, metalness: 0.02, flatShading: true, vertexColors: true }), grassTuftXforms);
+    const grassPadColor = isSafariPark ? 0x226b32 : 0x1b5e30;
+    buildInstancedLayer(grp, sharedGeo('tallGrassPad', () => new THREE.BoxGeometry(S * 1.002, 0.012, S * 1.002)), getStdMat(grassPadColor, { roughness: 0.9, flatShading: true }), grassPadXforms);
+    const grassTuftFallback = buildInstancedLayer(grp, getTallGrassTuftGeo(S), getStdMat(0xffffff, { roughness: 0.74, metalness: 0.02, flatShading: true, vertexColors: true }), grassTuftXforms);
+    const grassPlacements = buildOverworldStyleGrassPlacements(grassTuftXforms, S);
+    deferredHero.push((room) =>
+      placeGlbInstances(interiors, room, grp, HERO_URLS.tallGrass, grassPlacements, {
+        h: 0.72,
+        castShadow: false,
+        fallbackColor: 0x16a34a,
+        hide: grassTuftFallback ? [grassTuftFallback] : [],
+      })
+    );
   }
 
   buildInstancedLayer(grp, sharedGeo('waterTile', () => new THREE.BoxGeometry(S * 1.002, 0.38, S * 1.002)), mats.water, waterXforms);

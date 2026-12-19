@@ -40,7 +40,40 @@ export const HERO_URLS = {
   warpPad: P('warp_pad'),
   cutBush: P('cut_bush'),
   itemOrb: P('item_orb'),
+  tallGrass: P('tall_grass'),
 };
+
+const OVERWORLD_GRASS_OFFSETS = [
+  [-0.31, -0.27, 0.0, 0.90],
+  [0.29, -0.25, 0.28, 1.02],
+  [-0.25, 0.29, 0.54, 0.98],
+  [0.30, 0.25, 0.81, 0.88],
+  [0.01, 0.02, 0.14, 1.08],
+];
+
+/**
+ * Expands tile centers into the same 5-clump sculpted tall_grass.glb layout used in the overworld.
+ */
+export function buildOverworldStyleGrassPlacements(tileXforms, tileSize = 1.25) {
+  if (!Array.isArray(tileXforms) || !tileXforms.length) return [];
+  const k = tileSize / 1.6;
+  const out = [];
+  for (let i = 0; i < tileXforms.length; i++) {
+    const t = tileXforms[i];
+    const baseYaw = t.ry || 0;
+    for (let ti = 0; ti < OVERWORLD_GRASS_OFFSETS.length; ti++) {
+      const [ox, oz, rotOff, sBase] = OVERWORLD_GRASS_OFFSETS[ti];
+      out.push({
+        x: t.x + ox * k,
+        y: -0.02,
+        z: t.z + oz * k,
+        yaw: baseYaw + rotOff * Math.PI * 2,
+        s: sBase + ((i + ti) % 3) * 0.05,
+      });
+    }
+  }
+  return out;
+}
 
 const rect = (x0, y0, x1, y1) => {
   const out = [];

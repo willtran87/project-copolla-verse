@@ -8,7 +8,11 @@ import {
 } from './dungeonStyles.js';
 import { DUNGEON_TILES, decodeDungeonTiles } from '../data/pokeredDungeonData.js';
 import { getWallThemeConfig, getWallSurfaceMaterial } from './wallTextures.js';
-import { placeGlbInstances } from './interiorHeroProps.js';
+import {
+  HERO_URLS,
+  buildOverworldStyleGrassPlacements,
+  placeGlbInstances,
+} from './interiorHeroProps.js';
 import { getTintedCavernMats } from './dungeonBiomeProps.js';
 import {
   MANSION_SWITCH_TILES,
@@ -282,14 +286,14 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
   buildSsAnneBowDeck({
     spec, isSsAnneBow, grp, bowGunwaleXforms, bowRailXforms, bowBollardXforms,
   });
-  buildDungeonFeatureLayers({
+  const { grassTuftFallback } = buildDungeonFeatureLayers({
     spec, style, pal, mats, grp, grassPadXforms, grassTuftXforms, waterXforms, waterCurbXforms,
     propPrimaryXforms, propSecondaryXforms, propTertiaryXforms, propCabinetXforms,
     propDividerXforms, silphPanelXforms, propEmissiveXforms, holeShaftXforms, holeRimXforms,
     ledgeLipXforms, ledgeBodyXforms, doorMatXforms, carpetXforms, carpetTrimXforms,
     elevatorTrimXforms, healBaseXforms, healGlowXforms, warpBaseXforms, warpRingXforms,
     stopBaseXforms, stopCoreXforms, spinBaseXforms, spinArrowXforms,
-  });
+  }) || {};
 
   // Dynamic Pokemon Mansion Switch Gates (GATE_A / GATE_B)
   const gateCoordsA = [];
@@ -430,6 +434,22 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
   });
 
   interiors.rooms.set(roomId, room);
+  // Match overworld tall grass using sculpted tall_grass.glb (procedural tufts stay as fallback until loaded)
+  if (grassTuftXforms.length) {
+    placeGlbInstances(
+      interiors,
+      room,
+      grp,
+      HERO_URLS.tallGrass,
+      buildOverworldStyleGrassPlacements(grassTuftXforms, S),
+      {
+        h: 0.72,
+        castShadow: false,
+        fallbackColor: 0x16a34a,
+        hide: grassTuftFallback ? [grassTuftFallback] : [],
+      }
+    );
+  }
   populateCanonicalDungeonEntities(interiors, room, spec);
   // Landmark hero GLBs: each model loads once and is instanced across every tile that uses it
   for (const [bKey, b] of heroBuckets.entries()) {
