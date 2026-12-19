@@ -93,7 +93,7 @@ export const ensureProfIntro = createLazySingleton(
           rivalName: (rivalName || 'EVIL JOE').trim() || 'EVIL JOE',
         };
         const keptOptions = { ...state.options };
-        clearSave();
+        clearSave({ slot: 'auto' });
         applySaveData(createDefaultSave());
         state.playerName = pendingNames.playerName;
         state.rivalName = pendingNames.rivalName;
@@ -131,7 +131,7 @@ export const ensureStarterSelect = createLazySingleton(
       onNewGame: (starterId) => {
         audio.unlock();
         const keptOptions = { ...state.options };
-        clearSave();
+        clearSave({ slot: 'auto' });
         applySaveData(createDefaultSave());
         state.playerName = pendingNames.playerName || 'JOE';
         state.rivalName = pendingNames.rivalName || 'EVIL JOE';
@@ -167,7 +167,6 @@ export const ensureStarterSelect = createLazySingleton(
         enterOpening();
       },
     });
-    await inst.init();
     return inst;
   }
 );

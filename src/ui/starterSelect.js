@@ -195,6 +195,9 @@ export class StarterSelect {
     this._previewOnConfirm = null;
     this._previewOnCancel = null;
     this._previewCursorIdx = 0; // 0 = Confirm, 1 = Cancel
+    this._previewOpenedAt = 0;
+    this._initPromise = null;
+    this._inited = false;
 
     this.camPos = new THREE.Vector3(0, STAGE_Y + 2.2, 5.2);
     this.camLook = new THREE.Vector3(0, STAGE_Y + 0.7, 0);
@@ -209,13 +212,16 @@ export class StarterSelect {
       if (ctx.is('cancel')) {
         e.preventDefault();
         this._cancelPreview();
-      } else if (ctx.isDirection()) {
+      } else if (ctx.isAny('up', 'down')) {
         e.preventDefault();
         this._previewCursorIdx = this._previewCursorIdx === 0 ? 1 : 0;
         audio.playSelect?.();
         this._syncPreviewCursor();
       } else if (ctx.is('confirm')) {
         e.preventDefault();
+        if (ctx.repeat) return;
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (now - this._previewOpenedAt < 260) return;
         if (this._previewCursorIdx === 0) {
           this._confirmPreview();
         } else {
@@ -249,7 +255,19 @@ export class StarterSelect {
     };
   }
 
-  async init() {
+  init() {
+    if (this._inited) return Promise.resolve();
+    if (this._initPromise) return this._initPromise;
+    this._initPromise = this._buildShowcase().then(() => {
+      this._inited = true;
+    }).catch((err) => {
+      this._initPromise = null;
+      throw err;
+    });
+    return this._initPromise;
+  }
+
+  async _buildShowcase() {
     // Prof. Joe's Lab floor & table stage
     const floor = new THREE.Mesh(
       new THREE.CylinderGeometry(6.2, 6.5, 0.4, 32),
@@ -298,6 +316,7 @@ export class StarterSelect {
   }
 
   openLabBallPreview(speciesId, { onConfirm, onCancel } = {}) {
+    if (this.isPreviewOpen) return;
     const sp = SPECIES[speciesId];
     if (!sp) return;
 
@@ -305,6 +324,7 @@ export class StarterSelect {
     this._previewOnConfirm = typeof onConfirm === 'function' ? onConfirm : null;
     this._previewOnCancel = typeof onCancel === 'function' ? onCancel : null;
     this._previewCursorIdx = 0;
+    this._previewOpenedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.isPreviewOpen = true;
     this.previewEl.classList.remove('hidden');
     this._popPreviewLayer?.();
@@ -428,6 +448,7 @@ export class StarterSelect {
   show() {
     this.active = true;
     this.isOpen = true;
+    if (!this._inited) this.init();
     this._popLayer?.();
     this._popLayer = input.pushLayer('starterSelect', this._onKeyDown, { isActive: () => this.isOpen });
     this.group.visible = true;

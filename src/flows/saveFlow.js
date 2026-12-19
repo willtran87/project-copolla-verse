@@ -5,7 +5,7 @@
 import { isInsideWalkableFootprint } from '../data/kantoMapData.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
-import { createDefaultSave, hasSave, loadSave, writeSave } from '../engine/saveSystem.js';
+import { createDefaultSave, listSaveSlots, writeSave } from '../engine/saveSystem.js';
 import { G } from '../game/context.js';
 import { gameState } from '../game/gameState.js';
 import { aq, uiRoot } from '../game/scene.js';
@@ -52,18 +52,48 @@ export function applyOptions(nextOptions = {}, { persist = true } = {}) {
   }
 }
 
-export function getSaveSummary() {
-  if (!hasSave()) return { hasSave: false };
-  const saved = loadSave();
-  if (!saved || (!saved.party?.length && !saved.locationId)) return { hasSave: false };
+function formatSlotSummary(entry) {
+  if (!entry?.state) return null;
+  const saved = entry.state;
   const badgeTotal = saved.badges instanceof Set ? saved.badges.size : Array.isArray(saved.badges) ? saved.badges.length : 0;
-  const caughtTotal = saved.joedexCaught instanceof Set ? saved.joedexCaught.size : Array.isArray(saved.joedexCaught) ? saved.joedexCaught.length : 0;
+  const caughtTotal =
+    saved.joedexCaught instanceof Set
+      ? saved.joedexCaught.size
+      : Array.isArray(saved.joedexCaught)
+      ? saved.joedexCaught.length
+      : 0;
   return {
-    hasSave: true,
+    slot: entry.slot,
+    label: entry.slot === 'manual' ? 'MANUAL SAVE' : 'AUTO SAVE',
+    usedBackup: Boolean(entry.usedBackup),
     ...saved,
     lead: saved.party?.[0] || null,
     badgeCount: badgeTotal,
     caughtCount: caughtTotal,
+  };
+}
+
+export function getSaveSummary() {
+  const rawSlots = listSaveSlots();
+  const manual = formatSlotSummary(rawSlots.manual);
+  const auto = formatSlotSummary(rawSlots.auto);
+  if (!manual && !auto) {
+    return { hasSave: false, activeSlot: null, slots: { manual: null, auto: null } };
+  }
+  const activeSlot =
+    manual && auto
+      ? (Number(manual.savedAt) || 0) >= (Number(auto.savedAt) || 0)
+        ? 'manual'
+        : 'auto'
+      : manual
+      ? 'manual'
+      : 'auto';
+  const primary = activeSlot === 'manual' ? manual : auto;
+  return {
+    hasSave: true,
+    activeSlot,
+    slots: { manual, auto },
+    ...primary,
   };
 }
 
@@ -137,7 +167,7 @@ function buildMiniJoeballSvg(spinning = false) {
   `;
 }
 
-function showSaveToast(phase = 'saved') {
+function showSaveToast(phase = 'saved', slot = 'manual') {
   if (typeof document === 'undefined') return;
   ensureSaveToastStyles();
   if (!saveToastEl) {
@@ -149,9 +179,10 @@ function showSaveToast(phase = 'saved') {
     (uiRoot || document.body).appendChild(saveToastEl);
   }
   const isSaving = phase === 'saving';
+  const slotText = slot === 'manual' ? 'Manual Save Slot' : "Joe's Adventure";
   saveToastEl.classList.toggle('is-saved', !isSaving);
   saveToastEl.innerHTML = `${buildMiniJoeballSvg(isSaving)}<span>${
-    isSaving ? "Saving Joe's Adventure..." : "Saved Joe's Adventure!"
+    isSaving ? `Saving to ${slotText}...` : `Saved to ${slotText}!`
   }</span>`;
   saveToastEl.classList.add('is-visible');
   if (saveToastHideTimer) clearTimeout(saveToastHideTimer);
@@ -168,14 +199,19 @@ function showSaveToast(phase = 'saved') {
  * running, menus and field scripts included). Requested anywhere else (BATTLE, EVOLUTION,
  * HALL_OF_FAME, TITLE / INTRO, mid-transition) the save is queued and written as soon as the
  * field is back, so the location, party and flags in it are always coherent.
+ * Intentional player saves (`showToast = true`) write to the `'manual'` slot; silent autosaves
+ * (`showToast = false`) write to the `'auto'` slot so they never overwrite the manual slot.
+ * @param {boolean} [showToast=false]
+ * @param {'auto'|'manual'} [slot]
  * @returns {boolean} true if written now; false if it failed or was deferred.
  */
-export function saveGame(showToast = false) {
-  return gameState.requestSave({ showToast }).ok;
+export function saveGame(showToast = false, slot = showToast ? 'manual' : 'auto') {
+  return gameState.requestSave({ showToast, slot }).ok;
 }
 
 /** The raw write, run by the game-state machine when saving is allowed. */
-function writeSaveNow(showToast = false) {
+function writeSaveNow(showToast = false, slot = showToast ? 'manual' : 'auto') {
+  const targetSlot = slot === 'manual' ? 'manual' : 'auto';
   if (state.mode === 'INTERIOR' && G.interiors?.activeRoomId) {
     state.locationId = G.interiors.activeRoomId;
     state.returnDoorId = G.interiors?.getExitReturnDoorId?.() || state.returnDoorId || null;
@@ -197,13 +233,13 @@ function writeSaveNow(showToast = false) {
   state.storyFlags?.add?.('world_pokered_v1');
   if (showToast) {
     if (saveToastPhaseTimer) clearTimeout(saveToastPhaseTimer);
-    showSaveToast('saving');
+    showSaveToast('saving', targetSlot);
   }
-  const ok = writeSave(state);
+  const ok = writeSave(state, { slot: targetSlot });
   if (showToast && ok) {
     saveToastPhaseTimer = setTimeout(() => {
       audio.playSave?.() ?? audio.playSelect();
-      showSaveToast('saved');
+      showSaveToast('saved', targetSlot);
       if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') G.hud?.render(state);
     }, 1100);
   } else if (showToast && !ok) {

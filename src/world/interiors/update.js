@@ -746,6 +746,9 @@ export const updateMethods = {
 
     let best = null;
     let bestDist = 2.8;
+    let bestScore = 2.8;
+    const faceX = Math.sin(this.trainerYaw || 0);
+    const faceZ = Math.cos(this.trainerYaw || 0);
 
     for (const ent of room.entities) {
       if (this._isEntityRemoved(ent)) continue;
@@ -754,9 +757,16 @@ export const updateMethods = {
       if (ent.kind === 'starter_ball' && this.state.hasStarter) continue;
 
       const maxR = ent.interactRadius || bestDist;
-      const d = Math.hypot(lx - ent.x, lz - ent.z);
-      if (d < Math.min(bestDist, maxR)) {
-        bestDist = d;
+      const dx = ent.x - lx;
+      const dz = ent.z - lz;
+      const d = Math.hypot(dx, dz);
+      let effDist = d;
+      if (ent.kind === 'starter_ball' && d > 0.001) {
+        const dot = (dx * faceX + dz * faceZ) / d;
+        effDist = d - dot * 0.55;
+      }
+      if (d < Math.min(bestDist, maxR) && effDist < bestScore) {
+        bestScore = effDist;
 
         if (ent.kind === 'starter_ball') {
           const spLabel = ent.speciesLabel || ent.speciesId;

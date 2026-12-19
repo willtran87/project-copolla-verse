@@ -20,6 +20,8 @@ const {
   createCreatureInstance,
 } = creaturesMod;
 
+let openingStarterPreview = false;
+
 /** Bedroom PC/TV, Mom, PC terminal, starter balls, lab rival, gym statues, healing, Old Man tutorial, Link Colosseum/trade terminals. Returns true when the prompt was handled. */
 export function handleHomeAndHealingInteract(prompt) {
   if (prompt.kind === 'bedroom_pc') {
@@ -111,43 +113,49 @@ export function handleHomeAndHealingInteract(prompt) {
       });
       return true;
     }
+    if (openingStarterPreview || G.starterUI?.isPreviewOpen) return true;
     audio.playSelect();
-    ensureStarterSelect().then((ui) => {
-      if (state.mode !== 'INTERIOR' || !gameState.canWalk() || state.hasStarter) return;
-      ui.openLabBallPreview(prompt.speciesId, {
-        onConfirm: (pickedId) => {
-          if (state.hasStarter) return;
-          const starter = createCreatureInstance(pickedId, 5);
-          addCreatureToCollection(state, starter);
-          state.starterId = pickedId;
-          state.rivalStarterId = getCounterStarter(pickedId);
-          state.hasStarter = true;
-          syncInteriorsState();
-          syncOverworldState();
-          saveGame(false);
-          G.hud.setToast(`${starter.name} joined ${state.playerName}'s party!`);
-          G.hud.render(state);
+    openingStarterPreview = true;
+    ensureStarterSelect()
+      .then((ui) => {
+        if (state.mode !== 'INTERIOR' || !gameState.canWalk() || state.hasStarter || ui.isPreviewOpen) return;
+        ui.openLabBallPreview(prompt.speciesId, {
+          onConfirm: (pickedId) => {
+            if (state.hasStarter) return;
+            const starter = createCreatureInstance(pickedId, 5);
+            addCreatureToCollection(state, starter);
+            state.starterId = pickedId;
+            state.rivalStarterId = getCounterStarter(pickedId);
+            state.hasStarter = true;
+            syncInteriorsState();
+            syncOverworldState();
+            saveGame(false);
+            G.hud.setToast(`${starter.name} joined ${state.playerName}'s party!`);
+            G.hud.render(state);
 
-          G.dialogueUI.show({
-            speaker: 'Prof. Joe',
-            lines: formatDialogueLines(
-              [
-                `So, you want the ${SPECIES[pickedId]?.type || ''} Copollamon ${starter.name}? Take these 10 Joeballs and your Joedex!`,
-              ],
-              { playerName: state.playerName, rivalName: state.rivalName }
-            ),
-            onComplete: () => {
-              G.interiors?.playLabStarterRivalPick?.(state.rivalStarterId, {
-                showDialogue: (opts) => G.dialogueUI.show(opts),
-                playerName: state.playerName,
-                rivalName: state.rivalName,
-              });
-            },
-          });
-        },
-        onCancel: () => {},
+            G.dialogueUI.show({
+              speaker: 'Prof. Joe',
+              lines: formatDialogueLines(
+                [
+                  `So, you want the ${SPECIES[pickedId]?.type || ''} Copollamon ${starter.name}? Take these 10 Joeballs and your Joedex!`,
+                ],
+                { playerName: state.playerName, rivalName: state.rivalName }
+              ),
+              onComplete: () => {
+                G.interiors?.playLabStarterRivalPick?.(state.rivalStarterId, {
+                  showDialogue: (opts) => G.dialogueUI.show(opts),
+                  playerName: state.playerName,
+                  rivalName: state.rivalName,
+                });
+              },
+            });
+          },
+          onCancel: () => {},
+        });
+      })
+      .finally(() => {
+        openingStarterPreview = false;
       });
-    });
     return true;
   }
 

@@ -287,25 +287,29 @@ export function createGameStateMachine(probes = {}) {
 
     /**
      * The only way a save gets written. In a stable field state it writes now; otherwise the
-     * request is queued (one slot; a later request only upgrades showToast) and written as soon
-     * as the field is back.
+     * request is queued (one slot; a later request upgrades showToast and upgrades auto -> manual)
+     * and written as soon as the field is back.
      * @returns {{ status: 'written'|'deferred'|'failed', ok: boolean }}
      */
-    requestSave({ showToast = false } = {}) {
+    requestSave({ showToast = false, slot } = {}) {
+      const requestedSlot = slot === 'manual' || (slot === undefined && showToast) ? 'manual' : 'auto';
       if (machine.canSave() && saveWriter) {
-        const merged = Boolean(showToast || pendingSave?.showToast);
+        const mergedToast = Boolean(showToast || pendingSave?.showToast);
+        const mergedSlot =
+          requestedSlot === 'manual' || pendingSave?.slot === 'manual' ? 'manual' : 'auto';
         pendingSave = null;
-        const ok = Boolean(saveWriter(merged));
-        saveLog.push({ status: ok ? 'written' : 'failed', state: current() });
+        const ok = Boolean(saveWriter(mergedToast, mergedSlot));
+        saveLog.push({ status: ok ? 'written' : 'failed', state: current(), slot: mergedSlot });
         if (saveLog.length > 50) saveLog.shift();
         return { status: ok ? 'written' : 'failed', ok };
       }
       const requestedIn = current();
       pendingSave = {
         showToast: Boolean(showToast || pendingSave?.showToast),
+        slot: requestedSlot === 'manual' || pendingSave?.slot === 'manual' ? 'manual' : 'auto',
         requestedIn: pendingSave?.requestedIn || requestedIn,
       };
-      saveLog.push({ status: 'deferred', state: requestedIn });
+      saveLog.push({ status: 'deferred', state: requestedIn, slot: pendingSave.slot });
       if (saveLog.length > 50) saveLog.shift();
       return { status: 'deferred', ok: false };
     },
@@ -319,10 +323,10 @@ export function createGameStateMachine(probes = {}) {
     /** Write the queued save if the field is stable now. Returns true if it wrote. */
     flushPendingSave() {
       if (!pendingSave || !saveWriter || !machine.canSave()) return false;
-      const { showToast } = pendingSave;
+      const { showToast, slot } = pendingSave;
       pendingSave = null;
-      const ok = Boolean(saveWriter(showToast));
-      saveLog.push({ status: ok ? 'flushed' : 'failed', state: current() });
+      const ok = Boolean(saveWriter(showToast, slot));
+      saveLog.push({ status: ok ? 'flushed' : 'failed', state: current(), slot });
       if (saveLog.length > 50) saveLog.shift();
       return ok;
     },

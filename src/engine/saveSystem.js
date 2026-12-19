@@ -4,14 +4,19 @@
  * two rotating backups, JSON export/import, and pure load-time repair helpers.
  *
  * Storage layout (localStorage):
- *   SAVE_KEY            the current save
- *   SAVE_KEY__tmp       scratch copy, only present while a write is in flight
- *   SAVE_KEY__bak1/2    the previous two good saves (bak1 newest)
+ *   Auto save slot (default, backward-compatible with single-slot saves):
+ *     SAVE_KEY              the current auto save
+ *     SAVE_KEY__tmp         scratch copy, only present while a write is in flight
+ *     SAVE_KEY__bak1/2      the previous two good auto saves (bak1 newest)
+ *   Manual (intentional) save slot:
+ *     MANUAL_SAVE_KEY       the current intentional manual save
+ *     MANUAL_SAVE_KEY__tmp  scratch copy while writing manual slot
+ *     MANUAL_SAVE_KEY__bak1/2 previous two good manual saves
  *
  * Write: serialize -> write tmp -> re-read + parse tmp -> rotate primary into bak1 (bak1 into
  * bak2) -> write primary -> verify -> drop tmp. If anything before the primary write fails the
- * old primary is untouched. Load: first parseable of primary, bak1, bak2; which one was used is
- * reported by getLastLoadInfo().
+ * old primary is untouched. Load: first parseable of primary, bak1, bak2 for the requested slot;
+ * which one was used is reported by getLastLoadInfo().
  */
 import {
   CURRENT_SAVE_VERSION,
@@ -37,10 +42,12 @@ export { CURRENT_SAVE_VERSION, SAVE_SCHEMA };
 /** Storage backend: localStorage, or any object with the same three methods (tests). */
 /** @typedef {Pick<Storage, 'getItem'|'setItem'|'removeItem'>} SaveStore */
 /** @typedef {'primary'|'backup1'|'backup2'} SaveSourceId */
+/** @typedef {'auto'|'manual'} SaveSlot */
 
 /**
  * Details of the last loadSave() call (getLastLoadInfo()).
  * @typedef {object} LoadInfo
+ * @property {SaveSlot|null} slot        slot that was loaded ('auto' | 'manual')
  * @property {SaveSourceId|null} source  null = nothing loaded
  * @property {string|null} key
  * @property {boolean} usedBackup
@@ -75,18 +82,74 @@ export const SAVE_KEY = 'copolla_verse_save_v2';
 export const SAVE_TEMP_KEY = `${SAVE_KEY}__tmp`;
 export const SAVE_BACKUP_KEYS = Object.freeze([`${SAVE_KEY}__bak1`, `${SAVE_KEY}__bak2`]);
 
+export const MANUAL_SAVE_KEY = `${SAVE_KEY}__manual`;
+export const MANUAL_SAVE_TEMP_KEY = `${MANUAL_SAVE_KEY}__tmp`;
+export const MANUAL_SAVE_BACKUP_KEYS = Object.freeze([`${MANUAL_SAVE_KEY}__bak1`, `${MANUAL_SAVE_KEY}__bak2`]);
+
+/** @type {readonly SaveSlot[]} */
+export const SAVE_SLOTS = Object.freeze(['manual', 'auto']);
+
 /** `format` tag of exported files (the save itself sits under `save`). */
 export const SAVE_EXPORT_FORMAT = 'copolla-verse-save';
 const SAVE_EXPORT_FORMAT_VERSION = 1;
 /** Anything bigger than this is not a save file (real saves are well under 1 MB). */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
-/** @type {readonly {id: SaveSourceId, key: string}[]} */
-const SOURCES = Object.freeze([
-  { id: 'primary', key: SAVE_KEY },
-  { id: 'backup1', key: SAVE_BACKUP_KEYS[0] },
-  { id: 'backup2', key: SAVE_BACKUP_KEYS[1] },
-]);
+/**
+ * @typedef {object} SlotKeys
+ * @property {SaveSlot} slot
+ * @property {string} primary
+ * @property {string} temp
+ * @property {readonly string[]} backups
+ * @property {readonly {id: SaveSourceId, key: string}[]} sources
+ */
+
+/** @type {Record<SaveSlot, SlotKeys>} */
+const SLOT_KEYS = Object.freeze({
+  auto: Object.freeze({
+    slot: /** @type {SaveSlot} */ ('auto'),
+    primary: SAVE_KEY,
+    temp: SAVE_TEMP_KEY,
+    backups: SAVE_BACKUP_KEYS,
+    sources: Object.freeze(
+      /** @type {readonly {id: SaveSourceId, key: string}[]} */ ([
+        { id: 'primary', key: SAVE_KEY },
+        { id: 'backup1', key: SAVE_BACKUP_KEYS[0] },
+        { id: 'backup2', key: SAVE_BACKUP_KEYS[1] },
+      ])
+    ),
+  }),
+  manual: Object.freeze({
+    slot: /** @type {SaveSlot} */ ('manual'),
+    primary: MANUAL_SAVE_KEY,
+    temp: MANUAL_SAVE_TEMP_KEY,
+    backups: MANUAL_SAVE_BACKUP_KEYS,
+    sources: Object.freeze(
+      /** @type {readonly {id: SaveSourceId, key: string}[]} */ ([
+        { id: 'primary', key: MANUAL_SAVE_KEY },
+        { id: 'backup1', key: MANUAL_SAVE_BACKUP_KEYS[0] },
+        { id: 'backup2', key: MANUAL_SAVE_BACKUP_KEYS[1] },
+      ])
+    ),
+  }),
+});
+
+/**
+ * @param {SaveSlot|string|null|undefined} slot
+ * @returns {SaveSlot}
+ */
+export function normalizeSaveSlot(slot) {
+  return slot === 'manual' ? 'manual' : 'auto';
+}
+
+/**
+ * Storage keys for a save slot ('auto' | 'manual').
+ * @param {SaveSlot|string|null|undefined} [slot='auto']
+ * @returns {SlotKeys}
+ */
+export function getSaveSlotKeys(slot = 'auto') {
+  return SLOT_KEYS[normalizeSaveSlot(slot)];
+}
 
 /** @returns {SaveStore|null} */
 function getStore() {
@@ -173,12 +236,13 @@ function writeVerified(store, key, json) {
  * @param {SaveStore} store
  * @param {string} key
  * @param {string} json
+ * @param {SlotKeys} keys
  * @returns {boolean}
  */
-function writeWithQuotaRetry(store, key, json) {
+function writeWithQuotaRetry(store, key, json, keys) {
   let res = writeVerified(store, key, json);
-  if (res === 'quota' && safeGet(store, SAVE_BACKUP_KEYS[1]) !== null) {
-    safeRemove(store, SAVE_BACKUP_KEYS[1]);
+  if (res === 'quota' && safeGet(store, keys.backups[1]) !== null) {
+    safeRemove(store, keys.backups[1]);
     res = writeVerified(store, key, json);
   }
   return res === 'ok';
@@ -187,18 +251,19 @@ function writeWithQuotaRetry(store, key, json) {
 /**
  * @param {SaveStore} store
  * @param {string} newJson
+ * @param {SlotKeys} keys
  */
-function rotateBackups(store, newJson) {
-  const prev = safeGet(store, SAVE_KEY);
+function rotateBackups(store, newJson, keys) {
+  const prev = safeGet(store, keys.primary);
   if (prev === null || prev === newJson || !parseStoredSave(prev)) return;
-  const b1 = safeGet(store, SAVE_BACKUP_KEYS[0]);
+  const b1 = safeGet(store, keys.backups[0]);
   try {
-    if (b1 !== null && parseStoredSave(b1)) store.setItem(SAVE_BACKUP_KEYS[1], b1);
+    if (b1 !== null && parseStoredSave(b1)) store.setItem(keys.backups[1], b1);
   } catch {
     // A failed bak2 copy must not block the save.
   }
   try {
-    store.setItem(SAVE_BACKUP_KEYS[0], prev);
+    store.setItem(keys.backups[0], prev);
   } catch {
     // Same for bak1: the old primary is still in place until the promote below succeeds.
   }
@@ -207,16 +272,17 @@ function rotateBackups(store, newJson) {
 /**
  * @param {SaveStore} store
  * @param {string} json
+ * @param {SlotKeys} keys
  * @returns {boolean} true when the primary now holds `json`
  */
-function commitJson(store, json) {
-  if (!writeWithQuotaRetry(store, SAVE_TEMP_KEY, json)) {
-    safeRemove(store, SAVE_TEMP_KEY);
+function commitJson(store, json, keys) {
+  if (!writeWithQuotaRetry(store, keys.temp, json, keys)) {
+    safeRemove(store, keys.temp);
     return false;
   }
-  rotateBackups(store, json);
-  const ok = writeWithQuotaRetry(store, SAVE_KEY, json);
-  safeRemove(store, SAVE_TEMP_KEY);
+  rotateBackups(store, json, keys);
+  const ok = writeWithQuotaRetry(store, keys.primary, json, keys);
+  safeRemove(store, keys.temp);
   return ok;
 }
 
@@ -236,15 +302,18 @@ export function createDefaultSave() {
 }
 
 /**
- * Persist a live state (with backup rotation). False when storage is missing or the write failed.
+ * Persist a live state to a save slot ('auto' | 'manual', default 'auto') with backup rotation.
+ * False when storage is missing or the write failed.
  * @param {object|null|undefined} state
+ * @param {{slot?: SaveSlot}} [opts]
  * @returns {boolean}
  */
-export function writeSave(state) {
+export function writeSave(state, { slot = 'auto' } = {}) {
   const store = getStore();
   if (!store || !state || typeof state !== 'object') return false;
+  const keys = getSaveSlotKeys(slot);
   try {
-    return commitJson(store, JSON.stringify(buildSavePayload(state)));
+    return commitJson(store, JSON.stringify(buildSavePayload(state)), keys);
   } catch (err) {
     console.warn('Failed to write save:', err);
     return false;
@@ -258,6 +327,8 @@ export function writeSave(state) {
 /** @returns {LoadInfo} */
 function emptyLoadInfo() {
   return {
+    /** 'auto' | 'manual' | null. */
+    slot: null,
     /** 'primary' | 'backup1' | 'backup2' | null (nothing loaded). */
     source: null,
     key: null,
@@ -299,13 +370,14 @@ function hydrateRawSave(parsed) {
 }
 
 /**
- * First parseable save among primary, bak1, bak2.
+ * First parseable save among primary, bak1, bak2 for a slot.
  * @param {SaveStore} store
+ * @param {SlotKeys} [keys]
  * @param {LoadInfo} [info]  receives the ids of unparseable sources
  * @returns {{src: {id: SaveSourceId, key: string}, parsed: RawSave}|null}
  */
-function findStoredSave(store, info) {
-  for (const src of SOURCES) {
+function findStoredSave(store, keys = SLOT_KEYS.auto, info) {
+  for (const src of keys.sources) {
     const text = safeGet(store, src.key);
     if (text === null) continue;
     const parsed = parseStoredSave(text);
@@ -316,16 +388,19 @@ function findStoredSave(store, info) {
 }
 
 /**
- * Load the first good save (primary, then backups): migrated, normalized and repaired.
- * Null when there is none. Details via getLastLoadInfo().
+ * Load the first good save in `slot` ('auto' | 'manual', default 'auto'): primary, then backups;
+ * migrated, normalized and repaired. Null when there is none. Details via getLastLoadInfo().
+ * @param {{slot?: SaveSlot}} [opts]
  * @returns {SaveState|null}
  */
-export function loadSave() {
+export function loadSave({ slot = 'auto' } = {}) {
+  const keys = getSaveSlotKeys(slot);
   const info = emptyLoadInfo();
+  info.slot = keys.slot;
   lastLoadInfo = info;
   const store = getStore();
   if (!store) return null;
-  for (const src of SOURCES) {
+  for (const src of keys.sources) {
     const text = safeGet(store, src.key);
     if (text === null) continue;
     const parsed = parseStoredSave(text);
@@ -337,12 +412,13 @@ export function loadSave() {
     try {
       hydrated = hydrateRawSave(parsed);
     } catch (err) {
-      console.warn(`Failed to load save (${src.id}):`, err);
+      console.warn(`Failed to load save (${keys.slot}/${src.id}):`, err);
       info.corrupt.push(src.id);
       continue;
     }
     const { state, mig, changed, repairs } = hydrated;
     Object.assign(info, {
+      slot: keys.slot,
       source: src.id,
       key: src.key,
       usedBackup: src.id !== 'primary',
@@ -355,7 +431,7 @@ export function loadSave() {
     // repairs below (their placement half needs world data that only main.js has). A save with
     // neither party nor location is not a real save; rewriting it would make it "continuable".
     if (src.id === 'primary' && isContinuable(parsed) && (mig.applied.length > 0 || changed)) {
-      info.rewritten = writeSave(state);
+      info.rewritten = writeSave(state, { slot: keys.slot });
     }
     const repaired = repairLoadedState(state);
     info.repairs = Array.from(new Set([...repairs, ...repaired.repairs]));
@@ -363,6 +439,46 @@ export function loadSave() {
     return repaired.state;
   }
   return null;
+}
+
+/**
+ * Read-only preview of a single save slot without mutating `lastLoadInfo` or rewriting storage.
+ * @param {SaveSlot} [slot='auto']
+ * @returns {{slot: SaveSlot, state: SaveState, summary: SaveSummary, usedBackup: boolean}|null}
+ */
+export function peekSaveSlot(slot = 'auto') {
+  const store = getStore();
+  if (!store) return null;
+  const keys = getSaveSlotKeys(slot);
+  for (const src of keys.sources) {
+    const text = safeGet(store, src.key);
+    if (text === null) continue;
+    const parsed = parseStoredSave(text);
+    if (!parsed || !isContinuable(parsed)) continue;
+    try {
+      const { state } = hydrateRawSave(parsed);
+      return {
+        slot: keys.slot,
+        state,
+        summary: summarizeSave(state),
+        usedBackup: src.id !== 'primary',
+      };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/**
+ * Read-only summaries for both save slots ('manual' and 'auto').
+ * @returns {{manual: ReturnType<typeof peekSaveSlot>, auto: ReturnType<typeof peekSaveSlot>}}
+ */
+export function listSaveSlots() {
+  return {
+    manual: peekSaveSlot('manual'),
+    auto: peekSaveSlot('auto'),
+  };
 }
 
 /**
@@ -378,18 +494,37 @@ function isContinuable(parsed) {
   );
 }
 
-/** @returns {boolean} true when a continuable save (primary or backup) is stored */
-export function hasSave() {
+/**
+ * True when a continuable save (primary or backup) is stored.
+ * When `slot` is provided ('auto' | 'manual'), checks only that slot; otherwise checks any slot.
+ * @param {SaveSlot} [slot]
+ * @returns {boolean}
+ */
+export function hasSave(slot) {
   const store = getStore();
   if (!store) return false;
-  return isContinuable(findStoredSave(store)?.parsed);
+  if (slot === 'auto' || slot === 'manual') {
+    return isContinuable(findStoredSave(store, getSaveSlotKeys(slot))?.parsed);
+  }
+  return (
+    isContinuable(findStoredSave(store, SLOT_KEYS.auto)?.parsed) ||
+    isContinuable(findStoredSave(store, SLOT_KEYS.manual)?.parsed)
+  );
 }
 
-/** Remove the save, its backups and any half-finished write (New Game). */
-export function clearSave() {
+/**
+ * Remove a save, its backups and any half-finished write.
+ * When `slot` is given ('auto' | 'manual'), clears only that slot; otherwise clears all slots.
+ * @param {{slot?: SaveSlot}} [opts]
+ */
+export function clearSave({ slot } = {}) {
   const store = getStore();
   if (!store) return;
-  for (const key of [SAVE_KEY, SAVE_TEMP_KEY, ...SAVE_BACKUP_KEYS]) safeRemove(store, key);
+  const slotsToClear = slot === 'auto' || slot === 'manual' ? [slot] : SAVE_SLOTS;
+  for (const s of slotsToClear) {
+    const keys = getSaveSlotKeys(s);
+    for (const key of [keys.primary, keys.temp, ...keys.backups]) safeRemove(store, key);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -398,18 +533,24 @@ export function clearSave() {
 
 /**
  * Pretty-printed export file for `state` (a live state) or, when omitted, for the stored save
- * (best valid of primary / backups). Returns null when there is nothing to export.
+ * (best valid of primary / backups in `slot`, falling back to the other slot when `slot` is omitted).
+ * Returns null when there is nothing to export.
  * @param {object|null} [state]
+ * @param {{slot?: SaveSlot}} [opts]
  * @returns {string|null}
  */
-export function exportSaveJson(state) {
+export function exportSaveJson(state, { slot } = {}) {
   /** @type {RawSave|null} */
   let payload = null;
   if (state && typeof state === 'object') {
     payload = buildSavePayload(state);
   } else {
     const store = getStore();
-    const found = store ? findStoredSave(store) : null;
+    const found = store
+      ? slot === 'auto' || slot === 'manual'
+        ? findStoredSave(store, getSaveSlotKeys(slot))
+        : findStoredSave(store, SLOT_KEYS.auto) || findStoredSave(store, SLOT_KEYS.manual)
+      : null;
     if (!found) return null;
     try {
       payload = serializeSaveState(hydrateRawSave(found.parsed).state);
@@ -473,13 +614,13 @@ function describeJsonType(v) {
 /**
  * Validate + normalize an exported save (or a raw save object as stored in localStorage).
  * Returns { ok: true, state, summary, written } or { ok: false, error } with a player-facing
- * message. With write: true (default) the imported save replaces the stored one; the previous
- * save is kept as backup 1 by the normal rotation.
+ * message. With write: true (default) the imported save replaces the stored save in `slot`
+ * (default 'auto'); the previous save in that slot is kept as backup 1 by the normal rotation.
  * @param {unknown} text  file contents
- * @param {{write?: boolean}} [opts]
+ * @param {{write?: boolean, slot?: SaveSlot}} [opts]
  * @returns {ImportResult}
  */
-export function importSaveJson(text, { write = true } = {}) {
+export function importSaveJson(text, { write = true, slot = 'auto' } = {}) {
   /**
    * @param {string} error
    * @returns {ImportResult}
@@ -526,7 +667,7 @@ export function importSaveJson(text, { write = true } = {}) {
     console.warn('Failed to import save:', err);
     return fail('The save could not be read.');
   }
-  if (write && !writeSave(state)) {
+  if (write && !writeSave(state, { slot })) {
     return fail('The save is valid but could not be written to browser storage (is it full or blocked?).');
   }
   return { ok: true, state, summary: summarizeSave(state), written: Boolean(write), fromVersion: rawSaveVersion(raw) };

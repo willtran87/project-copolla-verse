@@ -28,7 +28,7 @@ import { createTradeOfferModal } from '../ui/modals/tradeOfferModal.js';
 import { createChoiceModal } from '../ui/modals/choiceModal.js';
 import { createFossilChoiceModal } from '../ui/modals/fossilChoiceModal.js';
 import { createQuizModal } from '../ui/modals/quizModal.js';
-import { applyOptions, applySaveData, saveGame } from '../flows/saveFlow.js';
+import { applyOptions, applySaveData, getSaveSummary, saveGame } from '../flows/saveFlow.js';
 import { enterInterior, enterOpening, enterOverworld, enterProfIntro } from './modes.js';
 import { handleInteract } from '../flows/interactions/index.js';
 import { prepareWorld } from './prepareWorld.js';
@@ -146,48 +146,75 @@ export async function boot() {
   G.worldReadyPromise = null;
   let isEnteringWorld = false;
 
-  G.openingIntro = new OpeningIntro(scene, camera, vfx, uiRoot, {
-    onContinue: async () => {
-      if (isEnteringWorld) return;
-      isEnteringWorld = true;
-      try {
-        audio.unlock();
-        const saved = loadSave();
-        const loadInfo = getLastLoadInfo();
-        if (!saved || (!saved.party?.length && !saved.locationId)) return;
-        await ensureWorldReady('Loading Copolla Region...');
-        applySaveData(saved);
-        applyOptions(state.options, { persist: false });
-        // Load-time repair: an all-fainted party was healed by loadSave(); put the player outside
-        // the last Joe-Center (or on a walkable tile) instead of where they were saved.
-        const placement = resolveRepairPlacement(state, loadInfo, {
-          getDoorExitPosition: (id) => G.overworld?.getDoorExitPosition?.(id) || G.getDoorExitPosition(id),
-          isWalkable: (x, z) => isInsideWalkableFootprint(x, z),
-          fallback: { x: PALLET_FLY_X, z: PALLET_FLY_Z, yaw: Math.PI },
-        });
-        if (placement) Object.assign(state, placement);
-        G.overworld.setTrainerPosition(
-          state.playerPos?.x ?? PALLET_FLY_X,
-          state.playerPos?.z ?? PALLET_FLY_Z,
-          state.playerYaw ?? saved.playerYaw ?? Math.PI
-        );
-        if (state.locationId && state.locationId !== 'overworld') {
-          enterInterior(state.locationId, state.interiorPos || 'default', state.returnDoorId || null);
-        } else {
-          enterOverworld();
-        }
-        if (loadInfo?.usedBackup) {
-          G.hud.setToast('Your last save was damaged, so the previous backup was loaded.');
-        } else if (loadInfo?.placeAtHealCenter) {
-          G.hud.setToast('Your team was patched up at the Joe-Center.');
-        } else {
-          G.hud.setToast(`Welcome back to Copolla, ${state.playerName}!`);
-        }
-        G.hud.render(state);
-      } finally {
-        isEnteringWorld = false;
+  const formatSlotTime = (savedAt) => {
+    const ts = Number(savedAt);
+    if (!Number.isFinite(ts) || ts <= 0) return '';
+    try {
+      return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  };
+
+  const formatSlotChoiceLabel = (prefix, slotSummary) => {
+    const name = String(slotSummary.playerName || 'JOE').toUpperCase();
+    const badges = slotSummary.badgeCount ?? 0;
+    const loc = String(slotSummary.locationId || 'overworld').replace(/_/g, ' ');
+    const when = formatSlotTime(slotSummary.savedAt);
+    return `${prefix}: ${name} · ${badges} Badge${badges === 1 ? '' : 's'} · ${loc}${when ? ` (${when})` : ''}`;
+  };
+
+  const loadSavedSlot = async (requestedSlot) => {
+    if (isEnteringWorld) return;
+    isEnteringWorld = true;
+    try {
+      audio.unlock();
+      const summary = getSaveSummary();
+      const targetSlot =
+        requestedSlot === 'manual' || requestedSlot === 'auto'
+          ? requestedSlot
+          : summary.activeSlot || 'auto';
+      const saved = loadSave({ slot: targetSlot });
+      const loadInfo = getLastLoadInfo();
+      if (!saved || (!saved.party?.length && !saved.locationId)) return;
+      gameState.cancelPendingSave();
+      await ensureWorldReady('Loading Copolla Region...');
+      applySaveData(saved);
+      applyOptions(state.options, { persist: false });
+      // Load-time repair: an all-fainted party was healed by loadSave(); put the player outside
+      // the last Joe-Center (or on a walkable tile) instead of where they were saved.
+      const placement = resolveRepairPlacement(state, loadInfo, {
+        getDoorExitPosition: (id) => G.overworld?.getDoorExitPosition?.(id) || G.getDoorExitPosition(id),
+        isWalkable: (x, z) => isInsideWalkableFootprint(x, z),
+        fallback: { x: PALLET_FLY_X, z: PALLET_FLY_Z, yaw: Math.PI },
+      });
+      if (placement) Object.assign(state, placement);
+      G.overworld.setTrainerPosition(
+        state.playerPos?.x ?? PALLET_FLY_X,
+        state.playerPos?.z ?? PALLET_FLY_Z,
+        state.playerYaw ?? saved.playerYaw ?? Math.PI
+      );
+      if (state.locationId && state.locationId !== 'overworld') {
+        enterInterior(state.locationId, state.interiorPos || 'default', state.returnDoorId || null);
+      } else {
+        enterOverworld();
       }
-    },
+      const slotLabel = targetSlot === 'manual' ? 'Manual Save' : 'Auto Save';
+      if (loadInfo?.usedBackup) {
+        G.hud.setToast(`Your last ${slotLabel} was damaged, so the previous backup was loaded.`);
+      } else if (loadInfo?.placeAtHealCenter) {
+        G.hud.setToast(`Loaded ${slotLabel}. Your team was patched up at the Joe-Center.`);
+      } else {
+        G.hud.setToast(`Loaded ${slotLabel} — welcome back, ${state.playerName}!`);
+      }
+      G.hud.render(state);
+    } finally {
+      isEnteringWorld = false;
+    }
+  };
+
+  G.openingIntro = new OpeningIntro(scene, camera, vfx, uiRoot, {
+    onContinue: (slot) => loadSavedSlot(slot),
     onNewGame: async () => {
       if (isEnteringWorld) return;
       isEnteringWorld = true;
@@ -238,7 +265,7 @@ export async function boot() {
       }
     },
     onSave: () => {
-      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') saveGame(true);
+      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') saveGame(true, 'manual');
     },
     onToggleMute: (muted) => audio.setMuted(muted),
     onToggleMusic: (muted) => audio.setMusicMuted?.(muted),
@@ -293,7 +320,36 @@ export async function boot() {
       ensureJoedexUI().then((ui) => gameState.canOpenMenu() && ui.open(state, 'trainer'));
     },
     onSave: () => {
-      saveGame(true);
+      saveGame(true, 'manual');
+    },
+    onLoad: () => {
+      input.releaseAll();
+      const summary = getSaveSummary();
+      const manual = summary.slots?.manual || null;
+      const auto = summary.slots?.auto || null;
+      if (!manual && !auto) {
+        G.hud.setToast('No saved slots available yet. Press SAVE to create a Manual Save!');
+        return;
+      }
+      const choices = [];
+      if (manual) {
+        choices.push({
+          label: formatSlotChoiceLabel('Manual Save', manual),
+          onSelect: () => loadSavedSlot('manual'),
+        });
+      }
+      if (auto) {
+        choices.push({
+          label: formatSlotChoiceLabel('Auto Save', auto),
+          onSelect: () => loadSavedSlot('auto'),
+        });
+      }
+      choices.push({ label: 'Cancel', onSelect: () => {} });
+      G.choiceModal.open({
+        title: 'Load Save Slot',
+        message: 'Choose which save slot to load (unsaved progress since then will be replaced):',
+        choices,
+      });
     },
     onOptions: () => {
       input.releaseAll();

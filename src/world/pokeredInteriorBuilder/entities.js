@@ -178,6 +178,14 @@ function populateExactInteriorEntities(interiors, room, spec, tiles, style, spec
       ];
       for (const s of starters) {
         const sp = interiorTileToLocal(spec, s.tx, s.ty);
+        // Colored Fire/Water/Grass cradle ring beneath each starter Joeball for clear type identity
+        const ringMesh = new THREE.Mesh(
+          new THREE.RingGeometry(0.17, 0.26, 20),
+          new THREE.MeshBasicMaterial({ color: s.fallback, side: THREE.DoubleSide })
+        );
+        ringMesh.rotation.x = -Math.PI * 0.5;
+        ringMesh.position.set(sp.x, 0.825, sp.z);
+        room.group.add(ringMesh);
         const ballEnt = {
           id: `ball_${s.speciesId}`,
           kind: 'starter_ball',

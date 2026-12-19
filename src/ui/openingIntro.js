@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { SPECIES, SPECIES_LIST } from '../data/creatures.js';
 import { BADGE_LIST } from '../data/trainers.js';
-import { hasSave, loadSave } from '../engine/saveSystem.js';
+import { listSaveSlots } from '../engine/saveSystem.js';
 import { input } from '../engine/input.js';
 import { audio } from '../engine/audio.js';
 import { GB_FPS, gbFrames, STAGE_Y, STINGER_DURATION, SHOWCASE_HOLD_DURATION, SLIDE_OUT_DURATION, SLIDE_IN_DURATION } from './openingIntro/constants.js';
@@ -543,24 +543,112 @@ export class OpeningIntro {
     audio.playCreatureCry?.(activeId);
   }
 
-  _resolveSaveSummary() {
+  _resolveSaveSlots() {
+    let manual = null;
+    let auto = null;
     if (this.saveSummary && typeof this.saveSummary === 'object') {
-      if (this.saveSummary.hasSave === false) return null;
-      if (
+      if (this.saveSummary.hasSave === false) {
+        return { manual: null, auto: null, primarySlot: null, secondarySlot: null };
+      }
+      if (this.saveSummary.slots && typeof this.saveSummary.slots === 'object') {
+        manual = this.saveSummary.slots.manual || null;
+        auto = this.saveSummary.slots.auto || null;
+      } else if (
         this.saveSummary.party?.length > 0 ||
         this.saveSummary.hasSave ||
         (this.saveSummary.locationId && this.saveSummary.locationId !== 'overworld')
       ) {
-        return this.saveSummary;
+        auto = { slot: 'auto', label: 'AUTO SAVE', ...this.saveSummary };
       }
     }
-    if (hasSave()) {
-      const saved = loadSave();
-      if (saved && (saved.party?.length > 0 || saved.locationId || saved.playerName)) {
-        return saved;
-      }
+    if (!manual && !auto) {
+      const raw = listSaveSlots();
+      if (raw.manual?.state) manual = { slot: 'manual', label: 'MANUAL SAVE', ...raw.manual.state };
+      if (raw.auto?.state) auto = { slot: 'auto', label: 'AUTO SAVE', ...raw.auto.state };
     }
-    return null;
+    if (!manual && !auto) {
+      return { manual: null, auto: null, primarySlot: null, secondarySlot: null };
+    }
+    const primarySlot =
+      manual && auto
+        ? (Number(manual.savedAt) || 0) >= (Number(auto.savedAt) || 0)
+          ? 'manual'
+          : 'auto'
+        : manual
+        ? 'manual'
+        : 'auto';
+    const secondarySlot = manual && auto ? (primarySlot === 'manual' ? 'auto' : 'manual') : null;
+    return { manual, auto, primarySlot, secondarySlot };
+  }
+
+  _formatSavedTime(savedAt) {
+    const ts = Number(savedAt);
+    if (!Number.isFinite(ts) || ts <= 0) return '';
+    try {
+      return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  }
+
+  _buildSaveCardHtml(slotData, otherSlotData = null) {
+    if (!slotData) return '';
+    const slotLabel = slotData.slot === 'manual' ? 'MANUAL SAVE' : 'AUTO SAVE';
+    const badges = slotData.badgeCount ?? slotData.badges?.size ?? slotData.badges?.length ?? 0;
+    const caught = slotData.caughtCount ?? slotData.joedexCaught?.size ?? slotData.joedexCaught?.length ?? 0;
+    const money = slotData.money ?? 0;
+    const playerName = escapeHtml((slotData.playerName || 'JOE').toUpperCase());
+    const when = this._formatSavedTime(slotData.savedAt);
+    const otherBadges = otherSlotData
+      ? otherSlotData.badgeCount ?? otherSlotData.badges?.size ?? otherSlotData.badges?.length ?? 0
+      : 0;
+    const otherLabel = otherSlotData?.slot === 'manual' ? 'MANUAL' : 'AUTO';
+    return `
+      <div class="pkred-box pkred-save-box" id="pkred-save-box" aria-label="Save Summary">
+        <div class="pkred-save-row" style="border-bottom:2px solid #181818;padding-bottom:4px;margin-bottom:4px;">
+          <span class="pkred-save-key">SLOT</span>
+          <span class="pkred-save-val" style="color:${slotData.slot === 'manual' ? '#b91c1c' : '#1d4ed8'};">${slotLabel}</span>
+        </div>
+        <div class="pkred-save-row">
+          <span class="pkred-save-key">PLAYER</span>
+          <span class="pkred-save-val">${playerName}</span>
+        </div>
+        <div class="pkred-save-row">
+          <span class="pkred-save-key">BADGES</span>
+          <span class="pkred-save-val">${badges}/${BADGE_LIST.length || 8}</span>
+        </div>
+        <div class="pkred-save-row">
+          <span class="pkred-save-key">JOEDEX</span>
+          <span class="pkred-save-val">${caught}/${SPECIES_LIST.length}</span>
+        </div>
+        <div class="pkred-save-row">
+          <span class="pkred-save-key">MONEY</span>
+          <span class="pkred-save-val">₽${money.toLocaleString()}</span>
+        </div>
+        ${
+          when
+            ? `<div class="pkred-save-row"><span class="pkred-save-key">SAVED</span><span class="pkred-save-val">${escapeHtml(when)}</span></div>`
+            : ''
+        }
+        ${
+          otherSlotData
+            ? `<div class="pkred-save-row" style="border-top:1px dashed #64748b;padding-top:4px;margin-top:4px;opacity:0.82;"><span class="pkred-save-key">${otherLabel}</span><span class="pkred-save-val">${otherBadges}/${BADGE_LIST.length || 8} BADGES</span></div>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  _updateSavePreviewForFocus() {
+    if (!this._resolvedSlots?.primarySlot) return;
+    const focusedItem = this._menuItems[this.menuIdx];
+    const previewSlot = focusedItem?.slot || this._resolvedSlots.primarySlot;
+    const activeData = previewSlot === 'manual' ? this._resolvedSlots.manual : this._resolvedSlots.auto;
+    const otherData = previewSlot === 'manual' ? this._resolvedSlots.auto : this._resolvedSlots.manual;
+    const box = this.el.querySelector('#pkred-save-box');
+    if (box && activeData) {
+      box.outerHTML = this._buildSaveCardHtml(activeData, otherData);
+    }
   }
 
   _moveMenuCursor(delta) {
@@ -577,13 +665,15 @@ export class OpeningIntro {
       const cursorEl = btn.querySelector('.opening-cursor');
       if (cursorEl) cursorEl.textContent = active ? '▶' : ' ';
     });
+    this._updateSavePreviewForFocus();
   }
 
   _activateMenuItem(id) {
     audio.unlock?.();
     audio.playSelect?.();
-    if (id === 'continue') {
-      this.handlers.onContinue?.();
+    const item = this._menuItems.find((m) => m.id === id);
+    if (id === 'continue' || id === 'continue_alt') {
+      this.handlers.onContinue?.(item?.slot || this._resolvedSlots?.primarySlot || 'auto');
     } else if (id === 'newgame') {
       this.handlers.onNewGame?.();
     } else if (id === 'options') {
@@ -672,15 +762,26 @@ export class OpeningIntro {
     }
 
     // 'menu' (Pokémon Red main_menu.asm)
-    const saved = this._resolveSaveSummary();
+    const slots = this._resolveSaveSlots();
+    this._resolvedSlots = slots;
     this._menuItems = [];
-    if (saved) this._menuItems.push({ id: 'continue' });
+    if (slots.primarySlot) this._menuItems.push({ id: 'continue', slot: slots.primarySlot });
+    if (slots.secondarySlot) this._menuItems.push({ id: 'continue_alt', slot: slots.secondarySlot });
     this._menuItems.push({ id: 'newgame' }, { id: 'options' }, { id: 'replay' });
     if (this.menuIdx >= this._menuItems.length) this.menuIdx = 0;
 
     const menuEntries = [];
-    if (saved) {
-      menuEntries.push({ id: 'continue', elId: 'btn-menu-continue', label: 'CONTINUE' });
+    if (slots.primarySlot) {
+      const primaryLabel = slots.secondarySlot
+        ? slots.primarySlot === 'manual'
+          ? 'CONTINUE (MANUAL)'
+          : 'CONTINUE (AUTO)'
+        : 'CONTINUE';
+      menuEntries.push({ id: 'continue', elId: 'btn-menu-continue', label: primaryLabel });
+    }
+    if (slots.secondarySlot) {
+      const altLabel = slots.secondarySlot === 'manual' ? 'LOAD MANUAL SAVE' : 'LOAD AUTO SAVE';
+      menuEntries.push({ id: 'continue_alt', elId: 'btn-menu-continue-alt', label: altLabel });
     }
     menuEntries.push(
       { id: 'newgame', elId: 'btn-menu-newgame', label: 'NEW GAME' },
@@ -700,34 +801,10 @@ export class OpeningIntro {
       })
       .join('');
 
-    const saveCardHtml = saved
-      ? (() => {
-          const badges = saved.badgeCount ?? saved.badges?.size ?? saved.badges?.length ?? 0;
-          const caught = saved.caughtCount ?? saved.joedexCaught?.size ?? saved.joedexCaught?.length ?? 0;
-          const money = saved.money ?? 0;
-          const playerName = escapeHtml((saved.playerName || 'JOE').toUpperCase());
-          return `
-            <div class="pkred-box pkred-save-box" aria-label="Save Summary">
-              <div class="pkred-save-row">
-                <span class="pkred-save-key">PLAYER</span>
-                <span class="pkred-save-val">${playerName}</span>
-              </div>
-              <div class="pkred-save-row">
-                <span class="pkred-save-key">BADGES</span>
-                <span class="pkred-save-val">${badges}/${BADGE_LIST.length || 8}</span>
-              </div>
-              <div class="pkred-save-row">
-                <span class="pkred-save-key">JOEDEX</span>
-                <span class="pkred-save-val">${caught}/${SPECIES_LIST.length}</span>
-              </div>
-              <div class="pkred-save-row">
-                <span class="pkred-save-key">MONEY</span>
-                <span class="pkred-save-val">₽${money.toLocaleString()}</span>
-              </div>
-            </div>
-          `;
-        })()
-      : '';
+    const focusedSlot = this._menuItems[this.menuIdx]?.slot || slots.primarySlot;
+    const previewData = focusedSlot === 'manual' ? slots.manual : slots.auto;
+    const otherData = focusedSlot === 'manual' ? slots.auto : slots.manual;
+    const saveCardHtml = this._buildSaveCardHtml(previewData, otherData);
 
     this.el.innerHTML = `
       <div class="pkred-menu-layout">

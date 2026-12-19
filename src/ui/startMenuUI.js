@@ -209,7 +209,8 @@ export class StartMenuUI {
       { id: 'bag', icon: '🎒', label: 'BAG', meta: 'B', desc: 'Use Medicine, Joeballs, Stones, TMs & Key Items.' },
       { id: 'trainercard', icon: '🪪', label: escapeHtml(playerName), meta: 'CARD', desc: 'View Trainer Card, play time & Copolla Gym Badges.' },
       { id: 'townmap', icon: '🗺️', label: 'TOWN MAP', meta: 'FLY', desc: 'Explore Copolla landmarks & Fly to visited towns.' },
-      { id: 'save', icon: '💾', label: 'SAVE', meta: '', desc: 'Save your adventure progress right now.' },
+      { id: 'save', icon: '💾', label: 'SAVE', meta: 'MANUAL', desc: 'Save your progress to the intentional Manual Save slot.' },
+      { id: 'load', icon: '📂', label: 'LOAD', meta: 'SLOTS', desc: 'Load your Manual Save or Auto Save slot.' },
       { id: 'options', icon: '⚙️', label: 'OPTION', meta: '', desc: 'Adjust text speed, battle rules, graphics & audio.' },
       { id: 'help', icon: '❔', label: 'HELP', meta: '', desc: 'See the controls for keyboard, gamepad & touch, plus tips.' },
       { id: 'title', icon: '🏠', label: 'TITLE', meta: '', desc: 'Return to the title screen.' },
@@ -281,6 +282,7 @@ export class StartMenuUI {
         else if (action === 'townmap') (this.handlers.onTownMap || this.handlers.onMap)?.();
         else if (action === 'trainercard') this.handlers.onTrainerCard?.();
         else if (action === 'save') this.handlers.onSave?.();
+        else if (action === 'load') this.handlers.onLoad?.();
         else if (action === 'options') this.handlers.onOptions?.();
         else if (action === 'title') (this.handlers.onTitleScreen || this.handlers.onTitle)?.();
       });
