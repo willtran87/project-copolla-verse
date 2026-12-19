@@ -244,8 +244,26 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
         continue;
       }
 
-      // Close bedroom_2f north wall continuously across (0..2, 0) behind the PC & desk (collision unchanged)
-      if (roomId === 'bedroom_2f' && ty === 0 && tx >= 0 && tx <= 2) {
+      // Close north-wall y = 0 furniture-backing black-void holes continuously (collision / tiles untouched).
+      // cerulean_trashed_house keeps (3, 0) open as the canonical Rocket burglary exit hole!
+      const isNorthWallFill =
+        ty === 0 &&
+        ((roomId === 'bedroom_2f' && tx >= 0 && tx <= 2) ||
+          (roomId === 'house_1f' && tx >= 0 && tx <= 1) ||
+          ((roomId === 'rival_house' ||
+            roomId === 'fuji_house' ||
+            roomId === 'route16_fly_house' ||
+            roomId === 'route2_aide_house' ||
+            roomId === 'route5_daycare') &&
+            (tx <= 1 || tx === 3)) ||
+          (roomId === 'prof_lab' && tx >= 4 && tx <= 9) ||
+          (roomId === 'fighting_dojo' && tx >= 4 && tx <= 5) ||
+          (roomId === 'vermilion_gym' && tx === 7) ||
+          (roomId === 'cinnabar_gym' && ((tx >= 2 && tx <= 5) || (tx >= 10 && tx <= 11))) ||
+          (roomId === 'cerulean_trashed_house' && (tx === 2 || (tx >= 6 && tx <= 7))) ||
+          (roomId === 'bike_shop' && tx === 5) ||
+          (roomId === 'celadon_dept_elevator' && tx === 3));
+      if (isNorthWallFill) {
         wallEdgeXforms.push({ x, y: 0.815, z });
         wallBaseboardXforms.push({ x, y: 0.10, z });
         wallWainscotXforms.push({ x, y: 0.88, z });
@@ -364,10 +382,9 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
         } else if (roomId === 'prof_lab' && (ty === 6 || ty === 7) && ((tx >= 0 && tx <= 3) || (tx >= 6 && tx <= 9))) {
           // Twin Lab Bookshelves (back-to-back bank: ty=6 faces north, ty=7 faces south)
           shelfXforms.push({ x, y: 0, z, ry: ty === 6 ? Math.PI : 0 });
-        } else if (roomId === 'prof_lab' && (ty === 0 || ty === 1) && tx >= 6 && tx <= 9) {
-          // North Lab Bookshelves along y=0, low research bench along y=1
-          if (ty === 0) shelfXforms.push({ x, y: 0, z, ry: 0 });
-          else lowShelfXforms.push({ x, y: 0, z, ry: 0 });
+        } else if (roomId === 'prof_lab' && ty === 1 && tx >= 6 && tx <= 9) {
+          // Tall north lab bookshelves sitting flush against the continuous y = 0 north wall
+          shelfXforms.push({ x, y: 0, z: z - 0.14, ry: 0 });
         } else if (!heroSuppressed(tx, ty)) {
           tableXforms.push({ x, y: 0, z });
         }
@@ -419,12 +436,8 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
           if (ty === 4) addDecorativeTv(grp, x, z + S * 0.4, true);
         } else if (roomId === 'house_1f' && tx === 3 && ty === 1) {
           addDecorativeTv(grp, x, z, false);
-        } else if ((roomId === 'rival_house' || roomId === 'fuji_house') && tx === 3 && ty === 0) {
-          addWallPlaque(grp, x, z - S * 0.34, { kind: roomId === 'rival_house' ? 'town_map' : 'scroll', y: 1.48, w: 1.08, h: 0.74 });
         } else if ((roomId === 'rival_house' || roomId === 'fuji_house' || roomId === 'celadon_mansion_roof_house') && (tx === 0 || tx === 7) && (ty === 6 || ty === 7)) {
           if (ty === 6) addCornerPlanter(grp, x, z + S * 0.5, 1.02);
-        } else if (roomId === 'prof_lab' && tx === 5 && ty === 0) {
-          addWallPlaque(grp, x, z - S * 0.36, { kind: 'diploma', y: 1.52, w: 1.02, h: 0.74 });
         } else if (roomId === 'joe_center' && (tx === 6 || tx === 7) && (ty === 6 || ty === 7)) {
           if (tx === 6 && ty === 6) addWaitingLoungeSofa(grp, x + S * 0.5, z + S * 0.5, { width: S * 1.88, sofaHex: 0xe11d48, woodHex: 0x94a3b8 });
         } else if (roomId === 'joe_center' && (tx === 0 || tx === 1 || tx === 12 || tx === 13) && (ty === 6 || ty === 7)) {
@@ -535,8 +548,42 @@ export function buildExactPokeredInterior(interiors, roomId, idx, spec) {
       addTuckedDiningChair(grp, l.x, l.z, Math.PI * 0.5, 0x78350f, cushion);
       addTuckedDiningChair(grp, r.x, r.z, -Math.PI * 0.5, 0x78350f, cushion);
     }
+    if (roomId === 'rival_house' || roomId === 'fuji_house') {
+      const wallPt = interiorTileToLocal(spec, 3, 0);
+      addWallPlaque(grp, wallPt.x, wallPt.z + S * 0.5 + 0.045, {
+        kind: roomId === 'rival_house' ? 'town_map' : 'scroll',
+        y: 1.48,
+        w: 1.04,
+        h: 0.72,
+      });
+    }
+  } else if (roomId === 'route16_fly_house' || roomId === 'route2_aide_house' || roomId === 'route5_daycare') {
+    const wallPt = interiorTileToLocal(spec, 3, 0);
+    addWallPlaque(grp, wallPt.x, wallPt.z + S * 0.5 + 0.045, {
+      kind: roomId === 'route5_daycare' ? 'town_map' : 'scroll',
+      y: 1.48,
+      w: 0.98,
+      h: 0.68,
+    });
   } else if (roomId === 'prof_lab') {
     addLabOakDeskWithPokedexes(grp, spec);
+    const diplPt = interiorTileToLocal(spec, 5, 0);
+    addWallPlaque(grp, diplPt.x, diplPt.z + S * 0.5 + 0.045, {
+      kind: 'diploma',
+      y: 1.52,
+      w: 1.00,
+      h: 0.72,
+    });
+  } else if (roomId === 'fighting_dojo') {
+    for (const tx of [4, 5]) {
+      const sp = interiorTileToLocal(spec, tx, 0);
+      addWallPlaque(grp, sp.x, sp.z + S * 0.5 + 0.045, {
+        kind: 'scroll',
+        y: 1.48,
+        w: 0.92,
+        h: 0.78,
+      });
+    }
   } else if (roomId === 'joe_center') {
     addClinicalWallDecor(grp, spec, { nurseX: 3, wallY: 0, doorXs: [10, 12] });
   } else if (roomId === 'indigo_lobby') {

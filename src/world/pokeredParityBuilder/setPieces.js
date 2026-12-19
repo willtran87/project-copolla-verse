@@ -627,11 +627,92 @@ function buildCopycatDeskAndPlant(group, spec, pal) {
   group.add(rugInner);
 }
 
+function buildHouseWallMap(group, spec) {
+  // Tasteful framed Kanto map / picture mounted flush on the solid south face of (3, 0)
+  const pt = interiorTileToLocal(spec, 3, 0);
+  const grp = new THREE.Group();
+  grp.position.set(pt.x, 1.48, pt.z + S * 0.5 + 0.03);
+  group.add(grp);
+
+  const frameMat = getStdMat(0x5c3416, { roughness: 0.8, flatShading: true });
+  const matBoard = getStdMat(0xfef3c7, { roughness: 0.88, flatShading: true });
+  const seaMat = getStdMat(0x38bdf8, { roughness: 0.65, flatShading: true });
+  const landMat = getStdMat(0x4ade80, { roughness: 0.84, flatShading: true });
+  const ridgeMat = getStdMat(0x16a34a, { roughness: 0.86, flatShading: true });
+  const pinMat = getStdMat(0xdc2626, { roughness: 0.55, flatShading: true });
+
+  const frame = new THREE.Mesh(sharedGeo('houseMapFrame', () => new THREE.BoxGeometry(0.96, 0.72, 0.055)), frameMat);
+  grp.add(frame);
+  const backing = new THREE.Mesh(sharedGeo('houseMapBack', () => new THREE.BoxGeometry(0.84, 0.60, 0.03)), matBoard);
+  backing.position.z = 0.022;
+  grp.add(backing);
+  const ocean = new THREE.Mesh(sharedGeo('houseMapSea', () => new THREE.BoxGeometry(0.76, 0.52, 0.02)), seaMat);
+  ocean.position.z = 0.034;
+  grp.add(ocean);
+  const islandA = new THREE.Mesh(sharedGeo('houseMapLandA', () => new THREE.BoxGeometry(0.46, 0.30, 0.024)), landMat);
+  islandA.position.set(-0.08, 0.05, 0.038);
+  grp.add(islandA);
+  const islandB = new THREE.Mesh(sharedGeo('houseMapLandB', () => new THREE.BoxGeometry(0.20, 0.24, 0.024)), ridgeMat);
+  islandB.position.set(0.18, -0.02, 0.039);
+  grp.add(islandB);
+  const pin = new THREE.Mesh(sharedGeo('houseMapPin', () => new THREE.BoxGeometry(0.065, 0.065, 0.03)), pinMat);
+  pin.position.set(-0.14, 0.02, 0.044);
+  grp.add(pin);
+  return grp;
+}
+
+function buildFloorTvMesh(group, spec, tx, ty) {
+  // Crisp low-poly CRT TV on a warm wood stand matching house_1f
+  const pt = interiorTileToLocal(spec, tx, ty);
+  const grp = new THREE.Group();
+  grp.position.set(pt.x, 0, pt.z);
+  group.add(grp);
+
+  const woodMat = getStdMat(0x78350f, { roughness: 0.8, flatShading: true });
+  const trimMat = getStdMat(0x5c2d14, { roughness: 0.84, flatShading: true });
+  const bodyMat = getStdMat(0x334155, { roughness: 0.62, flatShading: true });
+  const bezelMat = getStdMat(0x1e293b, { roughness: 0.72, flatShading: true });
+  const screenMat = getStdMat(0x38bdf8, { roughness: 0.28, flatShading: true });
+  const metalMat = getStdMat(0x94a3b8, { roughness: 0.48, metalness: 0.28, flatShading: true });
+
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.46, 0.66), woodMat);
+  stand.position.y = 0.23;
+  stand.castShadow = true;
+  grp.add(stand);
+  const shelfLine = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.04, 0.68), trimMat);
+  shelfLine.position.y = 0.22;
+  grp.add(shelfLine);
+  const casing = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.56, 0.52), bodyMat);
+  casing.position.y = 0.74;
+  casing.castShadow = true;
+  grp.add(casing);
+  const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.44, 0.04), bezelMat);
+  bezel.position.set(-0.02, 0.75, 0.25);
+  grp.add(bezel);
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.03), screenMat);
+  screen.position.set(-0.04, 0.75, 0.268);
+  grp.add(screen);
+  const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.04, 8), metalMat);
+  knob.rotation.x = Math.PI * 0.5;
+  knob.position.set(0.28, 0.80, 0.27);
+  grp.add(knob);
+  for (const [ax, rz] of [
+    [-0.10, 0.42],
+    [0.10, -0.42],
+  ]) {
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 5), metalMat);
+    ant.position.set(ax, 1.14, -0.04);
+    ant.rotation.z = rz;
+    grp.add(ant);
+  }
+  return grp;
+}
+
 function buildViridianSchoolDetails(group, spec, pal) {
-  // Crisp green classroom blackboard spanning (3..4, 0) on the north wall
+  // Crisp green classroom blackboard spanning (3..4, 0) mounted flush onto the south face of the north wall
   const boardPt = interiorTileToLocal(spec, 3.5, 0);
   const grp = new THREE.Group();
-  grp.position.set(boardPt.x, 0, boardPt.z + 0.18);
+  grp.position.set(boardPt.x, 0, boardPt.z + S * 0.5 + 0.08);
   group.add(grp);
 
   const frameMat = getStdMat(0x5c3416, { roughness: 0.8, flatShading: true });
@@ -1179,5 +1260,5 @@ export {
   buildFloorRunnerLayer, isGuardCounterTile, getGuardCounterYaw, getGuardDeskBlotterTile,
   getGuardCounterGeo, getGuardBlotterGeo, buildCopycatBedAndSnes, buildCopycatDeskAndPlant,
   buildViridianSchoolDetails, buildCeladonDinerDetails, buildCeladonHotelDetails,
-  buildHouseDiningDetails, buildStaircaseMesh, buildPortalArchway,
+  buildHouseDiningDetails, buildHouseWallMap, buildFloorTvMesh, buildStaircaseMesh, buildPortalArchway,
 };
