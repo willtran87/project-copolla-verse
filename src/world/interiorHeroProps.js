@@ -164,7 +164,7 @@ export const HERO_ROOM_PROPS = {
       suppress: rect(6, 3, 8, 3),
       skipMat: /gloss$/i,
     },
-    { url: HERO_URLS.pcTerminal, h: 1.4, tiles: [[4, 0]], yaw: 'auto' },
+    { url: HERO_URLS.pcTerminal, h: 1.4, at: [4, 0.86], yaw: 0, suppress: [[4, 0]] },
   ],
   bills_cottage: [
     { url: HERO_URLS.cryoTank, h: 1.9, scale: [0.76, 1.0, 0.76], at: [1, 2], yaw: 0, suppress: [[1, 2]] },

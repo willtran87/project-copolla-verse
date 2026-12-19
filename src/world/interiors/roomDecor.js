@@ -335,29 +335,7 @@ export const roomDecorMethods = {
         );
       }
     }
-    // Wall TV for the two family houses (previously unreachable: the chain above already
-    // matched house_1f / rival_house for their portraits).
-    if (roomId === 'house_1f' || roomId === 'rival_house') {
-      const tvSpot = findNorthWallWorld(0, used);
-      if (tvSpot) {
-        const tvTex = createJoeTvScreenTexture(roomId === 'rival_house' ? 'standby' : 'news');
-        const tvFrame = new THREE.Mesh(getBoxGeo(0.92, 0.62, 0.08), getStdMat(0x1e293b, 0.62));
-        tvFrame.position.set(tvSpot.x, 1.48, tvSpot.z + 0.02);
-        room.group.add(tvFrame);
-        const tvScr = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.78, 0.50),
-          getStdMat(0xffffff, {
-            map: tvTex,
-            emissive: 0xffffff,
-            emissiveMap: tvTex,
-            emissiveIntensity: 0.62,
-            flatShading: false,
-          })
-        );
-        tvScr.position.set(tvSpot.x, 1.48, tvSpot.z + 0.066);
-        room.group.add(tvScr);
-        used.push(tvSpot.x);
-      }
-    }
+    // Note: house_1f already has its iconic floor-standing CRT TV at (3, 1), and
+    // rival_house mounts its framed Town Map plaque on the solid north wall at (3, 0).
   },
 };

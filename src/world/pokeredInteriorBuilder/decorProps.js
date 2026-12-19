@@ -132,42 +132,75 @@ function addDecorativeTv(group, x, z, withSnes = false) {
 }
 
 function addCornerPlanter(group, x, z, scale = 1.0, baseW = 0.92, baseD = 1.98) {
-  // Grounded low planter plinth so 1×2 PROP collider footprint reads cleanly with zero invisible edges
-  const plinth = new THREE.Mesh(
-    sharedGeo(`planter_plinth_${baseW}_${baseD}`, () => new THREE.BoxGeometry(baseW, 0.14, baseD)),
-    getStdMat(0x78350f, { roughness: 0.84, flatShading: true })
-  );
-  plinth.position.set(x, 0.07, z);
-  plinth.receiveShadow = true;
-  group.add(plinth);
-  const geo = sharedGeo('corner_planter_v1', () => {
-    const saucer = new THREE.CylinderGeometry(0.36, 0.34, 0.06, 8);
+  // Floor-seated octagonal terracotta ficus pot + companion ceramic ferns (no dark rectangular coffin plinths!)
+  const ficusGeo = sharedGeo('corner_planter_v1', () => {
+    const saucer = new THREE.CylinderGeometry(0.36, 0.34, 0.05, 8);
     const pot = new THREE.CylinderGeometry(0.34, 0.25, 0.44, 8);
-    const rim = new THREE.CylinderGeometry(0.38, 0.36, 0.08, 8);
+    const rim = new THREE.CylinderGeometry(0.38, 0.35, 0.07, 8);
     const soil = new THREE.CylinderGeometry(0.31, 0.31, 0.04, 8);
-    const trunk = new THREE.CylinderGeometry(0.07, 0.10, 0.44, 6);
-    const c1 = new THREE.DodecahedronGeometry(0.42, 0);
-    const c2 = new THREE.DodecahedronGeometry(0.30, 0);
+    const trunk = new THREE.CylinderGeometry(0.065, 0.095, 0.46, 6);
+    const c1 = new THREE.DodecahedronGeometry(0.41, 0);
+    const c2 = new THREE.DodecahedronGeometry(0.29, 0);
     const c3 = new THREE.DodecahedronGeometry(0.24, 0);
+    const c4 = new THREE.DodecahedronGeometry(0.22, 0);
     const merged = mergePartGeometries([
-      { geo: saucer, pos: [0, 0.03, 0], color: 0x7c2d12 },
+      { geo: saucer, pos: [0, 0.025, 0], color: 0x7c2d12 },
       { geo: pot, pos: [0, 0.26, 0], color: 0xb45309 },
-      { geo: rim, pos: [0, 0.48, 0], color: 0xc2410c },
-      { geo: soil, pos: [0, 0.50, 0], color: 0x451a03 },
-      { geo: trunk, pos: [0, 0.70, 0], color: 0x78350f },
-      { geo: c1, pos: [0, 1.02, 0], color: 0x15803d },
-      { geo: c2, pos: [0.16, 1.24, -0.08], color: 0x16a34a },
-      { geo: c3, pos: [-0.14, 1.20, 0.10], color: 0x22c55e },
+      { geo: rim, pos: [0, 0.485, 0], color: 0xc2410c },
+      { geo: soil, pos: [0, 0.505, 0], color: 0x451a03 },
+      { geo: trunk, pos: [0, 0.72, 0], color: 0x78350f },
+      { geo: c1, pos: [0, 1.04, 0], color: 0x15803d },
+      { geo: c2, pos: [0.17, 1.24, -0.09], color: 0x16a34a },
+      { geo: c3, pos: [-0.15, 1.20, 0.11], color: 0x22c55e },
+      { geo: c4, pos: [0.02, 1.40, 0.03], color: 0x22c55e },
     ]);
-    [saucer, pot, rim, soil, trunk, c1, c2, c3].forEach((g) => g.dispose());
+    [saucer, pot, rim, soil, trunk, c1, c2, c3, c4].forEach((g) => g.dispose());
     return merged;
   });
-  const m = new THREE.Mesh(geo, getStdMat(0xffffff, { roughness: 0.8, flatShading: true, vertexColors: true }));
-  m.position.set(x, 0, z);
-  m.scale.setScalar(scale);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  group.add(m);
+  const fernGeo = sharedGeo('corner_fern_v1', () => {
+    const saucer = new THREE.CylinderGeometry(0.24, 0.22, 0.04, 8);
+    const pot = new THREE.CylinderGeometry(0.21, 0.16, 0.28, 8);
+    const rim = new THREE.CylinderGeometry(0.23, 0.21, 0.045, 8);
+    const soil = new THREE.CylinderGeometry(0.18, 0.18, 0.03, 8);
+    const f1 = new THREE.DodecahedronGeometry(0.21, 0);
+    const f2 = new THREE.DodecahedronGeometry(0.15, 0);
+    const f3 = new THREE.DodecahedronGeometry(0.14, 0);
+    const merged = mergePartGeometries([
+      { geo: saucer, pos: [0, 0.02, 0], color: 0x7c2d12 },
+      { geo: pot, pos: [0, 0.18, 0], color: 0xf8fafc },
+      { geo: rim, pos: [0, 0.32, 0], color: 0xe2e8f0 },
+      { geo: soil, pos: [0, 0.33, 0], color: 0x451a03 },
+      { geo: f1, pos: [0, 0.46, 0], color: 0x15803d },
+      { geo: f2, pos: [0.12, 0.54, -0.06], color: 0x16a34a },
+      { geo: f3, pos: [-0.11, 0.57, 0.08], color: 0x22c55e },
+    ]);
+    [saucer, pot, rim, soil, f1, f2, f3].forEach((g) => g.dispose());
+    return merged;
+  });
+  const vMat = getStdMat(0xffffff, { roughness: 0.8, flatShading: true, vertexColors: true });
+
+  const addPlant = (geo, px, pz, s) => {
+    const m = new THREE.Mesh(geo, vMat);
+    m.position.set(px, 0, pz);
+    m.scale.setScalar(s);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    group.add(m);
+  };
+
+  if (baseW > 1.3 && baseD > 1.3) {
+    // 2×2 corner lounge cluster (joe_center, indigo_lobby)
+    addPlant(ficusGeo, x - 0.18, z - 0.24, scale * 0.96);
+    addPlant(fernGeo, x + 0.44, z + 0.30, scale * 1.05);
+    addPlant(fernGeo, x - 0.38, z + 0.46, scale * 0.88);
+  } else if (baseD > 1.3) {
+    // 1×2 vertical corner pair (rival_house, fuji_house, celadon_mansion_roof_house, celadon_mansion_2f)
+    addPlant(ficusGeo, x, z - 0.36, scale * 0.95);
+    addPlant(fernGeo, x + 0.04, z + 0.52, scale * 0.96);
+  } else {
+    // Single-tile potted ficus (celadon_dept_roof)
+    addPlant(ficusGeo, x, z, scale);
+  }
 }
 
 function addBedroomCornerPlants(group, x, z) {
