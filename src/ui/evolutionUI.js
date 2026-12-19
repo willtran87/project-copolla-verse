@@ -140,17 +140,25 @@ export class EvolutionUI {
 
     audio.playSelect();
 
+    // A failed/null model load must never strand the overlay in 'loading':
+    // fall back to running the evolution sequence without that 3D model.
+    const loadSafe = (url) =>
+      Promise.resolve()
+        .then(() =>
+          instantiateModel(url, {
+            targetHeight: 1.32,
+            castShadow: false,
+            receiveShadow: false,
+          })
+        )
+        .then((inst) => (inst?.root ? inst : (inst?.dispose?.(), null)))
+        .catch((err) => {
+          console.warn('[EvolutionUI] model load failed:', url, err);
+          return null;
+        });
     const [fromInst, toInst] = await Promise.all([
-      instantiateModel(this.fromSpecies.modelUrl, {
-        targetHeight: 1.32,
-        castShadow: false,
-        receiveShadow: false,
-      }),
-      instantiateModel(this.toSpecies.modelUrl, {
-        targetHeight: 1.32,
-        castShadow: false,
-        receiveShadow: false,
-      }),
+      loadSafe(this.fromSpecies?.modelUrl),
+      loadSafe(this.toSpecies?.modelUrl),
     ]);
 
     if (token !== this._loadToken || !this.isOpen) {
@@ -159,16 +167,20 @@ export class EvolutionUI {
       return;
     }
 
-    fromInst.root.position.set(0, 0, 0);
-    fromInst.root.visible = true;
-    fromInst.play('Idle');
+    if (fromInst) {
+      fromInst.root.position.set(0, 0, 0);
+      fromInst.root.visible = true;
+      fromInst.play?.('Idle');
+      this.scene.add(fromInst.root);
+    }
 
-    toInst.root.position.set(0, 0, 0);
-    toInst.root.visible = false;
-    toInst.play('Idle');
+    if (toInst) {
+      toInst.root.position.set(0, 0, 0);
+      toInst.root.visible = false;
+      toInst.play?.('Idle');
+      this.scene.add(toInst.root);
+    }
 
-    this.scene.add(fromInst.root);
-    this.scene.add(toInst.root);
     this.fromModel = fromInst;
     this.toModel = toInst;
 

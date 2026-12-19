@@ -100,6 +100,7 @@ export class PrizeCornerUI {
       if (!this.isOpen) return;
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopImmediatePropagation();
         audio.playSelect?.();
         this.close();
       }

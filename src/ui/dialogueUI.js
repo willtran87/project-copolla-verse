@@ -39,41 +39,48 @@ export class DialogueUI {
 
     this._buildShell();
 
+    // Registered in the capture phase and consumed with stopImmediatePropagation so the
+    // key that closes/advances the dialogue never reaches the overworld/interior/main
+    // keydown listeners on window (otherwise the final F/Enter re-triggers interact()).
+    const consume = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
+      const isConfirm = e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF' || e.code === 'KeyZ';
       if (this._choicesVisible && this.choices.length > 0) {
         if (e.code === 'ArrowUp' || e.code === 'KeyW') {
-          e.preventDefault();
-          e.stopPropagation();
+          consume(e);
           this.choiceIdx = (this.choiceIdx - 1 + this.choices.length) % this.choices.length;
           audio.playSelect?.();
           this._syncChoiceCursor();
         } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-          e.preventDefault();
-          e.stopPropagation();
+          consume(e);
           this.choiceIdx = (this.choiceIdx + 1) % this.choices.length;
           audio.playSelect?.();
           this._syncChoiceCursor();
-        } else if (e.code === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          this._selectChoice(this.choices.length - 1);
-        } else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
+        } else if (e.code === 'Escape' || e.code === 'KeyX') {
+          consume(e);
           if (e.repeat) return;
-          e.preventDefault();
-          e.stopPropagation();
+          this._selectChoice(this.choices.length - 1);
+        } else if (isConfirm) {
+          consume(e);
+          if (e.repeat) return;
           this._selectChoice(this.choiceIdx);
         }
         return;
       }
-      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
+      if (isConfirm) {
+        consume(e);
         if (e.repeat) return;
-        e.preventDefault();
-        e.stopPropagation();
         this.advance();
+      } else if (e.code === 'Escape') {
+        // Esc while text is showing must not fall through and open the Start Menu.
+        consume(e);
       }
     };
-    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keydown', this._onKeyDown, true);
   }
 
   _buildShell() {

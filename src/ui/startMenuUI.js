@@ -30,32 +30,39 @@ export class StartMenuUI {
       }
     });
 
+    // Capture phase + stopImmediatePropagation: the key that picks SAVE/EXIT must not
+    // also reach the overworld/interior listeners (which would enter the faced door or
+    // talk to the faced NPC once the menu has closed).
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
       const btns = this.el.querySelectorAll('.start-menu-item');
       const count = btns.length || 9;
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      const consume = () => {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
+      };
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        consume();
         this.focusIdx = (this.focusIdx + 1) % count;
         this._syncFocusClass();
         audio.playSelect?.();
       } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
-        e.preventDefault();
-        e.stopPropagation();
+        consume();
         this.focusIdx = (this.focusIdx + count - 1) % count;
         this._syncFocusClass();
         audio.playSelect?.();
-      } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
+      } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space' || e.code === 'KeyZ') {
+        consume();
         if (e.repeat) return;
-        if (btns[this.focusIdx]) {
-          e.preventDefault();
-          e.stopPropagation();
-          btns[this.focusIdx].click();
-        }
+        btns[this.focusIdx]?.click();
+      } else if (e.code === 'Escape' || e.code === 'KeyM' || e.code === 'KeyX') {
+        consume();
+        if (e.repeat) return;
+        audio.playSelect?.();
+        this.close();
       }
     };
-    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keydown', this._onKeyDown, true);
   }
 
   open(state = null) {

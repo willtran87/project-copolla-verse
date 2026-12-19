@@ -226,10 +226,12 @@ export class SummaryUI {
     });
   }
 
-  open(creature, state = null, tab = null) {
+  open(creature, state = null, tab = null, { allowFieldMoves = false } = {}) {
     if (!creature) return;
     this.creature = creature;
     this.state = state || this.state || {};
+    // Field moves ("Use") only when the opener explicitly allows it (party / start-menu path).
+    this.allowFieldMoves = Boolean(allowFieldMoves);
     if (tab && ['info', 'stats', 'moves'].includes(tab)) {
       this.activeTab = tab;
     } else if (!['info', 'stats', 'moves'].includes(this.activeTab)) {
@@ -396,6 +398,9 @@ export class SummaryUI {
         const moveNameKey = String(m.name || '').toLowerCase();
         const canUseField =
           Boolean(this.handlers?.onUseFieldMove) &&
+          this.allowFieldMoves &&
+          Array.isArray(this.state?.party) &&
+          this.state.party.includes(c) &&
           (c.hp ?? 0) > 0 &&
           (FIELD_MOVES.has(moveIdKey) || FIELD_MOVES.has(moveNameKey));
         return `

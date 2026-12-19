@@ -75,7 +75,7 @@ export class BagUI {
       }
       if (nextTab && nextTab !== this.activeTab) {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         audio.playSelect?.();
         this.activeTab = nextTab;
         this.selectedItemId = null;

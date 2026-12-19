@@ -4,6 +4,8 @@ import { audio } from '../engine/audio.js';
 import { getItemIconUrl } from '../data/items.js';
 
 const REEL_SYMBOLS = ['😀', '7️⃣', '🔴', '🔥', '⚡'];
+// Coin Case capacity (pokered MAX_COINS). Mirrors MAX_GAME_COINS in main.js.
+export const SLOTS_MAX_COINS = 9999;
 // Slightly favorable reel strip so 2x 🔴 and matches feel rewarding like classic pokered slots
 const REEL_WEIGHTED_STRIP = [
   '7️⃣',
@@ -154,8 +156,8 @@ export class SlotsUI {
     this._clearTimers();
     this.isOpen = true;
     this.state = state;
-    if (this.state && typeof this.state.coins !== 'number') {
-      this.state.coins = 50;
+    if (this.state && !Number.isFinite(Number(this.state.coins))) {
+      this.state.coins = 0;
     }
     this.activeTab = tab || 'slots';
     this.reelSpinning = [false, false, false];
@@ -180,12 +182,39 @@ export class SlotsUI {
       this._payoutTimer = null;
     }
     if (this._pendingPayout > 0 && this.state) {
-      this.state.coins = (this.state.coins ?? 0) + this._pendingPayout;
+      this.state.coins = Math.min(this._maxCoins(), (this.state.coins ?? 0) + this._pendingPayout);
       this._pendingPayout = 0;
+      this._payoutDirty = false;
       this.handlers.onChange?.();
     } else {
       this._pendingPayout = 0;
+      // Ticked chunks were credited after _finishSpin's onChange: persist them now.
+      if (this._payoutDirty) {
+        this._payoutDirty = false;
+        this.handlers.onChange?.();
+      }
     }
+  }
+
+  _maxCoins() {
+    const max = Number(this.handlers.maxCoins);
+    return Number.isFinite(max) && max > 0 ? max : SLOTS_MAX_COINS;
+  }
+
+  _hasCoinCase() {
+    if (typeof this.handlers.hasCoinCase === 'function') return Boolean(this.handlers.hasCoinCase());
+    const keyItems = this.state?.keyItems;
+    const inKeyItems =
+      keyItems instanceof Set
+        ? keyItems.has('coin_case')
+        : Array.isArray(keyItems) && keyItems.includes('coin_case');
+    return inKeyItems || (this.state?.bag?.coin_case ?? 0) > 0;
+  }
+
+  _refuseNoCoinCase() {
+    audio.playCatchFail?.();
+    this.feedbackMsg = 'You need a Coin Case to play! Ask around the Celadon Diner.';
+    this.render(this.state);
   }
 
   _clearTimers() {
@@ -222,6 +251,16 @@ export class SlotsUI {
       const res = this.handlers.onBuyCoins(coinAmt, yenCost);
       if (res === false) return;
     } else {
+      if (!this._hasCoinCase()) {
+        this._refuseNoCoinCase();
+        return;
+      }
+      if ((this.state.coins ?? 0) + coinAmt > this._maxCoins()) {
+        audio.playCatchFail?.();
+        this.feedbackMsg = `Your Coin Case only holds ${this._maxCoins().toLocaleString()} Coins!`;
+        this.render(this.state);
+        return;
+      }
       this.state.money = money - yenCost;
       this.state.coins = (this.state.coins ?? 0) + coinAmt;
     }
@@ -234,6 +273,10 @@ export class SlotsUI {
   _startSpin() {
     this._flushPayout();
     if (!this.state || this._isAnySpinning()) return;
+    if (!this._hasCoinCase()) {
+      this._refuseNoCoinCase();
+      return;
+    }
     const coins = this.state.coins ?? 0;
     if (coins < this.bet) {
       audio.playCatchFail?.();
@@ -276,7 +319,7 @@ export class SlotsUI {
   _stopReel(idx) {
     if (!this.reelSpinning[idx]) return;
     this.reelSpinning[idx] = false;
-    this.reels[idx] = this._randomSymbol();
+    // Keep the symbol currently showing on the reel (no re-roll on Stop).
     audio.playSelect?.();
 
     if (!this._isAnySpinning()) {
@@ -295,7 +338,6 @@ export class SlotsUI {
     for (let i = 0; i < 3; i++) {
       if (this.reelSpinning[i]) {
         this.reelSpinning[i] = false;
-        this.reels[i] = this._randomSymbol();
       }
     }
     this._finishSpin();
@@ -324,11 +366,14 @@ export class SlotsUI {
     const { mult, label } = this._evaluatePayout(r0, r1, r2);
     this.lastWinMult = mult;
 
+    // Never pay out past the Coin Case capacity.
+    const room = Math.max(0, this._maxCoins() - (this.state?.coins ?? 0));
     if (mult > 0) {
-      const won = this.bet * mult;
+      const won = Math.min(this.bet * mult, room);
       this.feedbackMsg = `🎉 ${label} — Won ${won.toLocaleString()} Coins (${mult}×)!`;
       audio.playSlotWin?.() ?? audio.playBadge?.();
       this._pendingPayout = won;
+      this._payoutDirty = false;
       const step = Math.max(1, Math.ceil(won / 24));
       let tickCount = 0;
       this._payoutTimer = setInterval(() => {
@@ -339,6 +384,7 @@ export class SlotsUI {
         const chunk = Math.min(this._pendingPayout, step);
         this.state.coins = (this.state.coins ?? 0) + chunk;
         this._pendingPayout -= chunk;
+        this._payoutDirty = true;
         tickCount += 1;
         if (tickCount % 2 === 1) {
           audio.playExpTick?.();
@@ -376,6 +422,10 @@ export class SlotsUI {
       if (res === false) return;
       this.feedbackMsg = `🎁 Redeemed ${prize.name} for ${prize.cost} Coins!`;
     } else {
+      if (!this._hasCoinCase()) {
+        this._refuseNoCoinCase();
+        return;
+      }
       this.state.coins = coins - prize.cost;
       if (prize.kind === 'item') {
         if (!this.state.bag) this.state.bag = {};
@@ -426,14 +476,14 @@ export class SlotsUI {
           <div class="muted">Exchange ₽ for Joe-Corner Arcade Coins</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="action-btn secondary" id="btn-buy-coins-10" ${money >= 100 && !spinning ? '' : 'disabled'}>
-            ₽100 → 10 Coins
+          <button type="button" class="action-btn secondary" id="btn-buy-coins-10" ${money >= 200 && !spinning ? '' : 'disabled'}>
+            ₽200 → 10 Coins
           </button>
-          <button type="button" class="action-btn" id="btn-buy-coins-50" ${money >= 500 && !spinning ? '' : 'disabled'}>
-            ₽500 → 50 Coins
+          <button type="button" class="action-btn" id="btn-buy-coins-50" ${money >= 1000 && !spinning ? '' : 'disabled'}>
+            ₽1,000 → 50 Coins
           </button>
-          <button type="button" class="action-btn" id="btn-buy-coins-200" ${money >= 2000 && !spinning ? '' : 'disabled'}>
-            ₽2,000 → 200 Coins
+          <button type="button" class="action-btn" id="btn-buy-coins-200" ${money >= 4000 && !spinning ? '' : 'disabled'}>
+            ₽4,000 → 200 Coins
           </button>
         </div>
       </div>
@@ -550,9 +600,9 @@ export class SlotsUI {
       });
     });
 
-    this.el.querySelector('#btn-buy-coins-10')?.addEventListener('click', () => this._buyCoins(10, 100));
-    this.el.querySelector('#btn-buy-coins-50')?.addEventListener('click', () => this._buyCoins(50, 500));
-    this.el.querySelector('#btn-buy-coins-200')?.addEventListener('click', () => this._buyCoins(200, 2000));
+    this.el.querySelector('#btn-buy-coins-10')?.addEventListener('click', () => this._buyCoins(10, 200));
+    this.el.querySelector('#btn-buy-coins-50')?.addEventListener('click', () => this._buyCoins(50, 1000));
+    this.el.querySelector('#btn-buy-coins-200')?.addEventListener('click', () => this._buyCoins(200, 4000));
 
     this.el.querySelectorAll('[data-set-bet]').forEach((btn) => {
       btn.addEventListener('click', () => {

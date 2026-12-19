@@ -230,9 +230,16 @@ let POKERED_MUSIC_DATA = null;
 let _cryData = null;
 let _baseCries = null;
 let _musicDataPromise = null;
+// Retry backoff for a failed lazy import, so every SFX unlock() doesn't re-request a broken chunk.
+let _musicDataFailCount = 0;
+let _musicDataRetryAt = 0;
+let _musicDataLastError = null;
 
 function ensureMusicDataLoaded() {
   if (POKERED_MUSIC_DATA && _cryData && _baseCries) return Promise.resolve(POKERED_MUSIC_DATA);
+  if (!_musicDataPromise && _musicDataFailCount > 0 && Date.now() < _musicDataRetryAt) {
+    return Promise.reject(_musicDataLastError || new Error('Music data unavailable'));
+  }
   if (!_musicDataPromise) {
     _musicDataPromise = Promise.all([
       import('../data/pokeredMusicData.js'),
@@ -242,10 +249,16 @@ function ensureMusicDataLoaded() {
         POKERED_MUSIC_DATA = musicMod.POKERED_MUSIC_DATA;
         _cryData = cryMod.POKERED_CRY_DATA;
         _baseCries = cryMod.POKERED_BASE_CRIES;
+        _musicDataFailCount = 0;
+        _musicDataRetryAt = 0;
+        _musicDataLastError = null;
         return POKERED_MUSIC_DATA;
       })
       .catch((err) => {
         _musicDataPromise = null;
+        _musicDataFailCount += 1;
+        _musicDataLastError = err;
+        _musicDataRetryAt = Date.now() + Math.min(60000, 2000 * 2 ** (_musicDataFailCount - 1));
         throw err;
       });
   }
@@ -369,6 +382,7 @@ class SoundEngine {
     this._transitionToken = 0;
     this._musicRequestToken = 0;
     this._pendingMusicRequest = null;
+    this._cryRequestToken = 0;
     this._fadeOutEndTime = 0;
     this._stepIndex = 0;
     this._nextNoteTime = 0;
@@ -826,6 +840,14 @@ class SoundEngine {
     if (trackNeedsMusicData(next)) {
       // Pokered data not loaded yet: remember the request, load, then play only if still the latest.
       this._pendingMusicRequest = { trackName, options, token: requestToken };
+      // Don't let the previous track (or a stale in-flight fade → start) keep playing over the
+      // new scene (e.g. overworld music through a battle) while the data loads.
+      if (!this.isSameTrack(next, this._playingTrack)) {
+        this._clearFadeTimer();
+        this._transitionToken += 1;
+        const fade = options?.immediate ? 0.02 : (options?.fadeOut ?? this._getDefaultFadeTimes(next).fadeOut);
+        this.fadeOutMusic(fade);
+      }
       this.ensureMusicDataLoaded()
         .then(() => {
           const pending = this._pendingMusicRequest;
@@ -1987,7 +2009,15 @@ class SoundEngine {
     const healed = getCompiledTrack('pkmnHealed');
     if (!healed) {
       if (trackNeedsMusicData('pkmnHealed')) {
-        this.ensureMusicDataLoaded().then(() => this.playHeal()).catch(() => {});
+        const requestedAt = Date.now();
+        this.ensureMusicDataLoaded()
+          .then(() => {
+            // Drop the jingle if the data arrived too late to still match the heal moment.
+            if (Date.now() - requestedAt <= 1500) this.playHeal();
+          })
+          .catch(() => this._playFallbackHealJingle());
+      } else {
+        this._playFallbackHealJingle();
       }
       return;
     }
@@ -2485,16 +2515,11 @@ class SoundEngine {
       return;
     }
     if (!_cryData || !_baseCries) {
-      this.ensureMusicDataLoaded()
-        .then(() => {
-          if (this.muted || this._isHidden() || !this.ctx || this.ctx.state === 'suspended') return;
-          this._initWaves();
-          this._initNoiseBuffer();
-          if (!this._synthesizePokeredCry(speciesId, { fainted })) {
-            this._playFallbackCryProfile(speciesId, { fainted });
-          }
-        })
-        .catch(() => {});
+      this._deferCryUntilData(
+        speciesId,
+        { fainted },
+        () => !(this.muted || this._isHidden() || !this.ctx || this.ctx.state === 'suspended')
+      );
       return;
     }
     this._initWaves();
@@ -2543,18 +2568,49 @@ class SoundEngine {
     this.unlock();
     if (this.muted || this._isHidden() || !this.ctx) return;
     if (!_cryData || !_baseCries) {
-      this.ensureMusicDataLoaded()
-        .then(() => {
-          if (this.muted || this._isHidden() || !this.ctx) return;
-          if (!this._synthesizePokeredCry(speciesId, opts)) {
-            this._playFallbackCryProfile(speciesId, opts);
-          }
-        })
-        .catch(() => {});
+      this._deferCryUntilData(speciesId, opts, () => !(this.muted || this._isHidden() || !this.ctx));
       return;
     }
     if (!this._synthesizePokeredCry(speciesId, opts)) {
       this._playFallbackCryProfile(speciesId, opts);
+    }
+  }
+
+  /**
+   * Cry requested before the lazy cry data is loaded: only the most recent request plays, and only
+   * if the data arrives within ~1s (stale cries such as a faint cry are dropped instead of stacking).
+   * If the data fails to load, the procedural CRY_PROFILES fallback plays instead of silence.
+   */
+  _deferCryUntilData(speciesId, opts, canPlay) {
+    const token = ++this._cryRequestToken;
+    const requestedAt = Date.now();
+    const stillWanted = () =>
+      token === this._cryRequestToken && Date.now() - requestedAt <= 1000 && canPlay();
+    this.ensureMusicDataLoaded()
+      .then(() => {
+        if (!stillWanted()) return;
+        this._initWaves();
+        this._initNoiseBuffer();
+        if (!this._synthesizePokeredCry(speciesId, opts)) {
+          this._playFallbackCryProfile(speciesId, opts);
+        }
+      })
+      .catch(() => {
+        if (!stillWanted()) return;
+        this._playFallbackCryProfile(speciesId, opts);
+      });
+  }
+
+  /** Simple synthesized 5-note restore jingle used when the pokered music data can't be loaded. */
+  _playFallbackHealJingle() {
+    if (this.muted || this._isHidden() || !this.ctx) return;
+    this._initWaves();
+    const notes = [523.25, 659.25, 783.99, 659.25, 1046.5];
+    const durs = [0.14, 0.14, 0.14, 0.14, 0.42];
+    let offset = 0;
+    for (let i = 0; i < notes.length; i++) {
+      this._tone(notes[i], durs[i], 'pulse50', 0.09, offset);
+      offset += durs[i] + 0.02;
     }
   }
 }

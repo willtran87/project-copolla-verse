@@ -1033,6 +1033,10 @@ export class BattleUI {
 
   show(state, party, bagOrBalls) {
     this.el.classList.remove('hidden', 'is-blackout-fade', 'is-blackout-full');
+    // The classes were just stripped, so the dirty-check cache must forget them too
+    // or render() will never re-add them on the next state update.
+    this._lastBlackoutFade = false;
+    this._lastBlackoutFull = false;
     if (state?.busy) {
       this.pendingMedicineId = null;
     }
@@ -1050,6 +1054,8 @@ export class BattleUI {
 
     this.el.classList.add('hidden');
     this.el.classList.remove('is-blackout-fade', 'is-blackout-full');
+    this._lastBlackoutFade = false;
+    this._lastBlackoutFull = false;
     this.subMenu = 'root';
     this.pendingMedicineId = null;
     this.shiftPicking = false;
@@ -1591,7 +1597,7 @@ export class BattleUI {
     const trainerLabel = isTrainer ? (state.trainerName || state.trainer?.name || 'TRAINER') : '';
     let subKey = this.subMenu;
     if (shiftPrompt) {
-      subKey = `shift:${this.shiftPicking ? 'pick' : 'ask'}:${shiftPrompt.trainerName || ''}:${shiftPrompt.nextSpeciesName || ''}:${shiftPrompt.nextLevel || ''}`;
+      subKey = `shift:${shiftPrompt.forced ? 'forced:' : ''}${this.shiftPicking ? 'pick' : 'ask'}:${shiftPrompt.trainerName || ''}:${shiftPrompt.nextSpeciesName || ''}:${shiftPrompt.nextLevel || ''}`;
       if (this.shiftPicking) {
         const partyKey = Array.isArray(party)
           ? party.map((c) => `${c.uid || ''}:${c.speciesId || c.id || ''}:${getDisplayName(c)}`).join(',')
@@ -1850,7 +1856,8 @@ export class BattleUI {
     }
 
     if (this.subMenu === 'switch') {
-      this._patchText('[data-role="battle-log"]', log || 'Bring out which Copollamon?');
+      // Route through the log state so a still-running typewriter can't overwrite the prompt.
+      this._updateBattleLog(log || 'Bring out which Copollamon?', { animate: false });
       const backBtn = this._getRef('#btn-battle-back');
       if (backBtn && backBtn.disabled !== Boolean(busy)) backBtn.disabled = Boolean(busy);
       this._patchPartyButtons('.switch-btn[data-switch]', party, player, busy, false);
@@ -1860,7 +1867,7 @@ export class BattleUI {
     if (this.subMenu === 'bag') {
       if (this.bagTab === 'medicine' && this.pendingMedicineId) {
         const med = ITEMS[this.pendingMedicineId];
-        this._patchText('[data-role="battle-log"]', `Use ${med?.name} on which Copollamon?`);
+        this._updateBattleLog(`Use ${med?.name} on which Copollamon?`, { animate: false });
         this._patchPartyButtons('[data-med-target]', party, player, busy, false, med, state.playerVolatiles);
       } else {
         this.el.querySelectorAll('[data-battle-item]').forEach((btn) => {
@@ -1988,6 +1995,9 @@ export class BattleUI {
 
     if (!state.shiftPrompt) {
       this.shiftPicking = false;
+    } else if (state.shiftPrompt.forced) {
+      // Replacing a fainted creature: go straight to the party picker, no way to back out.
+      this.shiftPicking = true;
     }
 
     const { player, busy, log, shiftPrompt } = state;
@@ -2133,11 +2143,15 @@ export class BattleUI {
         bottomFrameInnerHtml = `
           <div class="pkred-subpanel">
             <div class="pkred-subhead">
-              <div class="shift-prompt-text">Choose a Copollamon to send out against ${shiftPrompt.nextSpeciesName}:</div>
-              <div class="battle-actions-row">
+              <div class="shift-prompt-text">${shiftPrompt.forced ? 'Choose the next Copollamon' : 'Choose a Copollamon to send out'} against ${shiftPrompt.nextSpeciesName}:</div>
+              ${
+                shiftPrompt.forced
+                  ? ''
+                  : `<div class="battle-actions-row">
                 <button class="action-btn secondary" id="btn-shift-back">BACK</button>
                 <button class="action-btn ghost" id="btn-shift-keep">KEEP FIGHTING</button>
-              </div>
+              </div>`
+              }
             </div>
             <div class="switch-grid">${renderPartyButtons('data-shift-pick', true)}</div>
           </div>

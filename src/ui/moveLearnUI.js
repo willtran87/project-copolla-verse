@@ -52,12 +52,42 @@ export class MoveLearnUI {
     this._replacedName = null;
     this._forgetStage = 0;
 
+    this._replaceCursor = 0;
+    this._openedAt = 0;
+
     this._onKeyDown = (e) => {
-      if (!this.isOpen || !this._canConfirm) return;
-      if (this.mode !== 'learned' && this.mode !== 'already' && this.mode !== 'forgetting') return;
-      if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF') {
-        e.preventDefault();
-        e.stopPropagation();
+      if (!this.isOpen) return;
+      const isConfirm = e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF';
+      const isUp = e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowLeft' || e.code === 'KeyA';
+      const isDown = e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ArrowRight' || e.code === 'KeyD';
+      const isEsc = e.code === 'Escape';
+      if (!isConfirm && !isUp && !isDown && !isEsc) return;
+      // Everything below is ours: keep the keypress away from world/main listeners.
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      // Ignore the keypress that opened this overlay (or one landing in the same instant).
+      if (performance.now() - this._openedAt < 250) return;
+
+      if (this.mode === 'replace') {
+        if (isUp || isDown) {
+          this._moveReplaceCursor(isDown ? 1 : -1);
+        } else if (isEsc) {
+          audio.playSelect?.();
+          this._finish(null);
+        } else if (isConfirm) {
+          if (this._replaceCursor >= this._replaceSlotCount()) {
+            audio.playSelect?.();
+            this._finish(null);
+          } else {
+            this._replaceAt(this._replaceCursor);
+          }
+        }
+        return;
+      }
+
+      if (!this._canConfirm) return;
+      if (isConfirm || isEsc) {
         audio.playSelect?.();
         const replaced = this.mode === 'forgetting' ? this._replacedName : null;
         this._finish(replaced);
@@ -114,8 +144,11 @@ export class MoveLearnUI {
       });
     } else {
       this.mode = 'replace';
+      const firstFree = creature.moves.slice(0, 4).findIndex((cur) => !isHmMove(cur));
+      this._replaceCursor = firstFree >= 0 ? firstFree : Math.min(4, creature.moves.length);
     }
 
+    this._openedAt = performance.now();
     this.isOpen = true;
     this.el.classList.remove('hidden');
     this.render();
@@ -127,6 +160,80 @@ export class MoveLearnUI {
     this.isOpen = false;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
+  }
+
+  _replaceSlotCount() {
+    return Math.min(4, Array.isArray(this.creature?.moves) ? this.creature.moves.length : 0);
+  }
+
+  // Cursor positions: 0..slotCount-1 = move slots (HM slots skipped), slotCount = "Don't learn".
+  _moveReplaceCursor(delta) {
+    const slots = this._replaceSlotCount();
+    const total = slots + 1;
+    let next = this._replaceCursor;
+    for (let i = 0; i < total; i++) {
+      next = (next + delta + total) % total;
+      if (next >= slots || !isHmMove(this.creature.moves[next])) break;
+    }
+    if (next === this._replaceCursor) return;
+    this._replaceCursor = next;
+    audio.playSelect?.();
+    this._syncReplaceCursor();
+  }
+
+  _syncReplaceCursor() {
+    if (this.mode !== 'replace') return;
+    const slots = this._replaceSlotCount();
+    const buttons = [
+      ...this.el.querySelectorAll('[data-replace-idx]'),
+      this.el.querySelector('#btn-movelearn-skip'),
+    ];
+    buttons.forEach((btn, i) => {
+      if (!btn) return;
+      const selected = i === Math.min(this._replaceCursor, slots);
+      btn.classList.toggle('is-kb-selected', selected);
+      btn.style.outline = selected ? '3px solid #facc15' : '';
+      btn.style.outlineOffset = selected ? '2px' : '';
+      if (selected) btn.scrollIntoView?.({ block: 'nearest' });
+    });
+  }
+
+  _replaceAt(idx) {
+    if (this.mode !== 'replace' || !this.isOpen) return;
+    const c = this.creature;
+    const m = this.move;
+    if (!c || !m || !Array.isArray(c.moves) || idx < 0 || idx >= c.moves.length) return;
+    if (isHmMove(c.moves[idx])) return;
+    const replacedName = c.moves[idx]?.name || null;
+    teachMove(c, m, idx);
+    this._clearTimers();
+    const seq = this._seqId;
+    this._replacedName = replacedName;
+    this.mode = 'forgetting';
+    this._canConfirm = false;
+    this._forgetStage = 1;
+    audio.playSelect?.();
+    this.render();
+    this._schedule(seq, 580, () => {
+      this._forgetStage = 2;
+      audio.playSelect?.();
+      this.render();
+    });
+    this._schedule(seq, 1220, () => {
+      this._forgetStage = 3;
+      audio.playBallPoof?.();
+      this.render();
+    });
+    this._schedule(seq, 1870, () => {
+      this._forgetStage = 4;
+      audio.playLevelUp?.() ?? audio.playSelect?.();
+      this.render();
+    });
+    this._schedule(seq, 2470, () => {
+      this._canConfirm = true;
+      const okBtn = this.el.querySelector('#btn-movelearn-ok');
+      if (okBtn) okBtn.disabled = false;
+    });
   }
 
   _finish(replacedMoveName) {
@@ -270,39 +377,7 @@ export class MoveLearnUI {
 
     this.el.querySelectorAll('[data-replace-idx]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (this.mode !== 'replace') return;
-        const idx = Number(btn.dataset.replaceIdx);
-        if (isHmMove(c.moves[idx])) return;
-        const replacedName = c.moves[idx]?.name || null;
-        teachMove(c, m, idx);
-        this._clearTimers();
-        const seq = this._seqId;
-        this._replacedName = replacedName;
-        this.mode = 'forgetting';
-        this._canConfirm = false;
-        this._forgetStage = 1;
-        audio.playSelect?.();
-        this.render();
-        this._schedule(seq, 580, () => {
-          this._forgetStage = 2;
-          audio.playSelect?.();
-          this.render();
-        });
-        this._schedule(seq, 1220, () => {
-          this._forgetStage = 3;
-          audio.playBallPoof?.();
-          this.render();
-        });
-        this._schedule(seq, 1870, () => {
-          this._forgetStage = 4;
-          audio.playLevelUp?.() ?? audio.playSelect?.();
-          this.render();
-        });
-        this._schedule(seq, 2470, () => {
-          this._canConfirm = true;
-          const okBtn = this.el.querySelector('#btn-movelearn-ok');
-          if (okBtn) okBtn.disabled = false;
-        });
+        this._replaceAt(Number(btn.dataset.replaceIdx));
       });
     });
 
@@ -310,5 +385,6 @@ export class MoveLearnUI {
       audio.playSelect?.();
       this._finish(null);
     });
+    this._syncReplaceCursor();
   }
 }

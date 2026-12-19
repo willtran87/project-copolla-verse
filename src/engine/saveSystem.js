@@ -247,6 +247,23 @@ function backfillMissedEvolutionMoves(creature) {
   return updated;
 }
 
+function finiteOr(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/** Safari Game session ({ active, steps, maxSteps, balls }) or null. */
+function normalizeSafari(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.active) return null;
+  const maxSteps = Math.max(1, Math.floor(finiteOr(raw.maxSteps, 500)));
+  return {
+    active: true,
+    steps: Math.max(0, Math.min(maxSteps, Math.floor(finiteOr(raw.steps, 0)))),
+    maxSteps,
+    balls: Math.max(0, Math.floor(finiteOr(raw.balls, 0))),
+  };
+}
+
 function hydrateCreature(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (!SPECIES[raw.speciesId]) return null;
@@ -298,6 +315,7 @@ export function createDefaultSave() {
     cutBushesCleared: new Set(),
     pushedBoulders: new Set(),
     tradeCompleted: false,
+    safari: null,
     legendaryCaught: false,
     playerPos: { x: 0, z: -2 },
     playerYaw: Math.PI,
@@ -332,8 +350,8 @@ export function writeSave(state) {
       interiorPos:
         state.interiorPos && typeof state.interiorPos === 'object'
           ? {
-              x: Number(state.interiorPos.x) || 0,
-              z: Number(state.interiorPos.z) || 0,
+              x: finiteOr(state.interiorPos.x, 0),
+              z: finiteOr(state.interiorPos.z, 0),
               yaw: Number.isFinite(Number(state.interiorPos.yaw)) ? Number(state.interiorPos.yaw) : 0,
             }
           : null,
@@ -380,8 +398,9 @@ export function writeSave(state) {
       tradeCompleted: Boolean(state.tradeCompleted),
       legendaryCaught: Boolean(state.legendaryCaught || defeatedStaticsSet.has('static_mewtwo')),
       playerPos: state.playerPos
-        ? { x: Number(state.playerPos.x) || 0, z: Number(state.playerPos.z) || -2 }
+        ? { x: finiteOr(state.playerPos.x, 0), z: finiteOr(state.playerPos.z, -2) }
         : { x: 0, z: -2 },
+      safari: normalizeSafari(state.safari),
       playerYaw: Number(state.playerYaw ?? Math.PI),
       savedAt: Date.now(),
     };
@@ -424,8 +443,8 @@ export function loadSave() {
     const interiorPos =
       parsed.interiorPos && typeof parsed.interiorPos === 'object'
         ? {
-            x: Number(parsed.interiorPos.x) || 0,
-            z: Number(parsed.interiorPos.z) || 0,
+            x: finiteOr(parsed.interiorPos.x, 0),
+            z: finiteOr(parsed.interiorPos.z, 0),
             yaw: Number.isFinite(Number(parsed.interiorPos.yaw)) ? Number(parsed.interiorPos.yaw) : 0,
           }
         : defaults.interiorPos;
@@ -464,7 +483,7 @@ export function loadSave() {
     const playerPos = shouldRelocateOverworld
       ? { x: -77, z: 50, yaw: Math.PI }
       : parsed.playerPos
-      ? { x: Number(parsed.playerPos.x) || 0, z: Number(parsed.playerPos.z) || -2 }
+      ? { x: finiteOr(parsed.playerPos.x, 0), z: finiteOr(parsed.playerPos.z, -2) }
       : defaults.playerPos;
     const playerYaw = shouldRelocateOverworld
       ? Math.PI
@@ -569,6 +588,7 @@ export function loadSave() {
       pushedBoulders: new Set(normalizeStringFlagArray(parsed.pushedBoulders)),
       tradeCompleted: Boolean(parsed.tradeCompleted),
       legendaryCaught,
+      safari: normalizeSafari(parsed.safari),
       playerPos,
       playerYaw,
       savedAt: Number(parsed.savedAt) || Date.now(),

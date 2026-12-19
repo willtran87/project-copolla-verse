@@ -211,7 +211,7 @@ const STRUGGLE_MOVE = {
   power: 50,
   accuracy: 100,
   category: 'physical',
-  recoil: 0.25,
+  recoil: 0.5, // Gen 1: Struggle recoil is 1/2 of the damage dealt
   vfx: 'Normal',
   isStruggle: true,
 };
@@ -254,13 +254,27 @@ function clearCreatureVolatiles(vol, creature = null) {
     creature.type = b.type;
     creature.type2 = b.type2;
     creature.types = [...b.types];
-    creature.atk = b.atk;
-    creature.def = b.def;
-    creature.spAtk = b.spAtk;
-    creature.spDef = b.spDef;
-    creature.spd = b.spd;
+    // A level-up during battle already recomputed the real stats (applySingleLevelUp);
+    // restoring the pre-battle snapshot would undo that growth.
+    if (b.level === undefined || Number(creature.level) === Number(b.level)) {
+      creature.atk = b.atk;
+      creature.def = b.def;
+      creature.spAtk = b.spAtk;
+      creature.spDef = b.spDef;
+      creature.spd = b.spd;
+    }
+    if (b.kind === 'mimic' && Array.isArray(b.moves) && Array.isArray(creature.moves)) {
+      // Keep PP spent on the non-Mimic slots (the move objects may have been rebuilt mid-battle).
+      b.moves.forEach((orig, i) => {
+        const cur = creature.moves[i];
+        if (orig && cur && cur !== orig && cur.id === orig.id && typeof cur.pp === 'number') {
+          orig.pp = Math.min(orig.maxPp ?? cur.pp, cur.pp);
+        }
+      });
+    }
     creature.moves = b.moves;
   }
+  if (creature) delete creature.battleTypes;
   if (creature && creature.status === 'toxic') {
     creature.status = 'poison';
   }
@@ -867,7 +881,9 @@ export class BattleScene {
     return new Promise((resolve) => {
       this._shiftResolve = resolve;
       this._emitUI(
-        `${shiftPrompt.trainerName} is about to send out ${shiftPrompt.nextSpeciesName}! Will you switch Copollamons?`,
+        shiftPrompt.forced
+          ? 'Choose the next Copollamon!'
+          : `${shiftPrompt.trainerName} is about to send out ${shiftPrompt.nextSpeciesName}! Will you switch Copollamons?`,
         { shiftPrompt }
       );
     });
@@ -890,6 +906,7 @@ export class BattleScene {
     badges = [],
     skipIntro = false,
     unidentifiedGhost = false,
+    staticId = null,
     onStateUpdate,
   }) {
     if (options) this.setOptions(options);
@@ -930,6 +947,8 @@ export class BattleScene {
     this.participants = new Set();
     this.enemyUsedItemCount = 0;
     this.turnCount = 0;
+    this.battleMeta = { staticId: staticId || null };
+    this._plannedEnemyMove = null;
     this.playerVolatiles = createEmptyVolatiles();
     this.enemyVolatiles = createEmptyVolatiles();
     this.active = true;
@@ -1333,6 +1352,9 @@ export class BattleScene {
   }
 
   _clearModels() {
+    // Invalidate in-flight creature spawns so their results get disposed instead of attached.
+    this._playerSpawnToken = (this._playerSpawnToken || 0) + 1;
+    this._wildSpawnToken = (this._wildSpawnToken || 0) + 1;
     for (const m of [this.playerModel, this.wildModel, this.trainerNpcModel, this.joeballModel]) {
       if (m) {
         this.group.remove(m.root);
@@ -1347,15 +1369,22 @@ export class BattleScene {
   }
 
   async _spawnPlayerModel(speciesId) {
+    const token = (this._playerSpawnToken = (this._playerSpawnToken || 0) + 1);
     if (this.playerModel) {
       this.group.remove(this.playerModel.root);
       this.playerModel.dispose?.();
     }
     const sp = SPECIES[speciesId];
-    this.playerModel = await instantiateModel(sp.modelUrl, {
+    const inst = await instantiateModel(sp.modelUrl, {
       targetHeight: (sp.targetHeight || 1.0) * 1.12,
       combatMode: true,
     });
+    if (token !== this._playerSpawnToken) {
+      // Superseded by a newer spawn or battle teardown: release the instance (and its ref-count).
+      inst?.dispose?.();
+      return;
+    }
+    this.playerModel = inst;
     this.playerModel.root.position.copy(PLAYER_POS);
     faceTargetYaw(this.playerModel.root, PLAYER_POS, WILD_POS);
     this.playerModel.root.scale.setScalar(1);
@@ -1366,15 +1395,21 @@ export class BattleScene {
   }
 
   async _spawnWildModel(speciesId) {
+    const token = (this._wildSpawnToken = (this._wildSpawnToken || 0) + 1);
     if (this.wildModel) {
       this.group.remove(this.wildModel.root);
       this.wildModel.dispose?.();
     }
     const sp = SPECIES[speciesId];
-    this.wildModel = await instantiateModel(sp.modelUrl, {
+    const inst = await instantiateModel(sp.modelUrl, {
       targetHeight: (sp.targetHeight || 1.0) * 1.18,
       combatMode: true,
     });
+    if (token !== this._wildSpawnToken) {
+      inst?.dispose?.();
+      return;
+    }
+    this.wildModel = inst;
     this.wildModel.root.position.copy(WILD_POS);
     faceTargetYaw(this.wildModel.root, WILD_POS, PLAYER_POS);
     this.wildModel.root.scale.setScalar(1);
@@ -1537,6 +1572,14 @@ export class BattleScene {
   }
 
   _getEntityTypes(creature) {
+    // In-battle type overrides from Transform / Conversion (cleared by clearCreatureVolatiles).
+    if (Array.isArray(creature?.battleTypes) && creature.battleTypes.length > 0) {
+      return creature.battleTypes;
+    }
+    return this._getBaseTypes(creature);
+  }
+
+  _getBaseTypes(creature) {
     const sp = SPECIES[creature?.speciesId];
     if (sp) {
       const spTypes = [sp.type, sp.type2].filter(Boolean);
@@ -1629,10 +1672,61 @@ export class BattleScene {
   }
 
   _getMovePriority(move) {
-    const mid = String(move?.id || '').toLowerCase();
-    if (mid === 'counter') return -1;
-    if (mid === 'quick_attack') return 1;
-    return Number(move?.priority || 0);
+    if (!move) return 0;
+    if (typeof move.priority === 'number' && move.priority !== 0) return move.priority;
+    // Normalize TM ids (e.g. tm18_counter) and display names.
+    const mid = String(move.id || '').toLowerCase().replace(/^tm_?\d*_/, '');
+    const mname = String(move.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (mid === 'counter' || mname === 'counter') return -1;
+    if (mid === 'quick_attack' || mname === 'quickattack') return 1;
+    return 0;
+  }
+
+  _getEnemyLockedMove() {
+    const v = this.enemyVolatiles;
+    return (
+      v.chargingMove ||
+      v.bideMove ||
+      (v.rampageTurns > 0 ? v.rampageMove : null) ||
+      (v.rageActive ? v.rageMove : null) ||
+      null
+    );
+  }
+
+  /** Pick the enemy's move for this turn up front so its priority can affect turn order. */
+  _planEnemyMove() {
+    this._plannedEnemyMove = null;
+    const enemy = this.wildCreature;
+    if (!enemy || enemy.hp <= 0 || this._getEnemyLockedMove()) return null;
+    const battleState = {
+      mode: this.mode,
+      turnCount: this.turnCount,
+      playerVolatiles: { ...this.playerVolatiles },
+      enemyVolatiles: { ...this.enemyVolatiles },
+    };
+    let move = chooseEnemyMove(enemy, this.playerCreature, this.trainer, battleState);
+    if (typeof move === 'number') move = enemy.moves?.[move] || null;
+    if (move) this._plannedEnemyMove = { owner: enemy, move };
+    return move;
+  }
+
+  /** Reset per-turn bookkeeping for turns where the player doesn't attack (item, ball, run, switch). */
+  _beginNonMoveTurn() {
+    this.turnCount += 1;
+    this.playerVolatiles.flinched = false;
+    this.enemyVolatiles.flinched = false;
+    this.playerVolatiles.lastDamageTaken = 0;
+    this.playerVolatiles.lastDamageType = null;
+    this.enemyVolatiles.lastDamageTaken = 0;
+    this.enemyVolatiles.lastDamageType = null;
+    this._plannedEnemyMove = null;
+    const pv = this.playerVolatiles;
+    // Choosing a non-FIGHT action abandons any locked-in move (Fly/Dig, Bide, Thrash, Rage).
+    if (pv.chargingMove || pv.semiInvuln || pv.bideMove || pv.rampageMove || pv.rageActive) {
+      this._clearLockedTurnVolatiles(pv, this.playerModel);
+    }
+    // The non-attack turn is the recharge turn.
+    pv.recharge = false;
   }
 
   _clearLockedTurnVolatiles(vol, model) {
@@ -1704,10 +1798,16 @@ export class BattleScene {
     this.enemyVolatiles.lastDamageType = null;
 
     const movePriority = this._getMovePriority(move);
-    const playerFirst =
-      movePriority !== 0
-        ? movePriority > 0
-        : this._effectiveSpd(this.playerCreature) >= this._effectiveSpd(this.wildCreature);
+    const enemyMove = this._getEnemyLockedMove() || this._planEnemyMove();
+    const enemyPriority = this._getMovePriority(enemyMove);
+    let playerFirst;
+    if (movePriority !== enemyPriority) {
+      playerFirst = movePriority > enemyPriority;
+    } else {
+      const pSpd = this._effectiveSpd(this.playerCreature);
+      const eSpd = this._effectiveSpd(this.wildCreature);
+      playerFirst = pSpd === eSpd ? Math.random() < 0.5 : pSpd > eSpd;
+    }
 
     if (playerFirst) {
       const pRes = await this._runPlayerAction(move, isContinuation);
@@ -1889,13 +1989,13 @@ export class BattleScene {
   async _enemyTurn() {
     if (this.wildCreature.hp <= 0 || this.playerCreature.hp <= 0) return 'ended';
 
-    const lockedMove =
-      this.enemyVolatiles.chargingMove ||
-      this.enemyVolatiles.bideMove ||
-      (this.enemyVolatiles.rampageTurns > 0 ? this.enemyVolatiles.rampageMove : null) ||
-      (this.enemyVolatiles.rageActive ? this.enemyVolatiles.rageMove : null);
+    const lockedMove = this._getEnemyLockedMove();
+    const planned =
+      this._plannedEnemyMove?.owner === this.wildCreature ? this._plannedEnemyMove.move : null;
+    this._plannedEnemyMove = null;
 
-    if (!lockedMove && this.mode === 'trainer' && this.trainer) {
+    // A recharging foe spends this turn recharging (handled by _checkPreActionStatus), not on items.
+    if (!lockedMove && !this.enemyVolatiles.recharge && this.mode === 'trainer' && this.trainer) {
       const itemChoice = chooseTrainerItem(this.wildCreature, this.trainer, this.enemyUsedItemCount);
       if (itemChoice) {
         const used = await this._useTrainerItem(itemChoice);
@@ -1923,7 +2023,7 @@ export class BattleScene {
         playerVolatiles: { ...this.playerVolatiles },
         enemyVolatiles: { ...this.enemyVolatiles },
       };
-      move = chooseEnemyMove(this.wildCreature, this.playerCreature, this.trainer, battleState);
+      move = planned || chooseEnemyMove(this.wildCreature, this.playerCreature, this.trainer, battleState);
       if (typeof move === 'number') {
         move = this.wildCreature.moves?.[move] || null;
       }
@@ -2335,7 +2435,9 @@ export class BattleScene {
     toPos.y += 0.75;
     let fromPos = this._resolveMoveFromPos(atkModel, choreo.anchor, atkBasePos, toPos);
 
-    if (metaDepth === 0 && mid !== 'metronome' && mid !== 'mirror_move') {
+    // Record the move actually executed, including one called by Metronome / Mirror Move,
+    // so a later Mirror Move or Mimic copies it (Gen 1 behaviour).
+    if (mid !== 'metronome' && mid !== 'mirror_move' && mname !== 'metronome' && mname !== 'mirrormove') {
       atkVol.lastMoveUsed = move;
     }
 
@@ -2427,7 +2529,8 @@ export class BattleScene {
     const isBide = Boolean(move.bide || mid === 'bide' || mid === 'tm_bide' || mname === 'bide');
     if (isBide) {
       atkModel?.play(choreo.clip, { loop: THREE.LoopOnce, clampWhenFinished: false, timeScale: choreo.timeScale });
-      if (!isContinuation && metaDepth === 0) {
+      // Also reached via Metronome (metaDepth 1): Bide then locks in like a normal use.
+      if (!isContinuation) {
         atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
         atkVol.bideTurns = 2;
         atkVol.bideDamage = 0;
@@ -2669,6 +2772,7 @@ export class BattleScene {
       } else if (isExplode && hpBefore > 0) {
         await this._waitHpDrain(hpBefore, attacker.maxHp, 150);
       }
+      if (isRampage) await this._applyRampageFatigue(attacker, atkVol, atkPrefix, atkName);
       atkModel?.play('Idle');
       return 'ok';
     }
@@ -2707,6 +2811,7 @@ export class BattleScene {
         } else if (isExplode && hpBefore > 0) {
           await this._waitHpDrain(hpBefore, attacker.maxHp, 150);
         }
+        if (isRampage) await this._applyRampageFatigue(attacker, atkVol, atkPrefix, atkName);
         atkModel?.play('Idle');
         return 'ok';
       }
@@ -2772,19 +2877,22 @@ export class BattleScene {
         atkVol.transformBackup = {
           type: attacker.type,
           type2: attacker.type2 || null,
-          types: [...this._getEntityTypes(attacker)],
+          types: [...this._getBaseTypes(attacker)],
           atk: attacker.atk,
           def: attacker.def,
           spAtk: attacker.spAtk,
           spDef: attacker.spDef,
           spd: attacker.spd,
           moves: attacker.moves,
+          level: attacker.level,
+          kind: 'transform',
         };
       }
       const dTypes = this._getEntityTypes(defender);
       attacker.type = dTypes[0];
       attacker.type2 = dTypes[1] || null;
       attacker.types = [...dTypes];
+      attacker.battleTypes = [...dTypes];
       attacker.atk = defender.atk;
       attacker.def = defender.def;
       attacker.spAtk = defender.spAtk;
@@ -2923,9 +3031,8 @@ export class BattleScene {
 
     if (mid === 'conversion' || mname === 'conversion') {
       const dTypes = this._getEntityTypes(defender);
-      attacker.type = dTypes[0];
-      attacker.type2 = dTypes[1] || null;
-      attacker.types = [...dTypes];
+      // Battle-only override; species types are untouched so nothing leaks past the battle.
+      attacker.battleTypes = [...dTypes];
       audio.playStatus?.('generic');
       atkModel?.triggerJuice?.(choreo.statusJuice, choreo.statusOpts);
       this.battleVfx?.playStatusMove('conversion', fromPos, toPos, {
@@ -2956,13 +3063,15 @@ export class BattleScene {
           atkVol.transformBackup = {
             type: attacker.type,
             type2: attacker.type2 || null,
-            types: [...this._getEntityTypes(attacker)],
+            types: [...this._getBaseTypes(attacker)],
             atk: attacker.atk,
             def: attacker.def,
             spAtk: attacker.spAtk,
             spDef: attacker.spDef,
             spd: attacker.spd,
             moves: attacker.moves,
+            level: attacker.level,
+            kind: 'mimic',
           };
         }
         const copyMove = { ...foeLast, maxPp: foeLast.maxPp || 10, pp: foeLast.maxPp || 10 };
@@ -3179,7 +3288,10 @@ export class BattleScene {
         await this._wait(340, true);
         const isToxicMove = Boolean(move.badlyPoison || mid === 'toxic' || mid === 'tm_toxic');
         const defTypes = this._getEntityTypes(defender);
-        if (move.statusEffect === 'poison' && defTypes.includes('Poison')) {
+        // Gen 1: Thunder Wave (Electric) can't affect Ground types; Poison can't poison Poison types.
+        const typeImmune =
+          move.type === 'Electric' && getTypeEffectiveness(move.type, defTypes) === 0;
+        if ((move.statusEffect === 'poison' && defTypes.includes('Poison')) || typeImmune) {
           await this._say(`It doesn't affect ${defPrefix}${defName}!`, 850);
         } else if (defender.status || defVol.substituteHp > 0) {
           await this._say(
@@ -3283,6 +3395,7 @@ export class BattleScene {
       } else if (isJumpCrash && attacker.hp < hpBefore) {
         await this._waitHpDrain(hpBefore - attacker.hp, attacker.maxHp, 150);
       }
+      if (isRampage) await this._applyRampageFatigue(attacker, atkVol, atkPrefix, atkName);
       atkModel.play('Idle');
       return 'ok';
     }
@@ -3746,7 +3859,16 @@ export class BattleScene {
 
     // Secondary status, confusion, flinch, stat drops on living defender (blocked by Substitute)
     if (defender.hp > 0 && defVol.substituteHp <= 0) {
-      if (move.statusEffect && !defender.status && Math.random() < (move.statusChance ?? 0.15)) {
+      // Gen 1: a secondary status can't land on a target sharing the move's type
+      // (Ember vs Fire, Ice Beam vs Ice, Poison Sting vs Poison, Body Slam vs Normal).
+      const secondaryImmune =
+        Boolean(move.type) && this._getEntityTypes(defender).includes(move.type);
+      if (
+        move.statusEffect &&
+        !defender.status &&
+        !secondaryImmune &&
+        Math.random() < (move.statusChance ?? 0.15)
+      ) {
         this._inflictStatus(defender, defModel, move.statusEffect);
         anyFollowUp = true;
         await this._say(`${defPrefix}${defName} was ${STATUS_VERB[move.statusEffect]}!`, 850);
@@ -3772,14 +3894,9 @@ export class BattleScene {
     }
 
     // Rampage end-of-sequence confusion (Thrash, Petal Dance)
-    if (isRampage && attacker.hp > 0 && atkVol.rampageTurns <= 0 && atkVol.rampageMove) {
-      atkVol.rampageMove = null;
-      if (atkVol.confused <= 0) {
-        atkVol.confused = 2 + Math.floor(Math.random() * 4);
-        anyFollowUp = true;
-        await this._say(`${atkPrefix}${atkName} became confused due to fatigue!`, 850);
-        if (!this.active) return 'ended';
-      }
+    if (isRampage && (await this._applyRampageFatigue(attacker, atkVol, atkPrefix, atkName))) {
+      anyFollowUp = true;
+      if (!this.active) return 'ended';
     }
 
     // Recharge (e.g., Hyper Beam) when target survives
@@ -3791,6 +3908,17 @@ export class BattleScene {
       await this._wait(220);
     }
     return 'ok';
+  }
+
+  /** Ends a finished Thrash/Petal Dance lock with fatigue confusion. Returns true if it ended. */
+  async _applyRampageFatigue(attacker, atkVol, atkPrefix, atkName) {
+    if (!atkVol || attacker.hp <= 0 || atkVol.rampageTurns > 0 || !atkVol.rampageMove) return false;
+    atkVol.rampageMove = null;
+    if (atkVol.confused <= 0) {
+      atkVol.confused = 2 + Math.floor(Math.random() * 4);
+      await this._say(`${atkPrefix}${atkName} became confused due to fatigue!`, 850);
+    }
+    return true;
   }
 
   _inflictStatus(target, targetModel, effect) {
@@ -3847,9 +3975,7 @@ export class BattleScene {
     }
 
     this.busy = true;
-    this.turnCount += 1;
-    this.playerVolatiles.flinched = false;
-    this.enemyVolatiles.flinched = false;
+    this._beginNonMoveTurn();
     this._emitUI(demoGuaranteed ? 'Old Man threw a Joeball!' : `You threw a ${ball.name}!`);
 
     if (this.joeballModel) {
@@ -4164,9 +4290,7 @@ export class BattleScene {
         return;
       }
       this.busy = true;
-      this.turnCount += 1;
-      this.playerVolatiles.flinched = false;
-      this.enemyVolatiles.flinched = false;
+      this._beginNonMoveTurn();
       audio.playFlute?.();
       await this._say('Played the JOE FLUTE!', 1200);
       let wokeAny = false;
@@ -4272,9 +4396,7 @@ export class BattleScene {
     }
 
     this.busy = true;
-    this.turnCount += 1;
-    this.playerVolatiles.flinched = false;
-    this.enemyVolatiles.flinched = false;
+    this._beginNonMoveTurn();
     const notes = [];
     if (item.escapeWild) {
       this._playBattleItemPop(itemId, PLAYER_POS);
@@ -4474,9 +4596,7 @@ export class BattleScene {
     await this._swapPlayerCreature(partyIndex);
 
     if (!freeSwitch) {
-      this.turnCount += 1;
-      this.playerVolatiles.flinched = false;
-      this.enemyVolatiles.flinched = false;
+      this._beginNonMoveTurn();
       const enemyRes = await this._enemyTurn();
       if (enemyRes === 'ended') return;
       if (this.playerCreature.hp > 0) {
@@ -4500,9 +4620,7 @@ export class BattleScene {
     }
 
     this.busy = true;
-    this.turnCount += 1;
-    this.playerVolatiles.flinched = false;
-    this.enemyVolatiles.flinched = false;
+    this._beginNonMoveTurn();
     this.escapeAttempts += 1;
 
     const playerSpd = this._effectiveSpd(this.playerCreature);
@@ -4806,9 +4924,17 @@ export class BattleScene {
     // Wild / Legendary battle victory (pokered .wild_win: start victory fanfare immediately after drop)
     if (!isTrainer) {
       audio.setLowHpAlarm?.(false);
+      const wildLabel = this.mode === 'legendary' ? `Legendary ${wildName}` : `Wild ${wildName}`;
+      // Double KO (Explosion, recoil, Struggle) with nobody left standing is a blackout, not a win.
+      const partyWiped =
+        this.playerCreature && this.playerCreature.hp <= 0 && !this.party.some((c) => c && c.hp > 0);
+      if (partyWiped) {
+        await this._say(`${wildLabel} fainted!`, 1050);
+        await this._handlePlayerFainted({ alreadyAnnounced: true });
+        return;
+      }
       audio.playMusic?.('victory');
       this.playerModel?.triggerJuice?.('victory');
-      const wildLabel = this.mode === 'legendary' ? `Legendary ${wildName}` : `Wild ${wildName}`;
       await this._say(`${wildLabel} fainted!`, 1050);
       await this._presentBattleXp(this.wildCreature, false);
       await this._wait(1350);
@@ -4836,11 +4962,12 @@ export class BattleScene {
     await this._presentBattleXp(this.wildCreature, true);
 
     if (this.playerCreature && this.playerCreature.hp <= 0) {
-      const nextHealthyIdx = this.party.findIndex((c) => c.hp > 0);
+      const nextHealthyIdx = await this._chooseFaintReplacement();
+      if (!this.active) return;
       if (nextHealthyIdx >= 0) {
         await this._swapPlayerCreature(nextHealthyIdx);
       } else {
-        await this._handlePlayerFainted();
+        await this._handlePlayerFainted({ alreadyAnnounced: true });
         return;
       }
     }
@@ -4966,14 +5093,39 @@ export class BattleScene {
     });
   }
 
-  async _handlePlayerFainted() {
+  /**
+   * Let the player pick who replaces a fainted creature (no cancel). Auto-picks when only one
+   * candidate remains. Returns -1 when nobody is left.
+   */
+  async _chooseFaintReplacement() {
+    const healthy = [];
+    this.party.forEach((c, i) => {
+      if (c && c.hp > 0 && c !== this.playerCreature) healthy.push(i);
+    });
+    if (healthy.length === 0) return -1;
+    if (healthy.length === 1) return healthy[0];
+    const idx = await this._promptShiftSwitch({
+      forced: true,
+      trainerName: '',
+      nextSpeciesName: getDisplayName(this.wildCreature),
+      nextLevel: this.wildCreature?.level,
+    });
+    const pick = typeof idx === 'number' ? this.party[idx] : null;
+    if (pick && pick.hp > 0 && pick !== this.playerCreature) return idx;
+    return healthy[0];
+  }
+
+  async _handlePlayerFainted({ alreadyAnnounced = false } = {}) {
     audio.setLowHpAlarm?.(false);
-    await this._animateFaintDrop(this.playerModel, this.playerCreature?.speciesId);
-    clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
+    if (!alreadyAnnounced) {
+      await this._animateFaintDrop(this.playerModel, this.playerCreature?.speciesId);
+      clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
 
-    await this._say(`${getDisplayName(this.playerCreature)} fainted!`, 1050);
+      await this._say(`${getDisplayName(this.playerCreature)} fainted!`, 1050);
+    }
 
-    const nextIdx = this.party.findIndex((c) => c.hp > 0);
+    const nextIdx = await this._chooseFaintReplacement();
+    if (!this.active) return;
     if (nextIdx >= 0) {
       await this.switchCreature(nextIdx, true);
       return;

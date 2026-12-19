@@ -687,10 +687,16 @@ export class OpeningIntro {
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
       if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
+      // Holding Enter/Space/F must not skip through the intro, title and menu in one press.
+      if (e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       if (this.phase === 'stinger' || this.phase === 'clash') {
         if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           audio.unlock?.();
           this._setPhase('title');
         }
@@ -700,7 +706,7 @@ export class OpeningIntro {
       if (this.phase === 'title') {
         if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           audio.unlock?.();
           this._triggerTitleStart();
         }
@@ -710,15 +716,15 @@ export class OpeningIntro {
       if (this.phase === 'menu' && this._menuItems.length > 0) {
         if (e.code === 'ArrowUp' || e.code === 'KeyW') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           this._moveMenuCursor(-1);
         } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           this._moveMenuCursor(1);
         } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           const item = this._menuItems[this.menuIdx];
           if (item) this._activateMenuItem(item.id);
         }
@@ -1235,7 +1241,7 @@ export class OpeningIntro {
         <div class="pkred-flash-veil" id="pkred-title-flash" style="display:${showFlash ? 'block' : 'none'};opacity:${showFlash ? 1 : 0};"></div>
       `;
       this.el.querySelector('#btn-press-start')?.addEventListener('click', (e) => {
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         audio.unlock?.();
         this._triggerTitleStart();
       });
@@ -1320,7 +1326,7 @@ export class OpeningIntro {
         }
       });
       btn.addEventListener('click', (e) => {
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         this._activateMenuItem(id);
       });
     });

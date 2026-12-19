@@ -43,26 +43,26 @@ export class OptionsUI {
       const count = OPTION_ROWS.length;
       if (e.code === 'ArrowDown' || e.code === 'KeyS') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         this.focusRowIdx = (this.focusRowIdx + 1) % count;
         this._syncFocusedRow();
         audio.playSelect?.();
       } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         this.focusRowIdx = (this.focusRowIdx + count - 1) % count;
         this._syncFocusedRow();
         audio.playSelect?.();
       } else if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'ArrowRight' || e.code === 'KeyD') {
         const dir = e.code === 'ArrowRight' || e.code === 'KeyD' ? 1 : -1;
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         this._stepRowOption(this.focusRowIdx, dir);
       } else if (e.code === 'Enter' || e.code === 'Space') {
         const row = OPTION_ROWS[this.focusRowIdx];
         if (row?.type === 'seg' && row.values.length === 2) {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           this._stepRowOption(this.focusRowIdx, 1);
         }
       }

@@ -91,6 +91,12 @@ const ENTITY_ANIM_CULL_DIST_SQ = 28 * 28;
 const DUNGEON_PLAYER_RADIUS = 0.36;
 
 const _boxGeoCache = new Map();
+function isTextEntryTarget(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+}
+
 function getBoxGeo(w, h, d) {
   const key = `${w}_${h}_${d}`;
   let geo = _boxGeoCache.get(key);
@@ -232,6 +238,7 @@ export class InteriorManager {
       celadon_dept: { roomId: 'celadon_dept', spawnKey: 'warp_5' },
     };
     this._elevatorModalEl = null;
+    this._elevatorClose = null;
     this._trainerAlertPending = false;
     this._hubEntered = new Set();
     this._trainerApproach = null;
@@ -328,7 +335,9 @@ export class InteriorManager {
       this.currentPrompt = null;
       this._promptKey = '';
       this._clearTrainerApproach();
+      this._closeElevatorPicker();
     } else {
+      this._restoreApproachedTrainers();
       this.encounterCooldown = Math.max(this.encounterCooldown, 0.35);
       for (const [id, room] of this.rooms.entries()) {
         room.group.visible = id === this.activeRoomId;
@@ -458,6 +467,13 @@ export class InteriorManager {
     }
     if (this.state.storyFlags.has('silph_card_door_open') || this.state.storyFlags.has('silph_saved')) {
       this._silphCardDoorOpen = true;
+    }
+    if (storyFlags !== undefined) {
+      const mansionOn = this.state.storyFlags.has('mansion_switch_on');
+      if (mansionOn !== Boolean(this._mansionSwitchState)) {
+        this._mansionSwitchState = mansionOn;
+        this._dynamicVisualsDirty = true;
+      }
     }
 
     if (!this.state.hasStarter && !this.state.labRivalDone && !this.cutscene?.isActive) {
@@ -699,7 +715,7 @@ export class InteriorManager {
     if (idx === this._vermilionSwitch2) {
       this._vermilionStep = 2;
       this._vermilionSolved = true;
-      this.state.storyFlags.add('vermilion_gym_solved');
+      this._setStoryFlag('vermilion_gym_solved');
       this._refreshDynamicVisuals();
       audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect?.();
       return {
@@ -743,7 +759,7 @@ export class InteriorManager {
     const num = Number(idx);
     if (!Number.isFinite(num)) return false;
     this._cinnabarSolvedQuizzes.add(num);
-    this.state.storyFlags.add(`cinnabar_quiz_${num}`);
+    this._setStoryFlag(`cinnabar_quiz_${num}`);
     this._refreshDynamicVisuals();
     audio.playBadge?.() ?? audio.playSelect?.();
     return true;
@@ -752,7 +768,7 @@ export class InteriorManager {
   markCutBushCleared(bushId) {
     if (!bushId) return;
     this.state.cutBushesCleared.add(bushId);
-    this.state.storyFlags.add(`cut_${bushId}`);
+    this._setStoryFlag(`cut_${bushId}`);
     const room = this.rooms.get(this.activeRoomId);
     for (const r of this.rooms.values()) {
       for (const ent of r.entities) {
@@ -778,7 +794,7 @@ export class InteriorManager {
   markBoulderPushed(boulderId) {
     if (!boulderId) return;
     this.state.pushedBoulders.add(boulderId);
-    this.state.storyFlags.add(`pushed_${boulderId}`);
+    this._setStoryFlag(`pushed_${boulderId}`);
     let hostRoomId = null;
     let droppedEnt = null;
     for (const r of this.rooms.values()) {
@@ -816,7 +832,8 @@ export class InteriorManager {
    */
   _handleBoulderPuzzleFlags(boulderId, hostRoomId, droppedEnt) {
     if (!hostRoomId) return;
-    const flags = this.state.storyFlags;
+    // Read the live Set each time: _setStoryFlag() may trigger a host re-sync that swaps it.
+    const has = (f) => this.state.storyFlags.has(f);
     const toast = (msg) => {
       this.callbacks.onToast?.(msg);
       this.callbacks.onPuzzleEvent?.({ roomId: hostRoomId, boulderId, message: msg });
@@ -824,13 +841,13 @@ export class InteriorManager {
 
     if (hostRoomId.startsWith('seafoam_islands') && droppedEnt) {
       const dropFlag = `seafoam_boulder_dropped_${boulderId}`;
-      if (!flags.has(dropFlag)) {
-        flags.add(dropFlag);
+      if (!has(dropFlag)) {
+        this._setStoryFlag(dropFlag);
         if (droppedEnt.mesh) droppedEnt.mesh.visible = false;
-        const b3a = flags.has('seafoam_boulder_dropped_seafoam_islands_b3f_boulder_5');
-        const b3b = flags.has('seafoam_boulder_dropped_seafoam_islands_b3f_boulder_6');
+        const b3a = has('seafoam_boulder_dropped_seafoam_islands_b3f_boulder_5');
+        const b3b = has('seafoam_boulder_dropped_seafoam_islands_b3f_boulder_6');
         if (hostRoomId === 'seafoam_islands_b3f' && b3a && b3b) {
-          flags.add('seafoam_b4f_current_stopped');
+          this._setStoryFlag('seafoam_b4f_current_stopped');
           toast('The boulders plugged the current below — the rushing water on B4F calms down!');
         } else if (hostRoomId === 'seafoam_islands_b3f') {
           toast('SPLASH! The boulder sank into the current below...');
@@ -843,8 +860,8 @@ export class InteriorManager {
     const vrFloor = { victory_road: '1f', victory_road_2f: '2f', victory_road_3f: '3f' }[hostRoomId];
     if (vrFloor) {
       const swFlag = `victory_road_${vrFloor}_switch`;
-      if (!flags.has(swFlag)) {
-        flags.add(swFlag);
+      if (!has(swFlag)) {
+        this._setStoryFlag(swFlag);
         toast('CLICK! The boulder pressed the floor switch — a rock gate rumbles open!');
       }
     }
@@ -860,7 +877,7 @@ export class InteriorManager {
 
   openRocketPoster() {
     this._rocketPosterOpened = true;
-    this.state.storyFlags.add('rocket_poster_opened');
+    this._setStoryFlag('rocket_poster_opened');
     this._refreshDynamicVisuals();
     audio.playStairs?.() ?? audio.playSelect?.();
   }
@@ -875,7 +892,7 @@ export class InteriorManager {
 
   calmTowerMarowak() {
     this._marowakCalmed = true;
-    this.state.storyFlags.add('marowak_calmed');
+    this._setStoryFlag('marowak_calmed');
     for (const rid of ['pokemon_tower_6f', 'pokemon_tower']) {
       const tower = this.rooms.get(rid);
       if (tower) {
@@ -894,7 +911,7 @@ export class InteriorManager {
   pickupSilphCardKey() {
     this._silphCardKeyTaken = true;
     this.state.keyItems.add('card_key');
-    this.state.storyFlags.add('silph_card_key_taken');
+    this._setStoryFlag('silph_card_key_taken');
     for (const rid of ['silph_co_5f', 'silph_co']) {
       const silph = this.rooms.get(rid);
       if (silph) {
@@ -912,7 +929,7 @@ export class InteriorManager {
 
   openSilphCardDoor() {
     this._silphCardDoorOpen = true;
-    this.state.storyFlags.add('silph_card_door_open');
+    this._setStoryFlag('silph_card_door_open');
     this._refreshDynamicVisuals();
     audio.playStairs?.() ?? audio.playSelect?.();
     if (this.active) {
@@ -921,8 +938,21 @@ export class InteriorManager {
     }
   }
 
+  /**
+   * Set/clear a story flag locally AND report it to the host so it lands in the
+   * persisted game state (syncState() replaces the local Set with the host's copy,
+   * so flags only stored here would be dropped on the next sync/save).
+   */
+  _setStoryFlag(flag, on = true) {
+    if (!flag) return;
+    if (on) this.state.storyFlags.add(flag);
+    else this.state.storyFlags.delete(flag);
+    this.callbacks.onStoryFlag?.(flag, Boolean(on));
+  }
+
   toggleMansionSwitch() {
     this._mansionSwitchState = !this._mansionSwitchState;
+    this._setStoryFlag('mansion_switch_on', this._mansionSwitchState);
     this._refreshDynamicVisuals();
     audio.playSelect?.();
     return this._mansionSwitchState;
@@ -1163,11 +1193,13 @@ export class InteriorManager {
 
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
+      if (isTextEntryTarget(e.target)) return;
       this.keys.add(e.code);
       if (e.repeat) return;
       if (e.code === 'Space') {
         e.preventDefault();
       }
+      if (this.isModalOpen || this.callbacks.isInputBlocked?.()) return;
       if (
         (e.code === 'KeyF' || e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyZ') &&
         this.currentPrompt &&
@@ -1230,6 +1262,7 @@ export class InteriorManager {
     this._trainerAlertPending = true;
     this.keys.clear();
     this.trainer?.play('Idle');
+    if (!ent._approachHome) ent._approachHome = { x: ent.x, z: ent.z, yaw: ent.yaw ?? 0 };
 
     const lx = this.trainerPos.x - room.offsetX;
     const lz = this.trainerPos.z;
@@ -1274,6 +1307,7 @@ export class InteriorManager {
 
   interact() {
     if (!this.active || !this.currentPrompt || this._trainerAlertPending || this.cutscene?.isActive) return;
+    if (this.isModalOpen || this.callbacks.isInputBlocked?.()) return;
     this.keys.clear();
 
     const room = this.rooms.get(this.activeRoomId);
@@ -1469,11 +1503,23 @@ export class InteriorManager {
     }
   }
 
-  _openElevatorPicker(complex) {
-    if (this._elevatorModalEl) {
+  /** True while an interior-owned modal (elevator floor picker) is on screen. */
+  get isModalOpen() {
+    return Boolean(this._elevatorModalEl);
+  }
+
+  _closeElevatorPicker() {
+    if (this._elevatorClose) {
+      this._elevatorClose();
+    } else if (this._elevatorModalEl) {
       this._elevatorModalEl.remove();
       this._elevatorModalEl = null;
     }
+  }
+
+  _openElevatorPicker(complex) {
+    this._closeElevatorPicker();
+    this.keys.clear();
     const floors =
       complex === 'rocket_hideout'
         ? [
@@ -1523,9 +1569,10 @@ export class InteriorManager {
     grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;';
 
     const close = () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       overlay.remove();
-      this._elevatorModalEl = null;
+      if (this._elevatorModalEl === overlay) this._elevatorModalEl = null;
+      if (this._elevatorClose === close) this._elevatorClose = null;
     };
     const choose = (fl) => {
       const spec = POKERED_DUNGEONS[fl.roomId] || POKERED_INTERIORS[fl.roomId];
@@ -1559,10 +1606,46 @@ export class InteriorManager {
     cancelBtn.addEventListener('click', close);
     card.appendChild(cancelBtn);
 
+    const floorBtns = Array.from(grid.querySelectorAll('button'));
+    const focusables = [...floorBtns, cancelBtn];
     const onKey = (e) => {
-      if (e.code === 'Escape') close();
+      const code = e.code;
+      const handled =
+        code === 'Escape' ||
+        code === 'Enter' ||
+        code === 'Space' ||
+        code === 'KeyF' ||
+        code === 'KeyZ' ||
+        code.startsWith('Arrow') ||
+        code === 'KeyW' ||
+        code === 'KeyA' ||
+        code === 'KeyS' ||
+        code === 'KeyD';
+      if (!handled) return;
+      // Capture-phase + stopImmediatePropagation: this keypress belongs to the picker only.
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (code === 'Escape') {
+        close();
+        return;
+      }
+      if (e.repeat && (code === 'Enter' || code === 'Space' || code === 'KeyF' || code === 'KeyZ')) return;
+      let idx = focusables.indexOf(document.activeElement);
+      if (idx < 0) idx = 0;
+      if (code === 'Enter' || code === 'Space' || code === 'KeyF' || code === 'KeyZ') {
+        focusables[idx]?.click();
+        return;
+      }
+      const cols = 3;
+      let next = idx;
+      if (code === 'ArrowLeft' || code === 'KeyA') next = idx - 1;
+      else if (code === 'ArrowRight' || code === 'KeyD') next = idx + 1;
+      else if (code === 'ArrowUp' || code === 'KeyW') next = idx >= floorBtns.length ? floorBtns.length - 1 : idx - cols;
+      else if (code === 'ArrowDown' || code === 'KeyS') next = idx + cols >= floorBtns.length ? floorBtns.length : idx + cols;
+      next = Math.max(0, Math.min(focusables.length - 1, next));
+      focusables[next]?.focus();
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) close();
     });
@@ -1570,6 +1653,9 @@ export class InteriorManager {
     overlay.appendChild(card);
     document.body.appendChild(overlay);
     this._elevatorModalEl = overlay;
+    this._elevatorClose = close;
+    const startIdx = Math.max(0, floors.findIndex((fl) => fl.roomId === currentOrigin));
+    floorBtns[startIdx]?.focus();
   }
 
   _isDungeonTileSolid(t, room = null) {
@@ -1598,6 +1684,41 @@ export class InteriorManager {
       return !(this._silphCardDoorOpen || this.state.storyFlags.has('silph_card_door_open'));
     }
     return false;
+  }
+
+  /** True if an approaching indoor trainer stepping to (nx, nz) would enter a solid tile or water. */
+  _isIndoorTrainerWalkBlocked(room, ent, nx, nz) {
+    const grid = room?.tileGrid;
+    if (!grid) return false;
+    const cur = localToTile(grid, ent.x, ent.z);
+    const next = localToTile(grid, nx, nz);
+    if (cur.tx === next.tx && cur.ty === next.ty) return false;
+    if (next.tx < 0 || next.ty < 0 || next.tx >= grid.w || next.ty >= grid.h) return true;
+    const t = grid.tiles[next.ty * grid.w + next.tx];
+    return t === INTERIOR_TILES.WATER || this._isDungeonTileSolid(t, room);
+  }
+
+  /** Put undefeated trainers that walked up to the player back on their post (after whiteout/flee). */
+  _restoreApproachedTrainers() {
+    for (const room of this.rooms.values()) {
+      for (const ent of room.entities || []) {
+        const home = ent._approachHome;
+        if (!home) continue;
+        ent._approachHome = null;
+        if (ent.trainer && this.state.defeatedTrainers.has(ent.trainer.id)) continue;
+        ent.x = home.x;
+        ent.z = home.z;
+        ent.yaw = home.yaw;
+        if (ent.inst?.root) {
+          ent.inst.root.position.set(ent.x, ent.y ?? 0, ent.z);
+          ent.inst.root.rotation.y = ent.yaw;
+        }
+        if (ent.obstacleRef) {
+          ent.obstacleRef.x = ent.x;
+          ent.obstacleRef.z = ent.z;
+        }
+      }
+    }
   }
 
   _hasLineOfSight(room, ax, az, bx, bz) {
@@ -1721,11 +1842,17 @@ export class InteriorManager {
           ent.alertSprite.position.y = 2.15;
         }
         const stopDist = 1.8;
-        if (dist > stopDist + 0.05 && ap.walkTimer < 2.0) {
-          const walkSpeed = 4.2;
-          const step = Math.min(dist - stopDist, walkSpeed * dt);
-          ent.x += (dx / dist) * step;
-          ent.z += (dz / dist) * step;
+        const walkSpeed = 4.2;
+        const step = Math.min(dist - stopDist, walkSpeed * dt);
+        const nextX = ent.x + (dx / dist) * step;
+        const nextZ = ent.z + (dz / dist) * step;
+        if (
+          dist > stopDist + 0.05 &&
+          ap.walkTimer < 2.0 &&
+          !this._isIndoorTrainerWalkBlocked(room, ent, nextX, nextZ)
+        ) {
+          ent.x = nextX;
+          ent.z = nextZ;
           ent.yaw = Math.atan2(dx, dz);
           if (ent.inst?.root) {
             ent.inst.root.position.set(ent.x, ent.y ?? 0, ent.z);
@@ -2016,10 +2143,9 @@ export class InteriorManager {
         this.stepAccum += movedDist;
         if (this.stepAccum >= 4.8) {
           this.stepAccum = 0;
-    this._poisonStepAccum = 0;
-    this._safariStepAccum = 0;
           const zone = getDungeonEncounterZone(room.id) || getEncounterZoneById(room.id);
-          if (zone) {
+          // Zones with encounterRate 0 / no slots (e.g. Tower 1F-2F) never spawn wild battles.
+          if (zone && zone.encounterRate !== 0 && zone.slots?.length) {
             const rateProb = Math.min(0.75, Math.max(0.18, ((zone.encounterRate ?? 15) / 256) * 4.2));
             if (Math.random() < rateProb) {
               const rolled = rollPokeredEncounter(zone);
@@ -2287,8 +2413,8 @@ export class InteriorManager {
   /** Call after the player collects an interior hidden item (stores `<id>` + `interior_hidden_item_<id>` story flags). */
   markInteriorHiddenItemCollected(hiddenId) {
     if (!hiddenId) return;
-    this.state.storyFlags.add(hiddenId);
-    this.state.storyFlags.add(`interior_hidden_item_${hiddenId}`);
+    this._setStoryFlag(hiddenId);
+    this._setStoryFlag(`interior_hidden_item_${hiddenId}`);
     this._dynamicVisualsDirty = true;
     this._promptKey = '';
     this.currentPrompt = null;

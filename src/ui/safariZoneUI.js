@@ -216,6 +216,7 @@ export class SafariZoneUI {
         this._triggerAction('run');
       } else if (key === 'Escape') {
         e.preventDefault();
+        e.stopImmediatePropagation();
         this._triggerAction('run', true);
       }
     };

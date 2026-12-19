@@ -61,6 +61,7 @@ import {
 const {
   KANTO_ENCOUNTER_ZONES = [],
   getEncounterZoneById,
+  getEncounterZoneByMapKey,
   rollPokeredEncounter,
 } = kantoEncMod;
 
@@ -398,6 +399,12 @@ export function getDoorExitPosition(doorOrRoomId) {
 }
 
 const FALLBACK_STATICS = [];
+
+function isTextEntryTarget(target) {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+}
 
 function clamp01(v) {
   return Math.max(0, Math.min(1, v));
@@ -906,13 +913,42 @@ export class Overworld {
     if (!isActive) {
       this.keys.clear();
       this.draggingOrbit = false;
-      this._ledgeJump = null;
+      if (this._ledgeJump) {
+        // Land the hop instead of freezing the player mid-air over the ledge tile.
+        const j = this._ledgeJump;
+        this.trainerPos.set(j.endX, j.endY, j.endZ);
+        this._ledgeJump = null;
+      }
       this._clearTrainerApproach();
       this.cutscene?.cancel?.();
     } else if (this.trainer) {
+      this._restoreApproachedTrainers();
       this._updateVisibilityCulling(true);
       this._snapCamera();
     }
+  }
+
+  /** Walk undefeated trainers that approached the player back to their post (e.g. after a whiteout or flee). */
+  _restoreApproachedTrainers() {
+    for (const t of this.trainerEntities || []) {
+      const home = t._approachHome;
+      if (!home) continue;
+      t._approachHome = null;
+      if (t.defeated) continue;
+      t.x = home.x;
+      t.z = home.z;
+      t.yaw = home.yaw;
+      t.y = getEffectiveGroundHeight(t.x, t.z);
+      if (t.inst?.root) {
+        t.inst.root.position.set(t.x, t.y, t.z);
+        t.inst.root.rotation.y = t.yaw;
+      }
+      if (t.obstacleRef) {
+        t.obstacleRef.x = t.x;
+        t.obstacleRef.z = t.z;
+      }
+    }
+    this._nearbyDirty = true;
   }
 
   _snapCamera() {
@@ -1226,11 +1262,16 @@ uniform float uGrassSwayAmp;`
         // Nudge onto adjacent water along facing direction if launching from shoreline
         const fx = Math.sin(this.trainerYaw);
         const fz = Math.cos(this.trainerYaw);
-        for (const dist of [1.1, 1.8, 2.5, 3.2]) {
+        // March forward in small steps; abort at the first solid non-water tile
+        // (fence, tree, cut tree, ledge, building) so Surf can't hop through obstacles.
+        for (let dist = 0.35; dist <= 3.2 + 1e-6; dist += 0.35) {
           const wx = this.trainerPos.x + fx * dist;
           const wz = this.trainerPos.z + fz * dist;
           const wt = worldToTile(wx, wz);
-          if (getPokeredTile(wt.tx, wt.tz) === TILE_CODES.WATER) {
+          if (wt.tx === curTile.tx && wt.tz === curTile.tz) continue;
+          const code = getPokeredTile(wt.tx, wt.tz);
+          if (code !== TILE_CODES.WATER && this._isTileSolid(wt.tx, wt.tz)) break;
+          if (code === TILE_CODES.WATER) {
             this.trainerPos.x = wx;
             this.trainerPos.z = wz;
             this._surfEnteredWater = true;
@@ -1407,6 +1448,8 @@ uniform float uGrassSwayAmp;`
         if (!set.has(t.data.id)) {
           t.departed = false;
           t.departing = false;
+        } else {
+          t._approachHome = null; // defeated trainers stay where the battle happened
         }
       }
     }
@@ -6964,9 +7007,11 @@ uniform float uGrassSwayAmp;`
 
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
+      if (isTextEntryTarget(e.target)) return;
       const code = e.code;
       if (code === 'Space') e.preventDefault();
       this.keys.add(code);
+      if (this.callbacks.isInputBlocked?.()) return;
       if (
         !e.repeat &&
         (code === 'KeyF' || code === 'Space' || code === 'Enter' || code === 'KeyZ') &&
@@ -6989,6 +7034,8 @@ uniform float uGrassSwayAmp;`
 
   interact() {
     if (!this.currentPrompt || this._trainerAlertPending || this.cutscene?.isActive) return;
+    if (this.callbacks.isInputBlocked?.()) return;
+    if (this._ledgeJump) return;
     this.keys.clear();
     if (this.currentPrompt.kind === 'door' && this.currentPrompt.door) {
       this.doorCooldown = 0.85;
@@ -7361,11 +7408,10 @@ uniform float uGrassSwayAmp;`
           let encounterZone = null;
           if (inWater) {
             const curMap = getPokeredMapAt(curT.tx, curT.tz);
-            const isCeruleanRiver = curMap?.key === 'CeruleanCity' || curMap?.key === 'Route24';
-            encounterZone = isCeruleanRiver
-              ? getEncounterZoneById('cerulean_river') ||
-                getEncounterZoneById('route_19_21_water')
-              : getEncounterZoneById('route_19_21_water');
+            // Same water-table routing as getEncounterZoneByMapKey (Cerulean/Route 24/Route 25 river).
+            encounterZone =
+              (curMap?.key && getEncounterZoneByMapKey?.(curMap.key, { isWater: true })) ||
+              getEncounterZoneById('route_19_21_water');
           } else {
             encounterZone = this._getGrassPatchAt(this.trainerPos.x, this.trainerPos.z)?.zone || null;
           }
@@ -7489,8 +7535,8 @@ uniform float uGrassSwayAmp;`
       cl.grp.position.y = cl.baseY + Math.sin(elapsed * 0.25) * 0.9;
     }
 
-    // Check building Door Mats
-    if (this.doorCooldown <= 0 && !this._trainerAlertPending) {
+    // Check building Door Mats (never mid-ledge-hop)
+    if (this.doorCooldown <= 0 && !this._trainerAlertPending && !this._ledgeJump) {
       const nearDoors = this._nearbyDoors;
       for (let i = 0; i < nearDoors.length; i++) {
         const d = nearDoors[i];
@@ -7755,11 +7801,19 @@ uniform float uGrassSwayAmp;`
           dTrainer < 1.35 &&
           this.encounterCooldown <= 0 &&
           !this._trainerAlertPending &&
+          !this._ledgeJump &&
           this._isInGrassPatch(px, pz)
         ) {
-          this.encounterCooldown = 3.0;
-          this.callbacks.onTriggerEncounter?.(w.speciesId, w.level, w);
-          return;
+          // Repel applies to visible wild contacts too (same rule as the grass roll).
+          const leadLvl =
+            typeof this.callbacks.getLeadLevel === 'function'
+              ? this.callbacks.getLeadLevel()
+              : this.leadLevel;
+          if (!(this.repelSteps > 0 && w.level < leadLvl)) {
+            this.encounterCooldown = 3.0;
+            this.callbacks.onTriggerEncounter?.(w.speciesId, w.level, w);
+            return;
+          }
         }
       }
     }
@@ -7843,8 +7897,15 @@ uniform float uGrassSwayAmp;`
           const step = Math.min(dist - stopDist, walkSpeed * dt);
           const ux = dx / dist;
           const uz = dz / dist;
-          t.x += ux * step;
-          t.z += uz * step;
+          const nx = t.x + ux * step;
+          const nz = t.z + uz * step;
+          if (this._isTrainerWalkBlocked(t, nx, nz)) {
+            // Can't walk through fences/trees/water: challenge from here.
+            ap.phase = 'finish';
+            return;
+          }
+          t.x = nx;
+          t.z = nz;
           t.y = getEffectiveGroundHeight(t.x, t.z);
           t.yaw = Math.atan2(dx, dz);
           if (t.inst?.root) {
@@ -7922,6 +7983,17 @@ uniform float uGrassSwayAmp;`
     }
   }
 
+  /** True if an approaching trainer stepping to (nx, nz) would enter a tile it can't walk on. */
+  _isTrainerWalkBlocked(t, nx, nz) {
+    const cur = worldToTile(t.x, t.z);
+    const next = worldToTile(nx, nz);
+    if (cur.tx === next.tx && cur.tz === next.tz) return false;
+    const code = getPokeredTile(next.tx, next.tz);
+    if (code === TILE_CODES.CUT_TREE) return !isCutTreeCleared(next.tx, next.tz, this.cutBushesCleared);
+    const onWater = getPokeredTile(cur.tx, cur.tz) === TILE_CODES.WATER;
+    return isSolidPokeredTile(next.tx, next.tz, { canSurf: onWater, canCut: false });
+  }
+
   _hasLineOfSight(ax, az, bx, bz, ignoreObstacle = null) {
     const dx = bx - ax;
     const dz = bz - az;
@@ -7930,6 +8002,11 @@ uniform float uGrassSwayAmp;`
 
     const dist = Math.sqrt(segLenSq);
     const steps = Math.max(2, Math.ceil(dist / 0.55));
+    // Water between two land points means the target is across a channel the trainer can't cross.
+    const aT = worldToTile(ax, az);
+    const bT = worldToTile(bx, bz);
+    const waterBlocks =
+      getPokeredTile(aT.tx, aT.tz) !== TILE_CODES.WATER && getPokeredTile(bT.tx, bT.tz) !== TILE_CODES.WATER;
     for (let s = 1; s < steps; s++) {
       const t = s / steps;
       const sx = ax + dx * t;
@@ -7940,6 +8017,8 @@ uniform float uGrassSwayAmp;`
         code === TILE_CODES.TREE ||
         code === TILE_CODES.CLIFF ||
         code === TILE_CODES.BUILDING ||
+        code === TILE_CODES.FENCE ||
+        (waterBlocks && code === TILE_CODES.WATER) ||
         (code === TILE_CODES.CUT_TREE && !isCutTreeCleared(tx, tz, this.cutBushesCleared))
       ) {
         return false;
@@ -8051,6 +8130,7 @@ uniform float uGrassSwayAmp;`
       label: `! ${displayName} spotted you!`,
     });
 
+    if (!t._approachHome) t._approachHome = { x: t.x, z: t.z, yaw: t.yaw };
     this._trainerApproach = {
       trainerEntity: t,
       phase: 'alert',
@@ -8339,6 +8419,10 @@ uniform float uGrassSwayAmp;`
           facingSurfZoneWater = true;
           break;
         }
+        // Don't "see" water past a fence/tree/ledge between the player and the shore.
+        const ptx = Math.floor(px / TILE_SIZE + 170);
+        const ptz = Math.floor(pz / TILE_SIZE + 180);
+        if ((wtx !== ptx || wtz !== ptz) && this._isTileSolid(wtx, wtz)) break;
       }
       if (facingWater) {
         const canSurf =

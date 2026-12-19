@@ -138,7 +138,14 @@ function createStadiumBannerTexture(
   ctx.fillStyle = textHex;
   ctx.strokeStyle = 'rgba(12, 16, 28, 0.72)';
   ctx.lineWidth = 5;
-  ctx.font = 'bold 34px Georgia, "Times New Roman", serif';
+  // Shrink to fit between the corner crests so longer names never overlap the emblems.
+  const maxTextW = w - 132;
+  let fontPx = 34;
+  ctx.font = `bold ${fontPx}px Georgia, "Times New Roman", serif`;
+  while (fontPx > 18 && ctx.measureText(text).width > maxTextW) {
+    fontPx -= 1;
+    ctx.font = `bold ${fontPx}px Georgia, "Times New Roman", serif`;
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.strokeText(text, w * 0.5, h * 0.5 + 1);
@@ -1117,7 +1124,7 @@ export class BattleArenaEnvironment {
     }
 
     // Subtle indoor League & Arena wall banners (framed cleanly above shelves/window)
-    this._addStadiumBanner(g, -4.6, 4.75, -8.52, 0, 'KANTO JOE LEAGUE', 3.7, 0.92, {
+    this._addStadiumBanner(g, -4.6, 4.75, -8.52, 0, 'COPOLLA JOE LEAGUE', 3.7, 0.92, {
       bgHex: '#1b3554',
       accentHex: '#254a73',
       trimHex: '#d9a834',
@@ -1210,7 +1217,7 @@ export class BattleArenaEnvironment {
 
     // Perimeter stadium banners centered in open bays between pillars (clear of vertical drapes)
     const gymBannerSpecs = [
-      [-Math.PI * 0.574, 'KANTO JOE LEAGUE', '#5c1824', '#991b1b'],
+      [-Math.PI * 0.574, 'COPOLLA JOE LEAGUE', '#5c1824', '#991b1b'],
       [-Math.PI * 0.37, 'COPOLLAMON ARENA', '#102a4e', '#1d4ed8'],
       [-Math.PI * 0.166, 'JOE CHAMPIONSHIP', '#5c1824', '#991b1b'],
     ];
@@ -1510,7 +1517,7 @@ export class BattleArenaEnvironment {
 
     // Royal League & Championship perimeter banners centered in open bays between columns
     const leagueBannerSpecs = [
-      [-Math.PI * 0.574, 'KANTO JOE LEAGUE', '#2e1d52', '#4c3280'],
+      [-Math.PI * 0.574, 'COPOLLA JOE LEAGUE', '#2e1d52', '#4c3280'],
       [-Math.PI * 0.37, 'JOE CHAMPIONSHIP', '#4a1428', '#7e1d36'],
       [-Math.PI * 0.166, 'COPOLLAMON ARENA', '#2e1d52', '#4c3280'],
     ];

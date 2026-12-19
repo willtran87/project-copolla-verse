@@ -174,6 +174,7 @@ export class NameRaterUI {
       if (!this.isOpen) return;
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopImmediatePropagation();
         audio.playSelect?.();
         this.close();
       }
@@ -446,6 +447,9 @@ export class NameRaterUI {
       if (counter) counter.textContent = `${this.draftName.length} / 12`;
     });
     inputEl?.addEventListener('keydown', (e) => {
+      // Typing in the box must not reach window-level world listeners (they preventDefault
+      // Space and treat F/Enter as "interact"). Escape still bubbles so the overlay closes.
+      if (e.key !== 'Escape') e.stopPropagation();
       if (e.key === 'Enter') {
         e.preventDefault();
         this._saveNickname();

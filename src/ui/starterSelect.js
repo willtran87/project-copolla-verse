@@ -203,7 +203,7 @@ export class StarterSelect {
       if (this.isPreviewOpen) {
         if (e.code === 'Escape') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           this._cancelPreview();
         } else if (
           e.code === 'ArrowUp' ||
@@ -214,13 +214,13 @@ export class StarterSelect {
           e.code === 'KeyS'
         ) {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           this._previewCursorIdx = this._previewCursorIdx === 0 ? 1 : 0;
           audio.playSelect?.();
           this._syncPreviewCursor();
         } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           if (this._previewCursorIdx === 0) {
             this._confirmPreview();
           } else {

@@ -137,7 +137,7 @@ export class TownMapUI {
 
       if (e.code === 'Escape' || e.key === 'Escape') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         audio.playSelect?.();
         this.close();
         return;
@@ -145,7 +145,7 @@ export class TownMapUI {
 
       if (e.code === 'Enter' || e.key === 'Enter') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         const loc = MAP_LOCATIONS.find((l) => l.id === this.selectedId);
         if (loc && this._canFlyTo(loc)) {
           this._flyToLocation(loc);
@@ -162,7 +162,7 @@ export class TownMapUI {
       const dir = dirMap[e.code] || dirMap[e.key];
       if (dir) {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         this._navigateDirection(dir[0], dir[1]);
       }
     };

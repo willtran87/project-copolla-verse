@@ -38,7 +38,7 @@ function makeEncounterZone({
   aliases = [],
 }) {
   const pool = [...new Set(slots.map((s) => s.speciesId))];
-  const levels = slots.map((s) => s.level);
+  const levels = slots.length ? slots.map((s) => s.level) : [0];
   return {
     id,
     name,
@@ -594,9 +594,9 @@ export const DUNGEON_ENCOUNTER_ZONES = [
       { speciesId: 'zubatjoe', level: 6 },
       { speciesId: 'zubatjoe', level: 10 },
       { speciesId: 'bouldajoe', level: 10 },
-      { speciesId: 'parasjoe', level: 10 },
-      { speciesId: 'clefairyjoe', level: 10 },
-      { speciesId: 'clefairyjoe', level: 12 },
+      { speciesId: 'parasjoe', level: 8 },
+      { speciesId: 'zubatjoe', level: 11 },
+      { speciesId: 'clefairyjoe', level: 8 },
     ],
   }),
   makeEncounterZone({
@@ -875,13 +875,84 @@ export const FISHING_ENCOUNTERS = {
   ],
 };
 
+// Per-floor dungeon tables (pokered data/wild/maps/*.asm). Each floor inherits
+// biome/center/radius from its base dungeon zone; a floor whose id equals the
+// base id replaces the base zone's slots (base zone = first wild floor).
+const W = (spec) =>
+  spec.split(',').map((pair) => {
+    const [level, speciesId] = pair.trim().split(' ');
+    return { speciesId, level: Number(level) };
+  });
+const DUNGEON_FLOOR_TABLES = [
+  // Mt. Moon
+  { base: 'mt_moon', id: 'mt_moon_b1f', name: 'Mt. Moon B1F', rate: 10,
+    slots: W('8 zubatjoe, 7 zubatjoe, 7 bouldajoe, 8 bouldajoe, 9 zubatjoe, 10 parasjoe, 10 zubatjoe, 11 zubatjoe, 9 clefairyjoe, 9 bouldajoe') },
+  { base: 'mt_moon', id: 'mt_moon_b2f', name: 'Mt. Moon B2F', rate: 10,
+    slots: W('9 zubatjoe, 9 bouldajoe, 10 zubatjoe, 10 bouldajoe, 11 zubatjoe, 10 parasjoe, 12 parasjoe, 10 clefairyjoe, 12 zubatjoe, 12 clefairyjoe') },
+  // Copollamon Tower (1F/2F have no wild data in pokered)
+  { base: 'pokemon_tower', id: 'pokemon_tower_lobby', name: 'Copollamon Tower', rate: 0, slots: [] },
+  { base: 'pokemon_tower', id: 'pokemon_tower', name: 'Copollamon Tower 3F', rate: 10,
+    slots: W('20 gastlyjoe, 21 gastlyjoe, 22 gastlyjoe, 23 gastlyjoe, 19 gastlyjoe, 18 gastlyjoe, 24 gastlyjoe, 20 cubonejoe, 22 cubonejoe, 25 haunterjoe') },
+  { base: 'pokemon_tower', id: 'pokemon_tower_4f', name: 'Copollamon Tower 4F', rate: 10,
+    slots: W('20 gastlyjoe, 21 gastlyjoe, 22 gastlyjoe, 23 gastlyjoe, 19 gastlyjoe, 18 gastlyjoe, 25 haunterjoe, 20 cubonejoe, 22 cubonejoe, 24 gastlyjoe') },
+  { base: 'pokemon_tower', id: 'pokemon_tower_5f', name: 'Copollamon Tower 5F', rate: 10,
+    slots: W('20 gastlyjoe, 21 gastlyjoe, 22 gastlyjoe, 23 gastlyjoe, 19 gastlyjoe, 18 gastlyjoe, 25 haunterjoe, 20 cubonejoe, 22 cubonejoe, 24 gastlyjoe') },
+  { base: 'pokemon_tower', id: 'pokemon_tower_6f', name: 'Copollamon Tower 6F', rate: 15,
+    slots: W('21 gastlyjoe, 22 gastlyjoe, 23 gastlyjoe, 24 gastlyjoe, 20 gastlyjoe, 19 gastlyjoe, 26 haunterjoe, 22 cubonejoe, 24 cubonejoe, 28 haunterjoe') },
+  { base: 'pokemon_tower', id: 'pokemon_tower_7f', name: 'Copollamon Tower 7F', rate: 15,
+    slots: W('21 gastlyjoe, 22 gastlyjoe, 23 gastlyjoe, 24 gastlyjoe, 20 gastlyjoe, 28 haunterjoe, 22 cubonejoe, 24 cubonejoe, 28 haunterjoe, 30 haunterjoe') },
+  // Seafoam Islands
+  { base: 'seafoam_islands', id: 'seafoam_islands', name: 'Seafoam Islands 1F', rate: 15,
+    slots: W('30 seeljoe, 30 slowpokejoe, 30 shellderjoe, 30 horseajoe, 28 horseajoe, 21 zubatjoe, 29 golbatjoe, 28 psyduckjoe, 28 shellderjoe, 38 golduckjoe') },
+  { base: 'seafoam_islands', id: 'seafoam_islands_b1f', name: 'Seafoam Islands B1F', rate: 10,
+    slots: W('30 staryujoe, 30 horseajoe, 32 shellderjoe, 32 horseajoe, 28 slowpokejoe, 30 seeljoe, 30 slowpokejoe, 28 seeljoe, 38 dewgongjoe, 37 seadrajoe') },
+  { base: 'seafoam_islands', id: 'seafoam_islands_b2f', name: 'Seafoam Islands B2F', rate: 10,
+    slots: W('30 seeljoe, 30 slowpokejoe, 32 seeljoe, 32 slowpokejoe, 28 horseajoe, 30 staryujoe, 30 horseajoe, 28 shellderjoe, 30 golbatjoe, 37 slowbrojoe') },
+  { base: 'seafoam_islands', id: 'seafoam_islands_b3f', name: 'Seafoam Islands B3F', rate: 10,
+    slots: W('31 slowpokejoe, 31 seeljoe, 33 slowpokejoe, 33 seeljoe, 29 horseajoe, 31 shellderjoe, 31 horseajoe, 29 shellderjoe, 39 seadrajoe, 37 dewgongjoe') },
+  { base: 'seafoam_islands', id: 'seafoam_islands_b4f', name: 'Seafoam Islands B4F', rate: 10,
+    slots: W('31 horseajoe, 31 shellderjoe, 33 horseajoe, 33 shellderjoe, 29 slowpokejoe, 31 seeljoe, 31 slowpokejoe, 29 seeljoe, 39 slowbrojoe, 32 golbatjoe') },
+  // Victory Road
+  { base: 'victory_road', id: 'victory_road', name: 'Victory Road 1F', rate: 15,
+    slots: W('24 machopjoe, 26 bouldajoe, 22 zubatjoe, 36 onixjoe, 39 onixjoe, 42 onixjoe, 41 gravelerjoe, 41 golbatjoe, 42 machokejoe, 43 marowakjoe') },
+  { base: 'victory_road', id: 'victory_road_2f', name: 'Victory Road 2F', rate: 10,
+    slots: W('22 machopjoe, 24 bouldajoe, 26 zubatjoe, 36 onixjoe, 38 onixjoe, 40 onixjoe, 41 machokejoe, 40 golbatjoe, 40 marowakjoe, 43 gravelerjoe') },
+  { base: 'victory_road', id: 'victory_road_3f', name: 'Victory Road 3F', rate: 15,
+    slots: W('24 machopjoe, 26 bouldajoe, 22 zubatjoe, 42 onixjoe, 40 venomothjoe, 45 onixjoe, 43 gravelerjoe, 41 golbatjoe, 42 machokejoe, 45 machokejoe') },
+  // Cerulean Cave
+  { base: 'cerulean_cave', id: 'cerulean_cave', name: 'Cerulean Cave 1F', rate: 10,
+    slots: W('46 golbatjoe, 46 hypnojoe, 46 magnetonjoe, 49 dodriojoe, 49 venomothjoe, 52 arbokjoe, 49 kadabrajoe, 52 parasectjoe, 53 thundajoe, 53 dittojoe') },
+  { base: 'cerulean_cave', id: 'cerulean_cave_2f', name: 'Cerulean Cave 2F', rate: 15,
+    slots: W('51 dodriojoe, 51 venomothjoe, 51 kadabrajoe, 52 rhydonjoe, 52 marowakjoe, 52 electrodejoe, 56 chanseyjoe, 54 wigglytuffjoe, 55 dittojoe, 60 dittojoe') },
+  { base: 'cerulean_cave', id: 'cerulean_cave_b1f', name: 'Cerulean Cave B1F', rate: 25,
+    slots: W('55 rhydonjoe, 55 marowakjoe, 55 electrodejoe, 64 chanseyjoe, 64 parasectjoe, 64 thundajoe, 57 arbokjoe, 65 dittojoe, 63 dittojoe, 67 dittojoe') },
+];
+for (const floor of DUNGEON_FLOOR_TABLES) {
+  const baseIdx = DUNGEON_ENCOUNTER_ZONES.findIndex((z) => z.id === floor.base);
+  if (baseIdx < 0) continue;
+  const base = DUNGEON_ENCOUNTER_ZONES[baseIdx];
+  const zone = makeEncounterZone({
+    id: floor.id,
+    name: floor.name,
+    biome: base.biome,
+    center: base.center,
+    radius: base.radius,
+    encounterRate: floor.rate,
+    slots: floor.slots,
+    isDungeon: true,
+    aliases: floor.id === base.id ? base.aliases : [],
+  });
+  if (floor.id === base.id) DUNGEON_ENCOUNTER_ZONES[baseIdx] = zone;
+  else DUNGEON_ENCOUNTER_ZONES.push(zone);
+}
+
 const ALL_ZONES = [...KANTO_ENCOUNTER_ZONES, ...DUNGEON_ENCOUNTER_ZONES];
 
 const ROOM_TO_DUNGEON_ID = {
   viridian_forest: 'viridian_forest',
   mt_moon: 'mt_moon',
-  mt_moon_b1f: 'mt_moon',
-  mt_moon_b2f: 'mt_moon',
+  mt_moon_b1f: 'mt_moon_b1f',
+  mt_moon_b2f: 'mt_moon_b2f',
   mt_moon_east: 'mt_moon',
   digletts_cave: 'digletts_cave',
   digletts_cave_s: 'digletts_cave',
@@ -890,31 +961,31 @@ const ROOM_TO_DUNGEON_ID = {
   rock_tunnel_n: 'rock_tunnel',
   rock_tunnel_s: 'rock_tunnel',
   power_plant: 'power_plant',
-  pokemon_tower: 'pokemon_tower',
-  pokemon_tower_2f: 'pokemon_tower',
+  pokemon_tower: 'pokemon_tower_lobby',
+  pokemon_tower_2f: 'pokemon_tower_lobby',
   pokemon_tower_3f: 'pokemon_tower',
-  pokemon_tower_4f: 'pokemon_tower',
-  pokemon_tower_5f: 'pokemon_tower',
-  pokemon_tower_6f: 'pokemon_tower',
-  pokemon_tower_7f: 'pokemon_tower',
-  lavender_tower: 'pokemon_tower',
+  pokemon_tower_4f: 'pokemon_tower_4f',
+  pokemon_tower_5f: 'pokemon_tower_5f',
+  pokemon_tower_6f: 'pokemon_tower_6f',
+  pokemon_tower_7f: 'pokemon_tower_7f',
+  lavender_tower: 'pokemon_tower_lobby',
   pokemon_mansion: 'pokemon_mansion',
   pokemon_mansion_2f: 'pokemon_mansion',
   pokemon_mansion_3f: 'pokemon_mansion',
   pokemon_mansion_b1f: 'pokemon_mansion',
   seafoam_islands: 'seafoam_islands',
-  seafoam_islands_b1f: 'seafoam_islands',
-  seafoam_islands_b2f: 'seafoam_islands',
-  seafoam_islands_b3f: 'seafoam_islands',
-  seafoam_islands_b4f: 'seafoam_islands',
+  seafoam_islands_b1f: 'seafoam_islands_b1f',
+  seafoam_islands_b2f: 'seafoam_islands_b2f',
+  seafoam_islands_b3f: 'seafoam_islands_b3f',
+  seafoam_islands_b4f: 'seafoam_islands_b4f',
   victory_road: 'victory_road',
-  victory_road_2f: 'victory_road',
-  victory_road_3f: 'victory_road',
+  victory_road_2f: 'victory_road_2f',
+  victory_road_3f: 'victory_road_3f',
   victory_road_s: 'victory_road',
   victory_road_n: 'victory_road',
   cerulean_cave: 'cerulean_cave',
-  cerulean_cave_2f: 'cerulean_cave',
-  cerulean_cave_b1f: 'cerulean_cave',
+  cerulean_cave_2f: 'cerulean_cave_2f',
+  cerulean_cave_b1f: 'cerulean_cave_b1f',
   safari_zone_center: 'safari_zone_center',
   safari_zone_east: 'safari_zone_east',
   safari_zone_north: 'safari_zone_north',

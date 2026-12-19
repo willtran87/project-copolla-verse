@@ -201,13 +201,13 @@ export class CatchModalUI {
         e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space' || e.code === 'Escape';
       if (isActionKey && performance.now() < this._inputUnlockAt) {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         return;
       }
       if (this.stage === 'dex') {
         if (isActionKey) {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           this._advanceFromDex();
         }
         return;
@@ -215,25 +215,25 @@ export class CatchModalUI {
       const total = 1 + NICKNAME_PRESETS.length;
       if (e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         const next = this.focusIdx === 0 ? total - 1 : this.focusIdx <= 2 ? 0 : this.focusIdx - 2;
         this._setFocus(next);
       } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         const next = this.focusIdx === 0 ? 1 : this.focusIdx + 2 < total ? this.focusIdx + 2 : 0;
         this._setFocus(next);
       } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         this._setFocus((this.focusIdx - 1 + total) % total);
       } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         this._setFocus((this.focusIdx + 1) % total);
       } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         audio.playSelect?.();
         if (this.focusIdx === 0) {
           this._finish(null);
@@ -242,7 +242,7 @@ export class CatchModalUI {
         }
       } else if (e.code === 'Escape') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         audio.playSelect?.();
         this._finish(null);
       }

@@ -78,6 +78,14 @@ function renderHabitatSection(speciesId) {
 import { instantiateModel } from '../engine/assetLoader.js';
 import { audio } from '../engine/audio.js';
 
+// Player-entered names (nicknames, player/rival names) must never be parsed as markup.
+function escapeHtml(value) {
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  );
+}
+
 export class JoedexUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
@@ -151,6 +159,8 @@ export class JoedexUI {
 
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
+      // Another overlay (e.g. Summary opened from the party tab) is on top.
+      if (this.handlers.isBlocked?.()) return;
       if (e.target?.id === 'dex-search-input') return;
       if (e.code === 'Digit1') {
         audio.playSelect();
@@ -495,7 +505,7 @@ export class JoedexUI {
         const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
         const xpPct = c.nextXp ? Math.min(100, Math.round((c.xp / c.nextXp) * 100)) : 0;
         const si = c.status ? STATUS_INFO?.[c.status] : null;
-        const displayName = getDisplayName(c);
+        const displayName = escapeHtml(getDisplayName(c));
         const hasNick = Boolean(c.nickname && c.nickname.trim() && c.nickname.trim() !== c.name);
         const movesHtml = (c.moves || [])
           .map((m) => {
@@ -505,7 +515,7 @@ export class JoedexUI {
             return `
               <div class="party-move-chip">
                 <span class="type-pill" style="background:${mc.bg};color:${mc.text}">${m.type}</span>
-                <strong>${m.name}</strong>
+                <strong>${escapeHtml(m.name)}</strong>
                 <span class="muted">${m.power ? `PWR ${m.power}` : 'Status'} • PP ${ppCur}/${ppMax}</span>
               </div>
             `;
@@ -582,8 +592,8 @@ export class JoedexUI {
         <div class="trainer-card-hero">
           <div class="trainer-avatar"><img src="${(import.meta.env && import.meta.env.BASE_URL) || './'}models/joe_face_portrait.webp" alt="Trainer Joe" /></div>
           <div>
-            <h3>${playerName}</h3>
-            <div class="muted">ID No. <strong>#${formattedId}</strong> • Rival: <strong>${rivalName}</strong></div>
+            <h3>${escapeHtml(playerName)}</h3>
+            <div class="muted">ID No. <strong>#${formattedId}</strong> • Rival: <strong>${escapeHtml(rivalName)}</strong></div>
             ${
               isChamp
                 ? `<div class="hof-banner">🏆 COPOLLA CHAMPION — HALL OF FAME</div>`

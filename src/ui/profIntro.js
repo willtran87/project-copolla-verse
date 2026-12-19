@@ -228,11 +228,17 @@ export class ProfIntro {
 
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
+      // Holding Enter/Space/F must not auto-advance dialogue or auto-pick a name preset.
+      if (e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
 
       if (this.step === 'dialogue' || this.step === 'outro') {
         if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           this._advanceDialogue();
         }
         return;
@@ -245,15 +251,15 @@ export class ProfIntro {
 
         if (e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'KeyW' || e.code === 'KeyA') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           this._moveCursor(-1, total);
         } else if (e.code === 'ArrowDown' || e.code === 'ArrowRight' || e.code === 'KeyS' || e.code === 'KeyD') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           this._moveCursor(1, total);
         } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           if (isRival && this.cursorIdx >= presets.length) {
             this._goBackToPlayerName();
           } else {
@@ -261,7 +267,7 @@ export class ProfIntro {
           }
         } else if ((e.code === 'Escape' || e.code === 'Backspace') && isRival) {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
           this._goBackToPlayerName();
         }
       }

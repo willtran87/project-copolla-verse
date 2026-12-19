@@ -448,7 +448,12 @@ async function playRoomFade(midFn, { playSfx = true, nextTrack = null, preDelayM
     }
     roomFadeEl.classList.add('active');
     await new Promise((r) => setTimeout(r, 320));
-    await midFn?.();
+    try {
+      await midFn?.();
+    } catch (err) {
+      // Never leave the curtain down (black screen) if the room swap throws.
+      console.error('[roomFade] transition failed', err);
+    }
     const midHold = Math.max(0, Number(holdMs) || 0);
     if (midHold > 0) {
       await new Promise((r) => setTimeout(r, midHold));
@@ -456,6 +461,7 @@ async function playRoomFade(midFn, { playSfx = true, nextTrack = null, preDelayM
     roomFadeEl.classList.remove('active');
     await new Promise((r) => setTimeout(r, 320));
   } finally {
+    roomFadeEl?.classList.remove('active');
     isRoomTransitioning = false;
   }
 }
@@ -563,8 +569,47 @@ function isOverlayOpen() {
       fossilChoiceModal?.isOpen ||
       quizModal?.isOpen ||
       starterUI?.isPreviewOpen ||
+      interiors?.isModalOpen ||
       isCutsceneActive()
   );
+}
+
+/**
+ * True while the field (overworld/interior) must ignore interaction keys: any overlay,
+ * a non-field mode, or a scripted sequence (room fade, battle transition, Nurse heal,
+ * fishing cast). Passed to Overworld/InteriorManager as `isInputBlocked`.
+ */
+function isWorldInputBlocked() {
+  return (
+    (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') ||
+    isOverlayOpen() ||
+    isRoomTransitioning ||
+    isBattleTransitioning ||
+    fishingBusy
+  );
+}
+
+/** Whether a field menu (Start Menu / Bag / Joedex) may be opened right now. */
+function canOpenFieldMenu() {
+  return !isWorldInputBlocked();
+}
+
+let battleUiLoadErrorShown = false;
+/** Show battle state once the lazily-imported BattleUI chunk is available; surface load failures. */
+function showBattleUIWhenReady(bState) {
+  ensureBattleUI()
+    .then((ui) => {
+      battleUiLoadErrorShown = false;
+      if (state.mode === 'BATTLE') ui.show(bState, state.party, state.bag);
+    })
+    .catch((err) => {
+      console.error('[battle] BattleUI failed to load', err);
+      if (!battleUiLoadErrorShown) {
+        battleUiLoadErrorShown = true;
+        hud?.setToast?.('Battle menu failed to load. Check your connection, or reload the page if this persists.');
+        hud?.render?.(state);
+      }
+    });
 }
 
 function closeAllModals({ keepFlowModals = false } = {}) {
@@ -633,8 +678,10 @@ const ensureJoedexUI = createLazySingleton(
         }
       },
       onOpenSummary: (creature) => {
-        if (creature) ensureSummaryUI().then((ui) => ui.open(creature, state));
+        // Joedex party tab = the Start Menu party path; field moves close the Joedex too.
+        if (creature) ensureSummaryUI().then((ui) => ui.open(creature, state, null, { allowFieldMoves: true }));
       },
+      isBlocked: () => Boolean(summaryUI?.isOpen || moveLearnUI?.isOpen || choiceModal?.isOpen),
       onClose: () => {
         if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
       },
@@ -988,6 +1035,10 @@ const ensureSlotsUI = createLazySingleton(
   async () => {
     const { SlotsUI } = await import('./ui/slotsUI.js');
     return new SlotsUI(uiRoot, {
+      onBuyCoins: (amount, cost) => handlePrizeCornerBuyCoins(amount, cost),
+      onRedeemPrize: (prize) => handlePrizeCornerRedeem(prize),
+      hasCoinCase: () => hasCoinCase(),
+      maxCoins: MAX_GAME_COINS,
       onChange: () => {
         syncOverworldState();
         saveGame(false);
@@ -1182,25 +1233,21 @@ const ensureHallOfFameUI = createLazySingleton(
   },
   async () => {
     const { HallOfFameUI } = await import('./ui/hallOfFameUI.js');
+    // Return the new Champion to Pallet Town. Save only *after* enterOverworld(): saveGame()
+    // records the location only in OVERWORLD/INTERIOR mode, so saving while still in
+    // HALL_OF_FAME kept the league room as the save location with the gauntlet reset.
+    const returnHomeAsChampion = () => {
+      if (state.mode !== 'HALL_OF_FAME') return;
+      resetLeagueGauntlet();
+      overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
+      enterOverworld();
+      saveGame(false);
+      hud?.setToast(`Welcome home to Pallet Town, Champion ${state.playerName}!`);
+      hud?.render(state);
+    };
     return new HallOfFameUI(uiRoot, {
-      onContinue: () => {
-        resetLeagueGauntlet();
-        overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
-        saveGame(false);
-        enterOverworld();
-        hud?.setToast(`Welcome home to Pallet Town, Champion ${state.playerName}!`);
-        hud?.render(state);
-      },
-      onClose: () => {
-        if (state.mode === 'HALL_OF_FAME') {
-          resetLeagueGauntlet();
-          overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
-          saveGame(false);
-          enterOverworld();
-          hud?.setToast(`Welcome home to Pallet Town, Champion ${state.playerName}!`);
-          hud?.render(state);
-        }
-      },
+      onContinue: returnHomeAsChampion,
+      onClose: returnHomeAsChampion,
     });
   }
 );
@@ -1317,12 +1364,48 @@ function createChoiceModal(rootEl) {
           choice?.onSelect?.();
         });
       });
+      // Keyboard support: arrows/WASD move focus, Enter/F/Space pick, Esc closes.
+      let focusIdx = 0;
+      const btns = [...el.querySelectorAll('[data-choice-idx]')];
+      const syncFocus = () => {
+        btns.forEach((b, i) => {
+          const on = i === focusIdx;
+          b.classList.toggle('primary-cta', on);
+          b.classList.toggle('secondary', !on);
+        });
+        btns[focusIdx]?.focus?.({ preventScroll: true });
+      };
+      syncFocus();
       if (escHandler) window.removeEventListener('keydown', escHandler, true);
       escHandler = (e) => {
-        if (e.code === 'Escape' && api.isOpen) {
+        if (!api.isOpen) return;
+        const consume = () => {
           e.preventDefault();
-          e.stopPropagation();
+          e.stopImmediatePropagation();
+        };
+        if (e.code === 'Escape' || e.code === 'KeyX') {
+          consume();
+          if (e.repeat) return;
+          audio.playSelect?.();
           api.close();
+        } else if (['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD'].includes(e.code)) {
+          consume();
+          if (!btns.length) return;
+          focusIdx = (focusIdx + 1) % btns.length;
+          audio.playSelect?.();
+          syncFocus();
+        } else if (['ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA'].includes(e.code)) {
+          consume();
+          if (!btns.length) return;
+          focusIdx = (focusIdx - 1 + btns.length) % btns.length;
+          audio.playSelect?.();
+          syncFocus();
+        } else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF' || e.code === 'KeyZ') {
+          consume();
+          if (e.repeat) return;
+          btns[focusIdx]?.click();
+        } else if (e.code === 'Tab') {
+          consume();
         }
       };
       window.addEventListener('keydown', escHandler, true);
@@ -1498,8 +1581,10 @@ function applyOptions(nextOptions = {}, { persist = true } = {}) {
 
   if (persist) {
     persistStoredOptions(merged);
-    if ((state.party?.length > 0 || state.locationId) && state.mode !== 'LOADING' && state.mode !== 'OPENING' && state.mode !== 'PROF_INTRO' && state.mode !== 'STARTER') {
-      writeSave(state);
+    // Options also live in OPTIONS_STORAGE_KEY (which wins on load), so only rewrite the save
+    // from the field, via saveGame() so the current position is recorded rather than a stale one.
+    if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') {
+      saveGame(false);
     }
   }
 }
@@ -1726,7 +1811,10 @@ function applySaveData(saved) {
       : 'bedroom_2f';
   state.interiorPos =
     saved?.interiorPos && typeof saved.interiorPos === 'object' ? { ...saved.interiorPos } : null;
-  state.options = { ...fresh.options, ...(saved?.options || {}), ...(state.options || {}) };
+  // Device-level options (OPTIONS_STORAGE_KEY, e.g. changed on the title screen) win over the
+  // copy embedded in the save; after Object.assign, state.options is the save's object.
+  state.options = { ...fresh.options, ...(saved?.options || {}), ...(loadStoredOptions() || {}) };
+  state.safari = saved?.safari?.active ? { ...saved.safari } : null;
   state.hallOfFame = Boolean(state.hallOfFame || hasBadge('crown_badge'));
   const hasWorldFlag =
     saved?.worldVersion === WORLD_SAVE_VERSION ||
@@ -1820,7 +1908,10 @@ function healParty({ silent = false } = {}) {
   for (const c of state.party) {
     healCreature(c);
   }
-  if (state.hasStarter && (state.bag?.joeball ?? 0) < 5) {
+  // Anti-softlock only: a trainer with no Joeballs and no money for one gets a small refill.
+  // (Topping up to 5 on every heal made balls free.)
+  const ballPrice = Number(ITEMS.joeball?.price) || 200;
+  if (state.hasStarter && state.bag && (state.bag.joeball ?? 0) <= 0 && (state.money ?? 0) < ballPrice) {
     state.bag.joeball = 5;
   }
   if (!silent) {
@@ -1833,8 +1924,26 @@ function healParty({ silent = false } = {}) {
     }
     hud?.setToast('Party healed to full HP & PP!');
   }
-  saveGame(false);
-  if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud?.render(state);
+  // Outside the field (e.g. the blackout path in BATTLE mode) the location isn't current yet;
+  // the caller saves once the player is back at the Joe-Center.
+  if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') {
+    saveGame(false);
+    hud?.render(state);
+  }
+}
+
+/**
+ * Persist a story flag raised (or cleared) by the world/interior layer — boulder switches,
+ * Seafoam currents, the Mansion switch, Silph doors — into the canonical main state so a
+ * later syncInteriorsState()/syncOverworldState() doesn't discard it and it reaches the save.
+ */
+function handleWorldStoryFlag(flag, value = true) {
+  if (!flag) return;
+  // The world layer already updated its own copy; just mirror it into main state (the next
+  // sync/save picks it up). Re-syncing here would swap the interiors' Set mid-puzzle-step.
+  const flags = ensureStateSet('storyFlags');
+  if (value) flags.add(flag);
+  else flags.delete(flag);
 }
 
 function syncInteriorsState() {
@@ -2280,9 +2389,38 @@ function getBiomeAt(x, z) {
   return 'meadow';
 }
 
+/**
+ * battle.startBattle() threw after state.mode was already set to 'BATTLE': put the player back
+ * where they were instead of leaving the world inactive in a dead battle (softlock).
+ */
+function recoverFromFailedBattleStart(err) {
+  console.error('[battle] failed to start battle', err);
+  try {
+    battle?.setActive(false);
+  } catch {
+    // ignore
+  }
+  battleUI?.hide();
+  state.activeBattleMeta = null;
+  state.activeWildRef = null;
+  const loc = state.returnLocationId || 'overworld';
+  if (loc !== 'overworld') {
+    enterInterior(loc, state.returnInteriorPos || 'keep', state.returnDoorId || null);
+  } else {
+    enterOverworld();
+  }
+  state.returnLocationId = 'overworld';
+  state.returnInteriorPos = null;
+  restoreAreaMusic();
+  hud?.setToast?.('The battle could not be started. Please try again.');
+  hud?.render?.(state);
+}
+
 async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', staticId = null, biome = null } = {}) {
   const canEncounter = state.mode === 'OVERWORLD' || state.mode === 'INTERIOR';
   if (!canEncounter || isOverlayOpen() || isBattleTransitioning || isRoomTransitioning) return;
+  // Never send a 0-HP creature out (e.g. a save written with an all-fainted party).
+  if (!(state.party || []).some((c) => c && (c.hp ?? 0) > 0)) return;
   if (
     state.safari?.active &&
     state.mode === 'INTERIOR' &&
@@ -2358,14 +2496,17 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
       badges: state.badges,
       badgeCount: badgeCount(),
       unidentifiedGhost: isUnidentifiedGhost,
+      staticId: staticId || null,
       onStateUpdate: (bState) => {
         if (battleUI) battleUI.show(bState, state.party, state.bag);
-        else ensureBattleUI().then((ui) => ui.show(bState, state.party, state.bag));
+        else showBattleUIWhenReady(bState);
       },
     });
     renderer.compile(scene, camera);
     renderer.render(scene, camera);
     await new Promise((r) => requestAnimationFrame(r));
+  } catch (err) {
+    recoverFromFailedBattleStart(err);
   } finally {
     clearBattleTransition();
     isBattleTransitioning = false;
@@ -2483,12 +2624,14 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
       badgeCount: badgeCount(),
       onStateUpdate: (bState) => {
         if (battleUI) battleUI.show(bState, state.party, state.bag);
-        else ensureBattleUI().then((ui) => ui.show(bState, state.party, state.bag));
+        else showBattleUIWhenReady(bState);
       },
     });
     renderer.compile(scene, camera);
     renderer.render(scene, camera);
     await new Promise((r) => requestAnimationFrame(r));
+  } catch (err) {
+    recoverFromFailedBattleStart(err);
   } finally {
     clearBattleTransition();
     isBattleTransitioning = false;
@@ -2572,10 +2715,26 @@ async function runEvolutionQueue(queue, onAllDone) {
   state.mode = 'EVOLUTION';
   battle.setActive(false);
   battleUI?.hide();
+  // Field evolutions (stones, Rare Candy, post-catch) start from OVERWORLD/INTERIOR: pause the
+  // world so its keydown listeners/updates don't run under the evolution screen. Every caller
+  // re-enters the location in onAllDone (enterInterior/enterOverworld).
+  overworld?.keys?.clear?.();
+  interiors?.keys?.clear?.();
+  overworld?.setActive(false);
+  interiors?.setActive(false);
+  hud?.hide?.();
   audio.playMusic?.('safariZone');
 
   const next = queue.shift();
-  const ui = await ensureEvolutionUI();
+  let ui = null;
+  try {
+    ui = await ensureEvolutionUI();
+  } catch (err) {
+    // Never strand the player in EVOLUTION mode if the chunk fails to load: skip this one.
+    console.error('[evolution] EvolutionUI failed to load', err);
+    runEvolutionQueue(queue, onAllDone);
+    return;
+  }
   ui.start(next.creature, next.toSpeciesId, (evolvedSpeciesId) => {
     if (evolvedSpeciesId) {
       state.joedexCaught.add(evolvedSpeciesId);
@@ -2926,7 +3085,9 @@ function handleBattleEnd(res = {}) {
     saveGame(false);
   }
 
+  let locationRestored = false;
   const restoreLocation = () => {
+    locationRestored = true;
     if (finalReturnLoc && finalReturnLoc !== 'overworld') {
       enterInterior(finalReturnLoc, finalReturnPos || 'keep', finalReturnDoorId);
     } else {
@@ -2936,7 +3097,11 @@ function handleBattleEnd(res = {}) {
 
   const finishPostModals = () => {
     runEvolutionQueue(evoQueue, () => {
-      restoreLocation();
+      // Re-enter only if not already back in the field (a catch / move-learn restores early;
+      // an evolution switches to EVOLUTION mode and pauses the world, so it needs re-entry).
+      if (!locationRestored || (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR')) {
+        restoreLocation();
+      }
       if (playHealOnReturn) {
         if (!audio.playJingle?.('pkmnHealed')) {
           audio.playHeal?.();
@@ -3252,12 +3417,14 @@ async function startOldManDemoBattle(speaker) {
       rivalName: state.rivalName,
       onStateUpdate: (bState) => {
         if (battleUI) battleUI.show(bState, state.party, state.bag);
-        else ensureBattleUI().then((ui) => ui.show(bState, state.party, state.bag));
+        else showBattleUIWhenReady(bState);
       },
     });
     renderer.compile(scene, camera);
     renderer.render(scene, camera);
     await new Promise((r) => requestAnimationFrame(r));
+  } catch (err) {
+    recoverFromFailedBattleStart(err);
   } finally {
     clearBattleTransition();
     isBattleTransitioning = false;
@@ -3361,8 +3528,9 @@ function runLinkTradeTerminal(prompt) {
 function performLinkTrade(offered, giveSpeciesId) {
   const idx = state.party.indexOf(offered);
   if (idx === -1 || !SPECIES[giveSpeciesId]) return;
+  // The partner's creature is a different individual: it must not inherit the nickname of
+  // the one we sent away.
   const tradedMon = createCreatureInstance(giveSpeciesId, offered.level);
-  if (offered.nickname) tradedMon.nickname = offered.nickname;
   tradedMon.isTraded = true;
   state.party[idx] = tradedMon;
   state.joedexCaught.add(tradedMon.speciesId);
@@ -5816,10 +5984,27 @@ function handleUseFieldMove(creature, move) {
     return false;
   }
 
-  summaryUI?.close();
-  startMenuUI?.close();
   const monLabel =
     creature?.nickname || SPECIES[creature?.speciesId]?.name || creature?.name || 'Your Copollamon';
+  // Field moves only work for a conscious party member (Summary can be opened from the
+  // PC Box, Day-Care and Joedex too).
+  if (!creature || !(state.party || []).includes(creature)) {
+    audio.playBump?.() ?? audio.playDialog?.();
+    hud.setToast(`${monLabel} must be in your party to use that move!`);
+    hud.render(state);
+    return false;
+  }
+  if ((creature.hp ?? 0) <= 0) {
+    audio.playBump?.() ?? audio.playDialog?.();
+    hud.setToast(`${monLabel} has fainted and can't use that move!`);
+    hud.render(state);
+    return false;
+  }
+
+  // Close every menu the Summary may have been opened from (PC, Day-Care, Joedex...).
+  closeAllModals({ keepFlowModals: true });
+  summaryUI?.close();
+  startMenuUI?.close();
 
   if (moveKey === 'soft_boiled' || moveKey === 'softboiled' || moveKey === 'tm41_soft_boiled') {
     const shareHp = Math.floor((creature?.maxHp || 1) * 0.2);
@@ -5838,23 +6023,25 @@ function handleUseFieldMove(creature, move) {
       hud.render(state);
       return false;
     }
+    // createChoiceModal reads { title, message, choices: [{ label, onSelect }] }.
+    const shareWith = (targetIdx) => {
+      const target = state.party?.[targetIdx];
+      if (!target || target === creature || target.hp <= 0) return;
+      if ((creature?.hp ?? 0) <= shareHp) return;
+      creature.hp = Math.max(1, creature.hp - shareHp);
+      target.hp = Math.min(target.maxHp, target.hp + shareHp);
+      audio.playHeal?.() ?? audio.playSelect?.();
+      hud.setToast(`${monLabel} shared ${shareHp} HP with ${getDisplayName(target)}!`);
+      saveGame(false);
+      hud.render(state);
+    };
     choiceModal.open({
       title: `${monLabel} — Soft-Boiled`,
-      prompt: `Share ${shareHp} HP with which teammate?`,
-      options: allies.map(({ ally, idx }) => ({
+      message: `Share ${shareHp} HP with which teammate?`,
+      choices: allies.map(({ ally, idx }) => ({
         label: `${getDisplayName(ally)} (${ally.hp}/${ally.maxHp} HP) → +${shareHp} HP`,
-        value: idx,
+        onSelect: () => shareWith(idx),
       })),
-      onSelect: (opt) => {
-        const target = state.party?.[opt.value];
-        if (!target || target === creature || target.hp <= 0) return;
-        creature.hp = Math.max(1, creature.hp - shareHp);
-        target.hp = Math.min(target.maxHp, target.hp + shareHp);
-        audio.playHeal?.() ?? audio.playSelect?.();
-        hud.setToast(`${monLabel} shared ${shareHp} HP with ${getDisplayName(target)}!`);
-        saveGame(false);
-        hud.render(state);
-      },
     });
     return true;
   }
@@ -6431,23 +6618,23 @@ async function boot() {
     onJoedex: () => {
       overworld?.keys?.clear();
       interiors?.keys?.clear();
-      ensureJoedexUI().then((ui) => ui.open(state, 'joedex'));
+      ensureJoedexUI().then((ui) => canOpenFieldMenu() && ui.open(state, 'joedex'));
     },
     onParty: () => {
       overworld?.keys?.clear();
       interiors?.keys?.clear();
-      ensureJoedexUI().then((ui) => ui.open(state, 'party'));
+      ensureJoedexUI().then((ui) => canOpenFieldMenu() && ui.open(state, 'party'));
     },
     onBag: () => {
       overworld?.keys?.clear();
       interiors?.keys?.clear();
-      ensureBagUI().then((ui) => ui.open(state));
+      ensureBagUI().then((ui) => canOpenFieldMenu() && ui.open(state));
     },
     onTownMap: () => {
       overworld?.keys?.clear();
       interiors?.keys?.clear();
       if (hasKeyItem('town_map')) {
-        ensureTownMapUI().then((ui) => ui.open(state, overworld?.getMinimapState?.()));
+        ensureTownMapUI().then((ui) => canOpenFieldMenu() && ui.open(state, overworld?.getMinimapState?.()));
       } else {
         audio.playDialog?.() ?? audio.playSelect();
         const msg = formatDialogueLines(
@@ -6464,7 +6651,7 @@ async function boot() {
     onTrainerCard: () => {
       overworld?.keys?.clear();
       interiors?.keys?.clear();
-      ensureJoedexUI().then((ui) => ui.open(state, 'trainer'));
+      ensureJoedexUI().then((ui) => canOpenFieldMenu() && ui.open(state, 'trainer'));
     },
     onSave: () => {
       saveGame(true);
@@ -6472,7 +6659,7 @@ async function boot() {
     onOptions: () => {
       overworld?.keys?.clear();
       interiors?.keys?.clear();
-      ensureOptionsUI().then((ui) => ui.open(state.options));
+      ensureOptionsUI().then((ui) => canOpenFieldMenu() && ui.open(state.options));
     },
     onTitleScreen: () => {
       saveGame(false);
@@ -6509,6 +6696,8 @@ async function boot() {
     getDoorExitPosition = realGetDoorExitPosition;
 
     overworld = new Overworld(scene, camera, vfx, {
+    isInputBlocked: () => isWorldInputBlocked(),
+    onStoryFlag: (flag, value = true) => handleWorldStoryFlag(flag, value),
     onTriggerEncounter: (spId, lvl, ref) => startWildEncounter(spId, lvl, ref, { mode: 'wild' }),
     onTrainerSpotted: (trainer) => {
       overworld.keys.clear();
@@ -6777,6 +6966,8 @@ async function boot() {
   });
 
   interiors = new InteriorManager(scene, camera, vfx, {
+    isInputBlocked: () => isWorldInputBlocked(),
+    onStoryFlag: (flag, value = true) => handleWorldStoryFlag(flag, value),
     onToast: (msg) => hud?.setToast(msg),
     onPoisonStep: () => handlePoisonStep(),
     onSafariStep: () => handleSafariStep(),
@@ -7617,19 +7808,26 @@ async function boot() {
     })
     .catch(() => {});
 
-  // Keyboard shortcuts
-  window.addEventListener('keydown', (e) => {
+  // Keyboard shortcuts. Registered in the capture phase (after DialogueUI/StartMenuUI, which
+  // are also capture-phase) and every key that closes/advances an overlay is consumed with
+  // stopImmediatePropagation, so the same keypress can't fall through to the overworld /
+  // interior keydown listeners (re-triggering interact() or entering a door).
+  const consumeKey = (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const onGlobalShortcutKey = (e) => {
     if (state.mode === 'EVOLUTION' && evolutionUI?.isOpen) {
       if (evolutionUI.phase === 'done' || evolutionUI.phase === 'cancelled') {
-        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
-          e.preventDefault();
-          evolutionUI.close();
+        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || e.code === 'KeyF') {
+          consumeKey(e);
+          if (!e.repeat) evolutionUI.close();
         }
       } else if (
         (evolutionUI.phase === 'intro' || evolutionUI.phase === 'morph') &&
         (e.code === 'KeyB' || e.code === 'KeyX' || e.code === 'Escape')
       ) {
-        e.preventDefault();
+        consumeKey(e);
         evolutionUI.cancelEvolution?.();
       }
       return;
@@ -7637,12 +7835,12 @@ async function boot() {
 
     if (hallOfFameUI?.isOpen) {
       if (e.code === 'Escape') {
-        e.preventDefault();
+        consumeKey(e);
         audio.playSelect();
         hallOfFameUI.close();
-      } else if (e.code === 'Enter' || e.code === 'Space') {
-        e.preventDefault();
-        hallOfFameUI.advance?.();
+      } else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF') {
+        consumeKey(e);
+        if (!e.repeat) hallOfFameUI.advance?.();
       }
       return;
     }
@@ -7652,8 +7850,9 @@ async function boot() {
     }
 
     if (diplomaUI?.isOpen) {
-      if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
-        e.preventDefault();
+      if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF') {
+        consumeKey(e);
+        if (e.repeat) return;
         audio.playSelect();
         diplomaUI.close();
       }
@@ -7662,7 +7861,7 @@ async function boot() {
 
     if (summaryUI?.isOpen) {
       if (e.code === 'Escape') {
-        e.preventDefault();
+        consumeKey(e);
         audio.playSelect();
         summaryUI.close();
       }
@@ -7671,7 +7870,7 @@ async function boot() {
 
     if (optionsUI?.isOpen) {
       if (e.code === 'Escape') {
-        e.preventDefault();
+        consumeKey(e);
         audio.playSelect();
         optionsUI.close();
       }
@@ -7696,13 +7895,13 @@ async function boot() {
         fossilChoiceModal?.isOpen ||
         quizModal?.isOpen
       ) {
-        e.preventDefault();
+        consumeKey(e);
         audio.playSelect();
         closeAllModals({ keepFlowModals: true });
         return;
       }
-      if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
-        e.preventDefault();
+      if (canOpenFieldMenu()) {
+        consumeKey(e);
         overworld?.keys?.clear();
         interiors?.keys?.clear();
         startMenuUI.open(state);
@@ -7720,7 +7919,7 @@ async function boot() {
       if (startMenuUI.isOpen) {
         audio.playSelect();
         startMenuUI.close();
-      } else if (!isOverlayOpen()) {
+      } else if (canOpenFieldMenu()) {
         overworld?.keys?.clear();
         interiors?.keys?.clear();
         startMenuUI.open(state);
@@ -7730,12 +7929,12 @@ async function boot() {
       if (joedexUI?.isOpen) {
         audio.playSelect();
         joedexUI.close();
-      } else if (!isOverlayOpen()) {
+      } else if (canOpenFieldMenu()) {
         audio.playSelect();
         overworld?.keys?.clear();
         interiors?.keys?.clear();
         ensureJoedexUI().then((ui) => {
-          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+          if (canOpenFieldMenu()) {
             ui.open(state);
           }
         });
@@ -7745,23 +7944,24 @@ async function boot() {
       if (bagUI?.isOpen) {
         audio.playSelect();
         bagUI.close();
-      } else if (!isOverlayOpen()) {
+      } else if (canOpenFieldMenu()) {
         audio.playSelect();
         overworld?.keys?.clear();
         interiors?.keys?.clear();
         ensureBagUI().then((ui) => {
-          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+          if (canOpenFieldMenu()) {
             ui.open(state);
           }
         });
       }
     } else if (e.code === 'KeyC') {
-      if (state.mode === 'OVERWORLD' && !isOverlayOpen()) {
+      if (state.mode === 'OVERWORLD' && canOpenFieldMenu()) {
         e.preventDefault();
         toggleBicycle();
       }
     }
-  });
+  };
+  window.addEventListener('keydown', onGlobalShortcutKey, true);
 }
 
 window.addEventListener('resize', () => {
@@ -7788,6 +7988,10 @@ function animate() {
     starterUI?.update(dt, elapsed);
   } else if (state.mode === 'OVERWORLD') {
     state.playTimeSec += dt;
+    // Scripted field sequences (Nurse heal, fishing cast, fades) freeze player movement.
+    if ((isRoomTransitioning || fishingBusy || isBattleTransitioning) && !overworld?.cutscene?.isActive) {
+      overworld?.keys?.clear?.();
+    }
     if (overworld?.cutscene?.isActive || !isOverlayOpen()) {
       overworld?.update(dt, elapsed);
       if (minimap && (!minimap.shouldRender || minimap.shouldRender())) {
@@ -7798,6 +8002,9 @@ function animate() {
     }
   } else if (state.mode === 'INTERIOR') {
     state.playTimeSec += dt;
+    if ((isRoomTransitioning || fishingBusy || isBattleTransitioning) && !interiors?.cutscene?.isActive) {
+      interiors?.keys?.clear?.();
+    }
     if (interiors?.cutscene?.isActive || !isOverlayOpen()) {
       interiors?.update(dt, elapsed);
     } else if (joedexUI?.isOpen) {

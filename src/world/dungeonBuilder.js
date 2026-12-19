@@ -1442,8 +1442,8 @@ function buildVictoryRoadPuzzle(interiors, room, spec, cfg) {
 }
 
 function buildSeafoamB4FCurrent(interiors, room, spec) {
-  const flags = interiors.state.storyFlags;
-  const stopped = () => flags.has('seafoam_b4f_current_stopped');
+  // Read the live Set: interiors.syncState() replaces state.storyFlags with a fresh copy.
+  const stopped = () => interiors.state.storyFlags.has('seafoam_b4f_current_stopped');
 
   // Rushing-water current barrier (translucent aqua column + north-pointing chevrons)
   const pts = SEAFOAM_B4F_CURRENT.tiles.map((t) => tileToLocal(spec, t.x, t.y));
