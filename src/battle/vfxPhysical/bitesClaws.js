@@ -1,5 +1,6 @@
 // Fangs / bite / lick and pincers / claws / blades / chops / constrict.
 // Moved verbatim out of ../vfxPhysical.js; dispatched via the HANDLERS table in ../vfxPhysical.js.
+import * as THREE from 'three';
 import {
   clamp01,
   popEnv,
@@ -22,7 +23,7 @@ import {
 // =============================================================================
 
 export function handleBite(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const mat = ctx.flatMat(0xf8fafc, { roughness: 0.38 });
@@ -41,7 +42,7 @@ export function handleBite(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
   if (phase === 'travel') {
     const mat = ctx.flatMat(0xf8fafc, { roughness: 0.35 });
     const jawMat = ctx.flatMat(0x991b1b, { roughness: 0.78 });
-    const { root, upper, lower } = buildJawAssembly(THREE, geos, jawMat, mat, [
+    const { root, upper, lower } = buildJawAssembly(geos, jawMat, mat, [
       [-0.22, 1.0],
       [0.22, 1.0],
     ]);
@@ -60,7 +61,7 @@ export function handleBite(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
   if (phase === 'impact') {
     const fangMat = ctx.flatMat(0xf8fafc, { roughness: 0.32 });
     const jawMat = ctx.flatMat(0x991b1b, { roughness: 0.8 });
-    const { root, upper, lower } = buildJawAssembly(THREE, geos, jawMat, fangMat, [
+    const { root, upper, lower } = buildJawAssembly(geos, jawMat, fangMat, [
       [-0.26, 1.18],
       [-0.1, 0.78],
       [0.1, 0.78],
@@ -94,7 +95,7 @@ export function handleBite(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleCrunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const darkMat = ctx.flatMat(0x334155, { roughness: 0.72 });
@@ -118,7 +119,7 @@ export function handleCrunch(ctx, phase, fromG, fromC, toG, toC, durScale, animO
   if (phase === 'travel') {
     const jawMat = ctx.flatMat(0x334155, { roughness: 0.72 });
     const toothMat = ctx.flatMat(0xf1f5f9, { roughness: 0.3 });
-    const { root, upper, lower } = buildJawAssembly(THREE, geos, jawMat, toothMat, [
+    const { root, upper, lower } = buildJawAssembly(geos, jawMat, toothMat, [
       [-0.3, 1.3],
       [-0.12, 1.0],
       [0.12, 1.0],
@@ -140,7 +141,7 @@ export function handleCrunch(ctx, phase, fromG, fromC, toG, toC, durScale, animO
     const jawMat = ctx.flatMat(0x334155, { roughness: 0.76 });
     const darkToothMat = ctx.flatMat(0xf8fafc, { roughness: 0.28 });
     const molarMat = ctx.flatMat(0x64748b, { roughness: 0.55 });
-    const { root, upper, lower } = buildJawAssembly(THREE, geos, jawMat, darkToothMat, [
+    const { root, upper, lower } = buildJawAssembly(geos, jawMat, darkToothMat, [
       [-0.32, 1.38],
       [-0.18, 1.02],
       [0, 0.92],
@@ -167,7 +168,7 @@ export function handleCrunch(ctx, phase, fromG, fromC, toG, toC, durScale, animO
       shards.push(sh);
     }
     const shockMat = ctx.flatMat(0x475569, { roughness: 0.75, side: THREE.DoubleSide, transparent: true, opacity: 0.8, dynamicOpacity: true });
-    const ring = makeFlatRingMesh(THREE, geos, shockMat);
+    const ring = makeFlatRingMesh(geos, shockMat);
     ring.position.set(0, toG.y - toC.y + 0.06, 0);
     root.add(ring);
 
@@ -201,7 +202,7 @@ export function handleCrunch(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function handleHyperfang(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const ivoryMat = ctx.flatMat(0xfef3c7, { roughness: 0.3, emissive: 0xfde047, emissiveIntensity: 0.12 });
@@ -298,7 +299,7 @@ export function handleHyperfang(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleSuperfang(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const silverMat = ctx.flatMat(0xf8fafc, { roughness: 0.28, metalness: 0.55 });
@@ -400,7 +401,7 @@ export function handleSuperfang(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleLick(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const pinkMat = ctx.flatMat(0xf472b6, { roughness: 0.55 });
@@ -486,7 +487,7 @@ export function handleLick(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 // =============================================================================
 
 export function handleVicegrip(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const steelMat = ctx.flatMat(0xcbd5e1, { roughness: 0.34, metalness: 0.6 });
@@ -584,7 +585,7 @@ export function handleVicegrip(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleClamp(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const shellMat = ctx.flatMat(0x2563eb, { roughness: 0.45, transparent: true, opacity: 0.4, depthWrite: false });
@@ -652,7 +653,7 @@ export function handleClamp(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function handleGuillotine(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const dir = safeDir(fromC, toC, new THREE.Vector3());
     const ironMat = ctx.flatMat(0x334155, { roughness: 0.55, metalness: 0.5 });
@@ -715,7 +716,7 @@ export function handleGuillotine(ctx, phase, fromG, fromC, toG, toC, durScale, a
     bladeGroup.add(bladeBody, edge);
     root.add(bladeGroup);
 
-    const slashRing = makeFlatRingMesh(THREE, geos, crimMat);
+    const slashRing = makeFlatRingMesh(geos, crimMat);
     slashRing.position.y = 0.08;
     root.add(slashRing);
 
@@ -734,7 +735,7 @@ export function handleGuillotine(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleCrabhammer(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const redMat = ctx.flatMat(0xdc2626, { roughness: 0.46 });
     const root = new THREE.Group();
@@ -788,7 +789,7 @@ export function handleCrabhammer(ctx, phase, fromG, fromC, toG, toC, durScale, a
     claw.add(body, tipA, tipB);
     root.add(claw);
 
-    const ring = makeFlatRingMesh(THREE, geos, foamMat);
+    const ring = makeFlatRingMesh(geos, foamMat);
     ring.position.y = 0.06;
     root.add(ring);
 
@@ -823,7 +824,7 @@ export function handleCrabhammer(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleScratch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const mat = ctx.flatMat(0xf8fafc, { roughness: 0.45 });
@@ -877,7 +878,7 @@ export function handleScratch(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function handleSlash(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const crimMat = ctx.flatMat(0xef4444, { roughness: 0.48 });
@@ -955,7 +956,7 @@ export function handleSlash(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function handleCut(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const mat = ctx.flatMat(0x99f6e4, { roughness: 0.35 });
@@ -1015,7 +1016,7 @@ export function handleCut(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
 }
 
 export function handleFuryswipes(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const pinkMat = ctx.flatMat(0xfda4af, { roughness: 0.48 });
@@ -1072,7 +1073,7 @@ export function handleFuryswipes(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleKaratechop(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const chopMat = ctx.flatMat(0xf97316, { roughness: 0.55 });
@@ -1141,7 +1142,7 @@ export function handleKaratechop(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleDoubleslap(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const pinkMat = ctx.flatMat(0xfda4af, { roughness: 0.62 });
@@ -1186,7 +1187,7 @@ export function handleDoubleslap(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handlePound(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const tanMat = ctx.flatMat(0xfde68a, { roughness: 0.7 });
@@ -1281,7 +1282,7 @@ export function handlePound(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function handleWrap(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const tanMat = ctx.flatMat(0xf5deb3, { roughness: 0.8 });
@@ -1326,7 +1327,7 @@ export function handleWrap(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleBind(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const ironMat = ctx.flatMat(0x78716c, { roughness: 0.55, metalness: 0.45 });
@@ -1375,7 +1376,7 @@ export function handleBind(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleConstrict(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const vioMat = ctx.flatMat(0x7c3aed, { roughness: 0.65 });

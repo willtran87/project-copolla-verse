@@ -9,6 +9,7 @@ import {
   critChance as calcCritChance,
   damageRoll,
   fixedMoveDamage,
+  isSpecialMove,
   rollAccuracy,
   rollCrit,
   stabMultiplier,
@@ -257,7 +258,8 @@ export const damageMethods = {
     const attackerSpecies = SPECIES[attacker?.speciesId];
     const atkTypes = this._getEntityTypes(attacker);
     const stab = stabMultiplier(atkTypes, move.type);
-    const isSpecial = move.category === 'special';
+    // Gen 1: the move's type (not a per-move category) picks Attack/Defense vs Special.
+    const isSpecial = isSpecialMove(move);
     const critChance = calcCritChance({
       baseSpeed: attackerSpecies?.baseStats?.spd || attacker?.spd || 50,
       highCrit: Boolean(move.highCrit),
@@ -268,6 +270,8 @@ export const damageMethods = {
     const plannedHits = this._rollMultiHitCount(move.multiHit);
 
     let totalDmg = 0;
+    let hitDmg = 0;
+    let hitCrit = false;
     let actualHits = 0;
     let anyCrit = false;
     let lastHitRes = null;
@@ -277,25 +281,31 @@ export const damageMethods = {
 
     for (let h = 0; h < plannedHits; h++) {
       if (defender.hp <= 0) break;
+      // Gen 1: a multi-hit move stops as soon as it breaks a substitute.
+      if (h > 0 && lastHitRes?.subBroke) break;
 
-      const isCrit = rollCrit(critChance);
+      // Gen 1 multi-hit moves roll crit and damage once; every later hit repeats that damage.
+      if (h === 0) {
+        hitCrit = rollCrit(critChance);
+        // Verbatim Gen 1: critical hits ignore ALL stat stages (positive AND negative) AND screens.
+        hitDmg = calcHitDamage({
+          attacker,
+          defender,
+          power: move.power,
+          isSpecial,
+          isCrit: hitCrit,
+          isExplode,
+          screenUp: isSpecial ? defVol.lightScreen > 0 : defVol.reflect > 0,
+          stab,
+          eff,
+          roll: damageRoll(),
+          atkBadgeMult,
+          defBadgeMult,
+        });
+      }
+      const isCrit = hitCrit;
       if (isCrit) anyCrit = true;
-
-      // Verbatim Gen 1: critical hits ignore ALL stat stages (positive AND negative) AND screens.
-      const dmg = calcHitDamage({
-        attacker,
-        defender,
-        power: move.power,
-        isSpecial,
-        isCrit,
-        isExplode,
-        screenUp: isSpecial ? defVol.lightScreen > 0 : defVol.reflect > 0,
-        stab,
-        eff,
-        roll: damageRoll(),
-        atkBadgeMult,
-        defBadgeMult,
-      });
+      const dmg = hitDmg;
 
       const hitHpBefore = defender.hp;
       lastHitRes = this._applyDamageToTarget(defender, defVol, dmg, move.type);
@@ -362,7 +372,7 @@ export const damageMethods = {
         },
       });
 
-      if (plannedHits > 1 && h < plannedHits - 1 && defender.hp > 0) {
+      if (plannedHits > 1 && h < plannedHits - 1 && defender.hp > 0 && !lastHitRes?.subBroke) {
         await this._waitBetweenHits(lastHitLoss, defender.maxHp);
         if (!this.active) return 'ended';
       }
@@ -438,7 +448,8 @@ export const damageMethods = {
 
     // Drain effect
     if (move.drain && totalDmg > 0 && attacker.hp > 0) {
-      const healAmt = Math.max(1, Math.round(totalDmg * move.drain));
+      // Gen 1 halves with a right shift (floor), minimum 1.
+      const healAmt = Math.max(1, Math.floor(totalDmg * move.drain));
       const before = attacker.hp;
       attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
       const healed = attacker.hp - before;
@@ -469,7 +480,8 @@ export const damageMethods = {
 
     // Recoil damage
     if (move.recoil && totalDmg > 0 && attacker.hp > 0) {
-      const recoilDmg = Math.max(1, Math.round(totalDmg * move.recoil));
+      // Gen 1: floor(damage / 4) (Struggle: / 2), minimum 1.
+      const recoilDmg = Math.max(1, Math.floor(totalDmg * move.recoil));
       const before = attacker.hp;
       attacker.hp = Math.max(0, attacker.hp - recoilDmg);
       const recoilLost = before - attacker.hp;
@@ -550,8 +562,9 @@ export const damageMethods = {
       if (!this.active) return 'ended';
     }
 
-    // Recharge (e.g., Hyper Beam) when target survives
-    if (move.recharge && defender.hp > 0 && attacker.hp > 0) {
+    // Recharge (e.g., Hyper Beam) when target survives. Gen 1 skips the recharge turn when the
+    // hit KOs the target or breaks a substitute (and on a miss, which returned earlier).
+    if (move.recharge && defender.hp > 0 && attacker.hp > 0 && !lastHitRes?.subBroke) {
       atkVol.recharge = true;
     }
 

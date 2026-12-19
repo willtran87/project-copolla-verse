@@ -6,6 +6,7 @@ import * as creaturesMod from '../data/creatures.js';
 import { KANTO_TOWNS } from '../data/kantoMapData.js';
 import { createDefaultSave } from '../engine/saveSystem.js';
 import { syncInteriorsState } from './worldSync.js';
+import { gameState } from './gameState.js';
 const {
   getDisplayName,
 } = creaturesMod;
@@ -41,7 +42,6 @@ export const WORLD_SAVE_VERSION = 'pokered_v1';
 const defaultSave = createDefaultSave();
 
 export const state = {
-  mode: 'LOADING', // 'LOADING' | 'OPENING' | 'PROF_INTRO' | 'STARTER' | 'OVERWORLD' | 'INTERIOR' | 'BATTLE' | 'EVOLUTION' | 'HALL_OF_FAME'
   ...defaultSave,
   worldVersion: WORLD_SAVE_VERSION,
   options: { ...defaultSave.options, ...(loadStoredOptions() || {}) },
@@ -50,6 +50,22 @@ export const state = {
   returnLocationId: 'overworld',
   returnInteriorPos: null,
 };
+
+// `state.mode`: 'LOADING' | 'OPENING' | 'PROF_INTRO' | 'STARTER' | 'OVERWORLD' | 'INTERIOR' |
+// 'BATTLE' | 'EVOLUTION' | 'HALL_OF_FAME'. An accessor so the game-state machine hears every
+// mode change (it flushes a deferred save once the field is back). Reads/writes stay plain.
+let currentMode = 'LOADING';
+Object.defineProperty(state, 'mode', {
+  enumerable: true,
+  configurable: false,
+  get: () => currentMode,
+  set: (next) => {
+    if (next === currentMode) return;
+    currentMode = next;
+    gameState.notifyModeChange();
+  },
+});
+gameState.configure({ getMode: () => currentMode });
 
 export function getHmUserName() {
   const c = (state.party || []).find((p) => p && (p.hp ?? 0) > 0) || state.party?.[0];

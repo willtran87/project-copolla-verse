@@ -3,15 +3,18 @@
  * (Split out of main.js; shared mutable references live on G in src/game/context.js.)
  */
 import * as creaturesMod from '../data/creatures.js';
-import { getCounterStarter } from '../data/trainers.js';
+import { getCounterStarter, TRAINERS } from '../data/trainers.js';
 import { input } from '../engine/input.js';
 import { FIXED_STEP_DT } from '../engine/testMode.js';
 import { POKERED_MART_INVENTORIES, PRIZE_CORNER_CATALOG } from '../data/pokeredTrades.js';
 import { addCreatureToCollection, hasSave } from '../engine/saveSystem.js';
 import { G } from './context.js';
 import { renderer } from './scene.js';
-import { state } from './state.js';
-import { isFieldInputReady, isOverlayOpen } from './overlays.js';
+import { addBadge, addKeyItem, state } from './state.js';
+import { setStoryFlag } from './store.js';
+import { gameState } from './gameState.js';
+import { setErrorRecorder } from './lazyLoad.js';
+import './overlays.js'; // wires the machine's overlay / cutscene probes
 import {
   ensureDaycareUI,
   ensureDiplomaUI,
@@ -25,9 +28,10 @@ import {
   ensureTownMapUI,
 } from './lazyUI.js';
 import { syncInteriorsState, syncOverworldState } from './worldSync.js';
-import { startWildEncounter } from '../flows/battleFlow.js';
+import { startTrainerBattle, startWildEncounter } from '../flows/battleFlow.js';
 import { testInteractionCounts } from '../flows/interactions/index.js';
 import { clock, tick } from './loop.js';
+import { enterInterior } from './modes.js';
 const {
   SPECIES,
   createCreatureInstance,
@@ -40,6 +44,11 @@ const {
  */
 export function installTestApi() {
   const dispatchLog = [];
+  const surfacedErrors = [];
+  setErrorRecorder((e) => {
+    surfacedErrors.push(e);
+    if (surfacedErrors.length > 100) surfacedErrors.shift();
+  });
   input.onDispatch((d) => {
     dispatchLog.push({ target: d.target, code: d.code, actions: d.actions, mode: state.mode });
     if (dispatchLog.length > 500) dispatchLog.shift();
@@ -77,8 +86,11 @@ export function installTestApi() {
       return api.getState();
     },
     getMode: () => state.mode,
-    isOverlayOpen: () => isOverlayOpen(),
-    isFieldInputReady: () => isFieldInputReady(),
+    /** Game-state machine: current state, holds, pending save (src/game/gameState.js). */
+    gameState: () => gameState.snapshot(),
+    canOpenMenu: () => gameState.canOpenMenu(),
+    /** Errors surfaced to the player (lazy-load failures, unhandled rejections). */
+    errors: () => surfacedErrors.slice(),
     /** Input router introspection: live layers and a log of where each key press was routed. */
     input: {
       layers: () => input.layerNames(),
@@ -175,16 +187,22 @@ export function installTestApi() {
         playerName: state.playerName,
         rivalName: state.rivalName,
         hasStarter: Boolean(state.hasStarter),
+        hallOfFame: Boolean(state.hallOfFame),
+        hallOfFameHistory: Array.isArray(state.hallOfFameHistory) ? state.hallOfFameHistory.length : 0,
+        hallOfFameOpen: Boolean(G.hallOfFameUI?.isOpen),
+        defeatedTrainers: [...(state.defeatedTrainers || [])],
         party: (state.party || []).map(creatureInfo),
         worldLoaded: Boolean(G.overworld && G.interiors),
-        overlayOpen: isOverlayOpen(),
+        overlayOpen: gameState.hasOverlay(),
+        gameState: gameState.current(),
         inputLayers: input.layerNames(),
         dialogueOpen: Boolean(G.dialogueUI?.isOpen),
         startMenuOpen: Boolean(G.startMenuUI?.isOpen),
         openingPhase: state.mode === 'OPENING' ? G.openingIntro?.phase || null : null,
         profIntroStep: state.mode === 'PROF_INTRO' ? G.profIntro?.step || null : null,
-        roomTransitioning: G.isRoomTransitioning,
-        battleTransitioning: G.isBattleTransitioning,
+        // Kept for the e2e helpers: the Nurse heal used to borrow the room-fade flag.
+        roomTransitioning: gameState.has('roomFade') || gameState.has('nurseHeal'),
+        battleTransitioning: gameState.has('battleStart'),
         interior:
           state.mode === 'INTERIOR' && G.interiors
             ? {
@@ -263,6 +281,65 @@ export function installTestApi() {
     /** Start a wild battle through the real encounter path (returns when the battle is set up). */
     startWildEncounter(speciesId = 'nidojoe', level = 3) {
       return startWildEncounter(speciesId, level, null, { mode: 'wild' }).then(() => state.mode);
+    },
+    /**
+     * Merge story progress into the live state (badges / key items / story flags are added,
+     * hallOfFame is set), then refresh the world layers and the HUD.
+     */
+    setProgress({ badges = [], keyItems = [], storyFlags = [], hallOfFame } = {}) {
+      for (const id of badges || []) addBadge(id);
+      for (const id of keyItems || []) addKeyItem(id);
+      for (const flag of storyFlags || []) setStoryFlag(state, flag, true);
+      if (typeof hallOfFame === 'boolean') state.hallOfFame = hallOfFame;
+      syncOverworldState();
+      syncInteriorsState();
+      G.hud?.render?.(state);
+      return api.getState();
+    },
+    /**
+     * Start a real trainer battle through src/flows/battleFlow.js (intro dialogue skipped);
+     * resolves with state.mode once the battle is set up.
+     */
+    async startTrainerBattle(trainerId) {
+      const trainer = TRAINERS[trainerId];
+      if (!trainer) throw new Error(`startTrainerBattle: unknown trainer ${trainerId}`);
+      // The Champion's post-battle Oak cutscene runs in champions_room (interiors only tick in
+      // INTERIOR mode), so fight the Champion there, as the real game does.
+      const isChampion = trainer.id === 'champion_rival' || trainer.isChampion;
+      if (isChampion && (state.mode !== 'INTERIOR' || state.locationId !== 'champions_room')) {
+        G.dialogueUI?.close?.();
+        enterInterior('champions_room', { tx: 4, ty: 3, yaw: Math.PI }, 'indigo_league');
+        syncInteriorsState();
+      }
+      await startTrainerBattle(trainer, true);
+      return state.mode;
+    },
+    /**
+     * End the active battle as a player win through the normal victory path: the scene's
+     * _finishBattle -> battleFlow.handleBattleEnd (rewards, badges, Hall of Fame, League reset).
+     * The in-battle victory text is skipped.
+     */
+    async winBattle() {
+      const b = G.battle;
+      if (state.mode !== 'BATTLE' || !b?.active || typeof b._finishBattle !== 'function') {
+        throw new Error(`winBattle: no active battle (mode ${state.mode})`);
+      }
+      const tr = b.trainer || null;
+      b.sfx?.setLowHpAlarm?.(false);
+      b._finishBattle({
+        outcome: 'win',
+        caughtCreature: null,
+        isNewSpecies: false,
+        rewardMoney: tr ? tr.rewardMoney ?? 250 : 0,
+        payDayCoins: 0,
+        badge: tr?.badgeId || tr?.badge || null,
+        tmReward: tr?.tmReward || null,
+        evolutionsPending: [],
+        pendingMoveLearns: [],
+        trainerId: tr?.id || null,
+        dialogueShownInBattle: false,
+        badgeAnnouncedInBattle: false,
+      });
     },
   };
   window.__COPOLLA_TEST__ = api;

@@ -172,6 +172,7 @@ export class BattleUI {
       'enemy-hp-fill',
       'enemy-types',
       'enemy-hp-val',
+      'enemy-stages-host',
       'enemy-volatiles-host',
       'levelup-host',
       'player-box',
@@ -519,18 +520,9 @@ export class BattleUI {
 
     const playerNameUpper = getDisplayName(player).toUpperCase();
 
-    const stageBadges = [
-      player.atkStage ? `ATK ${player.atkStage > 0 ? '+' : ''}${player.atkStage}` : '',
-      player.defStage ? `DEF ${player.defStage > 0 ? '+' : ''}${player.defStage}` : '',
-      player.spAtkStage ? `SPA ${player.spAtkStage > 0 ? '+' : ''}${player.spAtkStage}` : '',
-      player.spDefStage ? `SPD ${player.spDefStage > 0 ? '+' : ''}${player.spDefStage}` : '',
-      player.spdStage ? `SPE ${player.spdStage > 0 ? '+' : ''}${player.spdStage}` : '',
-      player.accStage ? `ACC ${player.accStage > 0 ? '+' : ''}${player.accStage}` : '',
-      player.evaStage ? `EVA ${player.evaStage > 0 ? '+' : ''}${player.evaStage}` : '',
-    ]
-      .filter(Boolean)
-      .map((s) => `<span class="stage-pill">${s}</span>`)
-      .join('');
+    // Stat-stage chips (ATK+2, SPD−1, ...) for both HUD cards, from the emitted stage snapshots.
+    const stageBadges = this._renderStageBadges(this._stagesFor(state, 'player'));
+    const enemyStageRowHtml = this._renderEnemyStageRow(this._stagesFor(state, 'enemy'));
 
     const movesList = Array.isArray(player.moves) ? player.moves : [];
     const disabledMoveIdx =
@@ -584,6 +576,7 @@ export class BattleUI {
         playerBallsHtml,
         levelUpBoxHtml,
         stageBadges,
+        enemyStageRowHtml,
         movesList,
         disabledMoveIdx,
         allOutOfPp,
@@ -854,6 +847,7 @@ export class BattleUI {
             <div class="type-row" data-role="enemy-types">${enemyTypesHtml}</div>
             <span class="pkred-hp-val" data-role="enemy-hp-val">${oppDisp.hp}/ ${oppDisp.max}</span>
           </div>
+          <div data-role="enemy-stages-host" style="display:${enemyStageRowHtml ? 'contents' : 'none'}">${enemyStageRowHtml}</div>
           <div data-role="enemy-volatiles-host" style="display:${enemyVolatilesHtml ? 'contents' : 'none'}">${enemyVolatilesHtml}</div>
         </div>
       </div>
@@ -877,7 +871,7 @@ export class BattleUI {
               <div class="hp-track"><div class="hp-fill ${this._hpClass(Math.round(playerDisp.pct))}" data-role="player-hp-fill" style="width:${playerDisp.pct.toFixed(2)}%"></div></div>
             </div>
             <div class="pkred-hp-numbers">
-              <div class="stage-row" data-role="player-stages">${stageBadges}</div>
+              <div class="stage-row" data-role="player-stages" role="list" aria-label="Your stat changes">${stageBadges}</div>
               <span class="pkred-hp-val" data-role="player-hp-val">${playerDisp.hp}/ ${playerDisp.max}</span>
             </div>
             <div class="pkred-exp-row">
@@ -914,6 +908,7 @@ export class BattleUI {
       enemyTypesHtml,
       enemyVolatilesHtml,
       playerStagesHtml: stageBadges,
+      enemyStagesHtml: enemyStageRowHtml,
       playerVolatilesHtml,
       moveDetailHtml: activeMove ? this._renderMoveDetailHtml(activeMove, opp) : '',
     };

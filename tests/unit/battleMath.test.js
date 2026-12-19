@@ -71,13 +71,14 @@ const mon = (over = {}) => ({
 });
 
 describe('stageMult', () => {
+  // pokered StatModifierRatios: 25/100, 28/100, 33/100, 40/100, 50/100, 66/100, 1, 15/10, ...
   it.each([
     [-6, 0.25],
-    [-5, 2 / 7],
-    [-4, 1 / 3],
+    [-5, 0.28],
+    [-4, 0.33],
     [-3, 0.4],
     [-2, 0.5],
-    [-1, 2 / 3],
+    [-1, 0.66],
     [0, 1],
     [1, 1.5],
     [2, 2],
@@ -151,8 +152,17 @@ describe('effectiveStat', () => {
     expect(effectiveStat({}, 'spd')).toBe(50);
   });
 
-  it('applies the badge multiplier last', () => {
-    expect(effectiveStat(mon(), 'atk', null, 1.125)).toBe(112.5);
+  it('applies the badge multiplier after the stage, flooring like Gen 1 (x9/8)', () => {
+    expect(effectiveStat(mon(), 'atk', null, 1.125)).toBe(112); // floor(112.5)
+    expect(effectiveStat(mon({ atkStage: -1 }), 'atk', null, 1.125)).toBe(74); // floor(floor(66) * 9/8)
+  });
+
+  it('floors every step and clamps to 1..999 (Gen 1 integer stats)', () => {
+    expect(effectiveStat(mon({ atk: 101, atkStage: -1 }), 'atk')).toBe(66); // floor(66.66)
+    expect(effectiveStat(mon({ atk: 101, status: 'burn' }), 'atk')).toBe(50);
+    expect(effectiveStat(mon({ spd: 7, status: 'paralyze' }), 'spd')).toBe(1);
+    expect(effectiveStat(mon({ atk: 400, atkStage: 6 }), 'atk')).toBe(999);
+    expect(effectiveStat(mon({ def: 2, defStage: -6 }), 'def')).toBe(1);
   });
 
   it('rejects unknown stats', () => {
@@ -186,7 +196,10 @@ describe('type effectiveness and STAB', () => {
 describe('critical hits', () => {
   it.each([
     [{ baseSpeed: 100 }, 100 / 512],
-    [{ baseSpeed: 100, highCrit: true }, 400 / 512],
+    // Gen 1 high-crit moves: x8 (base/64), capped at 255/256.
+    [{ baseSpeed: 50, highCrit: true }, 400 / 512],
+    [{ baseSpeed: 100, highCrit: true }, 0.996], // 800/512, capped
+    [{ baseSpeed: 60, highCrit: true }, 480 / 512],
     [{ baseSpeed: 100, focusEnergy: true }, 400 / 512],
     [{ baseSpeed: 100, highCrit: true, focusEnergy: true }, 0.996],
     [{ baseSpeed: 600 }, 0.996],
@@ -284,8 +297,10 @@ describe('calcHitDamage', () => {
   it('level 100 extremes', () => {
     const big = mon({ level: 100, atk: 999, atkStage: 6 });
     const paper = mon({ def: 1, defStage: -6 });
-    // effDef = 0.25 -> clamped to 1: floor(floor(42*250*3996/1)/50)+2
-    expect(calcHitDamage({ attacker: big, defender: paper, power: 250, roll: 1 })).toBe(839162);
+    // Atk 999 (stat cap), Def 1; scaled /4 -> 249 vs max(1, 0); base capped at 997, + 2.
+    expect(calcHitDamage({ attacker: big, defender: paper, power: 250, roll: 1 })).toBe(999);
+    // The 997 cap applies before STAB / type, so those can still exceed 999 (as in Gen 1).
+    expect(calcHitDamage({ attacker: big, defender: paper, power: 250, stab: 1.5, eff: 2, roll: 1 })).toBe(2996); // floor(999*1.5)*2
     expect(calcHitDamage({ attacker: mon({ level: 100 }), defender: mon(), power: 100, roll: 1 })).toBe(86);
     expect(calcHitDamage({ attacker: mon({ level: 1 }), defender: mon(), power: 100, roll: 1 })).toBe(6);
   });
@@ -328,9 +343,9 @@ describe('calcHitDamage', () => {
     });
 
     it('ignore Reflect / Light Screen', () => {
-      expect(hit({ screenUp: true })).toBe(18);
+      expect(hit({ screenUp: true })).toBe(19);
       expect(hit({ screenUp: true, isCrit: true })).toBe(69);
-      expect(hit({ screenUp: true, isSpecial: true })).toBe(18);
+      expect(hit({ screenUp: true, isSpecial: true })).toBe(19);
     });
 
     it('still apply burn and badge boosts', () => {
@@ -339,10 +354,13 @@ describe('calcHitDamage', () => {
     });
   });
 
-  it('screens halve non-crit damage with a minimum of 1', () => {
-    expect(hit({ screenUp: true })).toBe(18);
+  it('screens double the defending stat on non-crits (Gen 1 Reflect / Light Screen)', () => {
+    expect(hit({ screenUp: true })).toBe(19); // floor(floor(22*80*100/200)/50)+2
     const weak = mon({ level: 1, atk: 5 });
-    expect(calcHitDamage({ attacker: weak, defender: mon(), power: 1, screenUp: true, roll: 1 })).toBe(1);
+    expect(calcHitDamage({ attacker: weak, defender: mon(), power: 1, screenUp: true, roll: 1 })).toBe(2);
+    // Doubling can push Defense over 255, which triggers the /4 byte scaling of both stats.
+    const wall = mon({ def: 200 });
+    expect(calcHitDamage({ attacker: mon(), defender: wall, power: 80, screenUp: true, roll: 1 })).toBe(10); // 25/100
   });
 
   it('burn halves physical damage but not special', () => {

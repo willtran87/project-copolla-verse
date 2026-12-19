@@ -3,7 +3,7 @@
 // Installed on BattleScene.prototype.
 import { audio } from '../../engine/audio.js';
 import { getTextSpeedConfig, calcTypewriterMs, calcHpDrainMs } from '../battlePacing.js';
-import { TURN_PHASE } from '../engine/battleState.js';
+import { TURN_PHASE, stageSnapshot } from '../engine/battleState.js';
 
 export const pacingMethods = {
   _textSpeedMult() {
@@ -200,6 +200,9 @@ export const pacingMethods = {
       enemyIndex: this.enemyIndex,
       playerVolatiles: { ...this.playerVolatiles },
       enemyVolatiles: { ...this.enemyVolatiles },
+      // Stat stages of both active creatures for the HUD chips (ATK+2, SPD-1, ...).
+      playerStages: stageSnapshot(this.playerCreature),
+      enemyStages: stageSnapshot(this.wildCreature),
       hasPokeFlute: Boolean(this.callbacks?.hasKeyItem?.('poke_flute')),
       payDayCoins: this.payDayCoins,
       busy: this.busy,

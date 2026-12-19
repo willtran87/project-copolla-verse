@@ -43,7 +43,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
 
   const isElevatorRoom = roomId === 'rocket_hideout_elevator' || roomId === 'silph_co_elevator';
   const isSsAnneBow = roomId === 'ss_anne_bow';
-  const mansionSwitchTile = MANSION_SWITCH_TILES[roomId] || null;
+  const mansionSwitchTiles = MANSION_SWITCH_TILES[roomId] || null;
   const isCutawaySouthRoom =
     CUTAWAY_SOUTH_ROOMS.has(roomId) || /^ss_anne_.*_rooms$/.test(roomId);
 
@@ -199,7 +199,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
   };
 
   collectDungeonTileLayers({
-    roomId, spec, style, pal, tiles, isElevatorRoom, isSsAnneBow, mansionSwitchTile, grp,
+    roomId, spec, style, pal, tiles, isElevatorRoom, isSsAnneBow, mansionSwitchTiles, grp,
     warpByCoord, warpCoordSet, waterStairCoordSet, isRoyalCarpetTile, floorXforms, floorColors,
     pathXforms, pathCurbXforms, wallEdgeXforms, wallBaseboardXforms, wallWainscotXforms,
     wallCorniceXforms, wallDeepXforms, wallTopCapXforms, southCutawayXforms, southCutawayMask,

@@ -1,7 +1,8 @@
 // Shared vector helpers and reusable spawn effects (rings, muzzle bursts, windups).
 // Moved verbatim out of ../vfxElemental.js; used by the sibling family modules.
+import * as THREE from 'three';
 
-export function safeDir(THREE, from, to) {
+export function safeDir(from, to) {
   const d = new THREE.Vector3().subVectors(to, from);
   if (d.lengthSq() < 1e-6) d.set(0, 0, 1);
   else d.normalize();
@@ -33,12 +34,11 @@ export function spawnGroundRing(ctx, pos, color, rInner, rOuter, dur, maxScale =
   );
 }
 
-export function windupOrigin(THREE, fromC, dir, dist = 0.65) {
+export function windupOrigin(fromC, dir, dist = 0.65) {
   return new THREE.Vector3().copy(fromC).addScaledVector(dir, dist);
 }
 
 export function spawnMuzzleBurst(ctx, fromC, dir, colorA, colorB, dur = 0.2, scale = 0.58) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const matA = ctx.flatMat(colorA, { roughness: 0.58 });
   const matB = ctx.flatMat(colorB, { roughness: 0.55, side: THREE.DoubleSide });
@@ -76,11 +76,10 @@ export function spawnMuzzleBurst(ctx, fromC, dir, colorA, colorB, dur = 0.2, sca
 }
 
 export function spawnConvergeWindup(ctx, pos, dir, geo, colorA, colorB, dur, count = 4, radius = 0.54, scale = 0.28) {
-  const THREE = ctx.THREE;
   const matA = ctx.flatMat(colorA, { roughness: 0.72 });
   const matB = ctx.flatMat(colorB, { roughness: 0.72 });
   const root = new THREE.Group();
-  root.position.copy(windupOrigin(THREE, pos, dir, 0.55));
+  root.position.copy(windupOrigin(pos, dir, 0.55));
   ctx.faceDir(root, dir);
   const items = [];
   for (let i = 0; i < count; i++) {
@@ -107,7 +106,6 @@ export function spawnConvergeWindup(ctx, pos, dir, geo, colorA, colorB, dur, cou
 }
 
 export function spawnBurst(ctx, pos, geo, colors, count, spread, rise, dur, scale = 0.26, spin = 7) {
-  const THREE = ctx.THREE;
   const mats = colors.map((c) => ctx.flatMat(c, { roughness: 0.72 }));
   const root = new THREE.Group();
   root.position.copy(pos);

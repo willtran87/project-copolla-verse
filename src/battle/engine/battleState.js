@@ -187,6 +187,27 @@ export function formatStatLabel(statKey) {
   return String(statKey || '').toUpperCase();
 }
 
+/** Stage keys exposed to the UI, in display order. */
+export const STAGE_FIELDS = Object.freeze({
+  atk: 'atkStage',
+  def: 'defStage',
+  spAtk: 'spAtkStage',
+  spDef: 'spDefStage',
+  spd: 'spdStage',
+  acc: 'accStage',
+  eva: 'evaStage',
+});
+
+/** Plain snapshot of a creature's stat stages ({atk, def, spAtk, spDef, spd, acc, eva}, -6..+6). */
+export function stageSnapshot(creature) {
+  const out = {};
+  for (const [key, field] of Object.entries(STAGE_FIELDS)) {
+    const v = Number(creature?.[field]) || 0;
+    out[key] = Math.max(-6, Math.min(6, Math.trunc(v)));
+  }
+  return out;
+}
+
 export function resetStages(creature) {
   if (!creature) return;
   creature.atkStage = 0;

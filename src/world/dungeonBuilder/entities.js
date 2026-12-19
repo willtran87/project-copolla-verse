@@ -15,6 +15,7 @@ import { instantiateModel } from '../../engine/assetLoader.js';
 import {
   S,
   KEY_ITEM_PICKUPS,
+  MANSION_SWITCH_TILES,
   tileToLocal,
   tileAt,
   sharedGeo,
@@ -54,6 +55,17 @@ function attachGlb(interiors, room, parent, url, { targetHeight = 0.4, y = 0, hi
   }
   room._pendingModels?.push(p);
   return p;
+}
+
+// Every statue switch listed for this floor in MANSION_SWITCH_TILES (all toggle the same global state).
+// The first switch keeps its historic entity id `${room.id}_switch_${floorIdx}`.
+function addMansionSwitches(interiors, room, spec, floorIdx) {
+  const mTiles = decodeDungeonTiles(room.id);
+  (MANSION_SWITCH_TILES[room.id] || []).forEach(([tx, ty], k) => {
+    const sw = tileToLocal(spec, tx, ty);
+    const yaw = getPropFacingYaw(mTiles, spec.w, spec.h, tx, ty, 0);
+    addMansionSwitchStatue(interiors, room, sw.x, sw.z, k === 0 ? floorIdx : `${floorIdx}_${k + 1}`, yaw);
+  });
 }
 
 function addMansionSwitchStatue(interiors, room, x, z, idx, yaw = 0) {
@@ -379,7 +391,7 @@ function buildVictoryRoadPuzzle(interiors, room, spec, cfg) {
 }
 
 function buildSeafoamB4FCurrent(interiors, room, spec) {
-  // Read the live Set: interiors.syncState() replaces state.storyFlags with a fresh copy.
+  // Read the flag Set at call time (interiors.state.storyFlags is a live view of the store).
   const stopped = () => interiors.state.storyFlags.has('seafoam_b4f_current_stopped');
 
   // Rushing-water current barrier (translucent aqua column + north-pointing chevrons)
@@ -435,7 +447,7 @@ function buildSeafoamB4FCurrent(interiors, room, spec) {
     room.group.add(rg);
     room._dynamicObjects?.push(rg);
     const flag = `seafoam_boulder_dropped_${r.id}`;
-    // Read the live Set: syncState() replaces interiors.state.storyFlags.
+    // Read the flag Set at call time (a live view of the store).
     rg.visible = Boolean(interiors.state?.storyFlags?.has?.(flag));
     interiors._dynamicSyncCallbacks.push(() => {
       rg.visible = Boolean(interiors.state?.storyFlags?.has?.(flag));
@@ -901,9 +913,7 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
     }
     case 'pokemon_mansion': {
       const mTiles = decodeDungeonTiles(room.id);
-      const sw = tileToLocal(spec, 2, 5);
-      const swYaw = getPropFacingYaw(mTiles, spec.w, spec.h, 2, 5, 0);
-      addMansionSwitchStatue(interiors, room, sw.x, sw.z, 1, swYaw);
+      addMansionSwitches(interiors, room, spec, 1);
       // Readable "Diary of Dr. Joe" desk journal prop on an open nearby tile
       const diaryTile = findNearestWalkable(
         mTiles,
@@ -936,21 +946,15 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
       break;
     }
     case 'pokemon_mansion_2f': {
-      const mTiles = decodeDungeonTiles(room.id);
-      const sw = tileToLocal(spec, 2, 11);
-      addMansionSwitchStatue(interiors, room, sw.x, sw.z, 2, getPropFacingYaw(mTiles, spec.w, spec.h, 2, 11, 0));
+      addMansionSwitches(interiors, room, spec, 2);
       break;
     }
     case 'pokemon_mansion_3f': {
-      const mTiles = decodeDungeonTiles(room.id);
-      const sw = tileToLocal(spec, 10, 5);
-      addMansionSwitchStatue(interiors, room, sw.x, sw.z, 3, getPropFacingYaw(mTiles, spec.w, spec.h, 10, 5, 0));
+      addMansionSwitches(interiors, room, spec, 3);
       break;
     }
     case 'pokemon_mansion_b1f': {
-      const mTiles = decodeDungeonTiles(room.id);
-      const sw = tileToLocal(spec, 18, 25);
-      addMansionSwitchStatue(interiors, room, sw.x, sw.z, 4, getPropFacingYaw(mTiles, spec.w, spec.h, 18, 25, 0));
+      addMansionSwitches(interiors, room, spec, 4);
       const j = tileToLocal(spec, 16, 20);
       const journalData = interiors._getStoryNpcData('mansion_journal', {
         id: 'mansion_journal',

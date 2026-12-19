@@ -1,5 +1,6 @@
 // Fists and kicks.
 // Moved verbatim out of ../vfxPhysical.js; dispatched via the HANDLERS table in ../vfxPhysical.js.
+import * as THREE from 'three';
 import {
   popEnv,
   fadeOut,
@@ -21,7 +22,7 @@ import {
 // =============================================================================
 
 export function handleMegapunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const goldMat = ctx.flatMat(0xf59e0b, { roughness: 0.5, side: THREE.DoubleSide });
@@ -57,7 +58,7 @@ export function handleMegapunch(ctx, phase, fromG, fromC, toG, toC, durScale, an
     const root = new THREE.Group();
     root.position.copy(fromC);
     ctx.faceDir(root, dir);
-    const fist = buildLowPolyFist(THREE, geos, goldMat, creamMat, goldMat);
+    const fist = buildLowPolyFist(geos, goldMat, creamMat, goldMat);
     const coneWake = new THREE.Mesh(geos.coneUnit, wakeMat);
     coneWake.rotation.x = -Math.PI * 0.5;
     coneWake.position.z = -0.36;
@@ -88,7 +89,7 @@ export function handleMegapunch(ctx, phase, fromG, fromC, toG, toC, durScale, an
       root.add(ch);
       chevs.push(ch);
     }
-    const { burst, shards } = addPunchStarburst(THREE, geos, root, creamMat, goldMat, animOff ? 4 : 6);
+    const { burst, shards } = addPunchStarburst(geos, root, creamMat, goldMat, animOff ? 4 : 6);
     const ring = new THREE.Mesh(geos.ringHex, dustMat);
     ring.rotation.x = 0.25;
     root.add(ring);
@@ -122,7 +123,7 @@ export function handleMegapunch(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleFirepunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const fireMat = ctx.flatMat(0xea580c, { roughness: 0.58, side: THREE.DoubleSide });
@@ -157,7 +158,7 @@ export function handleFirepunch(ctx, phase, fromG, fromC, toG, toC, durScale, an
     const root = new THREE.Group();
     root.position.copy(fromC);
     ctx.faceDir(root, dir);
-    const fist = buildLowPolyFist(THREE, geos, crimMat, amberMat, crimMat);
+    const fist = buildLowPolyFist(geos, crimMat, amberMat, crimMat);
     const coneWake = new THREE.Mesh(geos.coneUnit, wakeMat);
     coneWake.rotation.x = -Math.PI * 0.5;
     coneWake.position.z = -0.34;
@@ -195,7 +196,7 @@ export function handleFirepunch(ctx, phase, fromG, fromC, toG, toC, durScale, an
       root.add(fl);
       flames.push(fl);
     }
-    const { burst, shards } = addPunchStarburst(THREE, geos, root, goldMat, orangeMat, animOff ? 4 : 5);
+    const { burst, shards } = addPunchStarburst(geos, root, goldMat, orangeMat, animOff ? 4 : 5);
     root.add(ring);
     ctx.add(root, 0.36 * durScale, (t) => {
       burst.rotation.z = t * 6;
@@ -220,7 +221,7 @@ export function handleFirepunch(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleIcepunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const iceMat = ctx.flatMat(0x22d3ee, { roughness: 0.35, side: THREE.DoubleSide });
@@ -246,7 +247,7 @@ export function handleIcepunch(ctx, phase, fromG, fromC, toG, toC, durScale, ani
     const root = new THREE.Group();
     root.position.copy(fromC);
     ctx.faceDir(root, dir);
-    const fist = buildLowPolyFist(THREE, geos, cyanMat, frostMat, cyanMat);
+    const fist = buildLowPolyFist(geos, cyanMat, frostMat, cyanMat);
     const coneWake = new THREE.Mesh(geos.coneUnit, wakeMat);
     coneWake.rotation.x = -Math.PI * 0.5;
     coneWake.position.z = -0.34;
@@ -272,7 +273,7 @@ export function handleIcepunch(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 
     const ring = new THREE.Mesh(geos.ringHex, cyanMat);
     ring.rotation.x = 0.25;
-    const { burst, shards } = addPunchStarburst(THREE, geos, root, frostMat, cyanMat, animOff ? 3 : 5);
+    const { burst, shards } = addPunchStarburst(geos, root, frostMat, cyanMat, animOff ? 3 : 5);
     const flakes = [];
     const fn = animOff ? 4 : 6;
     for (let i = 0; i < fn; i++) {
@@ -306,7 +307,7 @@ export function handleIcepunch(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleThunderpunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const boltMat = ctx.flatMat(0xfacc15, { roughness: 0.45, side: THREE.DoubleSide });
@@ -341,7 +342,7 @@ export function handleThunderpunch(ctx, phase, fromG, fromC, toG, toC, durScale,
     const root = new THREE.Group();
     root.position.copy(fromC);
     ctx.faceDir(root, dir);
-    const fist = buildLowPolyFist(THREE, geos, yelMat, sparkMat, yelMat);
+    const fist = buildLowPolyFist(geos, yelMat, sparkMat, yelMat);
     const coneWake = new THREE.Mesh(geos.coneUnit, wakeMat);
     coneWake.rotation.x = -Math.PI * 0.5;
     coneWake.position.z = -0.34;
@@ -367,7 +368,7 @@ export function handleThunderpunch(ctx, phase, fromG, fromC, toG, toC, durScale,
 
     const ring = new THREE.Mesh(geos.ringHex, yelMat);
     ring.rotation.x = 0.25;
-    const { burst, shards } = addPunchStarburst(THREE, geos, root, sparkMat, yelMat, animOff ? 4 : 6);
+    const { burst, shards } = addPunchStarburst(geos, root, sparkMat, yelMat, animOff ? 4 : 6);
     const bolts = [];
     const bn = animOff ? 4 : 6;
     for (let i = 0; i < bn; i++) {
@@ -402,14 +403,14 @@ export function handleThunderpunch(ctx, phase, fromG, fromC, toG, toC, durScale,
 }
 
 export function handleDizzypunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const pinkMat = ctx.flatMat(0xf472b6, { roughness: 0.56 });
     const goldMat = ctx.flatMat(0xfef08a, { roughness: 0.52 });
     const wakeMat = ctx.flatMat(0xf472b6, { roughness: 0.56, transparent: true, opacity: 0.36, depthWrite: false });
     const root = new THREE.Group();
-    const fist = buildLowPolyFist(THREE, geos, pinkMat, goldMat, pinkMat);
+    const fist = buildLowPolyFist(geos, pinkMat, goldMat, pinkMat);
     const coneWake = new THREE.Mesh(geos.coneUnit, wakeMat);
     coneWake.rotation.x = -Math.PI * 0.5;
     coneWake.position.z = -0.34;
@@ -435,7 +436,7 @@ export function handleDizzypunch(ctx, phase, fromG, fromC, toG, toC, durScale, a
 
     const ring = new THREE.Mesh(geos.ringHex, pinkMat);
     ring.rotation.x = 0.25;
-    const { burst, shards } = addPunchStarburst(THREE, geos, root, goldMat, cyanMat, animOff ? 3 : 5);
+    const { burst, shards } = addPunchStarburst(geos, root, goldMat, cyanMat, animOff ? 3 : 5);
     const orbiters = [];
     const on = animOff ? 3 : 5;
     for (let i = 0; i < on; i++) {
@@ -469,7 +470,7 @@ export function handleDizzypunch(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleCometpunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const silverMat = ctx.flatMat(0xf8fafc, { roughness: 0.4 });
@@ -480,7 +481,7 @@ export function handleCometpunch(ctx, phase, fromG, fromC, toG, toC, durScale, a
     ctx.faceDir(root, dir);
     for (let i = 0; i < 3; i++) {
       const grp = new THREE.Group();
-      const f = buildLowPolyFist(THREE, geos, silverMat, skyMat, skyMat);
+      const f = buildLowPolyFist(geos, silverMat, skyMat, skyMat);
       f.scale.setScalar(0.82);
       const wake = new THREE.Mesh(geos.coneUnit, wakeMat);
       wake.rotation.x = -Math.PI * 0.5;
@@ -502,7 +503,7 @@ export function handleCometpunch(ctx, phase, fromG, fromC, toG, toC, durScale, a
     root.position.copy(toC);
     ctx.faceDir(root, dir);
 
-    const { burst, shards } = addPunchStarburst(THREE, geos, root, starMat, skyMat, animOff ? 3 : 5);
+    const { burst, shards } = addPunchStarburst(geos, root, starMat, skyMat, animOff ? 3 : 5);
     const comets = [];
     const n = animOff ? 2 : 4;
     for (let i = 0; i < n; i++) {
@@ -543,7 +544,7 @@ export function handleCometpunch(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleMachpunch(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const cyanMat = ctx.flatMat(0x22d3ee, { roughness: 0.35 });
@@ -567,7 +568,7 @@ export function handleMachpunch(ctx, phase, fromG, fromC, toG, toC, durScale, an
     const root = new THREE.Group();
     root.position.copy(fromC);
     ctx.faceDir(root, dir);
-    const fist = buildLowPolyFist(THREE, geos, cyanMat, whiteMat, cyanMat);
+    const fist = buildLowPolyFist(geos, cyanMat, whiteMat, cyanMat);
     const cone = new THREE.Mesh(geos.coneUnit, wakeMat);
     cone.rotation.x = -Math.PI * 0.5;
     cone.position.z = -0.34;
@@ -588,7 +589,7 @@ export function handleMachpunch(ctx, phase, fromG, fromC, toG, toC, durScale, an
     ret.position.z = 0.15;
     const ring = new THREE.Mesh(geos.ringHex, whiteMat);
     ring.rotation.x = 0.25;
-    const { burst, shards } = addPunchStarburst(THREE, geos, root, whiteMat, cyanMat, animOff ? 3 : 5);
+    const { burst, shards } = addPunchStarburst(geos, root, whiteMat, cyanMat, animOff ? 3 : 5);
     root.add(ret, ring);
 
     ctx.add(root, 0.3 * durScale, (t) => {
@@ -615,14 +616,14 @@ export function handleMachpunch(ctx, phase, fromG, fromC, toG, toC, durScale, an
 // =============================================================================
 
 export function handleMegakick(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const orangeMat = ctx.flatMat(0xf97316, { roughness: 0.55 });
     const root = new THREE.Group();
     root.position.copy(fromC).addScaledVector(dir, 0.85);
     ctx.faceDir(root, dir);
-    const boot = buildBoot(THREE, geos, orangeMat, orangeMat, 1.1);
+    const boot = buildBoot(geos, orangeMat, orangeMat, 1.1);
     boot.position.z = -0.35;
     root.add(boot);
     ctx.add(root, 0.2 * durScale, (t) => {
@@ -637,7 +638,7 @@ export function handleMegakick(ctx, phase, fromG, fromC, toG, toC, durScale, ani
     const root = new THREE.Group();
     root.position.copy(fromC);
     ctx.faceDir(root, dir);
-    const boot = buildBoot(THREE, geos, soleMat, treadMat, 1.25);
+    const boot = buildBoot(geos, soleMat, treadMat, 1.25);
     boot.rotation.x = 0.45;
     root.add(boot);
     const dur = (animOff ? 0.08 : 0.2) * durScale;
@@ -651,7 +652,7 @@ export function handleMegakick(ctx, phase, fromG, fromC, toG, toC, durScale, ani
     root.position.copy(toC);
     ctx.faceDir(root, dir);
 
-    const megaBoot = buildBoot(THREE, geos, soleMat, treadMat, 1.48);
+    const megaBoot = buildBoot(geos, soleMat, treadMat, 1.48);
     megaBoot.rotation.x = 0.45;
     const stamp = new THREE.Mesh(getFootGeo(geos), treadMat);
     stamp.position.z = 0.28;
@@ -685,11 +686,11 @@ export function handleMegakick(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleHighjumpkick(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const redMat = ctx.flatMat(0xdc2626, { roughness: 0.6, side: THREE.DoubleSide });
-    const ring = makeFlatRingMesh(THREE, geos, redMat);
+    const ring = makeFlatRingMesh(geos, redMat);
     ring.position.copy(fromG).add(new THREE.Vector3(0, 0.06, 0));
     ctx.add(ring, 0.2 * durScale, (t) => ring.scale.setScalar(0.5 + t * 1.3));
     return { handled: true };
@@ -698,7 +699,7 @@ export function handleHighjumpkick(ctx, phase, fromG, fromC, toG, toC, durScale,
     const redMat = ctx.flatMat(0xdc2626, { roughness: 0.62 });
     const creamMat = ctx.flatMat(0xfef3c7, { roughness: 0.65 });
     const root = new THREE.Group();
-    const boot = buildBoot(THREE, geos, redMat, creamMat, 1.15);
+    const boot = buildBoot(geos, redMat, creamMat, 1.15);
     boot.rotation.x = 0.9;
     root.add(boot);
     const dur = (animOff ? 0.08 : 0.22) * durScale;
@@ -717,12 +718,12 @@ export function handleHighjumpkick(ctx, phase, fromG, fromC, toG, toC, durScale,
     root.position.copy(toC);
     ctx.faceDir(root, dir);
 
-    const boot = buildBoot(THREE, geos, bootMat, soleMat, 1.3);
+    const boot = buildBoot(geos, bootMat, soleMat, 1.3);
     boot.rotation.x = 1.05;
     const plume = new THREE.Mesh(geos.coneUnit, trailMat);
     plume.rotation.x = Math.PI;
     plume.scale.set(0.95, 2.2, 0.95);
-    const stampRing = makeFlatRingMesh(THREE, geos, trailMat);
+    const stampRing = makeFlatRingMesh(geos, trailMat);
     stampRing.position.y = -0.35;
     root.add(boot, plume, stampRing);
     ctx.add(
@@ -745,13 +746,13 @@ export function handleHighjumpkick(ctx, phase, fromG, fromC, toG, toC, durScale,
 }
 
 export function handleHijumpkick(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const goldMat = ctx.flatMat(0xf59e0b, { roughness: 0.52 });
     const crimMat = ctx.flatMat(0xb91c1c, { roughness: 0.58 });
     const root = new THREE.Group();
-    const boot = buildBoot(THREE, geos, crimMat, goldMat, 1.15);
+    const boot = buildBoot(geos, crimMat, goldMat, 1.15);
     const coil = new THREE.Mesh(geos.torusCoil, goldMat);
     coil.rotation.x = Math.PI * 0.5;
     root.add(boot, coil);
@@ -770,12 +771,12 @@ export function handleHijumpkick(ctx, phase, fromG, fromC, toG, toC, durScale, a
     root.position.copy(toC);
     ctx.faceDir(root, dir);
 
-    const boot = buildBoot(THREE, geos, crimMat, goldMat, 1.32);
+    const boot = buildBoot(geos, crimMat, goldMat, 1.32);
     boot.rotation.x = 1.25;
     const cleave = new THREE.Mesh(geos.crescent, goldMat);
     cleave.rotation.y = Math.PI * 0.5;
     cleave.scale.setScalar(1.35);
-    const topRing = makeFlatRingMesh(THREE, geos, goldMat);
+    const topRing = makeFlatRingMesh(geos, goldMat);
     topRing.position.y = 0.9;
     const botRing = new THREE.Mesh(getFootGeo(geos), goldMat);
     botRing.position.y = -0.35;
@@ -797,13 +798,13 @@ export function handleHijumpkick(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleJumpkick(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const amberMat = ctx.flatMat(0xf59e0b, { roughness: 0.62 });
     const creamMat = ctx.flatMat(0xfef3c7, { roughness: 0.68 });
     const root = new THREE.Group();
-    const boot = buildBoot(THREE, geos, amberMat, creamMat, 0.95);
+    const boot = buildBoot(geos, amberMat, creamMat, 0.95);
     root.add(boot);
     const dur = (animOff ? 0.07 : 0.19) * durScale;
     ctx.add(root, dur, (t) => {
@@ -820,7 +821,7 @@ export function handleJumpkick(ctx, phase, fromG, fromC, toG, toC, durScale, ani
     root.position.copy(toC);
     ctx.faceDir(root, dir);
 
-    const boot = buildBoot(THREE, geos, amberMat, creamMat, 1.05);
+    const boot = buildBoot(geos, amberMat, creamMat, 1.05);
     boot.rotation.set(0.75, 0, -0.35);
     const arc = new THREE.Mesh(geos.crescent, creamMat);
     arc.rotation.z = -0.35;
@@ -842,7 +843,7 @@ export function handleJumpkick(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleRollingkick(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const fireMat = ctx.flatMat(0xf97316, { roughness: 0.58 });
@@ -874,7 +875,7 @@ export function handleRollingkick(ctx, phase, fromG, fromC, toG, toC, durScale, 
     const arc = new THREE.Mesh(geos.crescent, soleMat);
     arc.rotation.x = Math.PI * 0.5;
     arc.scale.setScalar(1.08);
-    const boot = buildBoot(THREE, geos, bootMat, soleMat, 0.96);
+    const boot = buildBoot(geos, bootMat, soleMat, 0.96);
     boot.position.set(0.55, 0, 0);
     root.add(vortex, arc, boot);
     ctx.add(root, 0.4 * durScale, (t) => {
@@ -890,7 +891,7 @@ export function handleRollingkick(ctx, phase, fromG, fromC, toG, toC, durScale, 
 }
 
 export function handleLowkick(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromG, toG, new THREE.Vector3());
   if (phase === 'travel') {
     const dustMat = ctx.flatMat(0xd6d3d1, { roughness: 0.88 });
@@ -916,7 +917,7 @@ export function handleLowkick(ctx, phase, fromG, fromC, toG, toC, durScale, anim
     const sweep = new THREE.Mesh(geos.crescent, soleMat);
     sweep.rotation.x = Math.PI * 0.5;
     sweep.scale.setScalar(1.18);
-    const boot = buildBoot(THREE, geos, bootMat, soleMat, 0.88);
+    const boot = buildBoot(geos, bootMat, soleMat, 0.88);
     boot.position.set(0.45, 0.08, 0.12);
     const puffs = [];
     const pn = animOff ? 3 : 5;
@@ -950,7 +951,7 @@ export function handleLowkick(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function handleDoublekick(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const yelMat = ctx.flatMat(0xfacc15, { roughness: 0.6 });
@@ -975,10 +976,10 @@ export function handleDoublekick(ctx, phase, fromG, fromC, toG, toC, durScale, a
     root.position.copy(toC);
     ctx.faceDir(root, dir);
 
-    const leftBoot = buildBoot(THREE, geos, bootMat, soleMat, 0.9);
+    const leftBoot = buildBoot(geos, bootMat, soleMat, 0.9);
     leftBoot.position.set(-0.42, 0.2, 0.05);
     leftBoot.rotation.z = -0.35;
-    const rightBoot = buildBoot(THREE, geos, bootMat, soleMat, 0.9);
+    const rightBoot = buildBoot(geos, bootMat, soleMat, 0.9);
     rightBoot.position.set(0.42, -0.1, 0.05);
     rightBoot.rotation.z = 0.35;
     const arcL = new THREE.Mesh(geos.crescent, soleMat);

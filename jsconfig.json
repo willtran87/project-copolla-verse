@@ -1,0 +1,29 @@
+{
+  // Type checking for plain JS via JSDoc. Nothing is checked by default
+  // (checkJs: false); a file opts in with a `// @ts-check` first line.
+  // Run with `npm run typecheck`. See docs/ARCHITECTURE.md "Type checking".
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "noImplicitThis": true,
+    "noImplicitReturns": false,
+    "noFallthroughCasesInSwitch": true,
+    "useUnknownInCatchVariables": false,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "maxNodeModuleJsDepth": 0
+  },
+  "include": ["src/**/*.js", "tests/unit/**/*.js"],
+  "exclude": ["node_modules", "dist", "public", "models", "dev", "src/dev", "test-results"]
+}

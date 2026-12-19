@@ -1,5 +1,7 @@
 /**
- * Overlay/cutscene/field-input readiness checks, world key handler, battle UI reveal and closeAllModals.
+ * Overlay/cutscene probes for the game-state machine, world key handler, battle UI reveal and
+ * closeAllModals. Readiness questions ("may the field open a menu?") are answered by
+ * src/game/gameState.js (canOpenMenu, canInteract, canEncounter, ...), which these probes feed.
  * (Split out of main.js; shared mutable references live on G in src/game/context.js.)
  */
 import { audio } from '../engine/audio.js';
@@ -7,6 +9,8 @@ import { input } from '../engine/input.js';
 import { IS_TEST_MODE } from '../engine/testMode.js';
 import { G } from './context.js';
 import { state } from './state.js';
+import { gameState } from './gameState.js';
+import { isReported } from './lazyLoad.js';
 import { ensureBagUI, ensureBattleUI, ensureJoedexUI } from './lazyUI.js';
 import { toggleBicycle } from '../flows/fieldMoves.js';
 
@@ -14,7 +18,8 @@ function isCutsceneActive() {
   return Boolean(G.overworld?.cutscene?.isActive || G.interiors?.cutscene?.isActive);
 }
 
-export function isOverlayOpen() {
+/** Probe: any menu, dialogue or modal on screen (the machine's OVERLAY state). */
+function anyOverlayOpen() {
   return Boolean(
     G.joedexUI?.isOpen ||
       G.shopUI?.isOpen ||
@@ -33,7 +38,6 @@ export function isOverlayOpen() {
       G.nameRaterUI?.isOpen ||
       G.prizeCornerUI?.isOpen ||
       G.safariZoneUI?.isOpen ||
-      G.safariEncounterActive ||
       G.choiceModal?.isOpen ||
       G.daycareUI?.isOpen ||
       G.diplomaUI?.isOpen ||
@@ -41,31 +45,15 @@ export function isOverlayOpen() {
       G.fossilChoiceModal?.isOpen ||
       G.quizModal?.isOpen ||
       G.starterUI?.isPreviewOpen ||
-      G.interiors?.isModalOpen ||
-      isCutsceneActive()
+      G.interiors?.isModalOpen
   );
 }
 
-/**
- * Scripted sequences during which the field ignores keys even though no overlay layer is open:
- * non-field modes, room fades, battle transitions, the fishing cast, cutscenes, the Safari
- * encounter hand-off.
- */
-function isFieldScriptBusy() {
-  return (
-    (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') ||
-    G.isRoomTransitioning ||
-    G.isBattleTransitioning ||
-    G.fishingBusy ||
-    G.safariEncounterActive ||
-    isCutsceneActive()
-  );
-}
-
-/** The field may act on input (open a menu, interact): no overlay layer and no script running. */
-export function isFieldInputReady() {
-  return input.isWorldFocused() && !isFieldScriptBusy();
-}
+gameState.configure({
+  overlayProbe: anyOverlayOpen,
+  cutsceneProbe: isCutsceneActive,
+  focusProbe: () => input.isWorldFocused(),
+});
 
 /**
  * Invariant check: an overlay that is open must own the keyboard through an input layer. Returns
@@ -86,9 +74,13 @@ function findOverlayWithoutLayer() {
 
 function openFieldOverlay(ensure, openFn) {
   input.releaseAll();
-  ensure().then((ui) => {
-    if (isFieldInputReady()) openFn(ui);
-  });
+  ensure()
+    .then((ui) => {
+      if (gameState.canOpenMenu()) openFn(ui);
+    })
+    .catch(() => {
+      // loadLazy() already showed the error; the field just stays as it was.
+    });
 }
 
 /** The input router's world layer: field shortcuts, then the active scene's interact key. */
@@ -101,7 +93,8 @@ export function onWorldKey(e, ctx) {
     if (IS_TEST_MODE) console.error(`[input] world received ${ctx.code} while ${stray} is open without a layer`);
     return;
   }
-  if (isFieldScriptBusy()) return;
+  // Transitions, battles, field scripts (fishing, HM, Nurse heal, cutscenes) ignore the keys.
+  if (!gameState.canInteract()) return;
 
   if (ctx.is('menu')) {
     e.preventDefault?.();
@@ -143,7 +136,8 @@ export function showBattleUIWhenReady(bState) {
     })
     .catch((err) => {
       console.error('[battle] BattleUI failed to load', err);
-      if (!battleUiLoadErrorShown) {
+      // A failed import was already surfaced by loadLazy(); only toast construction errors.
+      if (!battleUiLoadErrorShown && !isReported(err)) {
         battleUiLoadErrorShown = true;
         G.hud?.setToast?.('Battle menu failed to load. Check your connection, or reload the page if this persists.');
         G.hud?.render?.(state);

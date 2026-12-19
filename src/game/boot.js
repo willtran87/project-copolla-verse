@@ -20,7 +20,9 @@ import { G } from './context.js';
 import { camera, scene, uiRoot, vfx } from './scene.js';
 import { addKeyItem, hasKeyItem, PALLET_FLY_X, PALLET_FLY_Z, state } from './state.js';
 import { createLoadingScreen } from './transitions.js';
-import { isFieldInputReady, onWorldKey } from './overlays.js';
+import { onWorldKey } from './overlays.js';
+import { gameState } from './gameState.js';
+import { installUnhandledRejectionHandler, setErrorNotifier } from './lazyLoad.js';
 import { ensureBagUI, ensureJoedexUI, ensureOptionsUI, ensureTownMapUI } from './lazyUI.js';
 import { createTradeOfferModal } from '../ui/modals/tradeOfferModal.js';
 import { createChoiceModal } from '../ui/modals/choiceModal.js';
@@ -68,6 +70,17 @@ export async function ensureWorldReady(label = 'Loading Copolla Region...') {
 }
 
 export async function boot() {
+  // Errors the player should see: failed lazy chunks (loadLazy) and unhandled rejections show a
+  // HUD toast (or the console before the HUD exists); stale chunks show the reload banner.
+  setErrorNotifier((msg) => {
+    if (G.hud?.setToast) {
+      G.hud.setToast(msg);
+      G.hud.render?.(state);
+    } else {
+      console.warn(`[copolla] ${msg}`);
+    }
+  });
+  installUnhandledRejectionHandler();
   initAccessibility();
   // Service worker: production builds only (never ?test or under automation); also shows the
   // update-ready and failed-chunk reload banners.
@@ -197,29 +210,29 @@ export async function boot() {
 
   G.hud = new OverworldHUD(uiRoot, {
     onOpenJoedex: () => {
-      if (isFieldInputReady()) {
+      if (gameState.canOpenMenu()) {
         audio.playSelect();
         input.releaseAll();
         ensureJoedexUI().then((ui) => {
-          if (isFieldInputReady()) {
+          if (gameState.canOpenMenu()) {
             ui.open(state);
           }
         });
       }
     },
     onOpenBag: () => {
-      if (isFieldInputReady()) {
+      if (gameState.canOpenMenu()) {
         audio.playSelect();
         input.releaseAll();
         ensureBagUI().then((ui) => {
-          if (isFieldInputReady()) {
+          if (gameState.canOpenMenu()) {
             ui.open(state);
           }
         });
       }
     },
     onOpenMenu: () => {
-      if (isFieldInputReady()) {
+      if (gameState.canOpenMenu()) {
         input.releaseAll();
         G.startMenuUI.open(state);
       }
@@ -231,7 +244,7 @@ export async function boot() {
     onToggleMusic: (muted) => audio.setMusicMuted?.(muted),
     onInteract: () => {
       // HUD/touch interact button: same gate as the keyboard's world layer.
-      if (!isFieldInputReady()) return;
+      if (!gameState.canInteract()) return;
       if (state.mode === 'INTERIOR') G.interiors?.interact();
       else G.overworld?.interact();
     },
@@ -248,20 +261,20 @@ export async function boot() {
   G.startMenuUI = new StartMenuUI(uiRoot, {
     onJoedex: () => {
       input.releaseAll();
-      ensureJoedexUI().then((ui) => isFieldInputReady() && ui.open(state, 'joedex'));
+      ensureJoedexUI().then((ui) => gameState.canOpenMenu() && ui.open(state, 'joedex'));
     },
     onParty: () => {
       input.releaseAll();
-      ensureJoedexUI().then((ui) => isFieldInputReady() && ui.open(state, 'party'));
+      ensureJoedexUI().then((ui) => gameState.canOpenMenu() && ui.open(state, 'party'));
     },
     onBag: () => {
       input.releaseAll();
-      ensureBagUI().then((ui) => isFieldInputReady() && ui.open(state));
+      ensureBagUI().then((ui) => gameState.canOpenMenu() && ui.open(state));
     },
     onTownMap: () => {
       input.releaseAll();
       if (hasKeyItem('town_map')) {
-        ensureTownMapUI().then((ui) => isFieldInputReady() && ui.open(state, G.overworld?.getMinimapState?.()));
+        ensureTownMapUI().then((ui) => gameState.canOpenMenu() && ui.open(state, G.overworld?.getMinimapState?.()));
       } else {
         audio.playDialog?.() ?? audio.playSelect();
         const msg = formatDialogueLines(
@@ -277,14 +290,14 @@ export async function boot() {
     },
     onTrainerCard: () => {
       input.releaseAll();
-      ensureJoedexUI().then((ui) => isFieldInputReady() && ui.open(state, 'trainer'));
+      ensureJoedexUI().then((ui) => gameState.canOpenMenu() && ui.open(state, 'trainer'));
     },
     onSave: () => {
       saveGame(true);
     },
     onOptions: () => {
       input.releaseAll();
-      ensureOptionsUI().then((ui) => isFieldInputReady() && ui.open(state.options));
+      ensureOptionsUI().then((ui) => gameState.canOpenMenu() && ui.open(state.options));
     },
     onTitleScreen: () => {
       saveGame(false);

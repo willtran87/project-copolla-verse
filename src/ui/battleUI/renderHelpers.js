@@ -3,6 +3,10 @@
  * Methods are installed on BattleUI.prototype by ../battleUI.js (`this` is the BattleUI).
  */
 import { TYPE_COLORS, STATUS_INFO, getTypeEffectiveness } from '../../data/types.js';
+import { isSpecialMove } from '../../battle/battleMath.js';
+
+const escapeAttr = (s) =>
+  String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 export const renderHelpersMethods = {
   _normalizeBag(bagOrBalls) {
@@ -30,9 +34,72 @@ export const renderHelpersMethods = {
 
   _renderStatusPill(entity) {
     if (!entity?.status) return '';
-    const si = STATUS_INFO?.[entity.status];
-    if (!si) return `<span class="status-pill">${String(entity.status).toUpperCase()}</span>`;
-    return `<span class="status-pill" style="background:${si.color}">${si.shortCode}</span>`;
+    // Badly poisoned (Toxic) shows as PSN like Gen 1, with the longer name for screen readers.
+    const si =
+      entity.status === 'toxic'
+        ? { ...(STATUS_INFO?.poison || { shortCode: 'PSN', color: '#a855f7' }), label: 'Badly poisoned' }
+        : STATUS_INFO?.[entity.status];
+    if (!si) {
+      const code = escapeAttr(String(entity.status).toUpperCase());
+      return `<span class="status-pill" role="img" title="${code}" aria-label="${code}">${code}</span>`;
+    }
+    return `<span class="status-pill status-${escapeAttr(entity.status)}" role="img" title="${si.label}" aria-label="${si.label}" style="background:${si.color}">${si.shortCode}</span>`;
+  },
+
+  /**
+   * HUD chips for non-zero stat stages, e.g. ATK+2 / SPD−1, from a {atk, def, spAtk, spDef, spd,
+   * acc, eva} snapshot (BattleScene emits playerStages / enemyStages). The two special stages
+   * collapse into one SPC chip while they are equal (Gen 1 has a single Special stat).
+   */
+  _renderStageBadges(stages) {
+    if (!stages) return '';
+    const chips = [];
+    const push = (short, long, v) => {
+      const n = Math.trunc(Number(v) || 0);
+      if (!n) return;
+      const up = n > 0;
+      const sign = up ? '+' : '\u2212';
+      const text = `${short}${sign}${Math.abs(n)}`;
+      const aria = `${long} ${up ? 'raised' : 'lowered'} ${Math.abs(n)} stage${Math.abs(n) === 1 ? '' : 's'}`;
+      chips.push(
+        `<span class="stage-pill ${up ? 'stage-up' : 'stage-down'}" role="listitem" title="${aria}" aria-label="${aria}">${text}</span>`
+      );
+    };
+    push('ATK', 'Attack', stages.atk);
+    push('DEF', 'Defense', stages.def);
+    if ((stages.spAtk || 0) === (stages.spDef || 0)) {
+      push('SPC', 'Special', stages.spAtk);
+    } else {
+      push('S.ATK', 'Special Attack', stages.spAtk);
+      push('S.DEF', 'Special Defense', stages.spDef);
+    }
+    push('SPD', 'Speed', stages.spd);
+    push('ACC', 'Accuracy', stages.acc);
+    push('EVA', 'Evasion', stages.eva);
+    return chips.join('');
+  },
+
+  /** Stage snapshot for one side: the emitted one, else read from the creature (older states). */
+  _stagesFor(state, side) {
+    const emitted = side === 'player' ? state?.playerStages : state?.enemyStages;
+    if (emitted) return emitted;
+    const c = side === 'player' ? state?.player : state?.opponent || state?.wild;
+    if (!c) return null;
+    return {
+      atk: c.atkStage,
+      def: c.defStage,
+      spAtk: c.spAtkStage,
+      spDef: c.spDefStage,
+      spd: c.spdStage,
+      acc: c.accStage,
+      eva: c.evaStage,
+    };
+  },
+
+  /** Enemy-card stage row (wrapper included so the host can collapse when it is empty). */
+  _renderEnemyStageRow(stages) {
+    const chips = this._renderStageBadges(stages);
+    return chips ? `<div class="stage-row enemy-stage-row" role="list" aria-label="Foe stat changes">${chips}</div>` : '';
   },
 
   _renderVolatileBadges(vol) {
@@ -142,14 +209,14 @@ export const renderHelpersMethods = {
   },
 
   _categoryBadge(move) {
-    const cat = move?.category;
-    if (cat === 'special') {
-      return '<span class="move-cat-badge cat-spec">SPEC</span>';
+    if (move?.category === 'status' || !move?.power) {
+      return '<span class="move-cat-badge cat-stat" title="Status move">STAT</span>';
     }
-    if (cat === 'status' || !move?.power) {
-      return '<span class="move-cat-badge cat-stat">STAT</span>';
+    // Same rule as the battle engine: Gen 1 picks physical/special from the move's type.
+    if (isSpecialMove(move)) {
+      return '<span class="move-cat-badge cat-spec" title="Special: uses Special stats">SPEC</span>';
     }
-    return '<span class="move-cat-badge cat-phys">PHYS</span>';
+    return '<span class="move-cat-badge cat-phys" title="Physical: uses Attack / Defense">PHYS</span>';
   },
 
   _renderMoveDetailHtml(move, opp) {

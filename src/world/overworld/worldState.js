@@ -101,6 +101,20 @@ export const worldStateMethods = {
     this._updateInteractionPrompt();
   },
 
+  /**
+   * Bind the story/progress fields to the game's store: `descriptors` come from
+   * src/game/store.js worldStateDescriptors() and turn `this.storyFlags`, `this.defeatedTrainers`,
+   * `this.badges`, ... into live accessors of the shared game state. After this the overworld
+   * holds no copies: a trainer it marks defeated or a bush it clears is in the save at once, and
+   * syncWorldState() only refreshes visuals (and the few fields that stay local).
+   */
+  bindStore(descriptors) {
+    if (!descriptors || typeof descriptors !== 'object') return;
+    Object.defineProperties(this, descriptors);
+    this._boundStoreKeys = new Set(Object.keys(descriptors));
+    this.syncWorldState({});
+  },
+
   syncWorldState({
     defeatedTrainers,
     collectedOrbs,
@@ -121,23 +135,29 @@ export const worldStateMethods = {
     bikeActive,
     hallOfFame,
   } = {}) {
-    if (typeof hasStarter === 'boolean') {
+    // Store-bound fields are live views of the game state: never copy over them (that would
+    // replace the shared Sets); just treat them as changed so the visuals below refresh.
+    const bound = this._boundStoreKeys || null;
+    const isBound = (key) => Boolean(bound?.has(key));
+    if (isBound('defeatedTrainers')) defeatedTrainers = this.defeatedTrainers;
+    if (isBound('defeatedStatics')) defeatedStatics = this.defeatedStatics;
+    if (isBound('storyFlags')) storyFlags = this.storyFlags;
+    if (isBound('badges')) badges = this.badges;
+    if (isBound('cutBushesCleared')) cutBushesCleared = this.cutBushesCleared;
+    if (typeof hasStarter === 'boolean' && !isBound('hasStarter')) {
       this.hasStarter = hasStarter;
     }
-    if (typeof hallOfFame === 'boolean') {
+    if (typeof hallOfFame === 'boolean' && !isBound('hallOfFame')) {
       this.hallOfFame = hallOfFame;
     }
-    if (badges) {
-      this.badges = badges instanceof Set ? new Set(badges) : new Set(badges);
+    if (badges && !isBound('badges')) {
+      this.badges = new Set(badges);
     }
-    if (keyItems) {
-      this.keyItems = keyItems instanceof Set ? new Set(keyItems) : new Set(keyItems);
+    if (keyItems && !isBound('keyItems')) {
+      this.keyItems = new Set(keyItems);
     }
     if (cutBushesCleared) {
-      this.cutBushesCleared =
-        cutBushesCleared instanceof Set
-          ? new Set(cutBushesCleared)
-          : new Set(cutBushesCleared);
+      if (!isBound('cutBushesCleared')) this.cutBushesCleared = new Set(cutBushesCleared);
       for (const b of this.cutBushEntities) {
         b.cleared = this.cutBushesCleared.has(b.id);
         if (b.mesh) b.mesh.visible = !b.cleared;
@@ -166,7 +186,7 @@ export const worldStateMethods = {
     }
     if (defeatedTrainers) {
       const set = defeatedTrainers instanceof Set ? defeatedTrainers : new Set(defeatedTrainers);
-      this.defeatedTrainers = new Set(set);
+      if (!isBound('defeatedTrainers')) this.defeatedTrainers = new Set(set);
       for (const t of this.trainerEntities) {
         t.defeated = set.has(t.data.id);
         if (!set.has(t.data.id)) {
@@ -184,15 +204,12 @@ export const worldStateMethods = {
         if (o.inst?.root) o.inst.root.visible = !o.collected;
       }
     }
-    if (hiddenItemsFound) {
-      this.hiddenItemsFound =
-        hiddenItemsFound instanceof Set
-          ? new Set(hiddenItemsFound)
-          : new Set(hiddenItemsFound);
+    if (hiddenItemsFound && !isBound('hiddenItemsFound')) {
+      this.hiddenItemsFound = new Set(hiddenItemsFound);
     }
     if (defeatedStatics) {
       const set = defeatedStatics instanceof Set ? defeatedStatics : new Set(defeatedStatics);
-      this.defeatedStatics = new Set(set);
+      if (!isBound('defeatedStatics')) this.defeatedStatics = new Set(set);
       for (const s of this.staticEntities) {
         const isDef = set.has(s.id) || Boolean(s.aliasId && set.has(s.aliasId));
         s.defeated = isDef;
@@ -202,9 +219,8 @@ export const worldStateMethods = {
         this.legendaryRing.visible = !set.has('static_mewtwo');
       }
     }
-    if (storyFlags) {
-      const set = storyFlags instanceof Set ? storyFlags : new Set(storyFlags);
-      this.storyFlags = new Set(set);
+    if (storyFlags && !isBound('storyFlags')) {
+      this.storyFlags = new Set(storyFlags);
     }
     if (defeatedTrainers || storyFlags || badges) {
       for (const t of this.trainerEntities) {
@@ -270,6 +286,7 @@ export const worldStateMethods = {
       if (omnijoeDefeated) {
         this.markStaticDefeated('static_mewtwo');
       } else if (!defeatedStatics) {
+        // (Unreachable when bound: defeatedStatics is always the live Set then.)
         this.defeatedStatics.delete('static_mewtwo');
         const m2 = this.staticEntities.find((s) => s.id === 'static_mewtwo');
         if (m2) {

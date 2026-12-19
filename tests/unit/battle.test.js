@@ -73,7 +73,7 @@ describe('multi-hit roll', () => {
 describe('effective stats', () => {
   const base = () => ({ atk: 100, def: 80, spAtk: 90, spDef: 70, spd: 60, atkStage: 0, defStage: 0, spdStage: 0 });
 
-  it('stat stages follow the (2+s)/2 and 2/(2-s) table, clamped to +/-6', () => {
+  it('stat stages follow the Gen 1 ratio table (floored), clamped to +/-6', () => {
     const s = stubScene();
     const c = base();
     const at = (stage) => P._effectiveAtk.call(s, { ...c, atkStage: stage });
@@ -82,7 +82,7 @@ describe('effective stats', () => {
     expect(at(2)).toBe(200);
     expect(at(6)).toBe(400);
     expect(at(9)).toBe(400);
-    expect(at(-1)).toBeCloseTo(66.667, 2);
+    expect(at(-1)).toBe(66); // floor(100 * 66/100)
     expect(at(-6)).toBe(25);
     expect(at(-9)).toBe(25);
   });
@@ -119,11 +119,11 @@ describe('effective stats', () => {
       party: [mine],
       badges: ['boulder_badge', 'thunder_badge', 'soul_badge', 'volcano_badge'],
     });
-    expect(P._effectiveAtk.call(s, mine)).toBe(112.5);
+    expect(P._effectiveAtk.call(s, mine)).toBe(112); // floor(100 * 9/8)
     expect(P._effectiveDef.call(s, mine)).toBe(90);
-    expect(P._effectiveSpd.call(s, mine)).toBe(67.5);
-    expect(P._effectiveSpAtk.call(s, mine)).toBeCloseTo(101.25);
-    expect(P._effectiveSpDef.call(s, mine)).toBeCloseTo(78.75);
+    expect(P._effectiveSpd.call(s, mine)).toBe(67);
+    expect(P._effectiveSpAtk.call(s, mine)).toBe(101);
+    expect(P._effectiveSpDef.call(s, mine)).toBe(78);
     expect(P._effectiveAtk.call(s, foe)).toBe(100);
   });
 });

@@ -1,5 +1,6 @@
 // Grass, spores and drains.
 // Moved verbatim out of ../vfxElemental.js; dispatched via the HANDLERS table in ../vfxElemental.js.
+import * as THREE from 'three';
 import {
   safeDir,
   safeDist,
@@ -16,14 +17,13 @@ import {
 // ============================================================================
 
 export function playVinewhip(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const vineMat = ctx.flatMat(0x16a34a, { roughness: 0.82 });
   const tipMat = ctx.flatMat(0xa3e635, { roughness: 0.76 });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const coil = new THREE.Mesh(geos.torusCoil, vineMat);
-    coil.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    coil.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.add(
       coil,
       0.22 * durScale,
@@ -36,7 +36,7 @@ export function playVinewhip(ctx, phase, fromG, fromC, toG, toC, durScale, animO
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const len = safeDist(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xa3e635, 0x16a34a, 0.22 * durScale, 0.56);
     const root = new THREE.Group();
@@ -100,14 +100,13 @@ export function playVinewhip(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function playLotuswhip(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const jadeMat = ctx.flatMat(0x10b981, { roughness: 0.76 });
   const pinkMat = ctx.flatMat(0xf472b6, { roughness: 0.72 });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(root, dir);
     for (let i = 0; i < 6; i++) {
       const p = new THREE.Mesh(geos.leaf, i % 2 === 0 ? pinkMat : jadeMat);
@@ -129,7 +128,7 @@ export function playLotuswhip(ctx, phase, fromG, fromC, toG, toC, durScale, anim
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const len = safeDist(fromC, toC);
     const root = new THREE.Group();
     root.position.copy(fromC);
@@ -182,14 +181,13 @@ export function playLotuswhip(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playRazorleaf(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const leafMat = ctx.flatMat(0x22c55e, { roughness: 0.72 });
   const edgeMat = ctx.flatMat(0xa3e635, { roughness: 0.65 });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(root, dir);
     for (let i = 0; i < 4; i++) {
       const lf = new THREE.Mesh(geos.leaf, i % 2 === 0 ? leafMat : edgeMat);
@@ -209,7 +207,7 @@ export function playRazorleaf(ctx, phase, fromG, fromC, toG, toC, durScale, anim
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const dist = safeDist(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xa3e635, 0x22c55e, 0.22 * durScale, 0.65);
     const root = new THREE.Group();
@@ -250,15 +248,14 @@ export function playRazorleaf(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playPetaldance(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const pinkMat = ctx.flatMat(0xf472b6, { roughness: 0.75 });
   const creamMat = ctx.flatMat(0xfce7f3, { roughness: 0.8 });
   const mats = [pinkMat, creamMat];
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(root, dir);
     const petals = [];
     for (let i = 0; i < 6; i++) {
@@ -316,7 +313,6 @@ export function playPetaldance(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function playSolarbeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const sunMat = ctx.flatMat(0xfacc15, { roughness: 0.62, emissive: 0xca8a04, emissiveIntensity: 0.15 });
   const outerSunMat = ctx.flatMat(0x4ade80, { roughness: 0.52, transparent: true, opacity: 0.32, depthWrite: false });
@@ -352,11 +348,11 @@ export function playSolarbeam(ctx, phase, fromG, fromC, toG, toC, durScale, anim
     return { handled: true };
   }
   if (phase === 'windup') {
-    spawnConvergeWindup(ctx, fromC, safeDir(THREE, fromC, toC), geos.octa, 0xfef08a, 0x4ade80, 0.22 * durScale, 4, 0.54, 0.2);
+    spawnConvergeWindup(ctx, fromC, safeDir(fromC, toC), geos.octa, 0xfef08a, 0x4ade80, 0.22 * durScale, 4, 0.54, 0.2);
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const dist = safeDist(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xfef08a, 0x4ade80, 0.2 * durScale, 0.56);
     const root = new THREE.Group();
@@ -416,13 +412,12 @@ export function playSolarbeam(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playAbsorb(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const mat = ctx.flatMat(0x86efac, { roughness: 0.72 });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const ring = new THREE.Mesh(geos.ringHex, mat);
-    ring.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    ring.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(ring, dir);
     ctx.add(
       ring,
@@ -435,7 +430,7 @@ export function playAbsorb(ctx, phase, fromG, fromC, toG, toC, durScale) {
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0x86efac, 0x22c55e, 0.2 * durScale, 0.48);
     const root = new THREE.Group();
     const pings = [];
@@ -494,9 +489,8 @@ export function playAbsorb(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playMegadrain(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const emMat = ctx.flatMat(0x22c55e, { roughness: 0.65 });
   const jadeMat = ctx.flatMat(0x10b981, { roughness: 0.58 });
   if (phase === 'windup') {
@@ -564,7 +558,6 @@ export function playMegadrain(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playGigadrain(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const emMat = ctx.flatMat(0x16a34a, { roughness: 0.58 });
   const goldMat = ctx.flatMat(0xfacc15, { roughness: 0.62, emissive: 0xca8a04, emissiveIntensity: 0.14 });
@@ -583,7 +576,7 @@ export function playGigadrain(ctx, phase, fromG, fromC, toG, toC, durScale, anim
     return { handled: true };
   }
   if (phase === 'travel') {
-    spawnMuzzleBurst(ctx, fromC, safeDir(THREE, fromC, toC), 0xfacc15, 0x16a34a, 0.2 * durScale, 0.56);
+    spawnMuzzleBurst(ctx, fromC, safeDir(fromC, toC), 0xfacc15, 0x16a34a, 0.2 * durScale, 0.56);
     const root = new THREE.Group();
     root.position.copy(toG);
     const funnel = new THREE.Mesh(geos.tornadoRing, emMat);
@@ -643,14 +636,13 @@ export function playGigadrain(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playLeechlife(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const redMat = ctx.flatMat(0xdc2626, { roughness: 0.58 });
   const darkMat = ctx.flatMat(0x9f1239, { roughness: 0.72 });
   if (phase === 'windup') {
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(root, dir);
     for (const s of [-0.18, 0.18]) {
       const f = new THREE.Mesh(geos.fang, redMat);
@@ -722,13 +714,12 @@ export function playLeechlife(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playLeechseed(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const seedMat = ctx.flatMat(0x65a30d, { roughness: 0.8 });
   const leafMat = ctx.flatMat(0x22c55e, { roughness: 0.76 });
   if (phase === 'windup') {
     const pod = new THREE.Mesh(geos.eggGeo, seedMat);
-    pod.position.copy(windupOrigin(THREE, fromC, safeDir(THREE, fromC, toC), 0.75));
+    pod.position.copy(windupOrigin(fromC, safeDir(fromC, toC), 0.75));
     ctx.add(
       pod,
       0.22 * durScale,
@@ -740,7 +731,7 @@ export function playLeechseed(ctx, phase, fromG, fromC, toG, toC, durScale) {
     return { handled: true };
   }
   if (phase === 'status' || phase === 'travel') {
-    spawnMuzzleBurst(ctx, fromC, safeDir(THREE, fromC, toC), 0x84cc16, 0x22c55e, 0.22 * durScale, 0.5);
+    spawnMuzzleBurst(ctx, fromC, safeDir(fromC, toC), 0x84cc16, 0x22c55e, 0.22 * durScale, 0.5);
     const root = new THREE.Group();
     const seed = new THREE.Mesh(geos.eggGeo, seedMat);
     seed.scale.setScalar(0.58);
@@ -799,7 +790,6 @@ export function playLeechseed(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playSleeppowder(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const dustMat = ctx.flatMat(0x38bdf8, { roughness: 0.85 });
   const dreamMat = ctx.flatMat(0x818cf8, { roughness: 0.72 });
@@ -852,7 +842,6 @@ export function playSleeppowder(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function playPoisonpowder(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const purpMat = ctx.flatMat(0x9333ea, { roughness: 0.82 });
   const venomMat = ctx.flatMat(0xa3e635, { roughness: 0.65 });
@@ -904,7 +893,6 @@ export function playPoisonpowder(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function playStunspore(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const goldMat = ctx.flatMat(0xfacc15, { roughness: 0.72 });
   const amberMat = ctx.flatMat(0xf59e0b, { roughness: 0.75 });
@@ -960,7 +948,6 @@ export function playStunspore(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playSpore(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const capMat = ctx.flatMat(0xdc2626, { roughness: 0.72 });
   const spotMat = ctx.flatMat(0xfef3c7, { roughness: 0.8 });
@@ -980,7 +967,7 @@ export function playSpore(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
     return { handled: true };
   }
   if (phase === 'status' || phase === 'travel') {
-    spawnMuzzleBurst(ctx, fromC, safeDir(THREE, fromC, toC), 0xfef08a, 0xa3e635, 0.2 * durScale, 0.52);
+    spawnMuzzleBurst(ctx, fromC, safeDir(fromC, toC), 0xfef08a, 0xa3e635, 0.2 * durScale, 0.52);
     const root = new THREE.Group();
     root.position.copy(toG);
     const umbrella = new THREE.Group();
@@ -1032,7 +1019,6 @@ export function playSpore(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
 }
 
 export function playGrowth(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase !== 'status' && phase !== 'windup') return null;
   const leafMat = ctx.flatMat(0x22c55e, { roughness: 0.72 });

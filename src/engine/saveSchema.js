@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Save schema: the single declaration of every persisted field, the cross-field invariants,
  * and the numbered migration table. saveSystem.js does the storage I/O on top of this.
@@ -20,7 +21,67 @@
  * every version because they are idempotent and existing fixtures rely on that. Migrations are
  * for transforms that must only run once, for saves written before a given version.
  */
-import { SPECIES, computeStats, ensureCreatureFields } from '../data/creatures.js';
+import {
+  SPECIES as SPECIES_DATA,
+  computeStats as computeStatsUntyped,
+  ensureCreatureFields,
+} from '../data/creatures.js';
+
+/** @typedef {import('../types.js').SaveState} SaveState */
+/** @typedef {import('../types.js').RawSave} RawSave */
+/** @typedef {import('../types.js').Creature} Creature */
+/** @typedef {import('../types.js').Move} Move */
+/** @typedef {import('../types.js').Options} Options */
+/** @typedef {import('../types.js').SafariSession} SafariSession */
+/** @typedef {import('../types.js').PoseXZ} PoseXZ */
+/** @typedef {import('../types.js').Vec2XZ} Vec2XZ */
+
+/** @typedef {'save'|'load'} NormalizeMode */
+/** @typedef {'number'|'string'|'string?'|'boolean'|'array'|'set'|'object'|'object?'} SaveFieldType */
+
+/**
+ * Per-call context handed to field normalizers and invariants.
+ * @typedef {object} NormalizeCtx
+ * @property {NormalizeMode} mode
+ * @property {RawSave} input          the whole (migrated raw / live) input object
+ * @property {boolean} hadCrownBadge  set by the badges normalizer (legacy Hall of Fame badge)
+ * @property {string[]} repairs       names of fields whose non-finite values were replaced
+ */
+
+/**
+ * One persisted field (see the file header).
+ * @typedef {object} SaveFieldDescriptor
+ * @property {keyof SaveState & string} key
+ * @property {SaveFieldType} type
+ * @property {boolean} [meta]                              version / savedAt bookkeeping
+ * @property {() => any} default
+ * @property {(raw: any, ctx: NormalizeCtx) => any} load
+ * @property {(value: any, ctx: NormalizeCtx) => any} [save]
+ * @property {(value: any) => any} [toJson]
+ */
+
+/**
+ * Cross-field rule run after every field is normalized; apply() returns true when it changed
+ * something that warrants rewriting the save.
+ * @typedef {object} SaveInvariant
+ * @property {string} id
+ * @property {NormalizeMode[]} phases
+ * @property {(state: SaveState, ctx: NormalizeCtx) => boolean} apply
+ */
+
+/**
+ * MIGRATIONS[i].up mutates an (already cloned) raw save from version `to - 1` to `to`.
+ * @typedef {{to: number, description: string, up: (raw: RawSave) => void}} SaveMigration
+ */
+
+// src/data/creatures.js is not type-checked yet, so its exports are re-typed here (same values).
+/** @type {Record<string, import('../types.js').Species|undefined>} */
+const SPECIES = SPECIES_DATA;
+// (Its inferred signature types `nature` / `vitaminUses` as null-only from their defaults.)
+const computeStats =
+  /** @type {(speciesId: string, level: number, nature?: string|null, vitaminUses?: import('../types.js').VitaminUses|null) => import('../types.js').StatBlock} */ (
+    /** @type {unknown} */ (computeStatsUntyped)
+  );
 
 /** Version stamped on every write. v6: Safari session (`safari`) is a declared, persisted field. */
 export const CURRENT_SAVE_VERSION = 6;
@@ -94,6 +155,7 @@ export const DEFAULT_PLAYER_YAW = Math.PI;
 /** Where pre-v3 overworld saves are moved to (the old map coordinates are meaningless now). */
 export const LEGACY_OVERWORLD_SPAWN = Object.freeze({ x: -77, z: 50, yaw: Math.PI });
 
+/** @type {Record<string, string>} */
 const LEGACY_LANDMARK_MAP = {
   village: 'pallet_town',
   verdant_gym: 'pewter_gym',
@@ -101,11 +163,13 @@ const LEGACY_LANDMARK_MAP = {
   apex_summit: 'indigo_plateau',
 };
 
+/** @type {Record<string, string>} */
 const LEGACY_LOCATION_MAP = {
   verdant_gym: 'pewter_gym',
   ember_gym: 'vermilion_gym',
 };
 
+/** @type {Record<string, string>} */
 const LEGACY_BADGE_MAP = { sprout_badge: 'boulder_badge' };
 /** Pre-v3 "crown badge" meant the player had entered the Hall of Fame. */
 const LEGACY_HALL_OF_FAME_BADGE = 'crown_badge';
@@ -114,26 +178,52 @@ const LEGACY_HALL_OF_FAME_BADGE = 'crown_badge';
 // Small value helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * `value` as a finite number, else `fallback` (null, undefined and '' are never 0).
+ * @template F
+ * @param {unknown} value
+ * @param {F} fallback
+ * @returns {number|F}
+ */
 export function finiteOr(value, fallback) {
   if (value === null || value === undefined || value === '') return fallback;
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 }
 
+/**
+ * A non-null, non-array, non-Set object.
+ * @param {unknown} val
+ * @returns {val is Record<string, any>}
+ */
 export function isPlainObject(val) {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Set);
 }
 
+/**
+ * @param {unknown} val
+ * @returns {any[]}
+ */
 function toArray(val) {
   if (val instanceof Set) return Array.from(val);
   if (Array.isArray(val)) return val;
   return [];
 }
 
+/**
+ * @template F
+ * @param {unknown} val
+ * @param {F} fallback
+ * @returns {string|F}
+ */
 function trimmedStringOr(val, fallback) {
   return typeof val === 'string' && val.trim() ? val.trim() : fallback;
 }
 
+/**
+ * @param {unknown} val
+ * @returns {string[]}
+ */
 function uniqueTrimmedStrings(val) {
   return Array.from(
     new Set(
@@ -144,29 +234,54 @@ function uniqueTrimmedStrings(val) {
   );
 }
 
+/**
+ * @param {unknown} val
+ * @param {number} [fallback]
+ * @returns {number}
+ */
 function nonNegInt(val, fallback = 0) {
   return Math.max(0, Math.floor(finiteOr(val, fallback)));
 }
 
+/**
+ * @param {any} raw
+ * @returns {Creature|null}
+ */
 function hydrateCreature(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (!SPECIES[raw.speciesId]) return null;
   return ensureCreatureFields({ ...raw });
 }
 
+/**
+ * @param {unknown} val
+ * @returns {Creature[]}
+ */
 function hydrateCreatureList(val) {
-  return Array.isArray(val) ? val.map(hydrateCreature).filter(Boolean) : [];
+  return Array.isArray(val) ? /** @type {Creature[]} */ (val.map(hydrateCreature).filter(Boolean)) : [];
 }
 
-/** Save side: keep live creature objects untouched (no re-hydration), drop non-objects. */
+/**
+ * Save side: keep live creature objects untouched (no re-hydration), drop non-objects.
+ * @param {unknown} val
+ * @returns {Creature[]}
+ */
 function passCreatureList(val) {
   return Array.isArray(val) ? val.filter((c) => c && typeof c === 'object') : [];
 }
 
+/**
+ * @param {any} raw
+ * @returns {boolean}
+ */
 function isHydratableCreature(raw) {
   return Boolean(raw && typeof raw === 'object' && SPECIES[raw.speciesId]);
 }
 
+/**
+ * @param {unknown} val
+ * @returns {string[]}
+ */
 function normalizeVisitedLandmarks(val) {
   const arr = toArray(val)
     .filter((v) => typeof v === 'string' && v.trim())
@@ -175,11 +290,21 @@ function normalizeVisitedLandmarks(val) {
   return Array.from(new Set(arr));
 }
 
+/**
+ * @param {unknown} val
+ * @returns {string[]}
+ */
 function normalizeKeyItems(val) {
   return Array.from(new Set([...DEFAULT_KEY_ITEMS, ...uniqueTrimmedStrings(val)]));
 }
 
+/**
+ * @param {unknown} val
+ * @param {NormalizeCtx} ctx
+ * @returns {string[]}
+ */
 function normalizeBadges(val, ctx) {
+  /** @type {string[]} */
   const out = [];
   for (const badgeId of toArray(val)) {
     if (typeof badgeId !== 'string' || !badgeId.trim()) continue;
@@ -193,14 +318,24 @@ function normalizeBadges(val, ctx) {
   return out;
 }
 
+/**
+ * @param {unknown} val
+ * @returns {import('../types.js').Bag}
+ */
 function normalizeBag(val) {
+  /** @type {Record<string, any>} */
   const merged = { ...DEFAULT_BAG, ...(isPlainObject(val) ? val : {}) };
   for (const [k, v] of Object.entries(merged)) merged[k] = nonNegInt(v, 0);
   return merged;
 }
 
+/**
+ * @param {unknown} val
+ * @returns {import('../types.js').Bag}
+ */
 function normalizePcItems(val) {
   if (!isPlainObject(val)) return {};
+  /** @type {Record<string, number>} */
   const out = {};
   for (const [k, v] of Object.entries(val)) {
     const qty = nonNegInt(v, 0);
@@ -209,11 +344,19 @@ function normalizePcItems(val) {
   return out;
 }
 
+/**
+ * @param {unknown} val
+ * @returns {Options}
+ */
 function normalizeOptions(val) {
   return { ...DEFAULT_OPTIONS, ...(isPlainObject(val) ? val : {}) };
 }
 
-/** Safari Game session ({ active, steps, maxSteps, balls }) or null. */
+/**
+ * Safari Game session ({ active, steps, maxSteps, balls }) or null.
+ * @param {any} raw
+ * @returns {SafariSession|null}
+ */
 function normalizeSafari(raw) {
   if (!raw || typeof raw !== 'object' || !raw.active) return null;
   const maxSteps = Math.max(1, Math.floor(finiteOr(raw.maxSteps, 500)));
@@ -225,6 +368,10 @@ function normalizeSafari(raw) {
   };
 }
 
+/**
+ * @param {any} raw
+ * @returns {import('../types.js').Daycare|null}
+ */
 function hydrateDaycare(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (raw.creature) {
@@ -235,20 +382,36 @@ function hydrateDaycare(raw) {
   return { ...raw };
 }
 
+/**
+ * @param {unknown} val
+ * @returns {import('../types.js').HallOfFameEntry[]}
+ */
 function hydrateHallOfFameHistory(val) {
   if (!Array.isArray(val)) return [];
-  return val
-    .map((entry) => {
-      if (!isPlainObject(entry)) return null;
-      return { ...entry, team: hydrateCreatureList(entry.team) };
-    })
-    .filter(Boolean);
+  return /** @type {import('../types.js').HallOfFameEntry[]} */ (
+    val
+      .map((entry) => {
+        if (!isPlainObject(entry)) return null;
+        return { ...entry, team: hydrateCreatureList(entry.team) };
+      })
+      .filter(Boolean)
+  );
 }
 
+/**
+ * @param {NormalizeCtx|null|undefined} ctx
+ * @param {string} msg
+ */
 function noteRepair(ctx, msg) {
   if (ctx && Array.isArray(ctx.repairs) && !ctx.repairs.includes(msg)) ctx.repairs.push(msg);
 }
 
+/**
+ * True when any of `keys` is present on `obj` but not a finite number.
+ * @param {Record<string, any>} obj
+ * @param {string[]} keys
+ * @returns {boolean}
+ */
 function hasNonFinite(obj, keys) {
   return keys.some((k) => {
     const v = obj[k];
@@ -257,18 +420,33 @@ function hasNonFinite(obj, keys) {
   });
 }
 
+/**
+ * @param {unknown} val
+ * @param {NormalizeCtx} ctx
+ * @returns {Vec2XZ}
+ */
 function normalizePlayerPos(val, ctx) {
   if (!isPlainObject(val)) return { ...DEFAULT_PLAYER_POS };
   if (hasNonFinite(val, ['x', 'z'])) noteRepair(ctx, 'playerPos');
   return { x: finiteOr(val.x, DEFAULT_PLAYER_POS.x), z: finiteOr(val.z, DEFAULT_PLAYER_POS.z) };
 }
 
+/**
+ * @param {unknown} val
+ * @param {NormalizeCtx} ctx
+ * @returns {PoseXZ|null}
+ */
 function normalizeInteriorPos(val, ctx) {
   if (!isPlainObject(val)) return null;
   if (hasNonFinite(val, ['x', 'z', 'yaw'])) noteRepair(ctx, 'interiorPos');
   return { x: finiteOr(val.x, 0), z: finiteOr(val.z, 0), yaw: finiteOr(val.yaw, 0) };
 }
 
+/**
+ * @param {unknown} val
+ * @param {NormalizeCtx} ctx
+ * @returns {number}
+ */
 function normalizePlayerYaw(val, ctx) {
   if (typeof val === 'number' && Number.isFinite(val)) return val;
   // null is what JSON makes of a NaN yaw written by older builds.
@@ -284,6 +462,12 @@ function randomTrainerId() {
 // Field declarations
 // ---------------------------------------------------------------------------
 
+/** @typedef {SaveFieldDescriptor['key']} SaveFieldKey */
+
+/**
+ * @param {SaveFieldKey} key
+ * @returns {SaveFieldDescriptor}
+ */
 const stringSet = (key) => ({
   key,
   type: 'set',
@@ -292,13 +476,29 @@ const stringSet = (key) => ({
   toJson: (v) => Array.from(v),
 });
 
+/**
+ * @param {SaveFieldKey} key
+ * @returns {SaveFieldDescriptor}
+ */
 const flag = (key) => ({ key, type: 'boolean', default: () => false, load: (v) => Boolean(v) });
 
+/**
+ * @param {SaveFieldKey} key
+ * @param {string} def
+ * @returns {SaveFieldDescriptor}
+ */
 const str = (key, def) => ({ key, type: 'string', default: () => def, load: (v) => trimmedStringOr(v, def) });
 
+/**
+ * @param {SaveFieldKey} key
+ * @returns {SaveFieldDescriptor}
+ */
 const optStr = (key) => ({ key, type: 'string?', default: () => null, load: (v) => trimmedStringOr(v, null) });
 
-/** Every persisted field, in createDefaultSave() order. */
+/**
+ * Every persisted field, in createDefaultSave() order.
+ * @type {readonly SaveFieldDescriptor[]}
+ */
 export const SAVE_FIELDS = Object.freeze([
   {
     key: 'version',
@@ -426,10 +626,12 @@ export const SAVE_FIELDS = Object.freeze([
 export const SAVE_FIELD_KEYS = Object.freeze(SAVE_FIELDS.map((f) => f.key));
 export const SAVE_SCHEMA = Object.freeze(Object.fromEntries(SAVE_FIELDS.map((f) => [f.key, f])));
 
+/** @returns {SaveState} fresh defaults for every field */
 export function createDefaultSaveState() {
+  /** @type {Record<string, any>} */
   const out = {};
   for (const f of SAVE_FIELDS) out[f.key] = f.default();
-  return out;
+  return /** @type {SaveState} */ (out);
 }
 
 // ---------------------------------------------------------------------------
@@ -437,16 +639,21 @@ export function createDefaultSaveState() {
 // apply(state, ctx) -> true when it changed something that warrants rewriting the save.
 // ---------------------------------------------------------------------------
 
+/**
+ * Raise stats that are below what the creature's vitamin uses imply (old builds forgot them).
+ * @param {Creature|null|undefined} creature  mutated in place
+ * @returns {boolean} true when a stat changed
+ */
 function reconcileVitaminStats(creature) {
   if (!creature || !SPECIES[creature.speciesId]) return false;
   const vu = creature.vitaminUses;
   if (!vu || typeof vu !== 'object') return false;
-  const hasAny = ['hp', 'atk', 'def', 'sp', 'spd'].some((k) => (Number(vu[k]) || 0) > 0);
+  const hasAny = /** @type {const} */ (['hp', 'atk', 'def', 'sp', 'spd']).some((k) => (Number(vu[k]) || 0) > 0);
   if (!hasAny) return false;
   const expected = computeStats(creature.speciesId, creature.level, creature.nature, vu);
   const oldMaxHp = Number(creature.maxHp) || 0;
   let updated = false;
-  for (const key of ['maxHp', 'atk', 'def', 'spAtk', 'spDef', 'spd']) {
+  for (const key of /** @type {const} */ (['maxHp', 'atk', 'def', 'spAtk', 'spDef', 'spd'])) {
     if ((Number(creature[key]) || 0) < expected[key]) {
       creature[key] = expected[key];
       updated = true;
@@ -458,11 +665,16 @@ function reconcileVitaminStats(creature) {
   return updated;
 }
 
+/**
+ * @param {any} daycare  either shape of import('../types.js').Daycare, or garbage
+ * @returns {Creature|null}
+ */
 function daycareCreature(daycare) {
   if (!daycare || typeof daycare !== 'object') return null;
   return daycare.creature || (daycare.speciesId ? daycare : null);
 }
 
+/** @type {readonly SaveInvariant[]} */
 export const SAVE_INVARIANTS = Object.freeze([
   {
     id: 'legendary-static-sync',
@@ -531,10 +743,20 @@ export const SAVE_INVARIANTS = Object.freeze([
 // up(raw) mutates the (already cloned) raw JSON object in place.
 // ---------------------------------------------------------------------------
 
+/** @typedef {import('../types.js').Species} Species */
+/** @typedef {{method: string, level: number}} PreEvolutionLink */
+
+/**
+ * Species that evolve directly into `targetSpeciesId`, with how.
+ * @param {string} targetSpeciesId
+ * @returns {{pre: Species, links: PreEvolutionLink[]}[]}
+ */
 function collectDirectPreEvolutions(targetSpeciesId) {
+  /** @type {{pre: Species, links: PreEvolutionLink[]}[]} */
   const pres = [];
-  for (const pre of Object.values(SPECIES)) {
+  for (const pre of /** @type {Species[]} */ (Object.values(SPECIES))) {
     if (!pre || !pre.id) continue;
+    /** @type {PreEvolutionLink[]} */
     const links = [];
     if (pre.evolvesTo?.speciesId === targetSpeciesId) {
       links.push({ method: 'level', level: Number(pre.evolvesTo.level) || 0 });
@@ -551,14 +773,21 @@ function collectDirectPreEvolutions(targetSpeciesId) {
   return pres;
 }
 
+/**
+ * Learnset moves at the levels where this species (or a stone/trade pre-evolution chain) evolves.
+ * @param {string} speciesId
+ * @returns {import('../types.js').LearnsetEntry[]}
+ */
 function getEvolutionLevelMovesForSpecies(speciesId) {
+  /** @type {Species|undefined} */
   const sp = SPECIES[speciesId];
   if (!sp || !Array.isArray(sp.learnset)) return [];
+  /** @type {Set<number>} */
   const evoLevels = new Set();
   const visited = new Set([speciesId]);
   const queue = [speciesId];
   while (queue.length > 0) {
-    const curId = queue.shift();
+    const curId = /** @type {string} */ (queue.shift());
     for (const { pre, links } of collectDirectPreEvolutions(curId)) {
       let followChain = false;
       for (const link of links) {
@@ -573,6 +802,7 @@ function getEvolutionLevelMovesForSpecies(speciesId) {
   }
   if (evoLevels.size === 0) return [];
   const seenMoveIds = new Set();
+  /** @type {import('../types.js').LearnsetEntry[]} */
   const results = [];
   for (const entry of sp.learnset) {
     if (!entry?.move || !evoLevels.has(entry.level)) continue;
@@ -583,6 +813,11 @@ function getEvolutionLevelMovesForSpecies(speciesId) {
   return results;
 }
 
+/**
+ * @param {{speciesId?: any, level?: unknown, moves?: unknown}} creature  raw (pre-hydration)
+ *        creature object, mutated in place
+ * @returns {boolean} true when a move was added
+ */
 function backfillMissedEvolutionMoves(creature) {
   if (!isHydratableCreature(creature) || !Array.isArray(creature.moves)) return false;
   const evoMoves = getEvolutionLevelMovesForSpecies(creature.speciesId);
@@ -600,6 +835,11 @@ function backfillMissedEvolutionMoves(creature) {
   return updated;
 }
 
+/**
+ * Every creature object in a raw save: party, PC box and daycare (either daycare shape).
+ * @param {RawSave} raw
+ * @returns {any[]}
+ */
 function rawCreatures(raw) {
   const out = [...toArray(raw.party), ...toArray(raw.pcBox)];
   const dc = raw.daycare;
@@ -610,12 +850,14 @@ function rawCreatures(raw) {
   return out.filter((c) => c && typeof c === 'object');
 }
 
+/** @type {readonly SaveMigration[]} */
 export const MIGRATIONS = Object.freeze([
   {
     to: 3,
     description:
       'v2 -> v3: saves without locationId but with a party were overworld saves (starter + lab ' +
       'rival done); overworld positions from the old map are moved to the new overworld spawn.',
+    /** @param {RawSave} raw */
     up(raw) {
       const hasLegacyParty = toArray(raw.party).some(isHydratableCreature);
       if (hasLegacyParty && !raw.locationId) {
@@ -639,6 +881,7 @@ export const MIGRATIONS = Object.freeze([
     description:
       'v4 -> v5: back-fill moves learned exactly at an evolution level, which the old evolve ' +
       'code skipped (party, PC box and daycare).',
+    /** @param {RawSave} raw */
     up(raw) {
       for (const mon of rawCreatures(raw)) backfillMissedEvolutionMoves(mon);
     },
@@ -648,25 +891,43 @@ export const MIGRATIONS = Object.freeze([
     description:
       'v5 -> v6: the Safari Game session (`safari`) is a declared field. Late v5 builds already ' +
       'wrote it; earlier ones did not, so a missing value becomes null (no active session).',
+    /** @param {RawSave} raw */
     up(raw) {
       if (!('safari' in raw)) raw.safari = null;
     },
   },
 ]);
 
-/** Integer version of a raw save, defaulting legacy (unversioned) saves to v2. */
+/**
+ * Integer version of a raw save, defaulting legacy (unversioned) saves to v2.
+ * @param {any} raw
+ * @returns {number}
+ */
 export function rawSaveVersion(raw) {
   const v = Math.floor(Number(raw?.version));
   return Number.isFinite(v) && v > 0 ? v : LEGACY_DEFAULT_VERSION;
 }
 
 /**
+ * @typedef {object} MigrationResult
+ * @property {RawSave} data           migrated deep clone
+ * @property {number} fromVersion
+ * @property {number} toVersion
+ * @property {number[]} applied       `to` versions of the migrations that ran
+ * @property {boolean} futureVersion  saved by a newer build (passed through untouched)
+ */
+
+/**
  * Run every migration newer than the save's version. Does not touch `raw` (works on a deep
  * clone). A save from a *newer* build is passed through untouched and flagged.
+ * @param {unknown} raw
+ * @returns {MigrationResult}
  */
 export function migrateRawSave(raw) {
   const fromVersion = rawSaveVersion(raw);
+  /** @type {RawSave} */
   const data = isPlainObject(raw) ? structuredCloneSafe(raw) : {};
+  /** @type {number[]} */
   const applied = [];
   for (const m of MIGRATIONS) {
     if (m.to > fromVersion && m.to <= CURRENT_SAVE_VERSION) {
@@ -683,6 +944,11 @@ export function migrateRawSave(raw) {
   };
 }
 
+/**
+ * JSON round-trip deep clone (drops undefined / functions, like the stored save would).
+ * @param {RawSave} obj
+ * @returns {RawSave}
+ */
 function structuredCloneSafe(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
@@ -695,15 +961,22 @@ function structuredCloneSafe(obj) {
  * Build a canonical runtime state from `input` (live state in 'save' mode, migrated raw JSON in
  * 'load' mode). Never mutates `input`'s containers. Returns { state, changed, repairs }:
  * `changed` = a load-phase invariant rewrote data; `repairs` = non-finite values replaced.
+ * @param {unknown} input
+ * @param {NormalizeMode} [mode]
+ * @returns {{state: SaveState, changed: boolean, repairs: string[]}}
  */
 export function normalizeSaveState(input, mode = 'load') {
   const src = isPlainObject(input) ? input : {};
+  /** @type {NormalizeCtx} */
   const ctx = { mode, input: src, hadCrownBadge: false, repairs: [] };
-  const state = {};
+  /** @type {Record<string, any>} */
+  const out = {};
   for (const f of SAVE_FIELDS) {
     const fn = mode === 'save' && f.save ? f.save : f.load;
-    state[f.key] = fn(src[f.key], ctx);
+    out[f.key] = fn(src[f.key], ctx);
   }
+  // Every SAVE_FIELDS key is now set, so `out` has the full SaveState shape.
+  const state = /** @type {SaveState} */ (out);
   let changed = false;
   for (const inv of SAVE_INVARIANTS) {
     if (!inv.phases.includes(mode)) continue;
@@ -712,8 +985,13 @@ export function normalizeSaveState(input, mode = 'load') {
   return { state, changed, repairs: ctx.repairs };
 }
 
-/** Canonical runtime state -> JSON-safe payload (Sets become arrays). */
+/**
+ * Canonical runtime state -> JSON-safe payload (Sets become arrays).
+ * @param {SaveState|Record<string, any>} state
+ * @returns {RawSave}
+ */
 export function serializeSaveState(state) {
+  /** @type {RawSave} */
   const out = {};
   for (const f of SAVE_FIELDS) {
     const v = state[f.key];
@@ -726,6 +1004,7 @@ export function serializeSaveState(state) {
 // Strict validation (used by import; normal loads stay lenient)
 // ---------------------------------------------------------------------------
 
+/** @type {Record<SaveFieldType, (v: unknown) => boolean>} */
 const TYPE_CHECKS = {
   // JSON turns NaN into null, so older writers could legitimately store null numbers.
   number: (v) => v === null || (typeof v === 'number' && Number.isFinite(v)),
@@ -738,12 +1017,17 @@ const TYPE_CHECKS = {
   'object?': (v) => v === null || isPlainObject(v),
 };
 
+/**
+ * @param {unknown} v
+ * @returns {string}
+ */
 function describeType(v) {
   if (v === null) return 'null';
   if (Array.isArray(v)) return 'array';
   return typeof v;
 }
 
+/** @type {Record<SaveFieldType, string>} */
 const TYPE_LABELS = {
   number: 'a number',
   string: 'text',
@@ -755,8 +1039,13 @@ const TYPE_LABELS = {
   'object?': 'an object or null',
 };
 
-/** Type-check every schema field present on a raw save. Returns a list of error strings. */
+/**
+ * Type-check every schema field present on a raw save. Returns a list of error strings.
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
 export function validateRawSaveTypes(raw) {
+  /** @type {string[]} */
   const errors = [];
   if (!isPlainObject(raw)) return ['the save is not an object'];
   for (const f of SAVE_FIELDS) {

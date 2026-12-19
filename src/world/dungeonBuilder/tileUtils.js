@@ -9,11 +9,14 @@ import { DUNGEON_TILES } from '../../data/pokeredDungeonData.js';
 // S.S. Anne cabins / crew quarters that get real ship_bunk.glb bunks
 const SS_ANNE_BUNK_ROOMS = new Set(['ss_anne_1f_rooms', 'ss_anne_2f_rooms', 'ss_anne_b1f_rooms', 'ss_anne_b1f']);
 // Canonical Pokered switch statue wall tiles carved visually into recessed alcoves (collision stays solid)
+// Mansion statue switches: [x, y] wall tiles, pressed facing up from the tile below. A floor may have
+// several (B1F has two, as in pokered); every switch toggles the same global switch state
+// (InteriorManager.toggleMansionSwitch, persisted as story flag 'mansion_switch_on').
 const MANSION_SWITCH_TILES = {
-  pokemon_mansion: [2, 5],
-  pokemon_mansion_2f: [2, 11],
-  pokemon_mansion_3f: [10, 5],
-  pokemon_mansion_b1f: [18, 25],
+  pokemon_mansion: [[2, 5]],
+  pokemon_mansion_2f: [[2, 11]],
+  pokemon_mansion_3f: [[10, 5]],
+  pokemon_mansion_b1f: [[18, 25], [20, 3]],
 };
 // Compact dungeon rooms whose south-perimeter walls are cut down to low wainscot height for clear 3/4 sightlines
 const CUTAWAY_SOUTH_ROOMS = new Set([

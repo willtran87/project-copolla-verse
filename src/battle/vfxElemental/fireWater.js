@@ -1,5 +1,6 @@
 // Fire and water.
 // Moved verbatim out of ../vfxElemental.js; dispatched via the HANDLERS table in ../vfxElemental.js.
+import * as THREE from 'three';
 import {
   safeDir,
   safeDist,
@@ -16,15 +17,14 @@ import {
 // ============================================================================
 
 export function playEmber(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase === 'windup') {
-    spawnConvergeWindup(ctx, fromC, safeDir(THREE, fromC, toC), geos.octa, 0xf97316, 0xfacc15, 0.19 * durScale, 3, 0.44, 0.22);
+    spawnConvergeWindup(ctx, fromC, safeDir(fromC, toC), geos.octa, 0xf97316, 0xfacc15, 0.19 * durScale, 3, 0.44, 0.22);
     spawnGroundRing(ctx, fromG, 0xea580c, 0.22, 0.38, 0.19 * durScale, 0.85);
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const dist = safeDist(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xfacc15, 0xf97316, 0.19 * durScale, 0.48);
     const matCoal = ctx.flatMat(0xdc2626, { roughness: 0.85 });
@@ -76,9 +76,8 @@ export function playEmber(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
 }
 
 export function playFlamethrower(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   if (phase === 'windup') {
     spawnConvergeWindup(ctx, fromC, dir, geos.flameTongue, 0xef4444, 0xfacc15, 0.2 * durScale, animOff ? 3 : 4, 0.48, 0.34);
     return { handled: true };
@@ -198,7 +197,6 @@ export function playFlamethrower(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function playFirespin(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase === 'windup') {
     const mat = ctx.flatMat(0xf97316, { roughness: 0.8, side: THREE.DoubleSide });
@@ -308,15 +306,14 @@ export function playFirespin(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function playFireblast(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const outMat = ctx.flatMat(0xb91c1c, { roughness: 0.86 });
   const midMat = ctx.flatMat(0xea580c, { roughness: 0.84 });
   const inMat = ctx.flatMat(0xfacc15, { roughness: 0.78, emissive: 0xd97706, emissiveIntensity: 0.15 });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.58));
+    root.position.copy(windupOrigin(fromC, dir, 0.58));
     ctx.faceDir(root, dir);
     const star = new THREE.Mesh(geos.star, inMat);
     const prongs = [];
@@ -346,7 +343,7 @@ export function playFireblast(ctx, phase, fromG, fromC, toG, toC, durScale, anim
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const dist = safeDist(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xfacc15, 0xdc2626, 0.22 * durScale, 0.64);
     const root = new THREE.Group();
@@ -436,14 +433,13 @@ export function playFireblast(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 // ============================================================================
 
 export function playWatergun(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   if (phase === 'windup') {
     const matA = ctx.flatMat(0x0ea5e9, { roughness: 0.35 });
     const matB = ctx.flatMat(0xe0f2fe, { roughness: 0.45, side: THREE.DoubleSide });
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.55));
+    root.position.copy(windupOrigin(fromC, dir, 0.55));
     ctx.faceDir(root, dir);
     const orb = new THREE.Mesh(geos.icosa, matA);
     const collar = new THREE.Mesh(geos.ringHex, matB);
@@ -527,14 +523,13 @@ export function playWatergun(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function playHydropump(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   if (phase === 'windup') {
     const barrelMat = ctx.flatMat(0x0369a1, { roughness: 0.42 });
     const coilMat = ctx.flatMat(0xbae6fd, { roughness: 0.45 });
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.55));
+    root.position.copy(windupOrigin(fromC, dir, 0.55));
     ctx.faceDir(root, dir);
     for (const s of [-0.34, 0.34]) {
       const b = new THREE.Mesh(geos.cyl, barrelMat);
@@ -659,7 +654,6 @@ export function playHydropump(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playBubble(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase === 'windup') {
     const mat = ctx.flatMat(0x7dd3fc, { roughness: 0.25, dynamicOpacity: true, transparent: true, opacity: 0.78 });
@@ -688,7 +682,7 @@ export function playBubble(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const dist = safeDist(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xbae6fd, 0x38bdf8, 0.18 * durScale, 0.46);
     const m1 = ctx.flatMat(0x38bdf8, { roughness: 0.24 });
@@ -732,9 +726,8 @@ export function playBubble(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function playBubblebeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   if (phase === 'windup') {
     spawnConvergeWindup(ctx, fromC, dir, geos.icosa, 0x0ea5e9, 0xe0f2fe, 0.2 * durScale, 4, 0.48, 0.2);
     return { handled: true };
@@ -808,9 +801,8 @@ export function playBubblebeam(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function playSurf(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromG, toG);
+  const dir = safeDir(fromG, toG);
   if (phase === 'windup') {
     spawnGroundRing(ctx, fromG, 0x0284c7, 0.35, 0.72, 0.2 * durScale, 1.3);
     spawnBurst(ctx, fromG, geos.drop || geos.icosa, [0xe0f2fe, 0x38bdf8], animOff ? 3 : 5, 0.75, 0.55, 0.2 * durScale, 0.2, 4);
@@ -877,7 +869,6 @@ export function playSurf(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
 }
 
 export function playWaterfall(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase === 'windup') {
     const mat = ctx.flatMat(0x38bdf8, { roughness: 0.4, side: THREE.DoubleSide });

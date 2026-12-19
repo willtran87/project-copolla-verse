@@ -340,7 +340,8 @@ export const supportMoveMethods = {
           await this._say(`${atkPrefix}${atkName}'s HP is already full!`, 850);
         } else {
           const hpBefore = attacker.hp;
-          const healAmt = Math.max(1, Math.round(attacker.maxHp * (move.selfHeal || 0.5)));
+          // Gen 1 Recover / Soft-Boiled: floor(max HP / 2).
+          const healAmt = Math.max(1, Math.floor(attacker.maxHp * (move.selfHeal || 0.5)));
           attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmt);
           const healedActual = Math.max(0, attacker.hp - hpBefore);
           this.sfx.playHeal?.();

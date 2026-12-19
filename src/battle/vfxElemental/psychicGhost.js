@@ -1,5 +1,6 @@
 // Psychic, ghost and utility.
 // Moved verbatim out of ../vfxElemental.js; dispatched via the HANDLERS table in ../vfxElemental.js.
+import * as THREE from 'three';
 import {
   safeDir,
   safeDist,
@@ -16,14 +17,13 @@ import {
 // ============================================================================
 
 export function playConfusion(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const magMat = ctx.flatMat(0xec4899, { roughness: 0.58, side: THREE.DoubleSide });
   const lilacMat = ctx.flatMat(0xd8b4fe, { roughness: 0.62, side: THREE.DoubleSide });
   if (phase === 'windup') {
     const ret = new THREE.Mesh(geos.reticleRing || geos.ringHex, magMat);
-    ret.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    ret.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(ret, dir);
     ctx.add(
       ret,
@@ -106,14 +106,13 @@ export function playConfusion(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playPsybeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const cols = [0xec4899, 0x38bdf8, 0xfacc15, 0xa855f7];
   if (phase === 'windup') {
     const mat = ctx.flatMat(0xec4899, { roughness: 0.5 });
     const prism = new THREE.Mesh(geos.octa, mat);
-    prism.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    prism.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.add(
       prism,
       0.2 * durScale,
@@ -187,15 +186,14 @@ export function playPsybeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function playPsychic(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const matA = ctx.flatMat(0xec4899, { roughness: 0.55, side: THREE.DoubleSide });
   const matB = ctx.flatMat(0x38bdf8, { roughness: 0.55, side: THREE.DoubleSide });
   const matC = ctx.flatMat(0xa855f7, { roughness: 0.55, side: THREE.DoubleSide });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     for (let i = 0; i < 2; i++) {
       const r = new THREE.Mesh(geos.reticleRing || geos.ringHex, i === 0 ? matA : matC);
       r.rotation.x = Math.PI * 0.5;
@@ -214,7 +212,7 @@ export function playPsychic(ctx, phase, fromG, fromC, toG, toC, durScale) {
     return { handled: true };
   }
   if (phase === 'travel') {
-    spawnMuzzleBurst(ctx, fromC, safeDir(THREE, fromC, toC), 0xec4899, 0x38bdf8, 0.2 * durScale, 0.54);
+    spawnMuzzleBurst(ctx, fromC, safeDir(fromC, toC), 0xec4899, 0x38bdf8, 0.2 * durScale, 0.54);
     const root = new THREE.Group();
     root.position.copy(toC);
     const tilts = [
@@ -286,14 +284,13 @@ export function playPsychic(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playPsywave(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const matA = ctx.flatMat(0xd946ef, { roughness: 0.62, side: THREE.DoubleSide });
   const matB = ctx.flatMat(0x8b5cf6, { roughness: 0.62, side: THREE.DoubleSide });
   if (phase === 'windup') {
     const z = new THREE.Mesh(geos.zigzag, matA);
-    z.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    z.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(z, dir);
     ctx.add(
       z,
@@ -347,7 +344,6 @@ export function playPsywave(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function playHypnosis(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const brassMat = ctx.flatMat(0xfbbf24, { roughness: 0.38, metalness: 0.45 });
   const faceMat = ctx.flatMat(0xfef9c3, { roughness: 0.65 });
@@ -369,7 +365,7 @@ export function playHypnosis(ctx, phase, fromG, fromC, toG, toC, durScale, animO
     return { handled: true };
   }
   if (phase === 'status' || phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
     const watchPivot = new THREE.Group();
     watchPivot.position.copy(fromC).add(new THREE.Vector3(0, 0.95, 0)).addScaledVector(dir, 0.55);
@@ -419,7 +415,6 @@ export function playHypnosis(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function playNightshade(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const shadowMat = ctx.flatMat(0x312e81, { roughness: 0.86 });
   const cloakMat = ctx.flatMat(0x4338ca, { roughness: 0.84 });
@@ -501,7 +496,6 @@ export function playNightshade(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playDreameater(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const cloudMat = ctx.flatMat(0x7e22ce, { roughness: 0.82, dynamicOpacity: true, transparent: true, opacity: 0.56, depthWrite: false });
   const jawMat = ctx.flatMat(0x5b21b6, { roughness: 0.72 });
@@ -580,14 +574,13 @@ export function playDreameater(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function playConfuseray(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const cols = [0xfef08a, 0xe879f9, 0x38bdf8];
   const mats = cols.map((c) => ctx.flatMat(c, { roughness: 0.58 }));
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(root, dir);
     for (let i = 0; i < 3; i++) {
       const o = new THREE.Mesh(geos.octa, mats[i]);
@@ -647,17 +640,16 @@ export function playConfuseray(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playShadowball(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const darkMat = ctx.flatMat(0x312e81, { roughness: 0.82 });
   const vioMat = ctx.flatMat(0x5b21b6, { roughness: 0.72, transparent: true, opacity: 0.42, depthWrite: false });
   const ringMat = ctx.flatMat(0xa855f7, { roughness: 0.65, side: THREE.DoubleSide });
   if (phase === 'windup') {
-    spawnConvergeWindup(ctx, fromC, safeDir(THREE, fromC, toC), geos.octa, 0x312e81, 0x9333ea, 0.2 * durScale, 4, 0.54, 0.24);
+    spawnConvergeWindup(ctx, fromC, safeDir(fromC, toC), geos.octa, 0x312e81, 0x9333ea, 0.2 * durScale, 4, 0.54, 0.24);
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xa855f7, 0x312e81, 0.22 * durScale, 0.72);
     const root = new THREE.Group();
     const ball = new THREE.Group();
@@ -718,7 +710,6 @@ export function playShadowball(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function playMeditate(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase !== 'status' && phase !== 'windup') return null;
   const goldMat = ctx.flatMat(0xfacc15, { roughness: 0.56 });
@@ -759,7 +750,6 @@ export function playMeditate(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playAmnesia(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase !== 'status' && phase !== 'windup') return null;
   const qMat = ctx.flatMat(0xc084fc, { roughness: 0.6 });
@@ -797,7 +787,6 @@ export function playAmnesia(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playBarrier(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase !== 'status' && phase !== 'windup') return null;
   const domeMat = ctx.flatMat(0xf472b6, { roughness: 0.28, dynamicOpacity: true, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
@@ -836,10 +825,9 @@ export function playBarrier(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playReflect(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase !== 'status' && phase !== 'windup') return null;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const panelMat = ctx.flatMat(0xf59e0b, { roughness: 0.28, dynamicOpacity: true, transparent: true, opacity: 0.44, depthWrite: false, side: THREE.DoubleSide });
   const trimMat = ctx.flatMat(0xfef08a, { roughness: 0.42, side: THREE.DoubleSide });
   const root = new THREE.Group();
@@ -876,10 +864,9 @@ export function playReflect(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playLightscreen(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase !== 'status' && phase !== 'windup') return null;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const panelMat = ctx.flatMat(0x38bdf8, { roughness: 0.28, dynamicOpacity: true, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
   const strutMat = ctx.flatMat(0xe0f2fe, { roughness: 0.44 });
   const root = new THREE.Group();
@@ -913,7 +900,6 @@ export function playLightscreen(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playTeleport(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase !== 'status' && phase !== 'windup') return null;
   const cyanMat = ctx.flatMat(0x38bdf8, { roughness: 0.42, side: THREE.DoubleSide });

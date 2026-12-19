@@ -9,7 +9,8 @@ import { getPokeredMapAt, worldToTile } from '../data/pokeredWorldGrid.js';
 import { audio } from '../engine/audio.js';
 import { G } from './context.js';
 import { vfx } from './scene.js';
-import { badgeCount, ensureStateSet, getLeadLevel, PALLET_FLY_X, PALLET_FLY_Z, state } from './state.js';
+import { getLeadLevel, PALLET_FLY_X, PALLET_FLY_Z, state } from './state.js';
+import { createWorldStateView, setStoryFlag, worldStateDescriptors } from './store.js';
 import { saveGame } from '../flows/saveFlow.js';
 const {
   healCreature,
@@ -112,61 +113,56 @@ export function healParty({ silent = false } = {}) {
 }
 
 /**
- * Persist a story flag raised (or cleared) by the world/interior layer — boulder switches,
- * Seafoam currents, the Mansion switch, Silph doors — into the canonical main state so a
- * later syncInteriorsState()/syncOverworldState() doesn't discard it and it reaches the save.
+ * A world layer raised (or cleared) a story flag — boulder switches, Seafoam currents, the
+ * Mansion switch, Silph doors. The layers are bound to the store (bindWorldLayersToStore), so
+ * the flag is already in `state.storyFlags`; this makes sure of it and notifies subscribers.
  */
 export function handleWorldStoryFlag(flag, value = true) {
-  if (!flag) return;
-  // The world layer already updated its own copy; just mirror it into main state (the next
-  // sync/save picks it up). Re-syncing here would swap the interiors' Set mid-puzzle-step.
-  const flags = ensureStateSet('storyFlags');
-  if (value) flags.add(flag);
-  else flags.delete(flag);
+  setStoryFlag(state, flag, value);
 }
 
+/** Fields the Overworld reads live from the store instead of keeping copies. */
+export const OVERWORLD_STORE_KEYS = [
+  'storyFlags',
+  'defeatedTrainers',
+  'defeatedStatics',
+  'cutBushesCleared',
+  'hiddenItemsFound',
+  'badges',
+  'keyItems',
+  'hasStarter',
+  'hallOfFame',
+];
+
+/**
+ * Point the overworld and interior layers at the one `state` (no more copies). Called once
+ * after they are constructed; the Sets they read are looked up on `state` on every access, so
+ * applySaveData() replacing them on Continue is seen at once.
+ */
+export function bindWorldLayersToStore() {
+  G.interiors?.bindState?.(createWorldStateView(() => state));
+  G.overworld?.bindStore?.(worldStateDescriptors(() => state, OVERWORLD_STORE_KEYS));
+}
+
+/** Refresh interior visuals / puzzle latches after `state` changed (nothing is copied). */
 export function syncInteriorsState() {
-  G.interiors?.syncState({
-    hasStarter: Boolean(state.hasStarter),
-    starterId: state.starterId || null,
-    rivalStarterId: state.rivalStarterId || null,
-    labRivalDone: Boolean(state.labRivalDone),
-    defeatedTrainers: state.defeatedTrainers,
-    badges: state.badges,
-    badgeCount: badgeCount(),
-    storyFlags: state.storyFlags,
-    keyItems: state.keyItems,
-    defeatedStatics: state.defeatedStatics,
-    cutBushesCleared: state.cutBushesCleared,
-    pushedBoulders: state.pushedBoulders,
-    hallOfFame: Boolean(state.hallOfFame),
-    repelSteps: state.repelSteps ?? 0,
-    leadLevel: getLeadLevel(),
-    playerName: state.playerName,
-    rivalName: state.rivalName,
-  });
+  G.interiors?.syncState();
 }
 
+/**
+ * Refresh overworld visuals after `state` changed. Store-bound fields are live; the rest
+ * (names, repel, lead level, bike/surf, orbs) are still pushed here.
+ */
 export function syncOverworldState() {
-  const leadLevel = getLeadLevel();
   G.overworld?.syncWorldState({
-    defeatedTrainers: state.defeatedTrainers,
-    defeatedStatics: state.defeatedStatics,
-    storyFlags: state.storyFlags,
     collectedOrbs: state.collectedOrbs,
-    hiddenItemsFound: state.hiddenItemsFound,
     omnijoeDefeated: Boolean(state.legendaryCaught || state.defeatedStatics?.has?.('static_mewtwo')),
     playerName: state.playerName,
     rivalName: state.rivalName,
     repelSteps: state.repelSteps ?? 0,
-    leadLevel,
+    leadLevel: getLeadLevel(),
     party: state.party,
-    hasStarter: Boolean(state.hasStarter),
-    badges: state.badges,
-    keyItems: state.keyItems,
-    cutBushesCleared: state.cutBushesCleared,
     bikeActive: Boolean(state.bikeActive),
     surfActive: Boolean(state.surfActive),
-    hallOfFame: Boolean(state.hallOfFame),
   });
 }

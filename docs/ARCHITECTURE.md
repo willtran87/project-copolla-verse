@@ -19,7 +19,7 @@ index.html → src/main.js            (20 lines: install test API if test mode, 
 
 | Folder | Responsibility |
 |---|---|
-| `src/game/` | Core game shell: `state.js` (the one `state` object + defaults), `context.js` (`G`, shared mutable references), `scene.js` (renderer/camera/lights), `modes.js` (mode transitions), `overlays.js`, `lazyUI.js` (lazy UI singletons), `music.js`, `worldSync.js`, `transitions.js`, test API/hooks |
+| `src/game/` | Core game shell: `state.js` (the one `state` object + defaults), `context.js` (`G`, shared mutable references), `scene.js` (renderer/camera/lights), `modes.js` (mode transitions), `gameState.js` (state machine), `store.js`, `lazyLoad.js`, `overlays.js`, `lazyUI.js` (lazy UI singletons), `music.js`, `worldSync.js`, `transitions.js`, test API/hooks |
 | `src/flows/` | Gameplay flows that span systems: `battleFlow.js` (start/end battles), `evolutionFlow.js`, `fieldMoves.js`, `overworldItems.js`, `safari.js`, `gameCorner.js`, `npcEvents.js`, `saveFlow.js`, and `interactions/` (the `handleInteract` dispatcher, split by NPC/object family) |
 | `src/engine/` | Reusable services: `input.js` (the only key listener), `saveSystem.js` + `saveSchema.js`, `audio.js`, `assetLoader.js`, `vfx.js`, `accessibility.js`, `adaptiveQuality.js`, `swRegister.js`, `testMode.js` |
 | `src/battle/` | `battleScene.js` (facade class) + `engine/` (rules, no three.js) + `presentation/` (three.js scene, camera, models, pacing); `battleMath.js` (pure formulas); `trainerAI.js`; VFX (`battleVfx.js`, `bespokeVfx.js`, `vfxPhysical.js`, `vfxElemental.js`, choreography) |
@@ -32,9 +32,26 @@ index.html → src/main.js            (20 lines: install test API if test mode, 
 
 ## Rules
 
-**Shared state.** There is one `state` object (`src/game/state.js`). Mutable references shared
-between modules (the overworld, interiors, battle, UI singletons, transition flags) live on `G`
-in `src/game/context.js`; modules read and write `G.x` rather than keeping their own copies.
+**Shared state.** There is one `state` object (`src/game/state.js`). The world layers don't keep
+copies: `src/game/store.js` binds the overworld's and interiors' story flags, defeated trainers,
+badges and key items to live views of `state` (`bindStore` / `bindState`), so a flag set inside a
+room is the saved flag. Use `setStoryFlag` / `subscribe` for change notification. Mutable
+references shared between modules (the overworld, interiors, battle, UI singletons) live on `G` in
+`src/game/context.js`; modules read and write `G.x` rather than keeping their own copies.
+
+**Game state machine.** `src/game/gameState.js` decides what the player may do: states TITLE,
+INTRO, FIELD, FIELD_SCRIPT, OVERLAY, TRANSITION, BATTLE, EVOLUTION, HALL_OF_FAME, LOADING. Ask it
+(`canWalk`, `canInteract`, `canOpenMenu`, `canEncounter`, `canStartBattle`, `canSave`, ...) instead
+of adding a busy flag. Short-lived states are named holds: `const release = gameState.hold(
+'FIELD_SCRIPT', 'fishing')` and call `release()` in `finally`. An idle FIELD_SCRIPT hold is
+released by a 12 s watchdog. `state.mode` is an accessor that keeps the machine informed.
+
+**Saves.** Call `saveGame()`; it is the only writer. Outside a stable state (battle, evolution,
+Hall of Fame, mid-transition) the save is queued and written when the field returns.
+
+**Lazy modules.** Load with `loadLazy(label, () => import(...))` (`src/game/lazyLoad.js`): one
+retry, then the Reload banner for stale chunks or a toast. A global `unhandledrejection` handler
+logs and toasts anything else.
 
 **Input.** `src/engine/input.js` owns the only `keydown`/`keyup` listeners. Screens push a layer
 (`input.pushLayer(name, handler, opts)` returns `pop`); the top layer gets every routed key, and
@@ -104,3 +121,40 @@ VFX hooks. Production builds without `?test` expose none of them; an e2e test ch
 Files in `src/data/` headed AUTO-GENERATED came from compile scripts. Some were hand-corrected
 after validators found broken exits and pushes (`pokeredParityData.js`, `pokeredDungeonData.js`);
 re-running the generators would undo those fixes, so re-run the validators after any regeneration.
+
+## Type checking
+
+The code stays plain JavaScript. TypeScript (`tsc`) checks it through JSDoc comments, one file at
+a time. `npm run typecheck` runs `tsc -p jsconfig.json --noEmit` and must report 0 errors.
+
+- `jsconfig.json` sets `checkJs: false`, so only files whose first line is `// @ts-check` are
+  checked. It uses `strict` with `noImplicitAny`, so every parameter in a checked file needs a
+  type. Files that are not opted in are still parsed for the types they export, but their own
+  errors are not reported.
+- Shared data shapes are JSDoc typedefs in `src/types.js`: `Species`, `Move`, `MoveInstance`,
+  `Creature`, `Volatiles`, `Item`, `Bag`, `Trainer`, `Badge`, `StaticEncounter`, `Room` (alias
+  `Interior`), `Options`, `A11ySettings`, `SaveState`, `RawSave`, `GameState`, `InputAction`,
+  `KeyBindings`, `BattleUIState` and a few small ones. The file has no runtime code.
+
+Checked today: `src/types.js`, `src/engine/saveSchema.js`, `src/engine/saveSystem.js`,
+`src/engine/input.js`, `src/engine/adaptiveQuality.js`, `src/engine/accessibility.js`,
+`src/engine/swRegister.js`, `src/engine/testMode.js`, `src/battle/battleMath.js`.
+To list them: `grep -rl "@ts-check" src`.
+
+To opt in another file:
+
+1. Add `// @ts-check` as its first line and run `npm run typecheck`.
+2. Fix each error with JSDoc, not code changes: `@param` / `@returns` on functions, `@type` on
+   `let x = null` and `{}` / `[]` accumulators, and `@typedef` for local shapes. Import shared
+   shapes with `/** @typedef {import('../types.js').Creature} Creature */`.
+3. When a value really is untyped (parsed JSON, a module that is not checked yet), say so with
+   `any` or `unknown` at that edge, or re-type the import once at the top of the file. See the
+   `SPECIES` / `computeStats` re-typing in `saveSchema.js`.
+4. Narrow with casts, which are comments: `/** @type {string[]} */ (map.get(k))`. If an error
+   can only be fixed by changing behaviour, fix the bug in its own change. If you can't fix it
+   yet, add a `// @ts-expect-error` with a TODO that says why. The comment errors once the bug
+   is fixed, which reminds you to delete it.
+5. When a data module gains a field, update its typedef in `src/types.js`.
+
+`three` has no bundled types, and `@types/three` is not installed. A file that imports `three`
+gets an implicit-any error on the import until those types are added.

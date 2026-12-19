@@ -14,6 +14,7 @@ import {
 import { audio } from '../../engine/audio.js';
 import { input } from '../../engine/input.js';
 import { DUNGEON_TILES } from '../../data/pokeredDungeonData.js';
+import { hmGateLabel } from '../../data/hmGates.js';
 import { tileToLocal, localToTile } from '../dungeonBuilder.js';
 import {
   formatTrainerName,
@@ -713,22 +714,26 @@ export const updateMethods = {
             label: ent.label || `Challenge ${ent.name} (Lv.${ent.level})`,
           };
         } else if (ent.kind === 'cut_bush') {
-          const canCut = this._hasKeyItem('hm01_cut') && this._hasBadge('cascade_badge');
+          const hasCutHm = this._hasKeyItem('hm01_cut');
+          const hasCutBadge = this._hasBadge('cascade_badge');
+          const canCut = hasCutHm && hasCutBadge;
           best = {
             kind: 'cut_bush',
             id: ent.id,
             bushId: ent.id,
             canCut,
-            label: canCut ? 'Cut Thorn Bush (HM01 Cut)' : 'Thorn Bush (Needs HM01 Cut + Cascade Badge)',
+            label: hmGateLabel('cut', hasCutHm, hasCutBadge),
           };
         } else if (ent.kind === 'strength_boulder') {
-          const canPush = this._hasKeyItem('hm04_strength') && this._hasBadge('rainbow_badge');
+          const hasStrengthHm = this._hasKeyItem('hm04_strength');
+          const hasStrengthBadge = this._hasBadge('rainbow_badge');
+          const canPush = hasStrengthHm && hasStrengthBadge;
           best = {
             kind: 'strength_boulder',
             id: ent.id,
             boulderId: ent.id,
             canPush,
-            label: canPush ? 'Push Boulder (HM04 Strength)' : 'Heavy Boulder (Needs HM04 Strength + Rainbow Badge)',
+            label: hmGateLabel('strength', hasStrengthHm, hasStrengthBadge),
           };
         } else if (ent.kind === 'quiz_machine') {
           const solved = this.isCinnabarChamberOpen(ent.quizIndex);

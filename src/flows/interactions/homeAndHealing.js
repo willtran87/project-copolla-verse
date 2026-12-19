@@ -9,7 +9,7 @@ import { input } from '../../engine/input.js';
 import { addCreatureToCollection } from '../../engine/saveSystem.js';
 import { G } from '../../game/context.js';
 import { hasBadge, state } from '../../game/state.js';
-import { isOverlayOpen } from '../../game/overlays.js';
+import { gameState, GS } from '../../game/gameState.js';
 import { ensurePCBoxUI, ensureStarterSelect } from '../../game/lazyUI.js';
 import { saveGame } from '../saveFlow.js';
 import { healParty, syncInteriorsState, syncOverworldState } from '../../game/worldSync.js';
@@ -113,7 +113,7 @@ export function handleHomeAndHealingInteract(prompt) {
     }
     audio.playSelect();
     ensureStarterSelect().then((ui) => {
-      if (state.mode !== 'INTERIOR' || isOverlayOpen() || state.hasStarter) return;
+      if (state.mode !== 'INTERIOR' || !gameState.canWalk() || state.hasStarter) return;
       ui.openLabBallPreview(prompt.speciesId, {
         onConfirm: (pickedId) => {
           if (state.hasStarter) return;
@@ -201,7 +201,7 @@ export function handleHomeAndHealingInteract(prompt) {
       G.hud.render(state);
       return true;
     }
-    if (G.isRoomTransitioning) return true;
+    if (gameState.has('nurseHeal') || !gameState.canTransition()) return true;
     audio.playDialog?.() ?? audio.playSelect();
     G.dialogueUI.show({
       speaker: 'Nurse Joe',
@@ -212,8 +212,9 @@ export function handleHomeAndHealingInteract(prompt) {
         {
           label: 'Yes, heal my party',
           onSelect: async () => {
-            if (G.isRoomTransitioning) return;
-            G.isRoomTransitioning = true;
+            // The heal is a field script: walking, menus, encounters and warps wait for it.
+            const release = gameState.hold(GS.FIELD_SCRIPT, 'nurseHeal');
+            if (!release) return;
             input.releaseAll();
             try {
               if (state.mode === 'INTERIOR') {
@@ -232,7 +233,7 @@ export function handleHomeAndHealingInteract(prompt) {
               G.hud.render(state);
               await new Promise((r) => setTimeout(r, 2350));
             } finally {
-              G.isRoomTransitioning = false;
+              release();
             }
             G.dialogueUI.show({
               speaker: 'Nurse Joe',

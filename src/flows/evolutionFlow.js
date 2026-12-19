@@ -66,7 +66,16 @@ export async function runMoveLearnQueue(rawPendingOrQueue, onAllDone) {
     return;
   }
   const next = queue.shift();
-  const ui = await ensureMoveLearnUI();
+  let ui = null;
+  try {
+    ui = await ensureMoveLearnUI();
+  } catch (err) {
+    // loadLazy() showed the error; skip the move prompts rather than strand the queue (an
+    // evolution's moves run in EVOLUTION mode, which only onAllDone leaves).
+    console.error('[moveLearn] MoveLearnUI failed to load', err);
+    onAllDone?.();
+    return;
+  }
   ui.open({
     creature: next.creature,
     move: next.move,

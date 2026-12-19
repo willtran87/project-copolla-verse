@@ -1,5 +1,6 @@
 // Physical / normal status, sound, heal and utility.
 // Moved verbatim out of ../vfxPhysical.js; dispatched via the HANDLERS table in ../vfxPhysical.js.
+import * as THREE from 'three';
 import {
   popEnv,
   fadeOut,
@@ -19,7 +20,7 @@ import {
 // =============================================================================
 
 export function handleSwordsdance(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const bladeMat = ctx.flatMat(0xf1f5f9, { roughness: 0.26, metalness: 0.75 });
   const hiltMat = ctx.flatMat(0xf59e0b, { roughness: 0.4, metalness: 0.55 });
@@ -59,7 +60,7 @@ export function handleSwordsdance(ctx, phase, fromG, fromC, toG, toC, durScale, 
   slashRibbon.rotation.x = Math.PI * 0.5;
   slashRibbon.position.y = 1.18;
   slashRibbon.scale.set(1.42, 0.28, 1.42);
-  const ring = makeFlatRingMesh(THREE, geos, ringMat);
+  const ring = makeFlatRingMesh(geos, ringMat);
   ring.position.y = 0.08;
   root.add(slashRibbon, ring);
 
@@ -100,7 +101,7 @@ export function handleSwordsdance(ctx, phase, fromG, fromC, toG, toC, durScale, 
 }
 
 export function handleTailwhip(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const ribbonMat = ctx.flatMat(0xfef08a, { roughness: 0.62, side: THREE.DoubleSide });
   const starMat = ctx.flatMat(0xfacc15, { roughness: 0.5 });
@@ -142,7 +143,7 @@ export function handleTailwhip(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleSandattack(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const sandA = ctx.flatMat(0xd97706, { roughness: 0.92 });
   const sandB = ctx.flatMat(0xfde68a, { roughness: 0.9 });
@@ -184,7 +185,7 @@ export function handleSandattack(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleStringshot(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const silkMat = ctx.flatMat(0xf8fafc, { roughness: 0.75 });
   const webLineMat = ctx.lineMat(0xf8fafc, 0.85);
@@ -240,7 +241,7 @@ export function handleStringshot(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleDoubleteam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const holoMat = ctx.flatMat(0x38bdf8, { roughness: 0.42, transparent: true, opacity: 0.62, dynamicOpacity: true });
   const coreMat = ctx.flatMat(0xe0f2fe, { roughness: 0.45 });
@@ -281,14 +282,14 @@ export function handleDoubleteam(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleSplash(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const dropMat = ctx.flatMat(0x38bdf8, { roughness: 0.35 });
   const ringMat = ctx.flatMat(0xbae6fd, { roughness: 0.45, side: THREE.DoubleSide });
   const root = new THREE.Group();
   root.position.copy(fromG);
 
-  const ring = makeFlatRingMesh(THREE, geos, ringMat);
+  const ring = makeFlatRingMesh(geos, ringMat);
   ring.position.y = 0.05;
   const drops = [];
   const dn = animOff ? 4 : 6;
@@ -312,7 +313,7 @@ export function handleSplash(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function handleSharpen(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const cyanMat = ctx.flatMat(0x38bdf8, { roughness: 0.32 });
   const silverMat = ctx.flatMat(0xf8fafc, { roughness: 0.28, metalness: 0.55 });
@@ -354,7 +355,7 @@ export function handleSharpen(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function handleFocusenergy(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const fireMat = ctx.flatMat(0xf97316, { roughness: 0.52 });
   const redMat = ctx.flatMat(0xef4444, { roughness: 0.55 });
@@ -388,7 +389,7 @@ export function handleFocusenergy(ctx, phase, fromG, fromC, toG, toC, durScale, 
 }
 
 export function handleAgility(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const skyMat = ctx.flatMat(0x38bdf8, { roughness: 0.4 });
   const whiteMat = ctx.flatMat(0xe0f2fe, { roughness: 0.45, side: THREE.DoubleSide });
@@ -404,7 +405,7 @@ export function handleAgility(ctx, phase, fromG, fromC, toG, toC, durScale, anim
     root.add(s);
     streaks.push(s);
   }
-  const ring = makeFlatRingMesh(THREE, geos, whiteMat);
+  const ring = makeFlatRingMesh(geos, whiteMat);
   ring.position.y = 0.12;
   root.add(ring);
   const dur = 0.46 * durScale;
@@ -422,7 +423,7 @@ export function handleAgility(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function handleMinimize(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const vioMat = ctx.flatMat(0xc084fc, { roughness: 0.48, side: THREE.DoubleSide });
   const ivoryMat = ctx.flatMat(0xf8fafc, { roughness: 0.5 });
@@ -460,7 +461,7 @@ export function handleMinimize(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleSubstitute(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const greenMat = ctx.flatMat(0x22c55e, { roughness: 0.8 });
   const bellyMat = ctx.flatMat(0xfef3c7, { roughness: 0.82 });
@@ -529,7 +530,7 @@ export function handleSubstitute(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleMetronome(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const woodMat = ctx.flatMat(0x92400e, { roughness: 0.78 });
   const goldMat = ctx.flatMat(0xfacc15, { roughness: 0.32, metalness: 0.65 });
@@ -571,7 +572,7 @@ export function handleMetronome(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleMimic(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const goldMat = ctx.flatMat(0xfef08a, { roughness: 0.35, metalness: 0.4, transparent: true, opacity: 0.8 });
   const ringMat = ctx.flatMat(0xfbbf24, { roughness: 0.45, side: THREE.DoubleSide });
@@ -594,7 +595,7 @@ export function handleMimic(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function handleMirrormove(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const glassMat = ctx.flatMat(0xe0f2fe, { roughness: 0.22, metalness: 0.55, transparent: true, opacity: 0.78 });
   const beamMat = ctx.flatMat(0xf472b6, { roughness: 0.4 });
@@ -622,7 +623,7 @@ export function handleMirrormove(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleTransform(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const pinkMat = ctx.flatMat(0xf472b6, { roughness: 0.55 });
   const lavMat = ctx.flatMat(0xd8b4fe, { roughness: 0.55 });
@@ -650,7 +651,7 @@ export function handleTransform(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleConversion(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const cyanMat = ctx.flatMat(0x22d3ee, { roughness: 0.4 });
   const magMat = ctx.flatMat(0xe879f9, { roughness: 0.4 });
@@ -677,7 +678,7 @@ export function handleConversion(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleGrowl(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const amberMat = ctx.flatMat(0xfde68a, { roughness: 0.65, side: THREE.DoubleSide, transparent: true, opacity: 0.85, dynamicOpacity: true });
   const noteMat = ctx.flatMat(0xfbbf24, { roughness: 0.6 });
@@ -714,7 +715,7 @@ export function handleGrowl(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function handleRoar(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const crimMat = ctx.flatMat(0xdc2626, { roughness: 0.58, side: THREE.DoubleSide, transparent: true, opacity: 0.85, dynamicOpacity: true });
   const orangeMat = ctx.flatMat(0xf97316, { roughness: 0.55, side: THREE.DoubleSide });
@@ -749,7 +750,7 @@ export function handleRoar(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleScreech(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const limeMat = ctx.flatMat(0xa3e635, { roughness: 0.45 });
   const wireMat = ctx.lineMat(0xf8fafc, 0.9);
@@ -785,7 +786,7 @@ export function handleScreech(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function handleSupersonic(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const cyanMat = ctx.flatMat(0x22d3ee, { roughness: 0.4 });
   const purpMat = ctx.flatMat(0xa855f7, { roughness: 0.45 });
@@ -816,7 +817,7 @@ export function handleSupersonic(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleLeer(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const eyeMat = ctx.flatMat(0xef4444, { roughness: 0.48 });
   const browMat = ctx.flatMat(0x334155, { roughness: 0.82 });
@@ -865,7 +866,7 @@ export function handleLeer(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleGlare(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const skullMat = ctx.flatMat(0x581c87, { roughness: 0.65 });
   const eyeMat = ctx.flatMat(0xfacc15, { roughness: 0.42 });
@@ -904,7 +905,7 @@ export function handleGlare(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function handleSing(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const pinkMat = ctx.flatMat(0xf472b6, { roughness: 0.55 });
   const cyanMat = ctx.flatMat(0x38bdf8, { roughness: 0.52 });
@@ -935,7 +936,7 @@ export function handleSing(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleLovelykiss(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const lipMat = ctx.flatMat(0xfb7185, { roughness: 0.45 });
   const heartMat = ctx.flatMat(0xf43f5e, { roughness: 0.52 });
@@ -970,7 +971,7 @@ export function handleLovelykiss(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleDisable(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const steelMat = ctx.flatMat(0x94a3b8, { roughness: 0.35, metalness: 0.65 });
   const darkMat = ctx.flatMat(0x334155, { roughness: 0.82 });
@@ -1009,7 +1010,7 @@ export function handleDisable(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function handleHarden(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const chromeMat = ctx.flatMat(0xcbd5e1, { roughness: 0.28, metalness: 0.65 });
   const slateMat = ctx.flatMat(0x64748b, { roughness: 0.45, metalness: 0.5 });
@@ -1040,7 +1041,7 @@ export function handleHarden(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function handleWithdraw(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const shellMat = ctx.flatMat(0x0d9488, { roughness: 0.55, side: THREE.DoubleSide, transparent: true, opacity: 0.38, depthWrite: false });
   const rimMat = ctx.flatMat(0xfef3c7, { roughness: 0.65, side: THREE.DoubleSide });
@@ -1050,7 +1051,7 @@ export function handleWithdraw(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 
   const dome = new THREE.Mesh(geos.shellDome, shellMat);
   dome.scale.set(1.65, 1.45, 1.65);
-  const rim = makeFlatRingMesh(THREE, geos, rimMat);
+  const rim = makeFlatRingMesh(geos, rimMat);
   rim.position.y = 0.08;
   const frame = new THREE.Mesh(geos.torusCoil, frameMat);
   frame.rotation.x = Math.PI * 0.5;
@@ -1070,7 +1071,7 @@ export function handleWithdraw(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleDefensecurl(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const bronzeMat = ctx.flatMat(0xd97706, { roughness: 0.62 });
   const sandMat = ctx.flatMat(0xfde68a, { roughness: 0.68 });
@@ -1096,7 +1097,7 @@ export function handleDefensecurl(ctx, phase, fromG, fromC, toG, toC, durScale, 
 }
 
 export function handleRecover(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const emeraldMat = ctx.flatMat(0x22c55e, { roughness: 0.45 });
   const whiteMat = ctx.flatMat(0xf0fdf4, { roughness: 0.48 });
@@ -1131,7 +1132,7 @@ export function handleRecover(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function handleSoftboiled(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const shellMat = ctx.flatMat(0xfef9c3, { roughness: 0.65, side: THREE.DoubleSide });
   const yolkMat = ctx.flatMat(0xfacc15, { roughness: 0.5 });
@@ -1170,7 +1171,7 @@ export function handleSoftboiled(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleRest(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const zMat = ctx.flatMat(0xbae6fd, { roughness: 0.62 });
   const pillowMat = ctx.flatMat(0xa5b4fc, { roughness: 0.75 });
@@ -1213,7 +1214,7 @@ export function handleRest(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleFlash(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase !== 'status') return null;
   const goldMat = ctx.flatMat(0xfde047, { roughness: 0.45 });
   const creamMat = ctx.flatMat(0xfef9c3, { roughness: 0.5 });

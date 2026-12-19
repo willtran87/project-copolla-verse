@@ -8,6 +8,7 @@ import { input } from '../engine/input.js';
 import { addCreatureToCollection } from '../engine/saveSystem.js';
 import { G } from '../game/context.js';
 import { state } from '../game/state.js';
+import { gameState, GS } from '../game/gameState.js';
 import { clearBattleTransition, playBattleTransition, playRoomFade } from '../game/transitions.js';
 import { ensureSafariZoneUI } from '../game/lazyUI.js';
 import { saveGame } from './saveFlow.js';
@@ -67,7 +68,7 @@ export function syncSafariSession(roomId) {
 function endSafariSession(reason = 'steps') {
   if (!state.safari) return;
   state.safari = null;
-  G.safariEncounterActive = false;
+  gameState.release('safariEncounter');
   G.safariZoneUI?.hideHud();
   input.releaseAll();
   audio.playAlert?.() ?? audio.playDialog?.();
@@ -115,7 +116,7 @@ export function startSafariSession() {
 export function handleSafariStep() {
   const sf = state.safari;
   if (!sf?.active || state.mode !== 'INTERIOR' || !SAFARI_ENCOUNTER_ROOMS.has(state.locationId)) return;
-  if (G.safariEncounterActive || G.isRoomTransitioning) return;
+  if (gameState.has('safariEncounter') || !gameState.canTransition()) return;
   sf.steps = Math.max(0, sf.steps - 1);
   refreshSafariHud();
   if (sf.steps <= 0) endSafariSession('steps');
@@ -124,9 +125,12 @@ export function handleSafariStep() {
 export function startSafariEncounter(speciesId, level) {
   const sp = SPECIES[speciesId];
   const sf = state.safari;
-  if (!sp || !sf?.active || G.safariEncounterActive || G.isBattleTransitioning) return;
-  G.safariEncounterActive = true;
-  G.isBattleTransitioning = true;
+  if (!sp || !sf?.active || gameState.has('battleStart')) return;
+  // The encounter is a field script (mode stays INTERIOR) that pauses the room; the swirl is a
+  // TRANSITION. Both are released below on every path (UI close, load failure, session end).
+  const releaseEncounter = gameState.hold(GS.FIELD_SCRIPT, 'safariEncounter', { freezeWorld: true });
+  if (!releaseEncounter) return;
+  const releaseSwirl = gameState.hold(GS.TRANSITION, 'battleStart') || (() => {});
   input.releaseAll();
   state.joedexSeen?.add(speciesId);
   audio.playEncounter?.();
@@ -149,7 +153,7 @@ export function startSafariEncounter(speciesId, level) {
     actionBusy = true;
     setTimeout(() => {
       ui?.closeEncounter();
-      G.safariEncounterActive = false;
+      releaseEncounter();
       if (state.safari?.active && state.safari.balls <= 0) {
         endSafariSession('balls');
       } else {
@@ -281,7 +285,7 @@ export function startSafariEncounter(speciesId, level) {
 
   Promise.all([playBattleTransition(), ensureSafariZoneUI()])
     .then(([, instance]) => {
-      G.isBattleTransitioning = false;
+      releaseSwirl();
       clearBattleTransition?.();
       ui = instance;
       audio.playCry?.(speciesId);
@@ -295,10 +299,11 @@ export function startSafariEncounter(speciesId, level) {
         onAction,
       });
     })
-    .catch(() => {
-      G.isBattleTransitioning = false;
+    .catch((err) => {
+      console.error('[safari] encounter failed to start', err);
+      releaseSwirl();
       clearBattleTransition?.();
-      G.safariEncounterActive = false;
+      releaseEncounter();
       restoreAreaMusic();
     });
 }

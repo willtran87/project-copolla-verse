@@ -25,7 +25,7 @@ import { buildStaircaseMesh, buildWaterWhirlpool, buildWaterStairLanding } from 
  */
 export function collectDungeonTileLayers(ctx) {
   const {
-    roomId, spec, style, pal, tiles, isElevatorRoom, isSsAnneBow, mansionSwitchTile, grp,
+    roomId, spec, style, pal, tiles, isElevatorRoom, isSsAnneBow, mansionSwitchTiles, grp,
     warpByCoord, warpCoordSet, waterStairCoordSet, isRoyalCarpetTile, floorXforms, floorColors,
     pathXforms, pathCurbXforms, wallEdgeXforms, wallBaseboardXforms, wallWainscotXforms,
     wallCorniceXforms, wallDeepXforms, wallTopCapXforms, southCutawayXforms, southCutawayMask,
@@ -153,7 +153,7 @@ export function collectDungeonTileLayers(ctx) {
           }
         } else {
           // Architectural paneled walls (SHIP, FACILITY, LOBBY, CEMETERY, UNDERGROUND, INTERIOR)
-          if (mansionSwitchTile && tx === mansionSwitchTile[0] && ty === mansionSwitchTile[1]) {
+          if (mansionSwitchTiles && mansionSwitchTiles.some(([sx, sy]) => sx === tx && sy === ty)) {
             // Carve a recessed alcove visually so the Mewtwo switch statue stands grounded on floor at y=0
             // (room.tileGrid keeps the tile WALL for 100% collision parity).
             floorXforms.push({ x, y: -0.21, z });

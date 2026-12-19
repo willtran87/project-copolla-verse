@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Save storage: schema-driven write/load (see saveSchema.js), corruption-resistant writes with
  * two rotating backups, JSON export/import, and pure load-time repair helpers.
@@ -28,6 +29,48 @@ import {
 
 export { CURRENT_SAVE_VERSION, SAVE_SCHEMA };
 
+/** @typedef {import('../types.js').SaveState} SaveState */
+/** @typedef {import('../types.js').RawSave} RawSave */
+/** @typedef {import('../types.js').Creature} Creature */
+/** @typedef {import('../types.js').PoseXZ} PoseXZ */
+/** @typedef {import('../types.js').Vec2XZ} Vec2XZ */
+/** Storage backend: localStorage, or any object with the same three methods (tests). */
+/** @typedef {Pick<Storage, 'getItem'|'setItem'|'removeItem'>} SaveStore */
+/** @typedef {'primary'|'backup1'|'backup2'} SaveSourceId */
+
+/**
+ * Details of the last loadSave() call (getLastLoadInfo()).
+ * @typedef {object} LoadInfo
+ * @property {SaveSourceId|null} source  null = nothing loaded
+ * @property {string|null} key
+ * @property {boolean} usedBackup
+ * @property {SaveSourceId[]} corrupt    sources that existed but could not be parsed / loaded
+ * @property {number|null} fromVersion
+ * @property {number} toVersion
+ * @property {number[]} migrations      `to` versions of the migrations that ran
+ * @property {boolean} futureVersion
+ * @property {boolean} rewritten        the migrated / back-filled primary was written back
+ * @property {string[]} repairs         field names that were repaired
+ * @property {boolean} placeAtHealCenter
+ */
+
+/**
+ * importSaveJson() result.
+ * @typedef {{ok: true, state: SaveState, summary: SaveSummary, written: boolean, fromVersion: number} | {ok: false, error: string}} ImportResult
+ */
+
+/**
+ * summarizeSave() result.
+ * @typedef {object} SaveSummary
+ * @property {string} playerName
+ * @property {number} badgeCount
+ * @property {number} partyCount
+ * @property {number} caughtCount
+ * @property {number} playTimeSec
+ * @property {string|null} locationId
+ * @property {number|null} savedAt
+ */
+
 export const SAVE_KEY = 'copolla_verse_save_v2';
 export const SAVE_TEMP_KEY = `${SAVE_KEY}__tmp`;
 export const SAVE_BACKUP_KEYS = Object.freeze([`${SAVE_KEY}__bak1`, `${SAVE_KEY}__bak2`]);
@@ -38,12 +81,14 @@ const SAVE_EXPORT_FORMAT_VERSION = 1;
 /** Anything bigger than this is not a save file (real saves are well under 1 MB). */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
+/** @type {readonly {id: SaveSourceId, key: string}[]} */
 const SOURCES = Object.freeze([
   { id: 'primary', key: SAVE_KEY },
   { id: 'backup1', key: SAVE_BACKUP_KEYS[0] },
   { id: 'backup2', key: SAVE_BACKUP_KEYS[1] },
 ]);
 
+/** @returns {SaveStore|null} */
 function getStore() {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;
@@ -52,6 +97,11 @@ function getStore() {
   }
 }
 
+/**
+ * @param {SaveStore} store
+ * @param {string} key
+ * @returns {string|null}
+ */
 function safeGet(store, key) {
   try {
     return store.getItem(key);
@@ -60,6 +110,10 @@ function safeGet(store, key) {
   }
 }
 
+/**
+ * @param {SaveStore} store
+ * @param {string} key
+ */
 function safeRemove(store, key) {
   try {
     store.removeItem(key);
@@ -68,7 +122,11 @@ function safeRemove(store, key) {
   }
 }
 
-/** Parsed save object, or null when the text is not JSON or not an object. */
+/**
+ * Parsed save object, or null when the text is not JSON or not an object.
+ * @param {unknown} text
+ * @returns {RawSave|null}
+ */
 function parseStoredSave(text) {
   if (typeof text !== 'string' || !text) return null;
   try {
@@ -79,6 +137,10 @@ function parseStoredSave(text) {
   }
 }
 
+/**
+ * @param {any} err
+ * @returns {boolean}
+ */
 function isQuotaError(err) {
   return Boolean(
     err &&
@@ -89,7 +151,13 @@ function isQuotaError(err) {
   );
 }
 
-/** setItem + read-back check. Returns 'ok' | 'quota' | 'error'. */
+/**
+ * setItem + read-back check.
+ * @param {SaveStore} store
+ * @param {string} key
+ * @param {string} json
+ * @returns {'ok'|'quota'|'error'}
+ */
 function writeVerified(store, key, json) {
   try {
     store.setItem(key, json);
@@ -100,7 +168,13 @@ function writeVerified(store, key, json) {
   return back === json && parseStoredSave(back) ? 'ok' : 'error';
 }
 
-/** writeVerified, retrying once after dropping the oldest backup when storage is full. */
+/**
+ * writeVerified, retrying once after dropping the oldest backup when storage is full.
+ * @param {SaveStore} store
+ * @param {string} key
+ * @param {string} json
+ * @returns {boolean}
+ */
 function writeWithQuotaRetry(store, key, json) {
   let res = writeVerified(store, key, json);
   if (res === 'quota' && safeGet(store, SAVE_BACKUP_KEYS[1]) !== null) {
@@ -110,6 +184,10 @@ function writeWithQuotaRetry(store, key, json) {
   return res === 'ok';
 }
 
+/**
+ * @param {SaveStore} store
+ * @param {string} newJson
+ */
 function rotateBackups(store, newJson) {
   const prev = safeGet(store, SAVE_KEY);
   if (prev === null || prev === newJson || !parseStoredSave(prev)) return;
@@ -126,6 +204,11 @@ function rotateBackups(store, newJson) {
   }
 }
 
+/**
+ * @param {SaveStore} store
+ * @param {string} json
+ * @returns {boolean} true when the primary now holds `json`
+ */
 function commitJson(store, json) {
   if (!writeWithQuotaRetry(store, SAVE_TEMP_KEY, json)) {
     safeRemove(store, SAVE_TEMP_KEY);
@@ -137,16 +220,26 @@ function commitJson(store, json) {
   return ok;
 }
 
-/** Schema-normalized JSON payload for a live state (version + savedAt stamped now). */
+/**
+ * Schema-normalized JSON payload for a live state (version + savedAt stamped now).
+ * @param {object} state  live game state (extra non-save fields are ignored)
+ * @returns {RawSave}
+ */
 export function buildSavePayload(state) {
   const { state: canonical } = normalizeSaveState(state, 'save');
   return serializeSaveState(canonical);
 }
 
+/** @returns {SaveState} */
 export function createDefaultSave() {
   return createDefaultSaveState();
 }
 
+/**
+ * Persist a live state (with backup rotation). False when storage is missing or the write failed.
+ * @param {object|null|undefined} state
+ * @returns {boolean}
+ */
 export function writeSave(state) {
   const store = getStore();
   if (!store || !state || typeof state !== 'object') return false;
@@ -162,6 +255,7 @@ export function writeSave(state) {
 // Load
 // ---------------------------------------------------------------------------
 
+/** @returns {LoadInfo} */
 function emptyLoadInfo() {
   return {
     /** 'primary' | 'backup1' | 'backup2' | null (nothing loaded). */
@@ -186,19 +280,30 @@ function emptyLoadInfo() {
 
 let lastLoadInfo = emptyLoadInfo();
 
-/** Details of the most recent loadSave() call (copy). */
+/**
+ * Details of the most recent loadSave() call (copy).
+ * @returns {LoadInfo}
+ */
 export function getLastLoadInfo() {
   return { ...lastLoadInfo, corrupt: [...lastLoadInfo.corrupt], migrations: [...lastLoadInfo.migrations], repairs: [...lastLoadInfo.repairs] };
 }
 
-/** Raw (parsed) save -> migrated, normalized runtime state. Throws only on internal bugs. */
+/**
+ * Raw (parsed) save -> migrated, normalized runtime state. Throws only on internal bugs.
+ * @param {RawSave} parsed
+ */
 function hydrateRawSave(parsed) {
   const mig = migrateRawSave(parsed);
   const { state, changed, repairs } = normalizeSaveState(mig.data, 'load');
   return { state, mig, changed, repairs };
 }
 
-/** First parseable save among primary, bak1, bak2. */
+/**
+ * First parseable save among primary, bak1, bak2.
+ * @param {SaveStore} store
+ * @param {LoadInfo} [info]  receives the ids of unparseable sources
+ * @returns {{src: {id: SaveSourceId, key: string}, parsed: RawSave}|null}
+ */
 function findStoredSave(store, info) {
   for (const src of SOURCES) {
     const text = safeGet(store, src.key);
@@ -210,6 +315,11 @@ function findStoredSave(store, info) {
   return null;
 }
 
+/**
+ * Load the first good save (primary, then backups): migrated, normalized and repaired.
+ * Null when there is none. Details via getLastLoadInfo().
+ * @returns {SaveState|null}
+ */
 export function loadSave() {
   const info = emptyLoadInfo();
   lastLoadInfo = info;
@@ -255,6 +365,11 @@ export function loadSave() {
   return null;
 }
 
+/**
+ * A save with a party or a location (anything else is not worth continuing / rewriting).
+ * @param {RawSave|null|undefined} parsed
+ * @returns {boolean}
+ */
 function isContinuable(parsed) {
   return Boolean(
     parsed &&
@@ -263,6 +378,7 @@ function isContinuable(parsed) {
   );
 }
 
+/** @returns {boolean} true when a continuable save (primary or backup) is stored */
 export function hasSave() {
   const store = getStore();
   if (!store) return false;
@@ -283,8 +399,11 @@ export function clearSave() {
 /**
  * Pretty-printed export file for `state` (a live state) or, when omitted, for the stored save
  * (best valid of primary / backups). Returns null when there is nothing to export.
+ * @param {object|null} [state]
+ * @returns {string|null}
  */
 export function exportSaveJson(state) {
+  /** @type {RawSave|null} */
   let payload = null;
   if (state && typeof state === 'object') {
     payload = buildSavePayload(state);
@@ -311,14 +430,24 @@ export function exportSaveJson(state) {
   );
 }
 
-/** `copolla-verse-save-2026-12-19-1405.json` */
+/**
+ * `copolla-verse-save-2026-12-19-1405.json`
+ * @param {Date} [date]
+ * @returns {string}
+ */
 export function exportSaveFilename(date = new Date()) {
+  /** @param {number} n */
   const p = (n) => String(n).padStart(2, '0');
   return `copolla-verse-save-${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}.json`;
 }
 
-/** Short description of a (runtime) save for confirm prompts. */
+/**
+ * Short description of a (runtime) save for confirm prompts.
+ * @param {Partial<SaveState>|Record<string, any>|null|undefined} state
+ * @returns {SaveSummary}
+ */
 export function summarizeSave(state) {
+  /** @param {unknown} v */
   const size = (v) => (v instanceof Set ? v.size : Array.isArray(v) ? v.length : 0);
   return {
     playerName: state?.playerName || 'JOE',
@@ -331,6 +460,10 @@ export function summarizeSave(state) {
   };
 }
 
+/**
+ * @param {unknown} v
+ * @returns {string}
+ */
 function describeJsonType(v) {
   if (v === null) return 'null';
   if (Array.isArray(v)) return 'a list';
@@ -342,8 +475,15 @@ function describeJsonType(v) {
  * Returns { ok: true, state, summary, written } or { ok: false, error } with a player-facing
  * message. With write: true (default) the imported save replaces the stored one; the previous
  * save is kept as backup 1 by the normal rotation.
+ * @param {unknown} text  file contents
+ * @param {{write?: boolean}} [opts]
+ * @returns {ImportResult}
  */
 export function importSaveJson(text, { write = true } = {}) {
+  /**
+   * @param {string} error
+   * @returns {ImportResult}
+   */
   const fail = (error) => ({ ok: false, error });
   if (typeof text !== 'string' || !text.trim()) return fail('The file is empty.');
   if (text.length > MAX_IMPORT_BYTES) return fail('The file is too large to be a save file.');
@@ -396,7 +536,11 @@ export function importSaveJson(text, { write = true } = {}) {
 // Load-time repair (pure)
 // ---------------------------------------------------------------------------
 
-/** True when the party has at least one member and every member is at 0 HP. */
+/**
+ * True when the party has at least one member and every member is at 0 HP.
+ * @param {unknown} party
+ * @returns {boolean}
+ */
 export function isPartyAllFainted(party) {
   return (
     Array.isArray(party) &&
@@ -405,7 +549,11 @@ export function isPartyAllFainted(party) {
   );
 }
 
-/** Fully healed copy of a creature (HP, status, PP). */
+/**
+ * Fully healed copy of a creature (HP, status, PP). Non-objects are returned as is.
+ * @param {Creature} c
+ * @returns {Creature}
+ */
 export function healCreature(c) {
   if (!c || typeof c !== 'object') return c;
   const maxHp = Math.max(1, Number(c.maxHp) || 1);
@@ -420,6 +568,11 @@ export function healCreature(c) {
   };
 }
 
+/**
+ * @param {unknown} pos
+ * @param {string[]} keys
+ * @returns {boolean} true when every key of `pos` holds a finite number (no coercion)
+ */
 function finitePos(pos, keys) {
   return isPlainObject(pos) && keys.every((k) => Number.isFinite(pos[k]));
 }
@@ -430,8 +583,11 @@ function finitePos(pos, keys) {
  *    placeAtHealCenter = true so the caller moves the player (see resolveRepairPlacement)
  *  - non-finite playerPos / playerYaw / interiorPos: replaced with defaults
  * Returns { state, repairs: string[], placeAtHealCenter }.
+ * @param {SaveState} state
+ * @returns {{state: SaveState, repairs: string[], placeAtHealCenter: boolean}}
  */
 export function repairLoadedState(state) {
+  /** @type {string[]} */
   const repairs = [];
   if (!state || typeof state !== 'object') return { state, repairs, placeAtHealCenter: false };
   const out = { ...state };
@@ -454,6 +610,7 @@ export function repairLoadedState(state) {
     repairs.push('playerYaw');
   }
   if (out.interiorPos !== null && out.interiorPos !== undefined && !finitePos(out.interiorPos, ['x', 'z', 'yaw'])) {
+    /** @type {Record<string, any>} */
     const p = isPlainObject(out.interiorPos) ? out.interiorPos : {};
     out.interiorPos = {
       x: Number.isFinite(p.x) ? p.x : 0,
@@ -465,6 +622,28 @@ export function repairLoadedState(state) {
   return { state: out, repairs, placeAtHealCenter };
 }
 
+/** @typedef {{x: number, z: number, yaw?: number}} PlacementPoint */
+
+/**
+ * Map knowledge for resolveRepairPlacement() (see its comment).
+ * @typedef {object} RepairWorld
+ * @property {(doorId: string) => PlacementPoint|null|undefined} [getDoorExitPosition]
+ * @property {(x: number, z: number) => boolean} [isWalkable]
+ * @property {(x: number, z: number) => PlacementPoint|null|undefined} [findNearestWalkable]
+ * @property {PlacementPoint|null} [fallback]
+ */
+
+/**
+ * @typedef {{locationId: 'overworld', interiorPos: null, returnDoorId: null, playerPos: Vec2XZ, playerYaw: number}} PlacementPatch
+ */
+
+/** Anything whose x / z coerce to finite numbers (see finiteXZ). @typedef {{x: any, z: any, yaw?: any}} LooseXZ */
+
+/**
+ * True when p.x and p.z coerce to finite numbers.
+ * @param {any} p
+ * @returns {p is LooseXZ}
+ */
 function finiteXZ(p) {
   return Boolean(p) && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.z));
 }
@@ -477,10 +656,23 @@ function finiteXZ(p) {
  *   world.fallback -> { x, z, yaw? }                        (optional, e.g. Pallet Town)
  * Returns a patch { locationId, interiorPos, returnDoorId, playerPos, playerYaw } to apply to
  * the state, or null when nothing needs to move.
+ * @param {Partial<SaveState>|null|undefined} state
+ * @param {{placeAtHealCenter?: boolean}} [opts]
+ * @param {RepairWorld} [world]
+ * @returns {PlacementPatch|null}
  */
 export function resolveRepairPlacement(state, { placeAtHealCenter = false } = {}, world = {}) {
   if (!state || typeof state !== 'object') return null;
+  /**
+   * @param {any} p
+   * @returns {p is LooseXZ}
+   */
   const walkable = (p) => finiteXZ(p) && (typeof world.isWalkable !== 'function' || world.isWalkable(p.x, p.z));
+  /**
+   * @param {LooseXZ} p
+   * @param {unknown} yaw
+   * @returns {PlacementPatch}
+   */
   const overworldAt = (p, yaw) => ({
     locationId: 'overworld',
     interiorPos: null,
@@ -509,12 +701,23 @@ export function resolveRepairPlacement(state, { placeAtHealCenter = false } = {}
 
 // ---------------------------------------------------------------------------
 
+/**
+ * @param {unknown} val
+ * @returns {Set<string>}
+ */
 function toSet(val) {
   if (val instanceof Set) return new Set(val);
   if (Array.isArray(val)) return new Set(val);
   return new Set();
 }
 
+/**
+ * Register a caught creature in the dex and put it in the party (or the PC box when full).
+ * Repairs non-Set dex fields and missing party / box arrays on the way.
+ * @param {SaveState|null|undefined} state  mutated
+ * @param {Creature|null|undefined} creature
+ * @returns {{location: 'party'|'pcBox', index: number}|null}
+ */
 export function addCreatureToCollection(state, creature) {
   if (!state || !creature) return null;
   if (!(state.joedexCaught instanceof Set)) {

@@ -1,5 +1,6 @@
 // Rock / ground / flying.
 // Moved verbatim out of ../vfxPhysical.js; dispatched via the HANDLERS table in ../vfxPhysical.js.
+import * as THREE from 'three';
 import {
   clamp01,
   popEnv,
@@ -18,7 +19,7 @@ import {
 // =============================================================================
 
 export function handleRockthrow(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const rockMat = ctx.flatMat(0x78716c, { roughness: 0.9 });
     const b = new THREE.Mesh(getBoulderGeo(geos), rockMat);
@@ -56,7 +57,7 @@ export function handleRockthrow(ctx, phase, fromG, fromC, toG, toC, durScale, an
     const dustMat = ctx.flatMat(0x78716c, { roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.72, dynamicOpacity: true });
     const root = new THREE.Group();
     root.position.copy(toC);
-    const ring = makeFlatRingMesh(THREE, geos, dustMat);
+    const ring = makeFlatRingMesh(geos, dustMat);
     ring.position.y = toG.y - toC.y + 0.05;
     root.add(ring);
     const chunks = [];
@@ -89,10 +90,10 @@ export function handleRockthrow(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleRockslide(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const dustMat = ctx.flatMat(0xa8a29e, { roughness: 0.88, side: THREE.DoubleSide });
-    const ring = makeFlatRingMesh(THREE, geos, dustMat);
+    const ring = makeFlatRingMesh(geos, dustMat);
     ring.position.copy(toG).add(new THREE.Vector3(0, 0.06, 0));
     ctx.add(ring, 0.2 * durScale, (t) => ring.scale.setScalar(0.5 + t * 1.25));
     return { handled: true };
@@ -155,7 +156,7 @@ export function handleRockslide(ctx, phase, fromG, fromC, toG, toC, durScale, an
       root.add(ch);
       chips.push(ch);
     }
-    const dust = makeFlatRingMesh(THREE, geos, dustMat);
+    const dust = makeFlatRingMesh(geos, dustMat);
     dust.position.y = 0.05;
     root.add(dust);
     ctx.add(
@@ -189,13 +190,13 @@ export function handleRockslide(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleEarthquake(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const earthMat = ctx.flatMat(0x92400e, { roughness: 0.9, side: THREE.DoubleSide });
     const rockMat = ctx.flatMat(0x78716c, { roughness: 0.92 });
     const root = new THREE.Group();
     root.position.copy(fromG);
-    const ring = makeFlatRingMesh(THREE, geos, earthMat);
+    const ring = makeFlatRingMesh(geos, earthMat);
     ring.position.y = 0.05;
     root.add(ring);
     for (let i = 0; i < 4; i++) {
@@ -294,7 +295,7 @@ export function handleEarthquake(ctx, phase, fromG, fromC, toG, toC, durScale, a
       root.add(sh);
       shards.push(sh);
     }
-    const ring = makeFlatRingMesh(THREE, geos, ringMat);
+    const ring = makeFlatRingMesh(geos, ringMat);
     ring.position.y = 0.05;
     root.add(ring);
     ctx.add(
@@ -325,7 +326,7 @@ export function handleEarthquake(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleFissure(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromG, toG, new THREE.Vector3());
   if (phase === 'windup') {
     const faultMat = ctx.flatMat(0x92400e, { roughness: 0.88 });
@@ -430,7 +431,7 @@ export function handleFissure(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function handleDig(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'charge' || phase === 'impact') {
     const dirtMat = ctx.flatMat(0x78350f, { roughness: 0.92 });
     const clodMat = ctx.flatMat(0xb45309, { roughness: 0.9 });
@@ -492,7 +493,7 @@ export function handleDig(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
 }
 
 export function handleGust(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const skyMat = ctx.flatMat(0xe0f2fe, { roughness: 0.72, side: THREE.DoubleSide });
@@ -549,7 +550,7 @@ export function handleGust(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleWhirlwind(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'travel' || phase === 'impact' || phase === 'status') {
     const windMat = ctx.flatMat(0xe0f2fe, { roughness: 0.75, transparent: true, opacity: 0.68, side: THREE.DoubleSide, depthWrite: false });
     const leafMat = ctx.flatMat(0xbae6fd, { roughness: 0.8 });
@@ -592,7 +593,7 @@ export function handleWhirlwind(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleRazorwind(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'charge' || phase === 'windup') {
     const bladeMat = ctx.flatMat(0xbae6fd, { roughness: 0.55, transparent: true, opacity: 0.8 });
@@ -659,7 +660,7 @@ export function handleRazorwind(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleWingattack(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const wingMat = ctx.flatMat(0xf8fafc, { roughness: 0.65, side: THREE.DoubleSide });
@@ -717,7 +718,7 @@ export function handleWingattack(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleSkyattack(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'charge' || phase === 'travel') {
     const goldMat = ctx.flatMat(0xfacc15, { roughness: 0.52, transparent: true, opacity: 0.86, side: THREE.DoubleSide });
@@ -776,7 +777,7 @@ export function handleSkyattack(ctx, phase, fromG, fromC, toG, toC, durScale, an
     const root = new THREE.Group();
     root.position.copy(toC);
     const star = new THREE.Mesh(geos.star12, goldMat);
-    const ring = makeFlatRingMesh(THREE, geos, azureMat);
+    const ring = makeFlatRingMesh(geos, azureMat);
     ring.position.y = toG.y - toC.y + 0.08;
     const feathers = [];
     for (let i = 0; i < (animOff ? 4 : 8); i++) {
@@ -806,12 +807,12 @@ export function handleSkyattack(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleFly(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'charge') {
     const windMat = ctx.flatMat(0xe0f2fe, { roughness: 0.72, side: THREE.DoubleSide });
     const root = new THREE.Group();
     root.position.copy(fromG);
-    const ring = makeFlatRingMesh(THREE, geos, windMat);
+    const ring = makeFlatRingMesh(geos, windMat);
     const feathers = [];
     for (let i = 0; i < (animOff ? 3 : 5); i++) {
       const f = new THREE.Mesh(getFeatherGeo(geos), windMat);
@@ -848,7 +849,7 @@ export function handleFly(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
     const whiteMat = ctx.flatMat(0xf0f9ff, { roughness: 0.7 });
     const root = new THREE.Group();
     root.position.copy(toG);
-    const ring = makeFlatRingMesh(THREE, geos, skyMat);
+    const ring = makeFlatRingMesh(geos, skyMat);
     ring.position.y = 0.08;
     const chevs = [];
     for (let i = 0; i < (animOff ? 4 : 6); i++) {

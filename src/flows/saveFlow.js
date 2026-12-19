@@ -7,6 +7,7 @@ import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
 import { createDefaultSave, hasSave, loadSave, writeSave } from '../engine/saveSystem.js';
 import { G } from '../game/context.js';
+import { gameState } from '../game/gameState.js';
 import { aq, uiRoot } from '../game/scene.js';
 import {
   hasBadge,
@@ -161,7 +162,20 @@ function showSaveToast(phase = 'saved') {
   }
 }
 
+/**
+ * Save the game. This is the only path to `writeSave()`. Saves are written only in a stable
+ * field state (gameState.canSave(): OVERWORLD / INTERIOR with no room fade or battle swirl
+ * running, menus and field scripts included). Requested anywhere else (BATTLE, EVOLUTION,
+ * HALL_OF_FAME, TITLE / INTRO, mid-transition) the save is queued and written as soon as the
+ * field is back, so the location, party and flags in it are always coherent.
+ * @returns {boolean} true if written now; false if it failed or was deferred.
+ */
 export function saveGame(showToast = false) {
+  return gameState.requestSave({ showToast }).ok;
+}
+
+/** The raw write, run by the game-state machine when saving is allowed. */
+function writeSaveNow(showToast = false) {
   if (state.mode === 'INTERIOR' && G.interiors?.activeRoomId) {
     state.locationId = G.interiors.activeRoomId;
     state.returnDoorId = G.interiors?.getExitReturnDoorId?.() || state.returnDoorId || null;
@@ -197,6 +211,8 @@ export function saveGame(showToast = false) {
   }
   return ok;
 }
+
+gameState.setSaveWriter(writeSaveNow);
 
 export function applySaveData(saved) {
   const fresh = createDefaultSave();

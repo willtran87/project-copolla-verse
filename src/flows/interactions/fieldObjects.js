@@ -10,6 +10,7 @@ import { audio } from '../../engine/audio.js';
 import { input } from '../../engine/input.js';
 import { addCreatureToCollection } from '../../engine/saveSystem.js';
 import { G } from '../../game/context.js';
+import { gameState, GS } from '../../game/gameState.js';
 import {
   addKeyItem,
   ensureStateSet,
@@ -56,8 +57,8 @@ export function handleFieldObjectInteract(prompt) {
     const rodId = prompt.rodId || getBestFishingRod();
     const canFish = Boolean(prompt.canFish || rodId);
     if (canSurf) {
-      if (G.hmFieldBusy) return true;
-      G.hmFieldBusy = true;
+      const release = gameState.hold(GS.FIELD_SCRIPT, 'hmField');
+      if (!release) return true;
       input.releaseAll();
       G.dialogueUI.show({
         speaker: 'HM03 SURF',
@@ -74,12 +75,10 @@ export function handleFieldObjectInteract(prompt) {
             saveGame(false);
             G.hud.render(state);
           } finally {
-            G.hmFieldBusy = false;
+            release();
           }
         },
-        onCancel: () => {
-          G.hmFieldBusy = false;
-        },
+        onCancel: release,
       });
       return true;
     }
@@ -101,8 +100,8 @@ export function handleFieldObjectInteract(prompt) {
   if (prompt.kind === 'cut_bush') {
     const canCut = hasKeyItem('hm01_cut') && hasBadge(HM_REQUIREMENTS.hm01_cut || 'cascade_badge');
     if (canCut) {
-      if (G.hmFieldBusy) return true;
-      G.hmFieldBusy = true;
+      const release = gameState.hold(GS.FIELD_SCRIPT, 'hmField');
+      if (!release) return true;
       input.releaseAll();
       const isInterior = state.mode === 'INTERIOR';
       G.dialogueUI.show({
@@ -124,12 +123,10 @@ export function handleFieldObjectInteract(prompt) {
             G.hud.setToast('Cut down the thorny bush!');
             G.hud.render(state);
           } finally {
-            G.hmFieldBusy = false;
+            release();
           }
         },
-        onCancel: () => {
-          G.hmFieldBusy = false;
-        },
+        onCancel: release,
       });
       return true;
     }
@@ -147,8 +144,8 @@ export function handleFieldObjectInteract(prompt) {
   if (prompt.kind === 'strength_boulder') {
     const canPush = hasKeyItem('hm04_strength') && hasBadge(HM_REQUIREMENTS.hm04_strength || 'rainbow_badge');
     if (canPush) {
-      if (G.hmFieldBusy) return true;
-      G.hmFieldBusy = true;
+      const release = gameState.hold(GS.FIELD_SCRIPT, 'hmField');
+      if (!release) return true;
       input.releaseAll();
       const userName = getHmUserName();
       G.dialogueUI.show({
@@ -168,12 +165,10 @@ export function handleFieldObjectInteract(prompt) {
             G.hud.setToast('Used HM04 Strength to push the heavy boulder!');
             G.hud.render(state);
           } finally {
-            G.hmFieldBusy = false;
+            release();
           }
         },
-        onCancel: () => {
-          G.hmFieldBusy = false;
-        },
+        onCancel: release,
       });
       return true;
     }

@@ -761,8 +761,9 @@ export class BespokeSkillVfx {
   _getCtx() {
     const geos = this._ensureGeos();
     if (this._ctx) return this._ctx;
+    // Family modules import what they need from 'three' themselves: passing the namespace
+    // object around as a value would defeat three-vendor tree-shaking.
     this._ctx = {
-      THREE,
       geos,
       ctrl: this.ctrl,
       flatMat: (color, opts) => this._flatMat(color, opts),

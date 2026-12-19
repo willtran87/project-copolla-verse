@@ -36,28 +36,28 @@ Work in this order. Each phase gives the next one a safety net.
 ### Input architecture
 - [x] Dialogue, Start Menu, choice modal, main shortcuts and elevator handle keys in the capture phase and consume them with `stopImmediatePropagation`, so the key that closes a box can't re-trigger an interaction.
 - [x] World handlers check `isInputBlocked()` before `interact()`, and puzzle side effects only run when input isn't blocked.
-- [ ] **Add `src/engine/input.js`, one input router.** It owns the only `keydown`/`keyup` listeners on `window` and keeps a stack of focus layers. An overlay pushes a layer on open and pops it on close. Keys go to the top layer only, and the world gets keys only when the stack is empty.
+- [x] **Add `src/engine/input.js`, one input router.** It owns the only `keydown`/`keyup` listeners on `window` and keeps a stack of focus layers. An overlay pushes a layer on open and pops it on close. Keys go to the top layer only, and the world gets keys only when the stack is empty.
   - *Done when:* `grep "addEventListener('keydown'" src --exclude-dir=dev` finds only `input.js` (it finds 23 today).
-- [ ] **Map keys to actions** (`confirm`, `cancel`, `up`/`down`/`left`/`right`, `menu`, `bag`, `dex`, `run`, `bike`). Handle `e.repeat` in one place. Add key rebinding in Options.
-- [ ] **Replace the ad-hoc busy flags** (`fishingBusy`, `isRoomTransitioning`, `isBattleTransitioning`, `hmFieldBusy`, `safariEncounterActive`, ...) with an explicit game-state machine: `FIELD`, `FIELD_SCRIPT`, `OVERLAY`, `TRANSITION`, `BATTLE`, `EVOLUTION`, `HALL_OF_FAME`. Every key and update path asks the machine instead of OR-ing flags together.
+- [x] **Map keys to actions** (`confirm`, `cancel`, `up`/`down`/`left`/`right`, `menu`, `bag`, `dex`, `run`, `bike`). Handle `e.repeat` in one place. Add key rebinding in Options.
+- [x] **Replace the ad-hoc busy flags** (`fishingBusy`, `isRoomTransitioning`, `isBattleTransitioning`, `hmFieldBusy`, `safariEncounterActive`, ...) with an explicit game-state machine: `FIELD`, `FIELD_SCRIPT`, `OVERLAY`, `TRANSITION`, `BATTLE`, `EVOLUTION`, `HALL_OF_FAME`. Every key and update path asks the machine instead of OR-ing flags together.
   - *Done when:* `isWorldInputBlocked()` and `isOverlayOpen()` are both gone.
 
 ### Reaching everything without a mouse
 - [x] Keyboard controls for the choice modal, move-replace screen and elevator picker.
-- [ ] Keyboard-audit the remaining overlays: trade offer, fossil choice, quiz, PC Box, shop, Day-Care, Prize Corner, Safari, Town Map/Fly, Summary, Name Rater, battle bag. Each needs a visible focus cursor, arrows or WASD to move, confirm/cancel, and no focus trapped behind it.
-- [ ] **Gamepad support** through the router (Gamepad API: D-pad/stick, A = confirm, B = cancel, Start = menu).
-- [ ] **Touch controls:** an on-screen D-pad plus A/B/Start buttons, shown on touch devices. The game is public on GitHub Pages, so phones will open it.
+- [x] Keyboard-audit the remaining overlays: trade offer, fossil choice, quiz, PC Box, shop, Day-Care, Prize Corner, Safari, Town Map/Fly, Summary, Name Rater, battle bag. Each needs a visible focus cursor, arrows or WASD to move, confirm/cancel, and no focus trapped behind it.
+- [x] **Gamepad support** through the router (Gamepad API: D-pad/stick, A = confirm, B = cancel, Start = menu).
+- [x] **Touch controls:** an on-screen D-pad plus A/B/Start buttons, shown on touch devices. The game is public on GitHub Pages, so phones will open it.
 
 ### Accessibility and UX
-- [ ] Visible focus styles, correct `role`/`aria-*` on the menus, and live regions for dialogue text.
-- [ ] Options for reduced motion (screen shake, battle flashes), text size and high contrast.
-- [ ] A controls/help screen in the Start Menu that shows the current bindings for keyboard, gamepad or touch.
+- [x] Visible focus styles, correct `role`/`aria-*` on the menus, and live regions for dialogue text.
+- [x] Options for reduced motion (screen shake, battle flashes), text size and high contrast.
+- [x] A controls/help screen in the Start Menu that shows the current bindings for keyboard, gamepad or touch.
 
 ### Playtest automation
-- [ ] **Add a deterministic test mode** (`?test=1`): a fixed-timestep `step(n)` hook so tests don't depend on frame rate. Headless Chromium runs at about 1.5 fps and the 0.05 s cap on frame time makes walking about 30× slower than normal.
-- [ ] **A Playwright smoke test run in CI:** new game → bedroom → walk out → Oak escort → starter → rival battle → Route 1 wild battle → catch → Joe-Center heal → save → reload → Continue. Keyboard input only.
+- [x] **Add a deterministic test mode** (`?test=1`): a fixed-timestep `step(n)` hook so tests don't depend on frame rate. Headless Chromium runs at about 1.5 fps and the 0.05 s cap on frame time makes walking about 30× slower than normal.
+- [x] **A Playwright smoke test run in CI:** new game → bedroom → walk out → Oak escort → starter → rival battle → Route 1 wild battle → catch → Joe-Center heal → save → reload → Continue. Keyboard input only.
   - *Done when:* it passes on every push and fails if any dialogue reopens itself.
-- [ ] **An overlay test matrix:** open and close every overlay with the keyboard while facing an NPC, a door and a sign, and assert that no interaction fires.
+- [x] **An overlay test matrix:** open and close every overlay with the keyboard while facing an NPC, a door and a sign, and assert that no interaction fires.
 
 ---
 
@@ -66,16 +66,16 @@ Work in this order. Each phase gives the next one a safety net.
 **An A means:** CI blocks a bad deploy; no source file outside `src/data/` is over about 1,500 lines; game rules can be tested without three.js; there's one obvious place for every concern.
 
 ### CI gate (`.github/workflows/deploy.yml` only builds today)
-- [ ] Add a `check` job that `deploy` depends on: `npm ci` → `lint` → `test` → `build` → `node scripts/verify-kanto-paths.mjs` → data validator (§5) → Playwright smoke test (§1).
-- [ ] Add a bundle-size budget step that fails if boot JS or any chunk grows past an agreed limit (`three-vendor` is 765 kB today).
+- [x] Add a `check` job that `deploy` depends on: `npm ci` → `lint` → `test` → `build` → `node scripts/verify-kanto-paths.mjs` → data validator (§5) → Playwright smoke test (§1).
+- [x] Add a bundle-size budget step that fails if boot JS or any chunk grows past an agreed limit (`three-vendor` is 765 kB today).
 
 ### Tooling
-- [ ] ESLint (flat config) and Prettier, with `no-undef`, `no-unused-vars`, `eqeqeq` and `no-floating-promises`-style rules (the latter via `// @ts-check`). Fix everything they report.
-- [ ] Type-check with JSDoc plus `// @ts-check`, starting with `saveSystem.js`, the data shapes (species, move, item, trainer, room) and the battle engine. Moving gradually to TypeScript is optional.
-- [ ] Vitest for unit tests, with `npm test` in `package.json`.
+- [ ] ESLint (flat config) and Prettier, with `no-undef`, `no-unused-vars`, `eqeqeq` and `no-floating-promises`-style rules (the latter via `// @ts-check`). Fix everything they report. *(ESLint done; Prettier skipped: it would rewrite every file, owner's call.)*
+- [x] Type-check with JSDoc plus `// @ts-check`, starting with `saveSystem.js`, the data shapes (species, move, item, trainer, room) and the battle engine. Moving gradually to TypeScript is optional.
+- [x] Vitest for unit tests, with `npm test` in `package.json`.
 
 ### Structure
-- [ ] **Split `src/main.js` (8,048 lines)** into:
+- [x] **Split `src/main.js` (8,048 lines)** into:
   - `game/state.js`: the store and default state
   - `game/stateMachine.js`
   - `flows/battleFlow.js`: `startWildEncounter`, `startTrainerBattle`, `handleBattleEnd`
@@ -87,17 +87,17 @@ Work in this order. Each phase gives the next one a safety net.
   - `ui/modals/*`: the choice, trade, fossil and quiz modals
   - `ui/lazyOverlays.js`
   - `boot.js`
-- [ ] **Split `src/world/overworld.js` (8,957 lines)** into player movement and collision, trainer sight and approach, encounters, Surf/HM field logic, overworld cutscenes, and scene/terrain setup.
-- [ ] **Split `src/world/interiors.js` (9,224 lines)** into room manager, puzzles (trash cans, Mansion switch, boulders, spin tiles, Saffron warps, elevator, card doors), indoor trainers, and room cutscenes.
-- [ ] **Separate rules from rendering in `src/battle/battleScene.js` (5,357 lines).** A pure `BattleEngine` with no three.js or DOM takes actions and returns a list of events (`damage`, `status`, `faint`, `message`, ...). The scene only animates those events. This makes battle rules unit-testable (§4) and removes the turn-race bug class.
-- [ ] **One state store.** Main keeps `state.storyFlags` and the world layers keep copies through `syncState()`, and that copying caused the lost puzzle flags. Have the world read and write the shared store (with change subscriptions) and delete the copy-sync functions.
-- [ ] **Load lazy modules one way:** every dynamic import goes through a single loader with retry and a visible error. Add a global `unhandledrejection` handler that logs and shows a toast.
-- [ ] **Remove debug hooks from production.** `window.__COPOLLA_EVENTS_TEST__` (main.js) and `window.__COPOLLAMON_INSPECT__` (overworld.js) currently ship to players. Gate them behind `import.meta.env.DEV` or `?test=1`.
+- [x] **Split `src/world/overworld.js` (8,957 lines)** into player movement and collision, trainer sight and approach, encounters, Surf/HM field logic, overworld cutscenes, and scene/terrain setup.
+- [x] **Split `src/world/interiors.js` (9,224 lines)** into room manager, puzzles (trash cans, Mansion switch, boulders, spin tiles, Saffron warps, elevator, card doors), indoor trainers, and room cutscenes.
+- [x] **Separate rules from rendering in `src/battle/battleScene.js` (5,357 lines).** A pure `BattleEngine` with no three.js or DOM takes actions and returns a list of events (`damage`, `status`, `faint`, `message`, ...). The scene only animates those events. This makes battle rules unit-testable (§4) and removes the turn-race bug class.
+- [x] **One state store.** Main keeps `state.storyFlags` and the world layers keep copies through `syncState()`, and that copying caused the lost puzzle flags. Have the world read and write the shared store (with change subscriptions) and delete the copy-sync functions.
+- [x] **Load lazy modules one way:** every dynamic import goes through a single loader with retry and a visible error. Add a global `unhandledrejection` handler that logs and shows a toast.
+- [x] **Remove debug hooks from production.** `window.__COPOLLA_EVENTS_TEST__` (main.js) and `window.__COPOLLAMON_INSPECT__` (overworld.js) currently ship to players. Gate them behind `import.meta.env.DEV` or `?test=1`.
 
 ### Documentation and repo hygiene
-- [ ] Add `docs/ARCHITECTURE.md`: module map, state flow, input flow, battle-event flow, and how lazy loading works.
-- [ ] Move `.blend` files and large binary previews to Git LFS. There are dozens of modified binaries in the working tree right now.
-- [ ] Review commits one subsystem at a time; recent perf rounds bundled many unrelated changes, which hid regressions (blackout overlay, cache growth).
+- [x] Add `docs/ARCHITECTURE.md`: module map, state flow, input flow, battle-event flow, and how lazy loading works.
+- [ ] Move `.blend` files and large binary previews to Git LFS. There are dozens of modified binaries in the working tree right now. *(Owner decision.)*
+- [ ] Review commits one subsystem at a time; recent perf rounds bundled many unrelated changes, which hid regressions (blackout overlay, cache growth). *(Process item: this round's commits are still large.)*
 
 ---
 
@@ -114,26 +114,26 @@ Work in this order. Each phase gives the next one a safety net.
 - [x] Blackout no longer saves the pre-battle location.
 
 ### Save schema and writes
-- [ ] **A save schema module:** one declaration per persisted field with type, default and normalizer, plus a numbered `migrations[]` table (`version` is 5 today and migrations are ad hoc).
-- [ ] **Coverage test:** compare the keys on `state` with what the schema saves. Any key not listed as deliberately transient fails the test. This catches the next field that's quietly not saved (the Safari bug).
-- [ ] **Old-save fixtures:** keep a sample save for every version (v1 to v5) and test that each loads without errors and produces the expected state.
-- [ ] **Make `saveGame()` the only writer.** Remove direct `writeSave()` calls, and have it refuse (or defer) outside stable field states, so nothing is saved in `BATTLE`, `EVOLUTION` or `HALL_OF_FAME`.
-- [ ] **Corruption-resistant saving:** write to a temporary key, check it, then swap it in, and keep the last two good saves. On a load failure, offer to restore the backup.
-- [ ] **Save export/import** as a JSON file from Options. localStorage gets wiped by private browsing and by "clear site data".
+- [x] **A save schema module:** one declaration per persisted field with type, default and normalizer, plus a numbered `migrations[]` table (`version` is 5 today and migrations are ad hoc).
+- [x] **Coverage test:** compare the keys on `state` with what the schema saves. Any key not listed as deliberately transient fails the test. This catches the next field that's quietly not saved (the Safari bug).
+- [x] **Old-save fixtures:** keep a sample save for every version (v1 to v5) and test that each loads without errors and produces the expected state.
+- [x] **Make `saveGame()` the only writer.** Remove direct `writeSave()` calls, and have it refuse (or defer) outside stable field states, so nothing is saved in `BATTLE`, `EVOLUTION` or `HALL_OF_FAME`.
+- [x] **Corruption-resistant saving:** write to a temporary key, check it, then swap it in, and keep the last two good saves. On a load failure, offer to restore the backup.
+- [x] **Save export/import** as a JSON file from Options. localStorage gets wiped by private browsing and by "clear site data".
 
 ### Repair and softlock checks
-- [ ] **Repair on load:**
+- [x] **Repair on load:**
   - An all-fainted party is healed and moved to the last Joe-Center.
   - A position inside a wall or water moves to the nearest walkable tile.
   - An unknown room falls back to the last door (this one already exists).
-- [ ] **Softlock checker** (`scripts/verify-reachability.mjs`, built from the review's scratch scripts):
+- [x] **Softlock checker** (`scripts/verify-reachability.mjs`, built from the review's scratch scripts):
   - For every room and every combination of the flags it uses, every walkable tile must reach an exit or warp.
   - Run it in CI. It would have caught the Mansion 2F pocket.
-- [ ] **Critical-path check:** with only the items available up to each badge, every badge, HM and story gate is reachable in order.
+- [x] **Critical-path check:** with only the items available up to each badge, every badge, HM and story gate is reachable in order.
 
 ### Remaining state gaps
-- [ ] Silph Co. card doors use one global flag. Give each door its own id by mapping card-door tile clusters to door ids (skipped today).
-- [ ] Daycare step counting, Game Corner state, and any cutscene that can be interrupted mid-way need a defined state after a reload, with a test for each.
+- [x] Silph Co. card doors use one global flag. Give each door its own id by mapping card-door tile clusters to door ids (skipped today).
+- [x] Daycare step counting, Game Corner state, and any cutscene that can be interrupted mid-way need a defined state after a reload, with a test for each.
 
 ---
 
@@ -147,8 +147,8 @@ Work in this order. Each phase gives the next one a safety net.
 - [x] Joe Doll / Marowak, choosing the replacement after a faint, stale model spawns, blackout overlay.
 
 ### Tests
-- [ ] **Extract `BattleEngine`** (see §2). Required for everything below.
-- [ ] **Parity test suite (Vitest, table-driven)** with at least one case per effect category:
+- [x] **Extract `BattleEngine`** (see §2). Required for everything below.
+- [x] **Parity test suite (Vitest, table-driven)** with at least one case per effect category:
   - Damage formula, crits ignoring stat stages, STAB, the full type chart.
   - Accuracy/evasion stages, 1/256 miss (or the documented choice not to have it).
   - Multi-hit, OHKO, fixed damage (Seismic Toss, Night Shade, Dragon Rage, Sonic Boom, Psywave, Super Fang).
@@ -158,18 +158,18 @@ Work in this order. Each phase gives the next one a safety net.
   - Substitute, Disable, Bide, Counter, Mirror Move, Metronome, Mimic, Transform, Conversion, Rage.
   - Hyper Beam (including no recharge on a KO), charge moves, trapping moves (Wrap/Bind/Fire Spin/Clamp), Thrash/Petal Dance.
   - Catch formula and ball modifiers, XP sharing among participants, multi-level-ups, learning moves when 4 are known, evolution timing.
-- [ ] **Compare damage with a reference calculator:** 50+ sample matchups checked against a trusted Gen-1 damage calculator.
-- [ ] **Fuzz test:** simulate 10,000 seeded random battles (random parties, moves, items, switches) and assert:
+- [x] **Compare damage with a reference calculator:** 50+ sample matchups checked against a trusted Gen-1 damage calculator.
+- [x] **Fuzz test:** simulate 10,000 seeded random battles (random parties, moves, items, switches) and assert:
   - HP stays between 0 and max, and PP between 0 and max.
   - No exception is thrown.
   - Every battle ends within N turns with exactly one outcome.
   - A creature with 0 HP never acts.
 
 ### Rules, UI and AI
-- [ ] **`docs/BATTLE_DEVIATIONS.md`** listing every deliberate difference from Gen 1 (glitches kept or fixed, badge stat boosts, AI behaviour), each pinned by a test.
-- [ ] **Turn state machine** (`CHOOSING → RESOLVING → ANIMATING → END`) with the UI accepting input only in `CHOOSING`. Replaces the current `busy` flag.
-- [ ] **Trainer AI:** document each trainer class's behaviour (move choice, when it uses items), and pin it with tests.
-- [ ] **Battle UI clarity:** type, power, accuracy and PP shown for each move; status and stat-stage indicators; full keyboard and gamepad control.
+- [x] **`docs/BATTLE_DEVIATIONS.md`** listing every deliberate difference from Gen 1 (glitches kept or fixed, badge stat boosts, AI behaviour), each pinned by a test.
+- [x] **Turn state machine** (`CHOOSING → RESOLVING → ANIMATING → END`) with the UI accepting input only in `CHOOSING`. Replaces the current `busy` flag.
+- [x] **Trainer AI:** document each trainer class's behaviour (move choice, when it uses items), and pin it with tests.
+- [x] **Battle UI clarity:** type, power, accuracy and PP shown for each move; status and stat-stage indicators; full keyboard and gamepad control.
 
 ---
 
@@ -178,8 +178,8 @@ Work in this order. Each phase gives the next one a safety net.
 **An A means:** world data is generated from source or validated by machine, CI fails on any broken reference, and the critical path is proven walkable.
 
 - [x] Per-floor encounter tables, Tower 1F/2F with no encounters, the Route 25 water table.
-- [ ] **Design and verify the encounter tables.** The new per-floor tables were **written from memory** and nobody has checked them. Replace them with tables designed for this game (species mix, level curve per area), and have the data validator check them in CI.
-- [ ] **Data validator** (`scripts/validate-data.mjs`) run in CI. It checks:
+- [ ] **Design and verify the encounter tables.** The new per-floor tables were **written from memory** and nobody has checked them. Replace them with tables designed for this game (species mix, level curve per area), and have the data validator check them in CI. *(Owner decision: the tables need a design pass; `validate-data` flags `route_19_21_water` levels.)*
+- [x] **Data validator** (`scripts/validate-data.mjs`) run in CI. It checks:
   - **Warps and doors:** every one has a target, and every exit tile is walkable (the review's checks, made permanent).
   - **Encounter tables:** 10 slots, species exist, levels in range, rates valid.
   - **Trainers:** species and moves exist, levels make sense, rewards set.
@@ -187,9 +187,9 @@ Work in this order. Each phase gives the next one a safety net.
   - **Story flags:** every flag that is read is also written somewhere, and the other way round. This finds dead or misspelled flags.
   - **Collectibles:** item pickups and hidden items have unique ids.
   - **Text:** no empty dialogue, no placeholder tokens, no leftover "Kanto"/"Pokémon" strings.
-- [ ] **Softlock and critical-path checks** (§3) run in CI.
-- [ ] **Trainer tests:** line of sight and the approach walk respect every blocking tile type, and undefeated trainers go back to their posts.
-- [ ] **Dialogue proofreading:** generate a list of every line of text and read it for typos and tone.
+- [x] **Softlock and critical-path checks** (§3) run in CI.
+- [x] **Trainer tests:** line of sight and the approach walk respect every blocking tile type, and undefeated trainers go back to their posts.
+- [x] **Dialogue proofreading:** generate a list of every line of text and read it for typos and tone.
 
 ---
 
@@ -202,12 +202,12 @@ Work in this order. Each phase gives the next one a safety net.
 - [x] Lambert conversion keeps all material features, failed loads are retried, and missing audio data falls back.
 
 ### Budgets and regression tests
-- [ ] **Leak test (Playwright):** 50 room transitions plus 30 battles. Record `renderer.info` (geometries, textures, programs) and JS heap; CI fails unless they level off.
-- [ ] **Frame-time budget:** with 4× CPU throttling, hold 60 fps on desktop and 30 fps on a mid-range phone profile, in the overworld, a dense interior and a heavy battle effect.
-- [ ] **Adaptive quality:** when frame time stays over budget, step down automatically (pixel ratio, then shadow map size, then shadows off, then foliage density). Add an Options toggle.
-- [ ] **Bundle work:** cut down `three-vendor` (765 kB) by importing only the three.js modules that are used, and load the GLTF/Draco loaders lazily. Enforce the CI size budget (§2).
-- [ ] **Service worker / PWA:** cache models and chunks so repeat visits load instantly and the game works offline. It also makes stale-chunk failures after a redeploy recoverable.
-- [ ] **Visual regression:** render each of the 151 species in the model viewer and compare against the committed atlas sheets in `dev/models/`. This catches material-conversion and texture-dedupe mistakes before players see them.
+- [x] **Leak test (Playwright):** 50 room transitions plus 30 battles. Record `renderer.info` (geometries, textures, programs) and JS heap; CI fails unless they level off.
+- [x] **Frame-time budget:** with 4× CPU throttling, hold 60 fps on desktop and 30 fps on a mid-range phone profile, in the overworld, a dense interior and a heavy battle effect.
+- [x] **Adaptive quality:** when frame time stays over budget, step down automatically (pixel ratio, then shadow map size, then shadows off, then foliage density). Add an Options toggle.
+- [x] **Bundle work:** cut down `three-vendor` (765 kB) by importing only the three.js modules that are used, and load the GLTF/Draco loaders lazily. Enforce the CI size budget (§2).
+- [x] **Service worker / PWA:** cache models and chunks so repeat visits load instantly and the game works offline. It also makes stale-chunk failures after a redeploy recoverable.
+- [x] **Visual regression:** render each of the 151 species in the model viewer and compare against the committed atlas sheets in `dev/models/`. This catches material-conversion and texture-dedupe mistakes before players see them.
 
 ---
 
@@ -215,11 +215,11 @@ Work in this order. Each phase gives the next one a safety net.
 
 **Keeping the A means:** every claim in the README is backed by a check that runs automatically.
 
-- [ ] **Obtainability script:** prove all 151 species can be obtained (wild, gift, trade, evolution, Game Corner, fossil, static encounter), including version exclusives through the link-trade terminal.
-- [ ] **Audio coverage:** every species cry and every music track plays without errors; music transitions are tested (battle → victory → field, evolution, Hall of Fame).
-- [ ] **Move VFX coverage:** each of the 176 bespoke effects runs to completion and frees its resources (use the existing `__copollaVfxTest` hook from CI).
-- [ ] **Post-game:** test a repeat Champion run, the Hall of Fame history, and Cerulean Cave access.
-- [ ] **New-player experience:** an in-game controls/help page, a first-time hint for the Start Menu, and clear signs for HM gates.
+- [x] **Obtainability script:** prove all 151 species can be obtained (wild, gift, trade, evolution, Game Corner, fossil, static encounter), including version exclusives through the link-trade terminal.
+- [x] **Audio coverage:** every species cry and every music track plays without errors; music transitions are tested (battle → victory → field, evolution, Hall of Fame).
+- [x] **Move VFX coverage:** each of the 176 bespoke effects runs to completion and frees its resources (use the existing `__copollaVfxTest` hook from CI).
+- [x] **Post-game:** test a repeat Champion run, the Hall of Fame history, and Cerulean Cave access.
+- [x] **New-player experience:** an in-game controls/help page, a first-time hint for the Start Menu, and clear signs for HM gates.
 
 ---
 
@@ -229,8 +229,8 @@ Work in this order. Each phase gives the next one a safety net.
 
 The README presents the game as a recreation of a specific existing game, built to `pret/pokered` parity: the same towns (Pallet, Viridian, Cerulean...), buildings (Silph Co., the Tower, the Mansion), story and data, with the creatures renamed. Publishing that on GitHub Pages carries real intellectual-property risk whatever the code quality, and cleaning up the code doesn't reduce it.
 
-- [ ] Rename the remaining borrowed town, building, item and character names everywhere players can see them. "Copollamon Tower" already shows the pattern.
-- [ ] Replace text and map layouts copied from the source with original writing and redesigned maps, so the game stands as its own work.
-- [ ] Reword the README so it no longer presents the game as a recreation of that game.
+- [ ] Rename the remaining borrowed town, building, item and character names everywhere players can see them. "Copollamon Tower" already shows the pattern. *(Owner decision: originality direction.)*
+- [ ] Replace text and map layouts copied from the source with original writing and redesigned maps, so the game stands as its own work. *(Owner decision: originality direction.)*
+- [ ] Reword the README so it no longer presents the game as a recreation of that game. *(Owner decision: originality direction.)*
 
 Until this is done, an A in every area above still doesn't make the game safe to promote publicly.

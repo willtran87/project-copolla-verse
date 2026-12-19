@@ -12,10 +12,12 @@ import { G } from './context.js';
 import { camera, renderer, scene, setFoliageHandler, vfx } from './scene.js';
 import { badgeCount, ensureStateSet, hasKeyItem, state } from './state.js';
 import { playRoomFade } from './transitions.js';
-import { isOverlayOpen } from './overlays.js';
+import { gameState } from './gameState.js';
+import { loadLazy } from './lazyLoad.js';
 import { ensureBattleUI } from './lazyUI.js';
 import { applyOptions, saveGame } from '../flows/saveFlow.js';
 import {
+  bindWorldLayersToStore,
   handleWorldStoryFlag,
   recordVisitedLandmark,
   syncInteriorsState,
@@ -44,10 +46,10 @@ export async function prepareWorld() {
     preloadAllModels(G.remainingWorldUrls, (loaded, total) => {
       G.loadingScreen.setProgress(loaded, total, 'Loading Copolla Region...');
     }),
-    import('../world/overworld.js'),
-    import('../world/interiors.js'),
-    import('../world/minimap.js'),
-    import('../battle/battleScene.js'),
+    loadLazy('The overworld', () => import('../world/overworld.js')),
+    loadLazy('Buildings and caves', () => import('../world/interiors.js')),
+    loadLazy('The minimap', () => import('../world/minimap.js')),
+    loadLazy('The battle scene', () => import('../battle/battleScene.js')),
     ensureBattleUI(),
   ]);
   G.getDoorExitPosition = realGetDoorExitPosition;
@@ -66,7 +68,7 @@ export async function prepareWorld() {
   onEnterInterior: (door) => {
     testInteractionCounts.door += 1;
     const targetRoom = door?.roomId || door?.doorId;
-    if (!targetRoom || state.mode !== 'OVERWORLD' || isOverlayOpen() || G.isRoomTransitioning || G.isBattleTransitioning) {
+    if (!targetRoom || state.mode !== 'OVERWORLD' || !gameState.canWalk()) {
       return;
     }
     input.releaseAll();
@@ -204,7 +206,7 @@ export async function prepareWorld() {
     G.hud.render(state);
   },
   onNoStarterBlocked: () => {
-    if (state.mode !== 'OVERWORLD' || G.dialogueUI.isOpen || isOverlayOpen() || G.isRoomTransitioning) return;
+    if (state.mode !== 'OVERWORLD' || !gameState.canWalk()) return;
     input.releaseAll();
     audio.playExclamation?.() ?? audio.playAlert?.() ?? audio.playDialog?.() ?? audio.playSelect?.();
     audio.playMusic('meetProfOak');
@@ -234,7 +236,7 @@ export async function prepareWorld() {
     });
   },
   onPewterGuideBlocked: () => {
-    if (state.mode !== 'OVERWORLD' || G.dialogueUI.isOpen || isOverlayOpen() || G.isRoomTransitioning) return;
+    if (state.mode !== 'OVERWORLD' || !gameState.canWalk()) return;
     input.releaseAll();
     audio.playMusic('museumGuy');
     Promise.resolve(
@@ -337,14 +339,14 @@ G.interiors = new InteriorManager(scene, camera, vfx, {
     if (state.mode === 'INTERIOR') G.hud.render(state);
   },
   onTriggerEncounter: (spId, lvl, ref, zone) => {
-    if (state.mode !== 'INTERIOR' || isOverlayOpen() || G.isBattleTransitioning || G.isRoomTransitioning) {
+    if (state.mode !== 'INTERIOR' || !gameState.canEncounter()) {
       return;
     }
     const dZone = zone || getDungeonEncounterZone(state.locationId || G.interiors?.activeRoomId);
     startWildEncounter(spId, lvl, ref, { mode: 'wild', biome: dZone?.biome || 'cave' });
   },
   onRequestWarp: ({ toRoom, spawnKey }) => {
-    if (state.mode !== 'INTERIOR' || isOverlayOpen() || G.isRoomTransitioning || G.isBattleTransitioning) {
+    if (state.mode !== 'INTERIOR' || !gameState.canWalk()) {
       return;
     }
     input.releaseAll();
@@ -363,7 +365,7 @@ G.interiors = new InteriorManager(scene, camera, vfx, {
     });
   },
   onExitToOverworld: (fromRoomId) => {
-    if (state.mode !== 'INTERIOR' || isOverlayOpen() || G.isRoomTransitioning || G.isBattleTransitioning) {
+    if (state.mode !== 'INTERIOR' || !gameState.canWalk()) {
       return;
     }
     input.releaseAll();
@@ -397,7 +399,7 @@ G.interiors = new InteriorManager(scene, camera, vfx, {
     }, { playSfx: false, nextTrack: getOverworldTrack(exitZone) });
   },
   onLabNeedStarter: () => {
-    if (state.mode !== 'INTERIOR' || G.dialogueUI.isOpen || isOverlayOpen()) return;
+    if (state.mode !== 'INTERIOR' || !gameState.canWalk()) return;
     input.releaseAll();
     audio.playDialog?.() ?? audio.playSelect?.();
     G.dialogueUI.show({
@@ -411,7 +413,7 @@ G.interiors = new InteriorManager(scene, camera, vfx, {
     if (state.mode !== 'INTERIOR' || state.labRivalDone || state.defeatedTrainers.has('rival_lab')) {
       return;
     }
-    if (G.dialogueUI.isOpen || isOverlayOpen() || G.isBattleTransitioning || G.isRoomTransitioning) return;
+    if (!gameState.canWalk()) return;
     G.interiors.playLabRivalApproach({
       onStartBattle: () => startTrainerBattle(TRAINERS.rival_lab),
     });
@@ -422,7 +424,7 @@ G.interiors = new InteriorManager(scene, camera, vfx, {
     audio.playMusic(getTrainerEncounterTrack(trainer));
   },
   onTriggerTrainerBattle: (trainerData) => {
-    if (state.mode !== 'INTERIOR' || isOverlayOpen() || G.isBattleTransitioning || G.isRoomTransitioning) {
+    if (state.mode !== 'INTERIOR' || !gameState.canEncounter()) {
       return;
     }
     startTrainerBattle(trainerData);
@@ -457,6 +459,8 @@ G.interiors = new InteriorManager(scene, camera, vfx, {
     G.overworld.init(),
     G.interiors.init(),
   ]);
+  // From here on the world layers read and write the one `state` (no copies to sync).
+  bindWorldLayersToStore();
 
   // Adaptive quality steps foliage density with the quality level (applyOptions applies the
   // current level right below).

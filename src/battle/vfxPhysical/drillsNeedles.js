@@ -1,5 +1,6 @@
 // Drills / horns / beaks / needles.
 // Moved verbatim out of ../vfxPhysical.js; dispatched via the HANDLERS table in ../vfxPhysical.js.
+import * as THREE from 'three';
 import {
   popEnv,
   fadeOut,
@@ -17,7 +18,7 @@ import {
 // =============================================================================
 
 export function handleHorndrill(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const steelMat = ctx.flatMat(0xf8fafc, { roughness: 0.3, metalness: 0.55 });
@@ -105,7 +106,7 @@ export function handleHorndrill(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleDrillpeck(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const beakMat = ctx.flatMat(0xf59e0b, { roughness: 0.4 });
@@ -175,7 +176,7 @@ export function handleDrillpeck(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleHornattack(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const hornMat = ctx.flatMat(0xf5f1e6, { roughness: 0.4 });
@@ -221,7 +222,7 @@ export function handleHornattack(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handlePeck(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const beakMat = ctx.flatMat(0xfbbf24, { roughness: 0.42 });
@@ -255,7 +256,7 @@ export function handlePeck(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleFuryattack(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const ivoryMat = ctx.flatMat(0xf5f1e6, { roughness: 0.45 });
@@ -311,7 +312,7 @@ export function handleFuryattack(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handlePinmissile(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const limeMat = ctx.flatMat(0xd9f99d, { roughness: 0.45 });
@@ -384,7 +385,7 @@ export function handlePinmissile(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleTwineedle(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const ivoryMat = ctx.flatMat(0xf8fafc, { roughness: 0.34 });
@@ -446,7 +447,7 @@ export function handleTwineedle(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleSpikecannon(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const pearlMat = ctx.flatMat(0xe0f2fe, { roughness: 0.45 });
@@ -520,7 +521,7 @@ export function handleSpikecannon(ctx, phase, fromG, fromC, toG, toC, durScale, 
 }
 
 export function handlePoisonsting(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const purpMat = ctx.flatMat(0x9333ea, { roughness: 0.48 });

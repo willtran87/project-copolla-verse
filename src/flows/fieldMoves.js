@@ -13,6 +13,7 @@ import { input } from '../engine/input.js';
 import { G } from '../game/context.js';
 import { vfx } from '../game/scene.js';
 import { hasBadge, hasKeyItem, state } from '../game/state.js';
+import { gameState, GS } from '../game/gameState.js';
 import { playRoomFade } from '../game/transitions.js';
 import { closeAllModals } from '../game/overlays.js';
 import { saveGame } from './saveFlow.js';
@@ -52,7 +53,7 @@ export function toggleBicycle() {
 }
 
 export function startFishingWithRod(rodId = 'old_rod') {
-  if (G.fishingBusy || G.isRoomTransitioning || G.isBattleTransitioning) return false;
+  if (gameState.has('fishing') || !gameState.canTransition()) return false;
   if (state.mode !== 'OVERWORLD') {
     G.hud.setToast("You can't fish indoors!");
     G.hud.render(state);
@@ -70,7 +71,8 @@ export function startFishingWithRod(rodId = 'old_rod') {
   }
   const enc = rollFishingEncounter(rodId, G.hud.zoneName || state.locationId || '');
   const rodName = ITEMS[rodId]?.name || 'Fishing Rod';
-  G.fishingBusy = true;
+  const release = gameState.hold(GS.FIELD_SCRIPT, 'fishing');
+  if (!release) return false;
   G.bagUI?.close?.();
   input.releaseAll();
   audio.playSplash?.();
@@ -98,24 +100,22 @@ export function startFishingWithRod(rodId = 'old_rod') {
         speaker: rodName,
         lines: ['Oh! A bite!'],
         onComplete: () => {
-          G.fishingBusy = false;
+          release();
           startWildEncounter(enc.speciesId, enc.level, null, { mode: 'wild', biome: 'water' });
         },
-        onCancel: () => {
-          G.fishingBusy = false;
-        },
+        onCancel: release,
       });
     } finally {
-      if (!handedToDialogue) G.fishingBusy = false;
+      if (!handedToDialogue) release();
     }
-  })();
+  })().catch((err) => console.error('[fishing] cast failed', err));
   return true;
 }
 
 // ---- Poison step tick (4 steps) -------------------------------------------
 export function handlePoisonStep() {
   if (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') return;
-  if (G.isRoomTransitioning || G.isBattleTransitioning || G.dialogueUI?.isOpen) return;
+  if (!gameState.canTransition() || gameState.has('nurseHeal') || G.dialogueUI?.isOpen) return;
   if (!Array.isArray(state.party) || state.party.length === 0) return;
   const poisoned = state.party.filter(
     (c) => c && c.hp > 0 && (c.status === 'poison' || c.status === 'toxic')
@@ -345,8 +345,8 @@ export function handleUseFieldMove(creature, move) {
 }
 
 export function triggerFlashFieldMove(userLabel) {
-  if (G.hmFieldBusy) return false;
-  G.hmFieldBusy = true;
+  const release = gameState.hold(GS.FIELD_SCRIPT, 'hmField');
+  if (!release) return false;
   G.bagUI?.close?.();
   input.releaseAll();
   G.dialogueUI.show({
@@ -367,12 +367,10 @@ export function triggerFlashFieldMove(userLabel) {
         G.hud.setToast(`${userLabel} used Flash! Lit up the dark cave!`);
         G.hud.render(state);
       } finally {
-        G.hmFieldBusy = false;
+        release();
       }
     },
-    onCancel: () => {
-      G.hmFieldBusy = false;
-    },
+    onCancel: release,
   });
   return true;
 }

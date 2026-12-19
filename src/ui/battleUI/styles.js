@@ -368,10 +368,15 @@ export function ensureBattleUiStyles() {
       font-weight: 800;
       margin-left: 0;
     }
+    .battle-ui .stage-pill.stage-up { background: #dcfce7; color: #14532d; }
+    .battle-ui .stage-pill.stage-down { background: #fee2e2; color: #7f1d1d; }
     .battle-ui .stage-row {
       display: flex;
       flex-wrap: wrap;
       gap: 4px;
+    }
+    .battle-ui .enemy-stage-row {
+      margin-top: 4px;
     }
     .battle-ui .volatile-row {
       display: flex;

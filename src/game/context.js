@@ -1,13 +1,14 @@
 /**
  * Shared mutable game context. Every former module-level `let` of main.js that more than one module
- * reads or writes lives here as a property of `G` (e.g. G.overworld, G.hud, G.isRoomTransitioning),
- * so all modules see one live value. Immutable singletons (state, scene, camera, ...) are plain exports.
+ * reads or writes lives here as a property of `G` (e.g. G.overworld, G.hud), so all modules see one
+ * live value. Immutable singletons (state, scene, camera, ...) are plain exports.
+ *
+ * Busy/transition flags do NOT live here: room fades, battle-start swirls, fishing, HM use, the
+ * Nurse heal and the Safari encounter are holds on the game-state machine (src/game/gameState.js).
  */
 import { PALLET_FLY_X, PALLET_FLY_Z } from './state.js';
 
 export const G = {
-  isBattleTransitioning: false,
-  isRoomTransitioning: false,
   overworld: null,
   interiors: null,
   minimap: null,
@@ -36,14 +37,11 @@ export const G = {
   prizeCornerUI: null,
   safariZoneUI: null,
   choiceModal: null,
-  safariEncounterActive: false,
   daycareUI: null,
   diplomaUI: null,
   tradeOfferModal: undefined,
   fossilChoiceModal: undefined,
   quizModal: undefined,
-  hmFieldBusy: false,
-  fishingBusy: false,
   // Extra simulated time from test-mode step()/fixedStep frames, so `elapsed` keeps advancing
   // monotonically with simulated dt. Always 0 in normal play.
   testTimeOffset: 0,

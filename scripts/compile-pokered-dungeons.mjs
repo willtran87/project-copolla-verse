@@ -436,7 +436,15 @@ function parseSpinners(mapName) {
     if (!seq || seq.length === 0) continue;
     // In pokered RLE lists are read backwards from the end, so the FIRST step is the last db entry.
     const firstStep = seq[seq.length - 1];
-    out.push({ x: +m[1], y: +m[2], dir: firstStep.dir });
+    // Where the scripted movement ends (pokered's spinner "stop" floor tile). The engine slides in a
+    // straight line until a wall, an arrow or SPIN_STOP, so these must become SPIN_STOP or slides overshoot.
+    let endX = +m[1];
+    let endY = +m[2];
+    for (const step of seq) {
+      endX += step.dir === 'LEFT' ? -step.count : step.dir === 'RIGHT' ? step.count : 0;
+      endY += step.dir === 'UP' ? -step.count : step.dir === 'DOWN' ? step.count : 0;
+    }
+    out.push({ x: +m[1], y: +m[2], dir: firstStep.dir, endX, endY });
   }
   return out;
 }
@@ -642,6 +650,12 @@ async function main() {
         const tCode = DUNGEON_TILES[`SPIN_${sp.dir}`];
         if (tCode) grid[sp.y * w + sp.x] = tCode;
       }
+    }
+    // Scripted spinner endpoints -> SPIN_STOP (Rocket Hideout B2F/B3F; checked by verify-critical-path).
+    for (const sp of spinners) {
+      if (sp.endX < 0 || sp.endX >= w || sp.endY < 0 || sp.endY >= h) continue;
+      const k = sp.endY * w + sp.endX;
+      if (grid[k] === DUNGEON_TILES.PATH || grid[k] === DUNGEON_TILES.FLOOR) grid[k] = DUNGEON_TILES.SPIN_STOP;
     }
 
     // Apply Pokemon Tower 5F purified healing zone

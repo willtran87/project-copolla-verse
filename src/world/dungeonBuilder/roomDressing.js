@@ -16,6 +16,7 @@ import {
   buildInstancedLayer,
   findNearestWalkable,
 } from './tileUtils.js';
+import { findCardDoorClusters, isCardDoorOpen } from './cardDoors.js';
 
 /**
  * Silph Co. card-key doors plus per-complex flair (Rocket decals/posters, Silph crest, S.S. Anne, Tower, cemetery markers).
@@ -26,21 +27,14 @@ export function buildCardDoorsAndFlair(ctx) {
     interiors, roomId, spec, tiles, isElevatorRoom, grp, heroBuckets, dynObjs, room,
   } = ctx;
 
-  // Silph Co. Card Key doors (dynamic security barriers + keycard readers)
-  const cardDoorTiles = [];
-  for (let ty = 0; ty < spec.h; ty++) {
-    for (let tx = 0; tx < spec.w; tx++) {
-      if (tiles[ty * spec.w + tx] === DUNGEON_TILES.CARD_DOOR) {
-        cardDoorTiles.push([tx, ty]);
-      }
-    }
-  }
-  if (cardDoorTiles.length) {
-    const doorGrp = new THREE.Group();
-    const xforms = cardDoorTiles.map(([tx, ty]) => {
-      const p = tileToLocal(spec, tx, ty);
-      return { x: p.x, y: 0, z: p.z };
-    });
+  // Silph Co. Card Key doors (dynamic security barriers + keycard readers). Each door (a cluster of
+  // CARD_DOOR tiles) has its own id and persisted open flag — see ./cardDoors.js.
+  const cardDoors = findCardDoorClusters(roomId, tiles, spec.w, spec.h, DUNGEON_TILES.CARD_DOOR);
+  if (cardDoors.length) {
+    // Live collision: the room keeps its own copy of the grid in which a closed door is WALL and an
+    // open door is FLOOR, so InteriorManager._isDungeonTileSolid() never sees CARD_DOOR here and the
+    // legacy global open flag cannot open every door at once. (The shared decoded grid is untouched.)
+    if (room.tileGrid && room.tileGrid.tiles === tiles) room.tileGrid.tiles = tiles.slice();
     const cardFrameGeo = sharedGeo('cardDoorFrame', () => {
       const shutter = new THREE.BoxGeometry(S * 0.88, 1.88, S * 0.88);
       const header = new THREE.BoxGeometry(S * 0.96, 0.2, S * 0.96);
@@ -64,45 +58,47 @@ export function buildCardDoorsAndFlair(ctx) {
       return merged;
     });
 
-    buildInstancedLayer(
-      doorGrp,
-      cardFrameGeo,
-      getStdMat(0xffffff, { roughness: 0.42, metalness: 0.35, flatShading: true, vertexColors: true }),
-      xforms,
-      null,
-      { castShadow: true, receiveShadow: true }
-    );
-    buildInstancedLayer(
-      doorGrp,
-      cardLockGeo,
-      getEmissiveMat(0xf59e0b, 0xef4444, 0.65, { roughness: 0.24, flatShading: true }),
-      xforms,
-      null,
-      { castShadow: false, receiveShadow: false }
-    );
-    grp.add(doorGrp);
-    dynObjs.push(doorGrp);
-
-    const isDoorOpen = () =>
-      Boolean(interiors._silphCardDoorOpen || interiors.state.storyFlags.has('silph_card_door_open'));
-    doorGrp.visible = !isDoorOpen();
-    interiors._dynamicSyncCallbacks.push(() => {
-      doorGrp.visible = !isDoorOpen();
-    });
-
-    cardDoorTiles.forEach(([tx, ty], i) => {
-      const p = tileToLocal(spec, tx, ty);
+    const frameMat = getStdMat(0xffffff, { roughness: 0.42, metalness: 0.35, flatShading: true, vertexColors: true });
+    const lockMat = getEmissiveMat(0xf59e0b, 0xef4444, 0.65, { roughness: 0.24, flatShading: true });
+    const doorViews = cardDoors.map((door) => {
+      const doorGrp = new THREE.Group();
+      const xforms = door.tiles.map(([tx, ty]) => {
+        const p = tileToLocal(spec, tx, ty);
+        return { x: p.x, y: 0, z: p.z };
+      });
+      buildInstancedLayer(doorGrp, cardFrameGeo, frameMat, xforms, null, { castShadow: true, receiveShadow: true });
+      buildInstancedLayer(doorGrp, cardLockGeo, lockMat, xforms, null, { castShadow: false, receiveShadow: false });
+      grp.add(doorGrp);
+      dynObjs.push(doorGrp);
+      const isOpen = () => isCardDoorOpen(interiors.state.storyFlags, door.id);
+      const cx = xforms.reduce((a, p) => a + p.x, 0) / xforms.length;
+      const cz = xforms.reduce((a, p) => a + p.z, 0) / xforms.length;
       room.entities.push({
-        id: `${roomId}_card_door_${i}`,
+        id: `${door.id}_card_door`,
         kind: 'card_key_door',
+        cardDoorId: door.id,
         mesh: doorGrp,
-        x: p.x,
-        z: p.z,
+        x: cx,
+        z: cz,
         interactRadius: 2.1,
-        checkVisible: () => !isDoorOpen(),
+        checkVisible: () => !isOpen(),
         label: 'Unlock Security Door',
       });
+      return { door, doorGrp, isOpen };
     });
+
+    const syncDoors = () => {
+      const live = room.tileGrid?.tiles;
+      for (const { door, doorGrp, isOpen } of doorViews) {
+        const open = isOpen();
+        doorGrp.visible = !open;
+        if (live && live !== tiles) {
+          for (const [tx, ty] of door.tiles) live[ty * spec.w + tx] = open ? DUNGEON_TILES.FLOOR : DUNGEON_TILES.WALL;
+        }
+      }
+    };
+    syncDoors();
+    interiors._dynamicSyncCallbacks.push(syncDoors);
   }
 
   // Joe-Verse Dungeon Flair: Rocket "R-J" floor decals & Wanted Posters, Silph Lobby "J" crest, Tower epitaphs

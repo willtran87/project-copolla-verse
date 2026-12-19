@@ -10,15 +10,16 @@ import { handleServiceInteract } from './services.js';
 import { handleStoryNpcInteract } from './storyNpcs.js';
 import { handleNpcInteract } from './npcs.js';
 import { handlePickupAndEncounterInteract } from './pickupsAndEncounters.js';
-import { ensureStateSet, state } from '../../game/state.js';
-import { isOverlayOpen } from '../../game/overlays.js';
+import { ensureStateSet } from '../../game/state.js';
+import { gameState } from '../../game/gameState.js';
 
 /** Field interaction counters (read by the e2e overlay matrix via the test API). */
 export const testInteractionCounts = { interact: 0, door: 0 };
 
 export function handleInteract(prompt) {
   testInteractionCounts.interact += 1;
-  if (!prompt || (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') || isOverlayOpen()) return;
+  // Free field only: no menu/dialogue, cutscene, field script (fishing, HM, Nurse) or transition.
+  if (!prompt || !gameState.canWalk()) return;
   input.releaseAll();
 
   ensureStateSet('storyFlags');

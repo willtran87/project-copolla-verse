@@ -50,7 +50,8 @@
  *   progression-gated rescues, so a room that needs them to leave is still reported.
  *
  * SELF-TEST: `node scripts/verify-reachability.mjs --assume-switch-not-persisted` must FAIL with the
- *   Pokémon Mansion 2F pocket (67 tiles sealed with the switch OFF) — the bug this script was built for.
+ *   Pokémon Mansion 2F pocket (67 tiles sealed with the switch OFF) — the bug this script was built for —
+ *   and the B1F north-west pocket behind the second statue switch.
  *
  * Exceptions: scripts/validation-allowlist.json -> "verify-reachability" -> check -> id -> reason.
  * Exit code: 0 = no failures, 1 = failures.
@@ -243,8 +244,8 @@ const DIRS4 = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 for (const r of ROOM_LIST) {
   const { spec, tiles, w, h } = r;
   r.hasSwitch = Boolean(MANSION_SWITCH_TILES[r.id]) || (r.id !== 'vermilion_gym' && (tiles.includes(TILE.GATE_A) || tiles.includes(TILE.GATE_B)));
-  r.switchTile = MANSION_SWITCH_TILES[r.id] || null;
-  if (r.hasSwitch && !r.switchTile) report('error', 'reach.switch-missing', r.id, 'room has GATE_A/GATE_B tiles but no Mansion switch statue (gates can never be toggled here)');
+  r.switchTiles = MANSION_SWITCH_TILES[r.id] || null; // [[x, y], ...] — every statue toggles the same state
+  if (r.hasSwitch && !r.switchTiles) report('error', 'reach.switch-missing', r.id, 'room has GATE_A/GATE_B tiles but no Mansion switch statue (gates can never be toggled here)');
   // Boulders and their fixed push destinations (dungeonBuilder: never onto a tile claimed by another
   // boulder's start or an earlier boulder's resting destination).
   const claims = new Set((spec.boulders || []).flatMap((o) => [`${o.x},${o.y}`, ...(o.pushTo ? [`${o.pushTo.x},${o.pushTo.y}`] : [])]));
@@ -462,9 +463,8 @@ function runScenario(name, sc) {
             for (const n of arrivals(r, s, fl, ew ? `warp_${ew.idx}` : 'default')) edge(me, n);
           }
         }
-        if (r.switchTile) {
-          const [sx, sy] = r.switchTile;
-          if (Math.hypot(sx - x, sy - y) <= SWITCH_REACH + 1e-9) {
+        if (r.switchTiles) {
+          if (r.switchTiles.some(([sx, sy]) => Math.hypot(sx - x, sy - y) <= SWITCH_REACH + 1e-9)) {
             const s2 = s ^ 1;
             const j = snap(r, s2, x, y);
             if (j >= 0) edge(me, nodeOf(r, s2, j));
@@ -628,11 +628,23 @@ function runScenario(name, sc) {
       if (!reachTile[i]) unreached++;
     }
     if (unreached) pockets.push(`${r.id} ${unreached}/${open}`);
+    // ALL_ON: every item ball in the room must be reachable (its tile or a 4-neighbour, since some
+    // balls sit on counters/props) — e.g. Mansion B1F Secret Key / TM22 behind the second statue switch.
+    if (sc.flags) {
+      for (const it of r.spec.items || []) {
+        const ok = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => {
+          const x = it.x + dx;
+          const y = it.y + dy;
+          return x >= 0 && y >= 0 && x < r.w && y < r.h && reachTile[y * r.w + x];
+        });
+        if (!ok) report('error', 'reach.item-unreachable', it.id, `${it.itemId} at ${r.id} (${it.x},${it.y}) is in a pocket no state can reach`);
+      }
+    }
   }
   // Mansion switch diagnostics: tiles reachable only with the switch ON that are sealed with it OFF.
   const mansion = [];
   for (const r of ROOM_LIST) {
-    if (!r.switchTile || !r.hasSwitch) continue;
+    if (!r.switchTiles || !r.hasSwitch) continue;
     const n = r.w * r.h;
     const onlyOn = [];
     for (let i = 0; i < n; i++) {

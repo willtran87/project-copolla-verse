@@ -1,5 +1,6 @@
 // Dragon and heavy beams.
 // Moved verbatim out of ../vfxElemental.js; dispatched via the HANDLERS table in ../vfxElemental.js.
+import * as THREE from 'three';
 import {
   safeDir,
   safeDist,
@@ -15,16 +16,15 @@ import {
 // ============================================================================
 
 export function playHyperbeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const coreMat = ctx.flatMat(0xfef08a, { roughness: 0.52, emissive: 0xf59e0b, emissiveIntensity: 0.15 });
   const beamMat = ctx.flatMat(0xf59e0b, { roughness: 0.62, emissive: 0xd97706, emissiveIntensity: 0.15 });
   const jacketMat = ctx.flatMat(0xdc2626, { roughness: 0.68, transparent: true, opacity: 0.3, depthWrite: false });
   const ringMat = ctx.flatMat(0xfef3c7, { roughness: 0.58, side: THREE.DoubleSide });
   if (phase === 'windup') {
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.9));
+    root.position.copy(windupOrigin(fromC, dir, 0.9));
     ctx.faceDir(root, dir);
     const reticle = new THREE.Mesh(geos.reticleRing || geos.ringHex, ringMat);
     root.add(reticle);
@@ -173,14 +173,13 @@ export function playHyperbeam(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playSonicboom(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const ringMat = ctx.flatMat(0xbae6fd, { roughness: 0.48, side: THREE.DoubleSide });
   const coneMat = ctx.flatMat(0x38bdf8, { roughness: 0.55, side: THREE.DoubleSide });
   if (phase === 'windup') {
     const snap = new THREE.Mesh(geos.reticleRing || geos.ringHex, ringMat);
-    snap.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    snap.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(snap, dir);
     ctx.add(
       snap,
@@ -234,15 +233,14 @@ export function playSonicboom(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playTriattack(ctx, phase, fromG, fromC, toG, toC, durScale) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const fireMat = ctx.flatMat(0xef4444, { roughness: 0.68 });
   const iceMat = ctx.flatMat(0x22d3ee, { roughness: 0.42 });
   const boltMat = ctx.flatMat(0xfacc15, { roughness: 0.6 });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(root, dir);
     const items = [
       new THREE.Mesh(geos.flameTongue, fireMat),
@@ -331,15 +329,14 @@ export function playTriattack(ctx, phase, fromG, fromC, toG, toC, durScale) {
 }
 
 export function playDragonrage(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const indigoMat = ctx.flatMat(0x4338ca, { roughness: 0.65 });
   const goldMat = ctx.flatMat(0xf59e0b, { roughness: 0.62 });
   const flameMat = ctx.flatMat(0xea580c, { roughness: 0.72 });
   if (phase === 'windup') {
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85)).add(new THREE.Vector3(0, 0.25, 0));
+    root.position.copy(windupOrigin(fromC, dir, 0.85)).add(new THREE.Vector3(0, 0.25, 0));
     ctx.faceDir(root, dir);
     for (const s of [-0.36, 0.36]) {
       const horn = new THREE.Mesh(geos.dragonHorn || geos.fang, indigoMat);
@@ -407,14 +404,13 @@ export function playDragonrage(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function playDragonbreath(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const tealMat = ctx.flatMat(0x14b8a6, { roughness: 0.65 });
   const vioMat = ctx.flatMat(0x8b5cf6, { roughness: 0.68 });
   if (phase === 'windup') {
     const sac = new THREE.Mesh(geos.icosa, tealMat);
-    sac.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    sac.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.add(
       sac,
       0.22 * durScale,
@@ -467,15 +463,14 @@ export function playDragonbreath(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function playDracopulse(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const vioMat = ctx.flatMat(0x7c3aed, { roughness: 0.58 });
   const cyanMat = ctx.flatMat(0x22d3ee, { roughness: 0.52 });
   if (phase === 'windup') {
     // Dragon-head silhouette aura
     const head = new THREE.Group();
-    head.position.copy(windupOrigin(THREE, fromC, dir, 0.9));
+    head.position.copy(windupOrigin(fromC, dir, 0.9));
     ctx.faceDir(head, dir);
     const snout = new THREE.Mesh(geos.jawPlate, vioMat);
     const hornL = new THREE.Mesh(geos.dragonHorn || geos.fang, cyanMat);
@@ -554,14 +549,13 @@ export function playDracopulse(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function playOutrage(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const crimMat = ctx.flatMat(0xdc2626, { roughness: 0.65 });
   const furyMat = ctx.flatMat(0x7e22ce, { roughness: 0.68 });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(root, dir);
     for (const s of [-0.4, 0.4]) {
       const horn = new THREE.Mesh(geos.dragonHorn || geos.fang, crimMat);
@@ -650,16 +644,15 @@ export function playOutrage(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function playTwister(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const windMatA = ctx.flatMat(0x475569, { roughness: 0.78, side: THREE.DoubleSide });
   const windMatB = ctx.flatMat(0x6366f1, { roughness: 0.74, side: THREE.DoubleSide });
   const debrisMat = ctx.flatMat(0x64748b, { roughness: 0.88 });
   const leafMat = ctx.flatMat(0x22c55e, { roughness: 0.78 });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     for (let i = 0; i < 2; i++) {
       const c = new THREE.Mesh(geos.crescent, i === 0 ? windMatA : windMatB);
       c.rotation.x = Math.PI * 0.5;

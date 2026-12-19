@@ -13,7 +13,6 @@ import {
   makeGroundCrackMaterial,
   makeLightningMaterial,
   makeProjectileOrbMaterial,
-  makeShockwaveMaterial,
   makeSlashMaterial,
 } from './materials.js';
 import {
@@ -54,7 +53,9 @@ class VfxSpawnEffectsMethods {
     const dur = Math.max(0.06, duration);
 
     const geo = this._geoCache.ring;
-    const mat = makeShockwaveMaterial({ c1, c2, opacity, thickness, hdrBoost });
+    // Reuse pooled shockwave materials: disposing one releases its GL program and the next
+    // shockwave recompiled the shader (a 180-330 ms hitch on every Blizzard).
+    const mat = this._acquireShockwaveMaterial({ c1, c2, opacity, thickness, hdrBoost });
 
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(origin.x || 0, (origin.y || 0) + 0.02, origin.z || 0);
@@ -79,7 +80,8 @@ class VfxSpawnEffectsMethods {
       maxLife: dur,
       root: mesh,
       geometries: [],
-      materials: [mat],
+      materials: [],
+      onDestroy: () => this._releaseShockwaveMaterial(mat),
       update: (t) => {
         const ease = 1 - Math.pow(1 - t, 3);
         const rad = startRadius + (endRadius - startRadius) * ease;

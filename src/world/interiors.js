@@ -22,10 +22,6 @@ import { roomShellMethods } from './interiors/roomShell.js';
 import { furnitureMethods } from './interiors/furniture.js';
 import { roomRegistryMethods } from './interiors/roomRegistry.js';
 import { roomDecorMethods } from './interiors/roomDecor.js';
-import { townRoomBuilderMethods } from './interiors/buildTownRooms.js';
-import { gymBuilderMethods } from './interiors/buildGyms.js';
-import { dungeonBuilderMethods } from './interiors/buildDungeons.js';
-import { houseBuilderMethods } from './interiors/buildHouses.js';
 import { cutsceneMethods } from './interiors/cutsceneGlue.js';
 
 export class InteriorManager {
@@ -177,12 +173,6 @@ export class InteriorManager {
     }
   }
 
-  _toSet(val) {
-    if (val instanceof Set) return new Set(val);
-    if (Array.isArray(val)) return new Set(val);
-    return new Set();
-  }
-
   _hasKeyItem(id) {
     if (!id) return false;
     if (this.state.keyItems.has(id) || this.state.storyFlags.has(id)) return true;
@@ -218,71 +208,25 @@ export class InteriorManager {
     return false;
   }
 
-  syncState({
-    hasStarter,
-    starterId,
-    rivalStarterId,
-    labRivalDone,
-    defeatedTrainers,
-    badges,
-    badgeCount,
-    storyFlags,
-    keyItems,
-    defeatedStatics,
-    cutBushesCleared,
-    pushedBoulders,
-    hallOfFame,
-    repelSteps,
-    leadLevel,
-    playerName,
-    rivalName,
-  } = {}) {
-    if (typeof hasStarter === 'boolean') this.state.hasStarter = hasStarter;
-    if (starterId !== undefined) this.state.starterId = starterId;
-    if (rivalStarterId !== undefined) this.state.rivalStarterId = rivalStarterId;
-    if (typeof labRivalDone === 'boolean') this.state.labRivalDone = labRivalDone;
-    if (defeatedTrainers) {
-      this.state.defeatedTrainers = this._toSet(defeatedTrainers);
-    }
-    if (badges !== undefined) {
-      this.state.badges = this._toSet(badges);
-    }
-    if (typeof badgeCount === 'number' && Number.isFinite(badgeCount)) {
-      this.state.badgeCount = Math.max(0, Math.floor(badgeCount));
-    } else if (badges !== undefined) {
-      this.state.badgeCount = this.state.badges.size;
-    }
-    if (storyFlags !== undefined) {
-      this.state.storyFlags = this._toSet(storyFlags);
-    }
-    if (keyItems !== undefined) {
-      this.state.keyItems = this._toSet(keyItems);
-    }
-    if (defeatedStatics !== undefined) {
-      this.state.defeatedStatics = this._toSet(defeatedStatics);
-    }
-    if (cutBushesCleared !== undefined) {
-      this.state.cutBushesCleared = this._toSet(cutBushesCleared);
-    }
-    if (pushedBoulders !== undefined) {
-      this.state.pushedBoulders = this._toSet(pushedBoulders);
-    }
-    if (typeof hallOfFame === 'boolean') {
-      this.state.hallOfFame = hallOfFame;
-    }
-    if (typeof repelSteps === 'number' && Number.isFinite(repelSteps)) {
-      this.state.repelSteps = Math.max(0, Math.floor(repelSteps));
-    }
-    if (typeof leadLevel === 'number' && Number.isFinite(leadLevel)) {
-      this.state.leadLevel = Math.max(1, Math.floor(leadLevel));
-    }
-    if (typeof playerName === 'string' && playerName.trim()) {
-      this.state.playerName = playerName.trim();
-    }
-    if (typeof rivalName === 'string' && rivalName.trim()) {
-      this.state.rivalName = rivalName.trim();
-    }
+  /**
+   * Bind `this.state` to the game's store view (src/game/store.js createWorldStateView): every
+   * field then reads and writes the shared game state, so there is no copy to keep in sync and
+   * a flag a puzzle sets is in the save at once. Unbound (dev viewers), `this.state` stays the
+   * local defaults object from the constructor.
+   */
+  bindState(view) {
+    if (!view || typeof view !== 'object') return;
+    this.state = view;
+    this._stateBound = true;
+    this.syncState();
+  }
 
+  /**
+   * Re-derive puzzle latches and entity visuals from `this.state` after the host changed it
+   * (load, battle end, story event). Nothing is copied: with bindState() `this.state` *is* the
+   * game state. Arguments are ignored (kept for old call sites).
+   */
+  syncState() {
     if (this.state.storyFlags.has('vermilion_gym_solved') || this.state.badges.has('thunder_badge')) {
       this._vermilionSolved = true;
     }
@@ -298,12 +242,10 @@ export class InteriorManager {
     if (this.state.storyFlags.has('silph_card_door_open') || this.state.storyFlags.has('silph_saved')) {
       this._silphCardDoorOpen = true;
     }
-    if (storyFlags !== undefined) {
-      const mansionOn = this.state.storyFlags.has('mansion_switch_on');
-      if (mansionOn !== Boolean(this._mansionSwitchState)) {
-        this._mansionSwitchState = mansionOn;
-        this._dynamicVisualsDirty = true;
-      }
+    const mansionOn = this.state.storyFlags.has('mansion_switch_on');
+    if (mansionOn !== Boolean(this._mansionSwitchState)) {
+      this._mansionSwitchState = mansionOn;
+      this._dynamicVisualsDirty = true;
     }
 
     if (!this.state.hasStarter && !this.state.labRivalDone && !this.cutscene?.isActive) {
@@ -356,10 +298,10 @@ export class InteriorManager {
         !this.state.labRivalDone || Boolean(this._rivalLabDeparting);
     }
 
-    // Update defeated state for indoor trainers & statics, plus dynamic props
-    const resetUndefeated = defeatedTrainers !== undefined;
+    // Update defeated state for indoor trainers & statics, plus dynamic props (undefeated
+    // trainers that had departed come back, e.g. the league gauntlet after a reset).
     for (const room of this.rooms.values()) {
-      this._syncRoomEntities(room, resetUndefeated);
+      this._syncRoomEntities(room, true);
     }
 
     this._refreshDynamicVisuals();
@@ -420,9 +362,6 @@ export class InteriorManager {
         if (ent.mesh) ent.mesh.visible = !calmed;
       } else if (ent.id === 'celadon_eevee') {
         const taken = this.state.storyFlags.has('celadon_eevee_taken');
-        if (ent.mesh) ent.mesh.visible = !taken;
-      } else if (ent.id === 'mtmoon_moon_stone') {
-        const taken = this.state.storyFlags.has('mtmoon_moon_stone_taken');
         if (ent.mesh) ent.mesh.visible = !taken;
       } else if (ent.id === 'safari_gold_teeth') {
         const taken = this.state.storyFlags.has('got_gold_teeth') || this._hasKeyItem('gold_teeth');
@@ -494,9 +433,9 @@ export class InteriorManager {
   }
 
   /**
-   * Set/clear a story flag locally AND report it to the host so it lands in the
-   * persisted game state (syncState() replaces the local Set with the host's copy,
-   * so flags only stored here would be dropped on the next sync/save).
+   * Set/clear a story flag and tell the host. With bindState() `this.state.storyFlags` is the
+   * game's own Set, so the flag is in the next save immediately; onStoryFlag lets the host
+   * notify store subscribers.
    */
   _setStoryFlag(flag, on = true) {
     if (!flag) return;
@@ -1160,10 +1099,6 @@ for (const methods of [
   furnitureMethods,
   roomRegistryMethods,
   roomDecorMethods,
-  townRoomBuilderMethods,
-  gymBuilderMethods,
-  dungeonBuilderMethods,
-  houseBuilderMethods,
   cutsceneMethods,
 ]) {
   for (const [key, desc] of Object.entries(Object.getOwnPropertyDescriptors(methods))) {

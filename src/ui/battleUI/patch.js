@@ -134,6 +134,7 @@ export const patchMethods = {
     playerBallsHtml,
     levelUpBoxHtml,
     stageBadges,
+    enemyStageRowHtml = '',
     movesList,
     disabledMoveIdx,
     allOutOfPp,
@@ -211,6 +212,7 @@ export const patchMethods = {
     this._patchText('[data-role="enemy-level"]', `:L${opp.level}`);
     this._syncHpDisplay('enemy', opp);
     this._patchHtml('enemyTypesHtml', '[data-role="enemy-types"]', this._renderTypePills(opp));
+    this._patchHtml('enemyStagesHtml', '[data-role="enemy-stages-host"]', enemyStageRowHtml, true);
     this._patchHtml('enemyVolatilesHtml', '[data-role="enemy-volatiles-host"]', this._renderVolatileBadges(state.enemyVolatiles), true);
 
     const playerStatusHtml = this._renderStatusPill(player);

@@ -325,8 +325,7 @@ export default defineConfig({
           const normalized = chunkPathFor(id.replace(/\\/g, '/').split('?')[0]);
           // three.js addons: OrbitControls is only used by the /dev/ viewers, so keep it out of
           // the vendor chunk the game preloads. GLTF/DRACO loaders + SkeletonUtils get their own
-          // chunk so they can be loaded lazily once assetLoader.js imports them dynamically
-          // (until then they are still preloaded, just cached independently of three core).
+          // chunk, which assetLoader.js imports dynamically (kept out of the boot modulepreload set).
           if (normalized.includes('/node_modules/three/examples/jsm/controls/')) {
             return 'three-dev-addons';
           }

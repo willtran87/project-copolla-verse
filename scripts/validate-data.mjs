@@ -429,6 +429,85 @@ const checkWeighted = (label, list) => {
 };
 for (const [rod, list] of Object.entries(E.FISHING_ENCOUNTERS)) checkWeighted(`fishing.${rod}`, list);
 for (const [grp, list] of Object.entries(E.SUPER_ROD_GROUPS)) checkWeighted(`super_rod.${grp}`, list);
+
+// Rates sum correctly per table.
+//  - Grass/cave/water slot tables: rollPokeredEncounter() rolls 0..255 and picks the first slot whose
+//    cumulative threshold >= roll, so the thresholds must be strictly increasing integers ending at
+//    255 (slot probabilities then sum to exactly 256/256 and no slot is unreachable).
+//  - Fishing / Super Rod tables are percentage weights: each table must sum to 100.
+{
+  const th = E.POKERED_SLOT_THRESHOLDS;
+  const okTh = Array.isArray(th) && th.length > 0 && th.every((v, i) => Number.isInteger(v) && v >= 0 && (i === 0 || v > th[i - 1])) && th[th.length - 1] === 255;
+  if (!okTh) fail('enc.rate-sum', 'POKERED_SLOT_THRESHOLDS', `thresholds ${JSON.stringify(th)} must be strictly increasing integers ending at 255`);
+  const sumW = (label, list) => {
+    const total = (list || []).reduce((a, s) => a + (Number(s.weight) || 0), 0);
+    if (Math.abs(total - 100) > 1e-9) fail('enc.rate-sum', label, `weights sum to ${total}, expected 100`);
+  };
+  for (const [rod, list] of Object.entries(E.FISHING_ENCOUNTERS)) sumW(`fishing.${rod}`, list);
+  for (const [grp, list] of Object.entries(E.SUPER_ROD_GROUPS)) sumW(`super_rod.${grp}`, list);
+}
+
+// Level ranges sane: wild levels within 2..100 (Gen-1 wild floor is 2; 1 is a data slip).
+const WILD_MIN_LEVEL = 2;
+for (const z of allZones) {
+  (z.slots || []).forEach((s, i) => {
+    if (Number.isInteger(s.level) && s.level < WILD_MIN_LEVEL) fail('enc.level-floor', `${z.id}[${i}]`, `wild level ${s.level} below ${WILD_MIN_LEVEL}`);
+  });
+}
+for (const [label, list] of [...Object.entries(E.FISHING_ENCOUNTERS).map(([k, v]) => [`fishing.${k}`, v]), ...Object.entries(E.SUPER_ROD_GROUPS).map(([k, v]) => [`super_rod.${k}`, v])]) {
+  (list || []).forEach((s, i) => {
+    if (Number.isInteger(s.level) && s.level < WILD_MIN_LEVEL) fail('enc.level-floor', `${label}[${i}]`, `wild level ${s.level} below ${WILD_MIN_LEVEL}`);
+  });
+}
+
+// Soft check: an area's levels far below / above its neighbours in progression order.
+// Tier = number of badges a player normally holds on first reaching the area (Gen-1 critical path,
+// see scripts/verify-critical-path.mjs for the derived order; 9 = post-Hall-of-Fame). Warnings only:
+// the tables are a design decision; this just flags outliers for the owner to look at.
+const ENCOUNTER_TIER = {
+  route_1: 0, route_2: 0, route_22: 0, viridian_forest: 0,
+  route_3: 1, mt_moon: 1, mt_moon_b1f: 1, mt_moon_b2f: 1, route_4: 1, route_24: 1, route_25: 1,
+  route_5: 2, route_6: 2, route_11: 2, digletts_cave: 2, route_9: 2, route_10: 2, rock_tunnel: 2,
+  route_7: 3, route_8: 3, pokemon_tower: 3, pokemon_tower_4f: 3, pokemon_tower_5f: 3, pokemon_tower_6f: 3, pokemon_tower_7f: 3,
+  route_12_15: 4, route_16_18: 4,
+  safari_zone: 4, safari_zone_center: 4, safari_zone_east: 4, safari_zone_north: 4, safari_zone_west: 4,
+  route_19_21_water: 5, cerulean_river: 5, route_21_grass: 5, power_plant: 5,
+  seafoam_islands: 5, seafoam_islands_b1f: 5, seafoam_islands_b2f: 5, seafoam_islands_b3f: 5, seafoam_islands_b4f: 5,
+  pokemon_mansion: 6,
+  route_23: 8, victory_road: 8, victory_road_2f: 8, victory_road_3f: 8,
+  cerulean_cave: 9, cerulean_cave_2f: 9, cerulean_cave_b1f: 9,
+};
+const LEVEL_SPREAD_WARN = 8; // levels outside [prevTierMean - 8, nextTierMean + 8] are flagged
+{
+  const mid = (z) => {
+    const lv = (z.slots || []).map((s) => s.level).sort((a, b) => a - b);
+    return lv.length ? (lv[(lv.length - 1) >> 1] + lv[lv.length >> 1]) / 2 : null; // median slot level
+  };
+  const byTier = new Map();
+  for (const z of allZones) {
+    if (!(z.slots || []).length) continue;
+    const t = ENCOUNTER_TIER[z.id];
+    if (t === undefined) {
+      warn('enc.tier-missing', z.id, 'encounter zone has no progression tier in validate-data ENCOUNTER_TIER (add one so its levels are compared with neighbours)');
+      continue;
+    }
+    if (!byTier.has(t)) byTier.set(t, []);
+    byTier.get(t).push(z);
+  }
+  for (const id of Object.keys(ENCOUNTER_TIER)) if (!zoneIds.has(id)) warn('enc.tier-stale', id, 'ENCOUNTER_TIER names a zone that does not exist');
+  const tiers = [...byTier.keys()].sort((a, b) => a - b);
+  const tierMean = new Map(tiers.map((t) => [t, byTier.get(t).reduce((a, z) => a + mid(z), 0) / byTier.get(t).length]));
+  for (const [i, t] of tiers.entries()) {
+    const lo = i > 0 ? tierMean.get(tiers[i - 1]) - LEVEL_SPREAD_WARN : -Infinity;
+    const hi = i < tiers.length - 1 ? tierMean.get(tiers[i + 1]) + LEVEL_SPREAD_WARN : Infinity;
+    for (const z of byTier.get(t)) {
+      const m = mid(z);
+      if (m < lo) warn('enc.level-progression', z.id, `median wild level ${m} is far below the previous progression tier (tier ${tiers[i - 1]} mean ${tierMean.get(tiers[i - 1]).toFixed(1)}; this zone is tier ${t})`);
+      else if (m > hi) warn('enc.level-progression', z.id, `median wild level ${m} is far above the next progression tier (tier ${tiers[i + 1]} mean ${tierMean.get(tiers[i + 1]).toFixed(1)}; this zone is tier ${t})`);
+    }
+  }
+  info(`level progression: tier means ${tiers.map((t) => `${t}:${tierMean.get(t).toFixed(1)}`).join(' ')}`);
+}
 const zoneOrAlias = (id) => Boolean(E.getEncounterZoneById(id));
 for (const [k, v] of Object.entries(extractConst('data/kantoEncounters.js', 'ROOM_TO_DUNGEON_ID'))) {
   if (!zoneOrAlias(v)) fail('enc.mapping', `ROOM_TO_DUNGEON_ID.${k}`, `-> '${v}' is not an encounter zone`);

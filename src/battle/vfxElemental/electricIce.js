@@ -1,5 +1,6 @@
 // Electric and ice.
 // Moved verbatim out of ../vfxElemental.js; dispatched via the HANDLERS table in ../vfxElemental.js.
+import * as THREE from 'three';
 import {
   safeDir,
   safeDist,
@@ -16,14 +17,13 @@ import {
 // ============================================================================
 
 export function playThundershock(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const boltMat = ctx.flatMat(0xfacc15, { roughness: 0.65, emissive: 0xca8a04, emissiveIntensity: 0.14 });
   const sparkMat = ctx.flatMat(0xfef08a, { roughness: 0.55 });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.72));
+    root.position.copy(windupOrigin(fromC, dir, 0.72));
     ctx.faceDir(root, dir);
     const arcs = [];
     for (const s of [-0.48, 0.48]) {
@@ -47,7 +47,7 @@ export function playThundershock(ctx, phase, fromG, fromC, toG, toC, durScale, a
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const dist = safeDist(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xfef08a, 0xfacc15, 0.22 * durScale, 0.56);
     const root = new THREE.Group();
@@ -89,16 +89,15 @@ export function playThundershock(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function playThunderbolt(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const boltMat = ctx.flatMat(0xeab308, { roughness: 0.62, emissive: 0xca8a04, emissiveIntensity: 0.15 });
   const tipMat = ctx.flatMat(0xfef9c3, { roughness: 0.55 });
   if (phase === 'windup') {
-    spawnConvergeWindup(ctx, fromC, safeDir(THREE, fromC, toC), geos.bolt, 0xfacc15, 0xfef9c3, 0.2 * durScale, 3, 0.54, 0.36);
+    spawnConvergeWindup(ctx, fromC, safeDir(fromC, toC), geos.bolt, 0xfacc15, 0xfef9c3, 0.2 * durScale, 3, 0.54, 0.36);
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const dist = safeDist(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xfef9c3, 0xeab308, 0.24 * durScale, 0.78);
     const root = new THREE.Group();
@@ -183,16 +182,15 @@ export function playThunderbolt(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function playThunder(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const cloudMat = ctx.flatMat(0x475569, { roughness: 0.92 });
   const anvilMat = ctx.flatMat(0x3b4252, { roughness: 0.92 });
   const boltMat = ctx.flatMat(0xfacc15, { roughness: 0.62, emissive: 0xca8a04, emissiveIntensity: 0.16 });
   const flashMat = ctx.flatMat(0xfef9c3, { roughness: 0.55 });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const cloud = new THREE.Group();
-    cloud.position.copy(windupOrigin(THREE, fromC, dir, 0.55)).add(new THREE.Vector3(0, 1.55, 0));
+    cloud.position.copy(windupOrigin(fromC, dir, 0.55)).add(new THREE.Vector3(0, 1.55, 0));
     for (const [x, y, z, s] of [
       [0, 0.1, 0, 0.72],
       [-0.4, 0, 0.1, 0.52],
@@ -284,7 +282,6 @@ export function playThunder(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function playThunderwave(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const ringMat = ctx.flatMat(0xfacc15, { roughness: 0.62, side: THREE.DoubleSide });
   const arcMat = ctx.flatMat(0xfef08a, { roughness: 0.58 });
@@ -354,14 +351,13 @@ export function playThunderwave(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function playVoltsurge(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const goldMat = ctx.flatMat(0xfacc15, { roughness: 0.58, emissive: 0xca8a04, emissiveIntensity: 0.14 });
   const cyanMat = ctx.flatMat(0x38bdf8, { roughness: 0.45 });
   if (phase === 'windup') {
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(root, dir);
     const coils = [];
     for (let i = 0; i < 3; i++) {
@@ -437,15 +433,14 @@ export function playVoltsurge(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 // ============================================================================
 
 export function playIcebeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   const iceMat = ctx.flatMat(0x22d3ee, { roughness: 0.28 });
   const jacketMat = ctx.flatMat(0x7dd3fc, { roughness: 0.28, transparent: true, opacity: 0.34, depthWrite: false });
   const tipMat = ctx.flatMat(0xe0f2fe, { roughness: 0.25 });
   if (phase === 'windup') {
     const flake = new THREE.Mesh(geos.snowflake || geos.star, tipMat);
-    flake.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    flake.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(flake, dir);
     ctx.add(
       flake,
@@ -542,7 +537,6 @@ export function playIcebeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function playBlizzard(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const iceMat = ctx.flatMat(0x38bdf8, { roughness: 0.32, side: THREE.DoubleSide });
   const snowMat = ctx.flatMat(0xf0f9ff, { roughness: 0.65 });
@@ -561,7 +555,7 @@ export function playBlizzard(ctx, phase, fromG, fromC, toG, toC, durScale, animO
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const dist = safeDist(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xf0f9ff, 0x38bdf8, 0.26 * durScale, 0.85);
     const root = new THREE.Group();
@@ -644,14 +638,13 @@ export function playBlizzard(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function playAurorabeam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const cols = [0x67e8f9, 0xa78bfa, 0xf472b6, 0x4ade80];
-  const dir = safeDir(THREE, fromC, toC);
+  const dir = safeDir(fromC, toC);
   if (phase === 'windup') {
     const mats = cols.slice(0, 3).map((c) => ctx.flatMat(c, { roughness: 0.48 }));
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.85));
+    root.position.copy(windupOrigin(fromC, dir, 0.85));
     ctx.faceDir(root, dir);
     const prisms = [];
     for (let i = 0; i < 3; i++) {
@@ -726,7 +719,6 @@ export function playAurorabeam(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function playMist(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase === 'windup') {
     const mat = ctx.flatMat(0xbae6fd, { roughness: 0.7 });
@@ -792,10 +784,9 @@ export function playMist(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
 }
 
 export function playHaze(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase === 'windup') {
-    spawnConvergeWindup(ctx, fromC, safeDir(THREE, fromC, toC), geos.octa, 0x64748b, 0x7c3aed, 0.22 * durScale, 4, 0.55, 0.22);
+    spawnConvergeWindup(ctx, fromC, safeDir(fromC, toC), geos.octa, 0x64748b, 0x7c3aed, 0.22 * durScale, 4, 0.55, 0.22);
     return { handled: true };
   }
   if (phase === 'status' || phase === 'travel') {

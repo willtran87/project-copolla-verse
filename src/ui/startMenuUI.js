@@ -74,7 +74,7 @@ export class StartMenuUI {
 
   /**
    * True while the menu, or the HELP screen opened from it, is showing. HELP counts as part of
-   * the Start Menu so existing `isOverlayOpen()` checks keep the world paused while it is up.
+   * the Start Menu so the game-state machine (OVERLAY) keeps the world paused while it is up.
    */
   get isOpen() {
     return this._menuOpen || Boolean(this.helpUI?.isOpen);

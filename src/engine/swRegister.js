@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * PWA glue: service worker registration + stale-chunk recovery.
  *
@@ -27,10 +28,15 @@ const STALE_CHUNK_PATTERNS = [
   /'text\/html' is not a valid JavaScript MIME type/i,
 ];
 
-/** True when `err` (Error, string or event reason) looks like a missing/stale lazy chunk. */
+/**
+ * True when `err` (Error, string or event reason) looks like a missing/stale lazy chunk.
+ * @param {unknown} err
+ * @returns {boolean}
+ */
 export function isStaleChunkError(err) {
   if (!err) return false;
-  const msg = typeof err === 'string' ? err : `${err.message || ''} ${err.name || ''}`;
+  const e = /** @type {{message?: string, name?: string}} */ (err);
+  const msg = typeof err === 'string' ? err : `${e.message || ''} ${e.name || ''}`;
   return STALE_CHUNK_PATTERNS.some((re) => re.test(msg));
 }
 
@@ -107,10 +113,17 @@ export function showUpdateBanner({
 
 let staleHandled = false;
 
-/** Listen for failed lazy-chunk loads and offer a reload. Idempotent. */
+/**
+ * Listen for failed lazy-chunk loads and offer a reload. Idempotent.
+ * @param {{onStale?: (detail: unknown) => void}} [opts]
+ */
 export function installStaleChunkRecovery({ onStale } = {}) {
-  if (typeof window === 'undefined' || window.__copollaStaleChunkRecovery) return;
-  window.__copollaStaleChunkRecovery = true;
+  if (typeof window === 'undefined') return;
+  /** Idempotence flag lives on window so a re-imported module (HMR) does not install twice. */
+  const win = /** @type {Window & {__copollaStaleChunkRecovery?: boolean}} */ (window);
+  if (win.__copollaStaleChunkRecovery) return;
+  win.__copollaStaleChunkRecovery = true;
+  /** @param {unknown} detail */
   const handle = (detail) => {
     if (staleHandled) return;
     staleHandled = true;
@@ -126,7 +139,7 @@ export function installStaleChunkRecovery({ onStale } = {}) {
   };
   // Vite fires this when a dynamic import's preload (JS or CSS) fails.
   window.addEventListener('vite:preloadError', (event) => {
-    handle(event.payload || event);
+    handle(/** @type {Event & {payload?: unknown}} */ (event).payload || event);
   });
   window.addEventListener('unhandledrejection', (event) => {
     if (isStaleChunkError(event.reason)) handle(event.reason);
@@ -151,6 +164,10 @@ async function unregisterAll() {
  * @param {object} [opts]
  * @param {(apply: () => void) => void} [opts.onUpdateReady] called when a new build is waiting;
  *        call `apply()` to activate it and reload. Default: show the update banner.
+ * @param {string} [opts.url]  service worker script URL (default './sw.js')
+ * @param {{prod:boolean, testMode:boolean, webdriver:boolean, params:URLSearchParams, hasSW:boolean}} [opts.env]
+ *        overrides environment detection (tests)
+ * @returns {Promise<ServiceWorkerRegistration|null>}
  */
 export async function registerServiceWorker({ onUpdateReady, url = './sw.js', env } = {}) {
   if (typeof navigator === 'undefined') return null;
@@ -225,6 +242,10 @@ export async function registerServiceWorker({ onUpdateReady, url = './sw.js', en
 /**
  * Everything main.js needs, in one call. Safe to call in dev/test: it does nothing there except
  * honour `?nosw` / `?sw=1`.
+ */
+/**
+ * @param {{onStale?: (detail: unknown) => void, onUpdateReady?: (apply: () => void) => void, url?: string}} [opts]
+ * @returns {Promise<ServiceWorkerRegistration|null>}
  */
 export function initPwa(opts = {}) {
   const prod = Boolean(import.meta.env?.PROD);

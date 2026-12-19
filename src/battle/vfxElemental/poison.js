@@ -1,5 +1,6 @@
 // Poison and smoke.
 // Moved verbatim out of ../vfxElemental.js; dispatched via the HANDLERS table in ../vfxElemental.js.
+import * as THREE from 'three';
 import {
   safeDir,
   posScalar,
@@ -15,7 +16,6 @@ import {
 // ============================================================================
 
 export function playAcid(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const acidMat = ctx.flatMat(0x84cc16, { roughness: 0.45 });
   const fizzMat = ctx.flatMat(0xd9f99d, { roughness: 0.55 });
@@ -93,13 +93,12 @@ export function playAcid(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
 }
 
 export function playSludge(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const sludgeMat = ctx.flatMat(0x7e22ce, { roughness: 0.62 });
   const mireMat = ctx.flatMat(0x6b21a8, { roughness: 0.72 });
   if (phase === 'windup') {
     const clump = new THREE.Mesh(geos.icosa, sludgeMat);
-    clump.position.copy(windupOrigin(THREE, fromC, safeDir(THREE, fromC, toC), 0.75));
+    clump.position.copy(windupOrigin(fromC, safeDir(fromC, toC), 0.75));
     ctx.add(
       clump,
       0.22 * durScale,
@@ -167,16 +166,15 @@ export function playSludge(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function playSludgebomb(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const purpMat = ctx.flatMat(0x7e22ce, { roughness: 0.58 });
   const toxicMat = ctx.flatMat(0xa3e635, { roughness: 0.65 });
   if (phase === 'windup') {
-    spawnConvergeWindup(ctx, fromC, safeDir(THREE, fromC, toC), geos.icosa, 0x7e22ce, 0xa3e635, 0.2 * durScale, 4, 0.48, 0.24);
+    spawnConvergeWindup(ctx, fromC, safeDir(fromC, toC), geos.icosa, 0x7e22ce, 0xa3e635, 0.2 * durScale, 4, 0.48, 0.24);
     return { handled: true };
   }
   if (phase === 'travel') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     spawnMuzzleBurst(ctx, fromC, dir, 0xa3e635, 0x7e22ce, 0.22 * durScale, 0.65);
     const root = new THREE.Group();
     const bomb = new THREE.Group();
@@ -258,13 +256,12 @@ export function playSludgebomb(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function playSmog(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const sootMat = ctx.flatMat(0x5b21b6, { roughness: 0.92 });
   const charMat = ctx.flatMat(0x475569, { roughness: 0.92 });
   const ashMat = ctx.flatMat(0xf97316, { roughness: 0.82 });
   if (phase === 'windup') {
-    spawnBurst(ctx, windupOrigin(THREE, fromC, safeDir(THREE, fromC, toC), 0.65), geos.icosa, [0x5b21b6, 0x475569], 4, 0.45, 0.4, 0.22 * durScale, 0.24, 4);
+    spawnBurst(ctx, windupOrigin(fromC, safeDir(fromC, toC), 0.65), geos.icosa, [0x5b21b6, 0x475569], 4, 0.45, 0.4, 0.22 * durScale, 0.24, 4);
     return { handled: true };
   }
   if (phase === 'travel' || phase === 'status' || phase === 'impact') {
@@ -317,15 +314,14 @@ export function playSmog(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) 
 }
 
 export function playPoisongas(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const canMat = ctx.flatMat(0x6b21a8, { roughness: 0.52 });
   const gasMatA = ctx.flatMat(0x9333ea, { roughness: 0.88, dynamicOpacity: true, transparent: true, opacity: 0.65, depthWrite: false });
   const gasMatB = ctx.flatMat(0xc084fc, { roughness: 0.88, dynamicOpacity: true, transparent: true, opacity: 0.56, depthWrite: false });
   if (phase === 'windup') {
-    const dir = safeDir(THREE, fromC, toC);
+    const dir = safeDir(fromC, toC);
     const root = new THREE.Group();
-    root.position.copy(windupOrigin(THREE, fromC, dir, 0.75));
+    root.position.copy(windupOrigin(fromC, dir, 0.75));
     ctx.faceDir(root, dir);
     for (const sx of [-0.36, 0.36]) {
       const can = new THREE.Mesh(geos.cyl, canMat);
@@ -392,7 +388,6 @@ export function playPoisongas(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function playToxic(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const skullMat = ctx.flatMat(0x6b21a8, { roughness: 0.55 });
   const boneMat = ctx.flatMat(0xe2e8f0, { roughness: 0.65 });
@@ -467,13 +462,12 @@ export function playToxic(ctx, phase, fromG, fromC, toG, toC, durScale, animOff)
 }
 
 export function playSmokescreen(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   const darkMat = ctx.flatMat(0x475569, { roughness: 0.92 });
   const slateMat = ctx.flatMat(0x64748b, { roughness: 0.92 });
   if (phase === 'windup') {
     const pellet = new THREE.Mesh(geos.octa, darkMat);
-    pellet.position.copy(windupOrigin(THREE, fromC, safeDir(THREE, fromC, toC), 0.75));
+    pellet.position.copy(windupOrigin(fromC, safeDir(fromC, toC), 0.75));
     ctx.add(
       pellet,
       0.22 * durScale,
@@ -529,7 +523,6 @@ export function playSmokescreen(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function playAcidarmor(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const THREE = ctx.THREE;
   const { geos } = ctx;
   if (phase !== 'status' && phase !== 'windup') return null;
   const gelMat = ctx.flatMat(0xa855f7, { roughness: 0.22, dynamicOpacity: true, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });

@@ -1,5 +1,6 @@
 // Throws / stomps / bones / projectiles / explosions.
 // Moved verbatim out of ../vfxPhysical.js; dispatched via the HANDLERS table in ../vfxPhysical.js.
+import * as THREE from 'three';
 import {
   popEnv,
   fadeOut,
@@ -17,7 +18,7 @@ import {
 } from './shared.js';
 
 export function handleSubmission(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'travel') {
     const goldMat = ctx.flatMat(0xf59e0b, { roughness: 0.52 });
     const coil = new THREE.Mesh(geos.torusCoil, goldMat);
@@ -42,7 +43,7 @@ export function handleSubmission(ctx, phase, fromG, fromC, toG, toC, durScale, a
     const shackle = new THREE.Mesh(geos.lockShackle, goldMat);
     shackle.position.y = 0.25;
     shackle.scale.setScalar(1.32);
-    const crater = makeFlatRingMesh(THREE, geos, dustMat);
+    const crater = makeFlatRingMesh(geos, dustMat);
     crater.position.y = toG.y - toC.y + 0.06;
     const stars = [];
     for (let i = 0; i < (animOff ? 3 : 5); i++) {
@@ -70,10 +71,10 @@ export function handleSubmission(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleSeismictoss(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const skyMat = ctx.flatMat(0x38bdf8, { roughness: 0.55, side: THREE.DoubleSide });
-    const ring = makeFlatRingMesh(THREE, geos, skyMat);
+    const ring = makeFlatRingMesh(geos, skyMat);
     ring.position.copy(fromG).add(new THREE.Vector3(0, 0.08, 0));
     ctx.add(ring, 0.2 * durScale, (t) => {
       ring.position.y = fromG.y + 0.08 + t * 1.45;
@@ -120,7 +121,7 @@ export function handleSeismictoss(ctx, phase, fromG, fromC, toG, toC, durScale, 
       patch.scale.setScalar(cs);
       globe.add(patch);
     }
-    const crater = makeFlatRingMesh(THREE, geos, dustMat);
+    const crater = makeFlatRingMesh(geos, dustMat);
     crater.position.y = -0.5;
     root.add(globe, crater);
     ctx.add(root, 0.56 * durScale, (t) => {
@@ -137,10 +138,10 @@ export function handleSeismictoss(ctx, phase, fromG, fromC, toG, toC, durScale, 
 }
 
 export function handleStomp(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'travel') {
     const stoneMat = ctx.flatMat(0x78716c, { roughness: 0.85 });
-    const boot = buildBoot(THREE, geos, stoneMat, stoneMat, 1.1);
+    const boot = buildBoot(geos, stoneMat, stoneMat, 1.1);
     const dur = (animOff ? 0.08 : 0.19) * durScale;
     ctx.add(boot, dur, (t) => {
       boot.position.lerpVectors(fromC, toC, t);
@@ -156,7 +157,7 @@ export function handleStomp(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 
     const foot = new THREE.Mesh(getFootGeo(geos), rockMat);
     foot.scale.set(1.3, 0.8, 1.3);
-    const stamp = makeFlatRingMesh(THREE, geos, stampMat);
+    const stamp = makeFlatRingMesh(geos, stampMat);
     stamp.position.y = 0.06;
     const chunks = [];
     const n = animOff ? 4 : 6;
@@ -194,7 +195,7 @@ export function handleStomp(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function handleBodyslam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'travel') {
     const amberMat = ctx.flatMat(0xfde68a, { roughness: 0.75 });
     const dome = new THREE.Mesh(geos.icosa, amberMat);
@@ -216,9 +217,9 @@ export function handleBodyslam(ctx, phase, fromG, fromC, toG, toC, durScale, ani
     const belly = new THREE.Mesh(geos.shellDome, bellyMat);
     belly.position.y = 0.08;
     belly.scale.set(1.45, 0.65, 1.45);
-    const shockA = makeFlatRingMesh(THREE, geos, dustMat);
+    const shockA = makeFlatRingMesh(geos, dustMat);
     shockA.position.y = 0.05;
-    const shockB = makeFlatRingMesh(THREE, geos, dustMat);
+    const shockB = makeFlatRingMesh(geos, dustMat);
     shockB.position.y = 0.08;
     const rubble = [];
     const n = animOff ? 5 : 8;
@@ -253,7 +254,7 @@ export function handleBodyslam(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleHeadbutt(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const ivoryMat = ctx.flatMat(0xf5f1e6, { roughness: 0.6 });
@@ -301,7 +302,7 @@ export function handleHeadbutt(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleSkullbash(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'charge') {
     const steelMat = ctx.flatMat(0x94a3b8, { roughness: 0.45, metalness: 0.5, transparent: true, opacity: 0.4, depthWrite: false });
@@ -383,7 +384,7 @@ export function handleSkullbash(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleQuickattack(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const cyanMat = ctx.flatMat(0xbae6fd, { roughness: 0.45, transparent: true, opacity: 0.85, dynamicOpacity: true });
@@ -440,10 +441,10 @@ export function handleQuickattack(ctx, phase, fromG, fromC, toG, toC, durScale, 
 }
 
 export function handleBoneclub(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'travel') {
     const boneMat = ctx.flatMat(0xf5f1e6, { roughness: 0.76 });
-    const root = buildBoneMesh(THREE, geos, boneMat);
+    const root = buildBoneMesh(geos, boneMat);
     const dur = (animOff ? 0.08 : 0.21) * durScale;
     ctx.add(root, dur, (t) => {
       root.position.lerpVectors(fromC, toC, t);
@@ -458,7 +459,7 @@ export function handleBoneclub(ctx, phase, fromG, fromC, toG, toC, durScale, ani
     const dustMat = ctx.flatMat(0xd6d3d1, { roughness: 0.88, side: THREE.DoubleSide });
     const root = new THREE.Group();
     root.position.copy(toC);
-    const hitBone = buildBoneMesh(THREE, geos, boneMat);
+    const hitBone = buildBoneMesh(geos, boneMat);
     hitBone.scale.setScalar(1.22);
     const ring = new THREE.Mesh(geos.ringHex, dustMat);
     root.add(hitBone, ring);
@@ -474,11 +475,11 @@ export function handleBoneclub(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleBonemerang(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'travel') {
     const boneMat = ctx.flatMat(0xf5f1e6, { roughness: 0.75 });
     const capMat = ctx.flatMat(0xe7e5e4, { roughness: 0.8 });
-    const root = buildBoneMesh(THREE, geos, boneMat, capMat);
+    const root = buildBoneMesh(geos, boneMat, capMat);
     root.scale.setScalar(1.15);
     const dur = (animOff ? 0.2 : 0.54) * durScale;
     ctx.add(root, dur, (t) => {
@@ -496,7 +497,7 @@ export function handleBonemerang(ctx, phase, fromG, fromC, toG, toC, durScale, a
     const arcMat = ctx.flatMat(0xfef3c7, { roughness: 0.65 });
     const root = new THREE.Group();
     root.position.copy(toC);
-    const bone = buildBoneMesh(THREE, geos, boneMat);
+    const bone = buildBoneMesh(geos, boneMat);
     const arc = new THREE.Mesh(geos.crescent, arcMat);
     arc.rotation.x = Math.PI * 0.5;
     root.add(bone, arc);
@@ -512,7 +513,7 @@ export function handleBonemerang(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handlePayday(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'travel') {
     const goldMat = ctx.flatMat(0xfacc15, { roughness: 0.34, metalness: 0.6 });
     const root = new THREE.Group();
@@ -569,7 +570,7 @@ export function handlePayday(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function handleBarrage(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'travel') {
     const orbMat = ctx.flatMat(0xfca5a5, { roughness: 0.7 });
     const seedMat = ctx.flatMat(0xfef3c7, { roughness: 0.72 });
@@ -629,7 +630,7 @@ export function handleBarrage(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function handleEggbomb(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'travel') {
     const eggMat = ctx.flatMat(0xfef3c7, { roughness: 0.65 });
     const spotMat = ctx.flatMat(0xfda4af, { roughness: 0.7 });
@@ -687,7 +688,7 @@ export function handleEggbomb(ctx, phase, fromG, fromC, toG, toC, durScale, anim
 }
 
 export function handleSwift(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const dir = safeDir(fromC, toC, new THREE.Vector3());
     const goldMat = ctx.flatMat(0xfacc15, { roughness: 0.45 });
@@ -763,7 +764,7 @@ export function handleSwift(ctx, phase, fromG, fromC, toG, toC, durScale, animOf
 }
 
 export function handleExplosion(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const dir = safeDir(fromC, toC, new THREE.Vector3());
     const coreMat = ctx.flatMat(0xdc2626, { roughness: 0.55, emissive: 0xdc2626, emissiveIntensity: 0.14 });
@@ -810,7 +811,7 @@ export function handleExplosion(ctx, phase, fromG, fromC, toG, toC, durScale, an
     const fireball = new THREE.Mesh(geos.icosa, coreMat);
     const cap = new THREE.Mesh(geos.icosa, smokeMat);
     cap.position.y = 0.9;
-    const ringA = makeFlatRingMesh(THREE, geos, ringMat);
+    const ringA = makeFlatRingMesh(geos, ringMat);
     ringA.position.y = toG.y - toC.y + 0.08;
     const shrapnel = [];
     const sn = animOff ? 6 : 10;
@@ -849,7 +850,7 @@ export function handleExplosion(ctx, phase, fromG, fromC, toG, toC, durScale, an
 }
 
 export function handleSelfdestruct(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const dir = safeDir(fromC, toC, new THREE.Vector3());
     const whiteMat = ctx.flatMat(0xfef9c3, { roughness: 0.45 });

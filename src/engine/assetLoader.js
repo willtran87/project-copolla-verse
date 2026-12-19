@@ -1,7 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { createGetAnchorWorldPos } from './assetLoader/anchors.js';
 import { applyJuiceMotion, JUICE_DURATIONS } from './assetLoader/juiceMotion.js';
 import { applyBoneScale, holdEnv } from './assetLoader/poseMath.js';
@@ -49,18 +46,59 @@ function resolveAssetUrl(url) {
   return `${base.replace(/\/+$/, '')}/${clean}`;
 }
 
-const dracoLoader = new DRACOLoader();
-dracoLoader.setDecoderPath(resolveAssetUrl('/draco/'));
-dracoLoader.setDecoderConfig({ type: 'wasm' });
-dracoLoader.setWorkerLimit(
-  typeof navigator !== 'undefined' ? Math.min(4, navigator.hardwareConcurrency || 2) : 2
-);
-if (typeof window !== 'undefined' && typeof Worker !== 'undefined') {
-  dracoLoader.preload();
+/**
+ * GLTFLoader + DRACOLoader + SkeletonUtils live in their own `three-loaders` chunk (vite.config.js)
+ * and are imported dynamically, so they are not part of the boot modulepreload set and do not
+ * delay the first module evaluation. Boot needs models straight away, so in a browser the import
+ * is started as soon as this module evaluates (in parallel with the rest of startup); until it
+ * resolves, preloadModel() waits on it. `_loaders` is set once ready so later loads stay sync.
+ */
+let _loaders = null; // { loader: GLTFLoader, cloneSkinned: SkeletonUtils.clone } once loaded
+let _loadersPromise = null;
+
+function loadGltfLoaders() {
+  if (_loaders) return Promise.resolve(_loaders);
+  if (_loadersPromise) return _loadersPromise;
+  // Destructure inside each .then() so Rollup can still tree-shake the dynamically imported
+  // modules (SkeletonUtils is only needed for clone()).
+  _loadersPromise = Promise.all([
+    import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => GLTFLoader),
+    import('three/examples/jsm/loaders/DRACOLoader.js').then(({ DRACOLoader }) => DRACOLoader),
+    import('three/examples/jsm/utils/SkeletonUtils.js').then(({ clone }) => clone),
+  ])
+    .then(([GLTFLoader, DRACOLoader, cloneSkinned]) => {
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath(resolveAssetUrl('/draco/'));
+      dracoLoader.setDecoderConfig({ type: 'wasm' });
+      dracoLoader.setWorkerLimit(
+        typeof navigator !== 'undefined' ? Math.min(4, navigator.hardwareConcurrency || 2) : 2
+      );
+      if (typeof window !== 'undefined' && typeof Worker !== 'undefined') {
+        dracoLoader.preload();
+      }
+      const loader = new GLTFLoader();
+      loader.setDRACOLoader(dracoLoader);
+      _loaders = { loader, cloneSkinned };
+      return _loaders;
+    })
+    .catch((err) => {
+      // e.g. a stale chunk after a redeploy: let the next model request try the import again.
+      _loadersPromise = null;
+      throw err;
+    });
+  return _loadersPromise;
 }
 
-const loader = new GLTFLoader();
-loader.setDRACOLoader(dracoLoader);
+if (typeof window !== 'undefined') {
+  // Failures surface (and are retried) through preloadModel()'s fallback path.
+  loadGltfLoaders().catch(() => {});
+}
+
+function loadGltf(resolvedUrl) {
+  if (_loaders) return _loaders.loader.loadAsync(resolvedUrl);
+  return loadGltfLoaders().then(({ loader }) => loader.loadAsync(resolvedUrl));
+}
+
 const cache = new Map();
 
 const MAX_CREATURE_CACHE = 32;
@@ -222,8 +260,7 @@ export function preloadModel(url) {
   };
   cache.set(url, rec);
 
-  rec.promise = loader
-    .loadAsync(resolved)
+  rec.promise = loadGltf(resolved)
     .then(async (gltf) => {
       _failedLoads.delete(url);
       const root = gltf.scene || gltf.scenes[0];
@@ -375,7 +412,9 @@ export async function instantiateModel(
     root.add(sceneClone);
   } else {
     const { gltf, rawBox, rawSize, rawCenter } = entry;
-    sceneClone = SkeletonUtils.clone(gltf.scene || gltf.scenes[0]);
+    // A loaded (non-fallback) entry implies the loaders chunk resolved, so this stays synchronous.
+    const { cloneSkinned } = _loaders || (await loadGltfLoaders());
+    sceneClone = cloneSkinned(gltf.scene || gltf.scenes[0]);
 
     let scale = 1.0;
     if (targetHeight !== null && rawSize.y > 1e-4) {

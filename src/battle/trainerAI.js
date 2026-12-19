@@ -1,5 +1,5 @@
 import { getTypeEffectiveness } from '../data/types.js';
-import { fixedDamageKind, fixedMoveDamage, stageMult } from './battleMath.js';
+import { fixedDamageKind, fixedMoveDamage, isSpecialMove, stageMult } from './battleMath.js';
 
 function getTypes(creature) {
   if (!creature) return ['Normal'];
@@ -50,7 +50,7 @@ function estimateDamage(attacker, defender, move) {
 
   const atkTypes = getTypes(attacker);
   const stab = atkTypes.includes(move.type) ? 1.5 : 1.0;
-  const isSpecial = move.category === 'special';
+  const isSpecial = isSpecialMove(move);
 
   const atkStage = attacker?.[isSpecial ? 'spAtkStage' : 'atkStage'] || 0;
   const defStage = defender?.[isSpecial ? 'spDefStage' : 'defStage'] || 0;
@@ -262,7 +262,7 @@ export function chooseEnemyMove(enemy, player, trainer = null, battleState = {})
         score -= 92;
       } else if (tactical) {
         const playerHasPhys = Array.isArray(player?.moves)
-          ? player.moves.some((pm) => pm.category === 'physical' && (pm.power || 0) > 0)
+          ? player.moves.some((pm) => !isSpecialMove(pm) && pm.category !== 'status' && (pm.power || 0) > 0)
           : true;
         score += enemyHpRatio > 0.45 ? (playerHasPhys ? 26 : 14) : -10;
       }
@@ -273,7 +273,7 @@ export function chooseEnemyMove(enemy, player, trainer = null, battleState = {})
         score -= 92;
       } else if (tactical) {
         const playerHasSpec = Array.isArray(player?.moves)
-          ? player.moves.some((pm) => pm.category === 'special' && (pm.power || 0) > 0)
+          ? player.moves.some((pm) => isSpecialMove(pm) && pm.category !== 'status' && (pm.power || 0) > 0)
           : true;
         score += enemyHpRatio > 0.45 ? (playerHasSpec ? 26 : 14) : -10;
       }

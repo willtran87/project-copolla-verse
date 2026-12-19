@@ -6,6 +6,7 @@ import { SPECIES } from '../../data/creatures.js';
 import { TILE_SIZE, TILE_CODES, getPokeredTile } from '../../data/pokeredWorldGrid.js';
 import { ITEMS } from '../../data/items.js';
 import { HM_REQUIREMENTS, WATER_PROBE_DISTS } from './shared.js';
+import { hmGateLabel } from '../../data/hmGates.js';
 
 export const interactionMethods = {
   _updateInteractionPrompt() {
@@ -235,17 +236,15 @@ export const interactionMethods = {
         bestDist = Math.sqrt(dSq);
         bushLim = bestDist;
         bushLimSq = dSq;
-        const canCut =
-          this.keyItems.has('hm01_cut') &&
-          this.badges.has(HM_REQUIREMENTS.hm01_cut || 'cascade_badge');
+        const hasCutHm = this.keyItems.has('hm01_cut');
+        const hasCutBadge = this.badges.has(HM_REQUIREMENTS.hm01_cut || 'cascade_badge');
+        const canCut = hasCutHm && hasCutBadge;
         best = {
           kind: 'cut_bush',
           id: b.id,
           bush: b.data,
           canCut,
-          label: canCut
-            ? 'Cut Bush (HM01 Cut)'
-            : 'Thorny Tree (Needs HM01 Cut + Cascade Badge)',
+          label: hmGateLabel('cut', hasCutHm, hasCutBadge),
         };
       }
     }
@@ -294,10 +293,9 @@ export const interactionMethods = {
         if ((wtx !== ptx || wtz !== ptz) && this._isTileSolid(wtx, wtz)) break;
       }
       if (facingWater) {
-        const canSurf =
-          facingSurfZoneWater &&
-          this.keyItems.has('hm03_surf') &&
-          this.badges.has(HM_REQUIREMENTS.hm03_surf || 'soul_badge');
+        const hasSurfHm = this.keyItems.has('hm03_surf');
+        const hasSurfBadge = this.badges.has(HM_REQUIREMENTS.hm03_surf || 'soul_badge');
+        const canSurf = facingSurfZoneWater && hasSurfHm && hasSurfBadge;
         const rodId = this.keyItems.has('super_rod')
           ? 'super_rod'
           : this.keyItems.has('good_rod')
@@ -309,10 +307,8 @@ export const interactionMethods = {
         best = {
           kind: 'water_edge',
           id: 'surf_water',
-          label: canSurf
-            ? 'Use HM03 Surf'
-            : facingSurfZoneWater
-            ? 'Deep Water (Needs HM03 Surf + Soul Badge)'
+          label: facingSurfZoneWater
+            ? hmGateLabel('surf', hasSurfHm, hasSurfBadge)
             : canFish
             ? 'Fish Here (Non-Surfable Waters)'
             : 'Deep Water (Non-Surfable)',

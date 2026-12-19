@@ -262,6 +262,10 @@ export const trainerSightMethods = {
     this.trainer?.play('Idle');
     if (!t.inst) this._ensureEntityModel(t);
 
+    // Record the post (position AND original facing) before turning towards the player, like the
+    // indoor alert, so a trainer that returns to its post faces its original direction again.
+    if (!t._approachHome) t._approachHome = { x: t.x, z: t.z, yaw: t.yaw };
+
     const dx = this.trainerPos.x - t.x;
     const dz = this.trainerPos.z - t.z;
     if (dx * dx + dz * dz > 1e-4) {
@@ -291,7 +295,6 @@ export const trainerSightMethods = {
       label: `! ${displayName} spotted you!`,
     });
 
-    if (!t._approachHome) t._approachHome = { x: t.x, z: t.z, yaw: t.yaw };
     this._trainerApproach = {
       trainerEntity: t,
       phase: 'alert',

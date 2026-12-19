@@ -145,6 +145,8 @@ export class SlotsUI {
     this._autoStopTimer = null;
     this._payoutTimer = null;
     this._pendingPayout = 0;
+    /** Balance shown while the payout counts up (display only; state.coins is already credited). */
+    this._displayCoins = null;
     this._popLayer = null;
     this._kb = new KbCursor(() => this.el, '.slots-card button', {
       preferred: () => this.el.querySelector('#btn-slot-spin:not([disabled])'),
@@ -211,24 +213,25 @@ export class SlotsUI {
     this.handlers.onClose?.();
   }
 
+  /**
+   * Stop the coin-count animation. Purely visual: the win was already credited to state.coins
+   * (and saved) in _finishSpin, so this only snaps the displayed balance to the real one.
+   */
   _flushPayout() {
     if (this._payoutTimer) {
       clearInterval(this._payoutTimer);
       this._payoutTimer = null;
     }
-    if (this._pendingPayout > 0 && this.state) {
-      this.state.coins = Math.min(this._maxCoins(), (this.state.coins ?? 0) + this._pendingPayout);
-      this._pendingPayout = 0;
-      this._payoutDirty = false;
-      this.handlers.onChange?.();
-    } else {
-      this._pendingPayout = 0;
-      // Ticked chunks were credited after _finishSpin's onChange: persist them now.
-      if (this._payoutDirty) {
-        this._payoutDirty = false;
-        this.handlers.onChange?.();
-      }
+    this._pendingPayout = 0;
+    if (this._displayCoins != null) {
+      this._displayCoins = null;
+      this._paintCoinPill(this.state?.coins ?? 0);
     }
+  }
+
+  _paintCoinPill(value) {
+    const pill = this.el?.querySelector?.('.coin-pill');
+    if (pill) pill.textContent = `🪙 ${(Number(value) || 0).toLocaleString()} Coins`;
   }
 
   _maxCoins() {
@@ -407,8 +410,12 @@ export class SlotsUI {
       const won = Math.min(this.bet * mult, room);
       this.feedbackMsg = `🎉 ${label} — Won ${won.toLocaleString()} Coins (${mult}×)!`;
       audio.playSlotWin?.() ?? audio.playBadge?.();
+      // Credit the whole win now so the save below already has it (a reload during the
+      // coin-count animation keeps the win); the ticking balance is display-only.
+      const before = this.state?.coins ?? 0;
+      if (this.state) this.state.coins = before + won;
+      this._displayCoins = before;
       this._pendingPayout = won;
-      this._payoutDirty = false;
       const step = Math.max(1, Math.ceil(won / 24));
       let tickCount = 0;
       this._payoutTimer = setInterval(() => {
@@ -417,17 +424,13 @@ export class SlotsUI {
           return;
         }
         const chunk = Math.min(this._pendingPayout, step);
-        this.state.coins = (this.state.coins ?? 0) + chunk;
+        this._displayCoins += chunk;
         this._pendingPayout -= chunk;
-        this._payoutDirty = true;
         tickCount += 1;
         if (tickCount % 2 === 1) {
           audio.playExpTick?.();
         }
-        const pill = this.el.querySelector('.coin-pill');
-        if (pill) {
-          pill.textContent = `🪙 ${(this.state.coins ?? 0).toLocaleString()} Coins`;
-        }
+        this._paintCoinPill(this._displayCoins);
         if (this._pendingPayout <= 0) {
           this._flushPayout();
         }
@@ -611,7 +614,7 @@ export class SlotsUI {
           </div>
           <div class="slots-balances">
             <div class="money-pill">₽ ${money.toLocaleString()}</div>
-            <div class="coin-pill">🪙 ${coins.toLocaleString()} Coins</div>
+            <div class="coin-pill">🪙 ${(this._displayCoins ?? coins).toLocaleString()} Coins</div>
             <button type="button" class="hud-btn close" id="btn-close-slots" ${spinning ? 'disabled' : ''}>[ESC] LEAVE</button>
           </div>
         </div>

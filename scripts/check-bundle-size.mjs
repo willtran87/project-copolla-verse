@@ -4,19 +4,26 @@
  *
  *   node scripts/check-bundle-size.mjs [--dist dist] [--json]
  *
- * Exits 1 when any budget below is exceeded. Budgets are raw (minified, uncompressed) bytes
- * unless marked gzip. They were set on 2026-12-19 from the then-current build plus ~10%
- * headroom; when a PR legitimately needs more, raise the number here in the same PR and say why.
+ * The build folder defaults to $COPOLLA_OUT_DIR (same variable vite.config.js builds into),
+ * else dist/. Exits 1 when any budget below is exceeded. Budgets are raw (minified,
+ * uncompressed) bytes unless marked gzip. They were set on 2026-12-19 from the then-current build
+ * plus ~10% headroom; when a PR legitimately needs more, raise the number here in the same PR and
+ * say why.
  *
  *   Budget                        Limit        Measured at set time
  *   ----------------------------  -----------  ---------------------------------------------
- *   BOOT_JS_MAX                   2,230,000    2,025,009  entry <script> + all <link rel=modulepreload>
- *                                                         (was 3,505,497 before world/interiors/overlays
- *                                                         became lazy during the main.js split)
- *   BOOT_JS_GZIP_MAX                532,000      483,403  same set, gzip -9
- *   THREE_VENDOR_MAX                765,000      694,972  three-vendor-*.js (764,973 before the
- *                                                         OrbitControls/loaders split; must not regress)
- *   THREE_LOADERS_MAX                57,000       51,716  three-loaders-*.js (GLTF + DRACO + SkeletonUtils)
+ *   BOOT_JS_MAX                   2,065,000    1,877,103  entry <script> + all <link rel=modulepreload>
+ *                                                         (3,505,497 before world/interiors/overlays
+ *                                                         became lazy during the main.js split;
+ *                                                         2,033,021 before three tree-shaking + lazy
+ *                                                         loaders)
+ *   BOOT_JS_GZIP_MAX                488,000      443,532  same set, gzip -9 (486,519 before)
+ *   THREE_VENDOR_MAX                649,000      589,997  three-vendor-*.js (764,973 before the
+ *                                                         OrbitControls/loaders split, 694,972 before
+ *                                                         battle VFX stopped passing the THREE
+ *                                                         namespace around as a value; must not regress)
+ *   THREE_LOADERS_MAX                57,000       52,052  three-loaders-*.js (GLTF + DRACO + SkeletonUtils),
+ *                                                         now imported dynamically, so not boot
  *   APP_CHUNK_MAX                   425,000      386,160  any other single JS chunk (largest:
  *                                                         pokered-world-data)
  *   CSS_FILE_MAX                     86,000       78,538  any single CSS file
@@ -30,9 +37,9 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 export const BUDGETS = Object.freeze({
-  BOOT_JS_MAX: 2_230_000,
-  BOOT_JS_GZIP_MAX: 532_000,
-  THREE_VENDOR_MAX: 765_000,
+  BOOT_JS_MAX: 2_065_000,
+  BOOT_JS_GZIP_MAX: 488_000,
+  THREE_VENDOR_MAX: 649_000,
   THREE_LOADERS_MAX: 57_000,
   APP_CHUNK_MAX: 425_000,
   CSS_FILE_MAX: 86_000,
@@ -41,7 +48,8 @@ export const BUDGETS = Object.freeze({
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function parseArgs(argv) {
-  const args = { dist: path.resolve(__dirname, '..', 'dist'), json: false };
+  const repoRoot = path.resolve(__dirname, '..');
+  const args = { dist: path.resolve(repoRoot, process.env.COPOLLA_OUT_DIR || 'dist'), json: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--dist') args.dist = path.resolve(argv[++i]);
     else if (argv[i] === '--json') args.json = true;
@@ -140,7 +148,8 @@ function main() {
     console.error('If the growth is intended, raise the budget in scripts/check-bundle-size.mjs and explain why.');
     process.exit(1);
   }
-  console.log('\ncheck-bundle-size: all budgets met.');
+  // stderr in --json mode so stdout stays parseable JSON.
+  (args.json ? console.error : console.log)('\ncheck-bundle-size: all budgets met.');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

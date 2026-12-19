@@ -11,6 +11,7 @@ import { ITEMS } from '../../data/items.js';
 import * as extraItemsMod from '../../data/pokeredExtraItems.js';
 import { audio } from '../../engine/audio.js';
 import { STAGE_Y } from './shared.js';
+import { isCardDoorOpen, isLegacyAllDoorsOpen, listAllCardDoors } from '../dungeonBuilder/cardDoors.js';
 
 export const puzzleMethods = {
   // ---------- Puzzle State Helpers ----------
@@ -277,15 +278,57 @@ export const puzzleMethods = {
     }
   },
 
-  openSilphCardDoor() {
-    this._silphCardDoorOpen = true;
-    this._setStoryFlag('silph_card_door_open');
+  /**
+   * Unlock ONE Silph Co. card door (see ../dungeonBuilder/cardDoors.js for ids and persistence).
+   * `doorId` defaults to the door of the current 'card_key_door' prompt, else the nearest closed door
+   * in the active room (callers that predate per-door ids pass no argument).
+   * @returns {string|null} the door id that was opened
+   */
+  openSilphCardDoor(doorId = null) {
+    const id = doorId || this._resolveSilphCardDoorId();
+    if (!id) return null;
+    // Legacy save ("all doors open" via the old global flag): materialize every door before the marker
+    // turns the legacy meaning off, so nothing that was open closes again.
+    if (isLegacyAllDoorsOpen(this.state.storyFlags)) {
+      for (const d of listAllCardDoors()) this._setStoryFlag(`silph_door_open_${d.id}`);
+    }
+    // Marker first: from now on the legacy global flag (which the host may still add) is ignored.
+    this._setStoryFlag('silph_card_doors_v2');
+    this._setStoryFlag(`silph_door_open_${id}`);
     this._refreshDynamicVisuals();
     audio.playStairs?.() ?? audio.playSelect?.();
     if (this.active) {
       this._promptKey = '';
       this._updateInteractionPrompt();
     }
+    return id;
+  },
+
+  /** Door id for openSilphCardDoor() without an argument: current prompt's door, else nearest closed door. */
+  _resolveSilphCardDoorId() {
+    const room = this.rooms.get(this.activeRoomId);
+    if (!room) return null;
+    const doors = room.entities.filter((e) => e.kind === 'card_key_door' && e.cardDoorId);
+    if (!doors.length) return null;
+    const p = this.currentPrompt;
+    if (p?.kind === 'card_key_door' && p.id) {
+      const hit = doors.find((e) => e.id === p.id);
+      if (hit) return hit.cardDoorId;
+    }
+    const closed = doors.filter((e) => !isCardDoorOpen(this.state.storyFlags, e.cardDoorId));
+    if (!closed.length || !this.trainerPos) return closed[0]?.cardDoorId ?? null;
+    const lx = this.trainerPos.x - (room.offsetX || 0);
+    const lz = this.trainerPos.z;
+    let best = null;
+    let bestD = Infinity;
+    for (const e of closed) {
+      const d = Math.hypot(e.x - lx, e.z - lz);
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best.cardDoorId;
   },
 
   /** Normalized hidden-item list for an interior room (reads `POKERED_INTERIOR_HIDDEN_ITEMS[roomId]` gracefully). */

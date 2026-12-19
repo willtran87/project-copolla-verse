@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Adaptive quality controller.
  *
@@ -21,8 +22,49 @@
  * can pass fakes.
  */
 
+/** @typedef {'auto'|'high'|'medium'|'low'} QualityOverride */
+/** @typedef {'high'|'balanced'} FoliageLevel */
+/**
+ * One rung of the quality ladder.
+ * @typedef {object} QualityLevel
+ * @property {string} name
+ * @property {number} pixelRatioCap
+ * @property {number} shadowMapSize
+ * @property {boolean} shadows
+ * @property {FoliageLevel} foliage
+ */
+/**
+ * The parts of a three.js WebGLRenderer this module touches (duck-typed for tests).
+ * @typedef {object} RendererLike
+ * @property {(ratio: number) => void} setPixelRatio
+ * @property {() => number} [getPixelRatio]
+ * @property {{enabled: boolean, needsUpdate: boolean}} [shadowMap]
+ */
+/**
+ * The parts of a shadow-casting DirectionalLight this module touches.
+ * @typedef {object} LightLike
+ * @property {boolean} castShadow
+ * @property {{mapSize?: {x: number, y: number, set: (x: number, y: number) => void}, map?: {dispose?: () => void}|null}} [shadow]
+ */
+/** @typedef {{level: number, name: string, reason: string, avgMs: number|null}} QualityChangeInfo */
+/**
+ * getState() snapshot.
+ * @typedef {object} AdaptiveQualityState
+ * @property {number} level
+ * @property {string} name
+ * @property {QualityOverride} override
+ * @property {boolean} enabled
+ * @property {number|null} lastAvgMs
+ * @property {number} pixelRatio
+ * @property {boolean} shadows
+ * @property {number} shadowMapSize
+ * @property {FoliageLevel} foliage
+ */
+
+/** @type {readonly QualityOverride[]} */
 export const QUALITY_OVERRIDES = Object.freeze(['auto', 'high', 'medium', 'low']);
 
+/** @type {readonly QualityLevel[]} */
 export const DEFAULT_LEVELS = Object.freeze([
   Object.freeze({ name: 'high', pixelRatioCap: Infinity, shadowMapSize: 2048, shadows: true, foliage: 'high' }),
   Object.freeze({ name: 'high-lowres', pixelRatioCap: 1, shadowMapSize: 2048, shadows: true, foliage: 'high' }),
@@ -31,6 +73,7 @@ export const DEFAULT_LEVELS = Object.freeze([
   Object.freeze({ name: 'low', pixelRatioCap: 0.75, shadowMapSize: 1024, shadows: false, foliage: 'balanced' }),
 ]);
 
+/** @type {Record<string, string|undefined>} */
 const OVERRIDE_LEVEL_NAMES = { high: 'high', medium: 'medium', low: 'low' };
 
 const DEFAULTS = {
@@ -52,20 +95,35 @@ const DEFAULTS = {
   maxPixelRatio: 1.5,
 };
 
+/** @typedef {typeof DEFAULTS} AdaptiveQualityTuning */
+
 /**
- * @param {object} opts
- * @param {object} [opts.renderer]  three.js WebGLRenderer (uses setPixelRatio, getPixelRatio?, shadowMap)
- * @param {object} [opts.light]     shadow-casting DirectionalLight (uses castShadow, shadow.mapSize, shadow.map)
- * @param {() => number} [opts.getDevicePixelRatio]  defaults to window.devicePixelRatio || 1
- * @param {(foliage: 'high'|'balanced', level: object) => void} [opts.onFoliage]
- * @param {(info: {level: number, name: string, reason: string, avgMs: number|null}) => void} [opts.onChange]
- * @param {string} [opts.override='auto']
- * @param {Array} [opts.levels=DEFAULT_LEVELS]
- * @param {boolean} [opts.enabled=true]  when false, sample() is a no-op (e.g. test mode)
+ * Options: the renderer/light to drive, callbacks, and any AdaptiveQualityTuning number
+ * (downThresholdMs, upThresholdMs, windowSeconds, ...) to override.
+ * @typedef {Partial<AdaptiveQualityTuning> & {
+ *   renderer?: RendererLike|null,
+ *   light?: LightLike|null,
+ *   getDevicePixelRatio?: () => number,
+ *   onFoliage?: (foliage: FoliageLevel, level: QualityLevel) => void,
+ *   onChange?: (info: QualityChangeInfo) => void,
+ *   override?: string,
+ *   levels?: readonly QualityLevel[],
+ *   enabled?: boolean,
+ * }} AdaptiveQualityOptions
+ */
+
+/**
+ * @param {AdaptiveQualityOptions} [opts]
+ *   renderer: three.js WebGLRenderer (uses setPixelRatio, getPixelRatio?, shadowMap);
+ *   light: shadow-casting DirectionalLight (uses castShadow, shadow.mapSize, shadow.map);
+ *   getDevicePixelRatio: defaults to window.devicePixelRatio || 1;
+ *   override: 'auto' (default) | 'high' | 'medium' | 'low' | 'balanced';
+ *   levels: defaults to DEFAULT_LEVELS;
+ *   enabled: when false (default true), sample() is a no-op (e.g. test mode).
  */
 export function createAdaptiveQuality(opts = {}) {
   const cfg = { ...DEFAULTS };
-  for (const key of Object.keys(DEFAULTS)) {
+  for (const key of /** @type {(keyof AdaptiveQualityTuning)[]} */ (Object.keys(DEFAULTS))) {
     if (typeof opts[key] === 'number' && Number.isFinite(opts[key])) cfg[key] = opts[key];
   }
   const levels = Array.isArray(opts.levels) && opts.levels.length ? opts.levels : DEFAULT_LEVELS;
@@ -81,6 +139,7 @@ export function createAdaptiveQuality(opts = {}) {
   let enabled = opts.enabled !== false;
   let override = normalizeOverride(opts.override);
   let level = override === 'auto' ? 0 : levelIndexForOverride(override);
+  /** @type {FoliageLevel|null} */
   let appliedFoliage = null;
 
   // Window accumulation.
@@ -88,11 +147,17 @@ export function createAdaptiveQuality(opts = {}) {
   let winFrames = 0;
   let settle = 0;
   let headroomWindows = 0;
+  /** @type {number|null} */
   let lastAvgMs = null;
   // Per-level backoff: how many times a step up INTO that level failed.
+  /** @type {number[]} */
   const failedUps = new Array(levels.length).fill(0);
   let lastStepUpTo = -1; // level we last stepped up into; cleared once it survives a window.
 
+  /**
+   * @param {QualityOverride} o
+   * @returns {number}
+   */
   function levelIndexForOverride(o) {
     const name = OVERRIDE_LEVEL_NAMES[o];
     const idx = levels.findIndex((l) => l.name === name);
@@ -107,6 +172,10 @@ export function createAdaptiveQuality(opts = {}) {
     winFrames = 0;
   }
 
+  /**
+   * @param {QualityLevel} lvl
+   * @returns {number}
+   */
   function pixelRatioFor(lvl) {
     const dpr = Number(getDpr()) || 1;
     const cap = Math.min(cfg.maxPixelRatio, lvl.pixelRatioCap ?? Infinity);
@@ -147,6 +216,11 @@ export function createAdaptiveQuality(opts = {}) {
     onChange?.({ level, name: lvl.name, reason, avgMs: lastAvgMs });
   }
 
+  /**
+   * @param {number} next
+   * @param {string} reason
+   * @returns {boolean} true when the level changed
+   */
   function setLevel(next, reason) {
     const clamped = Math.max(0, Math.min(levels.length - 1, next));
     if (clamped === level) return false;
@@ -157,6 +231,7 @@ export function createAdaptiveQuality(opts = {}) {
     return true;
   }
 
+  /** @param {number} avgMs */
   function evaluateWindow(avgMs) {
     lastAvgMs = avgMs;
     if (settle > 0) {
@@ -191,7 +266,11 @@ export function createAdaptiveQuality(opts = {}) {
   }
 
   const api = {
-    /** Feed one frame's real duration in seconds. Returns the current level index. */
+    /**
+     * Feed one frame's real duration in seconds. Returns the current level index.
+     * @param {number} dtSeconds
+     * @returns {number}
+     */
     sample(dtSeconds) {
       if (!enabled || override !== 'auto') return level;
       const dt = Number(dtSeconds);
@@ -210,7 +289,11 @@ export function createAdaptiveQuality(opts = {}) {
       }
       return level;
     },
-    /** 'auto' | 'high' | 'medium' | 'low' ('balanced' = 'medium'). Applies immediately. */
+    /**
+     * 'auto' | 'high' | 'medium' | 'low' ('balanced' = 'medium'). Applies immediately.
+     * @param {unknown} next  anything else means 'auto'
+     * @returns {AdaptiveQualityState}
+     */
     setOverride(next) {
       const o = normalizeOverride(next);
       override = o;
@@ -248,6 +331,7 @@ export function createAdaptiveQuality(opts = {}) {
     resetWindow() {
       resetWindow();
     },
+    /** @param {unknown} on */
     setEnabled(on) {
       enabled = Boolean(on);
       resetWindow();
@@ -255,6 +339,7 @@ export function createAdaptiveQuality(opts = {}) {
     get enabled() {
       return enabled;
     },
+    /** @returns {AdaptiveQualityState} */
     getState: () => ({
       level,
       name: levels[level].name,
@@ -273,7 +358,13 @@ export function createAdaptiveQuality(opts = {}) {
   return api;
 }
 
+/**
+ * @param {unknown} value
+ * @returns {QualityOverride}
+ */
 export function normalizeOverride(value) {
   if (value === 'balanced') return 'medium';
-  return QUALITY_OVERRIDES.includes(value) ? value : 'auto';
+  return /** @type {readonly unknown[]} */ (QUALITY_OVERRIDES).includes(value)
+    ? /** @type {QualityOverride} */ (value)
+    : 'auto';
 }

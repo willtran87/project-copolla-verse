@@ -24,7 +24,8 @@ import {
   state,
 } from '../game/state.js';
 import { clearBattleTransition, playBattleTransition } from '../game/transitions.js';
-import { isOverlayOpen, showBattleUIWhenReady } from '../game/overlays.js';
+import { showBattleUIWhenReady } from '../game/overlays.js';
+import { gameState, GS } from '../game/gameState.js';
 import { ensureCatchModalUI, ensureHallOfFameUI } from '../game/lazyUI.js';
 import { saveGame } from './saveFlow.js';
 import { healParty, recordVisitedLandmark, syncInteriorsState, syncOverworldState } from '../game/worldSync.js';
@@ -76,8 +77,7 @@ export function recoverFromFailedBattleStart(err) {
 }
 
 export async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', staticId = null, biome = null } = {}) {
-  const canEncounter = state.mode === 'OVERWORLD' || state.mode === 'INTERIOR';
-  if (!canEncounter || isOverlayOpen() || G.isBattleTransitioning || G.isRoomTransitioning) return;
+  if (!gameState.canEncounter()) return;
   // Never send a 0-HP creature out (e.g. a save written with an all-fainted party).
   if (!(state.party || []).some((c) => c && (c.hp ?? 0) > 0)) return;
   if (
@@ -89,7 +89,21 @@ export async function startWildEncounter(speciesId, level, wildRef, { mode = 'wi
     startSafariEncounter(speciesId, level);
     return;
   }
-  G.isBattleTransitioning = true;
+  const release = gameState.hold(GS.TRANSITION, 'battleStart');
+  if (!release) return;
+  try {
+    await runWildBattleStart(speciesId, level, wildRef, { mode, staticId, biome });
+  } catch (err) {
+    // Anything that throws after the mode switch (preload, swirl, startBattle) puts the
+    // player back in the field instead of leaving a dead battle.
+    recoverFromFailedBattleStart(err);
+  } finally {
+    clearBattleTransition();
+    release();
+  }
+}
+
+async function runWildBattleStart(speciesId, level, wildRef, { mode, staticId, biome }) {
   const fromInterior = state.mode === 'INTERIOR';
   state.returnLocationId = fromInterior ? state.locationId || G.interiors?.activeRoomId || 'prof_lab' : 'overworld';
   state.returnInteriorPos =
@@ -140,43 +154,35 @@ export async function startWildEncounter(speciesId, level, wildRef, { mode = 'wi
     biome ||
     (fromInterior ? getDungeonEncounterZone(state.returnLocationId)?.biome || 'cave' : getBiomeAt(px, pz));
 
-  try {
-    await G.battle.startBattle({
-      mode,
-      party: state.party,
-      wildSpeciesId: speciesId,
-      wildLevel: level,
-      biome: mode === 'legendary' ? (resolvedBiome === 'meadow' ? 'summit' : resolvedBiome) : resolvedBiome,
-      options: state.options,
-      playerName: state.playerName,
-      rivalName: state.rivalName,
-      joedexCaught: state.joedexCaught,
-      badges: state.badges,
-      badgeCount: badgeCount(),
-      unidentifiedGhost: isUnidentifiedGhost,
-      staticId: staticId || null,
-      onStateUpdate: (bState) => {
-        // A late update after the battle ended must not re-show the battle UI (its input layer
-        // would then swallow every field key).
-        if (state.mode !== 'BATTLE') return;
-        if (G.battleUI) G.battleUI.show(bState, state.party, state.bag);
-        else showBattleUIWhenReady(bState);
-      },
-    });
-    renderer.compile(scene, camera);
-    renderer.render(scene, camera);
-    await new Promise((r) => requestAnimationFrame(r));
-  } catch (err) {
-    recoverFromFailedBattleStart(err);
-  } finally {
-    clearBattleTransition();
-    G.isBattleTransitioning = false;
-  }
+  await G.battle.startBattle({
+    mode,
+    party: state.party,
+    wildSpeciesId: speciesId,
+    wildLevel: level,
+    biome: mode === 'legendary' ? (resolvedBiome === 'meadow' ? 'summit' : resolvedBiome) : resolvedBiome,
+    options: state.options,
+    playerName: state.playerName,
+    rivalName: state.rivalName,
+    joedexCaught: state.joedexCaught,
+    badges: state.badges,
+    badgeCount: badgeCount(),
+    unidentifiedGhost: isUnidentifiedGhost,
+    staticId: staticId || null,
+    onStateUpdate: (bState) => {
+      // A late update after the battle ended must not re-show the battle UI (its input layer
+      // would then swallow every field key).
+      if (state.mode !== 'BATTLE') return;
+      if (G.battleUI) G.battleUI.show(bState, state.party, state.bag);
+      else showBattleUIWhenReady(bState);
+    },
+  });
+  renderer.compile(scene, camera);
+  renderer.render(scene, camera);
+  await new Promise((r) => requestAnimationFrame(r));
 }
 
 export async function startTrainerBattle(trainer, skipIntroDialogue = false) {
-  const canFightFromMode = state.mode === 'OVERWORLD' || state.mode === 'INTERIOR';
-  if (!trainer || !canFightFromMode || G.isBattleTransitioning || G.isRoomTransitioning) return;
+  if (!trainer || !gameState.canStartBattle()) return;
   if (state.defeatedTrainers.has(trainer.id)) return;
 
   const speakerName = formatTrainerName(trainer, state.rivalName);
@@ -211,7 +217,19 @@ export async function startTrainerBattle(trainer, skipIntroDialogue = false) {
     return;
   }
 
-  G.isBattleTransitioning = true;
+  const release = gameState.hold(GS.TRANSITION, 'battleStart');
+  if (!release) return;
+  try {
+    await runTrainerBattleStart(trainer);
+  } catch (err) {
+    recoverFromFailedBattleStart(err);
+  } finally {
+    clearBattleTransition();
+    release();
+  }
+}
+
+async function runTrainerBattleStart(trainer) {
   const fromInterior = state.mode === 'INTERIOR';
   state.returnLocationId = fromInterior ? state.locationId || G.interiors?.activeRoomId || 'prof_lab' : 'overworld';
   state.returnInteriorPos =
@@ -266,37 +284,30 @@ export async function startTrainerBattle(trainer, skipIntroDialogue = false) {
       ? 'gym'
       : getBiomeAt(tx, tz);
 
-  try {
-    await G.battle.startBattle({
-      mode: 'trainer',
-      party: state.party,
-      trainer,
-      biome: battleBiome,
-      options: state.options,
-      playerName: state.playerName,
-      rivalName: state.rivalName,
-      rivalStarterId: state.rivalStarterId,
-      starterId: state.starterId,
-      joedexCaught: state.joedexCaught,
-      badges: state.badges,
-      badgeCount: badgeCount(),
-      onStateUpdate: (bState) => {
-        // A late update after the battle ended must not re-show the battle UI (its input layer
-        // would then swallow every field key).
-        if (state.mode !== 'BATTLE') return;
-        if (G.battleUI) G.battleUI.show(bState, state.party, state.bag);
-        else showBattleUIWhenReady(bState);
-      },
-    });
-    renderer.compile(scene, camera);
-    renderer.render(scene, camera);
-    await new Promise((r) => requestAnimationFrame(r));
-  } catch (err) {
-    recoverFromFailedBattleStart(err);
-  } finally {
-    clearBattleTransition();
-    G.isBattleTransitioning = false;
-  }
+  await G.battle.startBattle({
+    mode: 'trainer',
+    party: state.party,
+    trainer,
+    biome: battleBiome,
+    options: state.options,
+    playerName: state.playerName,
+    rivalName: state.rivalName,
+    rivalStarterId: state.rivalStarterId,
+    starterId: state.starterId,
+    joedexCaught: state.joedexCaught,
+    badges: state.badges,
+    badgeCount: badgeCount(),
+    onStateUpdate: (bState) => {
+      // A late update after the battle ended must not re-show the battle UI (its input layer
+      // would then swallow every field key).
+      if (state.mode !== 'BATTLE') return;
+      if (G.battleUI) G.battleUI.show(bState, state.party, state.bag);
+      else showBattleUIWhenReady(bState);
+    },
+  });
+  renderer.compile(scene, camera);
+  renderer.render(scene, camera);
+  await new Promise((r) => requestAnimationFrame(r));
 }
 
 export function handleBattleEnd(res = {}) {
@@ -320,7 +331,7 @@ export function handleBattleEnd(res = {}) {
     const demoSpeaker = meta?.demoSpeaker || 'Old Man';
     G.battle.setActive(false);
     G.battleUI?.hide();
-    G.isBattleTransitioning = false;
+    gameState.release('battleStart');
     clearBattleTransition();
     setCameraFov(44);
     enterOverworld();
@@ -411,11 +422,13 @@ export function handleBattleEnd(res = {}) {
       const tr = TRAINERS[wonTrainerId] || meta?.trainer;
       const shouldDepart = Boolean(tr?.despawnsOnDefeat);
       state.defeatedTrainers.add(wonTrainerId);
-      if (tr?.repeatable) state.defeatedTrainers.delete(wonTrainerId);
       if (shouldDepart) {
         G.interiors?.markTrainerDeparting?.(wonTrainerId);
       }
       G.overworld.markTrainerDefeated(wonTrainerId, { deferDeparture: shouldDepart });
+      // After markTrainerDefeated: the overworld writes the shared defeatedTrainers Set, so a
+      // repeatable trainer is removed again here or the rematch would be saved as beaten.
+      if (tr?.repeatable) state.defeatedTrainers.delete(wonTrainerId);
       if (wonTrainerId === 'rival_lab') {
         state.labRivalDone = true;
         G.interiors?.markTrainerDeparting?.('rival_lab');
@@ -661,7 +674,16 @@ export function handleBattleEnd(res = {}) {
           state.mode = 'HALL_OF_FAME';
           input.releaseAll();
           audio.playMusic('hallOfFame');
-          ensureHallOfFameUI().then((ui) => ui.open(state));
+          ensureHallOfFameUI()
+            .then((ui) => ui.open(state))
+            .catch(() => {
+              // loadLazy() showed the error; don't strand the Champion in HALL_OF_FAME mode.
+              if (state.mode !== 'HALL_OF_FAME') return;
+              resetLeagueGauntlet();
+              G.overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
+              enterOverworld();
+              saveGame(false);
+            });
         };
         const runOakThenHof = () => {
           if (G.interiors?.playChampionOakEntrance) {
@@ -721,7 +743,10 @@ export function handleBattleEnd(res = {}) {
           runMovesThenEvolutions();
         },
       })
-    );
+    ).catch(() => {
+      // loadLazy() showed the error; the catch itself is already saved, carry on.
+      runMovesThenEvolutions();
+    });
   } else {
     runMovesThenEvolutions();
   }

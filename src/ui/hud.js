@@ -1,4 +1,38 @@
 import { getDisplayName } from '../data/creatures.js';
+import { hmBadgeFor, hmGateLabel } from '../data/hmGates.js';
+import { input } from '../engine/input.js';
+import { announce } from '../engine/accessibility.js';
+
+/** localStorage key: the one-time "open the menu" hint has been shown (per browser, not per save). */
+export const MENU_HINT_STORAGE_KEY = 'copolla.hint.menu.v1';
+const MENU_HINT_MS = 9000;
+
+/**
+ * Text for the one-time menu hint, using the live binding / device: touch -> on-screen START,
+ * gamepad -> START (plus the keyboard key), keyboard -> the current Menu key.
+ */
+export function menuHintText({ touch = false, gamepad = false, menuKey = 'Esc' } = {}) {
+  const key = String(menuKey || 'Esc').toUpperCase();
+  if (touch) return 'Tap START for the menu: party, bag, Joedex, save & options.';
+  if (gamepad) return `Press START (or ${key}) for the menu: party, bag, Joedex, save & options.`;
+  return `Press ${key} for the menu: party, bag, Joedex, save & options.`;
+}
+
+function readHintSeen() {
+  try {
+    return globalThis.localStorage?.getItem(MENU_HINT_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeHintSeen() {
+  try {
+    globalThis.localStorage?.setItem(MENU_HINT_STORAGE_KEY, '1');
+  } catch {
+    /* storage unavailable: the hint may show again next session */
+  }
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -68,6 +102,63 @@ function ensureHudExtraStyles() {
       border-color: #a16207;
       color: #713f12;
     }
+    .hud-mode-pill.dark {
+      background: #1e1b4b;
+      border-color: #a5b4fc;
+      color: #e0e7ff;
+      white-space: normal;
+      max-width: 340px;
+    }
+    .hud-first-hint {
+      position: absolute;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: min(520px, calc(100vw - 24px));
+      padding: 8px 8px 8px 14px;
+      background: var(--red-bg-alt, #f8f8f0);
+      color: var(--red-ink, #181818);
+      border: 3px solid var(--red-ink, #181818);
+      border-radius: 4px;
+      box-shadow: 3px 3px 0 rgba(24, 24, 24, 0.35);
+      font-family: var(--font-pixel);
+      font-size: 10px;
+      line-height: 1.5;
+      pointer-events: none;
+      animation: hudHintIn 0.28s ease-out;
+    }
+    .hud-first-hint.hidden {
+      display: none;
+    }
+    .hud-first-hint-close {
+      pointer-events: auto;
+      flex: none;
+      min-width: 32px;
+      min-height: 32px;
+      font-family: inherit;
+      font-size: 10px;
+      background: transparent;
+      color: inherit;
+      border: 2px solid currentColor;
+      border-radius: 3px;
+      cursor: pointer;
+    }
+    @keyframes hudHintIn {
+      from { opacity: 0; transform: translate(-50%, -8px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    html.a11y-reduced-motion .hud-first-hint {
+      animation: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html:not(.a11y-motion-full) .hud-first-hint {
+        animation: none;
+      }
+    }
   `;
   document.head.appendChild(style);
 }
@@ -105,6 +196,10 @@ export class OverworldHUD {
         </div>
       </div>
       <div class="hud-toast hidden" id="hud-toast"></div>
+      <div class="hud-first-hint hidden" id="hud-first-hint" role="note">
+        <span class="hud-first-hint-text"></span>
+        <button type="button" class="hud-first-hint-close" aria-label="Dismiss tip">✕</button>
+      </div>
       <div class="hud-bottom-bar" id="hud-bottom-bar"></div>
     `;
 
@@ -116,6 +211,12 @@ export class OverworldHUD {
     this.toastEl = this.el.querySelector('#hud-toast');
     this.bottomBarEl = this.el.querySelector('#hud-bottom-bar');
     this.minimapCanvas = this.el.querySelector('#minimap-canvas');
+    this.firstHintEl = this.el.querySelector('#hud-first-hint');
+    this.firstHintEl?.querySelector('.hud-first-hint-close')?.addEventListener('click', () => this.dismissMenuHint());
+    this._menuHintState = readHintSeen() ? 'done' : 'pending'; // 'pending' | 'showing' | 'done'
+    this._menuHintTimer = null;
+    this._menuHintRetry = null;
+    this._menuHintUnsub = null;
 
     this.zoneName = 'Pallet Town';
     this.interactionPrompt = null; // { label, kind, ... } or string
@@ -140,6 +241,7 @@ export class OverworldHUD {
     this._lastBikeActive = false;
     this._lastSurfActive = false;
     this._lastFlashLit = false;
+    this._lastDarkLabel = '';
     this._lastBadgesCount = -1;
     this._lastMoney = NaN;
     this._prevParty = Array.from({ length: 6 }, () => ({
@@ -180,10 +282,13 @@ export class OverworldHUD {
   }
 
   setDarkCaveMode(isDark) {
-    this.darkCaveMode = Boolean(isDark);
+    const next = Boolean(isDark);
+    const changed = next !== this.darkCaveMode;
+    this.darkCaveMode = next;
     if (this.darkCaveEl) {
       this.darkCaveEl.classList.toggle('active', this.darkCaveMode);
     }
+    if (changed && this._lastState) this.render(this._lastState); // dark-cave hint pill
   }
 
   triggerPoisonFlash() {
@@ -208,6 +313,61 @@ export class OverworldHUD {
 
   hide() {
     this.el.classList.add('hidden');
+    if (this._menuHintState === 'showing') this.dismissMenuHint();
+  }
+
+  /**
+   * One-time tip: the first time the field HUD is up after the player has a starter (and no
+   * dialogue / menu is open), say how to open the menu. Remembered in localStorage once shown.
+   * Never takes focus or blocks input; dismissed by the close button, by opening the menu, or
+   * after a few seconds.
+   */
+  _maybeShowMenuHint(state) {
+    if (this._menuHintState !== 'pending' || !this.firstHintEl) return;
+    const inField = state?.mode === 'OVERWORLD' || state?.mode === 'INTERIOR';
+    if (!state?.hasStarter || !inField || this.el.classList.contains('hidden')) return;
+    const busy =
+      typeof document !== 'undefined' &&
+      document.querySelector(
+        '.dialogue-overlay:not(.hidden), .modal-backdrop:not(.hidden), .start-menu-backdrop:not(.hidden), .joedex-modal:not(.hidden)'
+      );
+    if (busy) {
+      // Try again once the dialogue / overlay closes (render() is not called every frame).
+      if (!this._menuHintRetry) {
+        this._menuHintRetry = setTimeout(() => {
+          this._menuHintRetry = null;
+          if (this._lastState) this._maybeShowMenuHint(this._lastState);
+        }, 800);
+      }
+      return;
+    }
+    const touch = typeof document !== 'undefined' && document.body?.classList.contains('has-touch-controls');
+    let gamepad = false;
+    try {
+      gamepad = Array.from(globalThis.navigator?.getGamepads?.() || []).some(Boolean);
+    } catch {
+      gamepad = false;
+    }
+    const text = menuHintText({ touch, gamepad, menuKey: input.describeAction('menu', 1) });
+    this.firstHintEl.querySelector('.hud-first-hint-text').textContent = `TIP: ${text}`;
+    this.firstHintEl.classList.remove('hidden');
+    this._menuHintState = 'showing';
+    writeHintSeen();
+    announce(`Tip: ${text}`, { queue: true });
+    this._menuHintUnsub = input.onDispatch((d) => {
+      if (Array.isArray(d?.actions) && d.actions.includes('menu')) this.dismissMenuHint();
+    });
+    this._menuHintTimer = setTimeout(() => this.dismissMenuHint(), MENU_HINT_MS);
+  }
+
+  dismissMenuHint() {
+    if (this._menuHintState !== 'showing') return;
+    this._menuHintState = 'done';
+    this.firstHintEl?.classList.add('hidden');
+    clearTimeout(this._menuHintTimer);
+    this._menuHintTimer = null;
+    this._menuHintUnsub?.();
+    this._menuHintUnsub = null;
   }
 
   setToast(msg) {
@@ -245,8 +405,17 @@ export class OverworldHUD {
       inRockTunnel &&
         (state.flashActive ??
           (hasStateToken(state.keyItems, 'hm05_flash') &&
-            hasStateToken(state.badges, 'boulder_badge')))
+            hasStateToken(state.badges, hmBadgeFor('hm05_flash') || 'boulder_badge')))
     );
+    // Dark cave without Flash: say what would light it (HM + badge from the game's requirements).
+    const darkLabel =
+      (this.darkCaveMode || inRockTunnel) && !flashLit
+        ? hmGateLabel(
+            'flash',
+            hasStateToken(state.keyItems, 'hm05_flash'),
+            hasStateToken(state.badges, hmBadgeFor('hm05_flash') || 'boulder_badge')
+          )
+        : '';
     const badgesCount =
       state.badges instanceof Set
         ? state.badges.size
@@ -303,6 +472,7 @@ export class OverworldHUD {
       isBike !== this._lastBikeActive ||
       isSurf !== this._lastSurfActive ||
       flashLit !== this._lastFlashLit ||
+      darkLabel !== this._lastDarkLabel ||
       badgesCount !== this._lastBadgesCount ||
       moneyVal !== this._lastMoney;
 
@@ -312,6 +482,7 @@ export class OverworldHUD {
       this._lastBikeActive = isBike;
       this._lastSurfActive = isSurf;
       this._lastFlashLit = flashLit;
+      this._lastDarkLabel = darkLabel;
       this._lastBadgesCount = badgesCount;
       this._lastMoney = moneyVal;
 
@@ -338,7 +509,10 @@ export class OverworldHUD {
         modePills.push(`<span class="hud-mode-pill surf" title="Surfing on Copolla waters">🌊 SURF</span>`);
       }
       if (flashLit) {
-        modePills.push(`<span class="hud-mode-pill flash" title="HM05 Flash illuminating Rock Tunnel">🔦 FLASH</span>`);
+        const flashTitle = escapeHtml(hmGateLabel('flash', true, true));
+        modePills.push(`<span class="hud-mode-pill flash" title="${flashTitle}">🔦 FLASH</span>`);
+      } else if (darkLabel) {
+        modePills.push(`<span class="hud-mode-pill dark" role="status">🌑 ${escapeHtml(darkLabel)}</span>`);
       }
       if (activeRepelSteps > 0) {
         modePills.push(
@@ -461,5 +635,6 @@ export class OverworldHUD {
     }
 
     this._hasRendered = true;
+    this._maybeShowMenuHint(state);
   }
 }

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The single input router.
  *
@@ -19,6 +20,102 @@
  *    `{ textEntry: true }`) is delivered to the top layer, flagged `ctx.textEntry`.
  *  - Gamepad (polled each animation frame while a pad is connected) and touch (via
  *    `press(action)` / `release(action)`) feed the same actions as synthetic key events.
+ */
+
+/** @typedef {import('../types.js').InputAction} InputAction */
+/** Action -> key codes. Indexed by plain strings because callers pass unchecked action names. */
+/** @typedef {Record<string, string[]>} BindingMap */
+/** @typedef {'keyboard'|'touch'|'virtual'|string} InputSource  gamepads report 'pad<N>' */
+
+/**
+ * A real KeyboardEvent, or the synthetic stand-in built for gamepad / touch actions.
+ * @typedef {object} KeyEventLike
+ * @property {string} [type]
+ * @property {string} [code]
+ * @property {string} [key]
+ * @property {boolean} [repeat]
+ * @property {any} [target]
+ * @property {boolean} [synthetic]
+ * @property {boolean} [defaultPrevented]
+ * @property {() => void} [preventDefault]
+ * @property {() => void} [stopPropagation]
+ * @property {() => void} [stopImmediatePropagation]
+ */
+
+/**
+ * Second argument of every key handler.
+ * @typedef {object} InputCtx
+ * @property {'keydown'|'keyup'} type
+ * @property {string} code
+ * @property {string|undefined} key
+ * @property {string[]} actions          every action bound to `code`
+ * @property {string|null} action        actions[0]
+ * @property {boolean} repeat
+ * @property {InputSource} source
+ * @property {boolean} textEntry         Escape / Enter delivered from a focused text field
+ * @property {string|null} layer         consumer name ('world' or a layer name)
+ * @property {(a: string) => boolean} is
+ * @property {(...as: string[]) => boolean} isAny
+ * @property {() => boolean} isDirection
+ * @property {-1|0|1} dy
+ * @property {-1|0|1} dx
+ */
+
+/** @typedef {(e: KeyEventLike, ctx: InputCtx) => unknown} KeyHandler */
+
+/**
+ * @typedef {object} LayerOpts
+ * @property {() => unknown} [isActive]  liveness check; a falsy result drops the layer
+ * @property {boolean} [textEntry]       deliver Enter from a focused text field
+ * @property {KeyHandler} [onKeyUp]
+ */
+
+/** @typedef {{name: string, handler: KeyHandler, opts: LayerOpts, id: number}} Layer */
+
+/** @typedef {{target: string, code: string, actions: string[], source: InputSource, textEntry?: boolean}} DispatchInfo */
+
+/**
+ * The window (or a test fake) the router listens on.
+ * @typedef {object} InputWindow
+ * @property {(type: string, fn: (e: any) => void, opts?: boolean|AddEventListenerOptions) => void} addEventListener
+ * @property {(type: string, fn: (e: any) => void, opts?: boolean|EventListenerOptions) => void} removeEventListener
+ * @property {(cb: FrameRequestCallback) => number} [requestAnimationFrame]
+ * @property {(id: number) => void} [cancelAnimationFrame]
+ */
+
+/**
+ * The router API (createInputRouter() / the shared `input`). Method docs are on the
+ * implementation below.
+ * @typedef {object} InputRouter
+ * @property {readonly string[]} ACTIONS
+ * @property {(target?: InputWindow|null) => InputRouter} attach
+ * @property {() => void} detach
+ * @property {(name: string, handler: KeyHandler|null|undefined, opts?: LayerOpts|null) => () => boolean} pushLayer
+ * @property {() => string[]} layerNames
+ * @property {() => boolean} hasLayers
+ * @property {() => string|null} topLayerName
+ * @property {() => boolean} isWorldFocused
+ * @property {() => void} clearLayers
+ * @property {(fn: KeyHandler|null|undefined, keyUpFn?: KeyHandler|null) => void} setWorldHandler
+ * @property {(action: InputAction|string) => boolean} isHeld
+ * @property {(code: string) => boolean} isKeyHeld
+ * @property {() => void} releaseAll
+ * @property {(code: string) => string[]} actionsForCode
+ * @property {(e: KeyEventLike) => string[]} actionsOf
+ * @property {() => BindingMap} getBindings
+ * @property {(raw: any) => BindingMap} setBindings
+ * @property {() => BindingMap} resetBindings
+ * @property {(action: InputAction|string, max?: number) => string} describeAction
+ * @property {(cb: (bindings: BindingMap) => void) => () => boolean} onBindingsChange
+ * @property {(cb: (code: string, e: KeyEventLike) => unknown) => () => void} captureNextKey
+ * @property {() => boolean} isCapturing
+ * @property {(action: InputAction|string, source?: InputSource) => void} press
+ * @property {(action: InputAction|string, source?: InputSource) => void} release
+ * @property {(action: InputAction|string, source?: InputSource) => string|null} emit
+ * @property {(t?: number) => void} poll
+ * @property {(cb: (info: DispatchInfo) => void) => () => boolean} onDispatch
+ * @property {(e: KeyEventLike) => void} _handleKeyDown  unit tests only
+ * @property {(e: KeyEventLike) => void} _handleKeyUp    unit tests only
  */
 
 export const ACTIONS = Object.freeze([
@@ -90,7 +187,11 @@ const REPEAT_INTERVAL_MS = 110;
 
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'email', 'number', 'password', 'tel', 'url', '']);
 
-/** True when the browser should receive keys untouched (typing in a field). */
+/**
+ * True when the browser should receive keys untouched (typing in a field).
+ * @param {any} target  event target (an Element, or a duck-typed fake in tests)
+ * @returns {boolean}
+ */
 export function isTextEntryTarget(target) {
   if (!target) return false;
   if (target.isContentEditable) return true;
@@ -103,6 +204,7 @@ export function isTextEntryTarget(target) {
   return false;
 }
 
+/** @type {Record<string, string|undefined>} */
 const KEY_TO_CODE = {
   ' ': 'Space',
   Enter: 'Enter',
@@ -117,6 +219,7 @@ const KEY_TO_CODE = {
   Shift: 'ShiftLeft',
 };
 
+/** @type {Record<string, string|undefined>} */
 const CODE_TO_KEY = {
   Space: ' ',
   Enter: 'Enter',
@@ -131,6 +234,12 @@ const CODE_TO_KEY = {
   ShiftRight: 'Shift',
 };
 
+/**
+ * KeyboardEvent.code for an event, derived from `key` when `code` is missing (old browsers,
+ * synthetic events in tests).
+ * @param {KeyEventLike|null|undefined} e
+ * @returns {string} '' when neither is set
+ */
 function normalizeCode(e) {
   if (e?.code) return e.code;
   const k = e?.key;
@@ -141,6 +250,10 @@ function normalizeCode(e) {
   return k;
 }
 
+/**
+ * @param {string} code
+ * @returns {string} the matching KeyboardEvent.key
+ */
 function keyForCode(code) {
   if (CODE_TO_KEY[code]) return CODE_TO_KEY[code];
   const m = /^Key([A-Z])$/.exec(code);
@@ -150,13 +263,18 @@ function keyForCode(code) {
   return code;
 }
 
-/** Display name for a key code ("KeyZ" -> "Z", "ArrowUp" -> "Up"). */
+/**
+ * Display name for a key code ("KeyZ" -> "Z", "ArrowUp" -> "Up").
+ * @param {string|null|undefined} code
+ * @returns {string}
+ */
 export function formatKeyCode(code) {
   if (!code) return '-';
   const m = /^Key([A-Z])$/.exec(code);
   if (m) return m[1];
   const d = /^Digit([0-9])$/.exec(code);
   if (d) return d[1];
+  /** @type {Record<string, string|undefined>} */
   const named = {
     ArrowUp: 'Up',
     ArrowDown: 'Down',
@@ -176,13 +294,22 @@ export function formatKeyCode(code) {
   return named[code] || code;
 }
 
+/**
+ * @param {Readonly<Record<string, readonly string[]|undefined>>|null|undefined} src
+ * @returns {BindingMap} a fresh map with an array for every action
+ */
 function cloneBindings(src) {
+  /** @type {BindingMap} */
   const out = {};
   for (const a of ACTIONS) out[a] = [...(src?.[a] || [])];
   return out;
 }
 
-/** Merge a (possibly partial or malformed) saved binding map over the defaults. */
+/**
+ * Merge a (possibly partial or malformed) saved binding map over the defaults.
+ * @param {any} raw  untrusted (saved options)
+ * @returns {BindingMap}
+ */
 export function sanitizeBindings(raw) {
   const out = cloneBindings(DEFAULT_BINDINGS);
   if (!raw || typeof raw !== 'object') return out;
@@ -200,33 +327,48 @@ function noop() {}
 /**
  * Create a router. The game uses the shared `input` instance below; tests create their own
  * with a fake window.
+ * @param {{win?: InputWindow|null, autoAttach?: boolean}} [opts]
+ * @returns {InputRouter}
  */
 export function createInputRouter({ win = null, autoAttach = false } = {}) {
-  /** @type {{name:string, handler:Function, opts:object, id:number}[]} */
+  /** @type {Layer[]} */
   const layers = [];
   let layerSeq = 0;
+  /** @type {KeyHandler|null} */
   let worldHandler = null;
+  /** @type {KeyHandler|null} */
   let worldKeyUpHandler = null;
   let bindings = cloneBindings(DEFAULT_BINDINGS);
   /** code -> actions[] */
+  /** @type {Map<string, string[]>} */
   let codeMap = new Map();
+  /** @type {Set<(bindings: BindingMap) => void>} */
   const bindingListeners = new Set();
+  /** @type {Set<(info: DispatchInfo) => void>} */
   const dispatchListeners = new Set();
 
   /** Physically held key codes. */
+  /** @type {Set<string>} */
   const held = new Set();
   /** Codes held but ignored by isHeld() until released or pressed again (see releaseAll). */
+  /** @type {Set<string>} */
   const suppressed = new Set();
   /** source -> Set(action) for gamepad/touch holds. */
+  /** @type {Map<string, Set<string>>} */
   const virtualHeld = new Map();
   /** "source:action" ignored by isHeld() until that virtual button is released. */
+  /** @type {Set<string>} */
   const virtualSuppressed = new Set();
   /** "source:action" -> next repeat timestamp, for virtual directional auto-repeat. */
+  /** @type {Map<string, number>} */
   const virtualRepeatAt = new Map();
 
+  /** @type {((code: string, e: KeyEventLike) => unknown)|null} */
   let captureCb = null;
+  /** @type {InputWindow|null} */
   let attachedWin = null;
   let rafId = 0;
+  /** @type {Map<number, Set<string>>} */
   const padPrev = new Map(); // pad index -> Set(action)
   let padsConnected = 0;
 
@@ -235,16 +377,24 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     for (const a of ACTIONS) {
       for (const code of bindings[a] || []) {
         if (!codeMap.has(code)) codeMap.set(code, []);
-        codeMap.get(code).push(a);
+        /** @type {string[]} */ (codeMap.get(code)).push(a);
       }
     }
   }
   rebuildCodeMap();
 
+  /**
+   * @param {string} code
+   * @returns {string[]} actions bound to the code (shared array: do not mutate)
+   */
   function actionsForCode(code) {
     return codeMap.get(code) || [];
   }
 
+  /**
+   * @param {{type: InputCtx['type'], code: string, key: string|undefined, actions: string[], repeat: unknown, source: InputSource, textEntry?: boolean}} args
+   * @returns {InputCtx}
+   */
   function makeCtx({ type, code, key, actions, repeat, source, textEntry = false }) {
     const set = new Set(actions);
     return {
@@ -286,6 +436,12 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     return layers[layers.length - 1] || null;
   }
 
+  /**
+   * Call a handler / listener, logging (not throwing) its errors.
+   * @param {(a: any, b: any) => unknown} fn
+   * @param {any} e
+   * @param {any} [ctx]
+   */
   function invoke(fn, e, ctx) {
     try {
       return fn(e, ctx);
@@ -295,6 +451,7 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     }
   }
 
+  /** @param {DispatchInfo} info */
   function notifyDispatch(info) {
     for (const cb of dispatchListeners) {
       try {
@@ -305,7 +462,12 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     }
   }
 
-  /** Route one keydown-like event (real or synthetic) to exactly one consumer. */
+  /**
+   * Route one keydown-like event (real or synthetic) to exactly one consumer.
+   * @param {KeyEventLike} e
+   * @param {InputCtx} ctx
+   * @returns {string|null} the consumer ('world' or a layer name), null when nobody listens
+   */
   function routeKeyDown(e, ctx) {
     const top = topLayer();
     if (top) {
@@ -323,6 +485,7 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     return null;
   }
 
+  /** @param {KeyEventLike} e */
   function onKeyDown(e) {
     const code = normalizeCode(e);
     if (!code) return;
@@ -373,6 +536,7 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     routeKeyDown(e, ctx);
   }
 
+  /** @param {KeyEventLike} e */
   function onKeyUp(e) {
     const code = normalizeCode(e);
     if (!code) return;
@@ -398,16 +562,23 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     padsConnected += 1;
     ensureLoop();
   }
+  /** @param {{gamepad?: {index?: number}}|null|undefined} e  GamepadEvent */
   function onGamepadDisconnected(e) {
     padsConnected = Math.max(0, padsConnected - 1);
     const idx = e?.gamepad?.index;
-    if (idx != null && padPrev.has(idx)) {
-      for (const a of padPrev.get(idx)) releaseVirtual(`pad${idx}`, a);
+    const prevActions = idx != null ? padPrev.get(idx) : undefined;
+    if (idx != null && prevActions) {
+      for (const a of prevActions) releaseVirtual(`pad${idx}`, a);
       padPrev.delete(idx);
     }
   }
 
-  /** Build a synthetic keydown for an action (gamepad / touch). */
+  /**
+   * Build a synthetic keydown for an action (gamepad / touch).
+   * @param {'keydown'|'keyup'} type
+   * @param {string} action
+   * @param {unknown} repeat
+   */
   function syntheticEvent(type, action, repeat) {
     const code = bindings[action]?.[0] || '';
     return {
@@ -426,6 +597,11 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     };
   }
 
+  /**
+   * @param {string} action
+   * @param {{source?: InputSource, repeat?: boolean}} [opts]
+   * @returns {string|null} consumer name, null when unknown action / dropped / nobody listens
+   */
   function emitAction(action, { source = 'virtual', repeat = false } = {}) {
     if (!ACTIONS.includes(action)) return null;
     if (repeat && !DIRECTIONAL.has(action)) return null;
@@ -434,10 +610,15 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     return routeKeyDown(e, ctx);
   }
 
+  /**
+   * @param {InputSource} source
+   * @param {string} action
+   * @param {number} [t]  timestamp (ms) for the auto-repeat schedule
+   */
   function pressVirtual(source, action, t = now()) {
     if (!ACTIONS.includes(action)) return;
     if (!virtualHeld.has(source)) virtualHeld.set(source, new Set());
-    const set = virtualHeld.get(source);
+    const set = /** @type {Set<string>} */ (virtualHeld.get(source));
     if (set.has(action)) return;
     set.add(action);
     virtualSuppressed.delete(`${source}:${action}`);
@@ -446,6 +627,10 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     ensureLoop();
   }
 
+  /**
+   * @param {InputSource} source
+   * @param {string} action
+   */
   function releaseVirtual(source, action) {
     const set = virtualHeld.get(source);
     const k = `${source}:${action}`;
@@ -499,6 +684,7 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     }
   }
 
+  /** @param {number} t */
   function tickVirtualRepeat(t) {
     for (const [k, at] of virtualRepeatAt) {
       if (t < at) continue;
@@ -528,10 +714,15 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
     rafId = raf(frame);
   }
 
+  /** @type {InputRouter} */
   const api = {
     ACTIONS,
 
-    /** Install the window listeners. Idempotent. */
+    /**
+     * Install the window listeners. Idempotent.
+     * @param {InputWindow|null} [target]  defaults to the `win` given at creation
+     * @returns {InputRouter} this router (chainable)
+     */
     attach(target) {
       const w = target || win;
       if (!w || attachedWin === w) return api;
@@ -565,6 +756,10 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
      *    the next dispatch (safety net for close paths that forget to pop).
      *  - textEntry: deliver Enter from a focused text field (as `confirm`, ctx.textEntry).
      *  - onKeyUp(e, ctx): optional keyup handler while this layer is on top.
+     * @param {string} name
+     * @param {KeyHandler|null|undefined} handler
+     * @param {LayerOpts|null} [opts]
+     * @returns {() => boolean} pop(); false when already popped
      */
     pushLayer(name, handler, opts = {}) {
       const layer = { name: String(name || 'layer'), handler: handler || noop, opts: opts || {}, id: ++layerSeq };
@@ -603,12 +798,21 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
       layers.length = 0;
     },
 
+    /**
+     * Key handlers used while no layer is open.
+     * @param {KeyHandler|null|undefined} fn
+     * @param {KeyHandler|null} [keyUpFn]
+     */
     setWorldHandler(fn, keyUpFn = null) {
       worldHandler = fn || null;
       worldKeyUpHandler = keyUpFn || null;
     },
 
-    /** Is an action held (keyboard, gamepad or touch)? Used for movement and sprint. */
+    /**
+     * Is an action held (keyboard, gamepad or touch)? Used for movement and sprint.
+     * @param {InputAction|string} action
+     * @returns {boolean}
+     */
     isHeld(action) {
       for (const code of bindings[action] || []) {
         if (held.has(code) && !suppressed.has(code)) return true;
@@ -619,7 +823,11 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
       return false;
     },
 
-    /** Is a raw key code physically held? */
+    /**
+     * Is a raw key code physically held?
+     * @param {string} code
+     * @returns {boolean}
+     */
     isKeyHeld(code) {
       return held.has(code) && !suppressed.has(code);
     },
@@ -636,15 +844,25 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
 
     actionsForCode,
 
-    /** Actions for a raw event (for code that still has a KeyboardEvent in hand). */
+    /**
+     * Actions for a raw event (for code that still has a KeyboardEvent in hand).
+     * @param {KeyEventLike} e
+     * @returns {string[]}
+     */
     actionsOf(e) {
       return actionsForCode(normalizeCode(e));
     },
 
+    /** @returns {BindingMap} a copy */
     getBindings() {
       return cloneBindings(bindings);
     },
 
+    /**
+     * Replace the bindings (sanitized over the defaults) and notify listeners.
+     * @param {any} raw  saved / edited binding map; null resets to the defaults
+     * @returns {BindingMap} the bindings now in effect (copy)
+     */
     setBindings(raw) {
       bindings = sanitizeBindings(raw);
       rebuildCodeMap();
@@ -652,21 +870,35 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
       return api.getBindings();
     },
 
+    /** @returns {BindingMap} */
     resetBindings() {
       return api.setBindings(null);
     },
 
-    /** Display string for an action's keys, e.g. "Enter / Space". */
+    /**
+     * Display string for an action's keys, e.g. "Enter / Space".
+     * @param {InputAction|string} action
+     * @param {number} [max]  how many keys to list
+     * @returns {string}
+     */
     describeAction(action, max = 2) {
       return (bindings[action] || []).slice(0, max).map(formatKeyCode).join(' / ') || '-';
     },
 
+    /**
+     * @param {(bindings: BindingMap) => void} cb
+     * @returns {() => boolean} unsubscribe
+     */
     onBindingsChange(cb) {
       bindingListeners.add(cb);
       return () => bindingListeners.delete(cb);
     },
 
-    /** Rebinding: the next non-text keydown is handed to cb(code) instead of being routed. */
+    /**
+     * Rebinding: the next non-text keydown is handed to cb(code) instead of being routed.
+     * @param {(code: string, e: KeyEventLike) => unknown} cb
+     * @returns {() => void} cancel (only if this capture is still pending)
+     */
     captureNextKey(cb) {
       captureCb = cb;
       return () => {
@@ -678,27 +910,47 @@ export function createInputRouter({ win = null, autoAttach = false } = {}) {
       return captureCb !== null;
     },
 
-    /** Gamepad/touch: press and hold an action (`release` ends it). */
+    /**
+     * Gamepad/touch: press and hold an action (`release` ends it).
+     * @param {InputAction|string} action
+     * @param {InputSource} [source]
+     */
     press(action, source = 'touch') {
       pressVirtual(source, action);
     },
 
+    /**
+     * @param {InputAction|string} action
+     * @param {InputSource} [source]
+     */
     release(action, source = 'touch') {
       releaseVirtual(source, action);
     },
 
-    /** Fire a single action press (no hold). Returns the consumer name. */
+    /**
+     * Fire a single action press (no hold). Returns the consumer name.
+     * @param {InputAction|string} action
+     * @param {InputSource} [source]
+     * @returns {string|null}
+     */
     emit(action, source = 'virtual') {
       return emitAction(action, { source });
     },
 
-    /** Poll pads + virtual repeat once (the rAF loop calls this; exposed for tests). */
+    /**
+     * Poll pads + virtual repeat once (the rAF loop calls this; exposed for tests).
+     * @param {number} [t]  timestamp (ms)
+     */
     poll(t = now()) {
       pollGamepads(t);
       tickVirtualRepeat(t);
     },
 
-    /** Test/diagnostic hook: observe every routed keydown ({target, code, actions, source}). */
+    /**
+     * Test/diagnostic hook: observe every routed keydown ({target, code, actions, source}).
+     * @param {(info: DispatchInfo) => void} cb
+     * @returns {() => boolean} unsubscribe
+     */
     onDispatch(cb) {
       dispatchListeners.add(cb);
       return () => dispatchListeners.delete(cb);

@@ -4,6 +4,7 @@
 // PRNG per battle, so a failure report's seed reproduces it exactly.
 //
 //   FUZZ_N=5000 npx vitest run tests/unit/battleFuzz.test.js   # longer local run
+//   FUZZ_N=10000 npx vitest run tests/unit/battleFuzz.test.js  # nightly CI (~14 s test time)
 //   FUZZ_SEED=1234 FUZZ_N=1 ...                                # replay one battle
 //   FUZZ_DEBUG=1 ...                                           # print outcome stats / long battles
 //   FUZZ_TRACE=before.txt ...                                  # write one "seed outcome turns trace"
@@ -63,7 +64,10 @@ import { ITEMS } from '../../src/data/items.js';
 import { TRAINER_LIST } from '../../src/data/trainers.js';
 
 // ---- config -------------------------------------------------------------------------------
+// Default stays fast for every `npm test`; the nightly job runs FUZZ_N=10000 (about 14 s of test
+// time on a dev machine; the timeout below scales with N so long runs aren't cut off).
 const N = Math.max(1, Number(process.env.FUZZ_N) || 300);
+const FUZZ_TIMEOUT_MS = Math.max(120_000, N * 30);
 const BASE_SEED = Number(process.env.FUZZ_SEED) || 0x5eed;
 // Random play can legitimately drag on (e.g. +6 evasion vs a Gen 1 Rage lock); in the default
 // seeds the longest battle is well under this. Override for very long local runs if needed.
@@ -591,7 +595,7 @@ describe('battle fuzz', () => {
       expect(outcomes.demo_done).toBeGreaterThan(0);
     }
     expect(maxTurns).toBeLessThanOrEqual(MAX_TURNS);
-  }, 120_000);
+  }, FUZZ_TIMEOUT_MS);
 });
 
 // ---- targeted regressions found by the fuzzer ----------------------------------------------

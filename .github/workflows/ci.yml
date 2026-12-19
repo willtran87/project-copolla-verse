@@ -28,6 +28,8 @@ jobs:
         run: npm ci
       - name: Lint
         run: npm run lint
+      - name: Type check (JSDoc // @ts-check files)
+        run: npm run typecheck
       - name: Unit tests
         run: npm test
       - name: Validate game data
@@ -36,6 +38,8 @@ jobs:
         run: npm run validate:reachability
       - name: Verify every species is obtainable
         run: npm run validate:obtainability
+      - name: Verify the critical path (badges, HMs, gates, key items in order)
+        run: npm run validate:critical-path
       - name: Build production bundle
         run: npm run build
       - name: Check bundle size budgets
@@ -72,7 +76,7 @@ jobs:
           retention-days: 7
 
   e2e-full:
-    name: E2E (full set incl. leak budget and VFX soak)
+    name: Nightly (10k battle fuzz + full e2e incl. leak budget and VFX soak)
     # Nightly or manual only. The visual-regression spec is excluded until its baselines are
     # regenerated on Linux (node scripts/visual-regression.mjs --update).
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -90,6 +94,10 @@ jobs:
         run: npm ci
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+      - name: Battle fuzzer, 10,000 seeded battles
+        run: npx vitest run tests/unit/battleFuzz.test.js
+        env:
+          FUZZ_N: '10000'
       - name: Run full e2e suite
         run: npm run test:e2e:full
         env:

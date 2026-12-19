@@ -7,6 +7,7 @@ import { getPokeredMapAt, getPokeredTile, TILE_CODES, worldToTile } from '../dat
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
 import { G } from './context.js';
+import { gameState, GS } from './gameState.js';
 import {
   applyInteriorSceneAtmosphere,
   applyOverworldSceneAtmosphere,
@@ -31,8 +32,10 @@ import { getInteriorTrack, getOverworldTrack } from './music.js';
 import { syncSafariSession } from '../flows/safari.js';
 
 export function enterOpening() {
-  G.hmFieldBusy = false;
-  G.fishingBusy = false;
+  // Leaving the session: drop any field-script hold (fishing, HM...) and a save that was
+  // still waiting for the field to come back.
+  gameState.reset({ kinds: [GS.FIELD_SCRIPT] });
+  gameState.cancelPendingSave();
   closeAllModals();
   G.dialogueUI?.close();
   G.hud?.setDarkCaveMode?.(false);
@@ -52,8 +55,8 @@ export function enterOpening() {
 }
 
 export async function enterProfIntro() {
-  G.hmFieldBusy = false;
-  G.fishingBusy = false;
+  gameState.reset({ kinds: [GS.FIELD_SCRIPT] });
+  gameState.cancelPendingSave();
   closeAllModals();
   G.hud?.setDarkCaveMode?.(false);
   state.mode = 'PROF_INTRO';

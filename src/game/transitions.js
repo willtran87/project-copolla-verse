@@ -4,7 +4,7 @@
  */
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
-import { G } from './context.js';
+import { gameState, GS } from './gameState.js';
 import { uiRoot } from './scene.js';
 
 let battleTransitionEl;
@@ -151,8 +151,10 @@ export function clearBattleTransition() {
 }
 
 export async function playRoomFade(midFn, { playSfx = true, nextTrack = null, preDelayMs = 0, holdMs = 140 } = {}) {
-  if (G.isRoomTransitioning) return;
-  G.isRoomTransitioning = true;
+  // One room fade at a time; the TRANSITION hold blocks walking, encounters, menus and saves
+  // (a save requested mid-fade is written when the fade ends) and is always released below.
+  const release = gameState.hold(GS.TRANSITION, 'roomFade');
+  if (!release) return;
   try {
     input.releaseAll();
     if (!roomFadeEl) {
@@ -183,6 +185,6 @@ export async function playRoomFade(midFn, { playSfx = true, nextTrack = null, pr
     await new Promise((r) => setTimeout(r, 320));
   } finally {
     roomFadeEl?.classList.remove('active');
-    G.isRoomTransitioning = false;
+    release();
   }
 }

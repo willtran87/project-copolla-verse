@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Accessibility settings and helpers.
  *
@@ -27,15 +28,27 @@ export const TEXT_SCALE_MAX = 1.6;
 /** Suggested steps for an Options selector. */
 export const TEXT_SCALE_PRESETS = Object.freeze([1, 1.15, 1.3, 1.5]);
 
+/** @typedef {import('../types.js').A11ySettings} A11ySettings */
+/** @typedef {A11ySettings & {effectiveReducedMotion: boolean}} A11ySnapshot */
+/** @typedef {'polite'|'assertive'} Politeness */
+/** @typedef {{msg: string, queue: boolean, timer: ReturnType<typeof setTimeout>|null}} PendingAnnounce */
+
+/** @type {Readonly<A11ySettings>} */
 const DEFAULTS = Object.freeze({ textScale: 1, highContrast: false, reducedMotion: null });
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+/** @type {Readonly<Record<Politeness, string>>} */
 const LIVE_REGION_IDS = Object.freeze({ polite: 'a11y-live-polite', assertive: 'a11y-live-assertive' });
 
+/** @type {A11ySettings} */
 let state = { ...DEFAULTS };
 let loaded = false;
+/** @type {MediaQueryList|null} */
 let mediaQuery = null;
+/** @type {(() => void)|null} */
 let mediaListener = null;
+/** @type {Set<(snapshot: A11ySnapshot) => void>} */
 const listeners = new Set();
+/** @type {Record<Politeness, PendingAnnounce|null>} */
 const pendingAnnounce = { polite: null, assertive: null };
 
 function getStorage() {
@@ -50,19 +63,31 @@ function getRootEl() {
   return globalThis.document?.documentElement ?? null;
 }
 
+/**
+ * @param {unknown} value
+ * @returns {number}
+ */
 function clampScale(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return DEFAULTS.textScale;
   return Math.round(Math.min(TEXT_SCALE_MAX, Math.max(TEXT_SCALE_MIN, n)) * 100) / 100;
 }
 
+/**
+ * @param {unknown} value
+ * @returns {boolean|null}
+ */
 function normalizeMotion(value) {
   if (value === true || value === 'reduce' || value === 'on') return true;
   if (value === false || value === 'off' || value === 'full') return false;
   return null; // 'system', null, undefined, garbage
 }
 
-/** Coerce a stored / user-supplied object into a valid settings object. */
+/**
+ * Coerce a stored / user-supplied object into a valid settings object.
+ * @param {any} raw  untrusted (parsed JSON or a patch)
+ * @returns {A11ySettings}
+ */
 export function sanitizeA11ySettings(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   return {
@@ -120,11 +145,15 @@ export function isReducedMotion() {
 /**
  * Scale a motion amount (shake intensity, flash opacity, ...) for the current preference.
  * `motionScale(0.3)` -> 0.3 normally, 0 with reduced motion; pass `reduced` to keep a hint.
+ * @param {number} full
+ * @param {number} [reduced]
+ * @returns {number}
  */
 export function motionScale(full, reduced = 0) {
   return isReducedMotion() ? reduced : full;
 }
 
+/** @returns {A11ySnapshot} */
 export function getAccessibilitySettings() {
   ensureLoaded();
   return { ...state, effectiveReducedMotion: isReducedMotion() };
@@ -155,6 +184,10 @@ function emit() {
   }
 }
 
+/**
+ * @param {Record<string, unknown>} patch  sanitized after merging
+ * @returns {A11ySnapshot}
+ */
 function update(patch) {
   ensureLoaded();
   state = sanitizeA11ySettings({ ...state, ...patch });
@@ -164,16 +197,23 @@ function update(patch) {
   return getAccessibilitySettings();
 }
 
-/** Set the UI text scale (clamped to TEXT_SCALE_MIN..TEXT_SCALE_MAX). */
+/**
+ * Set the UI text scale (clamped to TEXT_SCALE_MIN..TEXT_SCALE_MAX).
+ * @param {number} scale
+ */
 export function setTextScale(scale) {
   return update({ textScale: scale });
 }
 
+/** @param {unknown} on */
 export function setHighContrast(on) {
   return update({ highContrast: Boolean(on) });
 }
 
-/** true = always reduce, false = always full motion, null / 'system' = follow the OS. */
+/**
+ * true = always reduce, false = always full motion, null / 'system' = follow the OS.
+ * @param {boolean|null|string} value
+ */
 export function setReducedMotion(value) {
   return update({ reducedMotion: normalizeMotion(value) });
 }
@@ -182,7 +222,11 @@ export function resetAccessibility() {
   return update({ ...DEFAULTS });
 }
 
-/** Subscribe to setting changes (including OS reduced-motion changes). Returns unsubscribe. */
+/**
+ * Subscribe to setting changes (including OS reduced-motion changes). Returns unsubscribe.
+ * @param {(snapshot: A11ySnapshot) => void} cb
+ * @returns {() => void}
+ */
 export function onAccessibilityChange(cb) {
   if (typeof cb !== 'function') return () => {};
   listeners.add(cb);
@@ -206,6 +250,10 @@ function watchSystemMotion() {
 
 // --- live region -------------------------------------------------------------------------------
 
+/**
+ * @param {Politeness} politeness
+ * @returns {HTMLElement|null}
+ */
 function ensureLiveRegion(politeness) {
   const doc = globalThis.document;
   if (!doc?.getElementById) return null;
@@ -228,6 +276,9 @@ function ensureLiveRegion(politeness) {
  * region is cleared first). Calls within ~60 ms coalesce: plain messages replace a pending
  * plain message (right for cursor moves); messages sent with `queue: true` (story / battle
  * text) are never dropped, and anything announced right after them is appended.
+ * @param {unknown} text
+ * @param {{politeness?: Politeness|string, queue?: boolean}} [opts]
+ * @returns {boolean} false when there was nothing to say or no live region
  */
 export function announce(text, { politeness = 'polite', queue = false } = {}) {
   let msg = String(text ?? '')
@@ -240,13 +291,14 @@ export function announce(text, { politeness = 'polite', queue = false } = {}) {
   const pending = pendingAnnounce[level];
   let keep = queue;
   if (pending !== null) {
-    clearTimeout(pending.timer);
+    clearTimeout(pending.timer ?? undefined);
     if (pending.queue) {
       msg = `${pending.msg} ${msg}`;
       keep = true;
     }
   }
   region.textContent = '';
+  /** @type {PendingAnnounce} */
   const entry = { msg, queue: keep, timer: null };
   entry.timer = setTimeout(() => {
     pendingAnnounce[level] = null;
@@ -274,8 +326,9 @@ export function __resetAccessibilityForTests() {
   }
   mediaQuery = null;
   mediaListener = null;
-  for (const level of Object.keys(pendingAnnounce)) {
-    if (pendingAnnounce[level] !== null) clearTimeout(pendingAnnounce[level].timer);
+  for (const level of /** @type {Politeness[]} */ (Object.keys(pendingAnnounce))) {
+    const pending = pendingAnnounce[level];
+    if (pending !== null) clearTimeout(pending.timer ?? undefined);
     pendingAnnounce[level] = null;
   }
   listeners.clear();

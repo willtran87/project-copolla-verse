@@ -13,6 +13,8 @@ import { camera, scene, uiRoot } from './scene.js';
 import { PALLET_FLY_X, PALLET_FLY_Z, resetLeagueGauntlet, state } from './state.js';
 import { playRoomFade } from './transitions.js';
 import { closeAllModals } from './overlays.js';
+import { gameState } from './gameState.js';
+import { loadLazy } from './lazyLoad.js';
 import { applyOptions, applySaveData, saveGame } from '../flows/saveFlow.js';
 import { healParty, recordVisitedLandmark, syncInteriorsState, syncOverworldState } from './worldSync.js';
 import { getOverworldTrack } from './music.js';
@@ -55,7 +57,7 @@ export const ensureJoedexUI = createLazySingleton(
     G.joedexUI = inst;
   },
   async () => {
-    const { JoedexUI } = await import('../ui/joedexUI.js');
+    const { JoedexUI } = await loadLazy('The Joedex', () => import('../ui/joedexUI.js'));
     return new JoedexUI(uiRoot, {
       onSetLead: (idx) => {
         if (idx > 0 && idx < state.party.length) {
@@ -83,7 +85,7 @@ export const ensureProfIntro = createLazySingleton(
     G.profIntro = inst;
   },
   async () => {
-    const { ProfIntro } = await import('../ui/profIntro.js');
+    const { ProfIntro } = await loadLazy('The intro', () => import('../ui/profIntro.js'));
     const inst = new ProfIntro(scene, camera, uiRoot, {
       onComplete: ({ playerName, rivalName }) => {
         pendingNames = {
@@ -124,7 +126,7 @@ export const ensureStarterSelect = createLazySingleton(
     G.starterUI = inst;
   },
   async () => {
-    const { StarterSelect } = await import('../ui/starterSelect.js');
+    const { StarterSelect } = await loadLazy('Starter select', () => import('../ui/starterSelect.js'));
     const inst = new StarterSelect(scene, camera, uiRoot, {
       onNewGame: (starterId) => {
         audio.unlock();
@@ -176,7 +178,7 @@ export const ensureBattleUI = createLazySingleton(
     G.battleUI = inst;
   },
   async () => {
-    const { BattleUI } = await import('../ui/battleUI.js');
+    const { BattleUI } = await loadLazy('The battle menu', () => import('../ui/battleUI.js'));
     const inst = new BattleUI(uiRoot, {
       onMove: (idx) => G.battle?.executeMove(idx),
       onThrowBall: (ballId) => G.battle?.throwJoeball(ballId),
@@ -201,7 +203,7 @@ export const ensureCatchModalUI = createLazySingleton(
     G.catchModalUI = inst;
   },
   async () => {
-    const { CatchModalUI } = await import('../ui/catchModalUI.js');
+    const { CatchModalUI } = await loadLazy('The catch screen', () => import('../ui/catchModalUI.js'));
     return new CatchModalUI(uiRoot);
   }
 );
@@ -212,7 +214,7 @@ export const ensureMoveLearnUI = createLazySingleton(
     G.moveLearnUI = inst;
   },
   async () => {
-    const { MoveLearnUI } = await import('../ui/moveLearnUI.js');
+    const { MoveLearnUI } = await loadLazy('The move-learn screen', () => import('../ui/moveLearnUI.js'));
     return new MoveLearnUI(uiRoot);
   }
 );
@@ -223,7 +225,7 @@ export const ensureSummaryUI = createLazySingleton(
     G.summaryUI = inst;
   },
   async () => {
-    const { SummaryUI } = await import('../ui/summaryUI.js');
+    const { SummaryUI } = await loadLazy('The summary screen', () => import('../ui/summaryUI.js'));
     return new SummaryUI(uiRoot, {
       onReorderMoves: () => {
         saveGame(false);
@@ -247,7 +249,7 @@ export const ensureShopUI = createLazySingleton(
     G.shopUI = inst;
   },
   async () => {
-    const { ShopUI } = await import('../ui/shopUI.js');
+    const { ShopUI } = await loadLazy('The shop', () => import('../ui/shopUI.js'));
     return new ShopUI(uiRoot, {
       onBuy: (itemId, qty) => {
         const item = ITEMS[itemId];
@@ -285,7 +287,7 @@ export const ensurePCBoxUI = createLazySingleton(
     G.pcBoxUI = inst;
   },
   async () => {
-    const { PCBoxUI } = await import('../ui/pcBoxUI.js');
+    const { PCBoxUI } = await loadLazy('The PC', () => import('../ui/pcBoxUI.js'));
     return new PCBoxUI(uiRoot, {
       onHealAll: () => healParty(),
       onInspect: (creature) => {
@@ -315,7 +317,7 @@ export const ensureBagUI = createLazySingleton(
     G.bagUI = inst;
   },
   async () => {
-    const { BagUI } = await import('../ui/bagUI.js');
+    const { BagUI } = await loadLazy('The Bag', () => import('../ui/bagUI.js'));
     return new BagUI(uiRoot, {
       onUseItem: (itemId, partyIdx) => useItemInOverworld(itemId, partyIdx),
       onTeachTm: (tmId, partyIdx) => teachTmInOverworld(tmId, partyIdx),
@@ -354,7 +356,7 @@ export const ensureBagUI = createLazySingleton(
       onUseRod: (rodId) => startFishingWithRod(rodId),
       onUseEscapeRope: (itemId = 'escape_rope') => {
         if (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') return false;
-        if (G.isRoomTransitioning) return false;
+        if (!gameState.canTransition()) return false;
         const count = state.bag?.[itemId] ?? 0;
         if (count <= 0) return false;
         state.bag[itemId] = count - 1;
@@ -420,7 +422,7 @@ export const ensureSlotsUI = createLazySingleton(
     G.slotsUI = inst;
   },
   async () => {
-    const { SlotsUI } = await import('../ui/slotsUI.js');
+    const { SlotsUI } = await loadLazy('The slot machine', () => import('../ui/slotsUI.js'));
     return new SlotsUI(uiRoot, {
       onBuyCoins: (amount, cost) => handlePrizeCornerBuyCoins(amount, cost),
       onRedeemPrize: (prize) => handlePrizeCornerRedeem(prize),
@@ -444,7 +446,7 @@ export const ensureNameRaterUI = createLazySingleton(
     G.nameRaterUI = inst;
   },
   async () => {
-    const { NameRaterUI } = await import('../ui/nameRaterUI.js');
+    const { NameRaterUI } = await loadLazy('The Name Rater', () => import('../ui/nameRaterUI.js'));
     return new NameRaterUI(uiRoot, {
       onRename: (idx, newName) => handleNameRaterRename(idx, newName),
       onChange: () => {
@@ -465,7 +467,7 @@ export const ensurePrizeCornerUI = createLazySingleton(
     G.prizeCornerUI = inst;
   },
   async () => {
-    const { PrizeCornerUI } = await import('../ui/prizeCornerUI.js');
+    const { PrizeCornerUI } = await loadLazy('The Prize Corner', () => import('../ui/prizeCornerUI.js'));
     return new PrizeCornerUI(uiRoot, {
       onBuyCoins: (amount, cost) => handlePrizeCornerBuyCoins(amount, cost),
       onRedeemPrize: (prize) => handlePrizeCornerRedeem(prize),
@@ -487,11 +489,11 @@ export const ensureSafariZoneUI = createLazySingleton(
     G.safariZoneUI = inst;
   },
   async () => {
-    const { SafariZoneUI } = await import('../ui/safariZoneUI.js');
+    const { SafariZoneUI } = await loadLazy('The Safari Zone screen', () => import('../ui/safariZoneUI.js'));
     return new SafariZoneUI(uiRoot, {
       onClose: () => {
         // Also fires when closeAllModals() force-closes an encounter.
-        G.safariEncounterActive = false;
+        gameState.release('safariEncounter');
         if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') G.hud.render(state);
       },
     });
@@ -504,7 +506,7 @@ export const ensureDaycareUI = createLazySingleton(
     G.daycareUI = inst;
   },
   async () => {
-    const { DaycareUI } = await import('../ui/daycareUI.js');
+    const { DaycareUI } = await loadLazy('The Day-Care', () => import('../ui/daycareUI.js'));
     return new DaycareUI(uiRoot, {
       onInspect: (creature) => {
         if (creature) ensureSummaryUI().then((ui) => ui.open(creature, state));
@@ -527,7 +529,7 @@ export const ensureDiplomaUI = createLazySingleton(
     G.diplomaUI = inst;
   },
   async () => {
-    const { DiplomaUI } = await import('../ui/diplomaUI.js');
+    const { DiplomaUI } = await loadLazy('The diploma', () => import('../ui/diplomaUI.js'));
     return new DiplomaUI(uiRoot, {
       onClose: () => {
         if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') G.hud.render(state);
@@ -542,7 +544,7 @@ export const ensureEvolutionUI = createLazySingleton(
     G.evolutionUI = inst;
   },
   async () => {
-    const { EvolutionUI } = await import('../ui/evolutionUI.js');
+    const { EvolutionUI } = await loadLazy('The evolution screen', () => import('../ui/evolutionUI.js'));
     return new EvolutionUI(uiRoot);
   }
 );
@@ -553,11 +555,11 @@ export const ensureTownMapUI = createLazySingleton(
     G.townMapUI = inst;
   },
   async () => {
-    const { TownMapUI } = await import('../ui/townMapUI.js');
+    const { TownMapUI } = await loadLazy('The Town Map', () => import('../ui/townMapUI.js'));
     return new TownMapUI(uiRoot, {
       onFlyTo: (loc) => {
         if (!loc || !state.hasStarter || (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR')) return;
-        if (G.isRoomTransitioning) return;
+        if (!gameState.canTransition()) return;
         closeAllModals();
         if (state.surfActive) {
           state.surfActive = false;
@@ -589,7 +591,7 @@ export const ensureOptionsUI = createLazySingleton(
     G.optionsUI = inst;
   },
   async () => {
-    const { OptionsUI } = await import('../ui/optionsUI.js');
+    const { OptionsUI } = await loadLazy('Options', () => import('../ui/optionsUI.js'));
     return new OptionsUI(uiRoot, {
       onChange: (opts) => {
         applyOptions(opts, { persist: true });
@@ -612,7 +614,7 @@ export const ensureHallOfFameUI = createLazySingleton(
     G.hallOfFameUI = inst;
   },
   async () => {
-    const { HallOfFameUI } = await import('../ui/hallOfFameUI.js');
+    const { HallOfFameUI } = await loadLazy('The Hall of Fame', () => import('../ui/hallOfFameUI.js'));
     // Return the new Champion to Pallet Town. Save only *after* enterOverworld(): saveGame()
     // records the location only in OVERWORLD/INTERIOR mode, so saving while still in
     // HALL_OF_FAME kept the league room as the save location with the gauntlet reset.

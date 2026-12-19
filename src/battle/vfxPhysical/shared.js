@@ -1,5 +1,6 @@
 // Shared easing helpers, camera triggers and cached low-poly geometry builders.
 // Moved verbatim out of ../vfxPhysical.js; used by the sibling family modules.
+import * as THREE from 'three';
 
 export const clamp01 = (v) => Math.max(0, Math.min(1, v));
 export const popEnv = (t) => Math.sin(clamp01(t) * Math.PI);
@@ -23,7 +24,7 @@ export function triggerPulse(ctx, fovDelta, dur) {
   else ctx.ctrl?._cameraPulse?.(fovDelta, dur);
 }
 
-export function buildLowPolyFist(THREE, geos, fistMat, knuckleMat, cuffMat = null) {
+export function buildLowPolyFist(geos, fistMat, knuckleMat, cuffMat = null) {
   const g = new THREE.Group();
   // Sleek compact beveled low-poly gauntlet (~0.58x bulk), knuckles cleanly at +Z
   const core = new THREE.Mesh(geos.fistSlab, fistMat);
@@ -68,7 +69,7 @@ export function buildLowPolyFist(THREE, geos, fistMat, knuckleMat, cuffMat = nul
   return g;
 }
 
-export function addPunchStarburst(THREE, geos, root, starMat, shardMat, shardCount = 5) {
+export function addPunchStarburst(geos, root, starMat, shardMat, shardCount = 5) {
   const burst = new THREE.Mesh(geos.star12, starMat);
   burst.position.z = 0.24;
   burst.scale.setScalar(0.95);
@@ -83,7 +84,7 @@ export function addPunchStarburst(THREE, geos, root, starMat, shardMat, shardCou
   return { burst, shards };
 }
 
-export function buildBoot(THREE, geos, bodyMat, soleMat, scale = 1.0) {
+export function buildBoot(geos, bodyMat, soleMat, scale = 1.0) {
   const g = new THREE.Group();
   const sole = new THREE.Mesh(geos.bootWedge, soleMat);
   sole.scale.set(1.06, 0.42, 1.12);
@@ -98,7 +99,7 @@ export function buildBoot(THREE, geos, bodyMat, soleMat, scale = 1.0) {
   return g;
 }
 
-export function buildBoneMesh(THREE, geos, mat, capMat = mat) {
+export function buildBoneMesh(geos, mat, capMat = mat) {
   const g = new THREE.Group();
   const shaft = new THREE.Mesh(geos.cyl, mat);
   shaft.rotation.z = Math.PI * 0.5;
@@ -115,7 +116,7 @@ export function buildBoneMesh(THREE, geos, mat, capMat = mat) {
   return g;
 }
 
-export function buildJawAssembly(THREE, geos, jawMat, fangMat, teethPositions) {
+export function buildJawAssembly(geos, jawMat, fangMat, teethPositions) {
   const root = new THREE.Group();
   const upper = new THREE.Group();
   const lower = new THREE.Group();
@@ -142,7 +143,7 @@ export function buildJawAssembly(THREE, geos, jawMat, fangMat, teethPositions) {
   return { root, upper, lower };
 }
 
-export function makeFlatRingMesh(THREE, geos, mat) {
+export function makeFlatRingMesh(geos, mat) {
   const r = new THREE.Mesh(geos.ringHex, mat);
   r.rotation.x = -Math.PI * 0.5;
   return r;

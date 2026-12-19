@@ -14,7 +14,8 @@ import { G } from '../game/context.js';
 import { camera, renderer, scene, setCameraFov, setSunShadowBounds, vfx } from '../game/scene.js';
 import { ensureStateSet, hasKeyItem, removeKeyItem, state } from '../game/state.js';
 import { clearBattleTransition, playBattleTransition } from '../game/transitions.js';
-import { isOverlayOpen, showBattleUIWhenReady } from '../game/overlays.js';
+import { showBattleUIWhenReady } from '../game/overlays.js';
+import { gameState, GS } from '../game/gameState.js';
 import { saveGame } from './saveFlow.js';
 import { syncInteriorsState, syncOverworldState } from '../game/worldSync.js';
 import { recoverFromFailedBattleStart, startTrainerBattle } from './battleFlow.js';
@@ -121,8 +122,20 @@ export function showNpcDialogue(speaker, lines, onComplete) {
 }
 
 async function startOldManDemoBattle(speaker) {
-  if (state.mode !== 'OVERWORLD' || isOverlayOpen() || G.isBattleTransitioning || G.isRoomTransitioning) return;
-  G.isBattleTransitioning = true;
+  if (state.mode !== 'OVERWORLD' || !gameState.canEncounter()) return;
+  const release = gameState.hold(GS.TRANSITION, 'battleStart');
+  if (!release) return;
+  try {
+    await runOldManDemoBattleStart(speaker);
+  } catch (err) {
+    recoverFromFailedBattleStart(err);
+  } finally {
+    clearBattleTransition();
+    release();
+  }
+}
+
+async function runOldManDemoBattleStart(speaker) {
   state.returnLocationId = 'overworld';
   state.returnInteriorPos = null;
   state.returnDoorId = null;
@@ -144,33 +157,26 @@ async function startOldManDemoBattle(speaker) {
   G.hud.hide();
   setSunShadowBounds(22);
 
-  try {
-    await G.battle.startBattle({
-      mode: 'demo',
-      party: [createCreatureInstance('pidgeyjoe', 5)],
-      wildSpeciesId: 'weedlejoe',
-      wildLevel: 5,
-      biome: 'meadow',
-      options: state.options,
-      playerName: state.playerName,
-      rivalName: state.rivalName,
-      onStateUpdate: (bState) => {
-        // A late update after the battle ended must not re-show the battle UI (its input layer
-        // would then swallow every field key).
-        if (state.mode !== 'BATTLE') return;
-        if (G.battleUI) G.battleUI.show(bState, state.party, state.bag);
-        else showBattleUIWhenReady(bState);
-      },
-    });
-    renderer.compile(scene, camera);
-    renderer.render(scene, camera);
-    await new Promise((r) => requestAnimationFrame(r));
-  } catch (err) {
-    recoverFromFailedBattleStart(err);
-  } finally {
-    clearBattleTransition();
-    G.isBattleTransitioning = false;
-  }
+  await G.battle.startBattle({
+    mode: 'demo',
+    party: [createCreatureInstance('pidgeyjoe', 5)],
+    wildSpeciesId: 'weedlejoe',
+    wildLevel: 5,
+    biome: 'meadow',
+    options: state.options,
+    playerName: state.playerName,
+    rivalName: state.rivalName,
+    onStateUpdate: (bState) => {
+      // A late update after the battle ended must not re-show the battle UI (its input layer
+      // would then swallow every field key).
+      if (state.mode !== 'BATTLE') return;
+      if (G.battleUI) G.battleUI.show(bState, state.party, state.bag);
+      else showBattleUIWhenReady(bState);
+    },
+  });
+  renderer.compile(scene, camera);
+  renderer.render(scene, camera);
+  await new Promise((r) => requestAnimationFrame(r));
 }
 
 export function runOldManTutorial(prompt) {

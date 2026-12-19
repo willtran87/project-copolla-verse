@@ -1,5 +1,6 @@
 // Slams / kinetic body attacks.
 // Moved verbatim out of ../vfxPhysical.js; dispatched via the HANDLERS table in ../vfxPhysical.js.
+import * as THREE from 'three';
 import {
   popEnv,
   fadeOut,
@@ -19,7 +20,7 @@ import {
 // =============================================================================
 
 export function handleTackle(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const creamMat = ctx.flatMat(0xfef3c7, { roughness: 0.7 });
@@ -109,7 +110,7 @@ export function handleTackle(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function handleTakedown(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const steelMat = ctx.flatMat(0x94a3b8, { roughness: 0.55 });
@@ -188,7 +189,7 @@ export function handleTakedown(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleDoubleedge(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const rubyMat = ctx.flatMat(0xdc2626, { roughness: 0.5 });
@@ -267,7 +268,7 @@ export function handleDoubleedge(ctx, phase, fromG, fromC, toG, toC, durScale, a
 }
 
 export function handleSlam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const tanMat = ctx.flatMat(0xf8fafc, { roughness: 0.65 });
@@ -304,7 +305,7 @@ export function handleSlam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 
     const arc = new THREE.Mesh(geos.crescent, clubMat);
     arc.scale.setScalar(1.68);
-    const ring = makeFlatRingMesh(THREE, geos, dustMat);
+    const ring = makeFlatRingMesh(geos, dustMat);
     ring.position.y = -0.4;
     root.add(malletPivot, arc, ring);
     ctx.add(root, 0.4 * durScale, (t) => {
@@ -321,7 +322,7 @@ export function handleSlam(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleStrength(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const rockMat = ctx.flatMat(0x78716c, { roughness: 0.9 });
     const root = new THREE.Group();
@@ -363,7 +364,7 @@ export function handleStrength(ctx, phase, fromG, fromC, toG, toC, durScale, ani
       root.add(s);
       shards.push(s);
     }
-    const ring = makeFlatRingMesh(THREE, geos, dustMat);
+    const ring = makeFlatRingMesh(geos, dustMat);
     ring.position.y = 0.06;
     root.add(boulder, ring);
     ctx.add(
@@ -393,7 +394,7 @@ export function handleStrength(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleStruggle(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'travel') {
     const redMat = ctx.flatMat(0xef4444, { roughness: 0.65 });
@@ -449,7 +450,7 @@ export function handleStruggle(ctx, phase, fromG, fromC, toG, toC, durScale, ani
 }
 
 export function handleThrash(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   if (phase === 'windup') {
     const dir = safeDir(fromC, toC, new THREE.Vector3());
     const orangeMat = ctx.flatMat(0xf97316, { roughness: 0.6 });
@@ -530,7 +531,7 @@ export function handleThrash(ctx, phase, fromG, fromC, toG, toC, durScale, animO
 }
 
 export function handleRage(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const redMat = ctx.flatMat(0xdc2626, { roughness: 0.58 });
@@ -576,7 +577,7 @@ export function handleRage(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
       ch.scale.setScalar(0.58);
       angerCross.add(ch);
     }
-    const wave = makeFlatRingMesh(THREE, geos, crimMat);
+    const wave = makeFlatRingMesh(geos, crimMat);
     wave.position.y = toG.y - toC.y + 0.08;
     root.add(angerCross, wave);
     ctx.add(
@@ -597,7 +598,7 @@ export function handleRage(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleBide(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'charge' || phase === 'status') {
     const armorMat = ctx.flatMat(0x475569, { roughness: 0.45, metalness: 0.5, transparent: true, opacity: 0.36, depthWrite: false });
@@ -702,7 +703,7 @@ export function handleBide(ctx, phase, fromG, fromC, toG, toC, durScale, animOff
 }
 
 export function handleCounter(ctx, phase, fromG, fromC, toG, toC, durScale, animOff) {
-  const { THREE, geos } = ctx;
+  const { geos } = ctx;
   const dir = safeDir(fromC, toC, new THREE.Vector3());
   if (phase === 'windup') {
     const rubyMat = ctx.flatMat(0xdc2626, { roughness: 0.45, transparent: true, opacity: 0.42, depthWrite: false });
@@ -716,7 +717,7 @@ export function handleCounter(ctx, phase, fromG, fromC, toG, toC, durScale, anim
   if (phase === 'travel') {
     const redMat = ctx.flatMat(0xdc2626, { roughness: 0.52 });
     const goldMat = ctx.flatMat(0xfbbf24, { roughness: 0.42, metalness: 0.4 });
-    const fist = buildLowPolyFist(THREE, geos, redMat, goldMat, goldMat);
+    const fist = buildLowPolyFist(geos, redMat, goldMat, goldMat);
     fist.scale.setScalar(1.3);
     const dur = (animOff ? 0.07 : 0.18) * durScale;
     ctx.add(fist, dur, (t) => {
@@ -740,7 +741,7 @@ export function handleCounter(ctx, phase, fromG, fromC, toG, toC, durScale, anim
     shield.rotation.x = Math.PI * 0.5;
     shield.position.z = -0.38;
     shield.scale.setScalar(1.35);
-    const fist = buildLowPolyFist(THREE, geos, redMat, goldMat, goldMat);
+    const fist = buildLowPolyFist(geos, redMat, goldMat, goldMat);
     fist.scale.setScalar(1.38);
     const arm = new THREE.Mesh(geos.cyl, goldMat);
     arm.rotation.x = Math.PI * 0.5;

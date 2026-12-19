@@ -898,12 +898,35 @@ export class VfxManager {
     if (effect.root) {
       this.scene?.remove(effect.root);
     }
+    effect.onDestroy?.();
     for (const geo of effect.geometries || []) {
       geo?.dispose?.();
     }
     for (const mat of effect.materials || []) {
       mat?.dispose?.();
     }
+  }
+
+  _acquireShockwaveMaterial({ c1, c2, opacity = 0.92, thickness = 0.32, hdrBoost = 1.65 } = {}) {
+    const pool = (this._shockwavePool ||= []);
+    const mat = pool.pop();
+    if (!mat) return makeShockwaveMaterial({ c1, c2, opacity, thickness, hdrBoost });
+    // Same uniform shaping as makeShockwaveMaterial.
+    const u = mat.uniforms;
+    if (c1) u.uColorA.value.copy(c1);
+    if (c2) u.uColorB.value.copy(c2);
+    u.uOpacity.value = opacity;
+    u.uThickness.value = Math.max(0.06, Math.min(0.85, thickness));
+    u.uHdrBoost.value = Math.min(1.45, hdrBoost * 0.78);
+    u.uProgress.value = 0;
+    return mat;
+  }
+
+  _releaseShockwaveMaterial(mat) {
+    if (!mat) return;
+    const pool = (this._shockwavePool ||= []);
+    if (pool.length < 12 && !pool.includes(mat)) pool.push(mat);
+    else mat.dispose();
   }
 
   prewarm(renderer, camera) {
@@ -1008,6 +1031,8 @@ export class VfxManager {
       m?.dispose?.();
     }
     this._anchorMaterials = [];
+    for (const m of this._shockwavePool || []) m.dispose();
+    this._shockwavePool = [];
     for (const geo of Object.values(this._geoCache || {})) {
       geo?.dispose?.();
     }

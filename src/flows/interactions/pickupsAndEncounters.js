@@ -13,6 +13,7 @@ import {
 import { audio } from '../../engine/audio.js';
 import { input } from '../../engine/input.js';
 import { G } from '../../game/context.js';
+import { gameState, GS } from '../../game/gameState.js';
 import { addKeyItem, badgeCount, ensureStateSet, hasKeyItem, state } from '../../game/state.js';
 import { saveGame } from '../saveFlow.js';
 import { syncInteriorsState } from '../../game/worldSync.js';
@@ -152,8 +153,8 @@ export function handlePickupAndEncounterInteract(prompt) {
     }
 
     if (isSnorlax && hasPokeFlute) {
-      if (G.hmFieldBusy) return true;
-      G.hmFieldBusy = true;
+      const release = gameState.hold(GS.FIELD_SCRIPT, 'hmField');
+      if (!release) return true;
       input.releaseAll();
       G.dialogueUI.show({
         speaker: zoneLabel,
@@ -174,23 +175,19 @@ export function handlePickupAndEncounterInteract(prompt) {
                 `${monName} woke up in a grumpy mood and attacked! (Lv.${level})`,
               ],
               onComplete: () => {
-                G.hmFieldBusy = false;
+                release();
                 startWildEncounter(speciesId, level, null, {
                   mode: 'static',
                   staticId,
                 });
               },
-              onCancel: () => {
-                G.hmFieldBusy = false;
-              },
+              onCancel: release,
             });
           } finally {
-            if (!handedToWakeDialogue) G.hmFieldBusy = false;
+            if (!handedToWakeDialogue) release();
           }
         },
-        onCancel: () => {
-          G.hmFieldBusy = false;
-        },
+        onCancel: release,
       });
       return true;
     }

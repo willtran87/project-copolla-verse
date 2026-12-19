@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Test-mode flags. Debug/test hooks (window.__COPOLLA_TEST__, __COPOLLA_EVENTS_TEST__,
  * __COPOLLAMON_INSPECT__, __copollaVfxTest) are only installed when IS_TEST_MODE is true:

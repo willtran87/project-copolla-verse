@@ -15,6 +15,8 @@ import { clock, tick } from './loop.js';
 import { addKeyItem, badgeCount, ensureStateSet, state } from './state.js';
 import { clearBattleTransition } from './transitions.js';
 import { closeAllModals } from './overlays.js';
+import { gameState } from './gameState.js';
+import { loadLazy } from './lazyLoad.js';
 import { syncInteriorsState, syncOverworldState } from './worldSync.js';
 import { getOverworldTrack } from './music.js';
 import { enterInterior, enterOverworld } from './modes.js';
@@ -153,10 +155,7 @@ export function installVfxTestHooks() {
     window.__copollaVfxTest = {
       async startShowcaseBattle(playerSpeciesId = 'blazojoe', wildSpeciesId = 'aquajoe', biome = 'meadow') {
         if (!G.battle || !G.battleUI) return null;
-        G.isBattleTransitioning = false;
-        G.isRoomTransitioning = false;
-        G.hmFieldBusy = false;
-        G.fishingBusy = false;
+        gameState.reset();
         clearBattleTransition();
         closeAllModals();
         G.dialogueUI?.close?.();
@@ -291,7 +290,7 @@ export function installVfxTestHooks() {
 
       /** Every bespoke signature key (src/battle/bespokeVfx.js BESPOKE_SIGNATURE_KEYS). */
       async listBespokeKeys() {
-        const mod = await import('../battle/bespokeVfx.js');
+        const mod = await loadLazy('Battle effects', () => import('../battle/bespokeVfx.js'));
         return [...mod.BESPOKE_SIGNATURE_KEYS];
       },
 
@@ -306,7 +305,7 @@ export function installVfxTestHooks() {
         const b = G.battle;
         const bv = b?.battleVfx;
         if (!b?.active || !bv?.bespoke) return done({ ok: false, error: 'no active battle (startShowcaseBattle first)' });
-        const mod = await import('../battle/bespokeVfx.js');
+        const mod = await loadLazy('Battle effects', () => import('../battle/bespokeVfx.js'));
         await mod.ensureBespokeVfxLoaded();
         if (!mod.BESPOKE_SIGNATURE_KEYS.has(key)) return done({ ok: false, error: `unknown bespoke key ${key}` });
         const atkModel = isPlayerAttack ? b.playerModel : b.wildModel;

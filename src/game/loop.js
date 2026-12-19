@@ -8,7 +8,8 @@ import { FIXED_STEP_DT, IS_FIXED_STEP } from '../engine/testMode.js';
 import { G } from './context.js';
 import { aq, camera, renderer, scene, sun, vfx } from './scene.js';
 import { state } from './state.js';
-import { isOverlayOpen } from './overlays.js';
+import { gameState } from './gameState.js';
+import './overlays.js'; // wires the machine's overlay / cutscene probes
 
 export const clock = new THREE.Clock();
 
@@ -22,11 +23,9 @@ export function tick(dt, elapsed) {
     G.starterUI?.update(dt, elapsed);
   } else if (state.mode === 'OVERWORLD') {
     state.playTimeSec += dt;
-    // Scripted field sequences (Nurse heal, fishing cast, fades) freeze player movement.
-    if ((G.isRoomTransitioning || G.fishingBusy || G.isBattleTransitioning) && !G.overworld?.cutscene?.isActive) {
-      input.releaseAll();
-    }
-    if (G.overworld?.cutscene?.isActive || !isOverlayOpen()) {
+    // Transitions and field scripts (Nurse heal, fishing cast, HM use, fades) freeze movement.
+    if (gameState.shouldFreezePlayer()) input.releaseAll();
+    if (gameState.canUpdateWorld()) {
       G.overworld?.update(dt, elapsed);
       if (G.minimap && (!G.minimap.shouldRender || G.minimap.shouldRender())) {
         G.minimap.render(G.overworld?.getMinimapState(), true);
@@ -36,10 +35,8 @@ export function tick(dt, elapsed) {
     }
   } else if (state.mode === 'INTERIOR') {
     state.playTimeSec += dt;
-    if ((G.isRoomTransitioning || G.fishingBusy || G.isBattleTransitioning) && !G.interiors?.cutscene?.isActive) {
-      input.releaseAll();
-    }
-    if (G.interiors?.cutscene?.isActive || !isOverlayOpen()) {
+    if (gameState.shouldFreezePlayer()) input.releaseAll();
+    if (gameState.canUpdateWorld()) {
       G.interiors?.update(dt, elapsed);
     } else if (G.joedexUI?.isOpen) {
       G.joedexUI.update(dt);
@@ -50,6 +47,8 @@ export function tick(dt, elapsed) {
     G.evolutionUI?.update(dt);
   }
 
+  // Script-hold watchdog + deferred-save flush (see src/game/gameState.js).
+  gameState.update(dt);
   vfx.update(dt);
 }
 
