@@ -60,6 +60,8 @@ import {
   buildCeladonDinerDetails,
   buildCeladonHotelDetails,
   buildHouseDiningDetails,
+  buildHouseWallMap,
+  buildFloorTvMesh,
   buildStaircaseMesh,
   buildPortalArchway,
 } from './pokeredParityBuilder/setPieces.js';
@@ -169,6 +171,8 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
   } else if (roomId === 'viridian_school_house') {
     skipPropCoord.add('3,0');
     skipPropCoord.add('4,0');
+  } else if (roomId === 'copycats_house_1f') {
+    skipPropCoord.add('3,1');
   }
 
   // Hero GLB layout (gate binoculars, link machines, ...)
@@ -248,6 +252,28 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
     [-1, 0, -Math.PI * 0.5],
     [1, 0, Math.PI * 0.5],
   ];
+
+  const isNorthWallFill = (tx, ty) => {
+    if (ty !== 0) return false;
+    if (roomId === 'copycats_house_2f') return tx >= 0 && tx <= 2;
+    if (roomId === 'copycats_house_1f') return tx === 0 || tx === 1;
+    if (roomId === 'viridian_school_house') return tx === 3 || tx === 4;
+    if (roomId === 'celadon_chief_house') return tx === 0 || tx === 1 || tx === 6 || tx === 7;
+    if (roomId === 'celadon_hotel') return tx === 12 || tx === 13;
+    if (roomId === 'trade_center') return tx === 2 || tx === 3 || tx === 6 || tx === 7;
+    if (
+      roomId === 'route11_gate_2f' ||
+      roomId === 'route12_gate_2f' ||
+      roomId === 'route15_gate_2f' ||
+      roomId === 'route16_gate_2f' ||
+      roomId === 'route18_gate_2f'
+    ) {
+      return tx === 6;
+    }
+    if (roomId === 'route22_gate') return tx === 3 || tx === 6;
+    if (spec.tileset === 'HOUSE') return tx === 0 || tx === 1 || tx === 3;
+    return false;
+  };
 
   for (let ty = 0; ty < spec.h; ty++) {
     for (let tx = 0; tx < spec.w; tx++) {
@@ -361,8 +387,8 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
         continue;
       }
 
-      // Close copycats_house_2f north wall continuously across (0..2, 0) behind the PC & desk (collision unchanged)
-      if (roomId === 'copycats_house_2f' && ty === 0 && tx >= 0 && tx <= 2) {
+      // Close north-wall y=0 furniture-backing black-void holes continuously (collision unchanged)
+      if (isNorthWallFill(tx, ty)) {
         wallEdgeXforms.push({ x, y: 0.815, z });
         wallBaseboardXforms.push({ x, y: 0.10, z });
         wallWainscotXforms.push({ x, y: 0.88, z });
@@ -640,6 +666,8 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
     buildTruckParkingPad(grp, spec);
     const truckPt = interiorTileToLocal(spec, 20.5, 0);
     heroSwaps.truck = buildPickupTruckMesh(grp, truckPt.x, truckPt.z);
+  } else if (roomId === 'copycats_house_1f') {
+    buildFloorTvMesh(grp, spec, 3, 1);
   } else if (roomId === 'copycats_house_2f') {
     heroSwaps.tv = buildCopycatBedAndSnes(grp, spec);
     buildCopycatDeskAndPlant(grp, spec, pal);
@@ -661,6 +689,7 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
     grp.add(wardenPortrait);
   } else if (spec.tileset === 'HOUSE') {
     buildHouseDiningDetails(grp, spec, pal, roomId);
+    buildHouseWallMap(grp, spec);
   }
 
   // Build warps & spawns
