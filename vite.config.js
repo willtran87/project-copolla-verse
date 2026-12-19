@@ -215,7 +215,10 @@ export default defineConfig({
           if (normalized.endsWith('/src/data/pokeredGen1Data.js')) {
             return 'pokered-gen1';
           }
-          if (normalized.endsWith('/src/data/pokeredMusicData.js')) {
+          if (
+            normalized.endsWith('/src/data/pokeredMusicData.js') ||
+            normalized.endsWith('/src/data/pokeredCryData.js')
+          ) {
             return 'pokered-music';
           }
           if (POKERED_INTERIOR_DATA_PATHS.some((p) => normalized.endsWith(p))) {

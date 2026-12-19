@@ -45,7 +45,15 @@ function createContactShadowTexture() {
   return tex;
 }
 
-function drawJoeballEmblem(ctx, cx, cy, r, lineCol = 'rgba(255,255,255,0.45)', alpha = 0.28) {
+function drawJoeballEmblem(
+  ctx,
+  cx,
+  cy,
+  r,
+  lineCol = 'rgba(255,255,255,0.45)',
+  alpha = 0.28,
+  crestCol = 'rgba(20,24,34,0.72)'
+) {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.strokeStyle = lineCol;
@@ -66,10 +74,80 @@ function drawJoeballEmblem(ctx, cx, cy, r, lineCol = 'rgba(255,255,255,0.45)', a
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.13, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * 0.17, 0, Math.PI * 2);
   ctx.fillStyle = lineCol;
   ctx.fill();
+
+  // Crisp stylized "J" crest centered inside the Joeball button
+  const jr = r * 0.115;
+  ctx.strokeStyle = crestCol;
+  ctx.lineWidth = Math.max(2, r * 0.042);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  // Subtle top serif bar
+  ctx.moveTo(cx - jr * 0.18, cy - jr * 0.88);
+  ctx.lineTo(cx + jr * 0.62, cy - jr * 0.88);
+  // Stem & curved hook
+  ctx.moveTo(cx + jr * 0.26, cy - jr * 0.88);
+  ctx.lineTo(cx + jr * 0.26, cy + jr * 0.34);
+  ctx.arc(cx - jr * 0.14, cy + jr * 0.34, jr * 0.4, 0, Math.PI * 0.92, false);
+  ctx.stroke();
   ctx.restore();
+}
+
+function createStadiumBannerTexture(
+  text,
+  bgHex = '#102a4e',
+  trimHex = '#d9a834',
+  textHex = '#fef3c7',
+  accentHex = '#b91c1c'
+) {
+  const w = 512;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Subtle fabric base gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, bgHex);
+  grad.addColorStop(0.5, accentHex);
+  grad.addColorStop(1, bgHex);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Diagonal pennant stripes at ends
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(0, 0, 26, h);
+  ctx.fillRect(w - 26, 0, 26, h);
+
+  // Double gold trim border
+  ctx.strokeStyle = trimHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, w - 10, h - 10);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(14, 14, w - 28, h - 28);
+
+  // Corner mini Joeball crests
+  drawJoeballEmblem(ctx, 42, h * 0.5, 16, trimHex, 0.9, bgHex);
+  drawJoeballEmblem(ctx, w - 42, h * 0.5, 16, trimHex, 0.9, bgHex);
+
+  // Crisp banner lettering
+  ctx.fillStyle = textHex;
+  ctx.strokeStyle = 'rgba(12, 16, 28, 0.72)';
+  ctx.lineWidth = 5;
+  ctx.font = 'bold 34px Georgia, "Times New Roman", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.strokeText(text, w * 0.5, h * 0.5 + 1);
+  ctx.fillText(text, w * 0.5, h * 0.5 + 1);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 function buildGroundCanvasTexture(biome) {
@@ -159,7 +237,7 @@ function buildGroundCanvasTexture(biome) {
     ctx.fillRect(-95, -62, 190, 124);
     ctx.strokeRect(-95, -62, 190, 124);
     ctx.restore();
-    drawJoeballEmblem(ctx, cx, cy, 44, 'rgba(30, 41, 59, 0.48)', 0.42);
+    drawJoeballEmblem(ctx, cx, cy, 44, 'rgba(30, 41, 59, 0.48)', 0.45, 'rgba(241, 245, 249, 0.88)');
   } else if (key === 'gym') {
     const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, VIRT_TEX_SIZE * 0.52);
     grad.addColorStop(0, '#9fb0c4');
@@ -197,7 +275,7 @@ function buildGroundCanvasTexture(biome) {
     ctx.lineTo(0, 68);
     ctx.stroke();
     ctx.restore();
-    drawJoeballEmblem(ctx, cx, cy, 48, 'rgba(235, 240, 248, 0.72)', 0.55);
+    drawJoeballEmblem(ctx, cx, cy, 48, 'rgba(235, 240, 248, 0.72)', 0.58, 'rgba(24, 34, 52, 0.85)');
   } else if (key === 'cave' || key === 'rock') {
     const isCave = key === 'cave';
     const grad = ctx.createRadialGradient(cx, cy, 30, cx, cy, VIRT_TEX_SIZE * 0.52);
@@ -321,7 +399,7 @@ function buildGroundCanvasTexture(biome) {
     ctx.beginPath();
     ctx.arc(cx, cy, 138, 0, Math.PI * 2);
     ctx.stroke();
-    drawJoeballEmblem(ctx, cx, cy, 46, 'rgba(217, 179, 72, 0.75)', 0.6);
+    drawJoeballEmblem(ctx, cx, cy, 46, 'rgba(217, 179, 72, 0.78)', 0.65, 'rgba(54, 24, 86, 0.9)');
   } else {
     ctx.fillStyle = '#a7d996';
     ctx.fillRect(0, 0, VIRT_TEX_SIZE, VIRT_TEX_SIZE);
@@ -359,6 +437,8 @@ export class BattleArenaEnvironment {
     this.group.add(this.root);
 
     this._groundTexCache = new Map();
+    this._bannerTexCache = new Map();
+    this._bannerMatCache = new Map();
     this._geoCache = new Map();
     this._geometries = [];
     this._materials = [];
@@ -610,6 +690,53 @@ export class BattleArenaEnvironment {
       speed: 1.7,
       axis: 'x',
     });
+  }
+
+  _addStadiumBanner(
+    parent,
+    x,
+    y,
+    z,
+    rotY,
+    text,
+    width = 4.6,
+    height = 1.15,
+    { bgHex = '#102a4e', trimHex = '#d9a834', textHex = '#fef3c7', accentHex = '#1e3a5f', frameHex = 0x9c7b2c } = {}
+  ) {
+    const texKey = `${text}|${bgHex}|${trimHex}|${textHex}|${accentHex}`;
+    let tex = this._bannerTexCache.get(texKey);
+    if (!tex) {
+      tex = this._trackTex(createStadiumBannerTexture(text, bgHex, trimHex, textHex, accentHex));
+      this._bannerTexCache.set(texKey, tex);
+    }
+    let faceMat = this._bannerMatCache.get(texKey);
+    if (!faceMat) {
+      faceMat = this._trackMat(makeMat({ map: tex, roughness: 0.72 }));
+      this._bannerMatCache.set(texKey, faceMat);
+    }
+    const frameKey = `banner_frame_${frameHex}`;
+    let frameMat = this._bannerMatCache.get(frameKey);
+    if (!frameMat) {
+      frameMat = this._trackMat(makeMat({ color: frameHex, roughness: 0.42 }));
+      this._bannerMatCache.set(frameKey, frameMat);
+    }
+
+    const g = new THREE.Group();
+    g.position.set(this.origin.x + x, this.origin.y + y, this.origin.z + z);
+    g.rotation.y = rotY;
+
+    const boardGeo = this._getGeo(`st_banner_board_${width}_${height}`, () => new THREE.PlaneGeometry(width, height));
+    const backingGeo = this._getGeo(
+      `st_banner_back_${width}_${height}`,
+      () => new THREE.BoxGeometry(width + 0.18, height + 0.16, 0.08)
+    );
+
+    const backing = new THREE.Mesh(backingGeo, frameMat);
+    backing.position.z = -0.05;
+    const face = new THREE.Mesh(boardGeo, faceMat);
+    g.add(backing, face);
+    parent.add(g);
+    return g;
   }
 
   _buildAllBiomes() {
@@ -988,6 +1115,29 @@ export class BattleArenaEnvironment {
       beam.position.set(this.origin.x + 1.0, this.origin.y + 6.1, this.origin.z + bz);
       g.add(beam);
     }
+
+    // Subtle indoor League & Arena wall banners (framed cleanly above shelves/window)
+    this._addStadiumBanner(g, -4.6, 4.75, -8.52, 0, 'KANTO JOE LEAGUE', 3.7, 0.92, {
+      bgHex: '#1b3554',
+      accentHex: '#254a73',
+      trimHex: '#d9a834',
+      textHex: '#fef3c7',
+      frameHex: 0x7c5c26,
+    });
+    this._addStadiumBanner(g, 5.8, 4.75, -8.52, 0, 'COPOLLAMON ARENA', 3.7, 0.92, {
+      bgHex: '#1b3554',
+      accentHex: '#254a73',
+      trimHex: '#d9a834',
+      textHex: '#fef3c7',
+      frameHex: 0x7c5c26,
+    });
+    this._addStadiumBanner(g, 10.72, 3.85, -4.0, -Math.PI / 2, 'JOE CHAMPIONSHIP', 4.1, 1.02, {
+      bgHex: '#5b1d2e',
+      accentHex: '#7e2236',
+      trimHex: '#d9a834',
+      textHex: '#fef3c7',
+      frameHex: 0x7c5c26,
+    });
   }
 
   _buildGymBiome() {
@@ -1056,6 +1206,27 @@ export class BattleArenaEnvironment {
       const pylon = new THREE.Mesh(pylonGeo, steelMat);
       pylon.position.set(this.origin.x + px, this.origin.y + 0.67, this.origin.z + pz);
       g.add(pylon);
+    }
+
+    // Perimeter stadium banners centered in open bays between pillars (clear of vertical drapes)
+    const gymBannerSpecs = [
+      [-Math.PI * 0.574, 'KANTO JOE LEAGUE', '#5c1824', '#991b1b'],
+      [-Math.PI * 0.37, 'COPOLLAMON ARENA', '#102a4e', '#1d4ed8'],
+      [-Math.PI * 0.166, 'JOE CHAMPIONSHIP', '#5c1824', '#991b1b'],
+    ];
+    for (const [ang, label, bgHex, accentHex] of gymBannerSpecs) {
+      const r = 9.15;
+      this._addStadiumBanner(
+        g,
+        Math.cos(ang) * r,
+        3.55,
+        Math.sin(ang) * r,
+        -ang - Math.PI / 2,
+        label,
+        3.85,
+        0.96,
+        { bgHex, accentHex, trimHex: '#d9a834', textHex: '#fef3c7', frameHex: 0x3b4454 }
+      );
     }
   }
 
@@ -1336,6 +1507,27 @@ export class BattleArenaEnvironment {
     crownRing.rotation.x = Math.PI / 2;
     crownRing.position.set(this.origin.x, this.origin.y + 6.75, this.origin.z - 1.2);
     g.add(crownRing);
+
+    // Royal League & Championship perimeter banners centered in open bays between columns
+    const leagueBannerSpecs = [
+      [-Math.PI * 0.574, 'KANTO JOE LEAGUE', '#2e1d52', '#4c3280'],
+      [-Math.PI * 0.37, 'JOE CHAMPIONSHIP', '#4a1428', '#7e1d36'],
+      [-Math.PI * 0.166, 'COPOLLAMON ARENA', '#2e1d52', '#4c3280'],
+    ];
+    for (const [ang, label, bgHex, accentHex] of leagueBannerSpecs) {
+      const r = 8.95;
+      this._addStadiumBanner(
+        g,
+        Math.cos(ang) * r,
+        3.65,
+        Math.sin(ang) * r,
+        -ang - Math.PI / 2,
+        label,
+        3.85,
+        0.96,
+        { bgHex, accentHex, trimHex: '#d9a834', textHex: '#fef3c7', frameHex: 0xa67c1e }
+      );
+    }
   }
 
   setBiome(biome) {
@@ -1404,6 +1596,8 @@ export class BattleArenaEnvironment {
     this._materials.length = 0;
     this._textures.length = 0;
     this._groundTexCache.clear();
+    this._bannerTexCache.clear();
+    this._bannerMatCache.clear();
     this._geoCache.clear();
   }
 }

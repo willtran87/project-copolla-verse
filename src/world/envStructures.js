@@ -1108,11 +1108,19 @@ export function buildGroundAccents({
 //    Fluttering "J" Pennants & Drifting Joe Sky Cloud
 // ---------------------------------------------------------------------------
 
-let _envJoePortraitImg = null;
-let _envJoePortraitLoaded = false;
-let _envJoePortraitLoading = false;
-const _envJoePortraitCallbacks = [];
+const _envPortraitCache = new Map();
 const _envCanvasMatCache = new Map();
+const _envCanvasTexCache = new Map();
+
+function getEnvPortraitEntry(portraitKey = 'prof_joe') {
+  const key = portraitKey || 'prof_joe';
+  let entry = _envPortraitCache.get(key);
+  if (!entry) {
+    entry = { img: null, loaded: false, loading: false, callbacks: [] };
+    _envPortraitCache.set(key, entry);
+  }
+  return entry;
+}
 
 function drawEnvProceduralJoeFace(ctx, cx, cy, r) {
   ctx.save();
@@ -1145,100 +1153,108 @@ function drawEnvProceduralJoeFace(ctx, cx, cy, r) {
   ctx.restore();
 }
 
-function loadEnvJoePortrait(onReady) {
+function loadEnvJoePortrait(onReady, portraitKey = 'prof_joe') {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
-  if (_envJoePortraitLoaded && _envJoePortraitImg) {
-    if (typeof onReady === 'function') onReady(_envJoePortraitImg);
-    return _envJoePortraitImg;
+  const entry = getEnvPortraitEntry(portraitKey);
+  if (entry.loaded && entry.img) {
+    if (typeof onReady === 'function') onReady(entry.img);
+    return entry.img;
   }
-  if (typeof onReady === 'function') _envJoePortraitCallbacks.push(onReady);
-  if (!_envJoePortraitLoading) {
-    _envJoePortraitLoading = true;
+  if (typeof onReady === 'function') entry.callbacks.push(onReady);
+  if (!entry.loading) {
+    entry.loading = true;
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
-      _envJoePortraitImg = img;
-      _envJoePortraitLoaded = true;
-      while (_envJoePortraitCallbacks.length > 0) {
-        const cb = _envJoePortraitCallbacks.shift();
+      entry.img = img;
+      entry.loaded = true;
+      while (entry.callbacks.length > 0) {
+        const cb = entry.callbacks.shift();
         try { cb(img); } catch { /* ignore */ }
       }
     };
     img.onerror = () => {
-      _envJoePortraitCallbacks.length = 0;
+      entry.callbacks.length = 0;
     };
-    img.src = `${import.meta.env.BASE_URL}models/joe_face_portrait.png`;
+    img.src = `${import.meta.env.BASE_URL}models/portraits/${portraitKey || 'prof_joe'}.webp`;
   }
   return null;
 }
 
-function getJoeMedallionMaterial(theme = 'bronze') {
-  const key = `joeMedallion:${theme}`;
+function getJoeMedallionMaterial(theme = 'bronze', portraitKey = 'prof_joe') {
+  const pKey = portraitKey || 'prof_joe';
+  const key = `joeMedallion:${theme}:${pKey}`;
   if (_envCanvasMatCache.has(key)) return _envCanvasMatCache.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
+  let tex = _envCanvasTexCache.get(key);
+  if (!tex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
 
-  const draw = (img) => {
-    ctx.clearRect(0, 0, 256, 256);
-    // Outer ring
-    ctx.fillStyle = theme === 'stone' ? '#64748b' : '#b45309';
-    ctx.beginPath();
-    ctx.arc(128, 128, 124, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = theme === 'stone' ? '#cbd5e1' : '#facc15';
-    ctx.lineWidth = 12;
-    ctx.beginPath();
-    ctx.arc(128, 128, 114, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Inner portrait circle
-    if (img) {
-      ctx.save();
+    const draw = (img) => {
+      ctx.clearRect(0, 0, 256, 256);
+      // Outer ring
+      ctx.fillStyle = theme === 'stone' ? '#64748b' : '#b45309';
       ctx.beginPath();
-      ctx.arc(128, 128, 102, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(img, 26, 26, 204, 204);
-      if (theme === 'stone') {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.arc(128, 128, 124, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = theme === 'stone' ? '#cbd5e1' : '#facc15';
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.arc(128, 128, 114, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Inner portrait circle
+      if (img) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(128, 128, 102, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.fillStyle = theme === 'stone' ? '#334155' : '#451a03';
         ctx.fillRect(0, 0, 256, 256);
+        ctx.drawImage(img, 24, 24, 208, 208);
+        if (theme === 'stone') {
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+          ctx.fillRect(0, 0, 256, 256);
+        } else {
+          ctx.fillStyle = 'rgba(217, 119, 6, 0.14)';
+          ctx.fillRect(0, 0, 256, 256);
+        }
+        ctx.restore();
       } else {
-        ctx.fillStyle = 'rgba(217, 119, 6, 0.14)';
-        ctx.fillRect(0, 0, 256, 256);
+        drawEnvProceduralJoeFace(ctx, 128, 128, 96);
       }
-      ctx.restore();
-    } else {
-      drawEnvProceduralJoeFace(ctx, 128, 128, 96);
-    }
 
-    // Small top "J" laurel badge
-    ctx.fillStyle = theme === 'stone' ? '#334155' : '#78350f';
-    ctx.beginPath();
-    ctx.arc(128, 224, 22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fef08a';
-    ctx.font = '900 28px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('J', 128, 225);
-  };
+      // Small top "J" laurel badge
+      ctx.fillStyle = theme === 'stone' ? '#334155' : '#78350f';
+      ctx.beginPath();
+      ctx.arc(128, 224, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.font = '900 28px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('J', 128, 225);
+    };
 
-  draw(_envJoePortraitLoaded ? _envJoePortraitImg : null);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-
-  loadEnvJoePortrait((img) => {
-    draw(img);
+    const entry = getEnvPortraitEntry(pKey);
+    draw(entry.loaded ? entry.img : null);
+    tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
     tex.needsUpdate = true;
-  });
+    _envCanvasTexCache.set(key, tex);
 
-  const mat = new THREE.MeshStandardMaterial({
+    loadEnvJoePortrait((img) => {
+      draw(img);
+      tex.needsUpdate = true;
+    }, pKey);
+  }
+
+  const mat = new THREE.MeshLambertMaterial({
     map: tex,
-    roughness: theme === 'stone' ? 0.86 : 0.38,
-    metalness: theme === 'stone' ? 0.05 : 0.45,
   });
   _envCanvasMatCache.set(key, mat);
   return mat;
@@ -1247,23 +1263,28 @@ function getJoeMedallionMaterial(theme = 'bronze') {
 function getJoePlaqueMaterial(text, bg = '#1e293b', border = '#facc15', fg = '#fef08a') {
   const key = `joePlaque:${bg}:${text}`;
   if (_envCanvasMatCache.has(key)) return _envCanvasMatCache.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 256, 64);
-  ctx.strokeStyle = border;
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 250, 58);
-  ctx.fillStyle = fg;
-  ctx.font = '900 24px "Segoe UI", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 33);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
+  let tex = _envCanvasTexCache.get(key);
+  if (!tex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, 250, 58);
+    ctx.fillStyle = fg;
+    ctx.font = '900 24px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 128, 33);
+    tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    _envCanvasTexCache.set(key, tex);
+  }
   const mat = new THREE.MeshBasicMaterial({ map: tex });
   _envCanvasMatCache.set(key, mat);
   return mat;
@@ -1272,72 +1293,75 @@ function getJoePlaqueMaterial(text, bg = '#1e293b', border = '#facc15', fg = '#f
 function getJoeColaFrontMaterial() {
   const key = 'joeColaFront';
   if (_envCanvasMatCache.has(key)) return _envCanvasMatCache.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = 192;
-  canvas.height = 320;
-  const ctx = canvas.getContext('2d');
+  let tex = _envCanvasTexCache.get(key);
+  if (!tex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 192;
+    canvas.height = 320;
+    const ctx = canvas.getContext('2d');
 
-  // Red cabinet body
-  ctx.fillStyle = '#dc2626';
-  ctx.fillRect(0, 0, 192, 320);
-  // White stripe + header banner
-  ctx.fillStyle = '#fef2f2';
-  ctx.fillRect(10, 14, 172, 62);
-  ctx.strokeStyle = '#facc15';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(10, 14, 172, 62);
-  ctx.fillStyle = '#b91c1c';
-  ctx.font = '900 29px "Segoe UI", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('JOE-COLA', 96, 46);
+    // Red cabinet body
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, 0, 192, 320);
+    // White stripe + header banner
+    ctx.fillStyle = '#fef2f2';
+    ctx.fillRect(10, 14, 172, 62);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(10, 14, 172, 62);
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = '900 29px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('JOE-COLA', 96, 46);
 
-  // Drink display window
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(18, 92, 156, 114);
-  ctx.strokeStyle = '#e2e8f0';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(18, 92, 156, 114);
+    // Drink display window
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(18, 92, 156, 114);
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(18, 92, 156, 114);
 
-  const canColors = ['#ef4444', '#38bdf8', '#facc15', '#22c55e'];
-  for (let row = 0; row < 2; row++) {
-    for (let col = 0; col < 4; col++) {
-      const cx = 30 + col * 36;
-      const cy = 104 + row * 50;
-      ctx.fillStyle = canColors[(col + row) % canColors.length];
-      ctx.fillRect(cx, cy, 24, 34);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(cx + 2, cy + 12, 20, 6);
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(cx, cy + 37, 24, 5);
+    const canColors = ['#ef4444', '#38bdf8', '#facc15', '#22c55e'];
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 4; col++) {
+        const cx = 30 + col * 36;
+        const cy = 104 + row * 50;
+        ctx.fillStyle = canColors[(col + row) % canColors.length];
+        ctx.fillRect(cx, cy, 24, 34);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(cx + 2, cy + 12, 20, 6);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(cx, cy + 37, 24, 5);
+      }
     }
+
+    // Coin slot & push panel
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(130, 218, 42, 34);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(148, 224, 6, 20);
+    ctx.fillStyle = '#fde047';
+    ctx.font = '900 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('J₽100', 72, 236);
+
+    // Dispense chute
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(22, 260, 148, 44);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(28, 266, 136, 10);
+
+    tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    _envCanvasTexCache.set(key, tex);
   }
-
-  // Coin slot & push panel
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(130, 218, 42, 34);
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(148, 224, 6, 20);
-  ctx.fillStyle = '#fde047';
-  ctx.font = '900 13px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('J₽100', 72, 236);
-
-  // Dispense chute
-  ctx.fillStyle = '#1e293b';
-  ctx.fillRect(22, 260, 148, 44);
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(28, 266, 136, 10);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshLambertMaterial({
     map: tex,
     emissive: new THREE.Color(0xffffff),
     emissiveMap: tex,
     emissiveIntensity: 0.22,
-    roughness: 0.35,
-    metalness: 0.25,
   });
   _envCanvasMatCache.set(key, mat);
   return mat;
@@ -1346,39 +1370,44 @@ function getJoeColaFrontMaterial() {
 function getJoeTotemFaceMaterial() {
   const key = 'joeTotemJ';
   if (_envCanvasMatCache.has(key)) return _envCanvasMatCache.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#64748b';
-  ctx.fillRect(0, 0, 128, 256);
-  ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(8, 8, 112, 240);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(18, 18, 92, 220);
+  let tex = _envCanvasTexCache.get(key);
+  if (!tex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(0, 0, 128, 256);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 112, 240);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(18, 18, 92, 220);
 
-  // Carved glowing gold "J" glyph
-  ctx.fillStyle = '#1e293b';
-  ctx.font = '900 132px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('J', 66, 134);
-  ctx.fillStyle = '#facc15';
-  ctx.fillText('J', 62, 130);
+    // Carved glowing gold "J" glyph
+    ctx.fillStyle = '#1e293b';
+    ctx.font = '900 132px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('J', 66, 134);
+    ctx.fillStyle = '#facc15';
+    ctx.fillText('J', 62, 130);
 
-  // Small chevron runes above/below
-  ctx.fillStyle = '#fde047';
-  ctx.beginPath();
-  ctx.moveTo(64, 34); ctx.lineTo(80, 52); ctx.lineTo(48, 52); ctx.closePath(); ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(64, 222); ctx.lineTo(80, 204); ctx.lineTo(48, 204); ctx.closePath(); ctx.fill();
+    // Small chevron runes above/below
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.moveTo(64, 34); ctx.lineTo(80, 52); ctx.lineTo(48, 52); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(64, 222); ctx.lineTo(80, 204); ctx.lineTo(48, 204); ctx.closePath(); ctx.fill();
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78, metalness: 0.15 });
+    tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    _envCanvasTexCache.set(key, tex);
+  }
+  const mat = new THREE.MeshLambertMaterial({ map: tex });
   _envCanvasMatCache.set(key, mat);
   return mat;
 }
@@ -1386,35 +1415,40 @@ function getJoeTotemFaceMaterial() {
 function getJoePennantMaterial(colorHex = 0xdc2626, accentHex = 0xfacc15) {
   const key = `joePennant:${colorHex}:${accentHex}`;
   if (_envCanvasMatCache.has(key)) return _envCanvasMatCache.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = 192;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  const bg = '#' + new THREE.Color(colorHex).getHexString();
-  const ac = '#' + new THREE.Color(accentHex).getHexString();
-  ctx.clearRect(0, 0, 192, 96);
+  let tex = _envCanvasTexCache.get(key);
+  if (!tex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 192;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    const bg = '#' + new THREE.Color(colorHex).getHexString();
+    const ac = '#' + new THREE.Color(accentHex).getHexString();
+    ctx.clearRect(0, 0, 192, 96);
 
-  // Swallowtail/triangular pennant shape
-  ctx.fillStyle = bg;
-  ctx.beginPath();
-  ctx.moveTo(0, 4);
-  ctx.lineTo(188, 48);
-  ctx.lineTo(0, 92);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = ac;
-  ctx.lineWidth = 7;
-  ctx.stroke();
+    // Swallowtail/triangular pennant shape
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.moveTo(0, 4);
+    ctx.lineTo(188, 48);
+    ctx.lineTo(0, 92);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = ac;
+    ctx.lineWidth = 7;
+    ctx.stroke();
 
-  ctx.fillStyle = ac;
-  ctx.font = '900 46px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('J', 54, 49);
+    ctx.fillStyle = ac;
+    ctx.font = '900 46px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('J', 54, 49);
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
+    tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    _envCanvasTexCache.set(key, tex);
+  }
   const mat = new THREE.MeshBasicMaterial({
     map: tex,
     side: THREE.DoubleSide,
@@ -1427,7 +1461,7 @@ function getJoePennantMaterial(colorHex = 0xdc2626, accentHex = 0xfacc15) {
 
 /**
  * Builds sculpted low-poly Joe monument statues (tiered stone/bronze pedestal + faceted
- * Joe bust + framed relief medallion compositing `joe_face_portrait.png`).
+ * Joe bust + framed relief medallion compositing setting-specific NPC Joe portraits).
  */
 export function buildJoeStatues({
   placements = [],
@@ -1444,12 +1478,12 @@ export function buildJoeStatues({
   const stoneLight = stdMat(0xe2e8f0, { flatShading: true, roughness: 0.78 });
   const bronzeMat = stdMat(0xb45309, { flatShading: true, roughness: 0.36, metalness: 0.58 });
   const goldMat = stdMat(0xfacc15, { flatShading: true, roughness: 0.28, metalness: 0.65 });
-  const medalMat = getJoeMedallionMaterial('bronze');
   const medalGeo = cachedGeo('joe:statue:medal', () => new THREE.CircleGeometry(0.32, 16));
   const headGeo = cachedGeo('joe:statue:head', () => new THREE.DodecahedronGeometry(0.28, 0));
   const plaqueGeo = cachedGeo('joe:statue:plaque', () => new THREE.PlaneGeometry(0.74, 0.19));
 
   for (const p of placements) {
+    const medalMat = getJoeMedallionMaterial('bronze', p.portraitKey || 'prof_joe');
     const scale = p.scale || 1.0;
     const baseY = (p.y != null ? p.y : getEffectiveGroundHeight(p.x, p.z)) - 0.03;
     const grp = new THREE.Group();
@@ -1525,6 +1559,16 @@ export function buildJoeStatues({
     plaque.position.set(0, 0.34, 0.475);
     grp.add(plaque);
 
+    mergeStaticGroupMeshes(grp);
+    grp.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.updateMatrix();
+        obj.matrixAutoUpdate = false;
+      }
+    });
+    grp.updateMatrix();
+    grp.matrixAutoUpdate = false;
+
     registerStaticGroup(grp, p.x, p.z, 5);
     if (obstacles && p.collide !== false) {
       obstacles.push({ x: p.x, z: p.z, radius: 0.56 * scale });
@@ -1556,6 +1600,7 @@ export function buildMtRushJoeAndTotems({
   const plaqueGeo = cachedGeo('joe:rush:plaque', () => new THREE.PlaneGeometry(2.8, 0.5));
 
   for (const r of rushPlacements) {
+    const stoneMedalMat = getJoeMedallionMaterial('stone', r.portraitKey || 'prof_joe');
     const scale = r.scale || 1.0;
     const baseY = r.y != null ? r.y : getEffectiveGroundHeight(r.x, r.z);
     const grp = new THREE.Group();
@@ -1619,6 +1664,14 @@ export function buildMtRushJoeAndTotems({
     plaque.position.set(0, 0.42, 0.32);
     grp.add(plaque);
 
+    mergeStaticGroupMeshes(grp);
+    grp.traverse((obj) => {
+      if (obj.isMesh || obj.isGroup) {
+        obj.updateMatrix();
+        obj.matrixAutoUpdate = false;
+      }
+    });
+
     registerStaticGroup(grp, r.x, r.z, 10);
   }
 
@@ -1657,6 +1710,16 @@ export function buildMtRushJoeAndTotems({
       if (side < 0) f.rotation.y = Math.PI;
       grp.add(f);
     }
+
+    mergeStaticGroupMeshes(grp);
+    grp.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.updateMatrix();
+        obj.matrixAutoUpdate = false;
+      }
+    });
+    grp.updateMatrix();
+    grp.matrixAutoUpdate = false;
 
     registerStaticGroup(grp, t.x, t.z, 5);
   }
@@ -1698,6 +1761,16 @@ export function buildJoeVendingMachines({
     const front = new THREE.Mesh(frontGeo, frontMat);
     front.position.set(0, 0.8, 0.29);
     grp.add(front);
+
+    mergeStaticGroupMeshes(grp);
+    grp.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.updateMatrix();
+        obj.matrixAutoUpdate = false;
+      }
+    });
+    grp.updateMatrix();
+    grp.matrixAutoUpdate = false;
 
     registerStaticGroup(grp, v.x, v.z, 4);
     if (obstacles && v.collide !== false) {
@@ -1795,6 +1868,13 @@ export function buildJoeSkyCloud({ x = -60, y = 44, z = -40, scale = 1.0, stdMat
     m.scale.set(pf.sx, pf.sy, pf.sz);
     grp.add(m);
   }
+  mergeStaticGroupMeshes(grp);
+  grp.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.updateMatrix();
+      obj.matrixAutoUpdate = false;
+    }
+  });
   group.add(grp);
   return { grp, baseY: y, minX: -290, maxX: 290, speed: 1.9, z };
 }

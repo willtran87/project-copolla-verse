@@ -34,7 +34,10 @@ const SHOWCASE_HOLD_DURATION = gbFrames(200); // ~3.35s (title.asm)
 const SLIDE_OUT_DURATION = gbFrames(18); // ~0.30s (title2.asm TitleScroll_Out)
 const SLIDE_IN_DURATION = gbFrames(17); // ~0.28s (title2.asm TitleScroll_In)
 
+let _meadowSkyTexture = null;
+
 function createMeadowSkyTexture() {
+  if (_meadowSkyTexture) return _meadowSkyTexture;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 128;
@@ -63,6 +66,7 @@ function createMeadowSkyTexture() {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  _meadowSkyTexture = tex;
   return tex;
 }
 

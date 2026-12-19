@@ -580,7 +580,7 @@ export class JoedexUI {
     const trainerCardHtml = `
       <div class="trainer-card-panel">
         <div class="trainer-card-hero">
-          <div class="trainer-avatar"><img src="${(import.meta.env && import.meta.env.BASE_URL) || './'}models/joe_face_portrait.png" alt="Trainer Joe" /></div>
+          <div class="trainer-avatar"><img src="${(import.meta.env && import.meta.env.BASE_URL) || './'}models/joe_face_portrait.webp" alt="Trainer Joe" /></div>
           <div>
             <h3>${playerName}</h3>
             <div class="muted">ID No. <strong>#${formattedId}</strong> • Rival: <strong>${rivalName}</strong></div>

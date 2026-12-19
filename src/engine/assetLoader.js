@@ -174,16 +174,62 @@ function fingerprintTexture(tex) {
   return `${(hash >>> 0).toString(16)}|${meta}`;
 }
 
-function deduplicateModelTextures(root) {
+function deduplicateModelTextures(root, url = '') {
   if (!root) return;
   const duplicates = new Set();
   const kept = new Set();
+  const isBadgeUrl = String(url || '').toLowerCase().includes('/badges/');
+  const convertedMats = new Map();
+  const replacedStdMats = new Set();
+  const usedMats = new Set();
+
+  const convertIfMatteStandard = (mat) => {
+    if (!mat) return mat;
+    if (convertedMats.has(mat)) return convertedMats.get(mat);
+    if (
+      mat.isMeshStandardMaterial &&
+      !isBadgeUrl &&
+      ('metalness' in mat ? (mat.metalness ?? 0) : 0) <= 0.15 &&
+      !mat.normalMap &&
+      !mat.roughnessMap &&
+      !mat.metalnessMap &&
+      !mat.envMap
+    ) {
+      const lambert = new THREE.MeshLambertMaterial({
+        color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
+        map: mat.map || null,
+        emissive: mat.emissive ? mat.emissive.clone() : new THREE.Color(0x000000),
+        emissiveIntensity: mat.emissiveIntensity ?? 1,
+        emissiveMap: mat.emissiveMap || null,
+        vertexColors: Boolean(mat.vertexColors),
+        transparent: Boolean(mat.transparent),
+        opacity: mat.opacity ?? 1,
+        alphaTest: mat.alphaTest ?? 0,
+        side: mat.side ?? THREE.FrontSide,
+        flatShading: Boolean(mat.flatShading),
+        depthWrite: mat.depthWrite !== undefined ? mat.depthWrite : true,
+        depthTest: mat.depthTest !== undefined ? mat.depthTest : true,
+        name: mat.name || '',
+        userData: mat.userData ? { ...mat.userData } : {},
+      });
+      convertedMats.set(mat, lambert);
+      replacedStdMats.add(mat);
+      return lambert;
+    }
+    return mat;
+  };
 
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.material) return;
+    if (Array.isArray(obj.material)) {
+      obj.material = obj.material.map(convertIfMatteStandard);
+    } else {
+      obj.material = convertIfMatteStandard(obj.material);
+    }
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of mats) {
       if (!mat) continue;
+      usedMats.add(mat);
       if (mat.map && mat.map.isTexture) {
         if (mat.map._sharedCanonical) {
           applyTextureQuality(mat.map);
@@ -222,6 +268,12 @@ function deduplicateModelTextures(root) {
       }
     }
   });
+
+  for (const oldMat of replacedStdMats) {
+    if (!usedMats.has(oldMat) && !oldMat._shared) {
+      oldMat.dispose();
+    }
+  }
 
   for (const dup of duplicates) {
     if (!kept.has(dup) && !dup._sharedCanonical) {
@@ -505,7 +557,7 @@ export function preloadModel(url) {
         rec.entry = fb;
         return fb;
       }
-      deduplicateModelTextures(root);
+      deduplicateModelTextures(root, url);
       root.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(root);
       const size = new THREE.Vector3();
@@ -675,7 +727,7 @@ export async function instantiateModel(
             if (mat.map) {
               applyTextureQuality(mat.map);
             }
-            if (typeof mat.roughness === 'number' && Number.isFinite(mat.roughness)) {
+            if ('roughness' in mat && typeof mat.roughness === 'number' && Number.isFinite(mat.roughness)) {
               mat.roughness = Math.min(0.86, mat.roughness);
             }
             materials.push(mat);

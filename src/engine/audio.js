@@ -1,4 +1,5 @@
-import { POKERED_CRY_DATA, POKERED_BASE_CRIES } from '../data/pokeredCryData.js';
+// pokeredCryData.js & pokeredMusicData.js are dynamically imported by ensureMusicDataLoaded()
+// so both stay out of the boot module graph.
 
 function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -226,14 +227,21 @@ const POKERED_TRACK_KEYS = new Set([
 ]);
 
 let POKERED_MUSIC_DATA = null;
+let _cryData = null;
+let _baseCries = null;
 let _musicDataPromise = null;
 
 function ensureMusicDataLoaded() {
-  if (POKERED_MUSIC_DATA) return Promise.resolve(POKERED_MUSIC_DATA);
+  if (POKERED_MUSIC_DATA && _cryData && _baseCries) return Promise.resolve(POKERED_MUSIC_DATA);
   if (!_musicDataPromise) {
-    _musicDataPromise = import('../data/pokeredMusicData.js')
-      .then((mod) => {
-        POKERED_MUSIC_DATA = mod.POKERED_MUSIC_DATA;
+    _musicDataPromise = Promise.all([
+      import('../data/pokeredMusicData.js'),
+      import('../data/pokeredCryData.js'),
+    ])
+      .then(([musicMod, cryMod]) => {
+        POKERED_MUSIC_DATA = musicMod.POKERED_MUSIC_DATA;
+        _cryData = cryMod.POKERED_CRY_DATA;
+        _baseCries = cryMod.POKERED_BASE_CRIES;
         return POKERED_MUSIC_DATA;
       })
       .catch((err) => {
@@ -245,7 +253,7 @@ function ensureMusicDataLoaded() {
 }
 
 function isMusicDataLoaded() {
-  return Boolean(POKERED_MUSIC_DATA);
+  return Boolean(POKERED_MUSIC_DATA && _cryData && _baseCries);
 }
 
 /** Canonical track key (resolves aliases such as 'town' -> 'pallet'). */
@@ -923,7 +931,7 @@ class SoundEngine {
       this._tone(554, 0.13, 'pulse25', 0.042, 0.12);
     };
     pulse();
-    this._lowHpAlarmId = setInterval(pulse, 550);
+    this._lowHpAlarmId = setInterval(pulse, 740);
   }
 
   setLowHpAlarm(active) {
@@ -2326,25 +2334,37 @@ class SoundEngine {
 
   playFlute() {
     this.unlock();
+    // ~2.2s two-phrase Gen 1 Poké Flute melody
     const melody = [
-      [587.33, 0.14, 0.0],
-      [659.25, 0.14, 0.14],
-      [783.99, 0.22, 0.28],
-      [659.25, 0.14, 0.52],
-      [880.0, 0.34, 0.66],
+      [659.25, 0.13, 0.0],  // E5
+      [698.46, 0.13, 0.13], // F5
+      [783.99, 0.15, 0.26], // G5
+      [880.0, 0.18, 0.41],  // A5
+      [783.99, 0.13, 0.59], // G5
+      [698.46, 0.13, 0.72], // F5
+      [659.25, 0.22, 0.85], // E5
+      [659.25, 0.13, 1.17], // E5
+      [698.46, 0.13, 1.3],  // F5
+      [783.99, 0.15, 1.43], // G5
+      [987.77, 0.18, 1.58], // B5
+      [880.0, 0.13, 1.76],  // A5
+      [783.99, 0.13, 1.89], // G5
+      [880.0, 0.18, 2.02],  // A5
     ];
     melody.forEach(([f, dur, delay]) => {
       this._tone(f, dur, 'sine', 0.11, delay);
       this._tone(f * 2, dur * 0.85, 'triangle', 0.04, delay);
     });
+    return 2200;
   }
 
   _synthesizePokeredCry(speciesId, { fainted = false } = {}) {
     if (this.muted || this._isHidden() || !this.ctx) return false;
+    if (!_cryData || !_baseCries) return false;
     const key = String(speciesId || '').toLowerCase();
-    const cry = POKERED_CRY_DATA[key];
+    const cry = _cryData[key];
     if (!cry) return false;
-    const base = POKERED_BASE_CRIES[cry.baseCry];
+    const base = _baseCries[cry.baseCry];
     if (!base) return false;
 
     const DUTY_WAVES = ['pulse12', 'pulse25', 'pulse50', 'pulse25'];
@@ -2461,6 +2481,19 @@ class SoundEngine {
     if (this.muted || this._isHidden() || !this.ctx || this.ctx.state === 'suspended') {
       return;
     }
+    if (!_cryData || !_baseCries) {
+      this.ensureMusicDataLoaded()
+        .then(() => {
+          if (this.muted || this._isHidden() || !this.ctx || this.ctx.state === 'suspended') return;
+          this._initWaves();
+          this._initNoiseBuffer();
+          if (!this._synthesizePokeredCry(speciesId, { fainted })) {
+            this._playFallbackCryProfile(speciesId, { fainted });
+          }
+        })
+        .catch(() => {});
+      return;
+    }
     this._initWaves();
     this._initNoiseBuffer();
     if (!this._synthesizePokeredCry(speciesId, { fainted })) {
@@ -2506,6 +2539,17 @@ class SoundEngine {
   playCreatureCry(speciesId, opts = {}) {
     this.unlock();
     if (this.muted || this._isHidden() || !this.ctx) return;
+    if (!_cryData || !_baseCries) {
+      this.ensureMusicDataLoaded()
+        .then(() => {
+          if (this.muted || this._isHidden() || !this.ctx) return;
+          if (!this._synthesizePokeredCry(speciesId, opts)) {
+            this._playFallbackCryProfile(speciesId, opts);
+          }
+        })
+        .catch(() => {});
+      return;
+    }
     if (!this._synthesizePokeredCry(speciesId, opts)) {
       this._playFallbackCryProfile(speciesId, opts);
     }
