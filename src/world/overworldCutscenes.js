@@ -1,4 +1,10 @@
 import * as THREE from 'three';
+import { canWalkPokeredTile, worldToTile } from '../data/pokeredWorldGrid.js';
+
+function isWalkableWorldPoint(x, z) {
+  const { tx, tz } = worldToTile(x, z);
+  return canWalkPokeredTile(tx, tz);
+}
 
 function createPlayerActor(overworld) {
   return {
@@ -145,49 +151,113 @@ export async function playOverworldTrainerDeparture(overworld, trainerId) {
 
   return overworld.cutscene.run(async (ctx) => {
     try {
-      const rawDir = t.data?.departDir || { x: 0, z: -1 };
-      const len = Math.hypot(rawDir.x || 0, rawDir.z || 0);
-      const dirX = len > 1e-4 ? (rawDir.x || 0) / len : 0;
-      const dirZ = len > 1e-4 ? (rawDir.z || 0) / len : -1;
+      const customWaypoints =
+        Array.isArray(t.data?.departWaypoints) && t.data.departWaypoints.length > 0
+          ? t.data.departWaypoints
+          : null;
 
-      const walkDist = 24;
-      const waypoints = [];
-      let baseX = t.x;
-      let baseZ = t.z;
+      let waypoints = [];
+      if (customWaypoints) {
+        waypoints = customWaypoints.map((w) => ({ x: w.x, z: w.z }));
+        const wp0 = waypoints[0];
+        const segDx = wp0.x - t.x;
+        const segDz = wp0.z - t.z;
+        const segLen = Math.hypot(segDx, segDz);
 
-      if (overworld.trainerPos) {
-        const relX = overworld.trainerPos.x - t.x;
-        const relZ = overworld.trainerPos.z - t.z;
-        const proj = relX * dirX + relZ * dirZ;
-        const clampedProj = Math.max(0, Math.min(walkDist, proj));
-        const closestX = t.x + dirX * clampedProj;
-        const closestZ = t.z + dirZ * clampedProj;
-        const passDist = Math.hypot(
-          overworld.trainerPos.x - closestX,
-          overworld.trainerPos.z - closestZ
-        );
+        if (overworld.trainerPos && segLen > 1e-4) {
+          const dirX = segDx / segLen;
+          const dirZ = segDz / segLen;
+          const relX = overworld.trainerPos.x - t.x;
+          const relZ = overworld.trainerPos.z - t.z;
+          const proj = relX * dirX + relZ * dirZ;
+          const clampedProj = Math.max(0, Math.min(segLen, proj));
+          const closestX = t.x + dirX * clampedProj;
+          const closestZ = t.z + dirZ * clampedProj;
+          const passDist = Math.hypot(
+            overworld.trainerPos.x - closestX,
+            overworld.trainerPos.z - closestZ
+          );
 
-        if (proj > -0.2 && passDist < 1.2) {
-          const perpX = -dirZ;
-          const perpZ = dirX;
-          const sideDot = relX * perpX + relZ * perpZ;
-          const dodgeSign = sideDot >= 0 ? -1 : 1;
-          baseX = t.x + perpX * dodgeSign * 2.2;
-          baseZ = t.z + perpZ * dodgeSign * 2.2;
-          waypoints.push({ x: baseX, z: baseZ });
+          if (proj > -0.2 && proj < segLen + 0.5 && passDist < 1.15) {
+            const perpX = -dirZ;
+            const perpZ = dirX;
+            const sideDot = relX * perpX + relZ * perpZ;
+            const preferredSign = sideDot >= 0 ? -1 : 1;
+            const dodgeDist = t.data?.departDodgeDist ?? 1.35;
+
+            for (const sign of [preferredSign, -preferredSign]) {
+              const stepPt = {
+                x: t.x + perpX * sign * dodgeDist,
+                z: t.z + perpZ * sign * dodgeDist,
+              };
+              if (!isWalkableWorldPoint(stepPt.x, stepPt.z)) continue;
+              const endPt = {
+                x: wp0.x + perpX * sign * dodgeDist,
+                z: wp0.z + perpZ * sign * dodgeDist,
+              };
+              if (isWalkableWorldPoint(endPt.x, endPt.z)) {
+                waypoints[0] = endPt;
+              }
+              waypoints.unshift(stepPt);
+              break;
+            }
+          }
         }
-      }
+      } else {
+        const rawDir = t.data?.departDir || { x: 0, z: -1 };
+        const len = Math.hypot(rawDir.x || 0, rawDir.z || 0);
+        const dirX = len > 1e-4 ? (rawDir.x || 0) / len : 0;
+        const dirZ = len > 1e-4 ? (rawDir.z || 0) / len : -1;
 
-      waypoints.push({
-        x: baseX + dirX * walkDist,
-        z: baseZ + dirZ * walkDist,
-      });
+        const walkDist = 24;
+        let baseX = t.x;
+        let baseZ = t.z;
+
+        if (overworld.trainerPos) {
+          const relX = overworld.trainerPos.x - t.x;
+          const relZ = overworld.trainerPos.z - t.z;
+          const proj = relX * dirX + relZ * dirZ;
+          const clampedProj = Math.max(0, Math.min(walkDist, proj));
+          const closestX = t.x + dirX * clampedProj;
+          const closestZ = t.z + dirZ * clampedProj;
+          const passDist = Math.hypot(
+            overworld.trainerPos.x - closestX,
+            overworld.trainerPos.z - closestZ
+          );
+
+          if (proj > -0.2 && passDist < 1.2) {
+            const perpX = -dirZ;
+            const perpZ = dirX;
+            const sideDot = relX * perpX + relZ * perpZ;
+            const preferredSign = sideDot >= 0 ? -1 : 1;
+            const dodgeSign =
+              isWalkableWorldPoint(
+                t.x + perpX * preferredSign * 2.2,
+                t.z + perpZ * preferredSign * 2.2
+              ) ||
+              !isWalkableWorldPoint(
+                t.x - perpX * preferredSign * 2.2,
+                t.z - perpZ * preferredSign * 2.2
+              )
+                ? preferredSign
+                : -preferredSign;
+            baseX = t.x + perpX * dodgeSign * 2.2;
+            baseZ = t.z + perpZ * dodgeSign * 2.2;
+            waypoints.push({ x: baseX, z: baseZ });
+          }
+        }
+
+        waypoints.push({
+          x: baseX + dirX * walkDist,
+          z: baseZ + dirZ * walkDist,
+        });
+      }
 
       await ctx.walkActor(t, waypoints, {
         speed: 4.8,
         anim: 'Walk',
         endAnim: 'Idle',
-        maxTime: 7.0,
+        maxTime: customWaypoints ? 9.0 : 7.0,
         stopWhenOffScreenCamera: overworld.camera,
         offScreenMargin: 0.18,
       });

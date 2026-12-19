@@ -22,7 +22,9 @@ import { recoverFromFailedBattleStart, startTrainerBattle } from './battleFlow.j
 const {
   SPECIES,
   createCreatureInstance,
+  evolveCreature,
   getDisplayName,
+  getEvolutionLearnedMoves,
 } = creaturesMod;
 
 export function handleFossilRevive(npc) {
@@ -247,6 +249,13 @@ export function runLinkTradeTerminal(prompt) {
   const choices = [];
   for (const mon of state.party || []) {
     if (!mon) continue;
+    const tradeEvo = SPECIES[mon.speciesId]?.evolutions?.find((e) => e.method === 'trade');
+    if (tradeEvo && SPECIES[tradeEvo.speciesId]) {
+      choices.push({
+        label: `Link Evolve: ${getDisplayName(mon)} Lv.${mon.level} → ${SPECIES[tradeEvo.speciesId].name}`,
+        onSelect: () => performLinkTradeEvolution(mon, tradeEvo.speciesId),
+      });
+    }
     for (const [a, b] of LINK_TRADE_PAIRS) {
       const give = mon.speciesId === a ? b : mon.speciesId === b ? a : null;
       if (!give || !SPECIES[give]) continue;
@@ -259,8 +268,8 @@ export function runLinkTradeTerminal(prompt) {
   if (!choices.length) {
     const names = LINK_TRADE_PAIRS.map(([a, b]) => `${SPECIES[a]?.name || a}↔${SPECIES[b]?.name || b}`).join(', ');
     showNpcDialogue(speaker, [
-      'Offline Link Trade ready. Bring a version-exclusive Copollamon in your party to swap with the visiting partner trainer.',
-      `Available trades: ${names}.`,
+      'Offline Link Trade ready. Bring a trade-evolving Copollamon (Kadabrajoe, Machokejoe, Gravelerjoe, Haunterjoe) to Link Evolve, or a version-exclusive Copollamon to swap with the visiting partner trainer.',
+      `Version-exclusive swaps: ${names}.`,
     ]);
     return;
   }
@@ -268,9 +277,37 @@ export function runLinkTradeTerminal(prompt) {
   audio.playSelect?.();
   G.choiceModal.open({
     title: speaker,
-    message: 'Choose a Copollamon to trade with the visiting partner trainer:',
+    message: 'Choose a Copollamon to link-evolve or trade with the visiting partner trainer:',
     choices,
   });
+}
+
+function performLinkTradeEvolution(mon, targetSpeciesId) {
+  if (!mon || !SPECIES[targetSpeciesId]) return;
+  const oldLabel = getDisplayName(mon);
+  const evolved = evolveCreature(mon, targetSpeciesId);
+  if (!evolved) return;
+  const learned = getEvolutionLearnedMoves(mon, { levelsGained: 1 });
+  for (const entry of learned) {
+    if (mon.moves.length < 4) {
+      mon.moves.push(entry.move);
+    }
+  }
+  state.joedexCaught.add(mon.speciesId);
+  state.joedexSeen.add(mon.speciesId);
+  audio.playEvolve?.() ?? audio.playCatchSuccess?.();
+  audio.playCry?.(mon.speciesId);
+  const activePos = state.mode === 'INTERIOR' ? G.interiors?.trainerPos : G.overworld?.trainerPos;
+  if (activePos) {
+    vfx.spawnBurst(activePos.clone().add(new THREE.Vector3(0, 1.1, 0)), 'Psychic', 32, 4.4, 0.9);
+  }
+  syncOverworldState();
+  syncInteriorsState();
+  saveGame(false);
+  G.hud.setToast(
+    `Link Trade Evolution! ${oldLabel} evolved into ${SPECIES[mon.speciesId].name}!`
+  );
+  G.hud.render(state);
 }
 
 function performLinkTrade(offered, giveSpeciesId) {

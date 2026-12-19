@@ -785,7 +785,7 @@ function compileMartInventories() {
     },
     celadon_dept_4f: {
       title: 'Celadon Dept. Store 4F · Wiseman Gifts',
-      itemIds: rawClerks.CeladonMart4FClerkText,
+      itemIds: [...rawClerks.CeladonMart4FClerkText, 'joe_link_cable'],
     },
     celadon_dept_5f_x_items: {
       title: 'Celadon Dept. Store 5F · Battle Boosters',

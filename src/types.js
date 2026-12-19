@@ -289,6 +289,7 @@
  * @property {boolean} [despawnsOnDefeat]
  * @property {string} [departMode]
  * @property {object} [departDir]
+ * @property {Array<{x: number, z: number}>} [departWaypoints]
  * @property {string} [clearedByFlag]
  * @property {string} [clearedByTrainer]
  */

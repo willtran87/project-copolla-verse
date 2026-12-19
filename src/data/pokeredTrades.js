@@ -310,7 +310,8 @@ export const POKERED_MART_INVENTORIES = {
       "fire_stone",
       "thunder_stone",
       "water_stone",
-      "leaf_stone"
+      "leaf_stone",
+      "joe_link_cable"
     ]
   },
   "celadon_dept_5f_x_items": {
