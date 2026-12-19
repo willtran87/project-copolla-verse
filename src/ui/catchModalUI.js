@@ -396,7 +396,7 @@ export class CatchModalUI {
     if (this.stage === 'dex') {
       const locked = performance.now() < this._inputUnlockAt;
       this.el.innerHTML = `
-        <div class="modal-card catch-modal-card" role="dialog" aria-label="Joedex Registration">
+        <div class="modal-card catch-modal-card" role="dialog" aria-modal="true" aria-label="Joedex Registration">
           <div>
             <h2 class="catch-header-title">GOTCHA! ${escapeHtml(upperName)} WAS CAUGHT!</h2>
             <div class="catch-header-sub">New data for ${escapeHtml(upperName)} was added to the JOEDEX.</div>
@@ -447,7 +447,7 @@ export class CatchModalUI {
     }).join('');
 
     this.el.innerHTML = `
-      <div class="modal-card catch-modal-card" role="dialog" aria-label="Capture Summary">
+      <div class="modal-card catch-modal-card" role="dialog" aria-modal="true" aria-label="Capture Summary">
         <div>
           <h2 class="catch-header-title">GOTCHA! ${escapeHtml(upperName)} WAS CAUGHT!</h2>
           <div class="catch-header-sub">${

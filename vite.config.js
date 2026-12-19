@@ -1,9 +1,14 @@
+import crypto from 'node:crypto';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// COPOLLA_OUT_DIR lets a Playwright run (or CI job) build + preview into its own folder so it
+// can't race another `vite build` emptying dist/ mid-test. `vite preview` reads the same value.
+const OUT_DIR = process.env.COPOLLA_OUT_DIR || 'dist';
 const DEV_ROUTES = [
   {
     pattern: /^\/dev\/?$/,
@@ -92,6 +97,110 @@ function devRoutesPlugin() {
   };
 }
 
+async function hashTree(dir, hash, rel = '') {
+  let entries;
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    const relPath = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      await hashTree(full, hash, relPath);
+    } else if (entry.isFile()) {
+      hash.update(relPath);
+      hash.update(await fs.readFile(full));
+    }
+  }
+}
+
+/**
+ * Service worker build step (see public/sw.js):
+ *  - SW version  = hash of every emitted file name (content-hashed) + models hash
+ *  - models hash = hash of public/models + public/draco contents (models cache survives deploys
+ *                  that don't touch models)
+ *  - precache    = index.html + every JS/CSS/asset reachable from the `main` entry, static AND
+ *                  dynamic imports, so an open tab keeps working (and offline play works) after a
+ *                  redeploy removes old chunks from the server. Dev-viewer pages are excluded.
+ */
+function serviceWorkerPlugin() {
+  let outDir = path.resolve(__dirname, 'dist');
+  let publicDir = path.resolve(__dirname, 'public');
+  let precache = [];
+  let bundleNames = [];
+  return {
+    name: 'copolla-sw',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+      if (config.publicDir) publicDir = config.publicDir;
+    },
+    generateBundle(_options, bundle) {
+      bundleNames = Object.keys(bundle).sort();
+      const entry = Object.values(bundle).find((c) => c.type === 'chunk' && c.isEntry && c.name === 'main');
+      if (!entry) {
+        precache = [];
+        return;
+      }
+      const files = new Set();
+      const visit = (fileName) => {
+        if (files.has(fileName)) return;
+        const chunk = bundle[fileName];
+        if (!chunk) return;
+        files.add(fileName);
+        if (chunk.type !== 'chunk') return;
+        for (const css of chunk.viteMetadata?.importedCss || []) files.add(css);
+        for (const asset of chunk.viteMetadata?.importedAssets || []) files.add(asset);
+        for (const dep of chunk.imports) visit(dep);
+        for (const dep of chunk.dynamicImports) visit(dep);
+      };
+      visit(entry.fileName);
+      precache = ['./', ...[...files].sort().map((f) => `./${f}`)];
+    },
+    async closeBundle() {
+      const swPath = path.join(outDir, 'sw.js');
+      let src;
+      try {
+        src = await fs.readFile(swPath, 'utf-8');
+      } catch {
+        return; // public/sw.js absent (or copyPublicDir disabled)
+      }
+      const modelsHash = crypto.createHash('sha256');
+      await hashTree(path.join(publicDir, 'models'), modelsHash, 'models');
+      await hashTree(path.join(publicDir, 'draco'), modelsHash, 'draco');
+      const modelsVersion = modelsHash.digest('hex').slice(0, 12);
+      // Small unhashed shell files (PWA manifest + icons) so the installed app works offline.
+      const shellFiles = [];
+      for (const rel of ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg']) {
+        try {
+          await fs.access(path.join(outDir, rel));
+          shellFiles.push(`./${rel}`);
+        } catch {
+          /* optional */
+        }
+      }
+      const precacheList = [...precache, ...shellFiles];
+      const version = crypto
+        .createHash('sha256')
+        .update(bundleNames.join('\n'))
+        .update(modelsVersion)
+        .digest('hex')
+        .slice(0, 12);
+      const out = src
+        .replace("'__COPOLLA_SW_VERSION__'", JSON.stringify(version))
+        .replace("'__COPOLLA_MODELS_VERSION__'", JSON.stringify(modelsVersion))
+        .replace('/*__COPOLLA_PRECACHE__*/ []', JSON.stringify(precacheList));
+      if (out.includes('__COPOLLA_')) {
+        throw new Error('copolla-sw: failed to inject build values into sw.js');
+      }
+      await fs.writeFile(swPath, out);
+    },
+  };
+}
+
 const ALLOWED_DEV_MODEL_FILES = new Set([
   'manifest.json',
   'scale_lineup.webp',
@@ -119,7 +228,7 @@ function copyDevViewerAssetsPlugin() {
     name: 'copy-dev-viewer-assets',
     apply: 'build',
     async closeBundle() {
-      const distDir = path.resolve(__dirname, 'dist');
+      const distDir = path.resolve(__dirname, OUT_DIR);
       const isNonTempViewerImg = (name) => name.endsWith('.webp') && !name.startsWith('_tmp_');
       await Promise.all([
         copyFilesMatching(
@@ -176,10 +285,25 @@ const INTERIORS_ENGINE_PATHS = [
   'interiors','interiorCutscenes',
 ].map((n) => '/src/world/' + n + '.js');
 
+// Big source files were split into a sibling folder of the same name (e.g. src/engine/audio.js +
+// src/engine/audio/*.js). Route every module in such a folder exactly like its parent file:
+// if the two land in different chunks, the parent's prototype install can run before the
+// folder's code initializes (production TDZ crash at load).
+const SPLIT_FOLDER_RE = /^(.*\/src\/(?:engine|world|battle|ui)\/[A-Za-z0-9_]+)\/.+\.js$/;
+const splitParentCache = new Map();
+function chunkPathFor(normalized) {
+  const m = SPLIT_FOLDER_RE.exec(normalized);
+  if (!m) return normalized;
+  const parent = m[1] + '.js';
+  if (!splitParentCache.has(parent)) splitParentCache.set(parent, existsSync(parent));
+  return splitParentCache.get(parent) ? parent : normalized;
+}
+
 export default defineConfig({
   base: './',
-  plugins: [devRoutesPlugin(), copyDevViewerAssetsPlugin()],
+  plugins: [devRoutesPlugin(), copyDevViewerAssetsPlugin(), serviceWorkerPlugin()],
   build: {
+    outDir: OUT_DIR,
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, 'index.html'),
@@ -198,7 +322,20 @@ export default defineConfig({
       },
       output: {
         manualChunks(id) {
-          const normalized = id.replace(/\\/g, '/').split('?')[0];
+          const normalized = chunkPathFor(id.replace(/\\/g, '/').split('?')[0]);
+          // three.js addons: OrbitControls is only used by the /dev/ viewers, so keep it out of
+          // the vendor chunk the game preloads. GLTF/DRACO loaders + SkeletonUtils get their own
+          // chunk so they can be loaded lazily once assetLoader.js imports them dynamically
+          // (until then they are still preloaded, just cached independently of three core).
+          if (normalized.includes('/node_modules/three/examples/jsm/controls/')) {
+            return 'three-dev-addons';
+          }
+          if (
+            normalized.includes('/node_modules/three/examples/jsm/loaders/') ||
+            normalized.endsWith('/node_modules/three/examples/jsm/utils/SkeletonUtils.js')
+          ) {
+            return 'three-loaders';
+          }
           if (normalized.includes('/node_modules/three/') || normalized.endsWith('/node_modules/three')) {
             return 'three-vendor';
           }
@@ -220,7 +357,11 @@ export default defineConfig({
             normalized.endsWith('/src/engine/assetLoader.js') ||
             normalized.endsWith('/src/engine/mergeStaticMeshes.js') ||
             normalized.endsWith('/src/engine/vfx.js') ||
-            normalized.endsWith('/src/battle/battlePacing.js')
+            normalized.endsWith('/src/battle/battlePacing.js') ||
+            // Shared by world, interiors, battle and UI chunks; left unassigned it lands in
+            // one of them and creates a circular chunk (production TDZ crash at load).
+            normalized.endsWith('/src/engine/input.js') ||
+            normalized.endsWith('/src/engine/testMode.js')
           ) {
             return 'core-engine';
           }
@@ -259,6 +400,11 @@ export default defineConfig({
             return 'interiors-builders';
           }
           if (INTERIORS_ENGINE_PATHS.some((p) => normalized.endsWith(p))) {
+            return 'interiors-engine';
+          }
+          // Method modules split out of interiors.js must share its chunk; otherwise the
+          // prototype install at the bottom of interiors.js runs before they initialize.
+          if (normalized.includes('/src/world/interiors/')) {
             return 'interiors-engine';
           }
           if (normalized.includes('/src/world/')) {

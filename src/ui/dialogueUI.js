@@ -1,5 +1,6 @@
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
+import { announce } from '../engine/accessibility.js';
 
 const SPEED_MS = {
   slow: 83,
@@ -77,14 +78,15 @@ export class DialogueUI {
 
   _buildShell() {
     this.el.innerHTML = `
-      <div class="dialogue-frame">
+      <div class="dialogue-frame" role="dialog" aria-modal="true" aria-labelledby="dialogue-speaker-label" aria-describedby="dialogue-text-body">
+        <span id="dialogue-speaker-label" class="sr-only">Dialogue</span>
         <div class="dialogue-top-row">
-          <div class="dialogue-speaker hidden"></div>
-          <div class="dialogue-choices hidden" role="menu"></div>
+          <div class="dialogue-speaker hidden" aria-hidden="true"></div>
+          <div class="dialogue-choices hidden" role="listbox" aria-label="Choices"></div>
         </div>
-        <div class="dialogue-box" role="button" tabindex="0">
-          <div class="dialogue-text"></div>
-          <div class="dialogue-footer">
+        <div class="dialogue-box" role="button" tabindex="0" aria-label="Advance dialogue">
+          <div class="dialogue-text" id="dialogue-text-body"></div>
+          <div class="dialogue-footer" aria-hidden="true">
             <span class="dialogue-progress"></span>
             <span class="dialogue-continue-wrap">
               <span class="dialogue-continue"></span>
@@ -101,6 +103,7 @@ export class DialogueUI {
     this._progressEl = this.el.querySelector('.dialogue-progress');
     this._continueEl = this.el.querySelector('.dialogue-continue');
     this._caretEl = this.el.querySelector('.dialogue-caret');
+    this._speakerLabelEl = this.el.querySelector('#dialogue-speaker-label');
 
     this._boxEl?.addEventListener('click', () => {
       if (!this._choicesVisible) this.advance();
@@ -191,6 +194,11 @@ export class DialogueUI {
       this._progressEl.textContent = `${this.lineIdx + 1}/${this.lines.length}`;
     }
 
+    // Screen readers: speak the whole line once (the typewriter text itself is not live).
+    const speakerName = this.speaker ? String(this.speaker) : '';
+    if (this._speakerLabelEl) this._speakerLabelEl.textContent = speakerName || 'Dialogue';
+    if (fullText) announce(speakerName ? `${speakerName}: ${fullText}` : fullText, { queue: true });
+
     if (!this.isRevealing) {
       this._finishCurrentLine(false);
       return;
@@ -249,10 +257,13 @@ export class DialogueUI {
     this.choices.forEach((choice, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `dialogue-choice-btn${idx === this.choiceIdx ? ' is-active' : ''}`;
+      btn.className = `dialogue-choice-btn${idx === this.choiceIdx ? ' is-active kb-focus' : ''}`;
       btn.dataset.choiceIdx = String(idx);
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', idx === this.choiceIdx ? 'true' : 'false');
       const caret = document.createElement('span');
       caret.className = 'dialogue-choice-caret';
+      caret.setAttribute('aria-hidden', 'true');
       caret.textContent = idx === this.choiceIdx ? '▶' : ' ';
       const label = document.createElement('span');
       label.textContent = String(choice?.label ?? '');
@@ -269,6 +280,8 @@ export class DialogueUI {
       this._choicesEl.appendChild(btn);
     });
     this._choicesEl.classList.remove('hidden');
+    const labels = this.choices.map((c) => String(c?.label ?? '')).filter(Boolean);
+    if (labels.length) announce(`Choose: ${labels.join(', ')}. ${labels[this.choiceIdx] || ''} selected.`, { queue: true });
   }
 
   _syncChoiceCursor() {
@@ -277,9 +290,13 @@ export class DialogueUI {
       const idx = Number(btn.dataset.choiceIdx);
       const active = idx === this.choiceIdx;
       btn.classList.toggle('is-active', active);
+      btn.classList.toggle('kb-focus', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
       const caret = btn.querySelector('.dialogue-choice-caret');
       if (caret) caret.textContent = active ? '▶' : ' ';
     });
+    const label = String(this.choices[this.choiceIdx]?.label ?? '');
+    if (label) announce(label);
   }
 
   _selectChoice(idx) {

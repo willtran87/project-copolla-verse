@@ -1049,7 +1049,7 @@ export class BagUI {
       : '';
 
     this.el.innerHTML = `
-      <div class="modal-card bag-card" role="dialog" aria-label="Trainer Bag">
+      <div class="modal-card bag-card" role="dialog" aria-modal="true" aria-label="Trainer Bag">
         <div class="modal-header">
           <div>
             <h2>🎒 Trainer Bag</h2>

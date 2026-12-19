@@ -1,10 +1,14 @@
-// Headless battle fuzzer: drives the real BattleScene rules with presentation stubbed out and
+// Headless battle fuzzer: drives the real BattleScene rules (src/battle/engine) with the presenter
+// (src/battle/presentation: waits, models, choreography) stubbed out, and
 // checks invariants after every player action. Deterministic: Math.random is replaced by a seeded
 // PRNG per battle, so a failure report's seed reproduces it exactly.
 //
 //   FUZZ_N=5000 npx vitest run tests/unit/battleFuzz.test.js   # longer local run
 //   FUZZ_SEED=1234 FUZZ_N=1 ...                                # replay one battle
 //   FUZZ_DEBUG=1 ...                                           # print outcome stats / long battles
+//   FUZZ_TRACE=before.txt ...                                  # write one "seed outcome turns trace"
+//                                                              # line per battle; diff two files to
+//                                                              # prove a refactor changed nothing
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import * as THREE from 'three';
 
@@ -52,7 +56,7 @@ vi.mock('../../src/battle/skillChoreography.js', async (importOriginal) => ({
   animateSkillTrajectory: async () => {},
 }));
 
-import { BattleScene } from '../../src/battle/battleScene.js';
+import { BattleScene, TURN_PHASE } from '../../src/battle/battleScene.js';
 import { SPECIES, TM_MOVES } from '../../src/data/creatures.js';
 import { createCreatureInstance } from '../../src/data/creatures.js';
 import { ITEMS } from '../../src/data/items.js';
@@ -85,6 +89,14 @@ const randInt = (lo, hi) => lo + Math.floor(rand() * (hi - lo + 1));
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 const chance = (p) => rand() < p;
 const tick = () => new Promise((r) => setImmediate(r));
+function fnv1a(h, str) {
+  let x = h >>> 0;
+  for (let i = 0; i < str.length; i += 1) {
+    x ^= str.charCodeAt(i);
+    x = Math.imul(x, 0x01000193) >>> 0;
+  }
+  return x;
+}
 
 // ---- data pools ---------------------------------------------------------------------------
 const SPECIES_IDS = Object.keys(SPECIES);
@@ -287,6 +299,11 @@ async function runBattle(seed) {
   const violations = [];
   const ends = [];
   const messages = [];
+  // Rolling hash of every UI state the player would see (text, busy flag, HP): two runs of the
+  // same seed must produce the same trace, so refactors can prove they changed no behaviour
+  // (see FUZZ_TRACE below).
+  let trace = 0x811c9dc5;
+  let uiUpdates = 0;
   const bag = {};
   for (const id of BATTLE_ITEM_IDS) if (chance(0.5)) bag[id] = randInt(1, 3);
   for (const id of BALL_IDS) if (chance(0.6)) bag[id] = randInt(1, 3);
@@ -302,8 +319,22 @@ async function runBattle(seed) {
   const callbacks = {
     onBattleEnd: (res) => {
       ends.push(res?.outcome);
+      if (scene.turnPhase !== TURN_PHASE.END) violations.push(`onBattleEnd in phase ${scene.turnPhase}`);
       if (immediateTeardown) scene.setActive(false);
-      else setImmediate(() => scene.setActive(false));
+      else
+        setImmediate(() => {
+          // Still active until main.js tears down: every command must be refused in END.
+          const turns = scene.turnCount;
+          const emitted = uiUpdates;
+          scene.executeMove(0);
+          scene.tryRun();
+          scene.throwJoeball('joeball');
+          scene.useItemInBattle(Object.keys(bag)[0], 0);
+          if (scene.turnCount !== turns || uiUpdates !== emitted || scene.turnPhase !== TURN_PHASE.END) {
+            violations.push('a command was accepted after the battle ended');
+          }
+          scene.setActive(false);
+        });
     },
     consumeItem: (id, n = 1) => {
       if ((bag[id] || 0) < n) return false;
@@ -338,6 +369,11 @@ async function runBattle(seed) {
     skipIntro: chance(0.5),
     unidentifiedGhost: ghost,
     onStateUpdate: (ui) => {
+      uiUpdates += 1;
+      if (ui?.busy !== (ui?.turnPhase === TURN_PHASE.RESOLVING || ui?.turnPhase === TURN_PHASE.ANIMATING)) {
+        violations.push(`UI busy=${ui?.busy} disagrees with phase ${ui?.turnPhase}`);
+      }
+      trace = fnv1a(trace, `${ui?.log}|${ui?.busy}|${ui?.player?.hp}|${ui?.wild?.hp}|${ui?.enemyIndex}`);
       if (ui?.log && messages[messages.length - 1] !== ui.log) {
         messages.push(ui.log);
         if (messages.length > 40) messages.shift();
@@ -405,6 +441,9 @@ async function runBattle(seed) {
       break;
     }
     if (ends.length === 0) {
+      if (scene.turnPhase !== TURN_PHASE.CHOOSING) {
+        violations.push(`idle in phase ${scene.turnPhase} instead of ${TURN_PHASE.CHOOSING}`);
+      }
       if (!(scene.playerCreature?.hp > 0)) {
         violations.push(`waiting for input with a fainted active creature (was ${hpBefore} hp)`);
       }
@@ -450,6 +489,7 @@ async function runBattle(seed) {
     violations,
     tail: actionLog.slice(-8),
     messages: messages.slice(-12),
+    trace: (trace >>> 0).toString(16),
   };
 }
 
@@ -511,8 +551,10 @@ describe('battle fuzz', () => {
     const outcomes = {};
     const modes = {};
     let maxTurns = 0;
+    const traceLines = [];
     for (let i = 0; i < N; i += 1) {
       const res = await runBattle(BASE_SEED + i);
+      traceLines.push(`${res.seed} ${res.outcome} ${res.turns} ${res.trace}`);
       outcomes[res.outcome] = (outcomes[res.outcome] || 0) + 1;
       modes[res.mode] = (modes[res.mode] || 0) + 1;
       maxTurns = Math.max(maxTurns, res.turns);
@@ -526,6 +568,10 @@ describe('battle fuzz', () => {
     Math.random = realRandom;
     if (process.env.FUZZ_DEBUG) {
       console.log(JSON.stringify({ battles: N, outcomes, modes, maxTurns, failures: failures.length }));
+    }
+    if (process.env.FUZZ_TRACE) {
+      const { writeFileSync } = await import('node:fs');
+      writeFileSync(process.env.FUZZ_TRACE, `${traceLines.join('\n')}\n`);
     }
 
     const report = failures.map(

@@ -4603,6 +4603,69 @@ body.has-touch-controls .dialogue-overlay {
   padding-bottom: calc(var(--touch-controls-h) + 8px);
 }
 
+/* Battle (body.battle-ui-open, set by battleUI.js): compact the controls and keep them off the
+   command panel. START is hidden (there is no Start Menu in battle; B backs out of sub-menus),
+   and the battle panel reserves room: side gutters on landscape screens, a bottom band on
+   portrait / square ones. Command buttons stay directly tappable as well. */
+body.has-touch-controls.battle-ui-open {
+  --touch-controls-h: 112px;
+  --touch-battle-gutter: 132px;
+}
+body.has-touch-controls.battle-ui-open .touch-dpad {
+  transform: scale(0.76);
+  transform-origin: left bottom;
+}
+body.has-touch-controls.battle-ui-open .touch-ab {
+  transform: scale(0.8);
+  transform-origin: right bottom;
+}
+body.has-touch-controls.battle-ui-open .touch-start-wrap {
+  display: none;
+}
+@media (min-aspect-ratio: 4/3) {
+  body.has-touch-controls.battle-ui-open .battle-ui {
+    padding-left: calc(var(--touch-battle-gutter) + max(0px, env(safe-area-inset-left)));
+    padding-right: calc(var(--touch-battle-gutter) + max(0px, env(safe-area-inset-right)));
+  }
+}
+@media (max-aspect-ratio: 4/3) {
+  body.has-touch-controls.battle-ui-open .battle-ui {
+    padding-bottom: calc(var(--touch-controls-h) + 8px + env(safe-area-inset-bottom));
+  }
+}
+/* (Short-screen battle compaction applies with or without touch: see battleUI.js styles.) */
+
+/* Centred modals (catch, move-learn, bag, shop, ...): keep the card clear of the controls.
+   Portrait / square: a bottom band. Landscape: side gutters for the D-pad and A/B, plus a
+   bottom band for START (hidden in battle, where the controls are also smaller). The card is
+   capped to the space left and scrolls inside it. */
+@media (max-aspect-ratio: 4/3) {
+  body.has-touch-controls :is(.modal-backdrop, .joedex-modal) {
+    padding-bottom: calc(var(--touch-controls-h) + 8px + env(safe-area-inset-bottom));
+  }
+}
+@media (min-aspect-ratio: 4/3) {
+  body.has-touch-controls :is(.modal-backdrop, .joedex-modal) {
+    padding-left: calc(158px + env(safe-area-inset-left));
+    padding-right: calc(166px + env(safe-area-inset-right));
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  body.has-touch-controls.battle-ui-open :is(.modal-backdrop, .joedex-modal) {
+    padding-left: calc(var(--touch-battle-gutter) + env(safe-area-inset-left));
+    padding-right: calc(var(--touch-battle-gutter) + env(safe-area-inset-right));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 520px) {
+  body.has-touch-controls :is(.modal-backdrop, .joedex-modal) {
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+}
+body.has-touch-controls :is(.modal-backdrop, .joedex-modal) > :is(.modal-card, .joedex-card) {
+  max-width: 100%;
+  max-height: 100%;
+}
+
 /* fork C keyboard focus */
 :is(.shop-card, .pc-card, .daycare-card, .slots-card, .summary-card, .hof-modal, .diploma-modal, .evo-card) .kb-focus {
   outline: 3px solid #facc15;
@@ -4667,4 +4730,291 @@ body.has-touch-controls .dialogue-overlay {
   color: #facc15;
   font-size: 11px;
   pointer-events: none;
+}
+
+/* =============================================================================================
+   Accessibility (see src/engine/accessibility.js)
+   - .kb-focus: the keyboard / gamepad cursor. A two-tone ring (dark inner ring + bright yellow
+     outline) stays visible on the light paper panels AND on dark backdrops / the 3D scene.
+   - html.a11y-text-scaled + --a11y-text-scale: larger UI text.
+   - html.a11y-high-contrast: pure black on white panels, thicker borders, stronger cursor.
+   - prefers-reduced-motion / html.a11y-reduced-motion: no flashes, shakes or pop-in animation.
+   ============================================================================================= */
+
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* High-contrast keyboard cursor and native focus ring (ID selector beats the per-overlay rules). */
+#ui-root .kb-focus,
+#ui-root :focus-visible {
+  outline: 3px solid #ffd60a;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #111111, 0 0 0 7px rgba(255, 214, 10, 0.35);
+}
+/* Rows inside scrolling lists: draw the ring inside so overflow can't clip it. */
+#ui-root :is(.shop-item-row, .pc-slot, .bag-item-btn, .dex-entry, .nr-party-item, .start-menu-item).kb-focus {
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px #111111;
+}
+#ui-root .battle-ui.kb-nav .kb-focus:disabled {
+  outline-style: dashed;
+}
+
+/* --- text size ------------------------------------------------------------------------------ */
+html.a11y-text-scaled .dialogue-text {
+  font-size: calc(24px * var(--a11y-text-scale, 1));
+}
+html.a11y-text-scaled .dialogue-speaker {
+  font-size: calc(10.5px * var(--a11y-text-scale, 1));
+}
+html.a11y-text-scaled .dialogue-choice-btn {
+  font-size: calc(11px * var(--a11y-text-scale, 1));
+}
+html.a11y-text-scaled .start-menu-item {
+  font-size: calc(10.5px * var(--a11y-text-scale, 1));
+}
+html.a11y-text-scaled .start-menu-panel {
+  width: min(calc(326px * var(--a11y-text-scale, 1)), 94vw);
+}
+html.a11y-text-scaled .start-menu-footer {
+  font-size: calc(18px * var(--a11y-text-scale, 1));
+}
+html.a11y-text-scaled .battle-ui .pkred-battle-log {
+  font-size: calc(21px * var(--a11y-text-scale, 1));
+}
+/* Modal panels: scale the whole card, keeping it inside the viewport. */
+html.a11y-text-scaled .modal-card {
+  zoom: var(--a11y-text-scale, 1);
+  max-width: calc(95vw / var(--a11y-text-scale, 1));
+  max-height: calc(90vh / var(--a11y-text-scale, 1));
+}
+
+/* --- high contrast -------------------------------------------------------------------------- */
+html.a11y-high-contrast {
+  --red-bg: #ffffff;
+  --red-bg-alt: #f0f0f0;
+  --red-ink: #000000;
+  --red-muted: #000000;
+  --red-paper-top: #ffffff;
+  --red-paper-bot: #ffffff;
+  --red-gold: #000000;
+  --red-amber-ink: #000000;
+  --text-main: #000000;
+  --text-muted: #000000;
+  --bg-glass: #ffffff;
+  --bg-glass-strong: #ffffff;
+  --border-glass: #000000;
+}
+html.a11y-high-contrast :is(.modal-card, .start-menu-panel, .dialogue-box, .joedex-card, .help-card) {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border-color: #000000 !important;
+  border-width: 4px;
+}
+html.a11y-high-contrast :is(.modal-backdrop, .start-menu-backdrop, .joedex-modal) {
+  background: rgba(0, 0, 0, 0.88);
+}
+html.a11y-high-contrast .battle-ui .pkred-battle-log,
+html.a11y-high-contrast .dialogue-text {
+  color: #000000;
+  font-weight: 700;
+}
+html.a11y-high-contrast #ui-root .kb-focus,
+html.a11y-high-contrast #ui-root :focus-visible {
+  outline: 4px solid #ffff00 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px #000000, 0 0 0 9px #000000 !important;
+}
+html.a11y-high-contrast #ui-root :is(.shop-item-row, .pc-slot, .bag-item-btn, .dex-entry, .nr-party-item, .start-menu-item).kb-focus {
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 7px #000000 !important;
+}
+html.a11y-high-contrast :disabled {
+  opacity: 0.6;
+}
+
+/* --- reduced motion ------------------------------------------------------------------------- */
+/* Applied for the OS preference AND for the in-game setting (html.a11y-reduced-motion); the two
+   blocks are identical. Gameplay timing is untouched: only flashes, shakes and decorative
+   motion are removed. JS-driven camera shake / VFX flashes check isReducedMotion() instead. */
+@media (prefers-reduced-motion: reduce) {
+  html:not(.a11y-motion-full) :is(.modal-backdrop, .modal-card, .start-menu-backdrop, .start-menu-panel, .dialogue-overlay) {
+    animation: none !important;
+  }
+  html:not(.a11y-motion-full) :is(.battle-transition-flash, .poison-flash-overlay, .poison-flash-overlay.active) {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+  html:not(.a11y-motion-full) .evo-flash-overlay {
+    background: radial-gradient(circle at 50% 48%, rgba(254, 249, 195, 0.35) 0%, rgba(250, 204, 21, 0.25) 100%) !important;
+  }
+  html:not(.a11y-motion-full) .battle-ui :is(.battle-impact-flash, .status-card.is-hit-shake),
+  html:not(.a11y-motion-full) .battle-ui .status-card.low-hp-pulse::after {
+    animation: none !important;
+  }
+  html:not(.a11y-motion-full) .battle-ui .battle-impact-flash {
+    opacity: 0 !important;
+  }
+  html:not(.a11y-motion-full) :is(.pkred-twinkle svg, .pkred-speed-lines.active, .pkred-stinger-brand, .pkred-shooting-star) {
+    animation-duration: 0.001s !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+  }
+  html:not(.a11y-motion-full) :is(.start-menu-cursor, .dialogue-caret.blinking) {
+    animation: none !important;
+  }
+  html:not(.a11y-motion-full) *,
+  html:not(.a11y-motion-full) *::before,
+  html:not(.a11y-motion-full) *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.001s !important;
+  }
+}
+html.a11y-reduced-motion :is(.modal-backdrop, .modal-card, .start-menu-backdrop, .start-menu-panel, .dialogue-overlay) {
+  animation: none !important;
+}
+html.a11y-reduced-motion :is(.battle-transition-flash, .poison-flash-overlay, .poison-flash-overlay.active) {
+  animation: none !important;
+  opacity: 0 !important;
+}
+html.a11y-reduced-motion .evo-flash-overlay {
+  background: radial-gradient(circle at 50% 48%, rgba(254, 249, 195, 0.35) 0%, rgba(250, 204, 21, 0.25) 100%) !important;
+}
+html.a11y-reduced-motion .battle-ui :is(.battle-impact-flash, .status-card.is-hit-shake),
+html.a11y-reduced-motion .battle-ui .status-card.low-hp-pulse::after {
+  animation: none !important;
+}
+html.a11y-reduced-motion .battle-ui .battle-impact-flash {
+  opacity: 0 !important;
+}
+html.a11y-reduced-motion :is(.pkred-twinkle svg, .pkred-speed-lines.active, .pkred-stinger-brand, .pkred-shooting-star) {
+  animation-duration: 0.001s !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+}
+html.a11y-reduced-motion :is(.start-menu-cursor, .dialogue-caret.blinking) {
+  animation: none !important;
+}
+html.a11y-reduced-motion *,
+html.a11y-reduced-motion *::before,
+html.a11y-reduced-motion *::after {
+  scroll-behavior: auto !important;
+  transition-duration: 0.001s !important;
+}
+
+/* --- Controls & Help screen (src/ui/helpUI.js) ------------------------------------------------ */
+.help-modal {
+  z-index: 26; /* above the Start Menu layer it is opened from */
+}
+.help-card {
+  width: min(660px, 95vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+.help-title {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+.help-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.help-tab {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  padding: 8px 10px;
+  border: 2px solid var(--red-ink);
+  border-radius: 3px;
+  background: var(--red-bg);
+  color: var(--red-ink);
+  cursor: pointer;
+}
+.help-tab[aria-selected='true'] {
+  background: var(--red-ink);
+  color: var(--red-bg);
+}
+.help-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  font-size: 20px;
+  line-height: 1.3;
+  padding-right: 4px;
+}
+.help-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.help-table th,
+.help-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(24, 24, 24, 0.2);
+  vertical-align: middle;
+}
+.help-table thead th {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  border-bottom: 2px solid var(--red-ink);
+}
+.help-table kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  margin: 2px 4px 2px 0;
+  padding: 1px 6px;
+  border: 2px solid var(--red-ink);
+  border-bottom-width: 3px;
+  border-radius: 3px;
+  background: #ffffff;
+  color: var(--red-ink);
+  font-family: var(--font-rpg);
+  font-size: 18px;
+  text-align: center;
+}
+.help-muted {
+  color: var(--red-muted);
+  font-style: italic;
+}
+.help-note {
+  margin: 10px 0 0;
+  color: var(--red-muted);
+  font-size: 18px;
+}
+.help-tips {
+  margin: 0;
+  padding-left: 22px;
+}
+.help-tips li {
+  margin-bottom: 8px;
+}
+.help-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.help-hint {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--red-muted);
+}
+.help-close {
+  width: auto;
 }

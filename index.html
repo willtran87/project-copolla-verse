@@ -8,13 +8,19 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" onload="this.onload=null;this.rel='stylesheet'" />
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" /></noscript>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="theme-color" content="#e12d39" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <title>COPOLLAMON Red — Joe Version</title>
   </head>
   <body>
     <div id="app">
-      <canvas id="game-canvas"></canvas>
+      <canvas id="game-canvas" role="img" aria-label="Game world"></canvas>
       <div id="ui-root"></div>
     </div>
+    <!-- Screen-reader mirrors of dialogue / battle text (src/engine/accessibility.js announce()). -->
+    <div id="a11y-live-polite" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="a11y-live-assertive" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

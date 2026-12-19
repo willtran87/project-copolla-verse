@@ -530,7 +530,7 @@ export class EvolutionUI {
       `;
 
     this.el.innerHTML = `
-      <div class="modal-card evo-card">
+      <div class="modal-card evo-card" role="dialog" aria-modal="true" aria-label="Evolution">
         <div class="evo-header">
           <div class="brand-badge">EVOLUTION</div>
           <h2>${titleText}</h2>

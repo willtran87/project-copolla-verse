@@ -379,7 +379,7 @@ export class SafariZoneUI {
       : `<span class="sz-sprite-fallback">🌿</span>`;
 
     this.el.innerHTML = `
-      <div class="modal-card sz-card" role="dialog" aria-label="Safari Zone Encounter">
+      <div class="modal-card sz-card" role="dialog" aria-modal="true" aria-label="Safari Zone Encounter">
         <div class="modal-header">
           <div>
             <h2>🌿 Safari Zone Encounter</h2>

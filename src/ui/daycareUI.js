@@ -3,7 +3,7 @@ import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { addCreatureToCollection } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
-import { KbCursor } from './kbFocusNav.js';
+import { KbCursor } from './kbCursor.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -266,7 +266,7 @@ export class DaycareUI {
       .join('');
 
     this.el.innerHTML = `
-      <div class="modal-card daycare-card" role="dialog" aria-label="Joe-Daycare">
+      <div class="modal-card daycare-card" role="dialog" aria-modal="true" aria-label="Joe-Daycare">
         <div class="modal-header">
           <div>
             <h2>🏡 Copolla Joe-Daycare</h2>

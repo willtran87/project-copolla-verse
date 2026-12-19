@@ -3,7 +3,7 @@ import { BADGE_LIST } from '../data/trainers.js';
 import { SPECIES_LIST } from '../data/creatures.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
-import { KbCursor } from './kbFocusNav.js';
+import { KbCursor } from './kbCursor.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -181,7 +181,7 @@ export class HallOfFameUI {
     const teamLine = winningTeam.map((c) => `${c.name} (Lv.${c.level})`).join(' • ') || 'Champion Party';
 
     this.el.innerHTML = `
-      <div class="modal-card hof-card" role="dialog" aria-label="Champion Ending Credits">
+      <div class="modal-card hof-card" role="dialog" aria-modal="true" aria-label="Champion Ending Credits">
         <div class="hof-hero" style="margin-bottom:12px;padding-bottom:12px">
           <div class="brand-badge">🎬 COPOLLAMON RED • ENDING CREDITS</div>
           <h2 style="font-size:24px">CONGRATULATIONS, CHAMPION ${escapeHtml(playerName.toUpperCase())}!</h2>
@@ -288,7 +288,7 @@ export class HallOfFameUI {
         const playerName = s.playerName || 'Joe';
         const moveNames = (member.moves || []).map((m) => m.name).slice(0, 4).join(' • ');
         this.el.innerHTML = `
-          <div class="modal-card hof-card" role="dialog" aria-label="Hall of Fame Induction" style="text-align:center">
+          <div class="modal-card hof-card" role="dialog" aria-modal="true" aria-label="Hall of Fame Induction" style="text-align:center">
             <div class="hof-hero">
               <div class="brand-badge">HALL OF FAME INDUCTION • #${this._inductIdx + 1} OF ${team.length}</div>
               <h2 style="font-size:28px;margin:12px 0 6px">${this._inductIdx === 0 ? '👑 ' : ''}${escapeHtml(member.name)}</h2>
@@ -361,7 +361,7 @@ export class HallOfFameUI {
       .join('');
 
     this.el.innerHTML = `
-      <div class="modal-card hof-card" role="dialog" aria-label="Hall of Fame">
+      <div class="modal-card hof-card" role="dialog" aria-modal="true" aria-label="Hall of Fame">
         <div class="hof-hero">
           <div class="brand-badge">🏆 COPOLLA COPOLLAMON LEAGUE CHAMPIONSHIP</div>
           <h2>WELCOME TO THE HALL OF FAME!</h2>

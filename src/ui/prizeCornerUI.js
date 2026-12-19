@@ -350,7 +350,7 @@ export class PrizeCornerUI {
         : this._renderCashierTab(state);
 
     this.el.innerHTML = `
-      <div class="modal-card pcorn-card" role="dialog" aria-label="Celadon Prize Corner">
+      <div class="modal-card pcorn-card" role="dialog" aria-modal="true" aria-label="Celadon Prize Corner">
         <div class="modal-header">
           <div>
             <h2>🪙 Celadon Prize Corner</h2>

@@ -1,7 +1,7 @@
 import * as itemsData from '../data/items.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
-import { KbCursor } from './kbFocusNav.js';
+import { KbCursor } from './kbCursor.js';
 
 const { ITEMS, SHOP_ITEM_IDS, getItemIconUrl } = itemsData;
 
@@ -428,7 +428,7 @@ export class ShopUI {
         : this._renderBuyList(money);
 
     this.el.innerHTML = `
-      <div class="modal-card shop-card" role="dialog" aria-label="${escapeHtml(this.shopTitle)}">
+      <div class="modal-card shop-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(this.shopTitle)}">
         <div class="modal-header">
           <div>
             <h2>${escapeHtml(this.shopTitle)}</h2>

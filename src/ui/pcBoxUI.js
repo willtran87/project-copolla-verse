@@ -4,7 +4,7 @@ import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import * as trainersData from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
-import { KbCursor, navTargets } from './kbFocusNav.js';
+import { KbCursor, navTargets } from './kbCursor.js';
 
 const PC_ROW_SEL = '.pc-slot, .pc-item-row';
 
@@ -872,7 +872,7 @@ export class PCBoxUI {
     }
 
     this.el.innerHTML = `
-      <div class="modal-card pc-card" role="dialog" aria-label="Copolla PC Terminal">
+      <div class="modal-card pc-card" role="dialog" aria-modal="true" aria-label="Copolla PC Terminal">
         <div class="modal-header">
           <div>
             <h2>🖥️ Copolla PC Terminal</h2>
@@ -1006,12 +1006,12 @@ export class PCBoxUI {
     if (cancelRelease) {
       if (!this._kbSaved) {
         this._kbSaved = true;
-        this._kbSavedKey = this._kb._key;
+        this._kbSavedKey = this._kb.key;
       }
       this._kb.focus(cancelRelease);
     } else {
       if (this._kbSaved) {
-        this._kb._key = this._kbSavedKey;
+        this._kb.key = this._kbSavedKey;
         this._kbSaved = false;
         this._kbSavedKey = null;
       }

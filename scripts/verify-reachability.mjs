@@ -55,7 +55,7 @@
  * Exceptions: scripts/validation-allowlist.json -> "verify-reachability" -> check -> id -> reason.
  * Exit code: 0 = no failures, 1 = failures.
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -65,6 +65,32 @@ const SRC = path.join(ROOT, 'src');
 const VERBOSE = process.argv.includes('--verbose');
 const imp = (rel) => import(pathToFileURL(path.join(SRC, rel)).href);
 const readSrc = (rel) => readFileSync(path.join(SRC, rel), 'utf8');
+// Game-flow code that calls enterInterior() directly: src/main.js plus the modules it was split
+// into (src/game/**, src/flows/**). Missing folders are skipped.
+const readGameFlowSrc = () => {
+  const parts = [readSrc('main.js')];
+  for (const dir of ['game', 'flows']) {
+    const abs = path.join(SRC, dir);
+    if (!existsSync(abs)) continue;
+    for (const rel of readdirSync(abs, { recursive: true })) {
+      if (String(rel).endsWith('.js')) parts.push(readFileSync(path.join(abs, String(rel)), 'utf8'));
+    }
+  }
+  return parts.join('\n');
+};
+
+// A source file plus the folder of modules it may have been split into
+// (e.g. world/overworld.js + world/overworld/**). Missing folders are skipped.
+const readSrcWithModules = (rel) => {
+  const parts = [readSrc(rel)];
+  const abs = path.join(SRC, rel.replace(/\.js$/, ''));
+  if (existsSync(abs)) {
+    for (const f of readdirSync(abs, { recursive: true })) {
+      if (String(f).endsWith('.js')) parts.push(readFileSync(path.join(abs, String(f)), 'utf8'));
+    }
+  }
+  return parts.join('\n');
+};
 
 const ALLOW_PATH = path.join(ROOT, 'scripts', 'validation-allowlist.json');
 const ALLOW = existsSync(ALLOW_PATH) ? JSON.parse(readFileSync(ALLOW_PATH, 'utf8'))['verify-reachability'] || {} : {};
@@ -121,10 +147,10 @@ function need(cond, label) {
   if (!cond) throw new Error(`extractor: ${label} not found — update scripts/verify-reachability.mjs`);
 }
 
-const interiorsSrc = readSrc('world/interiors.js');
-const dungeonSrc = readSrc('world/dungeonBuilder.js');
-const interiorBuilderSrc = readSrc('world/pokeredInteriorBuilder.js');
-const mainSrc = readSrc('main.js');
+const interiorsSrc = readSrcWithModules('world/interiors.js');
+const dungeonSrc = readSrcWithModules('world/dungeonBuilder.js');
+const interiorBuilderSrc = readSrcWithModules('world/pokeredInteriorBuilder.js');
+const mainSrc = readGameFlowSrc();
 
 const [I, D, P, K] = await Promise.all([
   imp('data/pokeredInteriorData.js'),

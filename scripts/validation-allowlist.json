@@ -5,5 +5,8 @@
       "rival_saffron": "Intentional: interiorId 'silph_co_legacy' parks this legacy Silph Co. rival entry (same mechanism as rival_vermilion)."
     }
   },
-  "verify-reachability": {}
+  "verify-reachability": {},
+  "verify-obtainability": {
+    "mewjoe": "Event-only by design: #151 has no in-game source (same as the Gen-1 mechanic this follows). Pending the owner's decision on whether to add one."
+  }
 }

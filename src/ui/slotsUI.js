@@ -2,7 +2,7 @@ import { createCreatureInstance, getDisplayName } from '../data/creatures.js';
 import { addCreatureToCollection } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
-import { KbCursor, clearKbFocus } from './kbFocusNav.js';
+import { KbCursor, clearKbFocus } from './kbCursor.js';
 import { getItemIconUrl } from '../data/items.js';
 
 const REEL_SYMBOLS = ['😀', '7️⃣', '🔴', '🔥', '⚡'];
@@ -603,7 +603,7 @@ export class SlotsUI {
         : this._renderSlotsTab(state);
 
     this.el.innerHTML = `
-      <div class="modal-card slots-card" role="dialog" aria-label="Joe-Corner Slot Machine">
+      <div class="modal-card slots-card" role="dialog" aria-modal="true" aria-label="Joe-Corner Slot Machine">
         <div class="modal-header">
           <div>
             <h2>🎰 Celadon Game Corner</h2>

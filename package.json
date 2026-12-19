@@ -8,14 +8,18 @@
     "build": "vite build",
     "preview": "vite preview",
     "build:models": "node scripts/build-all-models.mjs",
-    "lint": "eslint src scripts/validate-data.mjs scripts/verify-reachability.mjs tests",
+    "lint": "eslint src scripts/validate-data.mjs scripts/verify-reachability.mjs scripts/verify-obtainability.mjs scripts/check-bundle-size.mjs scripts/visual-regression.mjs tests",
     "test": "vitest run",
     "test:watch": "vitest",
     "validate:data": "node scripts/validate-data.mjs",
     "validate:reachability": "node scripts/verify-reachability.mjs",
+    "validate:obtainability": "node scripts/verify-obtainability.mjs",
     "validate:paths": "node scripts/verify-kanto-paths.mjs",
-    "test:e2e": "playwright test",
-    "check": "npm run lint && npm run test && npm run validate:data && npm run validate:reachability && npm run build"
+    "test:e2e": "playwright test --grep-invert \"@perf|@visual|bespoke move VFX\"",
+    "test:e2e:full": "playwright test --grep-invert @visual",
+    "test:visual": "node scripts/visual-regression.mjs",
+    "check:bundle": "node scripts/check-bundle-size.mjs",
+    "check": "npm run lint && npm run test && npm run validate:data && npm run validate:reachability && npm run validate:obtainability && npm run build && npm run check:bundle"
   },
   "dependencies": {
     "three": "^0.172.0"

@@ -734,7 +734,7 @@ export class JoedexUI {
     }
 
     this.el.innerHTML = `
-      <div class="joedex-card">
+      <div class="joedex-card" role="dialog" aria-modal="true" aria-label="Joedex">
         <div class="joedex-header">
           <div>
             <h2>📖 Copolla Joedex, Party &amp; Trainer Card</h2>

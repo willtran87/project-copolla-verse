@@ -587,7 +587,7 @@ export class TownMapUI {
       `;
 
     this.el.innerHTML = `
-      <div class="modal-card townmap-card" role="dialog" aria-label="KANTO JOE-VERSAL ATLAS">
+      <div class="modal-card townmap-card" role="dialog" aria-modal="true" aria-label="KANTO JOE-VERSAL ATLAS">
         <div class="modal-header">
           <div>
             <h2>🗺️ KANTO JOE-VERSAL ATLAS</h2>

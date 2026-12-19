@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   SAVE_KEY,
+  CURRENT_SAVE_VERSION,
   createDefaultSave,
   writeSave,
   loadSave,
@@ -322,7 +323,7 @@ describe('saveSystem: legacy migrations', () => {
   it('v2 overworld save without locationId relocates to the overworld spawn', () => {
     putRaw({ version: 2, party: [mon('bulbajoe', 5)], playerPos: { x: 3, z: 4 } });
     const s = loadSave();
-    expect(s.version).toBe(5);
+    expect(s.version).toBe(CURRENT_SAVE_VERSION);
     expect(s.locationId).toBe('overworld');
     expect(s.hasStarter).toBe(true);
     expect(s.labRivalDone).toBe(true);

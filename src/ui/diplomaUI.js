@@ -191,7 +191,7 @@ export class DiplomaUI {
     const playTime = formatPlaytime(state.playTimeSec ?? 0);
 
     this.el.innerHTML = `
-      <div class="modal-card diploma-card" role="dialog" aria-label="Master Joedex Diploma">
+      <div class="modal-card diploma-card" role="dialog" aria-modal="true" aria-label="Master Joedex Diploma">
         <div class="diploma-inner-frame">
           <div class="diploma-kicker">★ COPOLLA REGION RESEARCH INSTITUTE ★</div>
           <h2 class="diploma-title">🏆 DIPLOMA 🏆</h2>

@@ -2,7 +2,7 @@ import { SPECIES, NATURES, getDisplayName, xpForNextLevel } from '../data/creatu
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
-import { KbCursor } from './kbFocusNav.js';
+import { KbCursor } from './kbCursor.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -503,7 +503,7 @@ export class SummaryUI {
     }
 
     this.el.innerHTML = `
-      <div class="modal-card summary-card" role="dialog" aria-label="Creature Summary">
+      <div class="modal-card summary-card" role="dialog" aria-modal="true" aria-label="Creature Summary">
         <div class="modal-header" style="margin-bottom:0">
           <div>
             <h2>📋 Creature Summary</h2>

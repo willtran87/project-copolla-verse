@@ -294,7 +294,7 @@ export class MoveLearnUI {
         subline = `And... ${escapeHtml(name)} learned ${escapeHtml(m.name)}!`;
       }
       this.el.innerHTML = `
-        <div class="modal-card movelearn-card" role="dialog" aria-label="Forgetting Move">
+        <div class="modal-card movelearn-card" role="dialog" aria-modal="true" aria-label="Forgetting Move">
           <div class="modal-header" style="margin-bottom:0">
             <div>
               <h2>${headline}</h2>
@@ -321,7 +321,7 @@ export class MoveLearnUI {
           ? `📖 ${escapeHtml(name)} already knows ${escapeHtml(m.name)}!`
           : `✨ ${escapeHtml(name)} learned ${escapeHtml(m.name)}!`;
       this.el.innerHTML = `
-        <div class="modal-card movelearn-card" role="dialog" aria-label="Move Learned">
+        <div class="modal-card movelearn-card" role="dialog" aria-modal="true" aria-label="Move Learned">
           <div class="modal-header" style="margin-bottom:0">
             <div>
               <h2>${headline}</h2>
@@ -356,7 +356,7 @@ export class MoveLearnUI {
       .join('');
 
     this.el.innerHTML = `
-      <div class="modal-card movelearn-card" role="dialog" aria-label="Learn New Move">
+      <div class="modal-card movelearn-card" role="dialog" aria-modal="true" aria-label="Learn New Move">
         <div class="modal-header" style="margin-bottom:0">
           <div>
             <h2>📖 ${escapeHtml(name)} wants to learn ${escapeHtml(m.name)}!</h2>

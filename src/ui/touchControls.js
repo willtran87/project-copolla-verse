@@ -4,7 +4,9 @@
  * Feeds the shared input router (`input.press` / `input.release`), so every overlay and the
  * world see exactly the same actions as from a keyboard or gamepad. Shown only on touch
  * devices (coarse pointer, or after the first touch); hidden on desktop and in headless e2e.
- * While shown, `body.has-touch-controls` lifts the dialogue box above the controls.
+ * While shown, `body.has-touch-controls` lifts the dialogue box above the controls. In battle
+ * (`body.battle-ui-open`, toggled by battleUI.js) style.css compacts the controls, hides START
+ * and makes the battle panel leave room for them, so they never cover the command buttons.
  */
 import { input as sharedInput } from '../engine/input.js';
 

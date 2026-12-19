@@ -1,6 +1,8 @@
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
+import { announce } from '../engine/accessibility.js';
 import { BADGE_LIST } from '../data/trainers.js';
+import { HelpUI } from './helpUI.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -17,12 +19,19 @@ export class StartMenuUI {
 
     this.el = document.createElement('div');
     this.el.className = 'start-menu-backdrop hidden';
+    this.el.setAttribute('role', 'dialog');
+    this.el.setAttribute('aria-modal', 'true');
+    this.el.setAttribute('aria-label', 'Start Menu');
     this.rootEl.appendChild(this.el);
 
-    this.isOpen = false;
+    this._menuOpen = false;
     this.state = null;
     this.focusIdx = 0;
     this._items = [];
+    /** Lazily created Controls & Help screen (used when no `onHelp` handler is supplied). */
+    this.helpUI = null;
+    this._lastSource = 'keyboard';
+    this._returnFromHelp = false;
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -35,22 +44,23 @@ export class StartMenuUI {
     // the key that picks SAVE/EXIT can't also reach the world once the menu has closed.
     this._popLayer = null;
     this._onKeyDown = (e, ctx) => {
-      if (!this.isOpen) return;
+      if (!this._menuOpen) return;
       const btns = this.el.querySelectorAll('.start-menu-item');
-      const count = btns.length || 9;
+      const count = btns.length || 10;
       if (ctx.is('down')) {
         e.preventDefault();
         this.focusIdx = (this.focusIdx + 1) % count;
-        this._syncFocusClass();
+        this._syncFocusClass(true);
         audio.playSelect?.();
       } else if (ctx.is('up')) {
         e.preventDefault();
         this.focusIdx = (this.focusIdx + count - 1) % count;
-        this._syncFocusClass();
+        this._syncFocusClass(true);
         audio.playSelect?.();
       } else if (ctx.is('confirm')) {
         e.preventDefault();
         if (ctx.repeat) return;
+        this._lastSource = ctx.source || 'keyboard';
         btns[this.focusIdx]?.click();
       } else if (ctx.isAny('cancel', 'menu')) {
         e.preventDefault();
@@ -62,39 +72,98 @@ export class StartMenuUI {
     };
   }
 
-  open(state = null) {
+  /**
+   * True while the menu, or the HELP screen opened from it, is showing. HELP counts as part of
+   * the Start Menu so existing `isOverlayOpen()` checks keep the world paused while it is up.
+   */
+  get isOpen() {
+    return this._menuOpen || Boolean(this.helpUI?.isOpen);
+  }
+
+  open(state = null, { focusId = null } = {}) {
     this.state = state;
-    this.isOpen = true;
+    this._menuOpen = true;
     this.focusIdx = 0;
+    this._lastSource = 'keyboard';
     this.el.classList.remove('hidden');
     this._popLayer?.();
-    this._popLayer = input.pushLayer('startMenu', this._onKeyDown, { isActive: () => this.isOpen });
+    this._popLayer = input.pushLayer('startMenu', this._onKeyDown, { isActive: () => this._menuOpen });
     audio.playMenuOpen?.() ?? audio.playSelect?.();
     this.render();
+    if (focusId) {
+      const idx = this._items.findIndex((it) => it.id === focusId);
+      if (idx >= 0) {
+        this.focusIdx = idx;
+        this._syncFocusClass();
+      }
+    }
+    const item = this._items[this.focusIdx];
+    announce(`Start Menu. ${item ? `${this._plainLabel(item)}. ${item.desc}` : ''}`);
   }
 
   close() {
-    if (!this.isOpen) return;
-    this.isOpen = false;
-    this._popLayer?.();
-    this._popLayer = null;
-    this.el.classList.add('hidden');
+    const helpWasOpen = Boolean(this.helpUI?.isOpen);
+    if (helpWasOpen) {
+      // Closing from outside (e.g. closeAllModals) while HELP is up: close everything.
+      this._returnFromHelp = false;
+      this.helpUI.close();
+    }
+    if (!this._menuOpen) {
+      if (helpWasOpen) this.handlers.onClose?.();
+      return;
+    }
+    this._hideMenu();
     this.handlers.onClose?.();
   }
 
-  _syncFocusClass() {
+  _hideMenu() {
+    this._menuOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
+    this.el.classList.add('hidden');
+  }
+
+  /** HELP: use the host's `onHelp` if given, otherwise show the built-in help screen. */
+  _openHelp() {
+    if (typeof this.handlers.onHelp === 'function') {
+      this.close();
+      this.handlers.onHelp({ source: this._lastSource });
+      return;
+    }
+    if (!this.helpUI) {
+      this.helpUI = new HelpUI(this.rootEl, {
+        onClose: () => {
+          if (this._returnFromHelp) this.open(this.state, { focusId: 'help' });
+        },
+      });
+    }
+    this._hideMenu();
+    this._returnFromHelp = true;
+    this.helpUI.open({ source: this._lastSource });
+  }
+
+  _plainLabel(item) {
+    return item.id === 'trainercard' ? `${String(this.state?.playerName || 'JOE').toUpperCase()} trainer card` : item.label;
+  }
+
+  _syncFocusClass(speak = false) {
     this.el.querySelectorAll('.start-menu-item').forEach((btn, i) => {
       const focused = i === this.focusIdx;
       btn.classList.toggle('focused', focused);
+      btn.classList.toggle('kb-focus', focused);
+      if (focused) btn.setAttribute('aria-current', 'true');
+      else btn.removeAttribute('aria-current');
       const cursorEl = btn.querySelector('.start-menu-cursor');
       if (cursorEl) {
         cursorEl.textContent = focused ? '▶' : '';
       }
     });
     const descEl = this.el.querySelector('#start-menu-desc');
-    if (descEl && this._items[this.focusIdx]) {
-      descEl.textContent = this._items[this.focusIdx].desc;
+    const item = this._items[this.focusIdx];
+    if (descEl && item) {
+      descEl.textContent = item.desc;
     }
+    if (speak && item) announce(`${this._plainLabel(item)}. ${item.desc}`);
   }
 
   _hasBadge(badges, id) {
@@ -110,7 +179,7 @@ export class StartMenuUI {
   }
 
   render() {
-    if (!this.isOpen) return;
+    if (!this._menuOpen) return;
     const s = this.state || {};
     const playerName = String(s.playerName || 'JOE').toUpperCase();
     const money = Math.max(0, Math.floor(Number(s.money ?? 0)));
@@ -142,6 +211,7 @@ export class StartMenuUI {
       { id: 'townmap', icon: '🗺️', label: 'TOWN MAP', meta: 'FLY', desc: 'Explore Copolla landmarks & Fly to visited towns.' },
       { id: 'save', icon: '💾', label: 'SAVE', meta: '', desc: 'Save your adventure progress right now.' },
       { id: 'options', icon: '⚙️', label: 'OPTION', meta: '', desc: 'Adjust text speed, battle rules, graphics & audio.' },
+      { id: 'help', icon: '❔', label: 'HELP', meta: '', desc: 'See the controls for keyboard, gamepad & touch, plus tips.' },
       { id: 'title', icon: '🏠', label: 'TITLE', meta: '', desc: 'Return to the title screen.' },
       { id: 'close', icon: '✕', label: 'EXIT', meta: 'ESC', cls: 'danger', desc: 'Close menu and return to the adventure.' },
     ];
@@ -168,8 +238,10 @@ export class StartMenuUI {
                 <button
                   type="button"
                   role="menuitem"
-                  class="start-menu-item ${idx === this.focusIdx ? 'focused' : ''} ${item.cls || ''}"
+                  class="start-menu-item ${idx === this.focusIdx ? 'focused kb-focus' : ''} ${item.cls || ''}"
                   data-menu-action="${item.id}"
+                  ${idx === this.focusIdx ? 'aria-current="true"' : ''}
+                  aria-describedby="start-menu-desc"
                 >
                   <span class="start-menu-left">
                     <span class="start-menu-cursor" aria-hidden="true">${idx === this.focusIdx ? '▶' : ''}</span>
@@ -182,7 +254,7 @@ export class StartMenuUI {
             )
             .join('')}
         </div>
-        <div class="start-menu-footer" id="start-menu-desc">${escapeHtml(this._items[this.focusIdx]?.desc || '')}</div>
+        <div class="start-menu-footer" id="start-menu-desc" aria-hidden="true">${escapeHtml(this._items[this.focusIdx]?.desc || '')}</div>
       </div>
     `;
 
@@ -196,6 +268,10 @@ export class StartMenuUI {
         audio.playSelect?.();
         if (action === 'close') {
           this.close();
+          return;
+        }
+        if (action === 'help') {
+          this._openHelp();
           return;
         }
         this.close();

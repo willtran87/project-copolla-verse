@@ -367,7 +367,7 @@ export class StarterSelect {
     const stats = sp.baseStats || { hp: 50, atk: 50, def: 50, spd: 50 };
 
     this.previewEl.innerHTML = `
-      <div class="lab-ball-card" role="dialog" aria-label="Joeball Inspection">
+      <div class="lab-ball-card" role="dialog" aria-modal="true" aria-label="Joeball Inspection">
         <div class="lab-ball-kicker">PROF. JOE'S LAB &middot; JOEBALL INSPECTION</div>
         <div class="lab-ball-head">
           <h2 class="lab-ball-title">#${num} ${nameUpper}</h2>

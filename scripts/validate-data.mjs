@@ -43,6 +43,32 @@ const SRC = path.join(ROOT, 'src');
 const VERBOSE = process.argv.includes('--verbose');
 const imp = (rel) => import(pathToFileURL(path.join(SRC, rel)).href);
 const readSrc = (rel) => readFileSync(path.join(SRC, rel), 'utf8');
+// Game-flow code that calls enterInterior() directly: src/main.js plus the modules it was split
+// into (src/game/**, src/flows/**). Missing folders are skipped.
+const readGameFlowSrc = () => {
+  const parts = [readSrc('main.js')];
+  for (const dir of ['game', 'flows']) {
+    const abs = path.join(SRC, dir);
+    if (!existsSync(abs)) continue;
+    for (const rel of readdirSync(abs, { recursive: true })) {
+      if (String(rel).endsWith('.js')) parts.push(readFileSync(path.join(abs, String(rel)), 'utf8'));
+    }
+  }
+  return parts.join('\n');
+};
+
+// A source file plus the folder of modules it may have been split into
+// (e.g. world/overworld.js + world/overworld/**). Missing folders are skipped.
+const readSrcWithModules = (rel) => {
+  const parts = [readSrc(rel)];
+  const abs = path.join(SRC, rel.replace(/\.js$/, ''));
+  if (existsSync(abs)) {
+    for (const f of readdirSync(abs, { recursive: true })) {
+      if (String(f).endsWith('.js')) parts.push(readFileSync(path.join(abs, String(f)), 'utf8'));
+    }
+  }
+  return parts.join('\n');
+};
 
 // ---------------------------------------------------------------------------------------------
 // Reporting + allowlist
@@ -109,7 +135,7 @@ function sliceBalanced(text, from) {
 }
 /** Evaluate a pure object/array literal assigned to `const NAME =` in a source file. */
 function extractConst(rel, name) {
-  const text = readSrc(rel);
+  const text = readSrcWithModules(rel);
   const m = new RegExp(`(?:^|\\n)\\s*(?:export\\s+)?const\\s+${name}\\s*=\\s*`).exec(text);
   if (!m) throw new Error(`extractor: const ${name} not found in src/${rel}`);
   const lit = sliceBalanced(text, m.index + m[0].length);
@@ -171,7 +197,7 @@ for (const [M, kind, dec] of [
 }
 
 // Solid tile list, parsed from InteriorManager._isDungeonTileSolid (always-solid branch).
-const interiorsSrc = readSrc('world/interiors.js');
+const interiorsSrc = readSrcWithModules('world/interiors.js');
 const solidM = /_isDungeonTileSolid\(t, room = null\) \{([\s\S]*?)return true;/.exec(interiorsSrc);
 if (!solidM) throw new Error('extractor: _isDungeonTileSolid() not found in src/world/interiors.js');
 const BASE_SOLID = new Set([...solidM[1].matchAll(/INTERIOR_TILES\.([A-Z_]+)/g)].map((m) => TILE[m[1]]));
@@ -199,7 +225,7 @@ const doorRoomIds = new Set(DOORS.map((d) => d.roomId));
 const doorTarget = (id) => doorById.get(id) || DOORS.find((d) => d.roomId === id) || null;
 
 // Builder-level exit remaps (pokeredInteriorBuilder: multi-entrance exits -> exact doorIds).
-const interiorBuilderSrc = readSrc('world/pokeredInteriorBuilder.js');
+const interiorBuilderSrc = readSrcWithModules('world/pokeredInteriorBuilder.js');
 const exitRemaps = [...interiorBuilderSrc.matchAll(/exitToOverworld = '([a-z0-9_]+)'/g)].map((m) => m[1]);
 if (!exitRemaps.length) throw new Error('extractor: exitToOverworld remaps not found in pokeredInteriorBuilder.js');
 const spawnAliasRe = /roomId === '([a-z0-9_]+)' && spawns\.([a-z0-9_]+)\) spawns\.([a-z0-9_]+) =/g;
@@ -278,7 +304,7 @@ for (const [id, spec] of Object.entries(ROOMS)) {
 }
 // Rooms nothing leads to.
 const entryRoomsMain = new Set(
-  [...readSrc('main.js').matchAll(/enterInterior\(\s*'([a-z0-9_]+)'/g)].map((m) => m[1])
+  [...readGameFlowSrc().matchAll(/enterInterior\(\s*'([a-z0-9_]+)'/g)].map((m) => m[1])
 );
 const elevatorFloors = new Set(
   [...(/_openElevatorPicker\(complex\) \{([\s\S]*?)const grid/.exec(interiorsSrc)?.[1] || '').matchAll(/roomId: '([a-z0-9_]+)'/g)].map((m) => m[1])
@@ -296,7 +322,7 @@ info(`${Object.keys(ROOMS).length} rooms, ${warpCount} warps checked`);
 // 2. Overworld doors
 // ---------------------------------------------------------------------------------------------
 section = 'doors';
-const overworldSrc = readSrc('world/overworld.js');
+const overworldSrc = readSrcWithModules('world/overworld.js');
 const trigM = /if \(ddx \* ddx \+ ddz \* ddz < ([\d.]+)\) \{\s*this\.doorCooldown/.exec(overworldSrc);
 if (!trigM) throw new Error('extractor: door trigger radius not found in overworld.js');
 const DOOR_R = Math.sqrt(Number(trigM[1]));

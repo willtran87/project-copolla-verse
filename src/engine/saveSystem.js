@@ -1,631 +1,518 @@
-import { SPECIES, computeStats, ensureCreatureFields } from '../data/creatures.js';
+/**
+ * Save storage: schema-driven write/load (see saveSchema.js), corruption-resistant writes with
+ * two rotating backups, JSON export/import, and pure load-time repair helpers.
+ *
+ * Storage layout (localStorage):
+ *   SAVE_KEY            the current save
+ *   SAVE_KEY__tmp       scratch copy, only present while a write is in flight
+ *   SAVE_KEY__bak1/2    the previous two good saves (bak1 newest)
+ *
+ * Write: serialize -> write tmp -> re-read + parse tmp -> rotate primary into bak1 (bak1 into
+ * bak2) -> write primary -> verify -> drop tmp. If anything before the primary write fails the
+ * old primary is untouched. Load: first parseable of primary, bak1, bak2; which one was used is
+ * reported by getLastLoadInfo().
+ */
+import {
+  CURRENT_SAVE_VERSION,
+  DEFAULT_PLAYER_POS,
+  DEFAULT_PLAYER_YAW,
+  SAVE_SCHEMA,
+  createDefaultSaveState,
+  isPlainObject,
+  migrateRawSave,
+  normalizeSaveState,
+  rawSaveVersion,
+  serializeSaveState,
+  validateRawSaveTypes,
+} from './saveSchema.js';
+
+export { CURRENT_SAVE_VERSION, SAVE_SCHEMA };
 
 export const SAVE_KEY = 'copolla_verse_save_v2';
+export const SAVE_TEMP_KEY = `${SAVE_KEY}__tmp`;
+export const SAVE_BACKUP_KEYS = Object.freeze([`${SAVE_KEY}__bak1`, `${SAVE_KEY}__bak2`]);
 
-const DEFAULT_BAG = {
-  joeball: 10,
-  great_joeball: 0,
-  ultra_joeball: 0,
-  master_joeball: 0,
-  potion: 3,
-  super_potion: 0,
-  hyper_potion: 0,
-  max_potion: 0,
-  full_restore: 0,
-  antidote: 0,
-  paralyze_heal: 0,
-  burn_heal: 0,
-  awakening: 0,
-  full_heal: 1,
-  ether: 0,
-  revive: 0,
-  repel: 0,
-  super_repel: 0,
-  max_repel: 0,
-  rare_candy: 0,
-  escape_rope: 0,
-  soda_pop: 0,
-  lemonade: 0,
-  poke_doll: 0,
-  joe_nugget: 0,
-  fire_stone: 0,
-  water_stone: 0,
-  thunder_stone: 0,
-  leaf_stone: 0,
-  moon_stone: 0,
-  joe_link_cable: 0,
-  tm01_lotus_whip: 0,
-  tm02_volt_surge: 0,
-  tm03_draco_pulse: 0,
-  tm04_pay_day: 0,
-  tm05_hyper_beam: 0,
-  tm06_toxic: 0,
-  tm11_bubble_beam: 0,
-  tm13_ice_beam: 0,
-  tm21_mega_drain: 0,
-  tm24_thunderbolt: 0,
-  tm27_fissure: 0,
-  tm28_dig: 0,
-  tm34_bide: 0,
-  tm38_fire_blast: 0,
-  tm46_psywave: 0,
-  tm48_rock_slide: 0,
-  tm49_tri_attack: 0,
-};
+/** `format` tag of exported files (the save itself sits under `save`). */
+export const SAVE_EXPORT_FORMAT = 'copolla-verse-save';
+const SAVE_EXPORT_FORMAT_VERSION = 1;
+/** Anything bigger than this is not a save file (real saves are well under 1 MB). */
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
-const DEFAULT_OPTIONS = {
-  textSpeed: 'mid',
-  battleAnims: true,
-  battleStyle: 'shift',
-  graphics: 'high',
-  musicVol: 0.7,
-  sfxVol: 0.85,
-};
+const SOURCES = Object.freeze([
+  { id: 'primary', key: SAVE_KEY },
+  { id: 'backup1', key: SAVE_BACKUP_KEYS[0] },
+  { id: 'backup2', key: SAVE_BACKUP_KEYS[1] },
+]);
 
-const DEFAULT_KEY_ITEMS = ['running_shoes', 'joe_finder'];
-
-const LEGACY_LANDMARK_MAP = {
-  village: 'pallet_town',
-  verdant_gym: 'pewter_gym',
-  ember_gym: 'vermilion_gym',
-  apex_summit: 'indigo_plateau',
-};
-
-const LEGACY_LOCATION_MAP = {
-  verdant_gym: 'pewter_gym',
-  ember_gym: 'vermilion_gym',
-};
-
-function normalizeKeyItems(val) {
-  const arr = toArray(val)
-    .filter((v) => typeof v === 'string' && v.trim())
-    .map((v) => v.trim());
-  return Array.from(new Set([...DEFAULT_KEY_ITEMS, ...arr]));
+function getStore() {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
 }
 
-function normalizeStringFlagArray(val) {
-  return Array.from(
-    new Set(
-      toArray(val)
-        .filter((v) => typeof v === 'string' && v.trim())
-        .map((v) => v.trim())
-    )
+function safeGet(store, key) {
+  try {
+    return store.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeRemove(store, key) {
+  try {
+    store.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/** Parsed save object, or null when the text is not JSON or not an object. */
+function parseStoredSave(text) {
+  if (typeof text !== 'string' || !text) return null;
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function isQuotaError(err) {
+  return Boolean(
+    err &&
+      (err.name === 'QuotaExceededError' ||
+        err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+        err.code === 22 ||
+        err.code === 1014)
   );
 }
 
-function normalizePcItems(val) {
-  if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
-  const out = {};
-  for (const [k, v] of Object.entries(val)) {
-    const qty = Math.max(0, Math.floor(Number(v) || 0));
-    if (qty > 0) out[k] = qty;
+/** setItem + read-back check. Returns 'ok' | 'quota' | 'error'. */
+function writeVerified(store, key, json) {
+  try {
+    store.setItem(key, json);
+  } catch (err) {
+    return isQuotaError(err) ? 'quota' : 'error';
   }
-  return out;
+  const back = safeGet(store, key);
+  return back === json && parseStoredSave(back) ? 'ok' : 'error';
 }
 
-function hydrateDaycare(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  if (raw.creature) {
-    const creature = hydrateCreature(raw.creature);
-    return creature ? { ...raw, creature } : null;
+/** writeVerified, retrying once after dropping the oldest backup when storage is full. */
+function writeWithQuotaRetry(store, key, json) {
+  let res = writeVerified(store, key, json);
+  if (res === 'quota' && safeGet(store, SAVE_BACKUP_KEYS[1]) !== null) {
+    safeRemove(store, SAVE_BACKUP_KEYS[1]);
+    res = writeVerified(store, key, json);
   }
-  if (raw.speciesId) {
-    return hydrateCreature(raw);
+  return res === 'ok';
+}
+
+function rotateBackups(store, newJson) {
+  const prev = safeGet(store, SAVE_KEY);
+  if (prev === null || prev === newJson || !parseStoredSave(prev)) return;
+  const b1 = safeGet(store, SAVE_BACKUP_KEYS[0]);
+  try {
+    if (b1 !== null && parseStoredSave(b1)) store.setItem(SAVE_BACKUP_KEYS[1], b1);
+  } catch {
+    // A failed bak2 copy must not block the save.
   }
-  return { ...raw };
-}
-
-function hydrateHallOfFameHistory(val) {
-  if (!Array.isArray(val)) return [];
-  return val
-    .map((entry) => {
-      if (!entry || typeof entry !== 'object') return null;
-      const team = Array.isArray(entry.team)
-        ? entry.team.map(hydrateCreature).filter(Boolean)
-        : [];
-      return { ...entry, team };
-    })
-    .filter(Boolean);
-}
-
-function toArray(val) {
-  if (val instanceof Set) return Array.from(val);
-  if (Array.isArray(val)) return val;
-  return [];
-}
-
-function toSet(val) {
-  if (val instanceof Set) return new Set(val);
-  if (Array.isArray(val)) return new Set(val);
-  return new Set();
-}
-
-function normalizeVisitedLandmarks(val) {
-  const arr = toArray(val)
-    .filter((v) => typeof v === 'string' && v.trim())
-    .map((v) => LEGACY_LANDMARK_MAP[v] || v);
-  if (!arr.includes('pallet_town')) {
-    arr.unshift('pallet_town');
+  try {
+    store.setItem(SAVE_BACKUP_KEYS[0], prev);
+  } catch {
+    // Same for bak1: the old primary is still in place until the promote below succeeds.
   }
-  return Array.from(new Set(arr));
 }
 
-function collectDirectPreEvolutions(targetSpeciesId) {
-  const pres = [];
-  for (const pre of Object.values(SPECIES)) {
-    if (!pre || !pre.id) continue;
-    const links = [];
-    if (pre.evolvesTo?.speciesId === targetSpeciesId) {
-      links.push({ method: 'level', level: Number(pre.evolvesTo.level) || 0 });
-    }
-    if (Array.isArray(pre.evolutions)) {
-      for (const ev of pre.evolutions) {
-        if (ev?.speciesId === targetSpeciesId) {
-          links.push({
-            method: ev.method || (ev.level ? 'level' : 'other'),
-            level: Number(ev.level) || 0,
-          });
-        }
-      }
-    }
-    if (links.length > 0) {
-      pres.push({ pre, links });
-    }
+function commitJson(store, json) {
+  if (!writeWithQuotaRetry(store, SAVE_TEMP_KEY, json)) {
+    safeRemove(store, SAVE_TEMP_KEY);
+    return false;
   }
-  return pres;
+  rotateBackups(store, json);
+  const ok = writeWithQuotaRetry(store, SAVE_KEY, json);
+  safeRemove(store, SAVE_TEMP_KEY);
+  return ok;
 }
 
-function getEvolutionLevelMovesForSpecies(speciesId) {
-  const sp = SPECIES[speciesId];
-  if (!sp || !Array.isArray(sp.learnset)) return [];
-  const evoLevels = new Set();
-  const visited = new Set([speciesId]);
-  const queue = [speciesId];
-  while (queue.length > 0) {
-    const curId = queue.shift();
-    for (const { pre, links } of collectDirectPreEvolutions(curId)) {
-      let followChain = false;
-      for (const link of links) {
-        if (link.level > 0) {
-          evoLevels.add(link.level);
-        } else if (link.method === 'trade' || link.method === 'stone') {
-          followChain = true;
-        }
-      }
-      if (followChain && !visited.has(pre.id)) {
-        visited.add(pre.id);
-        queue.push(pre.id);
-      }
-    }
-  }
-  if (evoLevels.size === 0) return [];
-  const seenMoveIds = new Set();
-  const results = [];
-  for (const entry of sp.learnset) {
-    if (!entry?.move || !evoLevels.has(entry.level)) continue;
-    if (seenMoveIds.has(entry.move.id)) continue;
-    seenMoveIds.add(entry.move.id);
-    results.push({ level: entry.level, move: entry.move });
-  }
-  return results;
-}
-
-function reconcileVitaminStats(creature) {
-  if (!creature || !SPECIES[creature.speciesId]) return false;
-  const vu = creature.vitaminUses;
-  if (!vu || typeof vu !== 'object') return false;
-  const hasAny = ['hp', 'atk', 'def', 'sp', 'spd'].some((k) => (Number(vu[k]) || 0) > 0);
-  if (!hasAny) return false;
-  const expected = computeStats(creature.speciesId, creature.level, creature.nature, vu);
-  const oldMaxHp = Number(creature.maxHp) || 0;
-  let updated = false;
-  for (const key of ['maxHp', 'atk', 'def', 'spAtk', 'spDef', 'spd']) {
-    if ((Number(creature[key]) || 0) < expected[key]) {
-      creature[key] = expected[key];
-      updated = true;
-    }
-  }
-  if (creature.maxHp > oldMaxHp && creature.hp > 0) {
-    creature.hp = Math.min(creature.maxHp, creature.hp + (creature.maxHp - oldMaxHp));
-  }
-  return updated;
-}
-
-function backfillMissedEvolutionMoves(creature) {
-  if (!creature || !Array.isArray(creature.moves)) return false;
-  const evoMoves = getEvolutionLevelMovesForSpecies(creature.speciesId);
-  if (evoMoves.length === 0) return false;
-  let updated = false;
-  for (const { level: evoLevel, move } of evoMoves) {
-    if ((creature.level ?? 1) < evoLevel) continue;
-    if (creature.moves.some((m) => m.id === move.id)) continue;
-    if (creature.moves.length >= 4) break;
-    const maxPp = Number(move.maxPp) || 15;
-    creature.moves.push({ ...move, maxPp, pp: maxPp });
-    updated = true;
-  }
-  return updated;
-}
-
-function finiteOr(value, fallback) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
-/** Safari Game session ({ active, steps, maxSteps, balls }) or null. */
-function normalizeSafari(raw) {
-  if (!raw || typeof raw !== 'object' || !raw.active) return null;
-  const maxSteps = Math.max(1, Math.floor(finiteOr(raw.maxSteps, 500)));
-  return {
-    active: true,
-    steps: Math.max(0, Math.min(maxSteps, Math.floor(finiteOr(raw.steps, 0)))),
-    maxSteps,
-    balls: Math.max(0, Math.floor(finiteOr(raw.balls, 0))),
-  };
-}
-
-function hydrateCreature(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  if (!SPECIES[raw.speciesId]) return null;
-  return ensureCreatureFields({ ...raw });
+/** Schema-normalized JSON payload for a live state (version + savedAt stamped now). */
+export function buildSavePayload(state) {
+  const { state: canonical } = normalizeSaveState(state, 'save');
+  return serializeSaveState(canonical);
 }
 
 export function createDefaultSave() {
-  return {
-    version: 5,
-    playerName: 'JOE',
-    rivalName: 'EVIL JOE',
-    trainerId: Math.floor(10000 + Math.random() * 89999),
-    starterId: null,
-    rivalStarterId: null,
-    locationId: 'bedroom_2f',
-    interiorPos: null,
-    lastHealCenterDoorId: 'house_1f',
-    returnDoorId: null,
-    bikeActive: false,
-    surfActive: false,
-    hasStarter: false,
-    labRivalDone: false,
-    bedroomPotionTaken: false,
-    repelSteps: 0,
-    visitedLandmarks: ['pallet_town'],
-    party: [],
-    pcBox: [],
-    joedexCaught: new Set(),
-    joedexSeen: new Set(),
-    badges: [],
-    keyItems: [...DEFAULT_KEY_ITEMS],
-    hallOfFame: false,
-    hallOfFameTeam: [],
-    hallOfFameHistory: [],
-    diplomaEarned: false,
-    playTimeSec: 0,
-    stepCount: 0,
-    money: 500,
-    coins: 50,
-    bag: { ...DEFAULT_BAG },
-    pcItems: {},
-    daycare: null,
-    options: { ...DEFAULT_OPTIONS },
-    defeatedTrainers: new Set(),
-    defeatedStatics: new Set(),
-    collectedOrbs: new Set(),
-    hiddenItemsFound: new Set(),
-    storyFlags: new Set(),
-    cutBushesCleared: new Set(),
-    pushedBoulders: new Set(),
-    tradeCompleted: false,
-    safari: null,
-    legendaryCaught: false,
-    playerPos: { x: 0, z: -2 },
-    playerYaw: Math.PI,
-    savedAt: Date.now(),
-  };
+  return createDefaultSaveState();
 }
 
 export function writeSave(state) {
-  if (typeof localStorage === 'undefined' || !state) return false;
+  const store = getStore();
+  if (!store || !state || typeof state !== 'object') return false;
   try {
-    const hallOfFameTeam = Array.isArray(state.hallOfFameTeam) ? state.hallOfFameTeam : [];
-    const defeatedStaticsSet = toSet(state.defeatedStatics);
-    if (state.legendaryCaught) {
-      defeatedStaticsSet.add('static_mewtwo');
-    }
-    const payload = {
-      version: 5,
-      playerName: typeof state.playerName === 'string' && state.playerName.trim() ? state.playerName.trim() : 'JOE',
-      rivalName: typeof state.rivalName === 'string' && state.rivalName.trim() ? state.rivalName.trim() : 'EVIL JOE',
-      trainerId: Number.isFinite(Number(state.trainerId))
-        ? Number(state.trainerId)
-        : Math.floor(10000 + Math.random() * 89999),
-      starterId: typeof state.starterId === 'string' && state.starterId.trim() ? state.starterId.trim() : null,
-      rivalStarterId:
-        typeof state.rivalStarterId === 'string' && state.rivalStarterId.trim()
-          ? state.rivalStarterId.trim()
-          : null,
-      locationId:
-        typeof state.locationId === 'string' && state.locationId.trim()
-          ? state.locationId.trim()
-          : 'bedroom_2f',
-      interiorPos:
-        state.interiorPos && typeof state.interiorPos === 'object'
-          ? {
-              x: finiteOr(state.interiorPos.x, 0),
-              z: finiteOr(state.interiorPos.z, 0),
-              yaw: Number.isFinite(Number(state.interiorPos.yaw)) ? Number(state.interiorPos.yaw) : 0,
-            }
-          : null,
-      lastHealCenterDoorId:
-        typeof state.lastHealCenterDoorId === 'string' && state.lastHealCenterDoorId.trim()
-          ? state.lastHealCenterDoorId.trim()
-          : 'house_1f',
-      returnDoorId:
-        typeof state.returnDoorId === 'string' && state.returnDoorId.trim()
-          ? state.returnDoorId.trim()
-          : null,
-      bikeActive: Boolean(state.bikeActive),
-      surfActive: Boolean(state.surfActive),
-      hasStarter: Boolean(state.hasStarter),
-      labRivalDone: Boolean(state.labRivalDone),
-      bedroomPotionTaken: Boolean(state.bedroomPotionTaken),
-      repelSteps: Math.max(0, Math.floor(Number(state.repelSteps) || 0)),
-      visitedLandmarks: normalizeVisitedLandmarks(state.visitedLandmarks),
-      party: Array.isArray(state.party) ? state.party : [],
-      pcBox: Array.isArray(state.pcBox) ? state.pcBox : [],
-      joedexCaught: toArray(state.joedexCaught),
-      joedexSeen: toArray(state.joedexSeen),
-      badges: toArray(state.badges),
-      keyItems: normalizeKeyItems(state.keyItems),
-      hallOfFame: Boolean(state.hallOfFame || hallOfFameTeam.length > 0),
-      hallOfFameTeam,
-      hallOfFameHistory: Array.isArray(state.hallOfFameHistory) ? state.hallOfFameHistory : [],
-      diplomaEarned: Boolean(state.diplomaEarned),
-      playTimeSec: Math.max(0, Number(state.playTimeSec) || 0),
-      stepCount: Math.max(0, Math.floor(Number(state.stepCount) || 0)),
-      money: Math.max(0, Number(state.money ?? 500)),
-      coins: Math.max(0, Math.floor(Number(state.coins ?? 50))),
-      bag: { ...DEFAULT_BAG, ...(state.bag || {}) },
-      pcItems: normalizePcItems(state.pcItems),
-      daycare: state.daycare && typeof state.daycare === 'object' ? { ...state.daycare } : null,
-      options: { ...DEFAULT_OPTIONS, ...(state.options && typeof state.options === 'object' ? state.options : {}) },
-      defeatedTrainers: toArray(state.defeatedTrainers),
-      defeatedStatics: Array.from(defeatedStaticsSet),
-      collectedOrbs: toArray(state.collectedOrbs),
-      hiddenItemsFound: toArray(state.hiddenItemsFound),
-      storyFlags: normalizeStringFlagArray(state.storyFlags),
-      cutBushesCleared: normalizeStringFlagArray(state.cutBushesCleared),
-      pushedBoulders: normalizeStringFlagArray(state.pushedBoulders),
-      tradeCompleted: Boolean(state.tradeCompleted),
-      legendaryCaught: Boolean(state.legendaryCaught || defeatedStaticsSet.has('static_mewtwo')),
-      playerPos: state.playerPos
-        ? { x: finiteOr(state.playerPos.x, 0), z: finiteOr(state.playerPos.z, -2) }
-        : { x: 0, z: -2 },
-      safari: normalizeSafari(state.safari),
-      playerYaw: Number(state.playerYaw ?? Math.PI),
-      savedAt: Date.now(),
-    };
-    localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-    return true;
+    return commitJson(store, JSON.stringify(buildSavePayload(state)));
   } catch (err) {
     console.warn('Failed to write save:', err);
     return false;
   }
 }
 
-export function loadSave() {
-  if (typeof localStorage === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return null;
+// ---------------------------------------------------------------------------
+// Load
+// ---------------------------------------------------------------------------
 
-    const defaults = createDefaultSave();
-    const savedVersion = Number(parsed.version) || 2;
-    const party = (Array.isArray(parsed.party) ? parsed.party : [])
-      .map(hydrateCreature)
-      .filter(Boolean);
-    const pcBox = (Array.isArray(parsed.pcBox) ? parsed.pcBox : [])
-      .map(hydrateCreature)
-      .filter(Boolean);
-    const hallOfFameTeam = Array.isArray(parsed.hallOfFameTeam)
-      ? parsed.hallOfFameTeam.map(hydrateCreature).filter(Boolean)
-      : defaults.hallOfFameTeam;
+function emptyLoadInfo() {
+  return {
+    /** 'primary' | 'backup1' | 'backup2' | null (nothing loaded). */
+    source: null,
+    key: null,
+    usedBackup: false,
+    /** Sources that existed but could not be parsed / loaded, in the order tried. */
+    corrupt: [],
+    fromVersion: null,
+    toVersion: CURRENT_SAVE_VERSION,
+    /** `to` versions of the migrations that ran. */
+    migrations: [],
+    futureVersion: false,
+    /** True when the migrated/back-filled primary was written back. */
+    rewritten: false,
+    /** Field names that were repaired (non-finite positions, all-fainted party ...). */
+    repairs: [],
+    /** All-fainted party was healed: main.js should move the player to the last heal center. */
+    placeAtHealCenter: false,
+  };
+}
 
-    const isLegacyOverworldSave = party.length > 0 && !parsed.locationId;
-    const rawLocationId = isLegacyOverworldSave
-      ? 'overworld'
-      : typeof parsed.locationId === 'string' && parsed.locationId.trim()
-      ? parsed.locationId.trim()
-      : defaults.locationId;
-    const locationId = LEGACY_LOCATION_MAP[rawLocationId] || rawLocationId;
+let lastLoadInfo = emptyLoadInfo();
 
-    const interiorPos =
-      parsed.interiorPos && typeof parsed.interiorPos === 'object'
-        ? {
-            x: finiteOr(parsed.interiorPos.x, 0),
-            z: finiteOr(parsed.interiorPos.z, 0),
-            yaw: Number.isFinite(Number(parsed.interiorPos.yaw)) ? Number(parsed.interiorPos.yaw) : 0,
-          }
-        : defaults.interiorPos;
-    const hasStarter = isLegacyOverworldSave
-      ? true
-      : typeof parsed.hasStarter === 'boolean'
-      ? parsed.hasStarter
-      : party.length > 0;
-    const labRivalDone = isLegacyOverworldSave
-      ? true
-      : typeof parsed.labRivalDone === 'boolean'
-      ? parsed.labRivalDone
-      : defaults.labRivalDone;
+/** Details of the most recent loadSave() call (copy). */
+export function getLastLoadInfo() {
+  return { ...lastLoadInfo, corrupt: [...lastLoadInfo.corrupt], migrations: [...lastLoadInfo.migrations], repairs: [...lastLoadInfo.repairs] };
+}
 
-    let hadCrownBadge = false;
-    const migratedBadges = [];
-    for (const badgeId of toArray(parsed.badges)) {
-      if (typeof badgeId !== 'string' || !badgeId.trim()) continue;
-      if (badgeId === 'crown_badge') {
-        hadCrownBadge = true;
-        continue;
-      }
-      const mapped = badgeId === 'sprout_badge' ? 'boulder_badge' : badgeId;
-      if (!migratedBadges.includes(mapped)) {
-        migratedBadges.push(mapped);
-      }
-    }
+/** Raw (parsed) save -> migrated, normalized runtime state. Throws only on internal bugs. */
+function hydrateRawSave(parsed) {
+  const mig = migrateRawSave(parsed);
+  const { state, changed, repairs } = normalizeSaveState(mig.data, 'load');
+  return { state, mig, changed, repairs };
+}
 
-    const defeatedStatics = toSet(parsed.defeatedStatics);
-    const legendaryCaught = Boolean(parsed.legendaryCaught || defeatedStatics.has('static_mewtwo'));
-    if (legendaryCaught) {
-      defeatedStatics.add('static_mewtwo');
-    }
-
-    const shouldRelocateOverworld = savedVersion < 3 && locationId === 'overworld';
-    const playerPos = shouldRelocateOverworld
-      ? { x: -77, z: 50, yaw: Math.PI }
-      : parsed.playerPos
-      ? { x: finiteOr(parsed.playerPos.x, 0), z: finiteOr(parsed.playerPos.z, -2) }
-      : defaults.playerPos;
-    const playerYaw = shouldRelocateOverworld
-      ? Math.PI
-      : Number.isFinite(parsed.playerYaw)
-      ? parsed.playerYaw
-      : defaults.playerYaw;
-
-    const keyItems = normalizeKeyItems(parsed.keyItems);
-    if (party.length > 0 && !keyItems.includes('town_map')) {
-      keyItems.push('town_map');
-    }
-
-    const daycare = hydrateDaycare(parsed.daycare);
-    const daycareMon = daycare?.creature || (daycare?.speciesId ? daycare : null);
-    const allCreatures = [...party, ...pcBox, ...(daycareMon ? [daycareMon] : [])];
-    let didMigrate = false;
-    if (savedVersion < 5) {
-      for (const mon of allCreatures) {
-        if (backfillMissedEvolutionMoves(mon)) didMigrate = true;
-      }
-    }
-    for (const mon of allCreatures) {
-      if (reconcileVitaminStats(mon)) didMigrate = true;
-    }
-
-    const defeatedTrainers = toSet(parsed.defeatedTrainers);
-    const storyFlags = new Set(normalizeStringFlagArray(parsed.storyFlags));
-    if (defeatedTrainers.has('silph_giovanni') && !storyFlags.has('silph_saved')) {
-      storyFlags.add('silph_saved');
-      didMigrate = true;
-    }
-    if (defeatedStatics.has('tower_marowak') && !storyFlags.has('tower_marowak_calmed')) {
-      storyFlags.add('tower_marowak_calmed');
-      didMigrate = true;
-    }
-    if ((storyFlags.has('has_poke_flute') || storyFlags.has('fuji_saved')) && !keyItems.includes('poke_flute')) {
-      keyItems.push('poke_flute');
-      didMigrate = true;
-    }
-
-    const loadedState = {
-      ...defaults,
-      version: 5,
-      playerName: typeof parsed.playerName === 'string' && parsed.playerName.trim()
-        ? parsed.playerName.trim()
-        : defaults.playerName,
-      rivalName: typeof parsed.rivalName === 'string' && parsed.rivalName.trim()
-        ? parsed.rivalName.trim()
-        : defaults.rivalName,
-      trainerId: Number.isFinite(Number(parsed.trainerId))
-        ? Number(parsed.trainerId)
-        : defaults.trainerId,
-      starterId: typeof parsed.starterId === 'string' && parsed.starterId.trim()
-        ? parsed.starterId.trim()
-        : defaults.starterId,
-      rivalStarterId: typeof parsed.rivalStarterId === 'string' && parsed.rivalStarterId.trim()
-        ? parsed.rivalStarterId.trim()
-        : defaults.rivalStarterId,
-      locationId,
-      interiorPos,
-      lastHealCenterDoorId:
-        typeof parsed.lastHealCenterDoorId === 'string' && parsed.lastHealCenterDoorId.trim()
-          ? parsed.lastHealCenterDoorId.trim()
-          : defaults.lastHealCenterDoorId,
-      returnDoorId:
-        typeof parsed.returnDoorId === 'string' && parsed.returnDoorId.trim()
-          ? parsed.returnDoorId.trim()
-          : defaults.returnDoorId,
-      bikeActive: Boolean(parsed.bikeActive),
-      surfActive: Boolean(parsed.surfActive),
-      hasStarter,
-      labRivalDone,
-      bedroomPotionTaken: Boolean(parsed.bedroomPotionTaken),
-      repelSteps: Math.max(0, Math.floor(Number(parsed.repelSteps ?? defaults.repelSteps) || 0)),
-      visitedLandmarks: normalizeVisitedLandmarks(parsed.visitedLandmarks),
-      party,
-      pcBox,
-      joedexCaught: toSet(parsed.joedexCaught),
-      joedexSeen: toSet(parsed.joedexSeen),
-      badges: migratedBadges,
-      keyItems,
-      hallOfFame: Boolean(parsed.hallOfFame || hadCrownBadge || hallOfFameTeam.length > 0),
-      hallOfFameTeam,
-      hallOfFameHistory: hydrateHallOfFameHistory(parsed.hallOfFameHistory),
-      diplomaEarned: Boolean(parsed.diplomaEarned),
-      playTimeSec: Math.max(0, Number(parsed.playTimeSec ?? defaults.playTimeSec) || 0),
-      stepCount: Math.max(0, Math.floor(Number(parsed.stepCount ?? defaults.stepCount) || 0)),
-      money: Math.max(0, finiteOr(parsed.money, defaults.money)),
-      coins: Number.isFinite(Number(parsed.coins))
-        ? Math.max(0, Math.floor(Number(parsed.coins)))
-        : defaults.coins,
-      bag: { ...DEFAULT_BAG, ...(parsed.bag && typeof parsed.bag === 'object' ? parsed.bag : {}) },
-      pcItems: normalizePcItems(parsed.pcItems),
-      daycare,
-      options: { ...defaults.options, ...(parsed.options && typeof parsed.options === 'object' ? parsed.options : {}) },
-      defeatedTrainers,
-      defeatedStatics,
-      collectedOrbs: toSet(parsed.collectedOrbs),
-      hiddenItemsFound: toSet(parsed.hiddenItemsFound),
-      storyFlags,
-      cutBushesCleared: new Set(normalizeStringFlagArray(parsed.cutBushesCleared)),
-      pushedBoulders: new Set(normalizeStringFlagArray(parsed.pushedBoulders)),
-      tradeCompleted: Boolean(parsed.tradeCompleted),
-      legendaryCaught,
-      safari: normalizeSafari(parsed.safari),
-      playerPos,
-      playerYaw,
-      savedAt: Number(parsed.savedAt) || Date.now(),
-    };
-    if (didMigrate) {
-      writeSave(loadedState);
-    }
-    return loadedState;
-  } catch (err) {
-    console.warn('Failed to load save:', err);
-    return null;
+/** First parseable save among primary, bak1, bak2. */
+function findStoredSave(store, info) {
+  for (const src of SOURCES) {
+    const text = safeGet(store, src.key);
+    if (text === null) continue;
+    const parsed = parseStoredSave(text);
+    if (parsed) return { src, parsed };
+    info?.corrupt.push(src.id);
   }
+  return null;
+}
+
+export function loadSave() {
+  const info = emptyLoadInfo();
+  lastLoadInfo = info;
+  const store = getStore();
+  if (!store) return null;
+  for (const src of SOURCES) {
+    const text = safeGet(store, src.key);
+    if (text === null) continue;
+    const parsed = parseStoredSave(text);
+    if (!parsed) {
+      info.corrupt.push(src.id);
+      continue;
+    }
+    let hydrated;
+    try {
+      hydrated = hydrateRawSave(parsed);
+    } catch (err) {
+      console.warn(`Failed to load save (${src.id}):`, err);
+      info.corrupt.push(src.id);
+      continue;
+    }
+    const { state, mig, changed, repairs } = hydrated;
+    Object.assign(info, {
+      source: src.id,
+      key: src.key,
+      usedBackup: src.id !== 'primary',
+      fromVersion: mig.fromVersion,
+      migrations: mig.applied,
+      futureVersion: mig.futureVersion,
+    });
+    // Persist migrations/back-fills, but never from a backup (the next normal save restores the
+    // primary, and getLastLoadInfo() keeps reporting the backup until then) and never the
+    // repairs below (their placement half needs world data that only main.js has). A save with
+    // neither party nor location is not a real save; rewriting it would make it "continuable".
+    if (src.id === 'primary' && isContinuable(parsed) && (mig.applied.length > 0 || changed)) {
+      info.rewritten = writeSave(state);
+    }
+    const repaired = repairLoadedState(state);
+    info.repairs = Array.from(new Set([...repairs, ...repaired.repairs]));
+    info.placeAtHealCenter = repaired.placeAtHealCenter;
+    return repaired.state;
+  }
+  return null;
+}
+
+function isContinuable(parsed) {
+  return Boolean(
+    parsed &&
+      ((Array.isArray(parsed.party) && parsed.party.length > 0) ||
+        (typeof parsed.locationId === 'string' && parsed.locationId.trim().length > 0))
+  );
 }
 
 export function hasSave() {
-  if (typeof localStorage === 'undefined') return false;
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw);
-    return Boolean(
-      parsed &&
-        ((Array.isArray(parsed.party) && parsed.party.length > 0) ||
-          (typeof parsed.locationId === 'string' && parsed.locationId.trim().length > 0))
-    );
-  } catch {
-    return false;
-  }
+  const store = getStore();
+  if (!store) return false;
+  return isContinuable(findStoredSave(store)?.parsed);
 }
 
+/** Remove the save, its backups and any half-finished write (New Game). */
 export function clearSave() {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.removeItem(SAVE_KEY);
-  } catch {
-    // Ignore storage errors
+  const store = getStore();
+  if (!store) return;
+  for (const key of [SAVE_KEY, SAVE_TEMP_KEY, ...SAVE_BACKUP_KEYS]) safeRemove(store, key);
+}
+
+// ---------------------------------------------------------------------------
+// Export / import
+// ---------------------------------------------------------------------------
+
+/**
+ * Pretty-printed export file for `state` (a live state) or, when omitted, for the stored save
+ * (best valid of primary / backups). Returns null when there is nothing to export.
+ */
+export function exportSaveJson(state) {
+  let payload = null;
+  if (state && typeof state === 'object') {
+    payload = buildSavePayload(state);
+  } else {
+    const store = getStore();
+    const found = store ? findStoredSave(store) : null;
+    if (!found) return null;
+    try {
+      payload = serializeSaveState(hydrateRawSave(found.parsed).state);
+    } catch (err) {
+      console.warn('Failed to export save:', err);
+      return null;
+    }
   }
+  return JSON.stringify(
+    {
+      format: SAVE_EXPORT_FORMAT,
+      formatVersion: SAVE_EXPORT_FORMAT_VERSION,
+      exportedAt: new Date().toISOString(),
+      save: payload,
+    },
+    null,
+    2
+  );
+}
+
+/** `copolla-verse-save-2026-12-19-1405.json` */
+export function exportSaveFilename(date = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `copolla-verse-save-${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}.json`;
+}
+
+/** Short description of a (runtime) save for confirm prompts. */
+export function summarizeSave(state) {
+  const size = (v) => (v instanceof Set ? v.size : Array.isArray(v) ? v.length : 0);
+  return {
+    playerName: state?.playerName || 'JOE',
+    badgeCount: size(state?.badges),
+    partyCount: size(state?.party),
+    caughtCount: size(state?.joedexCaught),
+    playTimeSec: Math.max(0, Number(state?.playTimeSec) || 0),
+    locationId: state?.locationId || null,
+    savedAt: Number(state?.savedAt) || null,
+  };
+}
+
+function describeJsonType(v) {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'a list';
+  return `a ${typeof v}`;
+}
+
+/**
+ * Validate + normalize an exported save (or a raw save object as stored in localStorage).
+ * Returns { ok: true, state, summary, written } or { ok: false, error } with a player-facing
+ * message. With write: true (default) the imported save replaces the stored one; the previous
+ * save is kept as backup 1 by the normal rotation.
+ */
+export function importSaveJson(text, { write = true } = {}) {
+  const fail = (error) => ({ ok: false, error });
+  if (typeof text !== 'string' || !text.trim()) return fail('The file is empty.');
+  if (text.length > MAX_IMPORT_BYTES) return fail('The file is too large to be a save file.');
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    return fail(`The file is not valid JSON (${err?.message || 'parse error'}).`);
+  }
+  if (!isPlainObject(parsed)) {
+    return fail(`Expected a save object but the file contains ${describeJsonType(parsed)}.`);
+  }
+  let raw = parsed;
+  if ('format' in parsed) {
+    if (parsed.format !== SAVE_EXPORT_FORMAT) {
+      return fail(`Unrecognised file format "${String(parsed.format).slice(0, 40)}".`);
+    }
+    if (!isPlainObject(parsed.save)) return fail('The export file has no save data in it.');
+    raw = parsed.save;
+  }
+  if ('version' in raw) {
+    const v = Number(raw.version);
+    if (!Number.isInteger(v) || v < 1) return fail('The save has an invalid version number.');
+    if (v > CURRENT_SAVE_VERSION) {
+      return fail(`This save was made by a newer version of the game (save v${v}, game v${CURRENT_SAVE_VERSION}).`);
+    }
+  }
+  if (!isContinuable(raw)) {
+    return fail('This does not look like a Copolla-verse save (it has no location or party).');
+  }
+  const typeErrors = validateRawSaveTypes(raw);
+  if (typeErrors.length > 0) {
+    const more = typeErrors.length > 3 ? ` (+${typeErrors.length - 3} more)` : '';
+    return fail(`The save is damaged: ${typeErrors.slice(0, 3).join('; ')}${more}.`);
+  }
+  let state;
+  try {
+    state = repairLoadedState(hydrateRawSave(raw).state).state;
+  } catch (err) {
+    console.warn('Failed to import save:', err);
+    return fail('The save could not be read.');
+  }
+  if (write && !writeSave(state)) {
+    return fail('The save is valid but could not be written to browser storage (is it full or blocked?).');
+  }
+  return { ok: true, state, summary: summarizeSave(state), written: Boolean(write), fromVersion: rawSaveVersion(raw) };
+}
+
+// ---------------------------------------------------------------------------
+// Load-time repair (pure)
+// ---------------------------------------------------------------------------
+
+/** True when the party has at least one member and every member is at 0 HP. */
+export function isPartyAllFainted(party) {
+  return (
+    Array.isArray(party) &&
+    party.length > 0 &&
+    party.every((c) => !c || typeof c !== 'object' || !(Number(c.hp) > 0))
+  );
+}
+
+/** Fully healed copy of a creature (HP, status, PP). */
+export function healCreature(c) {
+  if (!c || typeof c !== 'object') return c;
+  const maxHp = Math.max(1, Number(c.maxHp) || 1);
+  return {
+    ...c,
+    hp: maxHp,
+    status: null,
+    statusTurns: 0,
+    moves: Array.isArray(c.moves)
+      ? c.moves.map((m) => (m && typeof m === 'object' ? { ...m, pp: Number(m.maxPp) || m.pp || 0 } : m))
+      : c.moves,
+  };
+}
+
+function finitePos(pos, keys) {
+  return isPlainObject(pos) && keys.every((k) => Number.isFinite(pos[k]));
+}
+
+/**
+ * Pure repair of a loaded runtime state. Never mutates `state`.
+ *  - all-fainted party: healed, field-only flags (surf/bike/safari) cleared, and
+ *    placeAtHealCenter = true so the caller moves the player (see resolveRepairPlacement)
+ *  - non-finite playerPos / playerYaw / interiorPos: replaced with defaults
+ * Returns { state, repairs: string[], placeAtHealCenter }.
+ */
+export function repairLoadedState(state) {
+  const repairs = [];
+  if (!state || typeof state !== 'object') return { state, repairs, placeAtHealCenter: false };
+  const out = { ...state };
+  let placeAtHealCenter = false;
+
+  if (isPartyAllFainted(out.party)) {
+    out.party = out.party.map(healCreature);
+    out.surfActive = false;
+    out.bikeActive = false;
+    out.safari = null;
+    placeAtHealCenter = true;
+    repairs.push('party');
+  }
+  if (!finitePos(out.playerPos, ['x', 'z'])) {
+    out.playerPos = { ...DEFAULT_PLAYER_POS };
+    repairs.push('playerPos');
+  }
+  if (typeof out.playerYaw !== 'number' || !Number.isFinite(out.playerYaw)) {
+    out.playerYaw = DEFAULT_PLAYER_YAW;
+    repairs.push('playerYaw');
+  }
+  if (out.interiorPos !== null && out.interiorPos !== undefined && !finitePos(out.interiorPos, ['x', 'z', 'yaw'])) {
+    const p = isPlainObject(out.interiorPos) ? out.interiorPos : {};
+    out.interiorPos = {
+      x: Number.isFinite(p.x) ? p.x : 0,
+      z: Number.isFinite(p.z) ? p.z : 0,
+      yaw: Number.isFinite(p.yaw) ? p.yaw : 0,
+    };
+    repairs.push('interiorPos');
+  }
+  return { state: out, repairs, placeAtHealCenter };
+}
+
+function finiteXZ(p) {
+  return Boolean(p) && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.z));
+}
+
+/**
+ * Where the player should stand after load repair. Pure: `world` supplies the map knowledge.
+ *   world.getDoorExitPosition(doorId) -> { x, z, yaw? }   (required for heal-center placement)
+ *   world.isWalkable(x, z) -> boolean                       (optional)
+ *   world.findNearestWalkable(x, z) -> { x, z } | null      (optional)
+ *   world.fallback -> { x, z, yaw? }                        (optional, e.g. Pallet Town)
+ * Returns a patch { locationId, interiorPos, returnDoorId, playerPos, playerYaw } to apply to
+ * the state, or null when nothing needs to move.
+ */
+export function resolveRepairPlacement(state, { placeAtHealCenter = false } = {}, world = {}) {
+  if (!state || typeof state !== 'object') return null;
+  const walkable = (p) => finiteXZ(p) && (typeof world.isWalkable !== 'function' || world.isWalkable(p.x, p.z));
+  const overworldAt = (p, yaw) => ({
+    locationId: 'overworld',
+    interiorPos: null,
+    returnDoorId: null,
+    playerPos: { x: Number(p.x), z: Number(p.z) },
+    playerYaw: Number.isFinite(Number(yaw)) ? Number(yaw) : DEFAULT_PLAYER_YAW,
+  });
+  const healExit = () => {
+    if (typeof world.getDoorExitPosition !== 'function') return null;
+    const exit = world.getDoorExitPosition(state.lastHealCenterDoorId || 'house_1f');
+    return walkable(exit) ? exit : null;
+  };
+  const fallback = () => (finiteXZ(world.fallback) ? overworldAt(world.fallback, world.fallback.yaw) : null);
+
+  if (placeAtHealCenter) {
+    const exit = healExit();
+    return exit ? overworldAt(exit, exit.yaw) : fallback();
+  }
+  if (state.locationId !== 'overworld' || typeof world.isWalkable !== 'function') return null;
+  if (walkable(state.playerPos)) return null;
+  const near = finiteXZ(state.playerPos) ? world.findNearestWalkable?.(state.playerPos.x, state.playerPos.z) : null;
+  if (walkable(near)) return overworldAt(near, state.playerYaw);
+  const exit = healExit();
+  return exit ? overworldAt(exit, exit.yaw) : fallback();
+}
+
+// ---------------------------------------------------------------------------
+
+function toSet(val) {
+  if (val instanceof Set) return new Set(val);
+  if (Array.isArray(val)) return new Set(val);
+  return new Set();
 }
 
 export function addCreatureToCollection(state, creature) {

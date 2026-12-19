@@ -1,10 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+// PW_PORT lets parallel agents/CI jobs run their own preview server without colliding.
+const PORT = Number(process.env.PW_PORT) || 4173;
 const IS_CI = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: './tests/e2e',
+  // toHaveScreenshot baselines (tests/e2e/visual.spec.js). No {platform} suffix: one baseline set
+  // for every OS, the spec's pixel tolerance absorbs small rasteriser differences.
+  snapshotPathTemplate: '{testDir}/../visual-baseline/{arg}{ext}',
   // Headless Chromium renders this game with software WebGL (~1-2 fps), so be generous.
   timeout: 5 * 60 * 1000,
   expect: { timeout: 20 * 1000 },

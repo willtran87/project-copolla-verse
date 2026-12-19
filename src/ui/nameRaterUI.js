@@ -354,7 +354,7 @@ export class NameRaterUI {
 
     if (party.length === 0) {
       this.el.innerHTML = `
-        <div class="modal-card nr-card" role="dialog" aria-label="Name Rater">
+        <div class="modal-card nr-card" role="dialog" aria-modal="true" aria-label="Name Rater">
           <div class="modal-header">
             <div>
               <h2>🏷️ Name Rater</h2>
@@ -414,7 +414,7 @@ export class NameRaterUI {
       .join('');
 
     this.el.innerHTML = `
-      <div class="modal-card nr-card" role="dialog" aria-label="Name Rater">
+      <div class="modal-card nr-card" role="dialog" aria-modal="true" aria-label="Name Rater">
         <div class="modal-header">
           <div>
             <h2>🏷️ Lavender Name Rater</h2>

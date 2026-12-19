@@ -1,17 +1,70 @@
 /**
- * Keyboard / gamepad focus cursor for DOM overlays.
+ * Keyboard / gamepad focus cursor for DOM overlays — the ONE cursor helper.
  *
- * Tracks one "focused" element among the elements matching a selector inside a root, by a
- * stable key (id or data-* attributes), so the cursor survives the innerHTML re-renders most
- * overlays do. The focused element gets the `kb-focus` class (see style.css). Movement is
- * list-order (`move`) or spatial (`moveSpatial`, nearest element in a direction).
+ * The cursor is the `.kb-focus` class (styled in style.css). It is independent of DOM focus so
+ * it never fights the input router or native button activation; overlays drive it from their
+ * input-router layer (the cursor never listens to keys itself).
  *
- * The cursor does not listen to keys itself: overlays call it from their input-router layer.
+ * Because the cursor is not DOM focus, screen readers can't follow it on their own, so it is
+ * mirrored into ARIA (`aria-selected` where the role supports it, otherwise `aria-current`) and
+ * the newly selected item is spoken through the aria-live region.
+ *
+ * Exports
+ *   KbCursor                      stateful cursor over a (re-rendered) container
+ *   navTargets / setKbFocus / clearKbFocus / currentKbFocus / stepKbFocus / moveSpatial
+ *                                 stateless helpers (used by the small modals)
+ *   setCursorAria / speechLabel / announceCursor / elementKey
  */
+import { announce } from '../engine/accessibility.js';
 
 const FOCUS_CLASS = 'kb-focus';
+const TEXT_TYPES = new Set(['text', 'search', 'email', 'number', 'password', 'tel', 'url', '']);
 
-/** Stable identity for an element across re-renders. */
+// --- ARIA / speech -------------------------------------------------------------------------------
+
+/** Roles for which aria-selected is valid (ARIA 1.2). */
+const SELECTABLE_ROLES = new Set(['option', 'tab', 'gridcell', 'row', 'treeitem', 'columnheader', 'rowheader']);
+
+/** Reflect cursor state on an element as aria-selected (selectable roles) or aria-current. */
+export function setCursorAria(el, on) {
+  if (!el?.setAttribute) return;
+  const role = el.getAttribute?.('role');
+  if (role && SELECTABLE_ROLES.has(role)) {
+    el.setAttribute('aria-selected', on ? 'true' : 'false');
+  } else if (on) {
+    el.setAttribute('aria-current', 'true');
+  } else {
+    el.removeAttribute?.('aria-current');
+  }
+}
+
+/** Short spoken label for an element: aria-label, else its visible text (trimmed, capped). */
+export function speechLabel(el) {
+  if (!el) return '';
+  const aria = el.getAttribute?.('aria-label');
+  const raw = aria || el.textContent || el.value || el.title || '';
+  const text = String(raw)
+    .replace(/[▶▸▼▾◀►]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > 140 ? `${text.slice(0, 137)}...` : text;
+}
+
+const lastSpoken = new WeakMap();
+
+/** Announce el's label unless it is what this root announced last (re-renders stay quiet). */
+export function announceCursor(root, el) {
+  const label = speechLabel(el);
+  if (!label) return;
+  const key = root && typeof root === 'object' ? root : null;
+  if (key && lastSpoken.get(key) === label) return;
+  if (key) lastSpoken.set(key, label);
+  announce(label);
+}
+
+// --- element helpers -----------------------------------------------------------------------------
+
+/** Stable identity for an element across re-renders: #id, else its data-* attributes, else tag+text. */
 export function elementKey(el) {
   if (!el) return null;
   if (el.id) return `#${el.id}`;
@@ -20,13 +73,8 @@ export function elementKey(el) {
     if (attr.name.startsWith('data-')) parts.push(`${attr.name}=${attr.value}`);
   }
   if (parts.length) return parts.join('|');
-  return null;
-}
-
-function isVisible(el) {
-  if (!el || !el.isConnected) return false;
-  if (typeof el.getClientRects !== 'function') return true;
-  return el.getClientRects().length > 0;
+  const text = String(el.textContent || '').trim().slice(0, 40);
+  return text ? `${el.tagName}:${text}` : null;
 }
 
 function isTextField(el) {
@@ -34,46 +82,164 @@ function isTextField(el) {
   const tag = el.tagName;
   if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
   if (tag !== 'INPUT') return false;
-  const type = String(el.type || 'text').toLowerCase();
-  return ['text', 'search', 'email', 'number', 'password', 'tel', 'url', ''].includes(type);
+  return TEXT_TYPES.has(String(el.type || 'text').toLowerCase());
 }
 
+function isDisabled(el) {
+  return Boolean(el?.disabled) || el?.getAttribute?.('aria-disabled') === 'true';
+}
+
+function isShown(el) {
+  if (!el || el.isConnected === false) return false;
+  if (el.closest?.('.hidden,[hidden]')) return false;
+  if (typeof el.getClientRects !== 'function') return true;
+  return el.getClientRects().length > 0;
+}
+
+/** Visible elements matching selector inside root, in DOM order (enabled only by default). */
+export function navTargets(root, selector, { includeDisabled = false } = {}) {
+  if (!root || !selector) return [];
+  return [...root.querySelectorAll(selector)].filter((el) => isShown(el) && (includeDisabled || !isDisabled(el)));
+}
+
+/** Mark el as the keyboard cursor within root (clears any previous cursor in root). */
+export function setKbFocus(root, el, scroll = true, { speak = true } = {}) {
+  if (!root) return;
+  root.querySelectorAll(`.${FOCUS_CLASS}`).forEach((n) => {
+    if (n !== el) {
+      n.classList.remove(FOCUS_CLASS);
+      setCursorAria(n, false);
+    }
+  });
+  if (el) {
+    el.classList.add(FOCUS_CLASS);
+    setCursorAria(el, true);
+    if (speak) announceCursor(root, el);
+    if (scroll) el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+export function clearKbFocus(root) {
+  root?.querySelectorAll(`.${FOCUS_CLASS}`).forEach((n) => {
+    n.classList.remove(FOCUS_CLASS);
+    setCursorAria(n, false);
+  });
+}
+
+/** The element holding the cursor among items (or null). */
+export function currentKbFocus(root, items) {
+  return items.find((el) => el.classList.contains(FOCUS_CLASS)) || null;
+}
+
+/**
+ * Nearest element to `current` in direction (dx, dy) among `items`, by on-screen edge distance
+ * (with a penalty for drifting sideways). When nothing lies that way it returns the next / previous
+ * item in list order (wrapping) if `wrap`, else null. Without layout it always uses list order.
+ */
+export function moveSpatial(items, current, dx, dy, { wrap = true } = {}) {
+  if (!items.length) return null;
+  const idx = items.indexOf(current);
+  if (idx < 0) return items[0];
+  const linear = () => {
+    const step = dx + dy > 0 ? 1 : -1;
+    return items[(idx + step + items.length) % items.length];
+  };
+  const r = current.getBoundingClientRect?.();
+  if (!r || (r.width === 0 && r.height === 0)) return linear();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  let best = null;
+  let bestScore = Infinity;
+  for (const el of items) {
+    if (el === current) continue;
+    const c = el.getBoundingClientRect();
+    if (c.width === 0 && c.height === 0) continue;
+    const ccx = c.left + c.width / 2;
+    const ccy = c.top + c.height / 2;
+    let primary;
+    let ortho;
+    if (dy) {
+      if ((ccy - cy) * dy <= 2) continue;
+      primary = Math.max(0, dy > 0 ? c.top - r.bottom : r.top - c.bottom) + Math.abs(ccy - cy) * 0.1;
+      ortho = Math.max(0, c.left - r.right, r.left - c.right) + Math.abs(ccx - cx) * 0.05;
+    } else {
+      if ((ccx - cx) * dx <= 2) continue;
+      primary = Math.max(0, dx > 0 ? c.left - r.right : r.left - c.right) + Math.abs(ccx - cx) * 0.1;
+      ortho = Math.max(0, c.top - r.bottom, r.top - c.bottom) + Math.abs(ccy - cy) * 0.05;
+    }
+    const score = primary + ortho * 3;
+    if (score < bestScore) {
+      bestScore = score;
+      best = el;
+    }
+  }
+  if (best) return best;
+  return wrap ? linear() : null;
+}
+
+/** Stateless cursor step by a router ctx (ctx.dx / ctx.dy); returns the element now focused. */
+export function stepKbFocus(root, items, ctx) {
+  const current = currentKbFocus(root, items);
+  const next = current ? moveSpatial(items, current, ctx.dx, ctx.dy) : items[0] || null;
+  setKbFocus(root, next);
+  return next;
+}
+
+// --- stateful cursor -----------------------------------------------------------------------------
+
+/**
+ * A keyboard cursor over the matching elements of a (re-rendered) container. It remembers the
+ * focused element by elementKey() so it survives innerHTML re-renders.
+ *
+ * Construct with an options object
+ *   new KbCursor({ root, selector, includeDisabled, onLand, preferred, activateRestores })
+ * or positionally (older call sites)
+ *   new KbCursor(getRoot, selector, { preferred })
+ * `root` is a function returning the container; `selector` a string or a function returning one.
+ *
+ * After a re-render call sync() (keep the remembered item, or the one at its old index) or
+ * restore() (same, but always lands somewhere: remembered -> old index -> preferred -> first).
+ */
 export class KbCursor {
-  /**
-   * @param {object} opts
-   * @param {() => Element|null} opts.root
-   * @param {string|(() => string)} opts.selector  focusable elements
-   * @param {boolean} [opts.includeDisabled=false] keep disabled elements in the set (cursor
-   *   can rest on them; activate() is a no-op there)
-   * @param {(el: Element) => void} [opts.onLand] called after the cursor moves onto an element
-   */
-  constructor({ root, selector = 'button', includeDisabled = false, onLand = null } = {}) {
-    this._root = root;
-    this._selector = selector;
-    this.includeDisabled = includeDisabled;
-    this.onLand = onLand;
+  constructor(rootOrOpts, selector, opts = {}) {
+    const o =
+      typeof rootOrOpts === 'function'
+        ? { ...opts, root: rootOrOpts, selector, activateRestores: opts.activateRestores ?? true }
+        : { ...(rootOrOpts || {}) };
+    this._root = o.root || (() => null);
+    this._selector = o.selector || 'button';
+    this.includeDisabled = Boolean(o.includeDisabled);
+    this.onLand = o.onLand || null;
+    this.preferred = o.preferred || null;
+    /** activate() with nothing focused: restore() and click (true) or do nothing (false). */
+    this.activateRestores = Boolean(o.activateRestores);
+    /** Remembered element key (public: some overlays check it). */
     this.key = null;
     this._lastIdx = -1;
+    this._tracking = false;
   }
 
-  _sel() {
+  /** Back-compat alias for the positional constructor's property names. */
+  getRoot() {
+    return this._root?.() || null;
+  }
+
+  get selector() {
     return typeof this._selector === 'function' ? this._selector() : this._selector;
   }
 
   items() {
-    const root = this._root?.();
-    if (!root) return [];
-    const sel = this._sel();
-    if (!sel) return [];
-    return [...root.querySelectorAll(sel)].filter(
-      (el) => isVisible(el) && (this.includeDisabled || !el.disabled)
-    );
+    return navTargets(this.getRoot(), this.selector, { includeDisabled: this.includeDisabled });
   }
 
+  /** The focused element: the remembered one if it is still there, else whatever has the class. */
   current() {
-    if (!this.key) return null;
     const items = this.items();
-    return items.find((el) => elementKey(el) === this.key) || null;
+    if (this.key) {
+      const byKey = items.find((el) => elementKey(el) === this.key);
+      if (byKey) return byKey;
+    }
+    return items.find((el) => el.classList.contains(FOCUS_CLASS)) || null;
   }
 
   index() {
@@ -81,42 +247,51 @@ export class KbCursor {
     return cur ? this.items().indexOf(cur) : -1;
   }
 
-  /** Re-apply the focus class after a re-render (falls back to the nearest index if gone). */
+  /** Re-apply the cursor after a re-render (falls back to the old index if the item is gone). */
   sync() {
-    const root = this._root?.();
+    const root = this.getRoot();
     if (!root) return null;
-    root.querySelectorAll(`.${FOCUS_CLASS}`).forEach((el) => el.classList.remove(FOCUS_CLASS));
-    if (!this.key) return null;
+    if (!this.key) {
+      clearKbFocus(root);
+      return null;
+    }
     const items = this.items();
     let el = items.find((it) => elementKey(it) === this.key) || null;
     if (!el && items.length && this._lastIdx >= 0) {
       el = items[Math.min(this._lastIdx, items.length - 1)];
       this.key = elementKey(el);
     }
-    if (!el) return null;
+    if (!el) {
+      clearKbFocus(root);
+      return null;
+    }
     this._lastIdx = items.indexOf(el);
-    el.classList.add(FOCUS_CLASS);
+    setKbFocus(root, el, false, { speak: false });
     return el;
   }
 
-  /** Move the cursor to an element (or the first item for null/undefined when `fallback`). */
+  /** Move the cursor to an element (null clears it). Speaks it; calls onLand when `land`. */
   set(el, { land = true, scroll = true } = {}) {
+    const root = this.getRoot();
     if (!el) {
       this.key = null;
       this._lastIdx = -1;
-      this.sync();
+      clearKbFocus(root);
       return null;
     }
     this.key = elementKey(el);
-    const items = this.items();
-    this._lastIdx = items.indexOf(el);
-    this.sync();
-    if (scroll) el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    this._lastIdx = this.items().indexOf(el);
+    setKbFocus(root, el, scroll);
     if (land) this.onLand?.(el);
     return el;
   }
 
-  /** Put the cursor on the first matching item if it has none (or its target vanished). */
+  /** set() without onLand (positional-API name). */
+  focus(el, scroll = true) {
+    return this.set(el, { land: false, scroll });
+  }
+
+  /** Put the cursor on `preferred` / the first item if it has none (or its target vanished). */
   ensure(preferred = null) {
     const cur = this.current();
     if (cur) {
@@ -126,24 +301,54 @@ export class KbCursor {
     const items = this.items();
     const pick = (preferred && items.includes(preferred) ? preferred : null) || items[0] || null;
     if (!pick) {
-      this.key = null;
-      this.sync();
+      this.clear();
       return null;
     }
     return this.set(pick, { land: false });
   }
 
-  clear() {
-    this.key = null;
-    this._lastIdx = -1;
-    this.sync();
+  /** Re-apply after a re-render, always landing somewhere when there are items. No scrolling. */
+  restore() {
+    const items = this.items();
+    if (!items.length) {
+      clearKbFocus(this.getRoot());
+      return null;
+    }
+    let el = null;
+    if (this.key) el = items.find((n) => elementKey(n) === this.key) || null;
+    if (!el && this.key && this._lastIdx >= 0) el = items[Math.min(this._lastIdx, items.length - 1)];
+    if (!el) el = this.preferred?.() || items[0];
+    if (!items.includes(el)) el = items[0];
+    // No scrolling on re-render: a mouse click further down the list must not jump the view.
+    return this.set(el, { land: false, scroll: false });
   }
 
-  /** List-order move (wraps by default). */
-  move(delta, { wrap = true } = {}) {
+  /** Forget the remembered target but leave the DOM alone (next restore() picks preferred/first). */
+  reset() {
+    this.key = null;
+    this._lastIdx = -1;
+  }
+
+  /** Forget the target and remove the cursor from the DOM. */
+  clear() {
+    this.reset();
+    clearKbFocus(this.getRoot());
+  }
+
+  /**
+   * move(delta, { wrap }) — list-order step by a number (wraps by default).
+   * move(ctx)             — spatial step by a router ctx (ctx.dx / ctx.dy), wrapping in list order
+   *                         when nothing lies that way; lands on restore() if nothing is focused.
+   */
+  move(deltaOrCtx, { wrap = true } = {}) {
     const items = this.items();
     if (!items.length) return null;
     const cur = this.current();
+    if (typeof deltaOrCtx === 'object' && deltaOrCtx !== null) {
+      if (!cur) return this.restore();
+      return this.set(moveSpatial(items, cur, deltaOrCtx.dx || 0, deltaOrCtx.dy || 0, { wrap: true }));
+    }
+    const delta = Number(deltaOrCtx) || 0;
     let idx = cur ? items.indexOf(cur) : -1;
     if (idx < 0) idx = delta > 0 ? -1 : items.length;
     let next = idx + delta;
@@ -152,59 +357,43 @@ export class KbCursor {
     return this.set(items[next]);
   }
 
-  /** Spatial move: nearest element in direction (dx, dy). Falls back to list order. */
+  /** Spatial step to the nearest element in direction (dx, dy); null (no move) at an edge. */
   moveSpatial(dx, dy) {
     const items = this.items();
     if (!items.length) return null;
     const cur = this.current();
     if (!cur) return this.set(items[0]);
-    const r = cur.getBoundingClientRect?.();
-    if (!r || (r.width === 0 && r.height === 0)) return this.move(dx + dy || 1);
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height / 2;
-    let best = null;
-    let bestScore = Infinity;
-    for (const el of items) {
-      if (el === cur) continue;
-      const c = el.getBoundingClientRect();
-      if (c.width === 0 && c.height === 0) continue;
-      const ccx = c.left + c.width / 2;
-      const ccy = c.top + c.height / 2;
-      let primary;
-      let ortho;
-      if (dy) {
-        if ((ccy - cy) * dy <= 2) continue;
-        primary = Math.max(0, dy > 0 ? c.top - r.bottom : r.top - c.bottom);
-        ortho = Math.max(0, c.left - r.right, r.left - c.right);
-        primary += Math.abs(ccy - cy) * 0.1;
-        ortho += Math.abs(ccx - cx) * 0.05;
-      } else {
-        if ((ccx - cx) * dx <= 2) continue;
-        primary = Math.max(0, dx > 0 ? c.left - r.right : r.left - c.right);
-        ortho = Math.max(0, c.top - r.bottom, r.top - c.bottom);
-        primary += Math.abs(ccx - cx) * 0.1;
-        ortho += Math.abs(ccy - cy) * 0.05;
-      }
-      const score = primary + ortho * 3;
-      if (score < bestScore) {
-        bestScore = score;
-        best = el;
-      }
-    }
-    if (!best) return null;
-    return this.set(best);
+    const next = moveSpatial(items, cur, dx, dy, { wrap: false });
+    return next ? this.set(next) : null;
   }
 
   /** Activate the focused element: click it, or focus it if it is a text field. */
   activate() {
-    const el = this.current();
+    const el = this.current() || (this.activateRestores ? this.restore() : null);
     if (!el) return null;
     if (isTextField(el)) {
       el.focus?.({ preventScroll: true });
       return el;
     }
-    if (el.disabled) return null;
+    if (isDisabled(el)) return null;
     el.click?.();
     return el;
+  }
+
+  /** Move the cursor to whatever the pointer presses, so keyboard and mouse stay in step. */
+  trackPointer() {
+    const root = this.getRoot();
+    if (!root || this._tracking) return this;
+    this._tracking = true;
+    root.addEventListener(
+      'pointerdown',
+      (e) => {
+        const sel = this.selector;
+        const hit = sel ? e.target?.closest?.(sel) : null;
+        if (hit && root.contains(hit) && this.items().includes(hit)) this.set(hit, { land: false, scroll: false });
+      },
+      true
+    );
+    return this;
   }
 }
