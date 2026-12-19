@@ -290,7 +290,14 @@ function getObjectDialogue(roomId, obj, spec) {
   }
   if (tid.includes('SAFFRONGATE') || tid.match(/ROUTE[5678]GATE_GUARD/)) {
     return {
-      dialogue: ['Phew, guard duty at Saffron City’s gatehouse makes me thirsty... Good thing the gates are open for {PLAYER}!'],
+      name: 'Saffron Gate Guard',
+      npcExtra: {
+        id: 'saffron_thirsty_guard',
+        dialogueDone: ['Thanks again for the drink! You can pass into Saffron City anytime!'],
+      },
+      dialogue: [
+        "I'm on guard duty and awfully thirsty... If only I had Fresh Water, Soda Pop, or Lemonade!",
+      ],
     };
   }
   if (tid.includes('ROUTE22GATE_GUARD')) {

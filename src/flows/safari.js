@@ -39,7 +39,8 @@ export const SAFARI_ENCOUNTER_ROOMS = new Set([
 
 // ---- Safari Zone ----------------------------------------------------------
 function isSafariHudRoom(roomId) {
-  return /^safari_zone_(center|east|north|west)(_rest_house)?$/.test(String(roomId || ''));
+  const id = String(roomId || '');
+  return id === 'safari_secret_house' || /^safari_zone_(center|east|north|west)(_rest_house)?$/.test(id);
 }
 
 function refreshSafariHud() {

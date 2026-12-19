@@ -165,6 +165,7 @@ export function worldStateDescriptors(getState, keys = null) {
     },
     badgeCount: { get: () => liveArraySet(s(), 'badges').size, set: () => {} },
     leadLevel: { get: () => leadLevelOf(s()), set: () => {} },
+    safariActive: { get: () => Boolean(s().safari?.active), set: () => {} },
   });
   const out = {};
   for (const key of keys || Object.keys(all)) {

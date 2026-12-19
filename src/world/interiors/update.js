@@ -518,9 +518,27 @@ export const updateMethods = {
             return;
           }
 
+          if (
+            (room.id === 'rocket_hideout_elevator' && this._elevatorOrigin.rocket_hideout) ||
+            (room.id === 'silph_co_elevator' && this._elevatorOrigin.silph_co) ||
+            (room.id === 'celadon_dept_elevator' && this._elevatorOrigin.celadon_dept)
+          ) {
+            const orig =
+              room.id === 'rocket_hideout_elevator'
+                ? this._elevatorOrigin.rocket_hideout
+                : room.id === 'silph_co_elevator'
+                ? this._elevatorOrigin.silph_co
+                : this._elevatorOrigin.celadon_dept;
+            this.callbacks.onRequestWarp?.({
+              toRoom: orig.roomId,
+              spawnKey: orig.spawnKey || 'default',
+            });
+            return;
+          }
+
           if (w.exitToOverworld) {
             if (room.id === 'prof_lab') {
-              if (!this.state.hasStarter) {
+              if (!this.state.hasStarter && this.state.storyFlags.has('oak_lab_escort_done')) {
                 this.trainerPos.z = Math.min(lz, w.z - 1.25);
                 this.trainer.root.position.copy(this.trainerPos);
                 this.trainer.play('Idle');
@@ -534,6 +552,59 @@ export const updateMethods = {
                 this.callbacks.onLabRivalChallenge?.();
                 return;
               }
+            }
+            if (!this.state.storyFlags.has('saffron_unlocked')) {
+              const saffronBlock =
+                (room.id === 'route5_gate' && w.exitToOverworld === 'route5_gate_s' && 'north') ||
+                (room.id === 'route6_gate' && w.exitToOverworld === 'route6_gate_n' && 'south') ||
+                (room.id === 'route7_gate' && w.exitToOverworld === 'route7_gate_e' && 'west') ||
+                (room.id === 'route8_gate' && w.exitToOverworld === 'route8_gate_w' && 'east') ||
+                null;
+              if (saffronBlock) {
+                if (saffronBlock === 'north') this.trainerPos.z = Math.min(lz, w.z - 1.25);
+                else if (saffronBlock === 'south') this.trainerPos.z = Math.max(lz, w.z + 1.25);
+                else if (saffronBlock === 'west') this.trainerPos.x = room.offsetX + Math.min(lx, w.x - 1.25);
+                else if (saffronBlock === 'east') this.trainerPos.x = room.offsetX + Math.max(lx, w.x + 1.25);
+                this.trainer.root.position.copy(this.trainerPos);
+                this.trainer.play('Idle');
+                audio.playBump?.();
+                this.callbacks.onInteract?.({
+                  kind: 'npc',
+                  id: 'saffron_thirsty_guard',
+                  npc: {
+                    id: 'saffron_thirsty_guard',
+                    name: 'Saffron Gate Guard',
+                    dialogue: [
+                      "I'm on guard duty and awfully thirsty... If only I had Fresh Water, Soda Pop, or Lemonade!",
+                      '(Grab a drink from Celadon Dept. Store rooftop vending machine, or take the Underground Path!)',
+                    ],
+                  },
+                });
+                return;
+              }
+            }
+            if (
+              !this._hasKeyItem('bicycle') &&
+              ((room.id === 'route16_gate_1f' && w.exitToOverworld === 'route16_gate_1f_w') ||
+                (room.id === 'route18_gate_1f' && w.exitToOverworld === 'route18_gate_1f_w'))
+            ) {
+              this.trainerPos.x = room.offsetX + Math.max(lx, w.x + 1.25);
+              this.trainer.root.position.copy(this.trainerPos);
+              this.trainer.play('Idle');
+              audio.playBump?.();
+              this.callbacks.onInteract?.({
+                kind: 'npc',
+                id: 'cycling_road_gate_guard',
+                npc: {
+                  id: 'cycling_road_gate_guard',
+                  name: 'Cycling Road Guard',
+                  dialogue: [
+                    'Whoa there! Only trainers riding a Bicycle may enter Cycling Road!',
+                    '(Redeem your Bike Voucher from the Vermilion Fan Club at Miracle Cycle in Cerulean City!)',
+                  ],
+                },
+              });
+              return;
             }
             const hubWarp = this._resolveParityHubExitWarp(room.id, w.exitToOverworld);
             if (hubWarp && this.callbacks.onRequestWarp) {
@@ -550,6 +621,43 @@ export const updateMethods = {
           }
 
           if (w.warpTo) {
+            if (room.id === 'safari_zone_gate' && w.warpTo === 'safari_zone_center' && !this.state.safariActive) {
+              this.trainerPos.z = Math.max(lz, w.z + 1.25);
+              this.trainer.root.position.copy(this.trainerPos);
+              this.trainer.play('Idle');
+              audio.playBump?.();
+              this.callbacks.onInteract?.({
+                kind: 'safari_entry',
+                id: 'safari_zone_gate_guard',
+                npc: { name: 'Safari Zone Receptionist' },
+              });
+              return;
+            }
+            if (
+              room.id === 'vermilion_dock' &&
+              w.warpTo === 'ss_anne' &&
+              (this.state.storyFlags.has('ss_anne_departed') || !this._hasKeyItem('ss_ticket'))
+            ) {
+              this.trainerPos.z = Math.min(lz, w.z - 1.25);
+              this.trainer.root.position.copy(this.trainerPos);
+              this.trainer.play('Idle');
+              audio.playBump?.();
+              this.callbacks.onInteract?.({
+                kind: 'npc',
+                id: 'vermilion_dock_guard',
+                npc: {
+                  id: 'vermilion_dock_guard',
+                  name: this.state.storyFlags.has('ss_anne_departed') ? 'S.S. Anne Pier' : 'S.S. Anne Ticket Guard',
+                  dialogue: this.state.storyFlags.has('ss_anne_departed')
+                    ? ['The S.S. ANNE has already set sail! It will return next year.']
+                    : [
+                        'Hold on! You need an S.S. TICKET to board the S.S. Anne!',
+                        "Visit Bill Joe at Route 25's Sea Cottage north of Cerulean City!",
+                      ],
+                },
+              });
+              return;
+            }
             let nextRoom = w.warpTo;
             let nextSpawn = w.spawnKey || 'default';
             if (room.id === 'rocket_hideout_elevator' && this._elevatorOrigin.rocket_hideout) {
@@ -677,6 +785,7 @@ export const updateMethods = {
             };
           } else {
             const rivalName = this.state.rivalName || 'EVIL JOE';
+            const escortDone = this.state.storyFlags.has('oak_lab_escort_done');
             best = {
               kind: 'npc',
               id: 'rival_lab_wait',
@@ -685,7 +794,9 @@ export const updateMethods = {
                 id: 'rival_lab_wait',
                 name: rivalName,
                 dialogue: [
-                  `${rivalName}: Heh! Gramps said to let you pick first, {PLAYER}. Go grab a Joeball off the table!`,
+                  escortDone
+                    ? `${rivalName}: Heh! Gramps said to let you pick first, {PLAYER}. Go grab a Joeball off the table!`
+                    : `${rivalName}: Yo {PLAYER}! Gramps isn't around right now! Go check near the tall grass north of town.`,
                 ],
               },
             };

@@ -101,7 +101,10 @@ export async function prepareWorld() {
       blockedMsg = [
         'Only Copolla League Champions who have entered the Hall of Fame may enter Cerulean Cave!',
       ];
-    } else if (doorId === 'cerulean_trashed_house' && !state.storyFlags.has('bill_helped')) {
+    } else if (
+      (doorId === 'cerulean_trashed_house' || doorId === 'cerulean_trashed_back') &&
+      !state.storyFlags.has('bill_helped')
+    ) {
       blockedSpeaker = 'Officer Joe';
       blockedMsg = [
         'Hold it! Team Rocket just burgled this house!',

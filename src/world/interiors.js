@@ -90,6 +90,7 @@ export class InteriorManager {
       hallOfFame: false,
       repelSteps: 0,
       leadLevel: 1,
+      safariActive: false,
       playerName: 'JOE',
       rivalName: 'EVIL JOE',
     };

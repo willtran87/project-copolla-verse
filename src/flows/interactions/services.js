@@ -259,8 +259,9 @@ export function handleServiceInteract(prompt) {
         {
           label: 'Trade Center',
           onSelect: () => {
+            const centerDoor = G.interiors?.currentReturnDoorId || state.returnDoorId || 'joe_center';
             input.releaseAll();
-            playRoomFade(() => enterInterior('trade_center', 'default'), {
+            playRoomFade(() => enterInterior('trade_center', 'default', centerDoor), {
               nextTrack: getInteriorTrack('trade_center'),
             });
           },
@@ -268,8 +269,9 @@ export function handleServiceInteract(prompt) {
         {
           label: 'Colosseum',
           onSelect: () => {
+            const centerDoor = G.interiors?.currentReturnDoorId || state.returnDoorId || 'joe_center';
             input.releaseAll();
-            playRoomFade(() => enterInterior('colosseum', 'default'), {
+            playRoomFade(() => enterInterior('colosseum', 'default', centerDoor), {
               nextTrack: getInteriorTrack('colosseum'),
             });
           },

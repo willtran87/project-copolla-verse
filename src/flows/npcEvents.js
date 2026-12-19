@@ -336,6 +336,7 @@ export function tryGiveDrinkToSaffronGuard(gate = null, npcOverride = null) {
   ensureStateSet('storyFlags').add('saffron_unlocked');
   audio.playBadge?.() ?? audio.playCatchSuccess?.() ?? audio.playSelect();
   syncOverworldState();
+  syncInteriorsState();
   saveGame(false);
   G.hud.setToast(`Shared ${drinkLabel} with the Saffron Gate Guard! Saffron City gates are open!`);
   G.hud.render(state);
@@ -349,7 +350,9 @@ export function tryGiveDrinkToSaffronGuard(gate = null, npcOverride = null) {
       { playerName: state.playerName, rivalName: state.rivalName }
     ),
     onComplete: () => {
-      G.overworld?.playStoryNpcStepAside?.('saffron_thirsty_guard');
+      if (state.mode === 'OVERWORLD') {
+        G.overworld?.playStoryNpcStepAside?.('saffron_thirsty_guard');
+      }
     },
   });
   return true;
