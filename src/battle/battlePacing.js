@@ -1,7 +1,7 @@
 export const TEXT_SPEED_CONFIG = {
-  slow: { charMs: 46, holdMult: 1.4, hpMult: 1.25, animMult: 1.15 },
-  mid: { charMs: 26, holdMult: 1.0, hpMult: 1.0, animMult: 1.0 },
-  fast: { charMs: 10, holdMult: 0.55, hpMult: 0.6, animMult: 0.8 },
+  slow: { charMs: 83, holdMult: 1.35, hpMult: 1.25, animMult: 1.15 },
+  mid: { charMs: 50, holdMult: 1.0, hpMult: 1.0, animMult: 1.0 },
+  fast: { charMs: 17, holdMult: 0.65, hpMult: 0.65, animMult: 0.85 },
 };
 
 export function getTextSpeedConfig(speed = 'mid') {
@@ -10,7 +10,7 @@ export function getTextSpeedConfig(speed = 'mid') {
 
 export function calcTypewriterMs(text, speed = 'mid') {
   const cfg = getTextSpeedConfig(speed);
-  return Math.min(2200, String(text || '').length * cfg.charMs);
+  return Math.min(3200, String(text || '').length * cfg.charMs);
 }
 
 export function calcHpDrainMs(hpDelta, maxHp, speed = 'mid') {

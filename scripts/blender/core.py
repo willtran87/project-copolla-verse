@@ -267,6 +267,22 @@ def axis_ring(center: Vector, u: Vector, v: Vector, ru: float, rv: float, n: int
     ]
 
 
+def ring_sym_dist(i: int, segs: int) -> int:
+    """Symmetric quad distance from center-front (x=0) for rings with vertex 0 at x=0."""
+    return min(i, segs - 1 - i)
+
+
+def ring_front_set(segs: int, half_w: int) -> set[int]:
+    """Exact symmetric set of `2 * half_w` front-facing quad indices around x=0."""
+    return {i for i in range(segs) if min(i, segs - 1 - i) < half_w}
+
+
+def ring_back_set(segs: int, half_w: int) -> set[int]:
+    """Exact symmetric set of `2 * half_w` back-facing quad indices around x=0 (even segs)."""
+    mid = segs // 2
+    return {i for i in range(mid - half_w, mid + half_w) if 0 <= i < segs}
+
+
 def catmull(pts, samples: int = 3):
     pts = [Vector(p) for p in pts]
     if len(pts) < 2:

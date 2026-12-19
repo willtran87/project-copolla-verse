@@ -50,7 +50,7 @@ const BIOME_CONFIG = {
   meadow: { label: 'Meadow', sky: 0xaad6f5, fog: 0xaad6f5, density: 0.011, hemiSky: 0xdbeafe, hemiGround: 0x3b6e38, hemiInt: 0.9, keyCol: 0xfff1d6, keyInt: 1.3 },
   forest: { label: 'Viridian Forest', sky: 0x8cc7a1, fog: 0x6ca882, density: 0.015, hemiSky: 0xbfe3c0, hemiGround: 0x274e2b, hemiInt: 0.84, keyCol: 0xecfccb, keyInt: 1.18 },
   lab: { label: 'Research Lab', sky: 0xc8d2de, fog: 0xc8d2de, density: 0.008, hemiSky: 0xe2e8f0, hemiGround: 0x475569, hemiInt: 0.92, keyCol: 0xf8fafc, keyInt: 1.2 },
-  gym: { label: 'Kanto Gym', sky: 0x607085, fog: 0x607085, density: 0.011, hemiSky: 0xdbeafe, hemiGround: 0x334155, hemiInt: 0.88, keyCol: 0xf8fafc, keyInt: 1.22 },
+  gym: { label: 'Copolla Gym', sky: 0x607085, fog: 0x607085, density: 0.011, hemiSky: 0xdbeafe, hemiGround: 0x334155, hemiInt: 0.88, keyCol: 0xf8fafc, keyInt: 1.22 },
   cave: { label: 'Dark Cave', sky: 0x1e2436, fog: 0x1e2436, density: 0.022, hemiSky: 0x818cf8, hemiGround: 0x1c1917, hemiInt: 0.72, keyCol: 0xe0e7ff, keyInt: 1.05 },
   rock: { label: 'Mt. Moon / Rock', sky: 0xbfad93, fog: 0xb5a38e, density: 0.013, hemiSky: 0xfef3c7, hemiGround: 0x57483a, hemiInt: 0.82, keyCol: 0xfff0d4, keyInt: 1.22 },
   ember: { label: 'Cinnabar Ember', sky: 0xcc6b24, fog: 0x6b2814, density: 0.016, hemiSky: 0xfed7aa, hemiGround: 0x3b1810, hemiInt: 0.76, keyCol: 0xffedd5, keyInt: 1.22 },

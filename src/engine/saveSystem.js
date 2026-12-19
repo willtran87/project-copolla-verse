@@ -1,4 +1,4 @@
-import { SPECIES, ensureCreatureFields } from '../data/creatures.js';
+import { SPECIES, computeStats, ensureCreatureFields } from '../data/creatures.js';
 
 export const SAVE_KEY = 'copolla_verse_save_v2';
 
@@ -150,6 +150,103 @@ function normalizeVisitedLandmarks(val) {
   return Array.from(new Set(arr));
 }
 
+function collectDirectPreEvolutions(targetSpeciesId) {
+  const pres = [];
+  for (const pre of Object.values(SPECIES)) {
+    if (!pre || !pre.id) continue;
+    const links = [];
+    if (pre.evolvesTo?.speciesId === targetSpeciesId) {
+      links.push({ method: 'level', level: Number(pre.evolvesTo.level) || 0 });
+    }
+    if (Array.isArray(pre.evolutions)) {
+      for (const ev of pre.evolutions) {
+        if (ev?.speciesId === targetSpeciesId) {
+          links.push({
+            method: ev.method || (ev.level ? 'level' : 'other'),
+            level: Number(ev.level) || 0,
+          });
+        }
+      }
+    }
+    if (links.length > 0) {
+      pres.push({ pre, links });
+    }
+  }
+  return pres;
+}
+
+function getEvolutionLevelMovesForSpecies(speciesId) {
+  const sp = SPECIES[speciesId];
+  if (!sp || !Array.isArray(sp.learnset)) return [];
+  const evoLevels = new Set();
+  const visited = new Set([speciesId]);
+  const queue = [speciesId];
+  while (queue.length > 0) {
+    const curId = queue.shift();
+    for (const { pre, links } of collectDirectPreEvolutions(curId)) {
+      let followChain = false;
+      for (const link of links) {
+        if (link.level > 0) {
+          evoLevels.add(link.level);
+        } else if (link.method === 'trade' || link.method === 'stone') {
+          followChain = true;
+        }
+      }
+      if (followChain && !visited.has(pre.id)) {
+        visited.add(pre.id);
+        queue.push(pre.id);
+      }
+    }
+  }
+  if (evoLevels.size === 0) return [];
+  const seenMoveIds = new Set();
+  const results = [];
+  for (const entry of sp.learnset) {
+    if (!entry?.move || !evoLevels.has(entry.level)) continue;
+    if (seenMoveIds.has(entry.move.id)) continue;
+    seenMoveIds.add(entry.move.id);
+    results.push({ level: entry.level, move: entry.move });
+  }
+  return results;
+}
+
+function reconcileVitaminStats(creature) {
+  if (!creature || !SPECIES[creature.speciesId]) return false;
+  const vu = creature.vitaminUses;
+  if (!vu || typeof vu !== 'object') return false;
+  const hasAny = ['hp', 'atk', 'def', 'sp', 'spd'].some((k) => (Number(vu[k]) || 0) > 0);
+  if (!hasAny) return false;
+  const expected = computeStats(creature.speciesId, creature.level, creature.nature, vu);
+  const oldMaxHp = Number(creature.maxHp) || 0;
+  let updated = false;
+  for (const key of ['maxHp', 'atk', 'def', 'spAtk', 'spDef', 'spd']) {
+    if ((Number(creature[key]) || 0) < expected[key]) {
+      creature[key] = expected[key];
+      updated = true;
+    }
+  }
+  if (creature.maxHp > oldMaxHp && creature.hp > 0) {
+    creature.hp = Math.min(creature.maxHp, creature.hp + (creature.maxHp - oldMaxHp));
+  }
+  return updated;
+}
+
+function backfillMissedEvolutionMoves(creature) {
+  if (!creature || !Array.isArray(creature.moves)) return false;
+  const evoMoves = getEvolutionLevelMovesForSpecies(creature.speciesId);
+  if (evoMoves.length === 0) return false;
+  let updated = false;
+  for (const { level: evoLevel, move } of evoMoves) {
+    if ((creature.level ?? 1) < evoLevel) continue;
+    if (creature.moves.some((m) => m.id === move.id)) continue;
+    if (creature.moves.length >= 4) break;
+    const maxPp = Number(move.maxPp) || 15;
+    creature.moves.push({ ...move, maxPp, pp: maxPp });
+    updated = true;
+  }
+  return updated;
+}
+
 function hydrateCreature(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (!SPECIES[raw.speciesId]) return null;
@@ -158,7 +255,7 @@ function hydrateCreature(raw) {
 
 export function createDefaultSave() {
   return {
-    version: 3,
+    version: 5,
     playerName: 'JOE',
     rivalName: 'EVIL JOE',
     trainerId: Math.floor(10000 + Math.random() * 89999),
@@ -217,7 +314,7 @@ export function writeSave(state) {
       defeatedStaticsSet.add('static_mewtwo');
     }
     const payload = {
-      version: 3,
+      version: 5,
       playerName: typeof state.playerName === 'string' && state.playerName.trim() ? state.playerName.trim() : 'JOE',
       rivalName: typeof state.rivalName === 'string' && state.rivalName.trim() ? state.rivalName.trim() : 'EVIL JOE',
       trainerId: Number.isFinite(Number(state.trainerId))
@@ -380,9 +477,37 @@ export function loadSave() {
       keyItems.push('town_map');
     }
 
-    return {
+    const daycare = hydrateDaycare(parsed.daycare);
+    const daycareMon = daycare?.creature || (daycare?.speciesId ? daycare : null);
+    const allCreatures = [...party, ...pcBox, ...(daycareMon ? [daycareMon] : [])];
+    let didMigrate = false;
+    if (savedVersion < 5) {
+      for (const mon of allCreatures) {
+        if (backfillMissedEvolutionMoves(mon)) didMigrate = true;
+      }
+    }
+    for (const mon of allCreatures) {
+      if (reconcileVitaminStats(mon)) didMigrate = true;
+    }
+
+    const defeatedTrainers = toSet(parsed.defeatedTrainers);
+    const storyFlags = new Set(normalizeStringFlagArray(parsed.storyFlags));
+    if (defeatedTrainers.has('silph_giovanni') && !storyFlags.has('silph_saved')) {
+      storyFlags.add('silph_saved');
+      didMigrate = true;
+    }
+    if (defeatedStatics.has('tower_marowak') && !storyFlags.has('tower_marowak_calmed')) {
+      storyFlags.add('tower_marowak_calmed');
+      didMigrate = true;
+    }
+    if ((storyFlags.has('has_poke_flute') || storyFlags.has('fuji_saved')) && !keyItems.includes('poke_flute')) {
+      keyItems.push('poke_flute');
+      didMigrate = true;
+    }
+
+    const loadedState = {
       ...defaults,
-      version: 3,
+      version: 5,
       playerName: typeof parsed.playerName === 'string' && parsed.playerName.trim()
         ? parsed.playerName.trim()
         : defaults.playerName,
@@ -433,13 +558,13 @@ export function loadSave() {
         : defaults.coins,
       bag: { ...DEFAULT_BAG, ...(parsed.bag && typeof parsed.bag === 'object' ? parsed.bag : {}) },
       pcItems: normalizePcItems(parsed.pcItems),
-      daycare: hydrateDaycare(parsed.daycare),
+      daycare,
       options: { ...defaults.options, ...(parsed.options && typeof parsed.options === 'object' ? parsed.options : {}) },
-      defeatedTrainers: toSet(parsed.defeatedTrainers),
+      defeatedTrainers,
       defeatedStatics,
       collectedOrbs: toSet(parsed.collectedOrbs),
       hiddenItemsFound: toSet(parsed.hiddenItemsFound),
-      storyFlags: new Set(normalizeStringFlagArray(parsed.storyFlags)),
+      storyFlags,
       cutBushesCleared: new Set(normalizeStringFlagArray(parsed.cutBushesCleared)),
       pushedBoulders: new Set(normalizeStringFlagArray(parsed.pushedBoulders)),
       tradeCompleted: Boolean(parsed.tradeCompleted),
@@ -448,6 +573,10 @@ export function loadSave() {
       playerYaw,
       savedAt: Number(parsed.savedAt) || Date.now(),
     };
+    if (didMigrate) {
+      writeSave(loadedState);
+    }
+    return loadedState;
   } catch (err) {
     console.warn('Failed to load save:', err);
     return null;

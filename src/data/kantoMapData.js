@@ -466,7 +466,7 @@ export const KANTO_WORLD_GATES = [
     blockedSpeaker: 'Saffron Gate Guard',
     blockedLines: [
       "I'm on guard duty. Gee, I'm thirsty, though! Oh wait there, the road's closed.",
-      '(Buy a Fresh Water at Celadon Dept. Store rooftop vending machine to share with the guard!)',
+      '(Grab a Fresh Water or frosty Joe-Cola at Celadon Dept. Store rooftop vending machine!)',
     ],
   },
   {
@@ -701,7 +701,7 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'pewter_gym', roomId: 'pewter_gym', label: 'Pewter Gym', mapKey: 'PewterCity', destMap: 'PEWTER_GYM', warpIndex: 1, kind: 'gym' }),
   makeDoor({ doorId: 'pewter_museum', roomId: 'pewter_museum', label: 'Pewter Museum of Science', mapKey: 'PewterCity', destMap: 'MUSEUM_1F', warpIndex: 1, kind: 'museum' }),
   makeDoor({ doorId: 'pewter_museum_east', roomId: 'pewter_museum', label: 'Pewter Museum (East Wing)', mapKey: 'PewterCity', destMap: 'MUSEUM_1F', warpIndex: 3, kind: 'museum' }),
-  makeDoor({ doorId: 'pewter_nidoran_house', roomId: 'pewter_nidoran_house', label: 'Pewter Nidoran House', mapKey: 'PewterCity', destMap: 'PEWTER_NIDORAN_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'pewter_nidoran_house', roomId: 'pewter_nidoran_house', label: 'Pewter Nidoranjoe House', mapKey: 'PewterCity', destMap: 'PEWTER_NIDORAN_HOUSE', warpIndex: 1, kind: 'house' }),
   makeDoor({ doorId: 'pewter_speech_house', roomId: 'pewter_speech_house', label: 'Pewter Town House', mapKey: 'PewterCity', destMap: 'PEWTER_SPEECH_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Route 4 & Mt. Moon
@@ -738,7 +738,7 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'joe_mart_vermilion', roomId: 'joe_mart', label: 'Vermilion Joe-Mart', mapKey: 'VermilionCity', destMap: 'VERMILION_MART', warpIndex: 1, kind: 'mart' }),
   makeDoor({ doorId: 'vermilion_gym', roomId: 'vermilion_gym', label: 'Vermilion Gym', mapKey: 'VermilionCity', destMap: 'VERMILION_GYM', warpIndex: 1, kind: 'gym' }),
   makeDoor({ doorId: 'vermilion_fan_club', roomId: 'vermilion_fan_club', label: 'Copollamon Fan Club', mapKey: 'VermilionCity', destMap: 'POKEMON_FAN_CLUB', warpIndex: 1, kind: 'house' }),
-  makeDoor({ doorId: 'vermilion_pidgey_house', roomId: 'vermilion_pidgey_house', label: 'Vermilion Pidgey House', mapKey: 'VermilionCity', destMap: 'VERMILION_PIDGEY_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'vermilion_pidgey_house', roomId: 'vermilion_pidgey_house', label: 'Vermilion Pidgeyjoe House', mapKey: 'VermilionCity', destMap: 'VERMILION_PIDGEY_HOUSE', warpIndex: 1, kind: 'house' }),
   makeDoor({ doorId: 'vermilion_old_rod_house', roomId: 'vermilion_old_rod_house', label: 'Vermilion Fishing Guru', mapKey: 'VermilionCity', destMap: 'VERMILION_OLD_ROD_HOUSE', warpIndex: 1, kind: 'house' }),
   makeDoor({ doorId: 'vermilion_trade_house', roomId: 'vermilion_trade_house', label: 'Vermilion Trade House', mapKey: 'VermilionCity', destMap: 'VERMILION_TRADE_HOUSE', warpIndex: 1, kind: 'house' }),
   makeDoor({ doorId: 'ss_anne', roomId: 'vermilion_dock', label: 'Vermilion Harbor Dock', mapKey: 'VermilionCity', destMap: 'VERMILION_DOCK', warpIndex: 1, kind: 'ship', preferDir: 'n', txOffset: 0.5, pairTiles: [[238, 211], [239, 211]] }),
@@ -766,7 +766,7 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'fighting_dojo', roomId: 'fighting_dojo', label: 'Saffron Fighting Dojo', mapKey: 'SaffronCity', destMap: 'FIGHTING_DOJO', warpIndex: 1, kind: 'dojo' }),
   makeDoor({ doorId: 'silph_co', roomId: 'silph_co', label: 'Silph Co. HQ', mapKey: 'SaffronCity', destMap: 'SILPH_CO_1F', warpIndex: 1, kind: 'lab' }),
   makeDoor({ doorId: 'copycats_house_1f', roomId: 'copycats_house_1f', label: "Copycat's House", mapKey: 'SaffronCity', destMap: 'COPYCATS_HOUSE_1F', warpIndex: 1, kind: 'house' }),
-  makeDoor({ doorId: 'saffron_pidgey_house', roomId: 'saffron_pidgey_house', label: 'Saffron Pidgey House', mapKey: 'SaffronCity', destMap: 'SAFFRON_PIDGEY_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'saffron_pidgey_house', roomId: 'saffron_pidgey_house', label: 'Saffron Pidgeyjoe House', mapKey: 'SaffronCity', destMap: 'SAFFRON_PIDGEY_HOUSE', warpIndex: 1, kind: 'house' }),
   makeDoor({ doorId: 'mr_psychics_house', roomId: 'mr_psychics_house', label: "Mr. Psychic's House", mapKey: 'SaffronCity', destMap: 'MR_PSYCHICS_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Celadon City
@@ -795,14 +795,14 @@ export const KANTO_DOORS = [
   makeDoor({ doorId: 'joe_center_r10', roomId: 'joe_center', label: 'Route 10 Joe-Center', mapKey: 'Route10', destMap: 'ROCK_TUNNEL_POKECENTER', warpIndex: 1, kind: 'center' }),
   makeDoor({ doorId: 'rock_tunnel_n', roomId: 'rock_tunnel', label: 'Rock Tunnel (North)', mapKey: 'Route10', destMap: 'ROCK_TUNNEL_1F', warpIndex: 1, kind: 'cave' }),
   makeDoor({ doorId: 'rock_tunnel_s', roomId: 'rock_tunnel', label: 'Rock Tunnel (South)', mapKey: 'Route10', destMap: 'ROCK_TUNNEL_1F', warpIndex: 3, kind: 'cave' }),
-  makeDoor({ doorId: 'power_plant', roomId: 'power_plant', label: 'Kanto Power Plant', mapKey: 'Route10', destMap: 'POWER_PLANT', warpIndex: 1, kind: 'lab' }),
+  makeDoor({ doorId: 'power_plant', roomId: 'power_plant', label: 'Copolla Power Plant', mapKey: 'Route10', destMap: 'POWER_PLANT', warpIndex: 1, kind: 'lab' }),
 
   // Lavender Town
   makeDoor({ doorId: 'joe_center_lavender', roomId: 'joe_center', label: 'Lavender Joe-Center', mapKey: 'LavenderTown', destMap: 'LAVENDER_POKECENTER', warpIndex: 1, kind: 'center' }),
   makeDoor({ doorId: 'joe_mart_lavender', roomId: 'joe_mart', label: 'Lavender Joe-Mart', mapKey: 'LavenderTown', destMap: 'LAVENDER_MART', warpIndex: 1, kind: 'mart' }),
   makeDoor({ doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Copollamon Tower', mapKey: 'LavenderTown', destMap: 'POKEMON_TOWER_1F', warpIndex: 1, kind: 'tower' }),
   makeDoor({ doorId: 'fuji_house', roomId: 'fuji_house', label: "Mr. Fuji's Volunteer House", mapKey: 'LavenderTown', destMap: 'MR_FUJIS_HOUSE', warpIndex: 1, kind: 'house' }),
-  makeDoor({ doorId: 'lavender_cubone_house', roomId: 'lavender_cubone_house', label: 'Lavender Cubone House', mapKey: 'LavenderTown', destMap: 'LAVENDER_CUBONE_HOUSE', warpIndex: 1, kind: 'house' }),
+  makeDoor({ doorId: 'lavender_cubone_house', roomId: 'lavender_cubone_house', label: 'Lavender Cubonejoe House', mapKey: 'LavenderTown', destMap: 'LAVENDER_CUBONE_HOUSE', warpIndex: 1, kind: 'house' }),
   makeDoor({ doorId: 'name_raters_house', roomId: 'name_raters_house', label: "Name Rater's House", mapKey: 'LavenderTown', destMap: 'NAME_RATERS_HOUSE', warpIndex: 1, kind: 'house' }),
 
   // Fuchsia City, Route 15 Gate & Safari Zone
@@ -1027,12 +1027,12 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     id: 'viridian_city',
     name: 'Viridian City',
     kind: 'city',
-    biome: 'Kanto City',
+    biome: 'Copolla City',
     ...townMapCoords('viridian_city'),
     canFly: true,
     color: '#16a34a',
     icon: '🌲',
-    desc: 'The Eternally Green Paradise. Viridian Gym unlocks once you hold 7 Kanto Gym Badges.',
+    desc: 'The Eternally Green Paradise. Viridian Gym unlocks once you hold 7 Copolla Gym Badges.',
     facilities: ['Viridian Joe-Center', 'Viridian Joe-Mart', 'Viridian Gym'],
     aliases: ['viridian_city', 'Viridian City', 'viridian_gym'],
     gymLeaderId: 'gym_viridian',
@@ -1120,7 +1120,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     canFly: true,
     color: '#ec4899',
     icon: '🏙️',
-    desc: 'Shining heart of Kanto crossroads, home to Silph Co., Fighting Dojo, and Sabrina Joe’s Gym!',
+    desc: 'Shining heart of Copolla crossroads, home to Silph Co., Fighting Dojo, and Sabrina Joe’s Gym!',
     facilities: ['Saffron Joe-Center', 'Saffron Joe-Mart', 'Silph Co.', 'Fighting Dojo', 'Saffron Gym'],
     aliases: ['saffron_city', 'Saffron City', 'saffron_gym'],
     gymLeaderId: 'gym_saffron',
@@ -1165,7 +1165,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     canFly: true,
     color: '#f59e0b',
     icon: '👑',
-    desc: 'Ultimate goal of all Kanto Trainers! Requires 8 Gym Badges to challenge the Elite Four.',
+    desc: 'Ultimate goal of all Copolla Trainers! Requires 8 Gym Badges to challenge the Elite Four.',
     facilities: ['Indigo Plateau League Hall'],
     aliases: ['indigo_plateau', 'Indigo Plateau', 'indigo_league', 'indigo_lobby'],
     gymLeaderId: 'champion_rival',
@@ -1176,7 +1176,7 @@ export const KANTO_TOWN_MAP_LOCATIONS = [
     id: 'route_1',
     name: 'Route 1',
     kind: 'route',
-    biome: 'Kanto Meadow',
+    biome: 'Copolla Meadow',
     ...rectCenter('route_1'),
     color: '#22c55e',
     icon: '🌿',
@@ -1507,7 +1507,7 @@ export const KANTO_WALKABLE_POCKETS = [];
 export const KANTO_SURF_ZONES = [
   {
     id: 'surf_southern_sea',
-    name: 'Southern Kanto Sea (Routes 19-21)',
+    name: 'Southern Copolla Sea (Routes 19-21)',
     rects: [
       { minX: -168, maxX: -140, minZ: 100, maxZ: 252 },
       { minX: -168, maxX: 28, minZ: 176, maxZ: 252 },

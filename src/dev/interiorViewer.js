@@ -38,6 +38,57 @@ const OPEN_AIR_ATMOSPHERES = {
   celadon_mansion_roof: { bg: '#87cefa', fogColor: 0xd2ecfc, fogDensity: 0.0038, hemiSky: 0xf0f9ff, hemiGround: 0x64748b, hemiIntensity: 1.3, sunColor: 0xfff8e7, sunIntensity: 1.8, fillIntensity: 0.5, exposure: 1.08 },
 };
 
+const BIOME_BACKDROPS = [
+  {
+    prefix: 'viridian_forest',
+    bg: '#1c3522',
+    fogColor: 0x1c3522,
+    fogDensity: 0.0045,
+    hemiSky: 0xdff5df,
+    hemiGround: 0x1f3620,
+    hemiIntensity: 1.18,
+    sunColor: 0xf4ffd8,
+    sunIntensity: 1.48,
+    fillIntensity: 0.42,
+    exposure: 1.04,
+  },
+  {
+    prefix: 'seafoam_islands',
+    bg: '#152538',
+    fogColor: 0x152538,
+    fogDensity: 0.0048,
+    hemiSky: 0xcbe8ff,
+    hemiGround: 0x1e3248,
+    hemiIntensity: 1.15,
+    sunColor: 0xe0f2fe,
+    sunIntensity: 1.42,
+    fillIntensity: 0.46,
+    exposure: 1.04,
+  },
+  {
+    prefix: 'pokemon_tower',
+    bg: '#1b152a',
+    fogColor: 0x1b152a,
+    fogDensity: 0.0052,
+    hemiSky: 0xc4b5fd,
+    hemiGround: 0x1d162c,
+    hemiIntensity: 1.02,
+    sunColor: 0xe9d5ff,
+    sunIntensity: 1.25,
+    fillIntensity: 0.42,
+    exposure: 1.04,
+  },
+];
+
+function getRoomAtmosphere(roomId) {
+  const key = String(roomId || '').toLowerCase();
+  if (OPEN_AIR_ATMOSPHERES[key]) return OPEN_AIR_ATMOSPHERES[key];
+  for (const b of BIOME_BACKDROPS) {
+    if (key === b.prefix || key.startsWith(`${b.prefix}_`)) return b;
+  }
+  return null;
+}
+
 const LIGHTING_PRESETS = {
   indoor: {
     label: 'Indoor',
@@ -772,19 +823,18 @@ class InteriorDevViewer {
   }
 
   _syncRoomAtmosphere(roomId) {
-    const key = String(roomId || '').toLowerCase();
-    const outdoor = OPEN_AIR_ATMOSPHERES[key];
-    if (outdoor) {
-      this.scene.background.set(outdoor.bg);
-      this.scene.fog = new THREE.FogExp2(outdoor.fogColor, outdoor.fogDensity);
-      this.hemiLight.color.setHex(outdoor.hemiSky);
-      this.hemiLight.groundColor.setHex(outdoor.hemiGround);
-      this.hemiLight.intensity = outdoor.hemiIntensity;
-      this.sunLight.color.setHex(outdoor.sunColor);
-      this.sunLight.intensity = outdoor.sunIntensity;
-      this.fillLight.intensity = outdoor.fillIntensity;
+    const atmo = getRoomAtmosphere(roomId);
+    if (atmo) {
+      this.scene.background.set(atmo.bg);
+      this.scene.fog = new THREE.FogExp2(atmo.fogColor, atmo.fogDensity);
+      this.hemiLight.color.setHex(atmo.hemiSky);
+      this.hemiLight.groundColor.setHex(atmo.hemiGround);
+      this.hemiLight.intensity = atmo.hemiIntensity;
+      this.sunLight.color.setHex(atmo.sunColor);
+      this.sunLight.intensity = atmo.sunIntensity;
+      this.fillLight.intensity = atmo.fillIntensity;
       if (this.renderer) {
-        this.renderer.toneMappingExposure = outdoor.exposure;
+        this.renderer.toneMappingExposure = atmo.exposure;
       }
       return;
     }
@@ -794,18 +844,18 @@ class InteriorDevViewer {
   _applyLightingPreset(presetKey) {
     const preset = LIGHTING_PRESETS[presetKey] || LIGHTING_PRESETS.indoor;
     this.lightingPreset = presetKey;
-    const outdoor = OPEN_AIR_ATMOSPHERES[String(this.selectedRoomId || '').toLowerCase()];
-    if (outdoor && presetKey === 'indoor') {
-      this.scene.background.set(outdoor.bg);
-      this.scene.fog = new THREE.FogExp2(outdoor.fogColor, outdoor.fogDensity);
-      this.hemiLight.color.setHex(outdoor.hemiSky);
-      this.hemiLight.groundColor.setHex(outdoor.hemiGround);
-      this.hemiLight.intensity = outdoor.hemiIntensity;
-      this.sunLight.color.setHex(outdoor.sunColor);
-      this.sunLight.intensity = outdoor.sunIntensity;
-      this.fillLight.intensity = outdoor.fillIntensity;
+    const atmo = getRoomAtmosphere(this.selectedRoomId);
+    if (atmo && presetKey === 'indoor') {
+      this.scene.background.set(atmo.bg);
+      this.scene.fog = new THREE.FogExp2(atmo.fogColor, atmo.fogDensity);
+      this.hemiLight.color.setHex(atmo.hemiSky);
+      this.hemiLight.groundColor.setHex(atmo.hemiGround);
+      this.hemiLight.intensity = atmo.hemiIntensity;
+      this.sunLight.color.setHex(atmo.sunColor);
+      this.sunLight.intensity = atmo.sunIntensity;
+      this.fillLight.intensity = atmo.fillIntensity;
       if (this.renderer) {
-        this.renderer.toneMappingExposure = outdoor.exposure;
+        this.renderer.toneMappingExposure = atmo.exposure;
       }
     } else {
       this.scene.background.set(preset.bg);

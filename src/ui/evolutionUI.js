@@ -4,6 +4,11 @@ import { TYPE_COLORS } from '../data/types.js';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { audio } from '../engine/audio.js';
 
+const EVO_INTRO_END = 1.8;   // 0.0 -> 1.8s: anticipation beat + pre-evolution cry
+const EVO_MORPH_END = 8.0;   // 1.8 -> 8.0s (6.2s): accelerating old <-> new silhouette swaps
+const EVO_FLASH_PEAK = 8.55; // 8.0 -> 8.55s: blinding white-gold flash peak + BGM fade-out
+const EVO_FLASH_END = 9.4;   // 8.55 -> 9.4s: reveal evolved form + evolved cry -> done fanfare
+
 export class EvolutionUI {
   constructor(rootEl) {
     this.rootEl = rootEl;
@@ -12,9 +17,20 @@ export class EvolutionUI {
     this.rootEl.appendChild(this.el);
 
     this.isOpen = false;
-    this.phase = 'idle'; // 'spin' | 'morph' | 'done'
+    this.phase = 'idle'; // 'loading' | 'intro' | 'morph' | 'flash' | 'done' | 'cancelled'
+    this.canCancel = true;
     this.timer = 0;
     this.yaw = 0;
+
+    this._introCryPlayed = false;
+    this._flashRevealed = false;
+    this._morphMidTextShown = false;
+    this._showingTo = false;
+    this._swapTimer = 0;
+    this._flashOverlayEl = null;
+    this._statusMsgEl = null;
+    this._cancelHintEl = null;
+    this._tmpScale = new THREE.Vector3(1, 1, 1);
 
     this.creature = null;
     this.fromSpecies = null;
@@ -56,39 +72,22 @@ export class EvolutionUI {
     this.ringMesh.position.y = 0.02;
     this.scene.add(this.ringMesh);
 
-    this.activeModel = null;
+    this.fromModel = null;
+    this.toModel = null;
     this._loadToken = 0;
     this._rafId = 0;
   }
 
-  _clearModel() {
-    if (this.activeModel) {
-      this.scene.remove(this.activeModel.root);
-      this.activeModel.dispose?.();
-      this.activeModel = null;
+  _clearModels() {
+    if (this.fromModel) {
+      this.scene.remove(this.fromModel.root);
+      this.fromModel.dispose?.();
+      this.fromModel = null;
     }
-  }
-
-  async _loadModel(speciesId, glow = false) {
-    const token = ++this._loadToken;
-    this._clearModel();
-    const sp = SPECIES[speciesId];
-    if (!sp) return;
-    const inst = await instantiateModel(sp.modelUrl, {
-      targetHeight: 1.32,
-      castShadow: false,
-      receiveShadow: false,
-    });
-    if (token !== this._loadToken || !this.isOpen) {
-      inst.dispose?.();
-      return;
-    }
-    inst.root.position.set(0, 0, 0);
-    inst.play('Idle');
-    this.scene.add(inst.root);
-    this.activeModel = inst;
-    if (glow) {
-      inst.play('Attack');
+    if (this.toModel) {
+      this.scene.remove(this.toModel.root);
+      this.toModel.dispose?.();
+      this.toModel = null;
     }
   }
 
@@ -103,7 +102,7 @@ export class EvolutionUI {
     return this.renderer;
   }
 
-  async start(creature, toSpeciesId, onComplete) {
+  async start(creature, toSpeciesId, onComplete, { canCancel = true } = {}) {
     this.creature = creature;
     this.fromSpecies = SPECIES[creature.speciesId];
     this.toSpecies = SPECIES[toSpeciesId];
@@ -112,30 +111,104 @@ export class EvolutionUI {
       return;
     }
 
+    const token = ++this._loadToken;
+    this._clearModels();
+
     this.oldStats = {
       hp: creature.maxHp,
       atk: creature.atk,
       def: creature.def,
       spd: creature.spd,
     };
-    this.newStats = computeStats(toSpeciesId, creature.level, creature.nature);
+    this.newStats = computeStats(toSpeciesId, creature.level, creature.nature, creature.vitaminUses);
     this.onComplete = onComplete;
+    this.canCancel = Boolean(canCancel);
     this.isOpen = true;
-    this.phase = 'spin';
+    this.phase = 'loading';
     this.timer = 0;
     this.yaw = 0;
-    this.pointLight.intensity = 0.3;
+    this._introCryPlayed = false;
+    this._flashRevealed = false;
+    this._morphMidTextShown = false;
+    this._showingTo = false;
+    this._swapTimer = 0;
+    this.pointLight.intensity = 0.35;
 
     this.el.classList.remove('hidden');
     this._ensureRenderer();
     this._renderUI();
 
     audio.playSelect();
-    await this._loadModel(this.fromSpecies.id, false);
+
+    const [fromInst, toInst] = await Promise.all([
+      instantiateModel(this.fromSpecies.modelUrl, {
+        targetHeight: 1.32,
+        castShadow: false,
+        receiveShadow: false,
+      }),
+      instantiateModel(this.toSpecies.modelUrl, {
+        targetHeight: 1.32,
+        castShadow: false,
+        receiveShadow: false,
+      }),
+    ]);
+
+    if (token !== this._loadToken || !this.isOpen) {
+      fromInst?.dispose?.();
+      toInst?.dispose?.();
+      return;
+    }
+
+    fromInst.root.position.set(0, 0, 0);
+    fromInst.root.visible = true;
+    fromInst.play('Idle');
+
+    toInst.root.position.set(0, 0, 0);
+    toInst.root.visible = false;
+    toInst.play('Idle');
+
+    this.scene.add(fromInst.root);
+    this.scene.add(toInst.root);
+    this.fromModel = fromInst;
+    this.toModel = toInst;
+
+    this.phase = 'intro';
+    this.timer = 0;
+    if (this._statusMsgEl) {
+      this._statusMsgEl.textContent = 'Hold tight! Transformation in progress...';
+    }
+    if (this._cancelHintEl) {
+      this._cancelHintEl.hidden = !this.canCancel;
+    }
+  }
+
+  cancelEvolution() {
+    if (!this.isOpen || !this.canCancel) return;
+    if (this.phase !== 'intro' && this.phase !== 'morph') return;
+
+    this.phase = 'cancelled';
+    if (this.toModel) {
+      this.toModel.root.visible = false;
+      this._setEmissivePulse(this.toModel, 0);
+    }
+    if (this.fromModel) {
+      this.fromModel.root.visible = true;
+      this.fromModel.root.scale.setScalar(1);
+      this._setEmissivePulse(this.fromModel, 0);
+      this.fromModel.play?.('Idle');
+    }
+    this.pointLight.intensity = 0.45;
+    if (this._flashOverlayEl) {
+      this._flashOverlayEl.style.opacity = '0';
+    }
+    audio.fadeOutMusic?.(0.25);
+    audio.playCatchFail?.();
+    this._renderUI();
   }
 
   close() {
     if (!this.isOpen) return;
+    const wasDone = this.phase === 'done';
     this.isOpen = false;
     this.phase = 'idle';
     this._loadToken++;
@@ -143,25 +216,28 @@ export class EvolutionUI {
       cancelAnimationFrame(this._rafId);
       this._rafId = 0;
     }
-    this._clearModel();
+    this._clearModels();
     this.renderer?.renderLists?.dispose?.();
     this.renderer?.clear?.();
+    this._flashOverlayEl = null;
+    this._statusMsgEl = null;
+    this._cancelHintEl = null;
     this.el.innerHTML = '';
     this.el.classList.add('hidden');
     this.creature = null;
     this.oldStats = null;
     this.newStats = null;
     const cb = this.onComplete;
-    const evolvedSp = this.toSpecies;
+    const evolvedSp = wasDone ? this.toSpecies : null;
     this.fromSpecies = null;
     this.toSpecies = null;
     this.onComplete = null;
     cb?.(evolvedSp?.id || null);
   }
 
-  _setEmissivePulse(intensity) {
-    if (!this.activeModel?.model) return;
-    this.activeModel.model.traverse((obj) => {
+  _setEmissivePulse(modelInst, intensity) {
+    if (!modelInst?.model) return;
+    modelInst.model.traverse((obj) => {
       if (obj.isMesh && obj.material) {
         if (!obj.material._evoCloned) {
           obj.material = obj.material.clone();
@@ -176,59 +252,188 @@ export class EvolutionUI {
     });
   }
 
-  async _completeEvolution() {
+  _completeEvolution() {
     this.phase = 'done';
+    if (this._flashOverlayEl) {
+      this._flashOverlayEl.style.opacity = '0';
+    }
+    if (this.fromModel) {
+      this.fromModel.root.visible = false;
+    }
+    if (this.toModel) {
+      this.toModel.root.visible = true;
+      this._setEmissivePulse(this.toModel, 0);
+    }
     evolveCreature(this.creature, this.toSpecies.id);
     audio.playEvolve?.() ?? audio.playLevelUp();
-    this.pointLight.intensity = 1.6;
-    await this._loadModel(this.toSpecies.id, true);
-    audio.playCreatureCry?.(this.toSpecies.id);
+    this.pointLight.intensity = 1.4;
     this._renderUI();
   }
 
   update(dt) {
     if (!this.isOpen || !this.renderer) return;
-    this.timer += dt;
+    const stepDt = Math.min(Math.max(0, dt || 0), 0.05);
 
-    if (this.phase === 'spin') {
-      const spinSpeed = 2.0 + this.timer * 4.5;
-      this.yaw += dt * spinSpeed;
-      const pulse = 1 + Math.sin(this.timer * 12) * 0.07;
-      if (this.activeModel) {
-        this.activeModel.root.rotation.y = this.yaw;
-        this.activeModel.root.scale.setScalar(pulse);
-        this.activeModel.update(dt);
+    if (this.phase === 'loading') {
+      const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.04;
+      this.ringMesh.scale.setScalar(pulse);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    this.timer += stepDt;
+
+    if (this.phase === 'intro') {
+      this.yaw += stepDt * 0.9;
+      const t = Math.min(1, this.timer / EVO_INTRO_END);
+      const breathe = 1 + Math.sin(this.timer * 5.2) * 0.035;
+      if (this.fromModel) {
+        this.fromModel.root.visible = true;
+        this.fromModel.root.rotation.y = this.yaw;
+        this.fromModel.root.scale.setScalar(breathe);
+        this.fromModel.update(stepDt);
       }
-      this.pointLight.intensity = 0.5 + this.timer * 1.1;
-      this.ringMesh.scale.setScalar(1 + Math.sin(this.timer * 8) * 0.08);
-      if (this.timer >= 1.5) {
+      if (this.toModel) {
+        this.toModel.root.visible = false;
+      }
+      this.pointLight.intensity = 0.4 + t * 0.45;
+      this.ringMesh.scale.setScalar(1 + Math.sin(this.timer * 6) * 0.05);
+
+      if (this.timer >= 0.25 && !this._introCryPlayed) {
+        this._introCryPlayed = true;
+        audio.playCreatureCry?.(this.fromSpecies.id);
+      }
+      if (this.timer >= EVO_INTRO_END) {
         this.phase = 'morph';
-        this._renderUI();
+        this._swapTimer = 0;
+        this._showingTo = false;
+        if (this._statusMsgEl) {
+          this._statusMsgEl.textContent = 'A bright light envelops the form...';
+        }
+        if (this._cancelHintEl) {
+          this._cancelHintEl.hidden = !this.canCancel;
+        }
       }
     } else if (this.phase === 'morph') {
-      const progress = Math.min(1, (this.timer - 1.5) / 1.6);
-      this.yaw += dt * (10 + progress * 16);
-      const pulse = 0.85 + Math.abs(Math.sin(this.timer * 20)) * 0.35;
-      if (this.activeModel) {
-        this.activeModel.root.rotation.y = this.yaw;
-        this.activeModel.root.scale.setScalar(pulse);
-        this.activeModel.update(dt);
+      const progress = Math.min(1, (this.timer - EVO_INTRO_END) / (EVO_MORPH_END - EVO_INTRO_END));
+      this.yaw += stepDt * (1.6 + progress * 7.2);
+
+      const swapInterval = 0.58 * Math.pow(0.11, progress);
+      this._swapTimer += stepDt;
+      if (this._swapTimer >= swapInterval) {
+        this._swapTimer -= swapInterval;
+        this._showingTo = !this._showingTo;
       }
-      this._setEmissivePulse(0.4 + progress * 1.4);
-      this.pointLight.intensity = 1.8 + progress * 2.5;
-      this.ringMesh.scale.setScalar(1 + progress * 0.35);
-      if (this.timer >= 3.1) {
+
+      const glow = 0.25 + progress * 1.45;
+      const swell = 0.93 + 0.14 * Math.sin(Math.min(1, this._swapTimer / Math.max(0.001, swapInterval)) * Math.PI);
+
+      if (this.fromModel) {
+        this.fromModel.root.visible = !this._showingTo;
+        if (!this._showingTo) {
+          this.fromModel.root.rotation.y = this.yaw;
+          this.fromModel.root.scale.setScalar(swell);
+          this._setEmissivePulse(this.fromModel, glow);
+          this.fromModel.update(stepDt);
+        }
+      }
+      if (this.toModel) {
+        this.toModel.root.visible = this._showingTo;
+        if (this._showingTo) {
+          this.toModel.root.rotation.y = this.yaw;
+          this.toModel.root.scale.setScalar(swell);
+          this._setEmissivePulse(this.toModel, glow);
+          this.toModel.update(stepDt);
+        }
+      }
+
+      this.pointLight.intensity = 0.85 + progress * 2.6;
+      this.ringMesh.scale.setScalar(1 + progress * 0.35 + Math.sin(this.timer * 10) * 0.04);
+
+      if (progress >= 0.55 && !this._morphMidTextShown) {
+        this._morphMidTextShown = true;
+        if (this._statusMsgEl) {
+          this._statusMsgEl.textContent = 'Radiant energy surrounds Joe’s face...';
+        }
+      }
+
+      if (this.timer >= EVO_MORPH_END) {
+        this.phase = 'flash';
+        if (this._cancelHintEl) {
+          this._cancelHintEl.hidden = true;
+        }
+        if (this._statusMsgEl) {
+          this._statusMsgEl.textContent = 'Here it comes!';
+        }
+        if (this.fromModel) {
+          this.fromModel.root.visible = false;
+        }
+        if (this.toModel) {
+          this.toModel.root.visible = true;
+        }
+        audio.fadeOutMusic?.(0.28);
+      }
+    } else if (this.phase === 'flash') {
+      if (this.timer < EVO_FLASH_PEAK) {
+        const p = Math.min(1, (this.timer - EVO_MORPH_END) / (EVO_FLASH_PEAK - EVO_MORPH_END));
+        this.yaw += stepDt * (8.8 - p * 4.5);
+        if (this._flashOverlayEl) {
+          this._flashOverlayEl.style.opacity = String(p.toFixed(3));
+        }
+        this.pointLight.intensity = 3.5 + p * 1.5;
+        if (this.toModel) {
+          this.toModel.root.visible = true;
+          this.toModel.root.rotation.y = this.yaw;
+          this.toModel.root.scale.setScalar(1 + p * 0.12);
+          this._setEmissivePulse(this.toModel, 1.7 + p * 0.8);
+          this.toModel.update(stepDt);
+        }
+      } else {
+        if (!this._flashRevealed) {
+          this._flashRevealed = true;
+          this.toModel?.play?.('Attack');
+          this.toModel?.triggerJuice?.('victory');
+          audio.playCreatureCry?.(this.toSpecies.id);
+        }
+        const p = Math.min(1, (this.timer - EVO_FLASH_PEAK) / (EVO_FLASH_END - EVO_FLASH_PEAK));
+        this.yaw += stepDt * (2.2 - p * 1.35);
+        if (this._flashOverlayEl) {
+          this._flashOverlayEl.style.opacity = String((1 - p).toFixed(3));
+        }
+        this.pointLight.intensity = 5.0 - p * 3.6;
+        this.ringMesh.scale.setScalar(1.35 - p * 0.35);
+        if (this.toModel) {
+          this.toModel.root.visible = true;
+          this.toModel.root.rotation.y = this.yaw;
+          this.toModel.root.scale.lerp(this._tmpScale, Math.min(1, stepDt * 6));
+          this._setEmissivePulse(this.toModel, 1.8 * (1 - p));
+          this.toModel.update(stepDt);
+        }
+      }
+
+      if (this.timer >= EVO_FLASH_END) {
         this._completeEvolution();
       }
     } else if (this.phase === 'done') {
-      this.yaw += dt * 0.85;
-      if (this.activeModel) {
-        this.activeModel.root.rotation.y = this.yaw;
-        this.activeModel.root.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 8));
-        this.activeModel.update(dt);
+      this.yaw += stepDt * 0.85;
+      if (this.toModel) {
+        this.toModel.root.visible = true;
+        this.toModel.root.rotation.y = this.yaw;
+        this.toModel.root.scale.lerp(this._tmpScale, Math.min(1, stepDt * 8));
+        this.toModel.update(stepDt);
       }
-      this.pointLight.intensity = Math.max(0.6, this.pointLight.intensity - dt * 1.2);
-      this.ringMesh.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 6));
+      this.pointLight.intensity = Math.max(0.6, this.pointLight.intensity - stepDt * 1.2);
+      this.ringMesh.scale.lerp(this._tmpScale, Math.min(1, stepDt * 6));
+    } else if (this.phase === 'cancelled') {
+      this.yaw += stepDt * 0.85;
+      if (this.fromModel) {
+        this.fromModel.root.visible = true;
+        this.fromModel.root.rotation.y = this.yaw;
+        this.fromModel.root.scale.lerp(this._tmpScale, Math.min(1, stepDt * 8));
+        this.fromModel.update(stepDt);
+      }
+      this.pointLight.intensity = Math.max(0.45, this.pointLight.intensity - stepDt * 1.0);
+      this.ringMesh.scale.lerp(this._tmpScale, Math.min(1, stepDt * 6));
     }
 
     this.renderer.render(this.scene, this.camera);
@@ -248,11 +453,14 @@ export class EvolutionUI {
 
   _renderUI() {
     const isDone = this.phase === 'done';
+    const isCancelled = this.phase === 'cancelled';
     const titleText = isDone
       ? `🎉 Congratulations! ${this.fromSpecies.name} evolved into ${this.toSpecies.name}!`
+      : isCancelled
+      ? `Huh? ${this.fromSpecies.name} stopped evolving!`
       : `✨ What? ${this.fromSpecies.name} is evolving!`;
 
-    const statsDiffHtml = isDone
+    const bodyHtml = isDone
       ? `
         <div class="evo-stats-grid">
           <div class="evo-stat"><span>HP</span><b>${this.oldStats.hp} → ${this.creature.maxHp}</b></div>
@@ -268,11 +476,21 @@ export class EvolutionUI {
         <p class="muted">${this.toSpecies.lore}</p>
         <button class="action-btn primary-cta" id="btn-evo-done">Continue Adventure</button>
       `
-      : `<p class="evo-status-msg muted">${
-          this.phase === 'morph'
-            ? 'Radiant energy surrounds Joe’s face...'
+      : isCancelled
+      ? `
+        <p class="evo-status-msg muted">${this.fromSpecies.name} remained unchanged.</p>
+        <button class="action-btn primary-cta" id="btn-evo-done">Continue Adventure</button>
+      `
+      : `
+        <p class="evo-status-msg muted" id="evo-status-msg">${
+          this.phase === 'loading'
+            ? 'Preparing transformation...'
             : 'Hold tight! Transformation in progress...'
-        }</p>`;
+        }</p>
+        <p class="evo-cancel-hint muted" id="evo-cancel-hint" ${
+          this.canCancel && (this.phase === 'intro' || this.phase === 'morph') ? '' : 'hidden'
+        }>Press B / Esc to stop evolution</p>
+      `;
 
     this.el.innerHTML = `
       <div class="modal-card evo-card">
@@ -280,12 +498,20 @@ export class EvolutionUI {
           <div class="brand-badge">EVOLUTION</div>
           <h2>${titleText}</h2>
         </div>
-        <div class="evo-canvas-wrap" id="evo-canvas-wrap"></div>
-        ${statsDiffHtml}
+        <div class="evo-canvas-wrap" id="evo-canvas-wrap">
+          <div class="evo-flash-overlay" id="evo-flash-overlay"></div>
+        </div>
+        ${bodyHtml}
       </div>
     `;
 
-    this.el.querySelector('#evo-canvas-wrap')?.appendChild(this.canvas);
+    const wrap = this.el.querySelector('#evo-canvas-wrap');
+    this._flashOverlayEl = this.el.querySelector('#evo-flash-overlay');
+    this._statusMsgEl = this.el.querySelector('#evo-status-msg');
+    this._cancelHintEl = this.el.querySelector('#evo-cancel-hint');
+    if (wrap) {
+      wrap.insertBefore(this.canvas, this._flashOverlayEl || null);
+    }
 
     this.el.querySelector('#btn-evo-done')?.addEventListener('click', () => {
       audio.playSelect();

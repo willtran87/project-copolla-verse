@@ -37,6 +37,7 @@ if PARENT_DIR not in sys.path:
 
 from blender import core  # noqa: E402
 from blender.gen1_custom_late import build_late_creature  # noqa: E402
+from blender.gen1_custom_late_v23_b5 import V23_B5_BUILDERS  # noqa: E402
 
 # gen1_archetypes passes raw 3-tuples to core.Part.plate, which expects Vectors.
 _orig_plate = core.Part.plate
@@ -486,7 +487,11 @@ SPECS: list[dict] = [
 
 def main() -> None:
     for spec in SPECS:
-        build_late_creature(spec)
+        builder = V23_B5_BUILDERS.get(spec["id"])
+        if builder is not None:
+            builder(spec)
+        else:
+            build_late_creature(spec)
 
 
 if __name__ == "__main__":

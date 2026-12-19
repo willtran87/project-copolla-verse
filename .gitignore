@@ -5,3 +5,4 @@ dist/
 models/previews/_tmp_*
 __pycache__/
 *.pyc
+*.stackdump

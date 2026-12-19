@@ -183,7 +183,7 @@ class WorldDevViewer {
 
         <div class="wv-minimap-wrap">
           <div class="wv-minimap-head">
-            <span>Kanto Grid (${POKERED_W}×${POKERED_H})</span>
+            <span>Copolla Grid (${POKERED_W}×${POKERED_H})</span>
             <span id="wv-cursor-tile">Click to jump</span>
           </div>
           <canvas id="wv-minimap" class="wv-minimap-canvas" width="${POKERED_W}" height="${POKERED_H}"></canvas>
@@ -204,14 +204,14 @@ class WorldDevViewer {
           </div>
         </div>
 
-        <div id="wv-list" class="mv-list" role="listbox" aria-label="Kanto sections"></div>
+        <div id="wv-list" class="mv-list" role="listbox" aria-label="Copolla sections"></div>
       </aside>
 
       <main id="wv-stage" class="mv-stage">
         <canvas id="wv-canvas" class="mv-canvas"></canvas>
 
         <div id="wv-loading-overlay" class="wv-loading-overlay">
-          <div>Building 3D Kanto Overworld…</div>
+          <div>Building 3D Copolla Overworld…</div>
           <div style="font-size:12px;color:#94a3b8;">Loading terrain, buildings, props &amp; NPCs</div>
         </div>
 

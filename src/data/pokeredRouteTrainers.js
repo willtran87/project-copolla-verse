@@ -363,8 +363,8 @@ export const POKERED_ROUTE_TRAINERS = {
   },
   pokemaniac_r10_mark: {
     id: 'pokemaniac_r10_mark',
-    name: 'Pokémaniac Mark Joe',
-    title: 'Pokémaniac',
+    name: 'Joemaniac Mark Joe',
+    title: 'Joemaniac',
     zone: 'Route 10',
     ...mapEntityPos('Route10', 10, 44),
     yaw: -Math.PI / 2,
@@ -423,10 +423,10 @@ export const POKERED_ROUTE_TRAINERS = {
       { speciesId: 'sandshrewjoe', level: 19 },
     ],
     dialogueBefore: [
-      'Just came out of Diglett’s Cave? Let’s warm up with a quick Route 11 battle!',
+      'Just came out of Diglettjoe’s Cave? Let’s warm up with a quick Route 11 battle!',
     ],
     dialogueAfter: [
-      'Aw man! Diglett’s Cave connects all the way back near Pewter City!',
+      'Aw man! Diglettjoe’s Cave connects all the way back near Pewter City!',
     ],
   },
   gambler_r11_hugo: {
@@ -1347,7 +1347,7 @@ export const POKERED_ROUTE_TRAINERS = {
       { speciesId: 'nidoranfjoe', level: 16 },
     ],
     dialogueBefore: [
-      'I’m the 4th challenger on Nugget Bridge! My Nidoran pair won’t let you pass easily!',
+      'I’m the 4th challenger on Nugget Bridge! My Nidoranjoe pair won’t let you pass easily!',
     ],
     dialogueAfter: [
       'Eek, you’re strong! Only the 5th Nugget Bridge trainer remains!',
@@ -1881,8 +1881,8 @@ export const POKERED_ROUTE_TRAINERS = {
   },
   rt_r10_pokemaniac_2: {
     id: 'rt_r10_pokemaniac_2',
-    name: 'PokéManiac Sam Joe',
-    title: 'PokéManiac',
+    name: 'Joemaniac Sam Joe',
+    title: 'Joemaniac',
     zone: 'Route 10',
     ...mapEntityPos('Route10', 14, 64),
     yaw: -Math.PI * 0.5,

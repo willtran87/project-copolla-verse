@@ -480,7 +480,7 @@ def build_pyrojoe():
         ]
         body.bevel_plate(brow_pts, Vector((0.0, 0.042, -0.012)), "orange_hi", "orange", "orange", bevel=0.30)
         # Smooth cheek-to-jaw contour framing outer face margin cleanly
-        body.sphere((0.106 * side, -0.104, 0.674), 0.066, 0.072, 0.056, "orange", segs=10, rings=6)
+        body.sphere((0.088 * side, -0.086, 0.678), 0.052, 0.058, 0.044, "orange", segs=10, rings=6)
     # Tapering reptilian snout/chin flowing smoothly into neck strictly below Joe's chin (z <= 0.644)
     # (v6: jaw loft/snout pad removed; they stacked a dark ledge under Joe's chin)
 
@@ -510,9 +510,9 @@ def build_pyrojoe():
             (0.28, 0.022, 0.218, 0.200, 0.218),
             (0.34, 0.012, 0.218, 0.200, 0.216),
             (0.41, 0.000, 0.198, 0.184, 0.198),
-            (0.47, -0.012, 0.170, 0.154, 0.174),
-            (0.53, -0.024, 0.140, 0.126, 0.146),
-            (0.58, -0.034, 0.118, 0.104, 0.122),
+            (0.47, -0.012, 0.164, 0.148, 0.168),
+            (0.53, -0.024, 0.132, 0.118, 0.138),
+            (0.58, -0.034, 0.112, 0.098, 0.116),
         ],
         pf=0.90,
         pb=1.0,
@@ -573,10 +573,10 @@ def build_pyrojoe():
         body.sphere((0.136 * side, -0.028, 0.534), 0.058, 0.058, 0.056, "orange", segs=8, rings=5)
         body.limb(
             [
-                ((0.122 * side, -0.026, 0.536), 0.052, 0.052),
-                ((0.218 * side, -0.062, 0.500), 0.046, 0.046),
-                ((0.242 * side, -0.136, 0.484), 0.038, 0.036),
-                ((0.214 * side, -0.194, 0.480), 0.032, 0.030),
+                ((0.122 * side, -0.026, 0.536), 0.058, 0.058),
+                ((0.220 * side, -0.066, 0.494), 0.052, 0.052),
+                ((0.246 * side, -0.142, 0.472), 0.042, 0.040),
+                ((0.218 * side, -0.200, 0.464), 0.036, 0.034),
             ],
             "orange",
             segs=8,
@@ -584,7 +584,7 @@ def build_pyrojoe():
             cap_end="orange_hi",
         )
         body.sculpted_claw_hand(
-            wrist=(0.214 * side, -0.194, 0.480),
+            wrist=(0.218 * side, -0.200, 0.464),
             forward=(-0.26 * side, -0.92, -0.16),
             up=(0.14 * side, -0.16, 0.98),
             side=(0.94 * side, -0.26 * side, 0.0),
@@ -888,9 +888,9 @@ def build_bulbajoe():
         body.bevel_plate(brow_pts, Vector((0.0, 0.046, -0.014)), "teal_hi", "teal", "teal_dk", bevel=0.28)
         body.limb(
             [
-                ((0.156 * side, -0.224, 0.452), 0.078, 0.080),
-                ((0.180 * side, -0.204, 0.522), 0.048, 0.052),
-                ((0.196 * side, -0.182, 0.578), 0.012, 0.014),
+                ((0.118 * side, -0.228, 0.398), 0.080, 0.078),
+                ((0.164 * side, -0.212, 0.488), 0.050, 0.052),
+                ((0.184 * side, -0.194, 0.542), 0.014, 0.014),
             ],
             lambda k, _i: "teal_dk" if k >= 1 else "teal",
             segs=6,
@@ -948,7 +948,7 @@ def build_bulbajoe():
     rings = [torso_sec.ring(z, 12) for z in torso_sec.z]
     body.loft(
         rings,
-        lambda k, i: "teal_hi" if (k <= 3 and i in (0, 1, 11)) else ("teal_dk" if i in (5, 6, 7) else "teal"),
+        lambda k, i: "teal_hi" if (k <= 3 and i in (0, 11)) else ("teal_dk" if i in (5, 6) else "teal"),
         cap_start="teal_dk",
         cap_end="teal",
     )
@@ -1294,9 +1294,8 @@ def build_aquajoe():
 
     # Plump baby-turtle cheeks, subtle brow fullness, & rounded lower snout-chin strictly below Joe's chin
     body.tag = "head"
-    body.sphere((0.0, -0.112, 0.602), 0.110, 0.098, 0.042, "aqua", segs=12, rings=6)
     for side in (1, -1):
-        body.sphere((0.110 * side, -0.074, 0.646), 0.068, 0.072, 0.056, "aqua", segs=10, rings=6)
+        body.sphere((0.090 * side, -0.062, 0.650), 0.052, 0.056, 0.044, "aqua", segs=10, rings=6)
         brow_pts = [
             Vector((0.014 * side, -0.192, 0.778)),
             Vector((0.096 * side, -0.164, 0.774)),
@@ -1413,16 +1412,16 @@ def build_aquajoe():
         body.tag = tag
         body.limb(
             [
-                ((0.168 * side, -0.020, 0.494), 0.062, 0.056),
-                ((0.240 * side, -0.068, 0.436), 0.052, 0.046),
-                ((0.214 * side, -0.175, 0.394), 0.040, 0.032),
+                ((0.168 * side, -0.020, 0.494), 0.068, 0.062),
+                ((0.244 * side, -0.068, 0.436), 0.058, 0.052),
+                ((0.218 * side, -0.175, 0.394), 0.046, 0.038),
             ],
             "aqua",
             segs=8,
             cap_start="aqua",
             cap_end="aqua_dk",
         )
-        w_pos = Vector((0.214 * side, -0.178, 0.394))
+        w_pos = Vector((0.218 * side, -0.178, 0.394))
         fwd_h = Vector((-0.24 * side, -0.92, -0.22)).normalized()
         up_h = Vector((0.10 * side, -0.20, 0.97)).normalized()
         side_h = Vector((0.94 * side, -0.24 * side, 0.0)).normalized()
@@ -1512,7 +1511,7 @@ def build_aquajoe():
         ("Root", None, (0.0, 0.0, 0.24), (0.0, 0.0, 0.40)),
         ("Body", "Root", (0.0, 0.0, 0.40), (0.0, -0.02, 0.58)),
         ("Head", "Body", (0.0, -0.035, 0.59), (0.0, -0.048, 0.84)),
-        ("Tail", "Root", (0.0, 0.14, 0.23), (0.0, 0.45, 0.39)),
+        ("Tail", "Body", (0.0, 0.14, 0.23), (0.0, 0.45, 0.39)),
         ("Arm.L", "Body", (0.175, -0.02, 0.50), (0.214, -0.178, 0.394)),
         ("Arm.R", "Body", (-0.175, -0.02, 0.50), (-0.214, -0.178, 0.394)),
         ("Leg.L", "Root", (0.12, -0.01, 0.24), (0.136, -0.04, 0.02)),
@@ -1673,47 +1672,50 @@ def build_voltajoe():
 
     # Wider chubby Pikachu cheeks + soft mouse chin below Joe + bright rosy red cheek pouches
     body.tag = "head"
-    body.sphere((0.0, -0.074, 0.532), 0.114, 0.090, 0.042, "yellow", segs=12, rings=6)
+    body.sphere((0.0, -0.074, 0.530), 0.118, 0.092, 0.044, "yellow", segs=12, rings=6)
     for side in (1, -1):
-        body.sphere((0.140 * side, -0.070, 0.580), 0.084, 0.080, 0.062, "yellow", segs=8, rings=5)
+        body.sphere((0.118 * side, -0.058, 0.582), 0.070, 0.070, 0.054, "yellow", segs=10, rings=5)
         # Bright rosy circular beveled red electric cheek pouch framing Joe's face cleanly
-        pouch_c = Vector((0.142 * side, -0.156, 0.582))
+        pouch_c = Vector((0.132 * side, -0.146, 0.580))
         pouch_n = Vector((0.46 * side, -0.88, -0.06)).normalized()
         pu, pv = core.ortho_frame(pouch_n, Vector((0, 0, 1)))
         pouch_pts = [
-            pouch_c + pu * (0.056 * math.cos(a)) + pv * (0.052 * math.sin(a))
-            for a in (2.0 * math.pi * k / 10.0 for k in range(10))
+            pouch_c + pu * (0.050 * math.cos(a)) + pv * (0.046 * math.sin(a))
+            for a in (2.0 * math.pi * k / 12.0 for k in range(12))
         ]
         prev_mk = body.mat_kind
         body.mat_kind = "body"
-        body.bevel_plate(pouch_pts, -pouch_n * 0.028, "cheek", "cheek", "cheek", bevel=0.32)
+        body.bevel_plate(pouch_pts, -pouch_n * 0.020, "cheek", "cheek", "cheek", bevel=0.34)
         body.mat_kind = prev_mk
 
-    # Leaf-tapered Pikachu ears angled outward with fuller blade & sharper dark tips
+    # Sleeker deeply rooted black-tipped swept Pikachu ears
     for side, tag in ((1, "ear_l"), (-1, "ear_r")):
+        body.tag = "head"
+        body.sphere((0.104 * side, 0.008, 0.724), 0.048, 0.042, 0.044, "yellow", segs=8, rings=4)
         body.tag = tag
-        body.sphere((0.112 * side, 0.004, 0.736), 0.048, 0.040, 0.042, "yellow", segs=8, rings=4)
+        body.sphere((0.112 * side, 0.006, 0.734), 0.048, 0.040, 0.042, "yellow", segs=8, rings=4)
         body.limb(
             [
-                ((0.116 * side, 0.002, 0.738), 0.048, 0.026),
-                ((0.190 * side, 0.020, 0.826), 0.062, 0.030),
-                ((0.258 * side, 0.040, 0.906), 0.054, 0.026),
-                ((0.308 * side, 0.056, 0.960), 0.038, 0.019),
+                ((0.112 * side, 0.006, 0.734), 0.046, 0.026),
+                ((0.165 * side, 0.020, 0.798), 0.056, 0.028),
+                ((0.228 * side, 0.038, 0.868), 0.058, 0.028),
+                ((0.284 * side, 0.058, 0.928), 0.048, 0.023),
+                ((0.322 * side, 0.072, 0.968), 0.036, 0.018),
             ],
             "yellow",
-            segs=8,
+            segs=10,
             cap_start="yellow_dk",
             cap_end="yellow",
             up_hint=Vector((0.0, -1.0, 0.0)),
         )
         body.limb(
             [
-                ((0.308 * side, 0.056, 0.960), 0.038, 0.019),
-                ((0.342 * side, 0.068, 0.998), 0.021, 0.011),
-                ((0.368 * side, 0.078, 1.032), 0.003, 0.002),
+                ((0.322 * side, 0.072, 0.968), 0.036, 0.018),
+                ((0.354 * side, 0.086, 1.006), 0.020, 0.010),
+                ((0.380 * side, 0.098, 1.040), 0.003, 0.002),
             ],
             "tip",
-            segs=8,
+            segs=10,
             cap_start="tip",
             cap_end="tip",
             up_hint=Vector((0.0, -1.0, 0.0)),
@@ -1723,67 +1725,67 @@ def build_voltajoe():
     body.tag = "body"
     neck_sec = core.Sec(
         [
-            (0.49, -0.014, 0.126, 0.114, 0.124),
-            (0.53, -0.024, 0.112, 0.100, 0.112),
-            (0.57, -0.034, 0.104, 0.092, 0.104),
+            (0.49, -0.014, 0.128, 0.116, 0.126),
+            (0.53, -0.024, 0.114, 0.102, 0.114),
+            (0.57, -0.034, 0.106, 0.094, 0.106),
         ],
         pf=0.92,
         pb=0.98,
     )
     body.loft(
-        [neck_sec.ring(z, 14) for z in neck_sec.z],
-        lambda _k, i: "yellow_hi" if i in (13, 0) else "yellow",
+        [neck_sec.ring(z, 16) for z in neck_sec.z],
+        lambda _k, i: "yellow_hi" if i in (15, 0) else "yellow",
         cap_start="yellow",
         cap_end="yellow",
     )
 
-    # Iconic chubby pear-shaped Pikachu torso (plump lower belly/hips, tapered shoulders)
+    # Iconic chubby teardrop-shaped Pikachu torso (smooth rounded bottom, gradual taper to shoulders)
     torso_sec = core.Sec(
         [
-            (0.14, 0.024, 0.198, 0.184, 0.194),
-            (0.20, 0.020, 0.258, 0.236, 0.246),
-            (0.27, 0.016, 0.266, 0.238, 0.248),
-            (0.34, 0.010, 0.222, 0.196, 0.210),
-            (0.41, 0.002, 0.168, 0.148, 0.162),
-            (0.47, -0.006, 0.132, 0.118, 0.130),
-            (0.52, -0.016, 0.108, 0.098, 0.108),
+            (0.14, 0.022, 0.180, 0.168, 0.178),
+            (0.20, 0.020, 0.228, 0.210, 0.220),
+            (0.26, 0.016, 0.238, 0.216, 0.228),
+            (0.32, 0.012, 0.222, 0.200, 0.212),
+            (0.39, 0.004, 0.186, 0.166, 0.180),
+            (0.46, -0.006, 0.144, 0.128, 0.140),
+            (0.52, -0.016, 0.114, 0.102, 0.114),
         ],
         pf=0.92,
         pb=0.98,
     )
     body.loft(
-        [torso_sec.ring(z, 14) for z in torso_sec.z],
-        lambda k, i: "yellow_hi" if (k >= 1 and i in (12, 13, 0, 1)) else "yellow",
+        [torso_sec.ring(z, 16) for z in torso_sec.z],
+        lambda k, i: "yellow_hi" if (k >= 1 and i in (14, 15, 0, 1)) else "yellow",
         cap_start="yellow_dk",
         cap_end="yellow",
     )
 
-    # Crisp dark-brown dorsal stripes wrapping wide enough to be clearly visible from 3/4 view
-    for z0, z1, span_deg in ((0.248, 0.302, 76), (0.352, 0.402, 68)):
-        fracs = (-1.0, -0.66, -0.33, 0.0, 0.33, 0.66, 1.0)
+    # Crisp twin dark-brown horizontal dorsal stripes seated flush on the back surface
+    for z0, z1, span_deg in ((0.242, 0.298, 48), (0.344, 0.398, 42)):
+        fracs = (-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0)
         a_pts = [math.pi * 0.5 + math.radians(span_deg * f) for f in fracs]
         pts_st = []
         for f, a in zip(fracs, a_pts):
             taper = (1.0 - abs(f) ** 2)
-            zz = (z0 + z1) * 0.5 - (z1 - z0) * 0.5 * (0.45 + 0.55 * taper)
-            pts_st.append(torso_sec.pt(a, zz, grow=0.004))
+            zz = (z0 + z1) * 0.5 - (z1 - z0) * 0.5 * (0.48 + 0.52 * taper)
+            pts_st.append(torso_sec.pt(a, zz, grow=-0.006))
         for f, a in zip(reversed(fracs), reversed(a_pts)):
             taper = (1.0 - abs(f) ** 2)
-            zz = (z0 + z1) * 0.5 + (z1 - z0) * 0.5 * (0.45 + 0.55 * taper)
-            pts_st.append(torso_sec.pt(a, zz, grow=0.004))
+            zz = (z0 + z1) * 0.5 + (z1 - z0) * 0.5 * (0.48 + 0.52 * taper)
+            pts_st.append(torso_sec.pt(a, zz, grow=-0.006))
         body.bevel_plate(
             pts_st,
-            lambda p: Vector((p.x * 0.052, (p.y - 0.015) * 0.052, 0.0)),
+            lambda p: Vector((p.x * 0.040, (p.y - 0.014) * 0.040, 0.0)),
             "brown",
             "brown",
             "brown",
-            bevel=0.34,
+            bevel=0.36,
         )
 
-    # Cuter tapered Pikachu forepaws curving softly inward to hug the plump pear belly
+    # Cuter seated Pikachu forepaws curving softly inward to hug the plump pear belly
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = "body"
-        body.sphere((0.146 * side, -0.022, 0.432), 0.062, 0.060, 0.058, "yellow", segs=8, rings=5)
+        body.sphere((0.148 * side, -0.022, 0.432), 0.064, 0.062, 0.060, "yellow", segs=8, rings=5)
         body.tag = tag
         body.limb(
             [
@@ -1800,7 +1802,7 @@ def build_voltajoe():
         )
         # Cute stubby rounded paw pad with tiny soft finger nubs (no sharp claws)
         paw_c = Vector((0.124 * side, -0.188, 0.334))
-        body.sphere(paw_c, 0.024, 0.026, 0.022, "yellow_hi", segs=6, rings=4)
+        body.sphere(paw_c, 0.025, 0.027, 0.023, "yellow_hi", segs=6, rings=4)
         for fi in (-1, 0, 1):
             body.sphere(
                 paw_c + Vector(((-0.008 + fi * 0.007) * side, -0.020, 0.003 * (1 - abs(fi)))),
@@ -1812,10 +1814,10 @@ def build_voltajoe():
                 rings=3,
             )
 
-    # Plump rounded thighs + slim rodent hind feet grounded at Z=0
+    # Plump rounded thighs + slim tapered rodent hind feet grounded at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere((0.124 * side, 0.010, 0.215), 0.096, 0.104, 0.092, "yellow", segs=8, rings=5)
+        body.sphere((0.126 * side, 0.010, 0.215), 0.098, 0.106, 0.094, "yellow", segs=8, rings=5)
         body.tag = tag
         body.limb(
             [
@@ -1834,24 +1836,25 @@ def build_voltajoe():
             0.130 * side,
             -0.066,
             0.0,
-            0.096,
-            0.164,
-            0.054,
+            0.092,
+            0.168,
+            0.052,
             "yellow",
             pal_claw="claw",
             claw_count=3,
-            claw_len=0.024,
-            claw_r=0.009,
+            claw_len=0.022,
+            claw_r=0.008,
             toe_pal="yellow_hi",
         )
 
-    # Sharper laterally-flared lightning-bolt tail + bold beveled trapezoidal paddle blade matching 025_voltajoe.webp
+    # Bolder sweeping angled lightning-bolt tail with dark-brown base rooted cleanly in lower back
     body.tag = "tail"
+    body.sphere((0.0, 0.146, 0.218), 0.058, 0.058, 0.054, "brown", segs=8, rings=5)
     _add_beveled_bolt(
         body,
         [
-            ((0.0, 0.148, 0.220), (0.114, 0.242, 0.294), 0.054, "brown"),
-            ((0.114, 0.242, 0.294), (0.048, 0.194, 0.372), 0.062, "yellow_dk"),
+            ((0.0, 0.138, 0.216), (0.118, 0.268, 0.296), 0.058, "brown"),
+            ((0.118, 0.268, 0.296), (0.046, 0.238, 0.376), 0.066, "yellow_dk"),
         ],
         edge_pal="yellow_hi",
         edge_kind="gloss",
@@ -1860,8 +1863,8 @@ def build_voltajoe():
     _add_beveled_bolt(
         body,
         [
-            ((0.048, 0.194, 0.372), (0.196, 0.304, 0.462), 0.078, "yellow"),
-            ((0.196, 0.304, 0.462), (0.128, 0.246, 0.550), 0.094, "yellow"),
+            ((0.046, 0.238, 0.376), (0.204, 0.326, 0.468), 0.084, "yellow"),
+            ((0.204, 0.326, 0.468), (0.130, 0.258, 0.560), 0.100, "yellow"),
         ],
         edge_pal="bolt_glow",
         edge_kind="gloss",
@@ -1869,14 +1872,14 @@ def build_voltajoe():
     # Crisp beveled lightning paddle blade kicking sharply outward-and-upward
     paddle_n = Vector((0.54, -0.84, 0.0)).normalized()
     paddle_pts = [
-        Vector((0.094, 0.212, 0.534)),
-        Vector((0.178, 0.284, 0.512)),
-        Vector((0.432, 0.480, 0.836)),
-        Vector((0.236, 0.326, 0.794)),
+        Vector((0.094, 0.214, 0.542)),
+        Vector((0.184, 0.290, 0.520)),
+        Vector((0.456, 0.498, 0.862)),
+        Vector((0.244, 0.334, 0.816)),
     ]
     prev_mk = body.mat_kind
     body.mat_kind = "gloss"
-    body.bevel_plate(paddle_pts, paddle_n * 0.036, "yellow_hi", "yellow", "bolt_glow", bevel=0.30)
+    body.bevel_plate(paddle_pts, paddle_n * 0.040, "yellow_hi", "yellow", "bolt_glow", bevel=0.32)
     body.mat_kind = prev_mk
 
     core.finalize(body, mat_pal, col, seed=44, jitter=0.030, shade_min=0.72)
@@ -1887,8 +1890,8 @@ def build_voltajoe():
         ("Head", "Body", (0.0, -0.03, 0.52), (0.0, -0.042, 0.76)),
         ("Ear.L", "Head", (0.102, 0.004, 0.736), (0.315, 0.085, 1.036)),
         ("Ear.R", "Head", (-0.102, 0.004, 0.736), (-0.315, 0.085, 1.036)),
-        ("Tail", "Root", (0.0, 0.11, 0.21), (0.055, 0.20, 0.388)),
-        ("BoltFx", "Tail", (0.055, 0.20, 0.388), (0.310, 0.41, 0.81)),
+        ("Tail", "Body", (0.0, 0.15, 0.22), (0.055, 0.24, 0.388)),
+        ("BoltFx", "Tail", (0.055, 0.24, 0.388), (0.310, 0.41, 0.81)),
         ("Arm.L", "Body", (0.146, -0.024, 0.43), (0.128, -0.184, 0.336)),
         ("Arm.R", "Body", (-0.146, -0.024, 0.43), (-0.128, -0.184, 0.336)),
         ("Leg.L", "Root", (0.108, 0.0, 0.18), (0.118, -0.04, 0.02)),
@@ -2228,10 +2231,10 @@ def build_bouldajoe():
         arms.limb(
             [
                 ((0.318 * side, 0.02, 0.428), 0.090, 0.092),
-                ((0.415 * side, 0.00, 0.392), 0.114, 0.108),
-                ((0.478 * side, -0.018, 0.362), 0.136, 0.120),
-                ((0.535 * side, -0.030, 0.338), 0.120, 0.110),
-                ((0.592 * side, -0.042, 0.312), 0.086, 0.088),
+                ((0.425 * side, 0.00, 0.396), 0.114, 0.108),
+                ((0.495 * side, -0.014, 0.372), 0.136, 0.120),
+                ((0.558 * side, -0.022, 0.352), 0.120, 0.110),
+                ((0.620 * side, -0.024, 0.338), 0.088, 0.090),
             ],
             lambda k, i: "granite_ridge" if (k in (1, 2) and i in (1, 2)) else ("stone_dk" if i in (4, 5) else "stone"),
             segs=6,
@@ -2239,27 +2242,27 @@ def build_bouldajoe():
             cap_end="stone_hi",
         )
         # Sharp craggy bicep peak & elbow rock spur facets
-        arms.octa((0.476 * side, -0.024, 0.412), 0.096, 0.082, 0.078, "stone_hi")
-        arms.octa((0.614 * side, -0.022, 0.296), 0.118, 0.112, 0.114, "stone_dk")
-        arms.octa((0.632 * side, -0.018, 0.288), 0.086, 0.082, 0.084, "granite_ridge")
+        arms.octa((0.494 * side, -0.020, 0.420), 0.096, 0.082, 0.078, "stone_hi")
+        arms.octa((0.638 * side, -0.014, 0.320), 0.118, 0.112, 0.114, "stone_dk")
+        arms.octa((0.654 * side, -0.010, 0.312), 0.086, 0.082, 0.084, "granite_ridge")
 
         # Deeply faceted muscular rock forearm: elbow exit -> broad craggy ridge -> chiseled wrist
         arms.limb(
             [
-                ((0.590 * side, -0.060, 0.320), 0.090, 0.090),
-                ((0.600 * side, -0.118, 0.386), 0.134, 0.120),
-                ((0.584 * side, -0.168, 0.432), 0.126, 0.114),
-                ((0.542 * side, -0.222, 0.472), 0.098, 0.096),
+                ((0.618 * side, -0.036, 0.344), 0.090, 0.090),
+                ((0.640 * side, -0.078, 0.418), 0.134, 0.120),
+                ((0.636 * side, -0.112, 0.478), 0.126, 0.114),
+                ((0.616 * side, -0.146, 0.534), 0.098, 0.096),
             ],
-            lambda k, i: "stone_hi" if (k == 1 and i in (0, 1, 5)) else ("stone_dk" if i in (2, 3) else "stone"),
+            lambda k, i: "stone_hi" if (k == 1 and i in (0, 5)) else ("stone_dk" if i in (2, 3) else "stone"),
             segs=6,
             cap_start="stone",
             cap_end="stone",
         )
-        arms.octa((0.626 * side, -0.138, 0.408), 0.082, 0.090, 0.084, "granite_ridge")
+        arms.octa((0.664 * side, -0.092, 0.448), 0.082, 0.090, 0.084, "granite_ridge")
 
         # Cohesive heavy sculpted 5-fingered raised stone fist with chunkier rock knuckles
-        fx, fy, fz = 0.52 * side, -0.27, 0.49
+        fx, fy, fz = 0.608 * side, -0.172, 0.562
         fist_eul = (-0.14, 0.10 * side, 0.54 * side)
         fist_rot = Euler(fist_eul, "XYZ").to_matrix()
         arms.box((fx, fy, fz), 0.196, 0.170, 0.156, "stone", rot_euler=fist_eul)
@@ -2467,8 +2470,8 @@ def build_aerojoe():
     face_img = joe_face.build_face_texture()
     mat_face = core.make_face_material(face_img, "Mat_Aerojoe_Face")
 
-    head_c = (0.0, -0.156, 0.684)
-    head_rad = (0.162, 0.162, 0.148)
+    head_c = (0.0, -0.132, 0.628)
+    head_rad = (0.172, 0.168, 0.154)
 
     body = core.Part("Aerojoe_Body")
     # Rounded avian head with flush Joe face (zero porthole rim)
@@ -2497,17 +2500,17 @@ def build_aerojoe():
         base_override="#ffffff",
     )
 
-    # Cream cheek-crest collar, crisp dark eye-mask streak, clean beak strictly below chin, & bold 3-feather crest
+    # Cream cheek-crest collar, crisp dark eye-band markings, clean beak strictly below chin, & distinct 3-part swept head crest
     body.tag = "head"
-    body.sphere((0.0, -0.200, 0.576), 0.092, 0.086, 0.042, "cream", segs=12, rings=6)
-    # Clean sculpted two-part hooked avian beak strictly below Joe's chin (z <= 0.590, zero face occlusion)
+    body.sphere((0.0, -0.180, 0.522), 0.098, 0.090, 0.044, "cream", segs=12, rings=6)
+    # Clean sculpted two-part hooked avian beak strictly below Joe's chin (zero face occlusion)
     prev_mk = body.mat_kind
     body.mat_kind = "gloss"
     body.limb(
         [
-            ((0.0, -0.250, 0.548), 0.040, 0.026),
-            ((0.0, -0.306, 0.544), 0.026, 0.019),
-            ((0.0, -0.340, 0.524), 0.005, 0.004),
+            ((0.0, -0.242, 0.542), 0.044, 0.028),
+            ((0.0, -0.296, 0.536), 0.028, 0.020),
+            ((0.0, -0.332, 0.516), 0.006, 0.005),
         ],
         "beak",
         segs=6,
@@ -2517,9 +2520,9 @@ def build_aerojoe():
     )
     body.limb(
         [
-            ((0.0, -0.250, 0.522), 0.030, 0.013),
-            ((0.0, -0.296, 0.520), 0.019, 0.009),
-            ((0.0, -0.322, 0.522), 0.005, 0.003),
+            ((0.0, -0.242, 0.520), 0.032, 0.014),
+            ((0.0, -0.286, 0.514), 0.020, 0.010),
+            ((0.0, -0.312, 0.514), 0.006, 0.004),
         ],
         "beak_dk",
         segs=6,
@@ -2529,29 +2532,29 @@ def build_aerojoe():
     )
     body.mat_kind = prev_mk
 
-    # Plump cream cheek plumage, sharp dark Pidgey cheek-mask streaks, & sweeping cream brow plumes
+    # Plump cream cheek plumage & crisp dark chocolate Pidgey eye-band markings framing Joe's face without clipping it
     for side in (1, -1):
-        body.sphere((0.118 * side, -0.158, 0.608), 0.054, 0.054, 0.044, "cream", segs=8, rings=4)
+        body.sphere((0.124 * side, -0.136, 0.556), 0.056, 0.054, 0.046, "cream", segs=8, rings=4)
         _add_rounded_feather(
             body,
-            Vector((0.120 * side, -0.162, 0.618)),
-            Vector((0.154 * side, -0.108, 0.650)),
-            Vector((0.158 * side, -0.036, 0.680)),
-            0.062,
-            0.070,
+            Vector((0.124 * side, -0.142, 0.566)),
+            Vector((0.160 * side, -0.088, 0.598)),
+            Vector((0.164 * side, -0.018, 0.626)),
+            0.064,
+            0.072,
             0.022,
             "cream",
             "cream_sh",
             up_hint=Vector((side, -0.2, 0.3)).normalized(),
         )
-        # Signature sharp dark chocolate Pidgey eye-to-cheek mask streak hugging outer skull surface
+        # Signature crisp dark chocolate Pidgey eye-band streak hugging outer skull surface (strictly outside face)
         _add_curved_blade(
             body,
-            Vector((0.106 * side, -0.276, 0.688)),
-            Vector((0.160 * side, -0.178, 0.670)),
-            Vector((0.158 * side, -0.030, 0.646)),
+            Vector((0.114 * side, -0.256, 0.634)),
+            Vector((0.168 * side, -0.156, 0.614)),
+            Vector((0.164 * side, -0.010, 0.592)),
             0.054,
-            0.062,
+            0.064,
             0.022,
             "choc",
             "choc",
@@ -2559,9 +2562,9 @@ def build_aerojoe():
         )
         _add_curved_blade(
             body,
-            Vector((0.116 * side, -0.252, 0.652)),
-            Vector((0.158 * side, -0.152, 0.630)),
-            Vector((0.148 * side, -0.044, 0.612)),
+            Vector((0.124 * side, -0.232, 0.598)),
+            Vector((0.166 * side, -0.132, 0.576)),
+            Vector((0.154 * side, -0.024, 0.558)),
             0.042,
             0.046,
             0.018,
@@ -2569,27 +2572,14 @@ def build_aerojoe():
             "choc",
             up_hint=Vector((side * 0.75, -0.60, 0.20)).normalized(),
         )
-        # Sweeping cream brow-crest plumes framing temples cleanly above Joe's brows (z >= 0.748)
-        _add_rounded_feather(
-            body,
-            Vector((0.058 * side, -0.244, 0.750)),
-            Vector((0.120 * side, -0.132, 0.824)),
-            Vector((0.152 * side, 0.022, 0.884)),
-            0.078,
-            0.092,
-            0.028,
-            "cream",
-            "cream_sh",
-            up_hint=Vector((0.2 * side, -0.4, 0.9)).normalized(),
-        )
 
-    # Fuller multi-tufted swept-back Pidgey crown crest rising cleanly over rounded crown
+    # Distinct 3-part cream-and-brown swept head crest + cream brow tufts rooted deeply in head
     for ox, oy, oz, mx, my, mz, tx, ty, tz, wb, wm, th, pk_top, pk_bot in (
-        (0.0, -0.200, 0.796, 0.0, -0.076, 0.924, 0.0, 0.122, 1.015, 0.120, 0.140, 0.042, "brown", "choc"),
-        (0.036, -0.174, 0.808, 0.062, -0.036, 0.928, 0.066, 0.142, 0.988, 0.084, 0.094, 0.032, "brown", "choc"),
-        (-0.036, -0.174, 0.808, -0.062, -0.036, 0.928, -0.066, 0.142, 0.988, 0.084, 0.094, 0.032, "brown", "choc"),
-        (0.062, -0.190, 0.786, 0.096, -0.076, 0.888, 0.124, 0.090, 0.946, 0.076, 0.088, 0.030, "cream", "brown"),
-        (-0.062, -0.190, 0.786, -0.096, -0.076, 0.888, -0.124, 0.090, 0.946, 0.076, 0.088, 0.030, "cream", "brown"),
+        (0.0, -0.145, 0.745, 0.0, -0.015, 0.855, 0.0, 0.175, 0.885, 0.118, 0.132, 0.042, "cream", "brown"),
+        (0.046, -0.150, 0.735, 0.068, -0.025, 0.822, 0.082, 0.135, 0.842, 0.086, 0.096, 0.034, "brown", "choc"),
+        (-0.046, -0.150, 0.735, -0.068, -0.025, 0.822, -0.082, 0.135, 0.842, 0.086, 0.096, 0.034, "brown", "choc"),
+        (0.062, -0.222, 0.718, 0.115, -0.138, 0.758, 0.134, -0.038, 0.778, 0.064, 0.072, 0.026, "cream", "cream_sh"),
+        (-0.062, -0.222, 0.718, -0.115, -0.138, 0.758, -0.134, -0.038, 0.778, 0.064, 0.072, 0.026, "cream", "cream_sh"),
     ):
         _add_rounded_feather(
             body,
@@ -2604,13 +2594,13 @@ def build_aerojoe():
             up_hint=Vector((0, -1, 0)),
         )
 
-    # Smooth feathered neck plumage collar sealing forward-leaning avian head into proud cream breast
+    # Smooth feathered neck plumage collar sealing compact head into plump cream songbird breast
     body.tag = "body"
     neck_sec = core.Sec(
         [
-            (0.51, -0.108, 0.156, 0.138, 0.156),
-            (0.57, -0.124, 0.136, 0.122, 0.138),
-            (0.63, -0.140, 0.118, 0.106, 0.120),
+            (0.45, -0.088, 0.184, 0.168, 0.178),
+            (0.51, -0.104, 0.158, 0.144, 0.154),
+            (0.57, -0.120, 0.132, 0.120, 0.132),
         ],
         pf=0.90,
         pb=1.0,
@@ -2622,16 +2612,16 @@ def build_aerojoe():
         cap_end="brown",
     )
 
-    # Sleeker horizontal-leaning songbird torso (~40 deg forward tilt, proud breast, tapered tail rump, zero belly strips)
+    # Compact, plump, cute round songbird body (rounded orb-like chest & tucked rump, fixing narrow bowling-pin shape)
     torso_sec = core.Sec(
         [
-            (0.24, 0.210, 0.092, 0.096, 0.112),
-            (0.27, 0.142, 0.152, 0.160, 0.172),
-            (0.32, 0.058, 0.204, 0.216, 0.212),
-            (0.38, -0.016, 0.224, 0.232, 0.216),
-            (0.45, -0.068, 0.210, 0.212, 0.198),
-            (0.51, -0.098, 0.178, 0.172, 0.174),
-            (0.56, -0.116, 0.148, 0.138, 0.148),
+            (0.19, 0.160, 0.116, 0.118, 0.132),
+            (0.23, 0.092, 0.192, 0.196, 0.196),
+            (0.29, 0.022, 0.244, 0.246, 0.232),
+            (0.35, -0.024, 0.254, 0.254, 0.236),
+            (0.41, -0.062, 0.232, 0.230, 0.214),
+            (0.47, -0.088, 0.196, 0.190, 0.184),
+            (0.52, -0.104, 0.162, 0.152, 0.154),
         ],
         pf=0.90,
         pb=1.0,
@@ -2641,26 +2631,23 @@ def build_aerojoe():
     def pidgey_torso_pal(k: int, i: int) -> str:
         if i in (12, 13, 0, 1) or (k <= 4 and i in (11, 2)):
             return "cream_sh" if k == 0 else "cream"
-        if i in (6, 7) and k >= 1:
+        if i in (6, 7, 8) and k >= 1:
             return "choc"
         return "brown"
 
     body.loft(rings, pidgey_torso_pal, cap_start="cream_sh", cap_end="brown")
 
-    # Smooth lower breast contour without horizontal skirt strip (016_aerojoe.png)
-    # (Integrated clean loft belly already transitions smoothly into cream_sh underside)
-
-    # Sharper folded brown wings hugging the sleeker tilted torso with pointed primary tips
+    # Broader layered folded brown-and-cream wings deeply seated in torso sockets
     for side, tag in ((1, "wing_l"), (-1, "wing_r")):
         body.tag = "body"
-        body.sphere((0.156 * side, -0.056, 0.464), 0.082, 0.094, 0.076, "brown", segs=10, rings=6)
+        body.sphere((0.188 * side, -0.036, 0.410), 0.096, 0.108, 0.088, "brown", segs=10, rings=6)
         body.tag = tag
         wing_shell = [
-            ((0.160 * side, -0.056, 0.470), 0.058, 0.084),
-            ((0.214 * side, 0.016, 0.422), 0.052, 0.098),
-            ((0.220 * side, 0.114, 0.368), 0.044, 0.088),
-            ((0.188 * side, 0.226, 0.312), 0.030, 0.064),
-            ((0.142 * side, 0.336, 0.264), 0.012, 0.028),
+            ((0.172 * side, -0.040, 0.422), 0.068, 0.096),
+            ((0.248 * side, 0.024, 0.376), 0.062, 0.114),
+            ((0.254 * side, 0.122, 0.324), 0.052, 0.102),
+            ((0.214 * side, 0.236, 0.272), 0.036, 0.074),
+            ((0.156 * side, 0.348, 0.228), 0.014, 0.032),
         ]
         body.limb(
             wing_shell,
@@ -2671,50 +2658,50 @@ def build_aerojoe():
             up_hint=Vector((0.0, 0.0, 1.0)),
             smooth_path=True,
         )
-        # 5 sharper pointed primary flight feathers sweeping back along the tilted wing edge
-        for idx in range(5):
-            u = idx / 4.0
-            bx = (0.204 - u * 0.032) * side
-            by = 0.104 + u * 0.072
-            bz = 0.376 - u * 0.040
-            tx = (0.172 - u * 0.038) * side
-            ty = 0.354 + u * 0.062
-            tz = 0.266 - u * 0.046
+        # 6 broader primary flight feathers sweeping back along the folded wing edge
+        for idx in range(6):
+            u = idx / 5.0
+            bx = (0.234 - u * 0.036) * side
+            by = 0.096 + u * 0.078
+            bz = 0.336 - u * 0.042
+            tx = (0.194 - u * 0.042) * side
+            ty = 0.368 + u * 0.068
+            tz = 0.232 - u * 0.046
             _add_curved_blade(
                 body,
                 Vector((bx, by, bz)),
-                Vector(((bx + tx) * 0.5 + 0.014 * side, (by + ty) * 0.5, (bz + tz) * 0.5 + 0.012)),
+                Vector(((bx + tx) * 0.5 + 0.018 * side, (by + ty) * 0.5, (bz + tz) * 0.5 + 0.014)),
                 Vector((tx, ty, tz)),
-                0.064,
-                0.068,
-                0.020,
+                0.074,
+                0.080,
+                0.022,
                 "cream" if idx >= 3 else ("feather_band" if idx >= 1 else "brown"),
                 "cream_sh",
                 up_hint=Vector((side * 0.86, 0.18, 0.45)).normalized(),
             )
-        # 4 sharper overlapping dark-brown upper covert feathers sculpting crisp folded wing shoulder
-        for idx in range(4):
-            u = idx / 3.0
-            bx = (0.168 + u * 0.026) * side
-            by = -0.052 + u * 0.048
-            bz = 0.474 - u * 0.032
-            tx = (0.204 + (1.0 - u) * 0.016) * side
-            ty = 0.162 + u * 0.052
-            tz = 0.372 - u * 0.038
+        # 5 broader overlapping brown/choc upper covert feathers sculpting layered folded wing
+        for idx in range(5):
+            u = idx / 4.0
+            bx = (0.184 + u * 0.030) * side
+            by = -0.044 + u * 0.052
+            bz = 0.428 - u * 0.034
+            tx = (0.234 + (1.0 - u) * 0.018) * side
+            ty = 0.172 + u * 0.054
+            tz = 0.330 - u * 0.040
             _add_curved_blade(
                 body,
                 Vector((bx, by, bz)),
-                Vector(((bx + tx) * 0.5 + 0.016 * side, (by + ty) * 0.5, (bz + tz) * 0.5 + 0.012)),
+                Vector(((bx + tx) * 0.5 + 0.018 * side, (by + ty) * 0.5, (bz + tz) * 0.5 + 0.014)),
                 Vector((tx, ty, tz)),
-                0.068,
-                0.074,
-                0.020,
+                0.078,
+                0.086,
+                0.022,
                 "brown" if idx % 2 == 0 else "choc",
                 "feather_band",
                 up_hint=Vector((side * 0.86, 0.18, 0.45)).normalized(),
             )
 
-    # Broader, crisper fanned chestnut-brown tail feathers sweeping up-and-back from tapered rump
+    # Wider fanned chestnut-brown tail feathers deeply rooted in tapered rump
     body.tag = "tail"
     for idx, (p_top, p_bot) in enumerate(
         (
@@ -2723,20 +2710,22 @@ def build_aerojoe():
             ("brown", "feather_band"),
             ("feather_band", "brown"),
             ("brown", "feather_band"),
+            ("feather_band", "brown"),
+            ("brown", "feather_band"),
         )
     ):
-        ang = (idx - 2) * 0.29
-        tx = math.sin(ang) * 0.31
-        ty = 0.62 + math.cos(ang) * 0.075
-        tz = 0.405 - abs(idx - 2) * 0.016
+        ang = (idx - 3) * 0.25
+        tx = math.sin(ang) * 0.38
+        ty = 0.58 + math.cos(ang) * 0.085
+        tz = 0.355 - abs(idx - 3) * 0.014
         roll_u = Vector((0.42 * math.sin(ang), 0.0, 0.90)).normalized()
         _add_rounded_feather(
             body,
-            Vector((tx * 0.18, 0.225, 0.268)),
-            Vector((tx * 0.58, 0.435, 0.342)),
+            Vector((tx * 0.16, 0.175, 0.232)),
+            Vector((tx * 0.58, 0.395, 0.302)),
             Vector((tx, ty, tz)),
-            0.112,
-            0.146,
+            0.120,
+            0.158,
             0.038,
             p_top,
             p_bot,
@@ -2748,35 +2737,36 @@ def build_aerojoe():
             ("brown", "feather_band"),
             ("choc", "brown"),
             ("brown", "feather_band"),
+            ("choc", "brown"),
         )
     ):
-        ang = (idx - 1.5) * 0.26
-        tx = math.sin(ang) * 0.24
-        ty = 0.52 + math.cos(ang) * 0.060
-        tz = 0.432 - abs(idx - 1.5) * 0.012
+        ang = (idx - 2) * 0.24
+        tx = math.sin(ang) * 0.30
+        ty = 0.49 + math.cos(ang) * 0.068
+        tz = 0.386 - abs(idx - 2) * 0.012
         roll_u = Vector((0.38 * math.sin(ang), 0.0, 0.92)).normalized()
         _add_rounded_feather(
             body,
-            Vector((tx * 0.20, 0.225, 0.298)),
-            Vector((tx * 0.60, 0.385, 0.376)),
+            Vector((tx * 0.18, 0.175, 0.262)),
+            Vector((tx * 0.60, 0.355, 0.336)),
             Vector((tx, ty, tz)),
-            0.100,
-            0.124,
+            0.108,
+            0.136,
             0.034,
             p_top,
             p_bot,
             up_hint=roll_u,
         )
 
-    # Plump feathered thigh puffs, angled songbird tarsi & 3-forward + rear glossy hooked talons grounded at Z=0
+    # Plump feathered thigh puffs seated in lower torso, angled songbird tarsi & seated 3-forward + rear talons at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere((0.098 * side, 0.012, 0.236), 0.080, 0.084, 0.086, "cream_sh", segs=8, rings=5)
+        body.sphere((0.108 * side, 0.008, 0.214), 0.088, 0.090, 0.086, "cream_sh", segs=8, rings=5)
         body.tag = tag
         body.limb(
             [
-                ((0.098 * side, 0.012, 0.262), 0.066, 0.070),
-                ((0.105 * side, 0.022, 0.150), 0.048, 0.050),
+                ((0.108 * side, 0.008, 0.242), 0.070, 0.074),
+                ((0.112 * side, 0.018, 0.136), 0.050, 0.052),
             ],
             "brown",
             segs=8,
@@ -2785,9 +2775,9 @@ def build_aerojoe():
         )
         body.limb(
             [
-                ((0.105 * side, 0.022, 0.160), 0.030, 0.030),
-                ((0.105 * side, 0.034, 0.090), 0.024, 0.026),
-                ((0.105 * side, -0.008, 0.022), 0.020, 0.024),
+                ((0.112 * side, 0.018, 0.146), 0.032, 0.032),
+                ((0.112 * side, 0.028, 0.082), 0.026, 0.028),
+                ((0.112 * side, -0.010, 0.022), 0.022, 0.026),
             ],
             "foot",
             segs=8,
@@ -2796,19 +2786,19 @@ def build_aerojoe():
         )
         prev_mk = body.mat_kind
         for ang in (-0.38, 0.0, 0.38):
-            dx = math.sin(ang) * 0.060
-            dy = -0.070 * math.cos(ang)
-            mid_pt = Vector((0.105 * side + dx * 0.56, -0.012 + dy * 0.56, 0.022))
-            tip_pt = Vector((0.105 * side + dx, -0.012 + dy, 0.014))
+            dx = math.sin(ang) * 0.064
+            dy = -0.074 * math.cos(ang)
+            mid_pt = Vector((0.112 * side + dx * 0.56, -0.014 + dy * 0.56, 0.022))
+            tip_pt = Vector((0.112 * side + dx, -0.014 + dy, 0.014))
             body.limb(
-                [((0.105 * side, -0.012, 0.020), 0.014, 0.014), (mid_pt, 0.011, 0.011), (tip_pt, 0.009, 0.009)],
+                [((0.112 * side, -0.014, 0.020), 0.015, 0.015), (mid_pt, 0.012, 0.012), (tip_pt, 0.010, 0.010)],
                 "foot",
                 segs=5,
                 cap_end="foot",
             )
             body.mat_kind = "gloss"
-            hook_mid = Vector((0.105 * side + dx * 1.15, -0.012 + dy * 1.18, 0.012))
-            hook_tip = Vector((0.105 * side + dx * 1.28, -0.012 + dy * 1.32, 0.002))
+            hook_mid = Vector((0.112 * side + dx * 1.15, -0.014 + dy * 1.18, 0.012))
+            hook_tip = Vector((0.112 * side + dx * 1.28, -0.014 + dy * 1.32, 0.002))
             body.limb(
                 [(tip_pt, 0.009, 0.009), (hook_mid, 0.006, 0.006), (hook_tip, 0.002, 0.002)],
                 "talon_claw",
@@ -2818,10 +2808,10 @@ def build_aerojoe():
                 smooth_path=False,
             )
             body.mat_kind = prev_mk
-        rear_mid = Vector((0.105 * side, 0.030, 0.020))
-        rear_tip = Vector((0.105 * side, 0.062, 0.013))
+        rear_mid = Vector((0.112 * side, 0.028, 0.020))
+        rear_tip = Vector((0.112 * side, 0.060, 0.013))
         body.limb(
-            [((0.105 * side, 0.006, 0.020), 0.013, 0.013), (rear_mid, 0.010, 0.010), (rear_tip, 0.008, 0.008)],
+            [((0.112 * side, 0.004, 0.020), 0.014, 0.014), (rear_mid, 0.011, 0.011), (rear_tip, 0.009, 0.009)],
             "foot",
             segs=5,
             cap_end="foot",
@@ -2830,8 +2820,8 @@ def build_aerojoe():
         body.limb(
             [
                 (rear_tip, 0.008, 0.008),
-                ((0.105 * side, 0.076, 0.010), 0.005, 0.005),
-                ((0.105 * side, 0.086, 0.002), 0.002, 0.002),
+                ((0.112 * side, 0.074, 0.010), 0.005, 0.005),
+                ((0.112 * side, 0.084, 0.002), 0.002, 0.002),
             ],
             "talon_claw",
             segs=5,
@@ -2844,14 +2834,14 @@ def build_aerojoe():
     core.finalize(body, mat_pal, col, seed=66, jitter=0.030, shade_min=0.74)
 
     bones = [
-        ("Root", None, (0.0, 0.03, 0.26), (0.0, 0.01, 0.40)),
-        ("Body", "Root", (0.0, 0.01, 0.38), (0.0, -0.105, 0.56)),
-        ("Head", "Body", (0.0, -0.125, 0.57), (0.0, -0.156, 0.82)),
-        ("Wing.L", "Body", (0.168, -0.056, 0.470), (0.18, 0.26, 0.29)),
-        ("Wing.R", "Body", (-0.168, -0.056, 0.470), (-0.18, 0.26, 0.29)),
-        ("Tail", "Root", (0.0, 0.225, 0.278), (0.0, 0.50, 0.38)),
-        ("Leg.L", "Root", (0.098, 0.012, 0.278), (0.105, -0.008, 0.022)),
-        ("Leg.R", "Root", (-0.098, 0.012, 0.278), (-0.105, -0.008, 0.022)),
+        ("Root", None, (0.0, 0.02, 0.22), (0.0, 0.0, 0.36)),
+        ("Body", "Root", (0.0, 0.0, 0.35), (0.0, -0.088, 0.51)),
+        ("Head", "Body", (0.0, -0.108, 0.52), (0.0, -0.132, 0.76)),
+        ("Wing.L", "Body", (0.188, -0.040, 0.422), (0.20, 0.27, 0.25)),
+        ("Wing.R", "Body", (-0.188, -0.040, 0.422), (-0.20, 0.27, 0.25)),
+        ("Tail", "Body", (0.0, 0.175, 0.242), (0.0, 0.48, 0.34)),
+        ("Leg.L", "Root", (0.108, 0.008, 0.242), (0.112, -0.010, 0.022)),
+        ("Leg.R", "Root", (-0.108, 0.008, 0.242), (-0.112, -0.010, 0.022)),
     ]
     arm = core.build_armature_from_spec("Aerojoe", bones, col)
     core.skin_by_tags(

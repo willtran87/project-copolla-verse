@@ -101,8 +101,16 @@ function ensureDiplomaStyles() {
       text-align: left;
     }
     :where(.diploma-seal) {
-      font-size: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       line-height: 1;
+      filter: drop-shadow(0 4px 8px rgba(120, 53, 15, 0.38));
+    }
+    :where(.diploma-wax-seal) {
+      width: 72px;
+      height: 76px;
+      display: block;
     }
   `;
   document.head.appendChild(style);
@@ -190,10 +198,37 @@ export class DiplomaUI {
 
           <div class="diploma-seal-row">
             <div>
-              <div style="font-weight:900;font-size:15px;color:#78350f">Prof. Joe</div>
-              <div style="font-size:12px;color:#64748b">Director, Prof. Joe's Lab</div>
+              <div style="font-weight:900;font-size:14.5px;color:#78350f">Prof. Joe &amp; The Copolla-Verse Committee</div>
+              <div style="font-size:12px;color:#64748b">Director, Prof. Joe's Lab &amp; Official Honors Board</div>
             </div>
-            <div class="diploma-seal" title="Official Golden Seal">🎖️</div>
+            <div class="diploma-seal" title="Official Gold Wax Seal — Stamped J Crest" aria-label="Gold wax seal stamped with a J crest">
+              <svg class="diploma-wax-seal" viewBox="0 0 80 84" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <defs>
+                  <radialGradient id="joeWaxGold" cx="38%" cy="32%" r="68%">
+                    <stop offset="0%" stop-color="#fef9c3" />
+                    <stop offset="35%" stop-color="#facc15" />
+                    <stop offset="72%" stop-color="#d97706" />
+                    <stop offset="100%" stop-color="#92400e" />
+                  </radialGradient>
+                  <linearGradient id="joeWaxRibbon" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#b45309" />
+                    <stop offset="100%" stop-color="#78350f" />
+                  </linearGradient>
+                </defs>
+                <!-- Ribbon tails -->
+                <polygon points="28,54 20,82 32,75 40,83 37,54" fill="url(#joeWaxRibbon)" />
+                <polygon points="52,54 60,82 48,75 40,83 43,54" fill="#92400e" />
+                <!-- Scalloped gold wax outer edge -->
+                <path d="M40,6 C45,6 48,10 53,10 C58,10 61,15 65,18 C69,21 72,26 71,31 C70,36 74,40 72,45 C70,50 67,54 63,58 C59,62 55,66 49,66 C44,66 42,69 37,68 C32,67 28,64 23,61 C18,58 14,54 12,49 C10,44 8,39 10,34 C12,29 11,24 15,20 C19,16 23,11 28,10 C33,9 35,6 40,6 Z"
+                  fill="url(#joeWaxGold)" stroke="#78350f" stroke-width="1.6" />
+                <!-- Embossed inner stamp rings -->
+                <circle cx="40" cy="37" r="21" fill="none" stroke="#92400e" stroke-width="1.8" opacity="0.7" />
+                <circle cx="40" cy="37" r="18" fill="rgba(180,83,9,0.18)" stroke="#fef08a" stroke-width="1.2" opacity="0.85" />
+                <!-- Stamped J crest -->
+                <text x="40" y="45" text-anchor="middle" font-size="25" font-weight="900" fill="#78350f" font-family="Georgia, serif" letter-spacing="-0.5">J</text>
+                <text x="39.2" y="44.2" text-anchor="middle" font-size="25" font-weight="900" fill="#fef08a" font-family="Georgia, serif" opacity="0.32" letter-spacing="-0.5">J</text>
+              </svg>
+            </div>
             <div style="text-align:right">
               <div style="font-weight:800;font-size:13px;color:#92400e">JOE-VERSE COPOLLAMON LEAGUE</div>
               <div style="font-size:11.5px;color:#64748b">Master Collector Honor</div>

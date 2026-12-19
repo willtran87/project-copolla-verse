@@ -185,8 +185,8 @@ export const NPCS = {
     modelUrl: '/models/npcs/prof_copolla.glb',
     dialogue: [
       'Hello there! Welcome to Pallet Town in the world of Copollamons—I’m Prof. Joe!',
-      'Every wild Copollamon in Kanto wears Joe’s calm, serene smile. Collect data on all 151 species in your Joedex!',
-      'Challenge all 8 Kanto Gyms from Brock Joe to Giovanni Joe, then prove your heart at Indigo Plateau!',
+      'Every wild Copollamon in Copolla wears Joe’s calm, serene smile. Collect data on all 151 species in your Joedex!',
+      'Challenge all 8 Copolla Gyms from Brock Joe to Giovanni Joe, then prove your heart at Indigo Plateau!',
     ],
   },
   mart_clerk: {
@@ -201,7 +201,7 @@ export const NPCS = {
     yaw: -0.55,
     modelUrl: '/models/npcs/mart_clerk.glb',
     dialogue: [
-      'Welcome to Joe-Mart! How may I serve you? Stock up on Joeballs, Potions, Antidotes, and Repels before hitting Kanto’s routes!',
+      'Welcome to Joe-Mart! How may I serve you? Stock up on Joeballs, Potions, Antidotes, and Repels before hitting Copolla’s routes!',
     ],
   },
   nurse_joe: {
@@ -216,7 +216,7 @@ export const NPCS = {
     yaw: 0.55,
     modelUrl: '/models/npcs/nurse_joe.glb',
     dialogue: [
-      'Welcome to our Kanto Joe-Center, {PLAYER}! We heal your Copollamons back to perfect health—and open PC Box storage!',
+      'Welcome to our Copolla Joe-Center, {PLAYER}! We heal your Copollamons back to perfect health—and open PC Box storage!',
     ],
   },
   trader_joe: {
@@ -253,7 +253,7 @@ export const NPCS = {
     yaw: -0.35,
     modelUrl: '/models/npcs/mama_joe.glb',
     dialogue: [
-      'Welcome to Joe-Daycare, {PLAYER}! Leave a Copollamon with me and it’ll gain +1 XP for every step you take across Kanto!',
+      'Welcome to Joe-Daycare, {PLAYER}! Leave a Copollamon with me and it’ll gain +1 XP for every step you take across Copolla!',
     ],
   },
   arcade_host: {
@@ -287,7 +287,7 @@ export const NPCS = {
     modelUrl: '/models/npcs/daisy_joe.glb',
     label: 'Talk to Daisy Joe (Town Map)',
     dialogue: [
-      'Hi {PLAYER}! {RIVAL} is out at Gramps’s lab! Here—take this KANTO TOWN MAP so you’ll never lose your way across the region!',
+      'Hi {PLAYER}! {RIVAL} is out at Gramps’s lab! Here—take this COPOLLA TOWN MAP so you’ll never lose your way across the region!',
     ],
   },
   mr_fuji_joe: {
@@ -795,11 +795,11 @@ export const TRAINERS = {
       { speciesId: 'rhydonjoe', level: 50 },
     ],
     dialogueLocked: [
-      'The Viridian Gym Leader only accepts challengers bearing all 7 other Kanto Gym Badges!',
+      'The Viridian Gym Leader only accepts challengers bearing all 7 other Copolla Gym Badges!',
       'Earn the Boulder, Cascade, Thunder, Rainbow, Soul, Marsh, and Volcano Badges first, then return!',
     ],
     dialogueBefore: [
-      'Fwahahaha! This is my hideout—Viridian Gym! I am Giovanni Joe, the final Gym Leader of Kanto.',
+      'Fwahahaha! This is my hideout—Viridian Gym! I am Giovanni Joe, the final Gym Leader of Copolla.',
       'Once again, you shall face my Ground-type juggernauts! For the Earth Badge, let us battle!',
     ],
     dialogueAfter: [
@@ -828,7 +828,7 @@ export const TRAINERS = {
       { speciesId: 'frostajoe', level: 56 },
     ],
     dialogueLocked: [
-      'Halt, challenger! Only trainers bearing all 8 Kanto Gym Badges may challenge the Indigo League!',
+      'Halt, challenger! Only trainers bearing all 8 Copolla Gym Badges may challenge the Indigo League!',
     ],
     dialogueBefore: [
       'Welcome to the Indigo League, {PLAYER}! I am Lorelei Joe of the Elite Four.',
@@ -857,7 +857,7 @@ export const TRAINERS = {
       { speciesId: 'machampjoe', level: 58 },
     ],
     dialogueLocked: [
-      'Hoo hah! Earn all 8 Kanto Gym Badges before facing the Elite Four!',
+      'Hoo hah! Earn all 8 Copolla Gym Badges before facing the Elite Four!',
     ],
     dialogueBefore: [
       'I am Bruno Joe of the Elite Four! Through rigorous training, people and Copollamons can become stronger without limit!',
@@ -886,7 +886,7 @@ export const TRAINERS = {
       { speciesId: 'spectrajoe', level: 60 },
     ],
     dialogueLocked: [
-      'Run along, child! Come back when you hold all 8 Kanto Gym Badges!',
+      'Run along, child! Come back when you hold all 8 Copolla Gym Badges!',
     ],
     dialogueBefore: [
       'I am Agatha Joe of the Elite Four! Prof. Joe’s taken a lot of interest in you, child.',
@@ -915,7 +915,7 @@ export const TRAINERS = {
       { speciesId: 'dracojoe', level: 62 },
     ],
     dialogueLocked: [
-      'You need all 8 Kanto Gym Badges before facing the Dragon-taming Elite Four!',
+      'You need all 8 Copolla Gym Badges before facing the Dragon-taming Elite Four!',
     ],
     dialogueBefore: [
       'Ah! I’ve heard about you, {PLAYER}! I lead the Elite Four—you can call me Lance Joe, the dragon trainer.',
@@ -974,14 +974,14 @@ export const TRAINERS = {
       ],
     },
     dialogueLocked: [
-      'Halt, {PLAYER}! Collect all 8 Kanto Gym Badges and defeat the Elite Four before challenging the Indigo Champion!',
+      'Halt, {PLAYER}! Collect all 8 Copolla Gym Badges and defeat the Elite Four before challenging the Indigo Champion!',
     ],
     dialogueBefore: [
       '{RIVAL}: Hey {PLAYER}! I was looking forward to seeing you! My rival should be strong to keep me sharp!',
       'While working on the Joedex, I looked all over for powerful Copollamons and beat the Elite Four! Do you know what that means? I am the most powerful trainer in the world!',
     ],
     dialogueAfter: [
-      'NO! That can’t be! You beat my best?! After all that work to become League Champ... My reign is over already?! Okay, {PLAYER}, you’re the new Kanto Champion!',
+      'NO! That can’t be! You beat my best?! After all that work to become League Champ... My reign is over already?! Okay, {PLAYER}, you’re the new Copolla Champion!',
     ],
   },
 
@@ -1139,6 +1139,7 @@ export const TRAINERS = {
     name: '{RIVAL}',
     title: 'Rival',
     zone: 'Vermilion City · S.S. Anne Pier',
+    interiorId: 'ss_anne_legacy',
     ...mapEntityPos('VermilionCity', 18, 28),
     yaw: Math.PI,
     sightRange: 6,
@@ -1187,15 +1188,13 @@ export const TRAINERS = {
     id: 'rival_lavender',
     name: '{RIVAL}',
     title: 'Rival',
-    zone: 'Lavender Town · Copollamon Tower',
-    ...mapEntityPos('LavenderTown', 11, 7),
-    yaw: -Math.PI / 2,
-    sightRange: 6,
+    zone: 'Lavender Town · Copollamon Tower 2F',
+    interiorId: 'pokemon_tower',
+    sightRange: 4.5,
     encounterMusic: 'meetRival',
     usesRivalStarter: true,
     despawnsOnDefeat: true,
-    departMode: 'walk_off',
-    departDir: { x: -1, z: 0 },
+    departMode: 'walk_exit',
     modelUrl: '/models/npcs/rival.glb',
     rewardMoney: 1625,
     party: [
@@ -1230,7 +1229,7 @@ export const TRAINERS = {
     },
     dialogueBefore: [
       'Hey {PLAYER}! What brings you to Lavender Town? Your Copollamons don’t look fainted!',
-      'At least I can make them faint right here outside Copollamon Tower!',
+      'At least I can make them faint right here inside Copollamon Tower!',
     ],
     dialogueAfter: [
       'What?! How’d you pull that off again? Fine—I’ll see you in Saffron City!',
@@ -1241,6 +1240,7 @@ export const TRAINERS = {
     name: '{RIVAL}',
     title: 'Rival',
     zone: 'Saffron City · Silph Co.',
+    interiorId: 'silph_co_legacy',
     ...mapEntityPos('SaffronCity', 18, 23),
     yaw: 0,
     sightRange: 5,
@@ -1286,7 +1286,7 @@ export const TRAINERS = {
       'My team has reached final evolution—let’s see if you’re really Indigo League material!',
     ],
     dialogueAfter: [
-      'Well, {PLAYER}... You really ARE ready for the Kanto League! Keep earning Badges—I’ll see you at Indigo Plateau!',
+      'Well, {PLAYER}... You really ARE ready for the Copolla League! Keep earning Badges—I’ll see you at Indigo Plateau!',
     ],
   },
 
@@ -1425,7 +1425,7 @@ export const TRAINERS = {
       { speciesId: 'arcaninejoe', level: 43 },
     ],
     dialogueBefore: [
-      'Only Kanto’s finest trainers make it up Route 23 toward Victory Road! Let’s test your grit!',
+      'Only Copolla’s finest trainers make it up Route 23 toward Victory Road! Let’s test your grit!',
     ],
     dialogueAfter: [
       'Impressive! You really might have what it takes to conquer the Indigo League!',
@@ -1700,7 +1700,7 @@ export const TRAINERS = {
     interiorId: 'ss_anne',
     despawnsOnDefeat: true,
     departMode: 'walk_exit',
-    sightRange: 0,
+    sightRange: 4.5,
     encounterMusic: 'meetRival',
     usesRivalStarter: true,
     modelUrl: '/models/npcs/rival.glb',
@@ -1923,7 +1923,7 @@ export const TRAINERS = {
       { speciesId: 'vulpixjoe', level: 36 },
     ],
     dialogueBefore: [
-      'Quiz Question #1! Do you know how many Kanto Gym Badges exist? Battle to prove it!',
+      'Quiz Question #1! Do you know how many Copolla Gym Badges exist? Battle to prove it!',
     ],
     dialogueAfter: [
       'Correct! There are 8 Badges—and Blaine Joe’s Volcano Badge is #7!',
@@ -2261,7 +2261,7 @@ export const STORY_NPCS = [
     giftKeyItemId: 'town_map',
     label: 'Talk to Daisy Joe (Town Map)',
     dialogue: [
-      'Hi {PLAYER}! {RIVAL} is out at Gramps’s lab! Here—take this KANTO TOWN MAP so you’ll never lose your way across the region!',
+      'Hi {PLAYER}! {RIVAL} is out at Gramps’s lab! Here—take this COPOLLA TOWN MAP so you’ll never lose your way across the region!',
     ],
   },
   {
@@ -2375,7 +2375,7 @@ export const STORY_NPCS = [
     unlockedOffset: { dx: 2.2, dz: 0.4, yaw: -Math.PI * 0.5 },
     label: 'Talk to Cerulean Cave Guard',
     dialogue: [
-      'Halt! Cerulean Cave houses terrifyingly strong Copollamons. Only a Kanto League Champion may enter!',
+      'Halt! Cerulean Cave houses terrifyingly strong Copollamons. Only a Copolla League Champion may enter!',
     ],
     dialogueDone: [
       'Congratulations, Champion! Be careful inside Cerulean Cave—Lv.70 Mewtwojoe awaits at the deepest floor!',
@@ -2506,7 +2506,7 @@ export const STORY_NPCS = [
       'Final Checkpoint! Only trainers bearing Viridian Gym’s EARTH BADGE may enter Victory Road!',
     ],
     dialogueDone: [
-      'All 8 Kanto Gym Badges verified! Victory Road and Indigo Plateau lie ahead—good luck, Challenger!',
+      'All 8 Copolla Gym Badges verified! Victory Road and Indigo Plateau lie ahead—good luck, Challenger!',
     ],
   },
   {
@@ -2522,7 +2522,7 @@ export const STORY_NPCS = [
     giftKeyItemId: 'hm01_cut',
     label: 'Help Seasick Captain (HM01 Cut)',
     dialogue: [
-      'Urp... Seasick... Thanks for rubbing my back, {PLAYER}! Here, take HM01 CUT! With the Cascade Badge you can slice thorny bushes across Kanto!',
+      'Urp... Seasick... Thanks for rubbing my back, {PLAYER}! Here, take HM01 CUT! With the Cascade Badge you can slice thorny bushes across Copolla!',
     ],
   },
   {
@@ -2675,7 +2675,7 @@ export const STORY_NPCS = [
     giftKeyItemId: 'old_rod',
     label: 'Talk to Fishing Guru (Old Rod)',
     dialogue: [
-      'I’m the Fishing Guru! I simply looove fishing! Take this OLD ROD and cast a line into any Kanto water!',
+      'I’m the Fishing Guru! I simply looove fishing! Take this OLD ROD and cast a line into any Copolla water!',
     ],
   },
   {
@@ -2799,7 +2799,7 @@ export const ROUTE_SIGNS = [
     rotY: 0.15,
     lines: [
       'PALLET TOWN: Shades of your journey await! North leads to Route 1 and Viridian City.',
-      'TRAINER TIPS! Visit Prof. Joe’s Lab to choose your first partner, and press M to open the Kanto Town Map.',
+      'TRAINER TIPS! Visit Prof. Joe’s Lab to choose your first partner, and press M to open the Copolla Town Map.',
     ],
   },
   {
@@ -2834,7 +2834,7 @@ export const ROUTE_SIGNS = [
   },
   {
     id: 'sign_saffron_city',
-    title: 'Saffron City · Crossroads of Kanto',
+    title: 'Saffron City · Crossroads of Copolla',
     ...mapPt('SaffronCity', 15, 22),
     rotY: 0.15,
     lines: [
@@ -2869,7 +2869,7 @@ export const ROUTE_SIGNS = [
     rotY: -0.2,
     lines: [
       'ROUTE 22: West of Viridian City, leading north up Route 23 and Victory Road to Indigo Plateau.',
-      'INDIGO LEAGUE NOTICE: All 8 Kanto Gym Badges are required to challenge the Elite Four!',
+      'INDIGO LEAGUE NOTICE: All 8 Copolla Gym Badges are required to challenge the Elite Four!',
     ],
   },
   {
@@ -3019,7 +3019,7 @@ export function getJoedexRating(seenCount = 0, caughtCount = 0) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — I have nothing left to say! Seek out the Legendary Birds and Cerulean Cave!`;
   }
   if (caught >= 130) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Outstanding! You've become a real pro at cataloging Kanto's Copollamons!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Outstanding! You've become a real pro at cataloging Copolla's Copollamons!`;
   }
   if (caught >= 120) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — Excellent! Trade with Trader Joe or use a Joe Link Cable to unlock rare evolutions!`;
@@ -3031,7 +3031,7 @@ export function getJoedexRating(seenCount = 0, caughtCount = 0) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — I'm impressed! Over 100 species—it must have been tough to do!`;
   }
   if (caught >= 90) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Wonderful! Are you a collector? Try Evolution Stones across Kanto!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — Wonderful! Are you a collector? Try Evolution Stones across Copolla!`;
   }
   if (caught >= 80) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — Very good! Explore Seafoam Islands and Cinnabar's waters for marine Copollamons!`;
@@ -3055,7 +3055,7 @@ export function getJoedexRating(seenCount = 0, caughtCount = 0) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — You need more Copollamons! Try to catch other species across Mt. Moon and Route 24!`;
   }
   if (caught >= 10) {
-    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You're on the right track! Keep exploring Route 3, Mt. Moon, and Kanto's tall grass!`;
+    return `Seen ${seen}/${total} · Caught ${caught}/${total} — You're on the right track! Keep exploring Route 3, Mt. Moon, and Copolla's tall grass!`;
   }
   if (caught >= 1) {
     return `Seen ${seen}/${total} · Caught ${caught}/${total} — You still have lots to do. Look for Copollamons in Route 1 and Viridian Forest's grassy areas!`;

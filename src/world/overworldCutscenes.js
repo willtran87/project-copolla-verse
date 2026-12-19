@@ -57,7 +57,7 @@ export async function playPalletOakRescue(overworld, { showDialogue, onEnterLab 
     let oak = null;
     try {
       await Promise.all([
-        ctx.showExclamation(player, 0.55),
+        ctx.showExclamation(player, 1.0),
         ctx.turnActor(player, 0, 0.18),
       ]);
       await ctx.wait(0.2);
@@ -395,7 +395,7 @@ export async function playPewterGuideEscort(overworld, { showDialogue } = {}) {
   if (!st) {
     return overworld.cutscene.run(async (ctx) => {
       await Promise.all([
-        ctx.showExclamation(player, 0.55),
+        ctx.showExclamation(player, 1.0),
         ctx.turnActor(player, Math.PI * 0.5, 0.18),
       ]);
       await ctx.dialogue(showDialogue, {
@@ -424,7 +424,7 @@ export async function playPewterGuideEscort(overworld, { showDialogue } = {}) {
       if (st.inst?.root) st.inst.root.visible = true;
 
       await Promise.all([
-        ctx.showExclamation(player, 0.55),
+        ctx.showExclamation(player, 1.0),
         ctx.faceTarget(player, st.x, st.z, 0.18),
         ctx.faceTarget(st, player.x, player.z, 0.18),
       ]);

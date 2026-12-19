@@ -18,6 +18,7 @@ import { instantiateModel } from '../engine/assetLoader.js';
 import { getWallThemeConfig, getWallSurfaceMaterial } from './wallTextures.js';
 import { decorateArchitecturalWalls } from './wallDetailBuilder.js';
 import { HERO_URLS, getHeroLayout, placeHeroLayout, placeGlbInstances } from './interiorHeroProps.js';
+import { createFramedJoePortrait } from './interiorStyles.js';
 
 const S = INTERIOR_TILE_SIZE;
 
@@ -915,31 +916,219 @@ function buildFloorRunnerLayer(parentGroup, spec, pal, roomId) {
   }
 }
 
+function isGuardCounterTile(roomId, tx, ty, t) {
+  if (t !== PARITY_TILES.WALL) return false;
+  if (roomId === 'route7_gate' || roomId === 'route8_gate') {
+    return (ty === 2 || ty === 5) && tx >= 1 && tx <= 4;
+  }
+  if (roomId === 'route11_gate_1f' || roomId === 'route15_gate_1f' || roomId === 'route18_gate_1f') {
+    return ty === 2 && tx >= 1 && tx <= 6;
+  }
+  if (roomId === 'route16_gate_1f') {
+    return ty === 6 && tx >= 1 && tx <= 6;
+  }
+  return false;
+}
+
+function getGuardCounterYaw(roomId, ty) {
+  if ((roomId === 'route7_gate' || roomId === 'route8_gate') && ty === 5) {
+    return Math.PI;
+  }
+  return 0;
+}
+
+function getGuardDeskBlotterTile(roomId) {
+  if (roomId === 'route7_gate') return { x: 3, y: 2 };
+  if (roomId === 'route8_gate') return { x: 2, y: 2 };
+  if (roomId === 'route11_gate_1f' || roomId === 'route15_gate_1f' || roomId === 'route18_gate_1f') {
+    return { x: 4, y: 2 };
+  }
+  if (roomId === 'route16_gate_1f') return { x: 4, y: 6 };
+  return null;
+}
+
+function getGuardCounterGeo(pal) {
+  const key = `guardCounter_${pal.counterBody}_${pal.counterTop}_${pal.accent}`;
+  return sharedGeo(key, () => {
+    const kick = new THREE.BoxGeometry(S * 1.004, 0.12, S * 0.80);
+    const body = new THREE.BoxGeometry(S * 1.004, 0.72, S * 0.84);
+    const woodPanel = new THREE.BoxGeometry(S * 0.88, 0.44, 0.045);
+    const trim = new THREE.BoxGeometry(S * 1.008, 0.065, S * 0.89);
+    // Top reaches y = 0.895 + 0.055 = 0.95m waist-high reception counter
+    const top = new THREE.BoxGeometry(S * 1.016, 0.11, S * 0.96);
+    const merged = mergePartGeometries([
+      { geo: kick, pos: [0, 0.06, 0], color: 0x1e293b },
+      { geo: body, pos: [0, 0.48, 0], color: pal.counterBody },
+      { geo: woodPanel, pos: [0, 0.46, S * 0.425], color: 0x7c5333 },
+      { geo: woodPanel, pos: [0, 0.46, -S * 0.425], color: 0x7c5333 },
+      { geo: trim, pos: [0, 0.81, 0], color: pal.accent },
+      { geo: top, pos: [0, 0.895, 0], color: pal.counterTop },
+    ]);
+    kick.dispose();
+    body.dispose();
+    woodPanel.dispose();
+    trim.dispose();
+    top.dispose();
+    return merged;
+  });
+}
+
+function getGuardBlotterGeo() {
+  return sharedGeo('guardBlotter_v1', () => {
+    const pad = new THREE.BoxGeometry(0.58, 0.016, 0.36);
+    const sheet = new THREE.BoxGeometry(0.24, 0.022, 0.18);
+    const signBase = new THREE.BoxGeometry(0.36, 0.032, 0.08);
+    const signFace = new THREE.BoxGeometry(0.34, 0.09, 0.04);
+    const pen = new THREE.BoxGeometry(0.022, 0.022, 0.16);
+    const merged = mergePartGeometries([
+      { geo: pad, pos: [-0.08, 0.008, 0.08], color: 0x1e3a5f },
+      { geo: sheet, pos: [-0.14, 0.019, 0.08], color: 0xf8fafc },
+      { geo: pen, pos: [0.04, 0.02, 0.10], color: 0xd97706 },
+      { geo: signBase, pos: [0.24, 0.016, 0.24], color: 0xb45309 },
+      { geo: signFace, pos: [0.24, 0.068, 0.24], color: 0x0f172a },
+    ]);
+    pad.dispose();
+    sheet.dispose();
+    signBase.dispose();
+    signFace.dispose();
+    pen.dispose();
+    return merged;
+  });
+}
+
+function getDiningChairGeo(woodColor, cushionColor) {
+  return sharedGeo(`diningChair_${woodColor}_${cushionColor}`, () => {
+    const leg = new THREE.BoxGeometry(0.055, 0.37, 0.055);
+    const seatFrame = new THREE.BoxGeometry(0.42, 0.048, 0.40);
+    const cushion = new THREE.BoxGeometry(0.36, 0.032, 0.34);
+    const stile = new THREE.BoxGeometry(0.048, 0.40, 0.048);
+    const slatHi = new THREE.BoxGeometry(0.38, 0.08, 0.036);
+    const slatLo = new THREE.BoxGeometry(0.36, 0.055, 0.032);
+    const merged = mergePartGeometries([
+      { geo: leg, pos: [-0.16, 0.185, -0.15], color: woodColor },
+      { geo: leg, pos: [0.16, 0.185, -0.15], color: woodColor },
+      { geo: leg, pos: [-0.16, 0.185, 0.15], color: woodColor },
+      { geo: leg, pos: [0.16, 0.185, 0.15], color: woodColor },
+      { geo: seatFrame, pos: [0, 0.388, 0], color: woodColor },
+      { geo: cushion, pos: [0, 0.428, 0.01], color: cushionColor },
+      { geo: stile, pos: [-0.17, 0.61, -0.16], color: woodColor },
+      { geo: stile, pos: [0.17, 0.61, -0.16], color: woodColor },
+      { geo: slatHi, pos: [0, 0.77, -0.16], color: woodColor },
+      { geo: slatLo, pos: [0, 0.59, -0.16], color: woodColor },
+    ]);
+    leg.dispose();
+    seatFrame.dispose();
+    cushion.dispose();
+    stile.dispose();
+    slatHi.dispose();
+    slatLo.dispose();
+    return merged;
+  });
+}
+
+function getDinerStoolGeo() {
+  return sharedGeo('dinerStool_v1', () => {
+    const base = new THREE.CylinderGeometry(0.18, 0.21, 0.04, 10);
+    const pole = new THREE.CylinderGeometry(0.042, 0.048, 0.54, 8);
+    const ring = new THREE.TorusGeometry(0.15, 0.016, 5, 10);
+    ring.rotateX(Math.PI * 0.5);
+    const chromeRim = new THREE.CylinderGeometry(0.20, 0.195, 0.045, 10);
+    const seat = new THREE.CylinderGeometry(0.19, 0.195, 0.08, 10);
+    const merged = mergePartGeometries([
+      { geo: base, pos: [0, 0.02, 0], color: 0x94a3b8 },
+      { geo: pole, pos: [0, 0.31, 0], color: 0xcbd5e1 },
+      { geo: ring, pos: [0, 0.22, 0], color: 0xcbd5e1 },
+      { geo: chromeRim, pos: [0, 0.58, 0], color: 0xe2e8f0 },
+      { geo: seat, pos: [0, 0.635, 0], color: 0xc81e1e },
+    ]);
+    base.dispose();
+    pole.dispose();
+    ring.dispose();
+    chromeRim.dispose();
+    seat.dispose();
+    return merged;
+  });
+}
+
+function getDinerPlateSetGeo() {
+  return sharedGeo('dinerPlateSet_v1', () => {
+    const plate = new THREE.CylinderGeometry(0.16, 0.13, 0.028, 10);
+    const rim = new THREE.CylinderGeometry(0.168, 0.162, 0.012, 10);
+    const meal = new THREE.CylinderGeometry(0.09, 0.10, 0.032, 8);
+    const mug = new THREE.CylinderGeometry(0.048, 0.042, 0.09, 8);
+    const coffee = new THREE.CylinderGeometry(0.04, 0.04, 0.012, 8);
+    const merged = mergePartGeometries([
+      { geo: plate, pos: [-0.08, 0.014, 0], color: 0xf8fafc },
+      { geo: rim, pos: [-0.08, 0.024, 0], color: 0xc81e1e },
+      { geo: meal, pos: [-0.08, 0.036, 0], color: 0xf59e0b },
+      { geo: mug, pos: [0.16, 0.045, -0.05], color: 0xfef3c7 },
+      { geo: coffee, pos: [0.16, 0.088, -0.05], color: 0x451a03 },
+    ]);
+    plate.dispose();
+    rim.dispose();
+    meal.dispose();
+    mug.dispose();
+    coffee.dispose();
+    return merged;
+  });
+}
+
 function buildCopycatBedAndSnes(group, spec) {
-  // Bed at (0, 6..7)
+  // Faithful wood-framed low-poly Bed at (0, 6..7)
   const bedPt = interiorTileToLocal(spec, 0, 6);
   const frameMat = getStdMat(0x78350f, { roughness: 0.78, flatShading: true });
+  const trimWoodMat = getStdMat(0x5c2d14, { roughness: 0.82, flatShading: true });
   const sheetMat = getStdMat(0xf8fafc, { roughness: 0.88, flatShading: true });
   const quiltMat = getStdMat(0xec4899, { roughness: 0.84, flatShading: true });
+  const quiltFoldMat = getStdMat(0xf9a8d4, { roughness: 0.84, flatShading: true });
   const bed = new THREE.Group();
   bed.position.set(bedPt.x, 0, bedPt.z + S * 0.5);
   group.add(bed);
 
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.24, S * 1.84), frameMat);
-  base.position.y = 0.16;
+  const bedLen = S * 1.86;
+  const bedW = 1.02;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.20, bedLen), frameMat);
+  base.position.y = 0.20;
   base.castShadow = true;
   bed.add(base);
-  const mattress = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.16, S * 1.72), sheetMat);
-  mattress.position.y = 0.34;
+
+  // Corner posts + headboard/footboard
+  const headboard = new THREE.Mesh(new THREE.BoxGeometry(bedW + 0.04, 0.68, 0.09), trimWoodMat);
+  headboard.position.set(0, 0.44, -bedLen * 0.5 + 0.03);
+  headboard.castShadow = true;
+  bed.add(headboard);
+  const headCap = new THREE.Mesh(new THREE.BoxGeometry(bedW + 0.10, 0.07, 0.12), frameMat);
+  headCap.position.set(0, 0.80, -bedLen * 0.5 + 0.03);
+  bed.add(headCap);
+
+  const footboard = new THREE.Mesh(new THREE.BoxGeometry(bedW + 0.04, 0.36, 0.08), trimWoodMat);
+  footboard.position.set(0, 0.26, bedLen * 0.5 - 0.03);
+  footboard.castShadow = true;
+  bed.add(footboard);
+
+  for (const px of [-bedW * 0.48, bedW * 0.48]) {
+    const legN = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.86, 0.10), trimWoodMat);
+    legN.position.set(px, 0.43, -bedLen * 0.5 + 0.03);
+    bed.add(legN);
+    const legS = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.52, 0.10), trimWoodMat);
+    legS.position.set(px, 0.26, bedLen * 0.5 - 0.03);
+    bed.add(legS);
+  }
+
+  const mattress = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.10, 0.16, bedLen - 0.18), sheetMat);
+  mattress.position.y = 0.36;
   bed.add(mattress);
-  const quilt = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.10, S * 1.12), quiltMat);
-  quilt.position.set(0, 0.40, 0.28);
+  const quilt = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.06, 0.11, S * 1.14), quiltMat);
+  quilt.position.set(0, 0.42, 0.30);
   bed.add(quilt);
-  const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.12, 0.34), sheetMat);
-  pillow.position.set(0, 0.44, -0.58);
+  const quiltFold = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.04, 0.06, 0.22), quiltFoldMat);
+  quiltFold.position.set(0, 0.48, -0.34);
+  bed.add(quiltFold);
+  const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.13, 0.36), sheetMat);
+  pillow.position.set(0, 0.46, -0.62);
   bed.add(pillow);
 
-  // TV + SNES at (3, 4..5)
+  // TV + SNES fallback assembly at (3, 4..5) (hidden once hero snesTv GLB loads)
   const tvPt = interiorTileToLocal(spec, 3, 4);
   const tv = new THREE.Group();
   tv.position.set(tvPt.x, 0, tvPt.z + S * 0.45);
@@ -974,6 +1163,441 @@ function buildCopycatBedAndSnes(group, spec) {
   purpleBtn.position.set(0, 0.58, 0.64);
   tv.add(purpleBtn);
   return tv;
+}
+
+function buildCopycatDeskAndPlant(group, spec, pal) {
+  const woodMat = getStdMat(pal.tableWood ?? 0x7c4a21, { roughness: 0.8, flatShading: true });
+  const topMat = getStdMat(pal.tableTop ?? 0xd4a373, { roughness: 0.76, flatShading: true });
+  const paperMat = getStdMat(0xf8fafc, { roughness: 0.88, flatShading: true });
+  const coverMat = getStdMat(0xec4899, { roughness: 0.78, flatShading: true });
+  const blueBookMat = getStdMat(0x2563eb, { roughness: 0.78, flatShading: true });
+  const cupMat = getStdMat(0xfbbf24, { roughness: 0.6, flatShading: true });
+
+  // Notebook Table spanning (1..2, 1) flush against the continuous north wall beside pcTerminal at (0, 1)
+  const nbPt = interiorTileToLocal(spec, 1.5, 1);
+  const nbTable = new THREE.Group();
+  nbTable.position.set(nbPt.x, 0, nbPt.z - 0.04);
+  group.add(nbTable);
+  const nbW = S * 1.94;
+  const nbTop = new THREE.Mesh(new THREE.BoxGeometry(nbW, 0.08, S * 0.84), topMat);
+  nbTop.position.y = 0.68;
+  nbTop.castShadow = true;
+  nbTop.receiveShadow = true;
+  nbTable.add(nbTop);
+  const nbApron = new THREE.Mesh(new THREE.BoxGeometry(nbW - 0.18, 0.10, S * 0.70), woodMat);
+  nbApron.position.y = 0.59;
+  nbTable.add(nbApron);
+  for (const lx of [-nbW * 0.44, nbW * 0.44]) {
+    for (const lz of [-0.34, 0.34]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.62, 0.10), woodMat);
+      leg.position.set(lx, 0.31, lz);
+      nbTable.add(leg);
+    }
+  }
+  // Open notebook resting flush on table (y = 0.72)
+  const nbCover = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.024, 0.38), coverMat);
+  nbCover.position.set(-0.35, 0.732, 0.06);
+  nbTable.add(nbCover);
+  const nbPageL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.022, 0.34), paperMat);
+  nbPageL.position.set(-0.48, 0.746, 0.06);
+  nbTable.add(nbPageL);
+  const nbPageR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.022, 0.34), paperMat);
+  nbPageR.position.set(-0.22, 0.746, 0.06);
+  nbTable.add(nbPageR);
+  const pen = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.02, 0.22), blueBookMat);
+  pen.position.set(0.02, 0.734, 0.08);
+  pen.rotation.y = 0.35;
+  nbTable.add(pen);
+  const bookStackA = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.28), blueBookMat);
+  bookStackA.position.set(0.62, 0.75, -0.06);
+  nbTable.add(bookStackA);
+  const bookStackB = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.05, 0.24), coverMat);
+  bookStackB.position.set(0.60, 0.805, -0.05);
+  bookStackB.rotation.y = -0.18;
+  nbTable.add(bookStackB);
+  const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.054, 0.12, 8), cupMat);
+  mug.position.set(0.28, 0.78, -0.20);
+  nbTable.add(mug);
+
+  // Lush corner potted plants seated directly on the floor at (6, 6..7) (no flat brown plinth board)
+  const plantPt = interiorTileToLocal(spec, 6, 6.5);
+  const cornerPlant = new THREE.Group();
+  cornerPlant.position.set(plantPt.x, 0, plantPt.z);
+  group.add(cornerPlant);
+  const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.30, 0.05, 8), getStdMat(0x7c2d12, { roughness: 0.84, flatShading: true }));
+  saucer.position.set(0, 0.025, -0.36);
+  saucer.receiveShadow = true;
+  cornerPlant.add(saucer);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.24, 0.46, 8), getStdMat(0xb45309, { roughness: 0.8, flatShading: true }));
+  pot.position.set(0, 0.28, -0.36);
+  pot.castShadow = true;
+  cornerPlant.add(pot);
+  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.04, 8), getStdMat(0x451a03, { roughness: 0.92, flatShading: true }));
+  soil.position.set(0, 0.50, -0.36);
+  cornerPlant.add(soil);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 0.42, 6), getStdMat(0x78350f, { roughness: 0.86, flatShading: true }));
+  stem.position.set(0, 0.72, -0.36);
+  cornerPlant.add(stem);
+  const leafDark = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), getStdMat(0x15803d, { roughness: 0.78, flatShading: true }));
+  leafDark.position.set(0, 1.06, -0.36);
+  leafDark.castShadow = true;
+  cornerPlant.add(leafDark);
+  const leafLit = new THREE.Mesh(new THREE.DodecahedronGeometry(0.30, 0), getStdMat(0x22c55e, { roughness: 0.78, flatShading: true }));
+  leafLit.position.set(0.16, 1.32, -0.28);
+  cornerPlant.add(leafLit);
+  // Small companion planter seated directly on south half of (6, 6..7)
+  const smPot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.24, 7), getStdMat(0xf8fafc, { roughness: 0.72, flatShading: true }));
+  smPot.position.set(0.06, 0.12, 0.52);
+  smPot.castShadow = true;
+  cornerPlant.add(smPot);
+  const smLeaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.21, 0), getStdMat(0x16a34a, { roughness: 0.78, flatShading: true }));
+  smLeaf.position.set(0.06, 0.34, 0.52);
+  smLeaf.castShadow = true;
+  cornerPlant.add(smLeaf);
+
+  // Cozy ultra-flat woven pink/cream center rug under (3, 6.0)
+  const rugPt = interiorTileToLocal(spec, 3, 6.0);
+  const rugOuter = new THREE.Mesh(
+    new THREE.BoxGeometry(2.28, 0.012, 1.38),
+    getStdMat(0xdb2777, { roughness: 0.92, flatShading: true })
+  );
+  rugOuter.position.set(rugPt.x, 0.006, rugPt.z);
+  rugOuter.receiveShadow = true;
+  group.add(rugOuter);
+  const rugInner = new THREE.Mesh(
+    new THREE.BoxGeometry(1.96, 0.014, 1.06),
+    getStdMat(0xfdf2f8, { roughness: 0.94, flatShading: true })
+  );
+  rugInner.position.set(rugPt.x, 0.007, rugPt.z);
+  rugInner.receiveShadow = true;
+  group.add(rugInner);
+}
+
+function buildViridianSchoolDetails(group, spec, pal) {
+  // Crisp green classroom blackboard spanning (3..4, 0) on the north wall
+  const boardPt = interiorTileToLocal(spec, 3.5, 0);
+  const grp = new THREE.Group();
+  grp.position.set(boardPt.x, 0, boardPt.z + 0.18);
+  group.add(grp);
+
+  const frameMat = getStdMat(0x5c3416, { roughness: 0.8, flatShading: true });
+  const trayMat = getStdMat(0x7c4a21, { roughness: 0.78, flatShading: true });
+  const slateMat = getStdMat(0x1e4d3b, { roughness: 0.88, flatShading: true });
+  const chalkMat = getStdMat(0xf1f5f9, { roughness: 0.9, flatShading: true });
+  const chalkYelMat = getStdMat(0xfef08a, { roughness: 0.9, flatShading: true });
+  const eraserMat = getStdMat(0x334155, { roughness: 0.85, flatShading: true });
+
+  // Supporting backboard legs / cabinet panel
+  const backing = new THREE.Mesh(new THREE.BoxGeometry(S * 1.94, 0.88, 0.20), frameMat);
+  backing.position.set(0, 0.44, -0.06);
+  backing.castShadow = true;
+  grp.add(backing);
+
+  // Outer walnut frame
+  const boardW = S * 1.98;
+  const boardH = 1.06;
+  const boardY = 1.40;
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(boardW, boardH, 0.12), frameMat);
+  frame.position.set(0, boardY, 0.02);
+  frame.castShadow = true;
+  grp.add(frame);
+
+  // Deep green slate face
+  const slate = new THREE.Mesh(new THREE.BoxGeometry(boardW - 0.16, boardH - 0.16, 0.04), slateMat);
+  slate.position.set(0, boardY, 0.07);
+  grp.add(slate);
+
+  // Crisp chalk writing lines (status conditions lesson motif)
+  const lineSpecs = [
+    [-0.70, 1.66, 0.74, chalkYelMat],
+    [-0.64, 1.50, 0.96, chalkMat],
+    [-0.58, 1.35, 0.82, chalkMat],
+    [-0.62, 1.20, 0.68, chalkMat],
+    [0.52, 1.62, 0.54, chalkYelMat],
+    [0.56, 1.46, 0.62, chalkMat],
+    [0.54, 1.30, 0.48, chalkMat],
+  ];
+  for (const [lx, ly, lw, lMat] of lineSpecs) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.032, 0.015), lMat);
+    line.position.set(lx, ly, 0.094);
+    grp.add(line);
+  }
+
+  // Full-width wooden chalk tray + chalk sticks + felt eraser
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(boardW + 0.04, 0.06, 0.20), trayMat);
+  tray.position.set(0, 0.86, 0.14);
+  tray.castShadow = true;
+  grp.add(tray);
+
+  const stickA = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.028, 0.028), chalkMat);
+  stickA.position.set(-0.62, 0.904, 0.16);
+  grp.add(stickA);
+  const stickB = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.028, 0.028), chalkYelMat);
+  stickB.position.set(-0.36, 0.904, 0.15);
+  stickB.rotation.y = 0.22;
+  grp.add(stickB);
+  const eraser = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.055, 0.09), eraserMat);
+  eraser.position.set(0.58, 0.916, 0.15);
+  grp.add(eraser);
+
+  // Open textbook/notebook resting flush on the center desk (y = 0.72m)
+  const deskPt = interiorTileToLocal(spec, 3.5, 3.5);
+  const deskProps = new THREE.Group();
+  deskProps.position.set(deskPt.x, 0.72, deskPt.z);
+  group.add(deskProps);
+
+  const runnerMat = getStdMat(pal.accent ?? 0x15803d, { roughness: 0.88, flatShading: true });
+  const deskRunner = new THREE.Mesh(new THREE.BoxGeometry(S * 1.44, 0.014, 0.62), runnerMat);
+  deskRunner.position.set(0, 0.007, 0);
+  deskProps.add(deskRunner);
+
+  // Open textbook (south-west side facing student at (3,5))
+  const cover = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.024, 0.40), getStdMat(0x1d4ed8, { roughness: 0.78, flatShading: true }));
+  cover.position.set(-0.36, 0.02, 0.42);
+  deskProps.add(cover);
+  const pageL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.022, 0.36), chalkMat);
+  pageL.position.set(-0.50, 0.036, 0.42);
+  deskProps.add(pageL);
+  const pageR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.022, 0.36), chalkMat);
+  pageR.position.set(-0.22, 0.036, 0.42);
+  deskProps.add(pageR);
+  const pencil = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.022, 0.24), getStdMat(0xf59e0b, { roughness: 0.65, flatShading: true }));
+  pencil.position.set(0.05, 0.022, 0.42);
+  pencil.rotation.y = 0.28;
+  deskProps.add(pencil);
+
+  // Closed workbook stack (north-east side)
+  const wbA = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.28), getStdMat(0xb91c1c, { roughness: 0.8, flatShading: true }));
+  wbA.position.set(0.46, 0.03, -0.34);
+  deskProps.add(wbA);
+  const wbB = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 0.24), getStdMat(0x15803d, { roughness: 0.8, flatShading: true }));
+  wbB.position.set(0.44, 0.075, -0.32);
+  wbB.rotation.y = -0.18;
+  deskProps.add(wbB);
+}
+
+function buildCeladonDinerDetails(group, spec) {
+  const vColMat = getStdMat(0xffffff, { roughness: 0.72, metalness: 0.14, flatShading: true, vertexColors: true });
+
+  // 1. Retro diner bar stools tucked along west edge of lunch counter x=6 (skip y=3 where Fisher stands)
+  const stoolXforms = [];
+  for (const sy of [1, 2, 4, 5]) {
+    const pt = interiorTileToLocal(spec, 6, sy);
+    stoolXforms.push({ x: pt.x - S * 0.5 - 0.22, y: 0, z: pt.z });
+  }
+  buildInstancedLayer(group, getDinerStoolGeo(), vColMat, stoolXforms, null, { castShadow: false });
+
+  // 2. Tabletop plates & mugs on lunch counter (y=0.94) and booth tables (y=0.72)
+  const plateXforms = [];
+  for (const cy of [1, 2, 4, 5]) {
+    const pt = interiorTileToLocal(spec, 6, cy);
+    plateXforms.push({ x: pt.x - 0.10, y: 0.94, z: pt.z, ry: Math.PI * 0.5 });
+  }
+  for (const cx of [7, 8]) {
+    const pt = interiorTileToLocal(spec, cx, 6);
+    plateXforms.push({ x: pt.x, y: 0.94, z: pt.z, ry: 0 });
+  }
+  for (const [bx, by, ry] of [
+    [1, 2, 0],
+    [0, 3, Math.PI],
+    [1, 3, Math.PI * 0.5],
+    [1, 5, 0],
+    [0, 6, Math.PI],
+    [1, 6, -Math.PI * 0.5],
+  ]) {
+    const pt = interiorTileToLocal(spec, bx, by);
+    plateXforms.push({ x: pt.x, y: 0.72, z: pt.z, ry });
+  }
+  buildInstancedLayer(group, getDinerPlateSetGeo(), vColMat, plateXforms, null, { castShadow: false });
+
+  // 3. Upholstered crimson booth divider trim on (0,2) and (0,5) + condiment caddies on booths
+  const vinylMat = getStdMat(0xb91c1c, { roughness: 0.68, flatShading: true });
+  const brassMat = getStdMat(0xd97706, { roughness: 0.44, metalness: 0.25, flatShading: true });
+  const ketchupMat = getStdMat(0xdc2626, { roughness: 0.5, flatShading: true });
+  const mustardMat = getStdMat(0xfacc15, { roughness: 0.5, flatShading: true });
+
+  for (const by of [2, 5]) {
+    const pt = interiorTileToLocal(spec, 0, by);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(S * 0.96, 0.24, 0.26), vinylMat);
+    pad.position.set(pt.x, 1.06, pt.z - 0.14);
+    group.add(pad);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(S * 1.00, 0.05, 0.30), brassMat);
+    rail.position.set(pt.x, 1.19, pt.z - 0.14);
+    group.add(rail);
+
+    // Ketchup + mustard bottles on table edge
+    const tPt = interiorTileToLocal(spec, 0.55, by + 0.55);
+    const kBot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.048, 0.16, 7), ketchupMat);
+    kBot.position.set(tPt.x - 0.08, 0.80, tPt.z);
+    group.add(kBot);
+    const mBot = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.048, 0.15, 7), mustardMat);
+    mBot.position.set(tPt.x + 0.04, 0.795, tPt.z + 0.04);
+    group.add(mBot);
+  }
+}
+
+function buildCeladonHotelDetails(group, spec) {
+  const brassMat = getStdMat(0xd97706, { roughness: 0.42, metalness: 0.26, flatShading: true });
+  const woodMat = getStdMat(0x78350f, { roughness: 0.78, flatShading: true });
+  const sofaMat = getStdMat(0xbe123c, { roughness: 0.82, flatShading: true });
+  const sofaTrimMat = getStdMat(0xfda4af, { roughness: 0.82, flatShading: true });
+  const paperMat = getStdMat(0xf8fafc, { roughness: 0.86, flatShading: true });
+  const glassMat = getStdMat(0xbae6fd, { roughness: 0.3, metalness: 0.12, flatShading: true });
+
+  // 1. Crisp reception desk trim on row y=2 (top surface y = 0.94m)
+  const frontTrim = new THREE.Mesh(new THREE.BoxGeometry(S * 13.8, 0.055, 0.06), brassMat);
+  const deskCenter = interiorTileToLocal(spec, 6.5, 2);
+  frontTrim.position.set(deskCenter.x, 0.78, deskCenter.z + S * 0.435);
+  group.add(frontTrim);
+
+  // Brass service bell + open guest registry right in front of Receptionist Granny at (3,1)
+  const recPt = interiorTileToLocal(spec, 3, 2);
+  const bellBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.10, 0.03, 8), woodMat);
+  bellBase.position.set(recPt.x + 0.24, 0.955, recPt.z + 0.16);
+  group.add(bellBase);
+  const bellDome = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.08, 0.06, 8), brassMat);
+  bellDome.position.set(recPt.x + 0.24, 0.995, recPt.z + 0.16);
+  group.add(bellDome);
+  const ledger = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.28), woodMat);
+  ledger.position.set(recPt.x - 0.18, 0.955, recPt.z + 0.10);
+  group.add(ledger);
+  const ledgerPage = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.24), paperMat);
+  ledgerPage.position.set(recPt.x - 0.18, 0.974, recPt.z + 0.10);
+  group.add(ledgerPage);
+
+  // Symmetrical lobby desk lamps along the long counter
+  for (const lx of [1, 6, 9, 12]) {
+    const lp = interiorTileToLocal(spec, lx, 2);
+    const lBase = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.04, 8), brassMat);
+    lBase.position.set(lp.x, 0.96, lp.z - 0.10);
+    group.add(lBase);
+    const lStem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.24, 6), brassMat);
+    lStem.position.set(lp.x, 1.09, lp.z - 0.10);
+    group.add(lStem);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.14, 0.16, 8), getStdMat(0xfef3c7, { roughness: 0.72, flatShading: true }));
+    shade.position.set(lp.x, 1.24, lp.z - 0.10);
+    group.add(shade);
+  }
+
+  // 2. Non-blocking lounge seating in the open south-east alcove (8..11, 6..7)
+  const loungePt = interiorTileToLocal(spec, 9.5, 6.68);
+  const sofa = new THREE.Group();
+  sofa.position.set(loungePt.x, 0, loungePt.z);
+  group.add(sofa);
+  const sBase = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.30, 0.72), sofaMat);
+  sBase.position.y = 0.22;
+  sBase.castShadow = false;
+  sofa.add(sBase);
+  const sBack = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.42, 0.20), sofaMat);
+  sBack.position.set(0, 0.52, 0.26);
+  sofa.add(sBack);
+  for (const ax of [-1.00, 1.00]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.38, 0.72), woodMat);
+    arm.position.set(ax, 0.36, 0);
+    sofa.add(arm);
+  }
+  const cushion = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.08, 0.50), sofaTrimMat);
+  cushion.position.set(0, 0.39, -0.04);
+  sofa.add(cushion);
+
+  // Flanking lounge armchairs
+  for (const [ax, yaw] of [
+    [8.20, 0.42],
+    [10.80, -0.42],
+  ]) {
+    const ap = interiorTileToLocal(spec, ax, 6.42);
+    const chair = new THREE.Group();
+    chair.position.set(ap.x, 0, ap.z);
+    chair.rotation.y = yaw;
+    group.add(chair);
+    const cBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.28, 0.68), sofaMat);
+    cBase.position.y = 0.20;
+    chair.add(cBase);
+    const cBack = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.38, 0.16), sofaMat);
+    cBack.position.set(0, 0.48, 0.26);
+    chair.add(cBack);
+    const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.48), sofaTrimMat);
+    cSeat.position.set(0, 0.36, -0.03);
+    chair.add(cSeat);
+  }
+
+  // Low glass-topped coffee table in front of the sofa
+  const ctPt = interiorTileToLocal(spec, 9.5, 5.76);
+  const ct = new THREE.Group();
+  ct.position.set(ctPt.x, 0, ctPt.z);
+  group.add(ct);
+  const ctFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 0.56), woodMat);
+  ctFrame.position.y = 0.32;
+  ct.add(ctFrame);
+  const ctGlass = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.024, 0.44), glassMat);
+  ctGlass.position.y = 0.362;
+  ct.add(ctGlass);
+  for (const lx of [-0.50, 0.50]) {
+    for (const lz of [-0.20, 0.20]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.30, 0.06), woodMat);
+      leg.position.set(lx, 0.15, lz);
+      ct.add(leg);
+    }
+  }
+
+  // Small brochure / tea tray accent on the west table (0,4)
+  const wtPt = interiorTileToLocal(spec, 0, 4);
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.028, 0.38), woodMat);
+  tray.position.set(wtPt.x, 0.734, wtPt.z);
+  group.add(tray);
+  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.022, 0.22), paperMat);
+  mag.position.set(wtPt.x - 0.10, 0.758, wtPt.z);
+  mag.rotation.y = 0.2;
+  group.add(mag);
+}
+
+function buildHouseDiningDetails(group, spec, pal, roomId) {
+  const isSchool = roomId === 'viridian_school_house';
+  const chairWood = isSchool ? 0x8b5a2b : pal.tableWood ?? 0x6d4c33;
+  const chairCushion = isSchool ? 0x1e4d3b : 0xb91c1c;
+  const chairGeo = getDiningChairGeo(chairWood, chairCushion);
+  const vColMat = getStdMat(0xffffff, { roughness: 0.78, metalness: 0.04, flatShading: true, vertexColors: true });
+
+  // 4 tucked wooden dining chairs flanking the center 2x2 table (3..4, 3..4)
+  // Centered at ±0.52 tile units from the outer table tile center so seats tuck cleanly below the 0.52m apron.
+  const chairXforms = [];
+  for (const ty of [3, 4]) {
+    const wPt = interiorTileToLocal(spec, 3 - 0.52, ty);
+    chairXforms.push({ x: wPt.x, y: 0, z: wPt.z, ry: Math.PI * 0.5 });
+    const ePt = interiorTileToLocal(spec, 4 + 0.52, ty);
+    chairXforms.push({ x: ePt.x, y: 0, z: ePt.z, ry: -Math.PI * 0.5 });
+  }
+  buildInstancedLayer(group, chairGeo, vColMat, chairXforms, null, { castShadow: false });
+
+  // Warm home table runner + teapot/teacups centerpiece on standard town houses
+  if (!isSchool) {
+    const cPt = interiorTileToLocal(spec, 3.5, 3.5);
+    const runner = new THREE.Mesh(
+      new THREE.BoxGeometry(0.60, 0.016, S * 1.62),
+      getStdMat(0xfef3c7, { roughness: 0.88, flatShading: true })
+    );
+    runner.position.set(cPt.x, 0.728, cPt.z);
+    group.add(runner);
+    const border = new THREE.Mesh(
+      new THREE.BoxGeometry(0.66, 0.010, S * 1.68),
+      getStdMat(0xb91c1c, { roughness: 0.86, flatShading: true })
+    );
+    border.position.set(cPt.x, 0.725, cPt.z);
+    group.add(border);
+
+    const potMat = getStdMat(0xf8fafc, { roughness: 0.55, flatShading: true });
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.16, 8), potMat);
+    pot.position.set(cPt.x, 0.816, cPt.z - 0.06);
+    group.add(pot);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.08, 0.05, 8), getStdMat(0x2563eb, { roughness: 0.55, flatShading: true }));
+    lid.position.set(cPt.x, 0.916, cPt.z - 0.06);
+    group.add(lid);
+    for (const dx of [-0.18, 0.18]) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.075, 7), potMat);
+      cup.position.set(cPt.x + dx, 0.774, cPt.z + 0.14);
+      group.add(cup);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1290,7 +1914,7 @@ function getCreatureModelForObject(roomId, obj) {
   }
   if (obj.sprite === 'SPRITE_FAIRY') {
     if (roomId === 'copycats_house_1f') return { url: '/models/creatures/chanseyjoe.glb', name: 'Chanseyjoe' };
-    return { url: '/models/creatures/clefairyjoe.glb', name: 'Clefairy Doll' };
+    return { url: '/models/creatures/clefairyjoe.glb', name: 'Clefairyjoe Doll' };
   }
   return null;
 }
@@ -1303,7 +1927,7 @@ const CANONICAL_STORY_BY_TEXT_ID = {
     storyFlag: 'got_old_rod',
     giftKeyItemId: 'old_rod',
     label: 'Talk to Fishing Guru (Old Rod)',
-    dialogue: ["I'm the Fishing Guru! I simply looove fishing! Take this OLD ROD and reel in Magikarpjoe from any Kanto water!"],
+    dialogue: ["I'm the Fishing Guru! I simply looove fishing! Take this OLD ROD and reel in Magikarpjoe from any Copolla water!"],
     dialogueSuccess: ["Take this OLD ROD, {PLAYER}! Cast it beside any pond or harbor to hook water Copollamons!"],
     dialogueDone: ["How's that OLD ROD treating you, {PLAYER}? Keep casting!"],
   },
@@ -1316,7 +1940,7 @@ const CANONICAL_STORY_BY_TEXT_ID = {
     label: 'Talk to Fishing Guru (Good Rod)',
     dialogue: ["I'm the Fishing Guru's older brother! Take this GOOD ROD to hook Poliwagjoe, Goldeenjoe, and Krabbyjoe!"],
     dialogueSuccess: ["Here you go, {PLAYER}! This GOOD ROD pulls in much stronger aquatic Copollamons!"],
-    dialogueDone: ["With the GOOD ROD, Kanto's lakes are yours to explore, {PLAYER}!"],
+    dialogueDone: ["With the GOOD ROD, Copolla's lakes are yours to explore, {PLAYER}!"],
   },
   TEXT_ROUTE12SUPERRODHOUSE_FISHING_GURU: {
     id: 'parity_fishing_guru_super_rod',
@@ -1326,7 +1950,7 @@ const CANONICAL_STORY_BY_TEXT_ID = {
     giftKeyItemId: 'super_rod',
     label: 'Talk to Fishing Guru (Super Rod)',
     dialogue: ["I'm the Fishing Guru on Route 12! Take my finest SUPER ROD—it reels in rare Staryujoe and Dratinijoe!"],
-    dialogueSuccess: ["This SUPER ROD is yours, {PLAYER}! Try casting it in deep pools across Kanto!"],
+    dialogueSuccess: ["This SUPER ROD is yours, {PLAYER}! Try casting it in deep pools across Copolla!"],
     dialogueDone: ["Nothing beats fishing off Silence Bridge with a SUPER ROD, eh {PLAYER}?"],
   },
   TEXT_CELADONDINER_GYM_GUIDE: {
@@ -1361,8 +1985,8 @@ const CANONICAL_STORY_BY_TEXT_ID = {
     giftItemId: 'tm31_mimic',
     giftQty: 1,
     label: 'Talk to Copycat (TM31 Mimic)',
-    dialogue: ["Hi! Do you like Copollamon? Oh no, I'm imitating you! Bring me a POKÉ DOLL from Celadon Dept. Store 4F and I'll trade you my favorite TM31 MIMIC!"],
-    dialogueSuccess: ["Ooh, a POKÉ DOLL! Thank you, {PLAYER}! Here—take my favorite TM31 MIMIC!"],
+    dialogue: ["Hi! Do you like Copollamon? Oh no, I'm imitating you! Bring me a JOE DOLL from Celadon Dept. Store 4F and I'll trade you my favorite TM31 MIMIC!"],
+    dialogueSuccess: ["Ooh, a JOE DOLL! Thank you, {PLAYER}! Here—take my favorite TM31 MIMIC!"],
     dialogueDone: ["\"Thanks, Copycat!\" ...Haha, I'm still mimicking you, {PLAYER}!"],
   },
   TEXT_ROUTE2GATE_OAKS_AIDE: {
@@ -1424,7 +2048,7 @@ function getObjectDialogue(roomId, obj, spec) {
       modelUrl: '/models/npcs/mr_fuji.glb',
       label: 'Talk to Badge House Elder',
       dialogue: [
-        'Welcome to the Cerulean Badge House! Only trainers who respect the 8 Kanto Gym Badges truly understand Copollamon mastery.',
+        'Welcome to the Cerulean Badge House! Only trainers who respect the 8 Copolla Gym Badges truly understand Copollamon mastery.',
         'BOULDER, CASCADE, THUNDER, RAINBOW, SOUL, MARSH, VOLCANO, and EARTH—each badge unlocks greater HM prowess and obedience!',
       ],
     };
@@ -1463,7 +2087,7 @@ function getObjectDialogue(roomId, obj, spec) {
       name: 'Cable Link Partner Joe',
       modelUrl: '/models/npcs/rival.glb',
       label: 'Talk to Cable Link Partner',
-      dialogue: ['The Cable Club Trade Center links trainers across Kanto! Check the link terminal on the counter to sync trades!'],
+      dialogue: ['The Cable Club Trade Center links trainers across Copolla! Check the link terminal on the counter to sync trades!'],
     };
   }
   if (tid.includes('VIRIDIANSCHOOLHOUSE')) {
@@ -1481,7 +2105,7 @@ function getObjectDialogue(roomId, obj, spec) {
   }
   if (tid.includes('ROUTE22GATE_GUARD')) {
     return {
-      dialogue: ['Beyond this gate lies Victory Road and the Indigo Plateau! Only trainers with all 8 Kanto Gym Badges may pass!'],
+      dialogue: ['Beyond this gate lies Victory Road and the Indigo Plateau! Only trainers with all 8 Copolla Gym Badges may pass!'],
     };
   }
   if (tid.includes('GUARD')) {
@@ -1498,7 +2122,7 @@ function getObjectDialogue(roomId, obj, spec) {
         tid.includes('SPEARY')
           ? '"SPEARY the Spearowjoe: fast on the wing, and always hungry for berries!"'
           : tid.includes('VERMILIONPIDGEY')
-          ? '"Dear Copollamon Trainer—our Pidgeyjoe is delivering airmail across Kanto!"'
+          ? '"Dear Copollamon Trainer—our Pidgeyjoe is delivering airmail across Copolla!"'
           : '"All Copollamons in this house are registered and cared for with Prof. Joe’s love!"',
       ],
     };
@@ -1513,7 +2137,7 @@ function getObjectDialogue(roomId, obj, spec) {
     return { dialogue: ['Speary: "Spearow-joe!" (It flutters happily around the room!)'] };
   }
   if (tid.includes('PIDGEY')) {
-    return { dialogue: ['Pidgeyjoe: "Pidgey-coo!" (It hops near the letter!)'] };
+    return { dialogue: ['Pidgeyjoe: "Pidgey-joe!" (It hops near the letter!)'] };
   }
   if (tid.includes('DODUO')) {
     return { dialogue: ['Doduojoe: "Giiih! Two heads are better than one at mimicking Copycat!"'] };
@@ -1544,7 +2168,7 @@ function getObjectDialogue(roomId, obj, spec) {
     return {
       dialogue:
         obj.sprite === 'SPRITE_GRANNY'
-          ? ['Welcome to Celadon Hotel! Our rooms are booked solid—even by visiting Game Freak staff!']
+          ? ['Welcome to Celadon Hotel! Our rooms are booked solid—even by visiting Copollaverse Studio staff!']
           : ['Nothing beats resting up at Celadon Hotel after exploring Route 7!'],
     };
   }
@@ -1574,7 +2198,7 @@ function getObjectDialogue(roomId, obj, spec) {
     return { dialogue: ['Trainers come here hoping to trade Copollamons—traded partners even grow faster in battle!'] };
   }
   return {
-    dialogue: [`Welcome to ${spec.title || roomId}, {PLAYER}! Enjoy your adventure across Kanto!`],
+    dialogue: [`Welcome to ${spec.title || roomId}, {PLAYER}! Enjoy your adventure across Copolla!`],
   };
 }
 
@@ -1599,7 +2223,7 @@ function getBgEventInfo(roomId, bg) {
   if (tid.includes('SNES')) {
     return {
       name: 'Super NES',
-      label: 'Inspect SNES Console',
+      label: 'Inspect Retro Console',
       dialogue: ['Copycat is playing a Super NES game! A Mario-style racer zooms across the CRT screen!'],
     };
   }
@@ -1628,7 +2252,7 @@ function getBgEventInfo(roomId, bg) {
     return {
       name: 'Trainer Tips Sign',
       label: 'Read Trainer Tips',
-      dialogue: ['TRAINER TIPS! Rare Kanto Copollamons lurk deep in the tall grass—stock up on Ultra Joeballs!'],
+      dialogue: ['TRAINER TIPS! Rare Copolla Copollamons lurk deep in the tall grass—stock up on Ultra Joeballs!'],
     };
   }
   return {
@@ -1817,7 +2441,7 @@ function populateParityEntities(interiors, room, spec, tiles) {
     const p = interiorTileToLocal(spec, pt.x, pt.y);
     const yaw = obj.dir && obj.dir !== 'NONE' ? dirStrToYaw(obj.dir) : pickOpenAdjacentYaw(tiles, w, h, pt.x, pt.y, 0);
     const modelUrl = info.modelUrl || SPRITE_MODEL_MAP[obj.sprite] || '/models/npcs/trainer_scout.glb';
-    const npcName = info.name || SPRITE_NAME_MAP[obj.sprite] || 'Kanto Resident Joe';
+    const npcName = info.name || SPRITE_NAME_MAP[obj.sprite] || 'Copolla Resident Joe';
 
     interiors._addNpcEntity(room, {
       id: `${room.id}_npc_${i}`,
@@ -1890,12 +2514,12 @@ function populateParityEntities(interiors, room, spec, tiles) {
       x: tp.x,
       z: tp.z,
       interactRadius: 2.8,
-      label: 'Blue Version Link Trade Terminal',
+      label: 'Link Trade Terminal',
       npc: {
         id: 'trade_center_link_terminal',
-        name: 'Blue Version Link Trade Terminal',
+        name: 'Link Trade Terminal',
         dialogue: [
-          'LINK TERMINAL — BLUE VERSION. Offline Cable Club trade ready: pick a Copollamon to swap with a visiting Blue Version trainer.',
+          'LINK TERMINAL — ALL-JOE CABLE CLUB. Offline Cable Club trade ready: pick a Copollamon to swap with a visiting partner trainer.',
         ],
       },
     });
@@ -2048,10 +2672,20 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
       }
     }
   } else if (roomId === 'copycats_house_2f') {
+    skipPropCoord.add('0,1');
+    skipPropCoord.add('1,0');
+    skipPropCoord.add('2,0');
+    skipPropCoord.add('1,1');
+    skipPropCoord.add('2,1');
     skipPropCoord.add('0,6');
     skipPropCoord.add('0,7');
     skipPropCoord.add('3,4');
     skipPropCoord.add('3,5');
+    skipPropCoord.add('6,6');
+    skipPropCoord.add('6,7');
+  } else if (roomId === 'viridian_school_house') {
+    skipPropCoord.add('3,0');
+    skipPropCoord.add('4,0');
   }
 
   // Hero GLB layout (gate binoculars, link machines, ...)
@@ -2081,6 +2715,23 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
   const wallWainscotXforms = [];
   const wallCorniceXforms = [];
   const wallDeepXforms = [];
+  const cutWallXforms = [];
+  const cutWallCapXforms = [];
+  const openCurbXforms = [];
+  const openCurbCornerXforms = [];
+  const isOutdoorParity =
+    isForest || isSafariPark || isCavern || isShipPort || roomId === 'vermilion_dock' || roomId.endsWith('_roof');
+  const wallDetailTiles = wallTextured ? new Uint8Array(tiles) : null;
+  const isSouthCutawayWall = (tx, ty) => {
+    if (isOutdoorParity || ty < spec.h - 2) return false;
+    const n1 = tileAt(tiles, spec.w, spec.h, tx, ty - 1);
+    if (!isWallOrVoid(n1) && n1 !== PARITY_TILES.WATER) return true;
+    if (ty === spec.h - 1 && n1 === PARITY_TILES.WALL) {
+      const n2 = tileAt(tiles, spec.w, spec.h, tx, ty - 2);
+      if (!isWallOrVoid(n2) && n2 !== PARITY_TILES.WATER) return true;
+    }
+    return false;
+  };
   const cavernPlinthXforms = [];
   const cavernSpireXforms = [];
   const forestBedXforms = [];
@@ -2096,6 +2747,8 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
   const waterCurbXforms = [];
   const bollardXforms = [];
   const counterXforms = [];
+  const guardCounterXforms = [];
+  const guardBlotterXforms = [];
   const tableXforms = [];
   const shelfXforms = [];
   const plantXforms = [];
@@ -2126,7 +2779,7 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
       if (t === PARITY_TILES.WALL) {
         let adjOpen = false;
         let nearOpen = false;
-        for (let oy = -2; oy <= 2 && !nearOpen; oy++) {
+        for (let oy = -2; oy <= 2 && !adjOpen; oy++) {
           for (let ox = -2; ox <= 2; ox++) {
             if (!isWallOrVoid(tileAt(tiles, spec.w, spec.h, tx + ox, ty + oy))) {
               nearOpen = true;
@@ -2192,7 +2845,25 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
           // Low concrete seawall / harbor pilings so ocean view stays open
           wallEdgeXforms.push({ x, y: 0.36, z });
           wallCorniceXforms.push({ x, y: 0.76, z });
+        } else if (isGuardCounterTile(roomId, tx, ty, t)) {
+          const ry = getGuardCounterYaw(roomId, ty);
+          floorXforms.push({ x, y: -0.21, z });
+          floorColors.push((tx + ty) % 2 === 0 ? pal.floorTintA : pal.floorTintB);
+          guardCounterXforms.push({ x, y: 0, z, ry });
+          const blotterTile = getGuardDeskBlotterTile(roomId);
+          if (blotterTile && blotterTile.x === tx && blotterTile.y === ty) {
+            guardBlotterXforms.push({ x, y: 0.95, z, ry });
+          }
+          if (wallDetailTiles) wallDetailTiles[ty * spec.w + tx] = PARITY_TILES.VOID;
+          continue;
         } else {
+          if (isSouthCutawayWall(tx, ty)) {
+            cutWallXforms.push({ x, y: 0.03, z });
+            wallBaseboardXforms.push({ x, y: 0.10, z });
+            cutWallCapXforms.push({ x, y: 0.515, z });
+            if (wallDetailTiles) wallDetailTiles[ty * spec.w + tx] = PARITY_TILES.VOID;
+            continue;
+          }
           if (nearOpen) {
             wallEdgeXforms.push({ x, y: 0.815, z });
             if (adjOpen) {
@@ -2205,6 +2876,27 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
           }
         }
         continue;
+      }
+
+      // Close copycats_house_2f north wall continuously across (0..2, 0) behind the PC & desk (collision unchanged)
+      if (roomId === 'copycats_house_2f' && ty === 0 && tx >= 0 && tx <= 2) {
+        wallEdgeXforms.push({ x, y: 0.815, z });
+        wallBaseboardXforms.push({ x, y: 0.10, z });
+        wallWainscotXforms.push({ x, y: 0.88, z });
+        wallCorniceXforms.push({ x, y: 2.04, z });
+        if (wallDetailTiles) wallDetailTiles[ty * spec.w + tx] = PARITY_TILES.WALL;
+        continue;
+      }
+
+      if (!isOutdoorParity && !warpHere) {
+        const openW = tileAt(tiles, spec.w, spec.h, tx - 1, ty) === PARITY_TILES.VOID;
+        const openE = tileAt(tiles, spec.w, spec.h, tx + 1, ty) === PARITY_TILES.VOID;
+        const openS = tileAt(tiles, spec.w, spec.h, tx, ty + 1) === PARITY_TILES.VOID;
+        if (openW) openCurbXforms.push({ x: x - S * 0.5 - 0.09, y: 0.16, z, ry: Math.PI * 0.5 });
+        if (openE) openCurbXforms.push({ x: x + S * 0.5 + 0.09, y: 0.16, z, ry: Math.PI * 0.5 });
+        if (openS) openCurbXforms.push({ x, y: 0.16, z: z + S * 0.5 + 0.09, ry: 0 });
+        if (openW && openS) openCurbCornerXforms.push({ x: x - S * 0.5 - 0.09, y: 0.16, z: z + S * 0.5 + 0.09 });
+        if (openE && openS) openCurbCornerXforms.push({ x: x + S * 0.5 + 0.09, y: 0.16, z: z + S * 0.5 + 0.09 });
       }
 
       if (t === PARITY_TILES.WATER) {
@@ -2289,10 +2981,10 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
         const yaw = getPropFacingYaw(tiles, spec.w, spec.h, tx, ty, 0);
         if (!heroSuppressed(tx, ty)) counterXforms.push({ x, y: 0, z, ry: yaw });
       } else if (t === PARITY_TILES.TABLE) {
-        if (!heroSuppressed(tx, ty)) tableXforms.push({ x, y: 0, z });
+        if (!skipPropCoord.has(coordKey) && !heroSuppressed(tx, ty)) tableXforms.push({ x, y: 0, z });
       } else if (t === PARITY_TILES.SHELF) {
         const yaw = getPropFacingYaw(tiles, spec.w, spec.h, tx, ty, 0);
-        if (!heroSuppressed(tx, ty)) shelfXforms.push({ x, y: 0, z, ry: yaw });
+        if (!skipPropCoord.has(coordKey) && !heroSuppressed(tx, ty)) shelfXforms.push({ x, y: 0, z, ry: yaw });
       } else if (t === PARITY_TILES.PROP && !skipPropCoord.has(coordKey) && !heroSuppressed(tx, ty)) {
         if (binocularCoords.has(coordKey)) {
           binocularXforms.push({ x, y: 0, z, ry: 0 });
@@ -2384,12 +3076,22 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
     buildInstancedLayer(grp, sharedGeo('wallWain', () => new THREE.BoxGeometry(S * 1.018, 0.08, S * 1.018)), wallMats.wainscot, wallWainscotXforms);
     buildInstancedLayer(grp, sharedGeo('wallCornice', () => new THREE.BoxGeometry(S * 1.036, 0.12, S * 1.036)), wallMats.cornice, wallCorniceXforms, null, { castShadow: false });
     buildInstancedLayer(grp, sharedGeo('wallDeep', () => new THREE.BoxGeometry(S * 1.004, 2.48, S * 1.004)), wallMats.wallDeep, wallDeepXforms, null, { receiveShadow: false });
+    if (cutWallXforms.length) {
+      buildInstancedLayer(grp, sharedGeo('cutWall', () => new THREE.BoxGeometry(S * 1.002, 0.90, S * 1.002)), wallMats.wainscot, cutWallXforms, null, { castShadow: false });
+      buildInstancedLayer(grp, sharedGeo('cutWallCap', () => new THREE.BoxGeometry(S * 1.044, 0.07, S * 1.044)), wallMats.cornice, cutWallCapXforms, null, { castShadow: false });
+    }
+    if (openCurbXforms.length) {
+      buildInstancedLayer(grp, sharedGeo('openCurb', () => new THREE.BoxGeometry(S * 1.004, 0.36, 0.18)), wallMats.baseboard, openCurbXforms, null, { castShadow: false });
+    }
+    if (openCurbCornerXforms.length) {
+      buildInstancedLayer(grp, sharedGeo('openCurbCorner', () => new THREE.BoxGeometry(0.18, 0.36, 0.18)), wallMats.baseboard, openCurbCornerXforms, null, { castShadow: false });
+    }
     if (wallTextured) {
       // wallDeep box: y 0.82, h 2.48 -> top 2.06; plate (h 0.024) rests flush on it at 2.072
       decorateArchitecturalWalls(grp, {
         roomId,
         spec,
-        tiles,
+        tiles: wallDetailTiles || tiles,
         tileSize: S,
         halfW,
         halfD,
@@ -2418,6 +3120,10 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
 
   const vColMat = getStdMat(0xffffff, { roughness: 0.78, metalness: 0.05, flatShading: true, vertexColors: true });
   buildInstancedLayer(grp, getCounterGeo(pal), vColMat, counterXforms, null, { castShadow: true });
+  if (guardCounterXforms.length) {
+    buildInstancedLayer(grp, getGuardCounterGeo(pal), vColMat, guardCounterXforms, null, { castShadow: true });
+    buildInstancedLayer(grp, getGuardBlotterGeo(), vColMat, guardBlotterXforms, null, { castShadow: false });
+  }
   buildInstancedLayer(grp, getTableGeo(pal), vColMat, tableXforms, null, { castShadow: true });
   buildInstancedLayer(grp, getShelfGeo(pal), vColMat, shelfXforms, null, { castShadow: true });
   buildInstancedLayer(grp, getPlantGeo(pal.accent), vColMat, plantXforms, null, { castShadow: false });
@@ -2444,6 +3150,25 @@ export function buildExactPokeredParityRoom(interiors, roomId, idx, spec) {
     heroSwaps.truck = buildPickupTruckMesh(grp, truckPt.x, truckPt.z);
   } else if (roomId === 'copycats_house_2f') {
     heroSwaps.tv = buildCopycatBedAndSnes(grp, spec);
+    buildCopycatDeskAndPlant(grp, spec, pal);
+  } else if (roomId === 'viridian_school_house') {
+    buildViridianSchoolDetails(grp, spec, pal);
+    buildHouseDiningDetails(grp, spec, pal, roomId);
+  } else if (roomId === 'celadon_diner') {
+    buildCeladonDinerDetails(grp, spec);
+  } else if (roomId === 'celadon_hotel') {
+    buildCeladonHotelDetails(grp, spec);
+    const hp = interiorTileToLocal(spec, Math.floor(spec.w * 0.5), 0);
+    const hostPortrait = createFramedJoePortrait('hotel_host', { scale: 0.9 });
+    hostPortrait.position.set(hp.x, 1.5, hp.z + S * 0.5 + 0.03);
+    grp.add(hostPortrait);
+  } else if (roomId === 'safari_zone_gate') {
+    const sp = interiorTileToLocal(spec, Math.floor(spec.w * 0.35), 0);
+    const wardenPortrait = createFramedJoePortrait('safari_warden', { scale: 0.9 });
+    wardenPortrait.position.set(sp.x, 1.5, sp.z + S * 0.5 + 0.03);
+    grp.add(wardenPortrait);
+  } else if (spec.tileset === 'HOUSE') {
+    buildHouseDiningDetails(grp, spec, pal, roomId);
   }
 
   // Build warps & spawns

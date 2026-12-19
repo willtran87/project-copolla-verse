@@ -9,6 +9,7 @@ const {
   getDisplayName,
   applyRareCandy,
   awardCreatureXp,
+  getEvolutionLearnedMoves,
   TM_MOVES,
   canLearnTm,
 } = creaturesMod;
@@ -2086,6 +2087,8 @@ function getTrainerBattleTrack(trainer) {
 }
 
 function enterOpening() {
+  hmFieldBusy = false;
+  fishingBusy = false;
   closeAllModals();
   dialogueUI?.close();
   hud?.setDarkCaveMode?.(false);
@@ -2105,6 +2108,8 @@ function enterOpening() {
 }
 
 async function enterProfIntro() {
+  hmFieldBusy = false;
+  fishingBusy = false;
   closeAllModals();
   hud?.setDarkCaveMode?.(false);
   state.mode = 'PROF_INTRO';
@@ -2206,10 +2211,9 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
         playerName: state.playerName,
         onGiveParcel: () => {
           ensureStateSet('storyFlags').add('got_oaks_parcel');
-          if (!Array.isArray(state.keyItems)) state.keyItems = [];
-          if (!state.keyItems.includes('oaks_parcel')) {
-            state.keyItems.push('oaks_parcel');
-          }
+          addKeyItem('oaks_parcel');
+          syncOverworldState();
+          syncInteriorsState();
           audio.playCatchSuccess?.() ?? audio.playSelect();
           saveGame(false);
           hud.setToast("Received PROF. JOE'S PARCEL! Deliver it to Prof. Joe in Pallet Town.");
@@ -2501,19 +2505,16 @@ function collectPendingEvolutions(rawPending) {
       const targetId = entry?.toSpeciesId || entry?.targetSpeciesId || entry?.speciesId;
       if (creature && targetId && SPECIES[targetId] && creature.speciesId !== targetId && !seenUids.has(creature.uid)) {
         seenUids.add(creature.uid);
-        queue.push({ creature, toSpeciesId: targetId });
+        queue.push({
+          creature,
+          toSpeciesId: targetId,
+          levelsGained: Math.max(1, Number(entry?.levelsGained) || 1),
+          canCancel: entry?.canCancel !== false,
+        });
       }
     }
   }
 
-  // Fallback check on party in case XP pushed a creature past its evolution threshold
-  for (const c of state.party) {
-    const evo = SPECIES[c.speciesId]?.evolvesTo;
-    if (evo && c.level >= evo.level && SPECIES[evo.speciesId] && !seenUids.has(c.uid)) {
-      seenUids.add(c.uid);
-      queue.push({ creature: c, toSpeciesId: evo.speciesId });
-    }
-  }
   return queue;
 }
 
@@ -2581,6 +2582,13 @@ async function runEvolutionQueue(queue, onAllDone) {
       state.joedexSeen.add(evolvedSpeciesId);
       hud?.setToast(`${getDisplayName(next.creature)} registered to Joedex!`);
       saveGame(false);
+      const evoMoves = getEvolutionLearnedMoves(next.creature, {
+        levelsGained: next.levelsGained || 1,
+      });
+      if (evoMoves.length > 0) {
+        runMoveLearnQueue(evoMoves, () => runEvolutionQueue(queue, onAllDone));
+        return;
+      }
     }
     runEvolutionQueue(queue, onAllDone);
   }, { canCancel: next.canCancel !== false });
@@ -2655,8 +2663,8 @@ function handleBattleEnd(res = {}) {
         ensureStateSet('storyFlags').add('marowak_calmed');
         state.storyFlags.add('tower_marowak_calmed');
         postCutsceneFn = () => interiors?.playTowerMarowakAscend?.();
-      } else if (meta.staticId === 'static_snorlax_r16' || meta.staticId === 'static_snorlax_r12') {
-        overworld.markStaticDefeated?.(meta.staticId);
+      } else if (meta.staticId === 'static_snorlax_r16' || meta.staticId === 'static_snorlax_r12' || meta.staticId === 'static_snorlax') {
+        overworld.markStaticDefeated?.(meta.staticId, { deferHide: true });
         postCutsceneFn = () => overworld?.playSnorlaxDeparture?.(meta.staticId);
       } else {
         overworld.markStaticDefeated?.(meta.staticId);
@@ -2679,8 +2687,8 @@ function handleBattleEnd(res = {}) {
         ensureStateSet('storyFlags').add('marowak_calmed');
         state.storyFlags.add('tower_marowak_calmed');
         postCutsceneFn = () => interiors?.playTowerMarowakAscend?.();
-      } else if (meta.staticId === 'static_snorlax_r16' || meta.staticId === 'static_snorlax_r12') {
-        overworld.markStaticDefeated?.(meta.staticId);
+      } else if (meta.staticId === 'static_snorlax_r16' || meta.staticId === 'static_snorlax_r12' || meta.staticId === 'static_snorlax') {
+        overworld.markStaticDefeated?.(meta.staticId, { deferHide: true });
         postCutsceneFn = () => overworld?.playSnorlaxDeparture?.(meta.staticId);
       } else {
         overworld.markStaticDefeated?.(meta.staticId);
@@ -2693,19 +2701,6 @@ function handleBattleEnd(res = {}) {
       overworld.markStaticDefeated?.('static_mewtwo');
       overworld.markLegendaryDefeated?.();
     }
-  } else if (outcome === 'calmed_doll' || res.calmedWithDoll) {
-    if (state.activeWildRef) {
-      overworld.markWildDefeated(state.activeWildRef);
-    }
-    if (meta?.staticId === 'tower_marowak') {
-      ensureStateSet('defeatedStatics').add('tower_marowak');
-      ensureStateSet('storyFlags').add('marowak_calmed');
-      state.storyFlags.add('tower_marowak_calmed');
-      postCutsceneFn = () => interiors?.playTowerMarowakAscend?.();
-      syncInteriorsState();
-      hud.setToast("Tossed a Joe Doll! Marowakjoe's spirit was calmed!");
-    }
-  } else if (outcome === 'blackout') {
     const wonTrainerId = trainerId || meta?.trainer?.id;
     if (wonTrainerId) {
       const tr = TRAINERS[wonTrainerId] || meta?.trainer;
@@ -2737,6 +2732,9 @@ function handleBattleEnd(res = {}) {
       if (wonTrainerId === 'nugget_bridge_rocket' && !state.storyFlags?.has?.('got_nugget_bridge_prize')) {
         ensureStateSet('storyFlags').add('got_nugget_bridge_prize');
         state.bag.joe_nugget = (state.bag.joe_nugget ?? 0) + 1;
+      }
+      if (wonTrainerId === 'silph_giovanni') {
+        ensureStateSet('storyFlags').add('silph_saved');
       }
       const giftedKeyItemId = tr?.giftKeyItemId || null;
       const newlyEarnedKeyItem = Boolean(giftedKeyItemId && !hasKeyItem(giftedKeyItemId));
@@ -2833,6 +2831,18 @@ function handleBattleEnd(res = {}) {
     } else if (payDayBonus > 0) {
       hud.setToast(`Picked up ₽${payDayBonus.toLocaleString()} scattered by Pay Day!`);
     }
+  } else if (outcome === 'calmed_doll' || res.calmedWithDoll) {
+    if (state.activeWildRef) {
+      overworld.markWildDefeated(state.activeWildRef);
+    }
+    if (meta?.staticId === 'tower_marowak') {
+      ensureStateSet('defeatedStatics').add('tower_marowak');
+      ensureStateSet('storyFlags').add('marowak_calmed');
+      state.storyFlags.add('tower_marowak_calmed');
+      postCutsceneFn = () => interiors?.playTowerMarowakAscend?.();
+      syncInteriorsState();
+      hud.setToast("Tossed a Joe Doll! Marowakjoe's spirit was calmed!");
+    }
   } else if (outcome === 'blackout') {
     const failedTrainerId = trainerId || meta?.trainer?.id;
     if (failedTrainerId === 'rival_lab') {
@@ -2887,14 +2897,14 @@ function handleBattleEnd(res = {}) {
         ],
       };
     }
-  } else if (outcome === 'run') {
+  } else if (outcome === 'ran' || outcome === 'run') {
     const isSnorlaxRun =
       meta?.staticId === 'static_snorlax' ||
       meta?.staticId === 'static_snorlax_r16' ||
       meta?.staticId === 'static_snorlax_r12';
     if (isSnorlaxRun) {
       ensureStateSet('defeatedStatics').add(meta.staticId);
-      overworld.markStaticDefeated?.(meta.staticId);
+      overworld.markStaticDefeated?.(meta.staticId, { deferHide: true });
       postCutsceneFn = () => overworld?.playSnorlaxDeparture?.(meta.staticId);
       postDialog = {
         speaker: 'Snorlajoe',
@@ -3083,6 +3093,9 @@ function startFishingWithRod(rodId = 'old_rod') {
         onComplete: () => {
           fishingBusy = false;
           startWildEncounter(enc.speciesId, enc.level, null, { mode: 'wild', biome: 'water' });
+        },
+        onCancel: () => {
+          fishingBusy = false;
         },
       });
     } finally {
@@ -3453,7 +3466,9 @@ function handlePoisonStep() {
   if (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') return;
   if (isRoomTransitioning || isBattleTransitioning || dialogueUI?.isOpen) return;
   if (!Array.isArray(state.party) || state.party.length === 0) return;
-  const poisoned = state.party.filter((c) => c && c.hp > 0 && c.status === 'poison');
+  const poisoned = state.party.filter(
+    (c) => c && c.hp > 0 && (c.status === 'poison' || c.status === 'toxic')
+  );
   if (poisoned.length === 0) return;
   const faintedNames = [];
   for (const c of poisoned) {
@@ -3976,7 +3991,7 @@ function handleInteract(prompt) {
       });
       return;
     }
-    if (!state.storyFlags.has('silph_masterball') && !state.storyFlags.has('silph_saved')) {
+    if (!state.storyFlags.has('silph_masterball')) {
       state.storyFlags.add('silph_masterball');
       state.storyFlags.add('silph_saved');
       state.bag.master_joeball = (state.bag.master_joeball ?? 0) + 1;
@@ -4223,6 +4238,12 @@ function handleInteract(prompt) {
   }
 
   if (prompt.kind === 'heal') {
+    if (prompt.npc?.id === 'tower_purify_pad') {
+      healParty();
+      hud.setToast('Purified Sanctuary healed your Copollamons to full HP!');
+      hud.render(state);
+      return;
+    }
     if (isRoomTransitioning) return;
     audio.playDialog?.() ?? audio.playSelect();
     dialogueUI.show({
@@ -4242,12 +4263,17 @@ function handleInteract(prompt) {
               if (state.mode === 'INTERIOR') {
                 state.lastHealCenterDoorId = interiors?.getExitReturnDoorId?.() || 'joe_center';
               }
+              hud.setToast("Okay, I'll take your Copollamons for a few seconds...");
+              hud.render(state);
               const partyCount = Math.max(1, Math.min(6, state.party?.length || 1));
               for (let i = 0; i < partyCount; i++) {
                 audio.playBallClick?.();
                 await new Promise((r) => setTimeout(r, 240));
               }
               healParty();
+              saveGame(false);
+              hud.setToast('Party restored to full HP & PP!');
+              hud.render(state);
               await new Promise((r) => setTimeout(r, 2350));
             } finally {
               isRoomTransitioning = false;
@@ -4362,6 +4388,9 @@ function handleInteract(prompt) {
             hmFieldBusy = false;
           }
         },
+        onCancel: () => {
+          hmFieldBusy = false;
+        },
       });
       return;
     }
@@ -4410,6 +4439,9 @@ function handleInteract(prompt) {
             hmFieldBusy = false;
           }
         },
+        onCancel: () => {
+          hmFieldBusy = false;
+        },
       });
       return;
     }
@@ -4450,6 +4482,9 @@ function handleInteract(prompt) {
           } finally {
             hmFieldBusy = false;
           }
+        },
+        onCancel: () => {
+          hmFieldBusy = false;
         },
       });
       return;
@@ -4742,10 +4777,7 @@ function handleInteract(prompt) {
       !state.storyFlags.has('delivered_oaks_parcel')
     ) {
       state.storyFlags.add('got_oaks_parcel');
-      if (!Array.isArray(state.keyItems)) state.keyItems = [];
-      if (!state.keyItems.includes('oaks_parcel')) {
-        state.keyItems.push('oaks_parcel');
-      }
+      addKeyItem('oaks_parcel');
       audio.playCatchSuccess?.() ?? audio.playSelect();
       saveGame(false);
       hud.setToast("Received PROF. JOE'S PARCEL! Deliver it to Prof. Joe in Pallet Town.");
@@ -5511,9 +5543,7 @@ function handleInteract(prompt) {
       }
       if (state.storyFlags.has('got_oaks_parcel') && !state.storyFlags.has('delivered_oaks_parcel')) {
         state.storyFlags.add('delivered_oaks_parcel');
-        if (Array.isArray(state.keyItems)) {
-          state.keyItems = state.keyItems.filter((k) => k !== 'oaks_parcel');
-        }
+        removeKeyItem('oaks_parcel');
         state.bag.joeball = (state.bag.joeball ?? 0) + 5;
         audio.playCatchSuccess?.() ?? audio.playSelect();
         syncOverworldState();
@@ -5728,10 +5758,16 @@ function handleInteract(prompt) {
                   staticId,
                 });
               },
+              onCancel: () => {
+                hmFieldBusy = false;
+              },
             });
           } finally {
             if (!handedToWakeDialogue) hmFieldBusy = false;
           }
+        },
+        onCancel: () => {
+          hmFieldBusy = false;
         },
       });
       return;
@@ -5927,6 +5963,9 @@ function triggerFlashFieldMove(userLabel) {
         hmFieldBusy = false;
       }
     },
+    onCancel: () => {
+      hmFieldBusy = false;
+    },
   });
   return true;
 }
@@ -5961,6 +6000,12 @@ function useItemInOverworld(itemId, partyIdx) {
   if (!item || count <= 0) return false;
 
   if (item.repelSteps) {
+    if ((state.repelSteps ?? 0) > 0) {
+      audio.playBump?.() ?? audio.playDialog?.();
+      hud.setToast("REPEL's effect still lingers!");
+      hud.render(state);
+      return false;
+    }
     state.bag[itemId] = count - 1;
     state.repelSteps = Math.max(state.repelSteps ?? 0, item.repelSteps);
     syncOverworldState();
@@ -5999,8 +6044,20 @@ function useItemInOverworld(itemId, partyIdx) {
   }
 
   if (item.rareCandy) {
-    state.bag[itemId] = count - 1;
+    if ((creature.level ?? 1) >= 100) {
+      audio.playBump?.() ?? audio.playDialog?.();
+      hud.setToast(`${getDisplayName(creature)} is already at Lv.100!`);
+      hud.render(state);
+      return false;
+    }
     const candyRes = applyRareCandy(creature);
+    if (!candyRes?.leveledUp) {
+      audio.playBump?.() ?? audio.playDialog?.();
+      hud.setToast(`${getDisplayName(creature)} is already at Lv.100!`);
+      hud.render(state);
+      return false;
+    }
+    state.bag[itemId] = count - 1;
     audio.playLevelUp?.() ?? audio.playHeal();
     syncOverworldState();
     hud.setToast(`${getDisplayName(creature)} grew to Lv.${creature.level}!`);
@@ -6018,9 +6075,14 @@ function useItemInOverworld(itemId, partyIdx) {
           : 'keep';
       bagUI?.close();
       const afterMoves = () => {
-        const evoQueue = collectPendingEvolutions(
-          evoTarget ? [{ creature, toSpeciesId: evoTarget }] : []
-        );
+        const evoQueue = evoTarget
+          ? collectPendingEvolutions([{ creature, toSpeciesId: evoTarget, levelsGained: 1 }])
+          : [];
+        if (evoQueue.length === 0) {
+          saveGame(false);
+          hud.render(state);
+          return;
+        }
         runEvolutionQueue(evoQueue, () => {
           if (returnRoom) {
             enterInterior(returnRoom, returnRoomPos, returnDoorId);
@@ -6066,17 +6128,74 @@ function useItemInOverworld(itemId, partyIdx) {
         used = true;
       }
     }
-    if (item.curesStatusType && creature.status === item.curesStatusType) {
+    if (item.vitaminStat) {
+      const stat = item.vitaminStat;
+      if (stat === 'pp') {
+        if (!Array.isArray(creature.moves) || !creature.moves.some((m) => (m.ppUps ?? 0) < 3)) {
+          return false;
+        }
+        for (const m of creature.moves) {
+          if ((m.ppUps ?? 0) >= 3) continue;
+          const base = m.basePp ?? m.maxPp ?? 15;
+          m.basePp = base;
+          const gain = Math.max(1, Math.floor(base / 5));
+          m.maxPp = Math.min(64, (m.maxPp ?? base) + gain);
+          m.pp = Math.min(m.maxPp, (m.pp ?? m.maxPp) + gain);
+          m.ppUps = (m.ppUps ?? 0) + 1;
+          used = true;
+        }
+      } else {
+        const curUses = Number(creature.vitaminUses?.[stat]) || 0;
+        if (curUses >= 10) return false;
+        creature.vitaminUses = { ...(creature.vitaminUses || {}), [stat]: curUses + 1 };
+        if (stat === 'hp') {
+          creature.maxHp = (creature.maxHp || 20) + 4;
+          creature.hp = Math.min(creature.maxHp, (creature.hp || 0) + 4);
+          used = true;
+        } else if (stat === 'atk') {
+          creature.atk = (creature.atk || 10) + 3;
+          used = true;
+        } else if (stat === 'def') {
+          creature.def = (creature.def || 10) + 3;
+          used = true;
+        } else if (stat === 'spd') {
+          creature.spd = (creature.spd || 10) + 3;
+          used = true;
+        } else if (stat === 'sp') {
+          creature.spAtk = (creature.spAtk || 10) + 3;
+          creature.spDef = (creature.spDef || 10) + 3;
+          used = true;
+        } else {
+          return false;
+        }
+      }
+    }
+    if (
+      item.curesStatusType &&
+      (creature.status === item.curesStatusType ||
+        (item.curesStatusType === 'poison' && creature.status === 'toxic'))
+    ) {
       creature.status = null;
       creature.statusTurns = 0;
       used = true;
     }
     if (item.restorePp && Array.isArray(creature.moves)) {
-      const targetMove = creature.moves.find((m) => (m.pp ?? m.maxPp ?? 15) < (m.maxPp ?? 15));
-      if (targetMove) {
-        const maxPp = targetMove.maxPp ?? 15;
-        targetMove.pp = Math.min(maxPp, (targetMove.pp ?? 0) + item.restorePp);
-        used = true;
+      if (item.restoreAllMoves) {
+        for (const m of creature.moves) {
+          const maxPp = m.maxPp ?? 15;
+          const before = m.pp ?? maxPp;
+          if (before < maxPp) {
+            m.pp = Math.min(maxPp, before + item.restorePp);
+            used = true;
+          }
+        }
+      } else {
+        const targetMove = creature.moves.find((m) => (m.pp ?? m.maxPp ?? 15) < (m.maxPp ?? 15));
+        if (targetMove) {
+          const maxPp = targetMove.maxPp ?? 15;
+          targetMove.pp = Math.min(maxPp, (targetMove.pp ?? 0) + item.restorePp);
+          used = true;
+        }
       }
     }
     if (!used) return false;
@@ -6445,7 +6564,11 @@ async function boot() {
         blockedMsg = [
           `Halt! You need all 8 Copolla Gym Badges to enter the Indigo League! (Current: ${badgeCount()}/8)`,
         ];
-      } else if ((doorId === 'saffron_gym' || targetRoom === 'saffron_gym') && !state.storyFlags.has('silph_saved')) {
+      } else if (
+        (doorId === 'saffron_gym' || targetRoom === 'saffron_gym') &&
+        !state.storyFlags.has('silph_saved') &&
+        !state.defeatedTrainers.has('silph_giovanni')
+      ) {
         blockedSpeaker = 'Team Rocket Grunt';
         blockedMsg = [
           'Hey! Saffron Gym is off-limits while Team Rocket occupies Silph Co.!',
@@ -6618,6 +6741,20 @@ async function boot() {
           const xpRes = awardCreatureXp(dcCreature, 1);
           if (xpRes?.levelsGained > 0) {
             state.daycare.levelsGained = (state.daycare.levelsGained ?? 0) + xpRes.levelsGained;
+          }
+          if (Array.isArray(xpRes?.pendingMoves) && xpRes.pendingMoves.length > 0) {
+            if (!Array.isArray(dcCreature.moves)) dcCreature.moves = [];
+            for (const mv of xpRes.pendingMoves) {
+              if (!mv || dcCreature.moves.some((m) => m.id === mv.id)) continue;
+              const learned = { ...mv, pp: mv.maxPp ?? mv.pp ?? 15 };
+              if (dcCreature.moves.length < 4) {
+                dcCreature.moves.push(learned);
+              } else {
+                // Gen 1 Daycare rule: drop oldest move slot and append new move
+                dcCreature.moves.shift();
+                dcCreature.moves.push(learned);
+              }
+            }
           }
         }
       }
@@ -6836,6 +6973,8 @@ async function boot() {
         if (!battle || !battleUI) return null;
         isBattleTransitioning = false;
         isRoomTransitioning = false;
+        hmFieldBusy = false;
+        fishingBusy = false;
         clearBattleTransition();
         closeAllModals();
         dialogueUI?.close?.();

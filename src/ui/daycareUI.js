@@ -76,6 +76,12 @@ export class DaycareUI {
       this.render(this.state);
       return;
     }
+    if (!party.some((mon, i) => i !== partyIdx && mon && (mon.hp ?? 0) > 0)) {
+      audio.playCatchFail?.();
+      this.notice = 'You must keep at least 1 conscious Copollamon in your party!';
+      this.render(this.state);
+      return;
+    }
 
     const target = party[partyIdx];
     if (!target) return;

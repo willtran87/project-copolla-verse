@@ -1330,7 +1330,6 @@ uniform float uGrassSwayAmp;`
       if (found.mesh) found.mesh.visible = false;
       const gy = getEffectiveGroundHeight(found.x, found.z);
       this.vfx?.spawnBurst(new THREE.Vector3(found.x, gy + 0.65, found.z), 'Grass', 26, 4.2, 0.55);
-      audio.playSlash?.() ?? audio.playHit?.() ?? audio.playSelect?.();
     }
     this._promptKey = '';
     this.currentPrompt = null;
@@ -1802,7 +1801,7 @@ uniform float uGrassSwayAmp;`
     this._updateInteractionPrompt();
   }
 
-  markStaticDefeated(staticId) {
+  markStaticDefeated(staticId, { deferHide = false } = {}) {
     if (!staticId) return;
     this.defeatedStatics.add(staticId);
     const found = this.staticEntities.find(
@@ -1810,7 +1809,7 @@ uniform float uGrassSwayAmp;`
     );
     if (found) {
       found.defeated = true;
-      if (found.inst?.root) found.inst.root.visible = false;
+      if (!deferHide && found.inst?.root) found.inst.root.visible = false;
       this.defeatedStatics.add(found.id);
       if (found.aliasId) this.defeatedStatics.add(found.aliasId);
     }
@@ -3718,9 +3717,9 @@ uniform float uGrassSwayAmp;`
     const indigoStatuePos = tileToWorld(6, 14);
     buildJoeStatues({
       placements: [
-        { x: pewterStatuePos.x, z: pewterStatuePos.z, label: 'PEWTER JOE STATUE', rotY: 0, scale: 1.0 },
-        { x: celadonStatuePos.x, z: celadonStatuePos.z, label: 'CELADON JOE PLAZA', rotY: 0, scale: 1.05 },
-        { x: indigoStatuePos.x, z: indigoStatuePos.z, label: 'CHAMPION JOE', rotY: 0.25, scale: 1.15 },
+        { x: pewterStatuePos.x, z: pewterStatuePos.z, label: 'PEWTER JOE STATUE', portraitKey: 'brock_joe', rotY: 0, scale: 1.0 },
+        { x: celadonStatuePos.x, z: celadonStatuePos.z, label: 'CELADON JOE PLAZA', portraitKey: 'erika_joe', rotY: 0, scale: 1.05 },
+        { x: indigoStatuePos.x, z: indigoStatuePos.z, label: 'CHAMPION JOE', portraitKey: 'lance_joe', rotY: 0.25, scale: 1.15 },
       ],
       getEffectiveGroundHeight,
       boxGeo: this._boxGeo.bind(this),
@@ -3754,8 +3753,8 @@ uniform float uGrassSwayAmp;`
     }
     buildMtRushJoeAndTotems({
       rushPlacements: [
-        { x: rushMoonPos.x, z: rushMoonPos.z, y: getEffectiveGroundHeight(rushMoonPos.x, rushMoonPos.z) + 1.45, scale: 1.0, label: 'MT. RUSH-JOE' },
-        { x: rushIndigoPos.x, z: rushIndigoPos.z, y: getEffectiveGroundHeight(rushIndigoPos.x, rushIndigoPos.z) + 2.65, scale: 1.15, label: 'INDIGO RUSH-JOE' },
+        { x: rushMoonPos.x, z: rushMoonPos.z, y: getEffectiveGroundHeight(rushMoonPos.x, rushMoonPos.z) + 1.45, scale: 1.0, label: 'MT. RUSH-JOE', portraitKey: 'brock_joe' },
+        { x: rushIndigoPos.x, z: rushIndigoPos.z, y: getEffectiveGroundHeight(rushIndigoPos.x, rushIndigoPos.z) + 2.65, scale: 1.15, label: 'INDIGO RUSH-JOE', portraitKey: 'prof_joe' },
       ],
       totemPlacements,
       getEffectiveGroundHeight,

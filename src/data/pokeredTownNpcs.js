@@ -54,7 +54,7 @@ export const POKERED_TOWN_NPCS = [
     label: 'Talk to Tech Guy Joe',
     dialogue: [
       'Technology is incredible!',
-      'You can now store and recall items and Copollamons as data via PC—every Joe-Center in Kanto has one!',
+      'You can now store and recall items and Copollamons as data via PC—every Joe-Center in Copolla has one!',
     ],
   },
 
@@ -95,7 +95,7 @@ export const POKERED_TOWN_NPCS = [
     label: 'Talk to Viridian Citizen Joe',
     dialogue: [
       'Trainer Tips! Caterpiejoe has no poison, but watch out for Weedlejoe’s Poison Sting in Viridian Forest—keep Antidotes handy!',
-      'Also, Viridian Gym stays locked until a challenger holds all 7 other Kanto Gym Badges.',
+      'Also, Viridian Gym stays locked until a challenger holds all 7 other Copolla Gym Badges.',
     ],
   },
 
@@ -135,7 +135,7 @@ export const POKERED_TOWN_NPCS = [
     yaw: -Math.PI * 0.5,
     label: 'Talk to Pewter Botanist Joe',
     dialogue: [
-      'Did you check out the Pewter Museum yet? The fossils and space exhibits are worth every Pokédollar!',
+      'Did you check out the Pewter Museum yet? The fossils and space exhibits are worth every Joedollar!',
       'I love tending these quiet flowerbeds while trainers gear up for Route 3.',
     ],
   },
@@ -156,12 +156,12 @@ export const POKERED_TOWN_NPCS = [
   // ---------- Cerulean City ----------
   {
     id: 'cerulean_slowbro_girl',
-    name: 'Slowbro Trainer Joe',
+    name: 'Slowbrojoe Trainer Joe',
     modelUrl: '/models/npcs/lass_joe.glb',
     zone: 'Cerulean City',
     ...mapEntityPos('CeruleanCity', 29, 26),
     yaw: -Math.PI * 0.5,
-    label: 'Talk to Slowbro Trainer Joe',
+    label: 'Talk to Slowbrojoe Trainer Joe',
     dialogue: [
       'Okay! Slowbrojoe, use Sonicboom! ...No, Slowbrojoe, pay attention!',
       "My Slowbrojoe just lounges by the east side of town staring blankly with Joe's calmest smile!",
@@ -357,12 +357,12 @@ export const POKERED_TOWN_NPCS = [
   },
   {
     id: 'celadon_slot_enthusiast',
-    name: 'Poliwrath Fan Joe',
+    name: 'Poliwrathjoe Fan Joe',
     modelUrl: '/models/npcs/fishing_guru.glb',
     zone: 'Celadon City',
     ...mapEntityPos('CeladonCity', 32, 12),
     yaw: -Math.PI * 0.5,
-    label: 'Talk to Poliwrath Fan Joe',
+    label: 'Talk to Poliwrathjoe Fan Joe',
     dialogue: [
       "Admire my trusty Poliwrathjoe! With Joe's calm focus, we win big at the Celadon Joe-Corner Slots every weekend!",
       'Rack up enough Coins at Joe-Corner and you can exchange them for rare TMs—or even a Porygonjoe!',
@@ -406,7 +406,7 @@ export const POKERED_TOWN_NPCS = [
     label: 'Talk to Team Rocket Sentry',
     dialogue: [
       "Hey! Nobody goes near Silph Co. without Team Rocket's say-so!",
-      "All of Kanto's best technology belongs to us soon—including the top-secret Master Joeball!",
+      "All of Copolla's best technology belongs to us soon—including the top-secret Master Joeball!",
     ],
   },
   {
@@ -444,7 +444,7 @@ export const POKERED_TOWN_NPCS = [
     yaw: 0,
     label: 'Talk to Saffron Citizen Joe',
     dialogue: [
-      "Saffron City is Kanto's crossroads—north to Cerulean, south to Vermilion, west to Celadon, and east to Lavender!",
+      "Saffron City is Copolla's crossroads—north to Cerulean, south to Vermilion, west to Celadon, and east to Lavender!",
       "If you challenge Sabrina Joe's Saffron Gym, watch out for her Alakajoe's Special power—hit hard with Physical attacks!",
     ],
   },
@@ -486,7 +486,7 @@ export const POKERED_TOWN_NPCS = [
     label: 'Talk to Fuchsia Lass Joe',
     dialogue: [
       'Koga Joe, the Fuchsia Gym Leader, is a ninja master who commands Poison-type Copollamons!',
-      'Winning his Soul Badge lets you use HM03 Surf outside battle to cross Kanto’s seas!',
+      'Winning his Soul Badge lets you use HM03 Surf outside battle to cross Copolla’s seas!',
     ],
   },
   {

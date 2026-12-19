@@ -1797,3 +1797,104 @@ export function getPropGeometries(style) {
     primaryMatOpts: { vertexColors: true },
   };
 }
+
+/**
+ * Low-poly "Diary of Dr. Joe" crimson leather journal prop with gold crest & parchment pages.
+ */
+export function createDiaryOfDrJoeProp({ withPedestal = true } = {}) {
+  const grp = new THREE.Group();
+  const woodMat = getStdMat(0x5c2d0c, { roughness: 0.78, flatShading: true });
+  const leatherMat = getStdMat(0x991b1b, { roughness: 0.65, flatShading: true });
+  const pageMat = getStdMat(0xfef3c7, { roughness: 0.82, flatShading: true });
+  const goldMat = getStdMat(0xfacc15, { roughness: 0.36, metalness: 0.5, flatShading: true });
+
+  const bookY = withPedestal ? 0.52 : 0.05;
+  if (withPedestal) {
+    const base = new THREE.Mesh(
+      sharedDungeonGeo('diaryPedBase', () => new THREE.BoxGeometry(0.62, 0.09, 0.52)),
+      woodMat
+    );
+    base.position.y = 0.045;
+    grp.add(base);
+
+    const post = new THREE.Mesh(
+      sharedDungeonGeo('diaryPedPost', () => new THREE.BoxGeometry(0.32, 0.38, 0.28)),
+      woodMat
+    );
+    post.position.y = 0.26;
+    grp.add(post);
+
+    const top = new THREE.Mesh(
+      sharedDungeonGeo('diaryPedTop', () => new THREE.BoxGeometry(0.58, 0.06, 0.44)),
+      woodMat
+    );
+    top.position.y = 0.47;
+    top.rotation.x = 0.22;
+    grp.add(top);
+  }
+
+  const cover = new THREE.Mesh(
+    sharedDungeonGeo('diaryCover', () => new THREE.BoxGeometry(0.46, 0.04, 0.34)),
+    leatherMat
+  );
+  cover.position.set(0, bookY, 0);
+  if (withPedestal) cover.rotation.x = 0.22;
+  grp.add(cover);
+
+  const pages = new THREE.Mesh(
+    sharedDungeonGeo('diaryPages', () => new THREE.BoxGeometry(0.41, 0.05, 0.30)),
+    pageMat
+  );
+  pages.position.set(0, bookY + 0.025, 0);
+  if (withPedestal) pages.rotation.x = 0.22;
+  grp.add(pages);
+
+  const clasp = new THREE.Mesh(
+    sharedDungeonGeo('diaryClasp', () => new THREE.BoxGeometry(0.08, 0.03, 0.06)),
+    goldMat
+  );
+  clasp.position.set(0.16, bookY + 0.045, 0.14);
+  grp.add(clasp);
+
+  // Small bookmark ribbon & subtle amber reading glow pip
+  const ribbon = new THREE.Mesh(
+    sharedDungeonGeo('diaryRibbon', () => new THREE.BoxGeometry(0.035, 0.02, 0.26)),
+    getEmissiveMat(0xf59e0b, 0xd97706, 0.45, { roughness: 0.35 })
+  );
+  ribbon.position.set(-0.04, bookY + 0.052, 0.06);
+  if (withPedestal) ribbon.rotation.x = 0.22;
+  grp.add(ribbon);
+
+  return grp;
+}
+
+export const JOE_GRAVESTONE_EPITAPHS = [
+  {
+    name: 'Ancient Joe Epitaph',
+    dialogue: [
+      'Here lies a trainer who forgot to buy Repels in Mt. Moon.',
+      '"I only wanted one Zubatjoe... not seventy."',
+    ],
+  },
+  {
+    name: 'Haunted Joe Headstone',
+    dialogue: [
+      'In loving memory of a Magikarpjoe who only ever knew Splash.',
+      'May it leap straight to Gyaradosjoe in the sky.',
+    ],
+  },
+  {
+    name: 'Weathered Joe Monument',
+    dialogue: [
+      '"Here rests Old Joe — he challenged Bruno with six Rattatajoes."',
+      'Respect the hustle.',
+    ],
+  },
+  {
+    name: 'Mossy Joe Tablet',
+    dialogue: [
+      '"Always save before challenging a Gym Leader. Always."',
+      '— Inscribed by a wiser Joe.',
+    ],
+  },
+];

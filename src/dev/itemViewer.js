@@ -99,7 +99,7 @@ const BADGE_ENTRIES = BADGE_LIST.map((b) => ({
   price: 0,
   notForSale: true,
   color: b.color || '#a8a29e',
-  desc: b.desc || `Gym Badge awarded at ${b.gym || 'a Kanto Gym'}.`,
+  desc: b.desc || `Gym Badge awarded at ${b.gym || 'a Copolla Gym'}.`,
   modelUrl: b.modelUrl || `/models/badges/${b.id}.glb`,
   iconUrl: b.iconUrl || `/models/badges/icons/${b.id}.webp`,
 }));

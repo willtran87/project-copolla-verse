@@ -86,10 +86,35 @@ const MAP_LOCATIONS = KANTO_TOWN_MAP_LOCATIONS.map((loc) => ({
     : { wildIds: [], levelRange: null }),
 }));
 
+function ensureTownMapJoeStyles() {
+  if (typeof document === 'undefined' || document.getElementById('copolla-townmap-joe-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'copolla-townmap-joe-styles';
+  style.textContent = `
+    :where(.townmap-board) {
+      position: relative;
+    }
+    .townmap-compass-rose {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      width: 68px;
+      height: 68px;
+      pointer-events: none;
+      z-index: 4;
+      opacity: 0.94;
+      filter: drop-shadow(0 3px 6px rgba(2, 6, 23, 0.72));
+    }
+  `;
+  document.head.appendChild(style);
+}
+
 export class TownMapUI {
   constructor(rootEl, handlers = {}) {
     this.rootEl = rootEl;
     this.handlers = handlers;
+
+    ensureTownMapJoeStyles();
 
     this.el = document.createElement('div');
     this.el.className = 'modal-backdrop hidden townmap-modal';
@@ -305,7 +330,7 @@ export class TownMapUI {
     if (!loc || !loc.canFly) {
       return {
         allowed: false,
-        reason: 'Fly fast-travel lands at Pallet Town, Kanto Cities & Indigo Plateau.',
+        reason: 'Fly fast-travel lands at Pallet Town, Copolla Cities & Indigo Plateau.',
       };
     }
 
@@ -390,6 +415,54 @@ export class TownMapUI {
           <line x1="0" y1="75" x2="100" y2="75" />
         </g>
       </svg>
+    `;
+  }
+
+  _buildCompassRoseHtml() {
+    return `
+      <div class="townmap-compass-rose" aria-hidden="true" title="Joe-Versal Compass Rose">
+        <svg viewBox="0 0 80 80" width="68" height="68" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="joeCompassGold" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fef08a" />
+              <stop offset="50%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#b45309" />
+            </linearGradient>
+            <radialGradient id="joeCompassDisc" cx="50%" cy="45%" r="55%">
+              <stop offset="0%" stop-color="rgba(15,23,42,0.88)" />
+              <stop offset="100%" stop-color="rgba(2,6,23,0.94)" />
+            </radialGradient>
+          </defs>
+          <circle cx="40" cy="40" r="36" fill="url(#joeCompassDisc)" stroke="url(#joeCompassGold)" stroke-width="2" />
+          <circle cx="40" cy="40" r="30" fill="none" stroke="rgba(250,204,21,0.35)" stroke-width="1" stroke-dasharray="2 2" />
+          <!-- Intercardinal points -->
+          <polygon points="40,40 53,27 44,40" fill="#a16207" />
+          <polygon points="40,40 53,27 40,36" fill="#ca8a04" />
+          <polygon points="40,40 53,53 40,44" fill="#a16207" />
+          <polygon points="40,40 53,53 44,40" fill="#ca8a04" />
+          <polygon points="40,40 27,53 36,40" fill="#a16207" />
+          <polygon points="40,40 27,53 40,44" fill="#ca8a04" />
+          <polygon points="40,40 27,27 40,36" fill="#a16207" />
+          <polygon points="40,40 27,27 36,40" fill="#ca8a04" />
+          <!-- Cardinal points -->
+          <polygon points="40,12 45,35 40,40" fill="#facc15" />
+          <polygon points="40,12 35,35 40,40" fill="#fef08a" />
+          <polygon points="68,40 45,45 40,40" fill="#b45309" />
+          <polygon points="68,40 45,35 40,40" fill="#f59e0b" />
+          <polygon points="40,68 35,45 40,40" fill="#b45309" />
+          <polygon points="40,68 45,45 40,40" fill="#f59e0b" />
+          <polygon points="12,40 35,35 40,40" fill="#b45309" />
+          <polygon points="12,40 35,45 40,40" fill="#f59e0b" />
+          <!-- Cardinal letters -->
+          <text x="40" y="10" text-anchor="middle" font-size="8" font-weight="900" fill="#fef08a" font-family="serif">N</text>
+          <text x="73" y="42.5" text-anchor="middle" font-size="7" font-weight="800" fill="#fde68a" font-family="serif">E</text>
+          <text x="40" y="76" text-anchor="middle" font-size="7" font-weight="800" fill="#fde68a" font-family="serif">S</text>
+          <text x="7" y="42.5" text-anchor="middle" font-size="7" font-weight="800" fill="#fde68a" font-family="serif">W</text>
+          <!-- Gold center J medallion -->
+          <circle cx="40" cy="40" r="11" fill="#0f172a" stroke="url(#joeCompassGold)" stroke-width="2" />
+          <text x="40" y="44.5" text-anchor="middle" font-size="13" font-weight="900" fill="#facc15" font-family="Georgia, serif">J</text>
+        </svg>
+      </div>
     `;
   }
 
@@ -522,11 +595,11 @@ export class TownMapUI {
       `;
 
     this.el.innerHTML = `
-      <div class="modal-card townmap-card" role="dialog" aria-label="Kanto Region Town Map">
+      <div class="modal-card townmap-card" role="dialog" aria-label="KANTO JOE-VERSAL ATLAS">
         <div class="modal-header">
           <div>
-            <h2>🗺️ Kanto Region Town Map</h2>
-            <div class="muted">Click or use Arrow keys to inspect Kanto cities, routes &amp; dungeons. Enter to Fly • Esc to close.</div>
+            <h2>🗺️ KANTO JOE-VERSAL ATLAS</h2>
+            <div class="muted">Click or use Arrow keys to inspect Copolla cities, routes &amp; dungeons. Enter to Fly • Esc to close.</div>
           </div>
           <button class="hud-btn close" id="btn-close-townmap">[ESC] CLOSE</button>
         </div>
@@ -539,6 +612,7 @@ export class TownMapUI {
               <div class="townmap-player-dot"></div>
               <div class="townmap-player-tag">YOU</div>
             </div>
+            ${this._buildCompassRoseHtml()}
           </div>
 
           <div class="townmap-detail">

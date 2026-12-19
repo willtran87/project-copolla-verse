@@ -925,6 +925,7 @@ export function decorateArchitecturalWalls(
     topY = 2.04,
     wallTopY,
     doorAsPortal = true,
+    includeCutawayTops = true,
   } = {}
 ) {
   const stats = { roomId, profile: theme?.profile || '', meshes: 0, instances: 0, layers: {}, skipped: false };
@@ -1081,33 +1082,27 @@ export function decorateArchitecturalWalls(
     }
   }
 
-  // cut-away top plates for deep wall tiles
-  const isDeep = (tx, ty) => {
-    if (!isWall(tileAt(tx, ty))) return false;
-    for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) if (!isWallOrVoid(tileAt(tx + ox, ty + oy))) return false;
-    return true;
-  };
-  const INSET = 0.1;
-  const deepGrid = new Uint8Array(w * h);
-  for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) if (isDeep(tx, ty)) deepGrid[ty * w + tx] = 1;
-  const dAt = (tx, ty) => (tx < 0 || ty < 0 || tx >= w || ty >= h ? 0 : deepGrid[ty * w + tx]);
-  for (let ty = 0; ty < h; ty++) {
-    for (let tx = 0; tx < w; tx++) {
-      if (!dAt(tx, ty)) continue;
-      const iL = dAt(tx - 1, ty) ? 0 : INSET;
-      const iR = dAt(tx + 1, ty) ? 0 : INSET;
-      const iN = dAt(tx, ty - 1) ? 0 : INSET;
-      const iS = dAt(tx, ty + 1) ? 0 : INSET;
-      const sx = S - iL - iR;
-      const sz = S - iN - iS;
-      plates.push({
-        x: wx(tx) + (iL - iR) / 2,
-        y: topPlateY,
-        z: wz(ty) + (iN - iS) / 2,
-        sx,
-        sy: 0.024,
-        sz,
-      });
+  // uniform cut-away top plates for deep wall tiles (callers that render a unified wallTopCap pass includeCutawayTops: false)
+  if (includeCutawayTops) {
+    const isDeep = (tx, ty) => {
+      if (!isWall(tileAt(tx, ty))) return false;
+      for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) if (!isWallOrVoid(tileAt(tx + ox, ty + oy))) return false;
+      return true;
+    };
+    const deepGrid = new Uint8Array(w * h);
+    for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) if (isDeep(tx, ty)) deepGrid[ty * w + tx] = 1;
+    for (let ty = 0; ty < h; ty++) {
+      for (let tx = 0; tx < w; tx++) {
+        if (!deepGrid[ty * w + tx]) continue;
+        plates.push({
+          x: wx(tx),
+          y: topPlateY,
+          z: wz(ty),
+          sx: S * 1.006,
+          sy: 0.024,
+          sz: S * 1.006,
+        });
+      }
     }
   }
 
@@ -1152,7 +1147,7 @@ export function decorateArchitecturalWalls(
     add(buildLayer(group, `band_${prof.band.name}`, g, bands, stats));
   }
   if (plates.length) {
-    const g = unitBoxGeo(sh(P.deep, 0.62));
+    const g = unitBoxGeo(P.deep);
     add(buildLayer(group, 'cutawayTops', g, plates, stats));
   }
 

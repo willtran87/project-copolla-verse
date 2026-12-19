@@ -218,6 +218,9 @@ export class ProfIntro {
     this.voltajoeModel = null;
     this.voltajoePopped = false;
     this.voltajoeScale = 0.001;
+    this._shrinking = false;
+    this._shrinkTimer = 0;
+    this._pendingResult = null;
 
     this.camPos = new THREE.Vector3(0, STAGE_Y + 1.55, 4.15);
     this.camLook = new THREE.Vector3(0.15, STAGE_Y + 0.92, 0);
@@ -342,8 +345,18 @@ export class ProfIntro {
     this.rivalName = RIVAL_PRESETS[0];
     this.voltajoePopped = false;
     this.voltajoeScale = 0.001;
+    this._shrinking = false;
+    this._shrinkTimer = 0;
+    this._pendingResult = null;
+    this.el.style.transition = '';
+    this.el.style.opacity = '';
+    if (this.profModel) {
+      this.profModel.root.position.set(0.05, STAGE_Y, 0);
+      this.profModel.root.scale.setScalar(1);
+    }
     if (this.voltajoeModel) {
       this.voltajoeModel.root.visible = false;
+      this.voltajoeModel.root.position.set(1.15, STAGE_Y, 0.45);
       this.voltajoeModel.root.scale.setScalar(0.001);
     }
 
@@ -357,6 +370,19 @@ export class ProfIntro {
 
   hide() {
     this.isOpen = false;
+    this._shrinking = false;
+    this._shrinkTimer = 0;
+    this._pendingResult = null;
+    this.el.style.transition = '';
+    this.el.style.opacity = '';
+    if (this.profModel) {
+      this.profModel.root.position.set(0.05, STAGE_Y, 0);
+      this.profModel.root.scale.setScalar(1);
+    }
+    if (this.voltajoeModel) {
+      this.voltajoeModel.root.position.set(1.15, STAGE_Y, 0.45);
+      this.voltajoeModel.root.scale.setScalar(this.voltajoePopped ? 1 : 0.001);
+    }
     this.group.visible = false;
     this.el.classList.add('hidden');
   }
@@ -429,12 +455,18 @@ export class ProfIntro {
         this._render();
       }
     } else if (this.step === 'outro') {
-      const result = {
+      if (this._shrinking) return;
+      this._pendingResult = {
         playerName: this.playerName || PLAYER_PRESETS[0],
         rivalName: this.rivalName || RIVAL_PRESETS[0],
       };
-      this.hide();
-      this.handlers.onComplete?.(result);
+      this.step = 'shrinking';
+      this._shrinking = true;
+      this._shrinkTimer = 0;
+      audio.fadeOutMusic?.(0.9);
+      audio.playWarp?.() ?? audio.playSelect?.();
+      this.el.style.transition = 'opacity 0.45s ease';
+      this.el.style.opacity = '0';
     }
   }
 
@@ -557,6 +589,32 @@ export class ProfIntro {
 
   update(dt, elapsed) {
     if (!this.isOpen) return;
+    if (this._shrinking) {
+      const stepDt = Math.min(Math.max(0, dt || 0), 0.05);
+      this._shrinkTimer += stepDt;
+      const p = Math.min(1, this._shrinkTimer / 1.2);
+      const ease = p * p;
+      const s = Math.max(0.02, 1 - ease * 0.98);
+      if (this.profModel) {
+        this.profModel.root.scale.setScalar(s);
+        this.profModel.root.position.y = STAGE_Y - ease * 0.35;
+        this.profModel.update(stepDt);
+      }
+      if (this.voltajoeModel && this.voltajoePopped) {
+        this.voltajoeModel.root.scale.setScalar(s);
+        this.voltajoeModel.root.position.y = STAGE_Y - ease * 0.35;
+        this.voltajoeModel.update(stepDt);
+      }
+      this.camera.position.z = THREE.MathUtils.lerp(this.camPos.z, 2.35, ease);
+      this.camera.lookAt(this.camLook);
+      if (this._shrinkTimer >= 1.2) {
+        const res = this._pendingResult;
+        this.hide();
+        this.handlers.onComplete?.(res);
+      }
+      return;
+    }
+
     this.profModel?.update(dt);
     if (this.profModel) {
       this.profModel.root.rotation.y = Math.sin(elapsed * 0.9) * 0.14;

@@ -67,7 +67,7 @@ const PRIZES = [
     cost: 420,
     icon: '⚔️',
     badge: 'Bug/Flying',
-    desc: 'Razor-scythe mantis Copollamon exclusive to Red Version!',
+    desc: 'Razor-scythe mantis Copollamon prized across All-Joe Version!',
   },
   {
     id: 'porygonjoe',
@@ -139,6 +139,8 @@ export class SlotsUI {
 
     this._spinInterval = null;
     this._autoStopTimer = null;
+    this._payoutTimer = null;
+    this._pendingPayout = 0;
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el && !this._isAnySpinning()) {
@@ -172,6 +174,20 @@ export class SlotsUI {
     this.handlers.onClose?.();
   }
 
+  _flushPayout() {
+    if (this._payoutTimer) {
+      clearInterval(this._payoutTimer);
+      this._payoutTimer = null;
+    }
+    if (this._pendingPayout > 0 && this.state) {
+      this.state.coins = (this.state.coins ?? 0) + this._pendingPayout;
+      this._pendingPayout = 0;
+      this.handlers.onChange?.();
+    } else {
+      this._pendingPayout = 0;
+    }
+  }
+
   _clearTimers() {
     if (this._spinInterval) {
       clearInterval(this._spinInterval);
@@ -181,6 +197,7 @@ export class SlotsUI {
       clearTimeout(this._autoStopTimer);
       this._autoStopTimer = null;
     }
+    this._flushPayout();
   }
 
   _isAnySpinning() {
@@ -215,6 +232,7 @@ export class SlotsUI {
   }
 
   _startSpin() {
+    this._flushPayout();
     if (!this.state || this._isAnySpinning()) return;
     const coins = this.state.coins ?? 0;
     if (coins < this.bet) {
@@ -245,7 +263,7 @@ export class SlotsUI {
           if (span) span.textContent = this.reels[i];
         }
       }
-    }, 80);
+    }, 67);
 
     // Safety auto-stop if player leaves reels spinning for 8 seconds
     this._autoStopTimer = setTimeout(() => {
@@ -308,9 +326,31 @@ export class SlotsUI {
 
     if (mult > 0) {
       const won = this.bet * mult;
-      this.state.coins = (this.state.coins ?? 0) + won;
       this.feedbackMsg = `🎉 ${label} — Won ${won.toLocaleString()} Coins (${mult}×)!`;
       audio.playSlotWin?.() ?? audio.playBadge?.();
+      this._pendingPayout = won;
+      const step = Math.max(1, Math.ceil(won / 24));
+      let tickCount = 0;
+      this._payoutTimer = setInterval(() => {
+        if (!this.isOpen || !this.state || this._pendingPayout <= 0) {
+          this._flushPayout();
+          return;
+        }
+        const chunk = Math.min(this._pendingPayout, step);
+        this.state.coins = (this.state.coins ?? 0) + chunk;
+        this._pendingPayout -= chunk;
+        tickCount += 1;
+        if (tickCount % 2 === 1) {
+          audio.playExpTick?.();
+        }
+        const pill = this.el.querySelector('.coin-pill');
+        if (pill) {
+          pill.textContent = `🪙 ${(this.state.coins ?? 0).toLocaleString()} Coins`;
+        }
+        if (this._pendingPayout <= 0) {
+          this._flushPayout();
+        }
+      }, 45);
     } else {
       this.feedbackMsg = 'No match this time — spin again!';
     }

@@ -1009,8 +1009,73 @@ export function rollPokeredEncounter(zone) {
   };
 }
 
-export function rollFishingEncounter(rodId = 'old_rod') {
-  const table = FISHING_ENCOUNTERS[rodId] || FISHING_ENCOUNTERS.old_rod;
+export const SUPER_ROD_GROUPS = {
+  pallet_cinnabar: [
+    { speciesId: 'staryujoe', level: 15, weight: 25 },
+    { speciesId: 'tentacooljoe', level: 15, weight: 25 },
+    { speciesId: 'shellderjoe', level: 15, weight: 20 },
+    { speciesId: 'horseajoe', level: 23, weight: 15 },
+    { speciesId: 'seadrajoe', level: 23, weight: 15 },
+  ],
+  viridian_celadon: [
+    { speciesId: 'poliwagjoe', level: 15, weight: 30 },
+    { speciesId: 'poliwhirljoe', level: 23, weight: 25 },
+    { speciesId: 'goldeenjoe', level: 15, weight: 25 },
+    { speciesId: 'slowpokejoe', level: 15, weight: 20 },
+  ],
+  cerulean_north: [
+    { speciesId: 'psyduckjoe', level: 15, weight: 25 },
+    { speciesId: 'goldeenjoe', level: 15, weight: 25 },
+    { speciesId: 'krabbyjoe', level: 15, weight: 20 },
+    { speciesId: 'seakingjoe', level: 23, weight: 15 },
+    { speciesId: 'slowbrojoe', level: 23, weight: 15 },
+  ],
+  vermilion_harbor: [
+    { speciesId: 'shellderjoe', level: 15, weight: 25 },
+    { speciesId: 'krabbyjoe', level: 15, weight: 25 },
+    { speciesId: 'tentacooljoe', level: 15, weight: 25 },
+    { speciesId: 'horseajoe', level: 15, weight: 25 },
+  ],
+  silence_bridge: [
+    { speciesId: 'tentacooljoe', level: 15, weight: 25 },
+    { speciesId: 'krabbyjoe', level: 15, weight: 20 },
+    { speciesId: 'goldeenjoe', level: 15, weight: 20 },
+    { speciesId: 'magikarpjoe', level: 15, weight: 20 },
+    { speciesId: 'gyaradosjoe', level: 23, weight: 15 },
+  ],
+  fuchsia_safari: [
+    { speciesId: 'magikarpjoe', level: 15, weight: 20 },
+    { speciesId: 'poliwagjoe', level: 15, weight: 20 },
+    { speciesId: 'dratinijoe', level: 15, weight: 15 },
+    { speciesId: 'psyduckjoe', level: 15, weight: 15 },
+    { speciesId: 'slowpokejoe', level: 15, weight: 15 },
+    { speciesId: 'krabbyjoe', level: 15, weight: 15 },
+  ],
+  seafoam_victory: [
+    { speciesId: 'slowpokejoe', level: 23, weight: 20 },
+    { speciesId: 'staryujoe', level: 23, weight: 20 },
+    { speciesId: 'krabbyjoe', level: 23, weight: 20 },
+    { speciesId: 'kinglerjoe', level: 23, weight: 20 },
+    { speciesId: 'seadrajoe', level: 23, weight: 20 },
+  ],
+};
+
+function resolveSuperRodGroup(zoneHint = '') {
+  const z = String(zoneHint || '').toLowerCase();
+  if (!z) return null;
+  if (/safari|fuchsia/.test(z)) return SUPER_ROD_GROUPS.fuchsia_safari;
+  if (/seafoam|route\s*23|victory/.test(z)) return SUPER_ROD_GROUPS.seafoam_victory;
+  if (/route\s*(12|13|17|18)|silence/.test(z)) return SUPER_ROD_GROUPS.silence_bridge;
+  if (/vermilion|harbor|route\s*(6|11)/.test(z)) return SUPER_ROD_GROUPS.vermilion_harbor;
+  if (/cerulean|route\s*(4|24|25)/.test(z)) return SUPER_ROD_GROUPS.cerulean_north;
+  if (/viridian|celadon|route\s*22/.test(z)) return SUPER_ROD_GROUPS.viridian_celadon;
+  if (/pallet|cinnabar|route\s*(19|20|21)/.test(z)) return SUPER_ROD_GROUPS.pallet_cinnabar;
+  return null;
+}
+
+export function rollFishingEncounter(rodId = 'old_rod', zoneHint = '') {
+  const regional = rodId === 'super_rod' ? resolveSuperRodGroup(zoneHint) : null;
+  const table = regional || FISHING_ENCOUNTERS[rodId] || FISHING_ENCOUNTERS.old_rod;
   if (!table || table.length === 0) return null;
   const total = table.reduce((acc, row) => acc + (row.weight || 1), 0);
   let r = Math.random() * total;

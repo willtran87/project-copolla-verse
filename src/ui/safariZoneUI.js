@@ -265,6 +265,7 @@ export class SafariZoneUI {
     balls = 30,
     angry = false,
     eating = false,
+    busy = false,
     modelIconUrl = '',
     onAction = null,
   } = {}) {
@@ -275,6 +276,7 @@ export class SafariZoneUI {
       balls: Math.max(0, Number(balls) || 0),
       angry: Boolean(angry),
       eating: Boolean(eating),
+      busy: Boolean(busy),
       modelIconUrl: modelIconUrl || resolved.iconUrl || resolved.spriteUrl || '',
       onAction: typeof onAction === 'function' ? onAction : null,
     };
@@ -301,6 +303,9 @@ export class SafariZoneUI {
     if (opts && 'eating' in opts) {
       this.encounter.eating = Boolean(opts.eating);
     }
+    if (opts && 'busy' in opts) {
+      this.encounter.busy = Boolean(opts.busy);
+    }
     if (this.isOpen) {
       this._renderEncounter();
     }
@@ -319,7 +324,7 @@ export class SafariZoneUI {
   }
 
   _triggerAction(action, closeIfNoHandler = false) {
-    if (!this.isOpen || !this.encounter) return;
+    if (!this.isOpen || !this.encounter || this.encounter.busy) return;
     if (action === 'ball' && this.encounter.balls <= 0) {
       audio.playCatchFail?.();
       this.updateStatus('Out of Safari Balls!');
@@ -337,7 +342,7 @@ export class SafariZoneUI {
 
   _renderEncounter() {
     if (!this.isOpen || !this.encounter) return;
-    const { species, level, balls, angry, eating, modelIconUrl } = this.encounter;
+    const { species, level, balls, angry, eating, busy, modelIconUrl } = this.encounter;
 
     const typesHtml = (species.types || ['Normal'])
       .map((t) => {
@@ -367,7 +372,7 @@ export class SafariZoneUI {
           </div>
           <div class="modal-header-right">
             <div class="coin-pill">🔴 ${balls} Balls</div>
-            <button type="button" class="hud-btn close" id="btn-sz-esc">[ESC] RUN</button>
+            <button type="button" class="hud-btn close" id="btn-sz-esc" ${busy ? 'disabled' : ''}>[ESC] RUN</button>
           </div>
         </div>
 
@@ -390,20 +395,20 @@ export class SafariZoneUI {
             type="button"
             class="action-btn catch sz-action-btn"
             data-sz-action="ball"
-            ${balls > 0 ? '' : 'disabled'}
+            ${balls > 0 && !busy ? '' : 'disabled'}
           >
             <span>🔴 SAFARI BALL</span>
             <span class="sz-hotkey">1</span>
           </button>
-          <button type="button" class="action-btn secondary sz-action-btn" data-sz-action="bait">
+          <button type="button" class="action-btn secondary sz-action-btn" data-sz-action="bait" ${busy ? 'disabled' : ''}>
             <span>🍎 BAIT</span>
             <span class="sz-hotkey">2</span>
           </button>
-          <button type="button" class="action-btn secondary sz-action-btn" data-sz-action="rock">
+          <button type="button" class="action-btn secondary sz-action-btn" data-sz-action="rock" ${busy ? 'disabled' : ''}>
             <span>🪨 ROCK</span>
             <span class="sz-hotkey">3</span>
           </button>
-          <button type="button" class="action-btn ghost sz-action-btn" data-sz-action="run">
+          <button type="button" class="action-btn ghost sz-action-btn" data-sz-action="run" ${busy ? 'disabled' : ''}>
             <span>🏃 RUN</span>
             <span class="sz-hotkey">4</span>
           </button>

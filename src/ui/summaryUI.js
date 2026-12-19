@@ -19,7 +19,17 @@ const STAT_LABELS = {
   spd: 'SPD',
 };
 
-const FIELD_MOVES = new Set(['dig', 'teleport', 'flash', 'tm28_dig', 'tm30_teleport', 'hm05_flash']);
+const FIELD_MOVES = new Set([
+  'dig',
+  'teleport',
+  'flash',
+  'soft_boiled',
+  'softboiled',
+  'tm28_dig',
+  'tm30_teleport',
+  'hm05_flash',
+  'tm41_soft_boiled',
+]);
 
 function getMoveCategoryMeta(move) {
   const raw = String(move?.category || (move?.power > 0 ? 'physical' : 'status')).toLowerCase();

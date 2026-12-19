@@ -1464,13 +1464,13 @@ def _add_head_features(body: core.Part, pal: dict[str, str], head_c: tuple[float
                     cap_end=p_eye,
                 )
         elif cid.startswith("kadabra"):
-            # Kadabra: broad sculpted fox-like ears + crimson forehead star
+            # Kadabra: broad sculpted fox-like ears (deeply rooted in cranium) + crimson forehead star
             for side in (1, -1):
                 _plate(
                     body,
                     [
-                        (hx + 0.088 * ex_s * side, hy + 0.01 * ey_s, crown_z - 0.03 * ez_s),
-                        (hx + 0.165 * ex_s * side, hy + 0.04 * ey_s, crown_z - 0.05 * ez_s),
+                        (hx + 0.046 * ex_s * side, hy + 0.015 * ey_s, crown_z - 0.115 * ez_s),
+                        (hx + 0.112 * ex_s * side, hy + 0.035 * ey_s, crown_z - 0.130 * ez_s),
                         (hx + 0.245 * ex_s * side, hy + 0.10 * ey_s, crown_z + 0.24 * ez_s),
                         (hx + 0.125 * ex_s * side, hy + 0.03 * ey_s, crown_z + 0.11 * ez_s),
                     ],
@@ -1479,7 +1479,7 @@ def _add_head_features(body: core.Part, pal: dict[str, str], head_c: tuple[float
                     p_dark,
                     bevel=0.16,
                 )
-                body.cone((hx + 0.125 * ex_s * side, hy + 0.00 * ey_s, crown_z - 0.01 * ez_s), (hx + 0.215 * ex_s * side, hy + 0.07 * ey_s, crown_z + 0.19 * ez_s), 0.028 * ex_s, p_eye, segs=6)
+                body.cone((hx + 0.086 * ex_s * side, hy + 0.005 * ey_s, crown_z - 0.095 * ez_s), (hx + 0.215 * ex_s * side, hy + 0.07 * ey_s, crown_z + 0.19 * ez_s), 0.028 * ex_s, p_eye, segs=6)
             body.octa((hx, hy - ry_h * 0.78, crown_z - 0.022 * ez_s), 0.024 * sx, 0.012 * sy, 0.026 * sz, "_red")
         else:
             ear_w = 0.064 * ex_s if cid.startswith("zubat") else 0.054 * ex_s

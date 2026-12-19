@@ -64,10 +64,11 @@ export class ShopUI {
     this.customItemIds = Array.isArray(opts?.itemIds)
       ? opts.itemIds.filter((id) => typeof id === 'string' && Boolean(ITEMS[id]))
       : null;
-    this.feedbackMsg =
-      opts?.title
-        ? `Welcome to ${rawTitle}! Browse supplies below or sell spare items.`
-        : 'Welcome to Joe-Mart! Stock up on Joeballs, Medicine & Field gear — or sell spare items!';
+    this.feedbackMsg = opts?.title
+      ? /vending|drink|dept/i.test(rawTitle)
+        ? `Welcome to ${rawTitle}! Ice-cold Joe-Cola & rooftop classics in stock — no scalpers allowed!`
+        : `Welcome to Trader Joe's — I mean ${rawTitle}! Browse supplies below or sell spare items.`
+      : "Welcome to Trader Joe's — I mean Joe-Mart! Stock up on Joeballs, Medicine & Field gear — or sell spare items!";
     this.el.classList.remove('hidden');
     this.render(state);
   }
@@ -220,12 +221,21 @@ export class ShopUI {
             .join('')
         : `<div class="pc-empty muted">No items available in this category at this counter.</div>`;
 
+    const hasDrinks =
+      /vending|drink|dept/i.test(this.shopTitle) ||
+      visibleIds.some((id) => id === 'soda_pop' || id === 'fresh_water' || id === 'lemonade');
+    const joeColaBannerHtml =
+      hasDrinks && this.activeFilter !== 'ball'
+        ? `<div class="muted" style="font-size:12px;margin-bottom:10px;padding:6px 10px;border-radius:8px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.28)">🥤 <strong>Joe-Cola Corner:</strong> Ice-cold Joe-Cola &amp; rooftop fizz freshly stocked! Refreshing for Trainers &amp; thirsty guards alike.</div>`
+        : '';
+
     return `
       <div class="dex-tab-row" style="margin-bottom:12px">
         <button type="button" class="hud-btn ${this.activeFilter === 'all' ? 'active' : ''}" data-shop-filter="all">All Supplies</button>
         <button type="button" class="hud-btn ${this.activeFilter === 'ball' ? 'active' : ''}" data-shop-filter="ball">🔴 Joeballs</button>
         <button type="button" class="hud-btn ${this.activeFilter === 'supplies' ? 'active' : ''}" data-shop-filter="supplies">🧪 Medicine &amp; Field</button>
       </div>
+      ${joeColaBannerHtml}
       <div class="shop-list">${rowsHtml}</div>
     `;
   }
@@ -312,7 +322,10 @@ export class ShopUI {
             <div class="muted">${escapeHtml(this.feedbackMsg)}</div>
           </div>
           <div class="modal-header-right">
-            <div class="money-pill">₽ ${money.toLocaleString()}</div>
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
+              <div class="money-pill">₽ ${money.toLocaleString()}</div>
+              <span class="muted" style="font-size:10.5px;letter-spacing:0.03em">Joe-Bucks (J₽)</span>
+            </div>
             <button type="button" class="hud-btn close" id="btn-close-shop">[ESC] LEAVE</button>
           </div>
         </div>
@@ -333,8 +346,8 @@ export class ShopUI {
         this.activeMode = btn.dataset.shopMode;
         this.feedbackMsg =
           this.activeMode === 'sell'
-            ? 'Select any spare items or Joe-Nuggets from your Bag to sell for ₽!'
-            : 'Stock up on Joeballs, Medicine, Status Cures, Ether, Repel & Escape Rope!';
+            ? "Trader Joe's buyback counter — I mean Joe-Mart! Turn spare items & Joe-Nuggets into Joe-Bucks (J₽)!"
+            : "Welcome to Trader Joe's — I mean Joe-Mart! Stock up on Joeballs, Medicine, Status Cures & Joe-Cola!";
         this.render(this.state);
       });
     });

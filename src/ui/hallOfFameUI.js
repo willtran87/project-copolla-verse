@@ -31,20 +31,65 @@ export class HallOfFameUI {
 
     this.isOpen = false;
     this.state = null;
-    this.phase = 'hof'; // 'hof' | 'credits'
+    this.phase = 'hof'; // 'inducting' | 'hof' | 'credits'
+    this._inductIdx = 0;
+    this._inductTimer = null;
+  }
+
+  _clearInductTimer() {
+    if (this._inductTimer !== null) {
+      clearTimeout(this._inductTimer);
+      this._inductTimer = null;
+    }
+  }
+
+  _getWinningTeam() {
+    const s = this.state || {};
+    return Array.isArray(s.hallOfFameTeam) && s.hallOfFameTeam.length > 0
+      ? s.hallOfFameTeam
+      : Array.isArray(s.party)
+        ? s.party
+        : [];
+  }
+
+  _showInductee(idx) {
+    this._clearInductTimer();
+    const team = this._getWinningTeam();
+    if (!this.isOpen || idx >= team.length) {
+      this.phase = 'hof';
+      this.render();
+      return;
+    }
+    this.phase = 'inducting';
+    this._inductIdx = idx;
+    const member = team[idx];
+    if (member?.speciesId) {
+      audio.playCreatureCry?.(member.speciesId);
+    }
+    this.render();
+    this._inductTimer = setTimeout(() => {
+      if (!this.isOpen || this.phase !== 'inducting') return;
+      this._showInductee(idx + 1);
+    }, 3400);
   }
 
   open(state) {
     this.state = state || {};
-    this.phase = 'hof';
     this.isOpen = true;
     this.el.classList.remove('hidden');
     audio.playHallOfFame?.() ?? audio.playBadge?.();
-    this.render();
+    const team = this._getWinningTeam();
+    if (team.length > 0) {
+      this._showInductee(0);
+    } else {
+      this.phase = 'hof';
+      this.render();
+    }
   }
 
   close(skipOnClose = false) {
     if (!this.isOpen) return;
+    this._clearInductTimer();
     this.isOpen = false;
     this.phase = 'hof';
     this.el.classList.add('hidden');
@@ -55,6 +100,7 @@ export class HallOfFameUI {
 
   rollCredits() {
     if (!this.isOpen || !this.state) return;
+    this._clearInductTimer();
     this.phase = 'credits';
     audio.playMusic?.('credits', { fadeOut: 0.45, fadeIn: 0.55, restart: true });
     this.render();
@@ -63,7 +109,9 @@ export class HallOfFameUI {
   advance() {
     if (!this.isOpen) return;
     audio.playSelect?.();
-    if (this.phase === 'hof') {
+    if (this.phase === 'inducting') {
+      this._showInductee(this._inductIdx + 1);
+    } else if (this.phase === 'hof') {
       this.rollCredits();
     } else {
       this.close(true);
@@ -130,11 +178,11 @@ export class HallOfFameUI {
               <p>Rival ${escapeHtml(rivalName)} • Lorelei Joe • Bruno Joe • Agatha Joe • Lance Joe</p>
             </div>
             <div class="hof-credit-block">
-              <h4>KANTO GYM LEADERS</h4>
+              <h4>COPOLLA GYM LEADERS</h4>
               <p>Brock Joe • Misty Joe • Lt. Joe • Erika Joe • Koga Joe • Sabrina Joe • Blaine Joe • Giovanni Joe</p>
             </div>
             <div class="hof-credit-block">
-              <h4>KANTO ALLIES &amp; HOSTS</h4>
+              <h4>COPOLLA ALLIES &amp; HOSTS</h4>
               <p>Mama Joe • Daisy Joe • Bill Joe • Mr. Fuji Joe • Silph President Joe • Nurse Joe • Clerk Joe • Trader Joe</p>
             </div>
             <div class="hof-credit-block">
@@ -191,6 +239,38 @@ export class HallOfFameUI {
     if (!this.isOpen || !this.state) return;
     const s = this.state;
 
+    if (this.phase === 'inducting') {
+      const team = this._getWinningTeam();
+      const member = team[this._inductIdx];
+      if (member) {
+        const playerName = s.playerName || 'Joe';
+        const moveNames = (member.moves || []).map((m) => m.name).slice(0, 4).join(' • ');
+        this.el.innerHTML = `
+          <div class="modal-card hof-card" role="dialog" aria-label="Hall of Fame Induction" style="text-align:center">
+            <div class="hof-hero">
+              <div class="brand-badge">HALL OF FAME INDUCTION • #${this._inductIdx + 1} OF ${team.length}</div>
+              <h2 style="font-size:28px;margin:12px 0 6px">${this._inductIdx === 0 ? '👑 ' : ''}${escapeHtml(member.name)}</h2>
+              <div class="lvl lvl-accent" style="display:inline-block;margin-bottom:10px">Lv.${member.level}</div>
+              <div class="type-row" style="justify-content:center;margin-bottom:12px">${this._renderTypePills(member)}</div>
+              <div class="muted" style="font-size:14px;margin-bottom:6px">HP ${member.maxHp} • ATK ${member.atk} • DEF ${member.def} • SPD ${member.spd}</div>
+              ${moveNames ? `<div class="muted" style="font-size:12px;margin-bottom:12px">${escapeHtml(moveNames)}</div>` : ''}
+              <p class="accent-note" style="font-size:15px;margin:8px 0 0">WELCOME TO THE HALL OF FAME, ${escapeHtml(playerName.toUpperCase())}'S ${escapeHtml(member.name.toUpperCase())}!</p>
+            </div>
+            <div class="hof-actions-row" style="justify-content:center;margin-top:16px">
+              <button type="button" class="action-btn primary-cta" id="btn-hof-next" style="max-width:240px">
+                ${this._inductIdx + 1 < team.length ? 'Next Inductee ▶' : 'View Full Hall of Fame ▶'}
+              </button>
+            </div>
+          </div>
+        `;
+        this.el.querySelector('#btn-hof-next')?.addEventListener('click', () => {
+          this.advance();
+        });
+        return;
+      }
+      this.phase = 'hof';
+    }
+
     if (this.phase === 'credits') {
       this._renderCreditsPhase(s);
       return;
@@ -240,10 +320,10 @@ export class HallOfFameUI {
     this.el.innerHTML = `
       <div class="modal-card hof-card" role="dialog" aria-label="Hall of Fame">
         <div class="hof-hero">
-          <div class="brand-badge">🏆 KANTO COPOLLAMON LEAGUE CHAMPIONSHIP</div>
+          <div class="brand-badge">🏆 COPOLLA COPOLLAMON LEAGUE CHAMPIONSHIP</div>
           <h2>WELCOME TO THE HALL OF FAME!</h2>
           <p class="muted" style="margin:4px 0 0">
-            Champion ${escapeHtml(rivalName)} has been defeated! Your bond with your Copollamons is now immortalized in Kanto history.
+            Champion ${escapeHtml(rivalName)} has been defeated! Your bond with your Copollamons is now immortalized in Copolla history.
           </p>
           <div class="hof-trainer-meta">
             <div class="counter-pill">🧢 Trainer: <strong>${escapeHtml(playerName)}</strong></div>

@@ -304,7 +304,7 @@ export const POKERED_INTERIOR_HIDDEN_ITEMS = {
     { id: 'hidden_rocket_hideout_b4f_superpotion_25_1', roomId: 'rocket_hideout_b4f', tx: 25, ty: 1, itemId: 'super_potion', qty: 1, hint: 'Hidden somewhere in the Rocket Hideout B4F—scan with the Joe-Finder.' },
   ],
   pokemon_tower_5f: [
-    { id: 'hidden_pokemon_tower_5f_elixer_4_12', roomId: 'pokemon_tower_5f', tx: 4, ty: 12, itemId: 'elixir', qty: 1, hint: 'Hidden somewhere in the Pokémon Tower 5F—scan with the Joe-Finder.' },
+    { id: 'hidden_pokemon_tower_5f_elixer_4_12', roomId: 'pokemon_tower_5f', tx: 4, ty: 12, itemId: 'elixir', qty: 1, hint: 'Hidden somewhere in the Copollamon Tower 5F—scan with the Joe-Finder.' },
   ],
   safari_zone_west: [
     { id: 'hidden_safari_zone_west_revive_6_5', roomId: 'safari_zone_west', tx: 6, ty: 5, itemId: 'revive', qty: 1, hint: 'Hidden somewhere in the Safari Zone West—scan with the Joe-Finder.' },
@@ -335,13 +335,13 @@ export const POKERED_INTERIOR_HIDDEN_ITEMS = {
     { id: 'hidden_seafoam_islands_b4f_ultraball_25_17', roomId: 'seafoam_islands_b4f', tx: 25, ty: 17, itemId: 'ultra_joeball', qty: 1, hint: 'Hidden somewhere in the Seafoam Islands B4F—scan with the Joe-Finder.' },
   ],
   pokemon_mansion: [
-    { id: 'hidden_pokemon_mansion_moonstone_8_16', roomId: 'pokemon_mansion', tx: 8, ty: 16, itemId: 'moon_stone', qty: 1, hint: 'Hidden somewhere in the Pokémon Mansion 1F—scan with the Joe-Finder.' },
+    { id: 'hidden_pokemon_mansion_moonstone_8_16', roomId: 'pokemon_mansion', tx: 8, ty: 16, itemId: 'moon_stone', qty: 1, hint: 'Hidden somewhere in the Copollamon Mansion 1F—scan with the Joe-Finder.' },
   ],
   pokemon_mansion_3f: [
-    { id: 'hidden_pokemon_mansion_3f_maxrevive_1_9', roomId: 'pokemon_mansion_3f', tx: 1, ty: 9, itemId: 'max_revive', qty: 1, hint: 'Hidden somewhere in the Pokémon Mansion 3F—scan with the Joe-Finder.' },
+    { id: 'hidden_pokemon_mansion_3f_maxrevive_1_9', roomId: 'pokemon_mansion_3f', tx: 1, ty: 9, itemId: 'max_revive', qty: 1, hint: 'Hidden somewhere in the Copollamon Mansion 3F—scan with the Joe-Finder.' },
   ],
   pokemon_mansion_b1f: [
-    { id: 'hidden_pokemon_mansion_b1f_rarecandy_1_9', roomId: 'pokemon_mansion_b1f', tx: 1, ty: 9, itemId: 'rare_candy', qty: 1, hint: 'Hidden somewhere in the Pokémon Mansion B1F—scan with the Joe-Finder.' },
+    { id: 'hidden_pokemon_mansion_b1f_rarecandy_1_9', roomId: 'pokemon_mansion_b1f', tx: 1, ty: 9, itemId: 'rare_candy', qty: 1, hint: 'Hidden somewhere in the Copollamon Mansion B1F—scan with the Joe-Finder.' },
   ],
   victory_road_2f: [
     { id: 'hidden_victory_road_2f_ultraball_5_2', roomId: 'victory_road_2f', tx: 5, ty: 2, itemId: 'ultra_joeball', qty: 1, hint: 'Hidden somewhere in the Victory Road 2F—scan with the Joe-Finder.' },

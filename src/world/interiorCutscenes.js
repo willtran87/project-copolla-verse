@@ -338,7 +338,7 @@ export async function playLabRivalApproach(interiors, { onStartBattle } = {}) {
 
     const playerActor = createPlayerWorldActor(interiors);
     await Promise.all([
-      ctx.showExclamation(rival, 0.55),
+      ctx.showExclamation(rival, 1.0),
       ctx.turnActor(playerActor, Math.PI, 0.18),
     ]);
 
@@ -485,7 +485,7 @@ export async function playLabParcelRivalScene(
       lines: formatLines(
         [
           'PROF. JOE: Oh, {PLAYER}! This is my custom Joedex—the high-tech Copollamon encyclopedia!',
-          'PROF. JOE: To make a complete guide on all Copollamons in Kanto... That was my dream! You and {RIVAL}, take these Joedexes and make it come true!',
+          'PROF. JOE: To make a complete guide on all Copollamons in Copolla... That was my dream! You and {RIVAL}, take these Joedexes and make it come true!',
         ],
         pName,
         rName
@@ -551,7 +551,7 @@ export async function playViridianMartParcelScene(
     if (clerk) {
       const { lx, lz } = getPlayerLocalPos(interiors, room);
       await Promise.all([
-        ctx.showExclamation(clerk, 0.55),
+        ctx.showExclamation(clerk, 1.0),
         ctx.faceTarget(clerk, lx, lz, 0.18),
       ]);
     }
@@ -718,6 +718,23 @@ export async function playIndoorTrainerDeparture(interiors, trainerId) {
           vfxType: 'Normal',
           playSfx: 'door',
         });
+      } else if (trainerId === 'rival_lavender') {
+        await ctx.turnActor(ent, Math.PI * 0.5, 0.14);
+        const stairWarp = room.warps?.find((w) => w.warpTo === 'pokemon_tower');
+        const tx = stairWarp ? stairWarp.x : ent.x + 3.5;
+        const tz = stairWarp ? stairWarp.z : ent.z + 3.5;
+        const waypoints = [];
+        if (Math.abs(lz - ent.z) < 1.1 && lx > ent.x - 0.5 && lx < tx + 0.5) {
+          const dodgeZ = lz >= ent.z ? ent.z - 1.35 : ent.z + 1.35;
+          waypoints.push({ x: ent.x, z: dodgeZ }, { x: tx, z: dodgeZ });
+        }
+        waypoints.push({ x: tx, z: tz });
+        await ctx.walkActor(ent, waypoints, { speed: 4.6, maxTime: 4.0 });
+        await ctx.vanishActor(ent, {
+          duration: 0.25,
+          vfxType: 'Normal',
+          playSfx: 'stairs',
+        });
       } else if (trainerId === 'silph_rival') {
         await ctx.wait(0.15);
         await ctx.vanishActor(ent, {
@@ -861,7 +878,7 @@ export async function playBillTransformation(
       }
 
       await ctx.dialogue(showDialogue, {
-        speaker: 'CLEFAIRY? (BILL)',
+        speaker: 'CLEFAIRYJOE? (BILL)',
         lines: formatLines(
           ["Hey! I'm not a Copollamon—I'm BILL! Push the teleport separation lever on my PC!"],
           pName

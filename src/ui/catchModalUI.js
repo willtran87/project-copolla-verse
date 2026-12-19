@@ -190,9 +190,28 @@ export class CatchModalUI {
     this.isNewSpecies = false;
     this.onComplete = null;
     this.focusIdx = 0; // 0 = KEEP default, 1..6 = NICKNAME_PRESETS
+    this.stage = 'nickname'; // 'dex' | 'nickname'
+    this._inputUnlockAt = 0;
+    this._timers = [];
+    this._seqId = 0;
 
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
+      const isActionKey =
+        e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space' || e.code === 'Escape';
+      if (isActionKey && performance.now() < this._inputUnlockAt) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (this.stage === 'dex') {
+        if (isActionKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          this._advanceFromDex();
+        }
+        return;
+      }
       const total = 1 + NICKNAME_PRESETS.length;
       if (e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
@@ -231,21 +250,63 @@ export class CatchModalUI {
     window.addEventListener('keydown', this._onKeyDown);
   }
 
+  _clearTimers() {
+    while (this._timers.length > 0) {
+      clearTimeout(this._timers.pop());
+    }
+    this._seqId += 1;
+  }
+
+  _schedule(seq, delayMs, fn) {
+    const id = setTimeout(() => {
+      if (!this.isOpen || this._seqId !== seq) return;
+      fn();
+    }, delayMs);
+    this._timers.push(id);
+  }
+
+  _advanceFromDex() {
+    if (!this.isOpen || this.stage !== 'dex') return;
+    if (performance.now() < this._inputUnlockAt) return;
+    this._clearTimers();
+    audio.playSelect?.();
+    this.stage = 'nickname';
+    this.focusIdx = 0;
+    this._inputUnlockAt = performance.now() + 260;
+    this.render();
+  }
+
   open({ creature, isNewSpecies = false, onComplete = null } = {}) {
     if (!creature) {
       onComplete?.();
       return;
     }
+    this._clearTimers();
+    const seq = this._seqId;
     this.creature = creature;
     this.isNewSpecies = Boolean(isNewSpecies);
     this.onComplete = onComplete;
     this.focusIdx = 0;
     this.isOpen = true;
     this.el.classList.remove('hidden');
+
+    if (this.isNewSpecies) {
+      this.stage = 'dex';
+      this._inputUnlockAt = performance.now() + 700;
+      audio.playCry?.(creature.speciesId);
+      this._schedule(seq, 700, () => {
+        const contBtn = this.el.querySelector('[data-dex-continue]');
+        if (contBtn) contBtn.disabled = false;
+      });
+    } else {
+      this.stage = 'nickname';
+      this._inputUnlockAt = performance.now() + 350;
+    }
     this.render();
   }
 
   close() {
+    this._clearTimers();
     if (!this.isOpen) return;
     this.isOpen = false;
     this.el.classList.add('hidden');
@@ -333,6 +394,43 @@ export class CatchModalUI {
         </div>
       `;
 
+    if (this.stage === 'dex') {
+      const locked = performance.now() < this._inputUnlockAt;
+      this.el.innerHTML = `
+        <div class="modal-card catch-modal-card" role="dialog" aria-label="Joedex Registration">
+          <div>
+            <h2 class="catch-header-title">GOTCHA! ${escapeHtml(upperName)} WAS CAUGHT!</h2>
+            <div class="catch-header-sub">New data for ${escapeHtml(upperName)} was added to the JOEDEX.</div>
+          </div>
+
+          ${newEntryHtml}
+
+          <button
+            type="button"
+            class="catch-keep-btn is-focused"
+            data-dex-continue
+            ${locked ? 'disabled' : ''}
+          >
+            <span class="catch-cursor">▶</span>
+            <span>CONTINUE TO NICKNAME</span>
+          </button>
+        </div>
+      `;
+      this.el.querySelector('[data-dex-continue]')?.addEventListener('click', () => {
+        this._advanceFromDex();
+      });
+      return;
+    }
+
+    const compactBannerHtml = `
+      <div class="catch-new-banner">
+        <div class="catch-dex-head">
+          <div class="catch-dex-title">#${escapeHtml(num)} ${escapeHtml(displayName.toUpperCase())} &middot; Lv.${c.level ?? 1}</div>
+          <div class="type-row">${typesHtml}</div>
+        </div>
+      </div>
+    `;
+
     const presetButtonsHtml = NICKNAME_PRESETS.map((nick, i) => {
       const idx = i + 1;
       const active = this.focusIdx === idx;
@@ -360,7 +458,7 @@ export class CatchModalUI {
           }</div>
         </div>
 
-        ${newEntryHtml}
+        ${compactBannerHtml}
 
         <div class="catch-nickname-box">
           <div class="catch-nickname-prompt">Give a nickname to ${escapeHtml(upperName)}?</div>

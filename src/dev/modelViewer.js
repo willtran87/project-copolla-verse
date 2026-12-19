@@ -107,6 +107,10 @@ function appUrl(relPath) {
   return clean ? `${APP_ROOT_PATH}/${clean}` : `${APP_ROOT_PATH}/`;
 }
 
+function padDexNumber(num) {
+  return String(num ?? '').padStart(3, '0');
+}
+
 function resolveModelUrl(modelUrl) {
   if (!modelUrl) return '';
   return new URL(appUrl(modelUrl), window.location.origin).href;
@@ -222,6 +226,8 @@ class CopollomonModelViewer {
     this.autoRotate = false;
     this.paused = false;
     this.inspectorOpen = true;
+    this.refPanelOpen = true;
+    this.manifest = {};
 
     this.activeClipName = 'Idle';
     this.currentModel = null;
@@ -235,6 +241,7 @@ class CopollomonModelViewer {
     this._buildShell();
     this._initThree();
     this._bindEvents();
+    this._loadManifest();
 
     const requestedSpecies = new URLSearchParams(window.location.search).get('species')?.trim();
     const reqLower = requestedSpecies?.toLowerCase();
@@ -288,50 +295,88 @@ class CopollomonModelViewer {
       </aside>
 
       <main id="mv-stage" class="mv-stage">
-        <canvas id="mv-canvas" class="mv-canvas"></canvas>
+        <div id="mv-viewport" class="mv-viewport">
+          <canvas id="mv-canvas" class="mv-canvas"></canvas>
 
-        <div class="mv-hud-top">
-          <div class="mv-hud-card">
-            <div class="mv-hud-title">
-              <span id="mv-hud-num" class="mv-hud-num">#001</span>
-              <span id="mv-hud-name" class="mv-hud-name">Bulbajoe</span>
-              <span id="mv-hud-id" class="mv-hud-id">bulbajoe</span>
+          <div class="mv-hud-top">
+            <div class="mv-hud-card">
+              <div class="mv-hud-title">
+                <span id="mv-hud-num" class="mv-hud-num">#001</span>
+                <span id="mv-hud-name" class="mv-hud-name">Bulbajoe</span>
+                <span id="mv-hud-id" class="mv-hud-id">bulbajoe</span>
+              </div>
+              <div id="mv-hud-types" class="mv-hud-types"></div>
             </div>
-            <div id="mv-hud-types" class="mv-hud-types"></div>
+
+            <div class="mv-hud-actions">
+              <span id="mv-status" class="mv-status-badge is-loading">Loading…</span>
+              <select id="mv-species-select" class="mv-select mv-species-select" aria-label="Select Copollomon">
+                ${SPECIES_LIST.map(
+                  (sp) =>
+                    `<option value="${escapeHtml(sp.id)}">#${escapeHtml(sp.number)} ${escapeHtml(sp.name)}</option>`
+                ).join('')}
+              </select>
+              <button id="mv-prev-btn" class="mv-btn" type="button" title="Previous (ArrowLeft / [)">◀ Prev</button>
+              <button id="mv-next-btn" class="mv-btn" type="button" title="Next (ArrowRight / ])">Next ▶</button>
+              <button id="mv-ref-toggle" class="mv-btn active" type="button" title="Toggle Gen 1 Reference Panel (G)">Gen 1 Ref</button>
+              <button id="mv-inspector-toggle" class="mv-btn active" type="button">Inspector</button>
+            </div>
           </div>
 
-          <div class="mv-hud-actions">
-            <span id="mv-status" class="mv-status-badge is-loading">Loading…</span>
-            <select id="mv-species-select" class="mv-select mv-species-select" aria-label="Select Copollomon">
-              ${SPECIES_LIST.map(
-                (sp) =>
-                  `<option value="${escapeHtml(sp.id)}">#${escapeHtml(sp.number)} ${escapeHtml(sp.name)}</option>`
-              ).join('')}
-            </select>
-            <button id="mv-prev-btn" class="mv-btn" type="button" title="Previous (ArrowLeft / [)">◀ Prev</button>
-            <button id="mv-next-btn" class="mv-btn" type="button" title="Next (ArrowRight / ])">Next ▶</button>
-            <button id="mv-inspector-toggle" class="mv-btn active" type="button">Inspector</button>
+          <div class="mv-hint">Drag: Orbit · Right-Drag: Pan · Scroll: Zoom · Space: Auto-Rotate · R: Reset Camera · W: Wireframe · G: Gen 1 Ref · 1–4: Clips</div>
+
+          <div class="mv-hud-bottom">
+            <div class="mv-bar-group">
+              <span class="mv-bar-label">Anim</span>
+              <div id="mv-clip-buttons" class="mv-btn-row"></div>
+              <button id="mv-pause-btn" class="mv-btn" type="button">Pause</button>
+            </div>
+            <div class="mv-bar-group">
+              <span class="mv-bar-label">View</span>
+              <button class="mv-btn" type="button" data-cam-preset="reset">Reset</button>
+              <button class="mv-btn" type="button" data-cam-preset="front">Front</button>
+              <button class="mv-btn" type="button" data-cam-preset="side">Side</button>
+              <button class="mv-btn" type="button" data-cam-preset="back">Back</button>
+              <button class="mv-btn" type="button" data-cam-preset="top">Top</button>
+              <button id="mv-autorotate-btn" class="mv-btn" type="button">Auto-Rotate</button>
+            </div>
           </div>
         </div>
 
-        <div class="mv-hint">Drag: Orbit · Right-Drag: Pan · Scroll: Zoom · Space: Auto-Rotate · R: Reset Camera · W: Wireframe · 1–4: Clips</div>
+        <aside id="mv-ref-panel" class="mv-ref-panel" aria-label="Gen 1 Reference Evidence">
+          <div class="mv-ref-head">
+            <div class="mv-ref-title-group">
+              <span class="mv-ref-title">Gen 1 Reference</span>
+              <span id="mv-ref-dex" class="mv-ref-badge">#001</span>
+            </div>
+            <button id="mv-ref-close" class="mv-btn mv-ref-close-btn" type="button" title="Hide Reference Panel (G)">×</button>
+          </div>
 
-        <div class="mv-hud-bottom">
-          <div class="mv-bar-group">
-            <span class="mv-bar-label">Anim</span>
-            <div id="mv-clip-buttons" class="mv-btn-row"></div>
-            <button id="mv-pause-btn" class="mv-btn" type="button">Pause</button>
+          <div class="mv-ref-card">
+            <img id="mv-ref-img" class="mv-ref-img" alt="Official Gen 1 reference artwork" loading="lazy" />
+            <div id="mv-ref-fallback" class="mv-ref-fallback" hidden>Reference image unavailable</div>
           </div>
-          <div class="mv-bar-group">
-            <span class="mv-bar-label">View</span>
-            <button class="mv-btn" type="button" data-cam-preset="reset">Reset</button>
-            <button class="mv-btn" type="button" data-cam-preset="front">Front</button>
-            <button class="mv-btn" type="button" data-cam-preset="side">Side</button>
-            <button class="mv-btn" type="button" data-cam-preset="back">Back</button>
-            <button class="mv-btn" type="button" data-cam-preset="top">Top</button>
-            <button id="mv-autorotate-btn" class="mv-btn" type="button">Auto-Rotate</button>
+
+          <div class="mv-ref-metrics">
+            <div class="mv-ref-metric-row">
+              <span class="mv-k">Pokédex Height</span>
+              <span id="mv-ref-heightm" class="mv-v">—</span>
+            </div>
+            <div class="mv-ref-metric-row">
+              <span class="mv-k">3D targetHeight</span>
+              <span id="mv-ref-targeth" class="mv-v">—</span>
+            </div>
+            <div class="mv-ref-metric-row">
+              <span class="mv-k">Scale Ratio</span>
+              <span id="mv-ref-ratio" class="mv-ratio-badge">—</span>
+            </div>
           </div>
-        </div>
+
+          <div class="mv-ref-actions">
+            <a id="mv-ref-atlas-link" class="mv-back-link mv-ref-link" href="${escapeHtml(appUrl('dev/atlas/'))}">Full-Dex Atlas ↗</a>
+            <a id="mv-ref-raw-link" class="mv-back-link mv-ref-link" href="#" target="_blank" rel="noopener">Raw WebP ↗</a>
+          </div>
+        </aside>
       </main>
 
       <aside id="mv-inspector" class="mv-inspector"></aside>
@@ -343,6 +388,7 @@ class CopollomonModelViewer {
       typeFilter: this.rootEl.querySelector('#mv-type-filter'),
       list: this.rootEl.querySelector('#mv-list'),
       stage: this.rootEl.querySelector('#mv-stage'),
+      viewport: this.rootEl.querySelector('#mv-viewport'),
       canvas: this.rootEl.querySelector('#mv-canvas'),
       hudNum: this.rootEl.querySelector('#mv-hud-num'),
       hudName: this.rootEl.querySelector('#mv-hud-name'),
@@ -352,18 +398,29 @@ class CopollomonModelViewer {
       speciesSelect: this.rootEl.querySelector('#mv-species-select'),
       prevBtn: this.rootEl.querySelector('#mv-prev-btn'),
       nextBtn: this.rootEl.querySelector('#mv-next-btn'),
+      refToggle: this.rootEl.querySelector('#mv-ref-toggle'),
       inspectorToggle: this.rootEl.querySelector('#mv-inspector-toggle'),
       clipButtons: this.rootEl.querySelector('#mv-clip-buttons'),
       pauseBtn: this.rootEl.querySelector('#mv-pause-btn'),
       autoRotateBtn: this.rootEl.querySelector('#mv-autorotate-btn'),
+      refPanel: this.rootEl.querySelector('#mv-ref-panel'),
+      refClose: this.rootEl.querySelector('#mv-ref-close'),
+      refDex: this.rootEl.querySelector('#mv-ref-dex'),
+      refImg: this.rootEl.querySelector('#mv-ref-img'),
+      refFallback: this.rootEl.querySelector('#mv-ref-fallback'),
+      refHeightM: this.rootEl.querySelector('#mv-ref-heightm'),
+      refTargetH: this.rootEl.querySelector('#mv-ref-targeth'),
+      refRatio: this.rootEl.querySelector('#mv-ref-ratio'),
+      refAtlasLink: this.rootEl.querySelector('#mv-ref-atlas-link'),
+      refRawLink: this.rootEl.querySelector('#mv-ref-raw-link'),
       inspector: this.rootEl.querySelector('#mv-inspector'),
     };
   }
 
   _initThree() {
-    const { stage, canvas } = this.els;
-    const width = Math.max(1, stage.clientWidth);
-    const height = Math.max(1, stage.clientHeight);
+    const { viewport, canvas } = this.els;
+    const width = Math.max(1, viewport.clientWidth);
+    const height = Math.max(1, viewport.clientHeight);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -431,14 +488,14 @@ class CopollomonModelViewer {
     this.scene.add(this.boundsHelper);
 
     this.resizeObserver = new ResizeObserver(() => {
-      const w = Math.max(1, stage.clientWidth);
-      const h = Math.max(1, stage.clientHeight);
+      const w = Math.max(1, viewport.clientWidth);
+      const h = Math.max(1, viewport.clientHeight);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.setSize(w, h, false);
     });
-    this.resizeObserver.observe(stage);
+    this.resizeObserver.observe(viewport);
 
     this.clock = new THREE.Clock();
   }
@@ -466,6 +523,24 @@ class CopollomonModelViewer {
 
     this.els.prevBtn.addEventListener('click', () => this.stepSpecies(-1));
     this.els.nextBtn.addEventListener('click', () => this.stepSpecies(1));
+
+    this.els.refToggle.addEventListener('click', () => {
+      this._toggleRefPanel();
+    });
+
+    this.els.refClose.addEventListener('click', () => {
+      this._toggleRefPanel(false);
+    });
+
+    this.els.refImg.addEventListener('error', () => {
+      this.els.refImg.hidden = true;
+      this.els.refFallback.hidden = false;
+    });
+
+    this.els.refImg.addEventListener('load', () => {
+      this.els.refImg.hidden = false;
+      this.els.refFallback.hidden = true;
+    });
 
     this.els.inspectorToggle.addEventListener('click', () => {
       this.inspectorOpen = !this.inspectorOpen;
@@ -509,6 +584,9 @@ class CopollomonModelViewer {
       } else if (e.code === 'KeyW') {
         e.preventDefault();
         this._toggleWireframe();
+      } else if (e.code === 'KeyG') {
+        e.preventDefault();
+        this._toggleRefPanel();
       } else if (e.code >= 'Digit1' && e.code <= 'Digit4') {
         const idx = Number(e.code.replace('Digit', '')) - 1;
         const clips = this.currentModel?.clips || [];
@@ -597,11 +675,58 @@ class CopollomonModelViewer {
 
     this._renderSidebar();
     this._scrollSelectedIntoView();
+    this._renderRefPanel();
     this._loadActiveModel();
 
     const url = new URL(window.location.href);
     url.searchParams.set('species', sp.id);
     window.history.replaceState(null, '', url);
+  }
+
+  async _loadManifest() {
+    try {
+      const res = await fetch(appUrl('dev/models/manifest.json'));
+      if (!res.ok) return;
+      this.manifest = await res.json();
+      this._renderRefPanel();
+    } catch {
+      // Optional enrichment; fallback paths already work without manifest.json.
+    }
+  }
+
+  _toggleRefPanel(forceState) {
+    this.refPanelOpen = typeof forceState === 'boolean' ? forceState : !this.refPanelOpen;
+    this.els.stage.classList.toggle('ref-collapsed', !this.refPanelOpen);
+    this.els.refToggle.classList.toggle('active', this.refPanelOpen);
+  }
+
+  _renderRefPanel() {
+    const sp = SPECIES[this.selectedSpeciesId];
+    if (!sp || !this.els.refPanel) return;
+
+    const entry = this.manifest?.[sp.id];
+    const refRelPath = entry?.refPath || `dev/models/refs/${padDexNumber(sp.number)}_${sp.id}.webp`;
+    const refUrl = appUrl(refRelPath);
+
+    const heightM = Number.isFinite(entry?.heightM) ? entry.heightM : sp.heightM;
+    const targetHeight = Number.isFinite(entry?.targetHeight) ? entry.targetHeight : sp.targetHeight;
+    const hasHeightM = Number.isFinite(heightM) && heightM > 0;
+    const hasTargetH = Number.isFinite(targetHeight) && targetHeight > 0;
+    const ratio = hasHeightM && hasTargetH ? targetHeight / heightM : null;
+
+    this.els.refDex.textContent = `#${padDexNumber(sp.number)}`;
+    this.els.refImg.hidden = false;
+    this.els.refFallback.hidden = true;
+    this.els.refImg.alt = `${sp.name} official Gen 1 reference`;
+    if (this.els.refImg.getAttribute('src') !== refUrl) {
+      this.els.refImg.src = refUrl;
+    }
+
+    this.els.refHeightM.textContent = hasHeightM ? `${heightM.toFixed(1)} m` : '—';
+    this.els.refTargetH.textContent = hasTargetH ? `${targetHeight.toFixed(2)} u` : '—';
+    this.els.refRatio.textContent = ratio !== null ? `${ratio.toFixed(2)}× (u/m)` : '—';
+    this.els.refAtlasLink.href = appUrl(`dev/atlas/?species=${encodeURIComponent(sp.id)}`);
+    this.els.refRawLink.href = refUrl;
   }
 
   _setStatus(text, tone) {

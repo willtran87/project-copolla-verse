@@ -41,7 +41,7 @@ const DEV_TOOLS = [
     href: 'dev/world/',
     title: '3D World Section Viewer',
     count: `${POKERED_MAP_RECTS.length} sections`,
-    desc: `Inspect the full 3D Kanto overworld (${POKERED_W}×${POKERED_H} tiles: ${townCount} towns & cities, ${routeCount} routes) with an interactive minimap, OrbitControls, door/ledge/gate overlays, and direct interior links.`,
+    desc: `Inspect the full 3D Copolla overworld (${POKERED_W}×${POKERED_H} tiles: ${townCount} towns & cities, ${routeCount} routes) with an interactive minimap, OrbitControls, door/ledge/gate overlays, and direct interior links.`,
     chips: [
       { label: 'Pallet Town', href: 'dev/world/?section=pallet_town' },
       { label: 'Viridian City', href: 'dev/world/?section=viridian_city' },
@@ -124,7 +124,7 @@ const DEV_TOOLS = [
     href: 'dev/props/',
     title: '3D Props, Buildings & Vehicles',
     count: `${PROP_MODELS.length} props`,
-    desc: `Inspect all ${PROP_MODELS.length} overworld buildings, S.S. Anne, Miracle Cycle Bicycle, HM Surf Mount, HM01/HM04 obstacles, interior kiosks (Healing Machine, PC, Slots, SNES/TV), and terrain foliage in 3D.`,
+    desc: `Inspect all ${PROP_MODELS.length} overworld buildings, S.S. Anne, Miracle Cycle Bicycle, HM Surf Mount, HM01/HM04 obstacles, interior kiosks (Healing Machine, PC, Slots, Retro Console/TV), and terrain foliage in 3D.`,
     chips: [
       { label: 'S.S. Anne', href: 'dev/props/?prop=ss_anne' },
       { label: 'Bicycle', href: 'dev/props/?prop=bike_mount' },
@@ -137,9 +137,9 @@ const DEV_TOOLS = [
   {
     route: '/dev/badges',
     href: 'dev/badges/',
-    title: 'Kanto Gym Badges & Case',
+    title: 'Copolla Gym Badges & Case',
     count: `${BADGE_LIST.length} badges`,
-    desc: 'Inspect all 8 sculpted metallic Kanto Gym Badges individually or arranged inside the velvet-lined Trophy Case alongside 192×192 PNG icons and Gym TM rewards.',
+    desc: 'Inspect all 8 sculpted metallic Copolla Gym Badges individually or arranged inside the velvet-lined Trophy Case alongside 192×192 PNG icons and Gym TM rewards.',
     chips: [
       { label: 'Boulder Badge', href: 'dev/badges/?badge=boulder_badge' },
       { label: 'Cascade Badge', href: 'dev/badges/?badge=cascade_badge' },

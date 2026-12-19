@@ -47,11 +47,15 @@ const {
 const WARP_PAIRS = {
   viridian_forest: ['viridian_forest_s', 'viridian_forest_n'],
   mt_moon: ['mt_moon', 'mt_moon_east'],
+  pewter_museum: ['pewter_museum', 'pewter_museum_east'],
+  cerulean_badge: ['cerulean_badge_house', 'cerulean_badge_house_back'],
   cerulean_trashed: ['cerulean_trashed_house', 'cerulean_trashed_back'],
   digletts_cave: ['digletts_cave', 'digletts_cave_s'],
   rock_tunnel: ['rock_tunnel_n', 'rock_tunnel_s'],
   underground_5_6: ['underground_5_6_n', 'underground_5_6_s'],
   underground_7_8: ['underground_7_8_w', 'underground_7_8_e'],
+  celadon_mansion: ['celadon_mansion', 'celadon_mansion_back'],
+  fuchsia_good_rod: ['fuchsia_good_rod_house', 'fuchsia_good_rod_house_back'],
   seafoam: ['seafoam_islands', 'seafoam_islands_w'],
   victory_road: ['victory_road_s', 'victory_road_n'],
 };

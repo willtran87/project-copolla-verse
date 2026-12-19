@@ -20,7 +20,16 @@ import {
   buildFacetedStrengthBoulder,
   buildForestGateArchway,
   buildSmashedWallBreach,
+  createFramedJoePortrait,
+  createJoeTvScreenTexture,
+  createJoeOsScreenTexture,
+  createJoeFloorCrestMesh,
+  buildJoeGuardianBust,
+  createJoePlaqueTexture,
+  createAncientJoessilDisplay,
+  createJoeLumbiaShuttleDisplay,
 } from './interiorStyles.js';
+import { createDiaryOfDrJoeProp, JOE_GRAVESTONE_EPITAPHS } from './dungeonStyles.js';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { mergeStaticGroupMeshes } from '../engine/mergeStaticMeshes.js';
 import { SPECIES } from '../data/creatures.js';
@@ -1257,7 +1266,7 @@ export class InteriorManager {
       room,
       ent,
       phase: 'alert',
-      timer: 0.48,
+      timer: 1.0,
       walkTimer: 0,
       approachToPlayer,
     };
@@ -1323,19 +1332,23 @@ export class InteriorManager {
     }
 
     if (this.currentPrompt.kind === 'rocket_poster' && matchedEnt) {
-      this.openRocketPoster();
+      const gruntDefeated = this.state.defeatedTrainers.has('corner_poster_grunt');
+      if (gruntDefeated) {
+        this.openRocketPoster();
+      }
       this._promptKey = '';
       this._updateInteractionPrompt();
       this.callbacks.onInteract?.({
         ...this.currentPrompt,
         kind: 'rocket_poster',
-        opened: true,
+        opened: gruntDefeated,
         npc: {
           id: matchedEnt.id,
-          name: 'Team Rocket Poster',
+          name: 'WANTED: GIOVANNI JOE Poster',
           dialogue: [
+            "It's a glossy Team Joe-Rocket WANTED poster: 'GIOVANNI JOE — REWARD: J₽ 999,999!'",
             "Hey! There's a switch behind the poster! Let's push it!",
-            'Click! A hidden staircase down to the Team Rocket Hideout opened!',
+            'Click! A hidden staircase down to the Team Joe-Rocket Hideout opened!',
           ],
         },
       });
@@ -1758,7 +1771,8 @@ export class InteriorManager {
       const sdx = targetWorldX - this.trainerPos.x;
       const sdz = targetWorldZ - this.trainerPos.z;
       const rem = Math.hypot(sdx, sdz);
-      const stepDist = (slide.speed || 10.5) * dt;
+      const defaultSpinSpeed = (59.73 / 8) * (room.tileGrid?.tileSize || 1.25);
+      const stepDist = (slide.speed || defaultSpinSpeed) * dt;
       if (rem <= stepDist + 0.04) {
         this.trainerPos.set(targetWorldX, STAGE_Y, targetWorldZ);
         this._spinSlide = null;
@@ -1789,7 +1803,9 @@ export class InteriorManager {
       }
 
       const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-      const moveSpeed = sprinting ? 7.4 : 4.8;
+      const tileSize = room.tileGrid?.tileSize || 1.25;
+      const baseWalkSpeed = (59.73 / 16) * tileSize;
+      const moveSpeed = sprinting ? baseWalkSpeed * 1.5 : baseWalkSpeed;
 
       const mx = strafe;
       const mz = -forward;
@@ -1857,8 +1873,9 @@ export class InteriorManager {
               }
               if (cx !== tx || cy !== ty) {
                 const dest = tileToLocal(grid, cx, cy);
+                const spinSpeed = (59.73 / 8) * (grid.tileSize || 1.25);
                 this.keys.clear();
-                this._spinSlide = { targetX: dest.x, targetZ: dest.z, speed: 10.5 };
+                this._spinSlide = { targetX: dest.x, targetZ: dest.z, speed: spinSpeed };
                 audio.playStairs?.() ?? audio.playSelect?.();
               }
             }
@@ -1867,10 +1884,11 @@ export class InteriorManager {
           for (const st of room.spinTiles) {
             if (Math.hypot(lx - st.x, lz - st.z) < (st.radius || 0.62)) {
               this.keys.clear();
+              const spinSpeed = (59.73 / 8) * (room.tileGrid?.tileSize || 1.25);
               this._spinSlide = {
                 targetX: st.destX,
                 targetZ: st.destZ,
-                speed: st.speed || 10.5,
+                speed: st.speed || spinSpeed,
               };
               audio.playStairs?.() ?? audio.playSelect?.();
               break;
@@ -2088,7 +2106,7 @@ export class InteriorManager {
                 id: 'indigo_badge_gate',
                 name: 'Indigo League Gatekeeper',
                 dialogue: [
-                  `Halt! You need all ${w.requiresBadges} Kanto Gym Badges to challenge the Elite Four! (Current: ${this.state.badgeCount}/8)`,
+                  `Halt! You need all ${w.requiresBadges} Copolla Gym Badges to challenge the Elite Four! (Current: ${this.state.badgeCount}/8)`,
                 ],
               },
             });
@@ -2443,7 +2461,7 @@ export class InteriorManager {
             kind: 'rocket_poster',
             id: ent.id,
             opened,
-            label: opened ? 'Inspect Secret Poster Switch' : 'Inspect Team Rocket Poster',
+            label: opened ? 'Inspect Secret Poster Switch' : 'Inspect WANTED: GIOVANNI JOE Poster',
           };
         } else if (ent.kind === 'tower_marowak') {
           const hasScope = this._hasKeyItem('silph_scope');
@@ -3344,7 +3362,7 @@ export class InteriorManager {
     tileGroup.add(head);
     this._glowMeshes.push({ roomId: room.id, mesh: shaft });
 
-    room.spinTiles.push({ x, z, dirX, dirZ, destX, destZ, radius: 0.56, speed: 10.5 });
+    room.spinTiles.push({ x, z, dirX, dirZ, destX, destZ, radius: 0.56, speed: (59.73 / 8) * (room.tileGrid?.tileSize || 1.25) });
   }
 
   _addStopTile(room, x, z) {
@@ -3912,12 +3930,25 @@ export class InteriorManager {
     this._addDecor(room, getBoxGeo(0.5, 0.38, 0.26), getStdMat(0xcbd5e1, 0.62), monX, 1.05, z - 0.24);
     this._addDecor(room, getBoxGeo(0.58, 0.4, 0.03), getStdMat(0x1e293b, 0.55), monX, 1.05, z + 0.025);
 
-    // Glowing bezel-framed screen
-    const scr = this._addBoxProp(room, monX, z + 0.04, 0.51, 0.33, 0.025, screenColor, {
-      collide: false,
-      emissive: screenColor,
-      yOffset: 0.885,
-    });
+    // Glowing bezel-framed "JOE-OS v1.0" terminal screen
+    const osTex = createJoeOsScreenTexture(
+      typeof screenColor === 'number'
+        ? '#' + (screenColor >>> 0).toString(16).padStart(6, '0')
+        : '#22d3ee'
+    );
+    const scr = new THREE.Mesh(
+      getBoxGeo(0.51, 0.33, 0.025),
+      getStdMat(0xffffff, {
+        map: osTex,
+        emissive: screenColor,
+        emissiveMap: osTex,
+        emissiveIntensity: 0.72,
+        roughness: 0.25,
+        flatShading: false,
+      })
+    );
+    scr.position.set(monX, 0.885 + 0.33 * 0.5, z + 0.04);
+    room.group.add(scr);
     this._glowMeshes.push({ roomId: room.id, mesh: scr });
 
     // Tiny green power LED on monitor bezel
@@ -4034,12 +4065,21 @@ export class InteriorManager {
     // Dark recessed screen bezel
     this._addDecor(room, getBoxGeo(0.72, 0.5, 0.03), tvRear, x - 0.08, 0.85, z + 0.12);
 
-    // Glowing CRT screen
-    const scr = this._addBoxProp(room, x - 0.08, z + 0.14, 0.64, 0.42, 0.03, 0x60a5fa, {
-      collide: false,
-      emissive: 0x3b82f6,
-      yOffset: 0.64,
-    });
+    // Glowing "JOE NEWS LIVE" CRT screen with portrait & ticker
+    const tvTex = createJoeTvScreenTexture('news');
+    const scr = new THREE.Mesh(
+      getBoxGeo(0.64, 0.42, 0.03),
+      getStdMat(0xffffff, {
+        map: tvTex,
+        emissive: 0xffffff,
+        emissiveMap: tvTex,
+        emissiveIntensity: 0.62,
+        roughness: 0.28,
+        flatShading: false,
+      })
+    );
+    scr.position.set(x - 0.08, 0.64 + 0.42 * 0.5, z + 0.14);
+    room.group.add(scr);
     this._glowMeshes.push({ roomId: room.id, mesh: scr });
 
     // Side speaker grille slats + rotary channel knobs
@@ -4189,23 +4229,22 @@ export class InteriorManager {
     }
     this._addDecor(room, getCylGeo(0.36, 0.31, 0.11, 8), stoneLight, x, 1.425, z);
 
-    // Sculpted stylized guardian / Joeball-dragon crest statue perched on top
-    this._addDecor(room, getBoxGeo(0.38, 0.09, 0.38), stoneMid, x, 1.525, z);
-    this._addDecor(room, getCylGeo(0.16, 0.22, 0.36, 8), pillarMat, x, 1.75, z);
-    for (const side of [-1, 1]) {
-      // Swept dragon/guardian wing crests
-      this._addDecor(room, getBoxGeo(0.22, 0.32, 0.06), stoneLight, x + side * 0.22, 1.82, z - 0.02, {
-        rotZ: -side * 0.35,
-      });
-      // Horned crown crests
-      this._addDecor(room, getCylGeo(0.015, 0.045, 0.18, 6), getStdMat(0xfacc15, 0.4, 0.5), x + side * 0.09, 2.1, z, {
-        rotZ: -side * 0.32,
-      });
-    }
-    // Guardian head & chest crest medallion
-    this._addDecor(room, getSphereGeo(0.13, 10, 8), pillarMat, x, 2.0, z + 0.02);
-    this._addDecor(room, getCylGeo(0.075, 0.075, 0.04, 10), getStdMat(0xfacc15, 0.35, 0.6), x, 1.78, z + 0.18, {
-      rotX: Math.PI * 0.5,
+    // Sculpted low-poly Gym Leader Joe guardian bust perched on top
+    const gymBustPortraitMap = {
+      pewter: 'brock_joe',
+      cerulean: 'misty_joe',
+      vermilion: 'lt_surge_joe',
+      celadon: 'erika_joe',
+      fuchsia: 'koga_joe',
+      saffron: 'sabrina_joe',
+      cinnabar: 'blaine_joe',
+      viridian: 'giovanni_joe',
+    };
+    const bustKey = gymBustPortraitMap[String(gymId || '').replace(/_gym$/i, '').toLowerCase()] || 'prof_joe';
+    buildJoeGuardianBust(room.group, x, 1.48, z, pillarMat, {
+      stoneMat: stoneLight,
+      scale: 0.96,
+      portraitKey: bustKey,
     });
 
     // Framed glowing golden Gym plaque on front
@@ -4380,6 +4419,301 @@ export class InteriorManager {
     });
   }
 
+  _applyJoeRoomDecor(room, roomId, spec) {
+    if (!room?.group || !spec) return;
+    const S = 1.25;
+    const halfW = spec.w * S * 0.5;
+    const halfD = spec.h * S * 0.5;
+    const tg = room.tileGrid;
+    const tileAtLocal = (tx, ty) => {
+      if (!tg?.tiles || tx < 0 || ty < 0 || tx >= tg.w || ty >= tg.h) return -1;
+      return tg.tiles[ty * tg.w + tx];
+    };
+    const isWall = (tx, ty) => {
+      const t = tileAtLocal(tx, ty);
+      return t === INTERIOR_TILES.WALL || t === INTERIOR_TILES.VOID;
+    };
+    const isFloor = (tx, ty) => {
+      const t = tileAtLocal(tx, ty);
+      return t === INTERIOR_TILES.FLOOR || t === INTERIOR_TILES.PATH;
+    };
+    const findNorthWallWorld = (preferX = 0, usedXs = []) => {
+      if (!tg?.tiles) return null;
+      let best = null;
+      let bestDist = Infinity;
+      for (let ty = 0; ty < Math.min(3, tg.h - 1); ty++) {
+        for (let tx = 1; tx < tg.w - 1; tx++) {
+          if (tileAtLocal(tx, ty) !== INTERIOR_TILES.WALL) continue;
+          if (!isFloor(tx, ty + 1) && tileAtLocal(tx, ty + 1) !== INTERIOR_TILES.COUNTER && tileAtLocal(tx, ty + 1) !== INTERIOR_TILES.TABLE) continue;
+          const wx = (tx + 0.5) * S - halfW;
+          const wz = (ty + 1) * S - halfD + 0.03;
+          if (usedXs.some((ux) => Math.abs(ux - wx) < 1.8)) continue;
+          const d = Math.abs(wx - preferX) + ty * 3.0;
+          if (d < bestDist) {
+            bestDist = d;
+            best = { x: wx, z: wz };
+          }
+        }
+      }
+      return best;
+    };
+    const mountPortrait = (variant, preferX, usedXs, { y = 1.48, scale = 0.92 } = {}) => {
+      const spot = findNorthWallWorld(preferX, usedXs);
+      if (!spot) {
+        // Fallback: hover flush near the inner north wall edge
+        const fbX = preferX;
+        const fbZ = -halfD + S + 0.03;
+        if (usedXs.some((ux) => Math.abs(ux - fbX) < 1.8)) return;
+        usedXs.push(fbX);
+        const p = createFramedJoePortrait(variant, { scale });
+        p.position.set(fbX, y, fbZ);
+        room.group.add(p);
+        return;
+      }
+      usedXs.push(spot.x);
+      const p = createFramedJoePortrait(variant, { scale });
+      p.position.set(spot.x, y, spot.z);
+      room.group.add(p);
+    };
+    const addFloorCrest = (x, z, radius = 1.35, variant = 'joeball') => {
+      const crest = createJoeFloorCrestMesh(radius, variant);
+      crest.position.set(x, 0.015, z);
+      room.group.add(crest);
+    };
+    const addGuardianPedestal = (x, z, colorHex = 0xeab308, scale = 0.85, portraitKey = 'prof_joe') => {
+      const stoneMat = getStdMat(0xcbd5e1, { roughness: 0.68, flatShading: true });
+      const pedMat = getStdMat(colorHex, { roughness: 0.52, metalness: 0.25, flatShading: true });
+      const ped = new THREE.Mesh(getCylGeo(0.28, 0.34, 0.88, 8), pedMat);
+      ped.position.set(x, 0.44, z);
+      room.group.add(ped);
+      buildJoeGuardianBust(room.group, x, 0.88, z, pedMat, { stoneMat, scale, portraitKey });
+    };
+
+    const used = [];
+
+    const GYM_PORTRAITS = {
+      pewter_gym: 'brock_joe',
+      cerulean_gym: 'misty_joe',
+      vermilion_gym: 'lt_surge_joe',
+      celadon_gym: 'erika_joe',
+      fuchsia_gym: 'koga_joe',
+      saffron_gym: 'sabrina_joe',
+      cinnabar_gym: 'blaine_joe',
+      viridian_gym: 'viridian_giovanni',
+    };
+    const GYM_BUST_KEYS = {
+      ...GYM_PORTRAITS,
+      viridian_gym: 'giovanni_joe',
+    };
+    const LEAGUE_PORTRAITS = {
+      indigo_lobby: { left: 'indigo_league', right: 'hall_of_fame', bust: 'lance_joe' },
+      indigo_league: { left: 'lorelei_joe', right: 'lorelei_joe', bust: 'lorelei_joe' },
+      brunos_room: { left: 'bruno_joe', right: 'bruno_joe', bust: 'bruno_joe' },
+      agathas_room: { left: 'agatha_joe', right: 'agatha_joe', bust: 'agatha_joe' },
+      lances_room: { left: 'lance_joe', right: 'lance_joe', bust: 'lance_joe' },
+      champions_room: { left: 'rival_joe', right: 'rival_joe', bust: 'rival_joe' },
+      hall_of_fame: { left: 'hall_of_fame', right: 'hall_of_fame', bust: 'prof_joe' },
+    };
+
+    if (roomId === 'joe_center') {
+      mountPortrait('nurse_joe', -halfW * 0.42, used, { y: 1.5, scale: 0.9 });
+      mountPortrait('nurse_joe', halfW * 0.42, used, { y: 1.5, scale: 0.9 });
+      addFloorCrest(0, 0.85, 1.35, 'joeball');
+    } else if (roomId === 'joe_mart' || roomId === 'celadon_dept') {
+      mountPortrait('mart_clerk', -halfW * 0.36, used, { y: 1.5, scale: 0.9 });
+      if (spec.w >= 14) mountPortrait('mart_clerk', halfW * 0.36, used, { y: 1.5, scale: 0.9 });
+    } else if (roomId === 'prof_lab') {
+      mountPortrait('prof_joe', -1.8, used, { y: 1.5, scale: 0.95 });
+      if (spec.w >= 14) mountPortrait('prof_joe', 2.4, used, { y: 1.5, scale: 0.95 });
+    } else if (roomId === 'cinnabar_lab' || roomId === 'cinnabar_lab_fossil_room') {
+      mountPortrait('scientist_joe', -1.8, used, { y: 1.5, scale: 0.95 });
+      if (spec.w >= 14) mountPortrait('scientist_joe', 2.4, used, { y: 1.5, scale: 0.95 });
+    } else if (roomId === 'house_1f') {
+      mountPortrait('mama_joe', -halfW * 0.38, used, { y: 1.5, scale: 0.88 });
+    } else if (roomId === 'rival_house') {
+      mountPortrait('daisy_joe', -halfW * 0.38, used, { y: 1.5, scale: 0.88 });
+    } else if (roomId === 'bills_cottage') {
+      mountPortrait('bill_joe', 0, used, { y: 1.5, scale: 0.92 });
+    } else if (roomId === 'fuji_house') {
+      mountPortrait('mr_fuji', 0, used, { y: 1.5, scale: 0.92 });
+    } else if (roomId === 'warden_house') {
+      mountPortrait('safari_warden', 0, used, { y: 1.5, scale: 0.92 });
+    } else if (roomId === 'fighting_dojo') {
+      mountPortrait('blackbelt_joe', -halfW * 0.42, used, { y: 1.5, scale: 0.94 });
+      mountPortrait('blackbelt_joe', halfW * 0.42, used, { y: 1.5, scale: 0.94 });
+    } else if (roomId === 'vermilion_fan_club') {
+      mountPortrait('fan_club_chair', 0, used, { y: 1.5, scale: 0.92 });
+    } else if (roomId === 'joe_corner' || roomId === 'joe_corner_prize_room') {
+      mountPortrait('wanted_giovanni', -halfW * 0.48, used, { y: 1.48, scale: 0.92 });
+      mountPortrait('wanted_giovanni', halfW * 0.48, used, { y: 1.48, scale: 0.92 });
+      if (roomId === 'joe_corner') {
+        addFloorCrest(0, 1.2, 1.5, 'rocket_rj');
+      }
+    } else if (LEAGUE_PORTRAITS[roomId]) {
+      const lp = LEAGUE_PORTRAITS[roomId];
+      mountPortrait(lp.left, -2.2, used, { y: 1.55, scale: 0.92 });
+      mountPortrait(lp.right, 2.2, used, { y: 1.55, scale: 0.92 });
+      // Non-colliding guardian Joe busts tucked beside the north wall
+      const bz = -halfD + S + 0.55;
+      const bx = Math.max(1.8, Math.min(halfW - S - 0.65, 3.2));
+      addGuardianPedestal(-bx, bz, 0xeab308, 0.86, lp.bust);
+      addGuardianPedestal(bx, bz, 0xeab308, 0.86, lp.bust);
+    } else if (roomId.endsWith('_gym')) {
+      const leaderPreset = GYM_PORTRAITS[roomId] || 'prof_joe';
+      const leaderBustKey = GYM_BUST_KEYS[roomId] || 'prof_joe';
+      mountPortrait(leaderPreset, 0, used, { y: 1.55, scale: 0.96 });
+      // Place inlaid Joeball "J" crest on the best unobstructed open floor spot (preferring centered south foyer)
+      let crestX = 0;
+      let crestZ = halfD - S * 2.0;
+      let crestR = 1.15;
+      if (tg?.tiles) {
+        let bestScore = -1e9;
+        for (let y = 1; y < tg.h - 1; y += 0.5) {
+          for (let x = 1; x < tg.w - 1; x += 0.5) {
+            const wx = x * S - halfW;
+            const wz = y * S - halfD;
+            let minD = 99;
+            for (let ty = 0; ty < tg.h; ty++) {
+              for (let tx = 0; tx < tg.w; tx++) {
+                if (!isFloor(tx, ty)) {
+                  const ox = (tx + 0.5) * S - halfW;
+                  const oz = (ty + 0.5) * S - halfD;
+                  const d = Math.hypot(
+                    Math.max(0, Math.abs(wx - ox) - S * 0.5),
+                    Math.max(0, Math.abs(wz - oz) - S * 0.5)
+                  );
+                  if (d < minD) minD = d;
+                }
+              }
+            }
+            if (minD < 0.75) continue;
+            const score = Math.min(minD, 1.45) * 8 + (y / tg.h) * 3.0 - Math.abs(wx) * 1.1;
+            if (score > bestScore) {
+              bestScore = score;
+              crestX = wx;
+              crestZ = wz;
+              crestR = Math.min(1.4, Math.max(0.72, minD - 0.1));
+            }
+          }
+        }
+      }
+      addFloorCrest(crestX, crestZ, crestR, 'joeball');
+      // Upgrade any Gym entrance statue entity with a sculpted Gym Leader Joe guardian bust
+      const statues = (room.entities || []).filter((e) => e.kind === 'gym_statue' || /statue/i.test(e.id || ''));
+      if (statues.length) {
+        for (const st of statues) {
+          buildJoeGuardianBust(room.group, st.x, 0.96, st.z, getStdMat(0x64748b, 0.65), { scale: 0.82, portraitKey: leaderBustKey });
+        }
+      } else {
+        const bz = -halfD + S + 0.65;
+        const bx = Math.max(2.0, Math.min(halfW - S - 0.65, 3.4));
+        addGuardianPedestal(-bx, bz, 0x94a3b8, 0.8, leaderBustKey);
+        addGuardianPedestal(bx, bz, 0x94a3b8, 0.8, leaderBustKey);
+      }
+    } else if (roomId === 'pewter_museum' || roomId === 'pewter_museum_2f') {
+      mountPortrait('museum_curator', 0, used, { y: 1.55, scale: 0.94 });
+      const exhibitZ = -halfD + S + 1.45;
+      const exOffset = Math.min(halfW - S - 1.4, roomId === 'pewter_museum_2f' ? 2.6 : 4.2);
+      const is2F = roomId === 'pewter_museum_2f';
+
+      const makeExhibit = (ex, title, subtitle, lines, isShuttle) => {
+        const vitrineBase = new THREE.Mesh(getBoxGeo(1.15, 0.72, 0.95), getStdMat(0x57534e, 0.78));
+        vitrineBase.position.set(ex, 0.36, exhibitZ);
+        room.group.add(vitrineBase);
+        const rim = new THREE.Mesh(getBoxGeo(1.22, 0.08, 1.02), getStdMat(0xa8a29e, 0.62));
+        rim.position.set(ex, 0.74, exhibitZ);
+        room.group.add(rim);
+        const model = isShuttle ? createJoeLumbiaShuttleDisplay() : createAncientJoessilDisplay();
+        model.position.set(ex, 0.78, exhibitZ);
+        room.group.add(model);
+        const glass = new THREE.Mesh(
+          getBoxGeo(1.06, 0.68, 0.86),
+          getGlassMat(0xbae6fd, 0x38bdf8, 0.16, { transparent: true, opacity: 0.35 })
+        );
+        glass.position.set(ex, 1.12, exhibitZ);
+        room.group.add(glass);
+
+        const plaqueTex = createJoePlaqueTexture(title, subtitle, lines);
+        const plaque = new THREE.Mesh(
+          getBoxGeo(0.76, 0.36, 0.04),
+          getStdMat(0xffffff, { map: plaqueTex, emissive: 0x332200, emissiveMap: plaqueTex, emissiveIntensity: 0.28, flatShading: false })
+        );
+        plaque.position.set(ex, 0.56, exhibitZ + 0.5);
+        plaque.rotation.x = -0.25;
+        room.group.add(plaque);
+
+        room.entities.push({
+          id: `${roomId}_${isShuttle ? 'joelumbia' : 'joessil'}_plaque`,
+          kind: 'npc',
+          x: ex,
+          z: exhibitZ + 0.75,
+          interactRadius: 2.0,
+          label: `Read Plaque: ${title}`,
+          npc: {
+            id: `${roomId}_${isShuttle ? 'joelumbia' : 'joessil'}_plaque`,
+            name: title,
+            dialogue: lines,
+          },
+        });
+      };
+
+      if (is2F) {
+        makeExhibit(
+          exOffset,
+          'SPACE SHUTTLE JOE-LUMBIA',
+          'ORBITAL EXHIBIT',
+          [
+            'Space Shuttle Joe-lumbia carried the first Joeball into orbit!',
+            'Astronauts confirmed Kanto looks remarkably like Joe from space.',
+          ],
+          true
+        );
+      } else {
+        makeExhibit(
+          -exOffset,
+          'ANCIENT JOE-SSIL',
+          'PREHISTORIC EXHIBIT',
+          [
+            'Ancient Joe-ssil: Discovered deep beneath Mt. Moon.',
+            "Researchers believe Kanto's 151 creatures evolved Joe's face over 100 million years!",
+          ],
+          false
+        );
+        makeExhibit(
+          exOffset,
+          'SPACE SHUTTLE JOE-LUMBIA',
+          'AEROSPACE EXHIBIT',
+          [
+            'Space Shuttle Joe-lumbia launched Kanto into the Joe-Space Age.',
+            "Scientists studied how zero gravity enhances Joe's iconic jawline.",
+          ],
+          true
+        );
+      }
+    } else if (roomId === 'house_1f' || roomId === 'rival_house') {
+      const tvSpot = findNorthWallWorld(0, used);
+      if (tvSpot) {
+        const tvTex = createJoeTvScreenTexture(roomId === 'rival_house' ? 'standby' : 'news');
+        const tvFrame = new THREE.Mesh(getBoxGeo(0.92, 0.62, 0.08), getStdMat(0x1e293b, 0.62));
+        tvFrame.position.set(tvSpot.x, 1.48, tvSpot.z + 0.02);
+        room.group.add(tvFrame);
+        const tvScr = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.78, 0.50),
+          getStdMat(0xffffff, {
+            map: tvTex,
+            emissive: 0xffffff,
+            emissiveMap: tvTex,
+            emissiveIntensity: 0.62,
+            flatShading: false,
+          })
+        );
+        tvScr.position.set(tvSpot.x, 1.48, tvSpot.z + 0.066);
+        room.group.add(tvScr);
+        used.push(tvSpot.x);
+      }
+    }
+  }
+
   _createRoomRegistry() {
     const registry = new Map();
     const register = (id, idx, build) => {
@@ -4393,6 +4727,7 @@ export class InteriorManager {
       register(roomId, nextIdx++, (idx) => {
         const room = buildExactPokeredInterior(this, roomId, idx, spec);
         this._fixEliteFourRoomEntities(room, roomId, spec);
+        this._applyJoeRoomDecor(room, roomId, spec);
         return room;
       });
     }
@@ -4617,7 +4952,7 @@ export class InteriorManager {
       x: 1.1,
       z: -2.85,
       interactRadius: 2.1,
-      label: 'Check SNES & TV',
+      label: 'Check Retro Console & TV',
     });
 
     // Detailed Potted plant in SW corner
@@ -4724,12 +5059,25 @@ export class InteriorManager {
 
     // Flush North-wall diagnostic specimen monitor behind Prof. Joe (non-colliding)
     this._addDecor(room, getBoxGeo(2.1, 1.05, 0.08), getStdMat(0x334155, 0.65), 0, 1.75, -5.72);
-    const labDiag = this._addBoxProp(room, 0, -5.67, 1.85, 0.82, 0.03, 0x0ea5e9, {
-      collide: false,
-      emissive: 0x0284c7,
-      yOffset: 1.34,
-    });
+    const labOsTex = createJoeOsScreenTexture('#0ea5e9');
+    const labDiag = new THREE.Mesh(
+      getBoxGeo(1.85, 0.82, 0.03),
+      getStdMat(0xffffff, {
+        map: labOsTex,
+        emissive: 0x0ea5e9,
+        emissiveMap: labOsTex,
+        emissiveIntensity: 0.68,
+        flatShading: false,
+      })
+    );
+    labDiag.position.set(0, 1.34 + 0.82 * 0.5, -5.67);
+    room.group.add(labDiag);
     this._glowMeshes.push({ roomId: room.id, mesh: labDiag });
+
+    // Framed "FOUNDER: PROF. JOE" portrait on north wall
+    const profPortrait = createFramedJoePortrait('prof_joe', { scale: 0.96 });
+    profPortrait.position.set(-2.5, 1.55, -5.72);
+    room.group.add(profPortrait);
 
     // Center lab runner rug
     this._addRug(room, 0, 1.4, 2.6, 5.2, 0x0ea5e9, 0xe0f2fe);
@@ -4883,7 +5231,7 @@ export class InteriorManager {
       z: 1.4,
       yaw: -Math.PI * 0.4,
       dialogue: [
-        'Every Copollamon in Kanto wears Prof. Joe’s serene smile! Some species evolve with Evolution Stones or a Joe-Link Cable!',
+        'Every Copollamon in Copolla wears Prof. Joe’s serene smile! Some species evolve with Evolution Stones or a Joe-Link Cable!',
       ],
     });
   }
@@ -4898,8 +5246,16 @@ export class InteriorManager {
       default: { x: 0, z: 3.1, yaw: Math.PI },
     };
 
-    // Pokéball floor emblem rug
+    // Joeball floor emblem rug + inlaid "J" center crest
     this._addRug(room, 0, 0.3, 2.8, 2.8, 0xf43f5e, 0xffffff);
+    const centerCrest = createJoeFloorCrestMesh(1.15, 'joeball');
+    centerCrest.position.set(0, 0.015, 0.3);
+    room.group.add(centerCrest);
+
+    // "EMPLOYEE OF THE MONTH: NURSE JOE" framed portrait
+    const nursePortrait = createFramedJoePortrait('nurse_joe', { scale: 0.96 });
+    nursePortrait.position.set(2.4, 1.52, -5.12);
+    room.group.add(nursePortrait);
 
     // Detailed Healing Counter (preserve exact 3.6 x 0.95 collision box)
     room.boxes.push({ x: 0, z: -2.7, hw: 3.6 * 0.5, hd: 0.95 * 0.5 });
@@ -5156,14 +5512,13 @@ export class InteriorManager {
       });
     }
 
-    // Team Rocket Poster on NE North wall concealing secret Hideout stairs
-    this._addDecor(room, getBoxGeo(1.18, 1.48, 0.06), getStdMat(0x1e293b, 0.65), 4.3, 1.55, -4.74);
-    const posterFace = this._addBoxProp(room, 4.3, -4.69, 0.96, 1.24, 0.03, 0xef4444, {
-      collide: false,
-      emissive: 0x991b1b,
-      yOffset: 0.93,
-    });
-    this._glowMeshes.push({ roomId: room.id, mesh: posterFace });
+    // Team Joe-Rocket "WANTED: GIOVANNI JOE" Poster on NE North wall concealing secret Hideout stairs
+    const secretPoster = createFramedJoePortrait('wanted_giovanni', { scale: 1.02 });
+    secretPoster.position.set(4.3, 1.55, -4.74);
+    room.group.add(secretPoster);
+    const decoyPoster = createFramedJoePortrait('wanted_giovanni', { scale: 0.92 });
+    decoyPoster.position.set(-4.3, 1.55, -4.74);
+    room.group.add(decoyPoster);
     room.entities.push({
       id: 'rocket_poster',
       kind: 'rocket_poster',
@@ -5640,6 +5995,11 @@ export class InteriorManager {
       default: { x: 0, z: halfD - 1.9, yaw: Math.PI },
     };
 
+    // Subtle inlaid "J" Joeball center floor crest (flush, non-colliding)
+    const gymCrest = createJoeFloorCrestMesh(1.45, 'joeball');
+    gymCrest.position.set(0, 0.015, 0.2);
+    room.group.add(gymCrest);
+
     const leaderName = TRAINERS[cfg.leaderId]?.name || cfg.fallbackLeader;
     const guideSource = GYM_GUIDES?.[cfg.id] || trainersMod.GYM_GUIDES?.[cfg.id] || null;
     const guideData = guideSource || {
@@ -5956,7 +6316,7 @@ export class InteriorManager {
         {
           z: 5.2,
           trainerId: 'cinnabar_quiz_1',
-          question: 'Quiz #1: How many Kanto Gym Badges are needed to challenge the Indigo League?',
+          question: 'Quiz #1: How many Copolla Gym Badges are needed to challenge the Indigo League?',
           choices: ['8 Badges', '5 Badges', '10 Badges'],
           correctIndex: 0,
         },
@@ -6130,13 +6490,17 @@ export class InteriorManager {
       label: 'Open Copolla PC Terminal',
     });
 
-    // Decorative League Pillars flanking North League Hall archway
+    // Decorative League Pillars flanking North League Hall archway + Champion Joe Tapestries
     for (const side of [-1, 1]) {
       this._addCylProp(room, side * 1.4, -4.3, 0.34, 0.38, 2.2, 0xeab308, {
         collide: true,
         radius: 0.42,
         metalness: 0.45,
       });
+      buildJoeGuardianBust(room.group, side * 1.4, 2.2, -4.3, getStdMat(0xeab308, 0.4, 0.5), { scale: 0.8, portraitKey: 'lance_joe' });
+      const tap = createFramedJoePortrait(side < 0 ? 'indigo_league' : 'hall_of_fame', { scale: 0.92 });
+      tap.position.set(side * 3.2, 1.65, -5.32);
+      room.group.add(tap);
     }
 
     // North Warp into Indigo League (gated by badgeCount >= 8)
@@ -6191,7 +6555,7 @@ export class InteriorManager {
       this._addDecor(room, getBoxGeo(0.28, 0.72, 0.72), getStdMat(0x92400e, 0.68), side * 0.96, 0.66, -10.45);
     }
 
-    // Side marble pillars with glowing golden League braziers
+    // Side marble pillars with glowing golden League braziers & Joe-head guardian busts
     for (const pz of [7.0, 3.5, 0.0, -3.5, -7.0]) {
       for (const side of [-1, 1]) {
         const px = side * 4.6;
@@ -6199,14 +6563,23 @@ export class InteriorManager {
         this._addDecor(room, getBoxGeo(1.16, 0.24, 1.16), getStdMat(0x94a3b8, 0.7), px, 0.12, pz);
         this._addDecor(room, getCylGeo(0.46, 0.52, 2.0, 8), getStdMat(0xcbd5e1, 0.62), px, 1.16, pz);
         this._addDecor(room, getCylGeo(0.62, 0.48, 0.26, 8), getStdMat(0xeab308, 0.38, 0.6), px, 2.24, pz);
-        const flame = new THREE.Mesh(
-          getSphereGeo(0.28, 10, 8),
-          getEmissiveMat(0xfef08a, 0xf59e0b, 0.65, { roughness: 0.2, metalness: 0.15 })
-        );
-        flame.position.set(px, 2.54, pz);
-        room.group.add(flame);
-        this._glowMeshes.push({ roomId: room.id, mesh: flame });
+        if (pz === 7.0 || pz === -7.0) {
+          buildJoeGuardianBust(room.group, px, 2.36, pz, getStdMat(0xeab308, 0.38, 0.55), { scale: 0.92, portraitKey: pz === 7.0 ? 'lorelei_joe' : 'lance_joe' });
+        } else {
+          const flame = new THREE.Mesh(
+            getSphereGeo(0.28, 10, 8),
+            getEmissiveMat(0xfef08a, 0xf59e0b, 0.65, { roughness: 0.2, metalness: 0.15 })
+          );
+          flame.position.set(px, 2.54, pz);
+          room.group.add(flame);
+          this._glowMeshes.push({ roomId: room.id, mesh: flame });
+        }
       }
+    }
+    for (const side of [-1, 1]) {
+      const tap = createFramedJoePortrait(side < 0 ? 'indigo_league' : 'rival_joe', { scale: 1.0 });
+      tap.position.set(side * 2.8, 1.85, -11.42);
+      room.group.add(tap);
     }
 
     // Sequential Elite Four chamber partitions & barriers (Lorelei -> Bruno -> Agatha -> Lance -> Champion)
@@ -6329,7 +6702,8 @@ export class InteriorManager {
     // Haunted violet runner carpet
     this._addRug(room, 0, 0.2, 2.2, 9.8, 0x581c87, 0xc084fc);
 
-    // Haunted memorial gravestones & glowing spirit wisps along side aisles
+    // Haunted memorial gravestones & glowing spirit wisps along side aisles + witty Joe epitaphs
+    let epIdx = 0;
     for (const pz of [2.6, -0.4, -4.4]) {
       for (const side of [-1, 1]) {
         const px = side * 4.2;
@@ -6341,6 +6715,18 @@ export class InteriorManager {
           yOffset: 1.75,
         });
         this._glowMeshes.push({ roomId: room.id, mesh: wisp });
+        if (epIdx < JOE_GRAVESTONE_EPITAPHS.length) {
+          const ep = JOE_GRAVESTONE_EPITAPHS[epIdx++];
+          room.entities.push({
+            id: `tower_gravestone_${epIdx}`,
+            kind: 'npc',
+            x: px - side * 0.9,
+            z: pz,
+            interactRadius: 1.9,
+            label: `Read ${ep.name}`,
+            npc: { id: `tower_gravestone_${epIdx}`, name: ep.name, dialogue: ep.dialogue },
+          });
+        }
       }
     }
 
@@ -6500,8 +6886,11 @@ export class InteriorManager {
       default: { x: 0, z: 7.2, yaw: Math.PI },
     };
 
-    // Corporate royal-blue runner carpet
+    // Corporate royal-blue runner carpet + inlaid "J" floor crest
     this._addRug(room, 0, 2.5, 2.4, 9.2, 0x1d4ed8, 0x93c5fd);
+    const silphCrest = createJoeFloorCrestMesh(1.35, 'silph');
+    silphCrest.position.set(0, 0.015, 3.2);
+    room.group.add(silphCrest);
 
     // Wing partition walls: West Wing (x < -2.6), Central ([-2.6, 2.6]), East Wing (x > 2.6)
     this._addBoxProp(room, -2.6, 0.2, 0.3, 2.2, 17.6, 0x334155);
@@ -6651,7 +7040,7 @@ export class InteriorManager {
         '{PLAYER} received Lv.15 LAPRAJOE from the Silph Co. researcher! It makes a wonderful Surf partner!',
       ],
       dialogueDone: [
-        'Take good care of that Laprajoe, {PLAYER}! It loves swimming across Kanto’s sea routes!',
+        'Take good care of that Laprajoe, {PLAYER}! It loves swimming across Copolla’s sea routes!',
       ],
     });
 
@@ -6701,8 +7090,27 @@ export class InteriorManager {
       default: { x: 0, z: 5.4, yaw: Math.PI },
     };
 
-    // Weathered crimson carpet
+    // Weathered crimson carpet + "Diary of Dr. Joe" journal prop
     this._addRug(room, 0, 0.4, 2.2, 9.2, 0x7f1d1d, 0x78716c);
+    const mansionDiary = createDiaryOfDrJoeProp({ withPedestal: true });
+    mansionDiary.position.set(2.4, 0, 3.6);
+    room.group.add(mansionDiary);
+    room.entities.push({
+      id: 'mansion_diary_dr_joe',
+      kind: 'npc',
+      x: 2.4,
+      z: 3.6,
+      interactRadius: 2.0,
+      label: 'Read Diary of Dr. Joe',
+      npc: {
+        id: 'mansion_diary_dr_joe',
+        name: 'Diary of Dr. Joe',
+        dialogue: [
+          'Diary of Dr. Joe — Feb. 6: We discovered a brand-new Copollamon deep in the jungle.',
+          'Feb. 10: We christened it Mewjoe. It already looks suspiciously like Joe.',
+        ],
+      },
+    });
 
     // Security shutter wall at z = -2.2 with central door controlled by Switch Statues
     this._addBoxProp(room, -3.9, -2.2, 4.6, 1.8, 0.36, 0x44403c);
@@ -7107,7 +7515,7 @@ export class InteriorManager {
       this._addDiningSet(room, sx, 2.4, { hasRunner: true, tableW: 1.4, chairOffset: 1.0 });
     }
 
-    this._addTrainerById(room, 'rival_ss_anne', { x: 0, z: 0.6, yaw: 0, interactRadius: 2.6 });
+    this._addTrainerById(room, 'rival_ss_anne', { x: 0, z: 0.6, yaw: 0, sightRange: 4.5, interactRadius: 2.6 });
 
     const capData = this._getStoryNpcData('ss_anne_captain', {
       name: 'S.S. Anne Captain Joe',
@@ -7172,7 +7580,18 @@ export class InteriorManager {
       default: { x: 4.8, z: 5.4, yaw: Math.PI },
     };
 
-    // Hideout storage partitions + spin-tile warehouse floor
+    // Hideout storage partitions + spin-tile warehouse floor + "R-J" floor decals & Wanted Posters
+    const rjLobby = createJoeFloorCrestMesh(1.15, 'rocket_rj');
+    rjLobby.position.set(0, 0.015, 5.4);
+    room.group.add(rjLobby);
+    const rjBoss = createJoeFloorCrestMesh(1.3, 'rocket_rj');
+    rjBoss.position.set(0, 0.015, -5.6);
+    room.group.add(rjBoss);
+    for (const px of [-2.8, 2.8]) {
+      const rp = createFramedJoePortrait('wanted_giovanni', { scale: 0.96 });
+      rp.position.set(px, 1.55, -8.32);
+      room.group.add(rp);
+    }
     this._addBoxProp(room, 0, 3.6, 5.2, 1.6, 0.45, 0x475569);
     this._addBoxProp(room, -1.8, -0.4, 2.2, 1.6, 1.2, 0x334155);
     this._addBoxProp(room, 0, -4.0, 4.4, 0.2, 2.2, 0x7f1d1d, { collide: false });
@@ -7299,7 +7718,7 @@ export class InteriorManager {
   }
 
   _buildPowerPlant(idx) {
-    const room = this._createRoomShell('power_plant', idx, 'KANTO POWER PLANT', 6.8, 7.6, {
+    const room = this._createRoomShell('power_plant', idx, 'COPOLLA POWER PLANT', 6.8, 7.6, {
       floorTex: createIndustrialFloorTexture('plant'),
       wallColor: 0x334155,
       trimColor: 0xfacc15,
@@ -7652,21 +8071,16 @@ export class InteriorManager {
     // Museum gallery runner rug
     this._addRug(room, 0, 0.2, 2.4, 5.4, 0x991b1b, 0xfef3c7);
 
-    // Fossil exhibit cases (preserve exact 1.5 x 2.2 collision boxes)
+    // Exhibit cases: Ancient Joe-ssil (west) & Space Shuttle Joe-lumbia (east) (preserve exact 1.5 x 2.2 collision boxes)
     for (const sx of [-3.4, 3.4]) {
+      const isShuttle = sx > 0;
       room.boxes.push({ x: sx, z: -0.4, hw: 1.5 * 0.5, hd: 2.2 * 0.5 });
       this._addDecor(room, getBoxGeo(1.54, 0.14, 2.24), getStdMat(0x57534e, 0.8), sx, 0.07, -0.4);
       this._addDecor(room, getBoxGeo(1.46, 0.72, 2.16), getStdMat(0x78716c, 0.76), sx, 0.5, -0.4);
       this._addDecor(room, getBoxGeo(1.56, 0.09, 2.26), getStdMat(0xa8a29e, 0.68), sx, 0.905, -0.4);
-      // Display specimen inside glass vitrine
-      this._addDecor(
-        room,
-        getCylGeo(0.24, 0.34, 0.26, 8),
-        getStdMat(sx < 0 ? 0xd97706 : 0x94a3b8, 0.62),
-        sx,
-        1.14,
-        -0.4
-      );
+      const model = isShuttle ? createJoeLumbiaShuttleDisplay() : createAncientJoessilDisplay();
+      model.position.set(sx, 0.95, -0.4);
+      room.group.add(model);
       this._addDecor(
         room,
         getBoxGeo(1.22, 0.66, 1.82),
@@ -7676,6 +8090,37 @@ export class InteriorManager {
         -0.4,
         { castShadow: false }
       );
+      const title = isShuttle ? 'SPACE SHUTTLE JOE-LUMBIA' : 'ANCIENT JOE-SSIL';
+      const lines = isShuttle
+        ? [
+            'Space Shuttle Joe-lumbia launched the first Joeball into orbit!',
+            "Astronauts confirmed Kanto's 151 creatures share Joe's silhouette from space.",
+          ]
+        : [
+            'Ancient Joe-ssil: Unearthed deep within Mt. Moon.',
+            "Researchers believe Kanto's 151 creatures evolved Joe's face over 100 million years!",
+          ];
+      const plaqueTex = createJoePlaqueTexture(
+        title,
+        isShuttle ? 'AEROSPACE EXHIBIT' : 'PREHISTORIC EXHIBIT',
+        lines
+      );
+      const plaque = new THREE.Mesh(
+        getBoxGeo(0.84, 0.4, 0.04),
+        getStdMat(0xffffff, { map: plaqueTex, emissive: 0x332200, emissiveMap: plaqueTex, emissiveIntensity: 0.25, flatShading: false })
+      );
+      plaque.position.set(sx, 0.62, 0.72);
+      plaque.rotation.x = -0.22;
+      room.group.add(plaque);
+      room.entities.push({
+        id: isShuttle ? 'museum_joelumbia_plaque' : 'museum_joessil_plaque',
+        kind: 'npc',
+        x: sx,
+        z: 1.0,
+        interactRadius: 2.1,
+        label: `Read Plaque: ${title}`,
+        npc: { id: isShuttle ? 'museum_joelumbia_plaque' : 'museum_joessil_plaque', name: title, dialogue: lines },
+      });
     }
     // Curator reception desk (preserve exact 1.6 x 0.9 box)
     room.boxes.push({ x: 0, z: -4.2, hw: 1.6 * 0.5, hd: 0.9 * 0.5 });
@@ -8092,7 +8537,7 @@ export class InteriorManager {
     // Game Freak Director & Tea Lady
     this._addStoryNpc(room, {
       id: 'celadon_game_freak_director',
-      name: 'Game Freak Director Joe',
+      name: 'Copollaverse Director Joe',
       modelUrl: '/models/npcs/scientist_joe.glb',
       x: -3.0,
       z: 0.8,
@@ -8120,7 +8565,7 @@ export class InteriorManager {
         'Here you go, {PLAYER}—one bottle of FRESH WATER! Share a sip with the thirsty Saffron Gate Guards!',
       ],
       dialogueDone: [
-        'Always stay hydrated while exploring Kanto, dear! Saffron’s gates should welcome a kind trainer like you!',
+        'Always stay hydrated while exploring Copolla, dear! Saffron’s gates should welcome a kind trainer like you!',
       ],
     });
   }
@@ -8265,6 +8710,9 @@ export class InteriorManager {
 
     this._addComputerProp(room, -3.6, -3.8, 0x38bdf8);
     this._addComputerProp(room, 3.6, -3.8, 0xf97316);
+    const cinnabarPortrait = createFramedJoePortrait('scientist_joe', { scale: 0.96 });
+    cinnabarPortrait.position.set(0, 1.55, -5.12);
+    room.group.add(cinnabarPortrait);
     // Detailed Lab Workbench (preserve exact 2.4 x 0.8 box)
     room.boxes.push({ x: 0, z: -2.0, hw: 2.4 * 0.5, hd: 0.8 * 0.5 });
     this._addDecor(room, getBoxGeo(2.4, 0.8, 0.8), getStdMat(0x475569, 0.68), 0, 0.4, -2.0);

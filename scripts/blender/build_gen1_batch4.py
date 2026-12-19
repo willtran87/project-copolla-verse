@@ -34,6 +34,7 @@ if PARENT_DIR not in sys.path:
     sys.path.insert(0, PARENT_DIR)
 
 from blender.gen1_custom_late import build_late_creature  # noqa: E402
+from blender.gen1_custom_late_v23_b4 import V23_B4_BUILDERS  # noqa: E402
 
 
 SPECS: list[dict] = [
@@ -472,7 +473,8 @@ SPECS: list[dict] = [
 
 def main() -> None:
     for spec in SPECS:
-        build_late_creature(spec)
+        fn = V23_B4_BUILDERS.get(spec["id"], build_late_creature)
+        fn(spec)
     print(f"[batch4] Built {len(SPECS)} creatures cleanly.")
 
 

@@ -1500,13 +1500,21 @@ export class BattleUI {
     `;
   }
 
-  _canUseMedicineOn(item, creature) {
+  _canUseMedicineOn(item, creature, { isActive = false, playerVolatiles = null } = {}) {
     if (!item || !creature) return false;
     if (item.revive) return creature.hp <= 0;
     if (creature.hp <= 0) return false;
-    if (item.curesStatus && item.heal) return creature.hp < creature.maxHp || Boolean(creature.status);
-    if (item.curesStatus) return Boolean(creature.status);
-    if (item.curesStatusType) return creature.status === item.curesStatusType;
+    const hasConf = Boolean(isActive && (playerVolatiles?.confused ?? 0) > 0);
+    if (item.fullRestore || (item.curesStatus && item.heal)) {
+      return creature.hp < creature.maxHp || Boolean(creature.status) || hasConf;
+    }
+    if (item.curesStatus) return Boolean(creature.status) || hasConf;
+    if (item.curesStatusType) {
+      return (
+        creature.status === item.curesStatusType ||
+        (item.curesStatusType === 'poison' && creature.status === 'toxic')
+      );
+    }
     if (item.restorePp) {
       return (
         Array.isArray(creature.moves) &&
@@ -1640,7 +1648,7 @@ export class BattleUI {
     }
   }
 
-  _patchPartyButtons(selector, party, player, busy, allowWhenBusy = false, med = null) {
+  _patchPartyButtons(selector, party, player, busy, allowWhenBusy = false, med = null, playerVolatiles = null) {
     const btns = this.el.querySelectorAll(selector);
     btns.forEach((btn, idx) => {
       const c = party[idx];
@@ -1649,7 +1657,8 @@ export class BattleUI {
       let disabled = false;
       let suffix = '';
       if (med) {
-        const ok = this._canUseMedicineOn(med, c);
+        const isActive = c === player || Boolean(player?.uid && c.uid === player.uid);
+        const ok = this._canUseMedicineOn(med, c, { isActive, playerVolatiles });
         disabled = Boolean(busy || !ok);
         suffix = c.hp <= 0 ? ' (FAINTED)' : '';
       } else {
@@ -1852,21 +1861,22 @@ export class BattleUI {
       if (this.bagTab === 'medicine' && this.pendingMedicineId) {
         const med = ITEMS[this.pendingMedicineId];
         this._patchText('[data-role="battle-log"]', `Use ${med?.name} on which Copollamon?`);
-        this._patchPartyButtons('[data-med-target]', party, player, busy, false, med);
+        this._patchPartyButtons('[data-med-target]', party, player, busy, false, med, state.playerVolatiles);
       } else {
         this.el.querySelectorAll('[data-battle-item]').forEach((btn) => {
           const itemId = btn.dataset.battleItem;
           const item = ITEMS[itemId];
+          const isFlute = itemId === 'poke_flute';
           const count = bag[itemId] ?? 0;
           const disabled = Boolean(
             busy ||
-              count <= 0 ||
+              (!isFlute && count <= 0) ||
               (this.bagTab === 'balls' && isTrainer) ||
               (item?.escapeWild && isTrainer)
           );
           if (btn.disabled !== disabled) btn.disabled = disabled;
           const qtyEl = btn.querySelector('[data-role="bag-qty"]');
-          const qtyText = `x${count}`;
+          const qtyText = isFlute ? 'KEY' : `x${count}`;
           if (qtyEl && qtyEl.textContent !== qtyText) qtyEl.textContent = qtyText;
         });
         const backBtn = this._getRef('#btn-battle-back');
@@ -2203,13 +2213,20 @@ export class BattleUI {
           !i.repelSteps &&
           (i.heal || i.revive || i.curesStatus || i.curesStatusType || i.restorePp || i.battleStat || i.escapeWild)
       );
+      if ((state.hasPokeFlute || (bag.poke_flute ?? 0) > 0) && ITEMS.poke_flute) {
+        medItems.push(ITEMS.poke_flute);
+      }
 
       let bagBodyHtml = '';
       if (this.bagTab === 'medicine' && this.pendingMedicineId) {
         const med = ITEMS[this.pendingMedicineId];
         const targetBtns = party
           .map((c, idx) => {
-            const ok = this._canUseMedicineOn(med, c);
+            const isActive = c === player || Boolean(player?.uid && c.uid === player.uid);
+            const ok = this._canUseMedicineOn(med, c, {
+              isActive,
+              playerVolatiles: state.playerVolatiles,
+            });
             const pct = Math.max(0, Math.round((c.hp / c.maxHp) * 100));
             const statusHtml = this._renderStatusPill(c);
             return `
@@ -2236,17 +2253,18 @@ export class BattleUI {
         const activeList = this.bagTab === 'balls' ? ballItems : medItems;
         const itemBtns = activeList
           .map((item) => {
+            const isFlute = item.id === 'poke_flute';
             const count = bag[item.id] ?? 0;
             const disabled =
               busy ||
-              count <= 0 ||
+              (!isFlute && count <= 0) ||
               (this.bagTab === 'balls' && isTrainer) ||
               (item.escapeWild && isTrainer);
             return `
               <button class="battle-item-btn" data-battle-item="${item.id}" ${disabled ? 'disabled' : ''}>
                 <div class="battle-item-top">
                   <strong>${item.name.toUpperCase()}</strong>
-                  <span class="bag-qty" data-role="bag-qty">x${count}</span>
+                  <span class="bag-qty" data-role="bag-qty">${isFlute ? 'KEY' : `x${count}`}</span>
                 </div>
                 <div class="muted">${item.category === 'ball' ? `${item.catchMult}x Catch` : item.desc}</div>
               </button>
@@ -2531,7 +2549,7 @@ export class BattleUI {
         if (item.category === 'ball') {
           this.subMenu = 'root';
           this.handlers.onThrowBall?.(itemId);
-        } else if (item.category === 'battle' || item.battleStat || item.escapeWild) {
+        } else if (item.category === 'battle' || item.battleStat || item.escapeWild || item.id === 'poke_flute') {
           this.pendingMedicineId = null;
           this.subMenu = 'root';
           this.handlers.onUseItem?.(itemId);

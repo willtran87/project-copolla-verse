@@ -571,7 +571,7 @@ export class CutsceneRunner {
         return ctx.turnActor(actor, targetYaw, duration);
       },
 
-      showExclamation(actor, duration = 0.65) {
+      showExclamation(actor, duration = 1.0) {
         if (runState.cancelled) return Promise.resolve();
         runner._audio?.playExclamation?.();
         const dur = Number(duration) || 0;

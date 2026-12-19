@@ -2195,7 +2195,7 @@ export function teachMove(creature, moveObj, replaceIdx = null) {
   return { learned: false, reason: 'full', replacedMove: null };
 }
 
-export function computeStats(speciesId, level, nature = null) {
+export function computeStats(speciesId, level, nature = null, vitaminUses = null) {
   const sp = SPECIES[speciesId];
   if (!sp) {
     throw new Error(`Unknown speciesId: ${speciesId}`);
@@ -2208,15 +2208,19 @@ export function computeStats(speciesId, level, nature = null) {
     if (nat.down === statKey) return 0.9;
     return 1.0;
   };
+  const vit = (key) => {
+    if (!vitaminUses || typeof vitaminUses !== 'object') return 0;
+    return Math.min(10, Math.max(0, Number(vitaminUses[key]) || 0));
+  };
   const calcStat = (base, statKey) =>
     Math.max(1, Math.round((Math.floor((base * 2 * lvl) / 100) + 5) * mult(statKey)));
   return {
-    maxHp: Math.floor((sp.baseStats.hp * 2 * lvl) / 100) + lvl + 10,
-    atk: calcStat(sp.baseStats.atk, 'atk'),
-    def: calcStat(sp.baseStats.def, 'def'),
-    spAtk: calcStat(sp.baseStats.spAtk ?? sp.baseStats.atk, 'spAtk'),
-    spDef: calcStat(sp.baseStats.spDef ?? sp.baseStats.def, 'spDef'),
-    spd: calcStat(sp.baseStats.spd, 'spd'),
+    maxHp: Math.floor((sp.baseStats.hp * 2 * lvl) / 100) + lvl + 10 + vit('hp') * 4,
+    atk: calcStat(sp.baseStats.atk, 'atk') + vit('atk') * 3,
+    def: calcStat(sp.baseStats.def, 'def') + vit('def') * 3,
+    spAtk: calcStat(sp.baseStats.spAtk ?? sp.baseStats.atk, 'spAtk') + vit('sp') * 3,
+    spDef: calcStat(sp.baseStats.spDef ?? sp.baseStats.def, 'spDef') + vit('sp') * 3,
+    spd: calcStat(sp.baseStats.spd, 'spd') + vit('spd') * 3,
   };
 }
 
@@ -2288,7 +2292,7 @@ export function ensureCreatureFields(c) {
   }
 
   if (sp) {
-    const stats = computeStats(sp.id, level, c.nature);
+    const stats = computeStats(sp.id, level, c.nature, c.vitaminUses);
     c.uid = c.uid || `${sp.id}_${Math.random().toString(36).slice(2, 10)}`;
     c.name = sp.name;
     c.type = sp.type;
@@ -2394,7 +2398,7 @@ function applySingleLevelUp(creature, statDeltas, pendingMoves) {
     spDef: creature.spDef,
     spd: creature.spd,
   };
-  const nextStats = computeStats(creature.speciesId, creature.level, creature.nature);
+  const nextStats = computeStats(creature.speciesId, creature.level, creature.nature, creature.vitaminUses);
   creature.maxHp = nextStats.maxHp;
   creature.atk = nextStats.atk;
   creature.def = nextStats.def;
@@ -2508,7 +2512,7 @@ export function evolveCreature(creature, targetSpeciesId = null) {
   }
   const nextSp = SPECIES[targetId];
   const oldMax = creature.maxHp;
-  const nextStats = computeStats(nextSp.id, creature.level, creature.nature);
+  const nextStats = computeStats(nextSp.id, creature.level, creature.nature, creature.vitaminUses);
 
   creature.speciesId = nextSp.id;
   creature.name = nextSp.name;
@@ -2527,6 +2531,25 @@ export function evolveCreature(creature, targetSpeciesId = null) {
     creature.moves = buildMovesForLevel(nextSp.id, creature.level);
   }
   return creature;
+}
+
+export function getEvolutionLearnedMoves(creature, { levelsGained = 1 } = {}) {
+  if (!creature) return [];
+  ensureCreatureFields(creature);
+  const sp = SPECIES[creature.speciesId];
+  if (!Array.isArray(sp?.learnset)) return [];
+  const minLevel = creature.level - Math.max(1, Number(levelsGained) || 1) + 1;
+  const knownIds = new Set((creature.moves || []).map((m) => m.id));
+  const queuedIds = new Set();
+  const out = [];
+  for (const entry of sp.learnset) {
+    if (!entry?.move || entry.level < minLevel || entry.level > creature.level) continue;
+    const id = entry.move.id;
+    if (knownIds.has(id) || queuedIds.has(id)) continue;
+    queuedIds.add(id);
+    out.push({ creature, move: { ...entry.move, pp: entry.move.maxPp } });
+  }
+  return out;
 }
 
 export function healCreature(creature) {

@@ -512,7 +512,7 @@ export class StarterSelect {
           <div style="display:flex;gap:10px;align-items:center">
             ${backBtnHtml}
             <button class="action-btn primary-cta" id="btn-confirm-starter">
-              ▶ Choose ${sp.name} &amp; Enter Kanto Region
+              ▶ Choose ${sp.name} &amp; Enter Copolla Region
             </button>
           </div>
         </div>

@@ -132,7 +132,7 @@ class BadgesViewerApp {
         <div class="mv-sidebar-header">
           <div class="mv-title-row">
             <div class="mv-title-group">
-              <h1 class="mv-title">Kanto Gym Badges</h1>
+              <h1 class="mv-title">Copolla Gym Badges</h1>
               <span class="mv-dev-badge">DEV</span>
             </div>
             <a class="mv-back-link" href="${escapeHtml(appUrl(''))}">← Game</a>
@@ -154,7 +154,7 @@ class BadgesViewerApp {
           </div>
         </div>
 
-        <div id="bv-list" class="mv-list" role="listbox" aria-label="Kanto Gym Badges"></div>
+        <div id="bv-list" class="mv-list" role="listbox" aria-label="Copolla Gym Badges"></div>
       </aside>
 
       <main id="bv-stage" class="mv-stage">
@@ -375,9 +375,9 @@ class BadgesViewerApp {
     this.selectedId = badge.id;
     const idx = BADGE_LIST.findIndex((b) => b.id === badge.id) + 1;
 
-    document.title = this.viewMode === 'case' ? 'Kanto Gym Badge Case — Dev Studio' : `${badge.name} — Copollamon 3D Badges`;
+    document.title = this.viewMode === 'case' ? 'Copolla Gym Badge Case — Dev Studio' : `${badge.name} — Copollamon 3D Badges`;
     this.els.hudNum.textContent = this.viewMode === 'case' ? 'ALL 8' : `#0${idx}`;
-    this.els.hudName.textContent = this.viewMode === 'case' ? 'Kanto Trophy Badge Case' : badge.name;
+    this.els.hudName.textContent = this.viewMode === 'case' ? 'Copolla Trophy Badge Case' : badge.name;
     this.els.hudId.textContent = this.viewMode === 'case' ? 'kanto_badge_case' : badge.id;
     this.els.hudCat.innerHTML = `<span class="mv-type-pill" style="background:${badge.color};color:#0f172a;font-weight:700">${escapeHtml(badge.gym)}</span> <span class="mv-type-pill" style="background:#1e293b;color:#cbd5e1">${escapeHtml(badge.leader)}</span>`;
 
@@ -431,7 +431,7 @@ class BadgesViewerApp {
 
     if (this.viewMode === 'case') {
       this.els.hudNum.textContent = 'ALL 8';
-      this.els.hudName.textContent = 'Kanto Trophy Badge Case';
+      this.els.hudName.textContent = 'Copolla Trophy Badge Case';
       this.els.hudId.textContent = 'kanto_badge_case';
       this.els.status.textContent = 'Building 8-Badge Case…';
       this.els.status.className = 'mv-status-badge is-loading';

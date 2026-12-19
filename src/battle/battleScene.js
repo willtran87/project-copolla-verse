@@ -233,6 +233,8 @@ function createEmptyVolatiles() {
     bideMove: null,
     rampageTurns: 0,
     rampageMove: null,
+    rageActive: false,
+    rageMove: null,
     trappedTurns: 0,
     trappedMoveName: null,
     disabledMoveIndex: null,
@@ -276,6 +278,8 @@ function clearCreatureVolatiles(vol, creature = null) {
   vol.bideMove = null;
   vol.rampageTurns = 0;
   vol.rampageMove = null;
+  vol.rageActive = false;
+  vol.rageMove = null;
   vol.trappedTurns = 0;
   vol.trappedMoveName = null;
   vol.disabledMoveIndex = null;
@@ -744,6 +748,9 @@ export class BattleScene {
         clearTimeout(w.timer);
         w.timer = null;
       }
+      if (w.waitForInput) {
+        return true;
+      }
       const remaining = Math.max(180, Math.min(w.totalMs - elapsed, Math.round(w.holdMs * 0.65)));
       w.timer = setTimeout(() => {
         if (this._activeMsgWait === w) {
@@ -754,7 +761,8 @@ export class BattleScene {
       }, remaining);
       return true;
     }
-    if (elapsed < 120) return false;
+    const minWait = w.waitForInput ? Math.max(180, Number(w.minWaitMs) || 0) : 120;
+    if (elapsed < minWait) return false;
     this._activeMsgWait = null;
     if (w.timer) {
       clearTimeout(w.timer);
@@ -764,7 +772,7 @@ export class BattleScene {
     return true;
   }
 
-  _waitMessage(typeMs, holdMs) {
+  _waitMessage(typeMs, holdMs, { waitForInput = false, minWaitMs = 0 } = {}) {
     this._clearActiveMsgWait();
     const totalMs = Math.max(120, Math.round((Number(typeMs) || 0) + (Number(holdMs) || 0)));
     return new Promise((resolve) => {
@@ -772,28 +780,33 @@ export class BattleScene {
         startAt: Date.now(),
         holdMs: Math.max(0, Number(holdMs) || 0),
         totalMs,
+        waitForInput: Boolean(waitForInput),
+        minWaitMs: Math.max(0, Number(minWaitMs) || 0),
         textFinished: false,
         timer: null,
         resolve,
       };
       this._activeMsgWait = waitObj;
-      waitObj.timer = setTimeout(() => {
-        if (this._activeMsgWait === waitObj) {
-          this._activeMsgWait = null;
-        }
-        waitObj.timer = null;
-        resolve();
-      }, totalMs);
+      if (!waitObj.waitForInput) {
+        waitObj.timer = setTimeout(() => {
+          if (this._activeMsgWait === waitObj) {
+            this._activeMsgWait = null;
+          }
+          waitObj.timer = null;
+          resolve();
+        }, totalMs);
+      }
     });
   }
 
   async _say(text, holdMs = 850, extra = {}) {
     if (!this.active) return;
-    this._emitUI(text, extra);
+    const { waitForInput = false, minWaitMs = 0, ...uiExtra } = extra || {};
+    this._emitUI(text, { ...uiExtra, awaitingInput: Boolean(waitForInput) });
     const speed = this.options?.textSpeed || 'mid';
     const typeMs = calcTypewriterMs(text, speed);
     const scaledHold = Math.round(holdMs * this._textSpeedMult());
-    await this._waitMessage(typeMs, scaledHold);
+    await this._waitMessage(typeMs, scaledHold, { waitForInput, minWaitMs });
   }
 
   async _waitHpDrain(hpDelta, maxHp, settleMs = 200) {
@@ -876,12 +889,14 @@ export class BattleScene {
     badgeCount = 0,
     badges = [],
     skipIntro = false,
+    unidentifiedGhost = false,
     onStateUpdate,
   }) {
     if (options) this.setOptions(options);
     if (typeof playerName === 'string' && playerName.trim()) this.playerName = playerName.trim();
     if (typeof rivalName === 'string' && rivalName.trim()) this.rivalName = rivalName.trim();
     this.rivalStarterId = rivalStarterId || null;
+    this.unidentifiedGhost = Boolean(unidentifiedGhost);
     if (this._shiftResolve) this.respondShiftPrompt(null);
 
     this.onStateUpdate = onStateUpdate;
@@ -1037,6 +1052,9 @@ export class BattleScene {
       this.group.add(this.trainerNpcModel.root);
     } else {
       this.wildCreature = createCreatureInstance(wildSpeciesId, wildLevel);
+      if (this.unidentifiedGhost) {
+        this.wildCreature.nickname = 'GHOST';
+      }
     }
 
     await Promise.all([
@@ -1049,6 +1067,25 @@ export class BattleScene {
           ])
         : Promise.resolve(),
     ]);
+
+    if (this.unidentifiedGhost && this.wildModel?.root) {
+      this.wildModel.root.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const cloned = mats.map((m) => {
+          const cm = m.clone();
+          if (cm.color?.setHex) cm.color.setHex(0x1e1b4b);
+          if (cm.emissive?.setHex) {
+            cm.emissive.setHex(0x4c1d95);
+            cm.emissiveIntensity = 0.7;
+          }
+          cm.transparent = true;
+          cm.opacity = 0.72;
+          return cm;
+        });
+        obj.material = Array.isArray(obj.material) ? cloned : cloned[0];
+      });
+    }
 
     // Warm remaining party/enemy bench GLBs and Joeball in background so switches/throws never hitch
     for (const c of this.party.slice(1)) {
@@ -1091,6 +1128,10 @@ export class BattleScene {
       if (this.wildModel?.root) this.wildModel.root.visible = false;
       this.busy = true;
       this._playTrainerIntroSequence(wildLabel);
+    } else if (this.mode === 'demo') {
+      if (this.playerModel?.root) this.playerModel.root.visible = false;
+      this.busy = true;
+      this._playOldManDemoSequence();
     } else if (!skipIntro) {
       if (this.playerModel?.root) this.playerModel.root.visible = false;
       this.busy = true;
@@ -1131,7 +1172,7 @@ export class BattleScene {
         : this.mode === 'static'
         ? `${wildLabel} attacked!`
         : `A wild ${wildLabel} appeared!`;
-    await this._say(openMsg, 950);
+    await this._say(openMsg, 0, { waitForInput: true, minWaitMs: 420 });
     if (!this.active || this.mode === 'trainer') return;
 
     if (this.playerModel?.root) this.playerModel.root.visible = true;
@@ -1153,7 +1194,7 @@ export class BattleScene {
   }
 
   async _playTrainerIntroSequence(wildLabel) {
-    await this._say(`${this.trainerDisplayName} wants to fight!`, 950);
+    await this._say(`${this.trainerDisplayName} wants to fight!`, 0, { waitForInput: true, minWaitMs: 420 });
     if (!this.active || this.mode !== 'trainer') return;
     const animOff = this.options?.battleAnims === false;
 
@@ -1191,10 +1232,31 @@ export class BattleScene {
     this._emitUI(`What will ${getDisplayName(this.playerCreature)} do?`);
   }
 
+  async _playOldManDemoSequence() {
+    const animOff = this.options?.battleAnims === false;
+    audio.playCry?.(this.wildCreature.speciesId);
+    this.wildModel?.triggerJuice?.('sendout');
+    this.battleVfx?.playSendOut(
+      _tmpVecA.set(WILD_POS.x, WILD_POS.y + 0.7, WILD_POS.z),
+      this.wildCreature.type,
+      { isLegendary: false, animOff }
+    );
+    await this._say(`A wild ${getDisplayName(this.wildCreature)} appeared!`, 0, {
+      waitForInput: true,
+      minWaitMs: 420,
+    });
+    if (!this.active) return;
+    await this._say('Old Man: Watch closely! Toss a Joeball!', 900);
+    if (!this.active) return;
+    this.busy = false;
+    await this.throwJoeball('joeball', { demoGuaranteed: true });
+  }
+
   setActive(val) {
     this.active = val;
     this.group.visible = val;
     if (!val) {
+      this.unidentifiedGhost = false;
       this._clearActiveMsgWait();
       audio.setLowHpAlarm?.(false);
       if (this._shiftResolve) this.respondShiftPrompt(null);
@@ -1513,6 +1575,7 @@ export class BattleScene {
       enemyIndex: this.enemyIndex,
       playerVolatiles: { ...this.playerVolatiles },
       enemyVolatiles: { ...this.enemyVolatiles },
+      hasPokeFlute: Boolean(this.callbacks?.hasKeyItem?.('poke_flute')),
       payDayCoins: this.payDayCoins,
       busy: this.busy,
       log: logText,
@@ -1581,6 +1644,8 @@ export class BattleScene {
     vol.bideMove = null;
     vol.rampageTurns = 0;
     vol.rampageMove = null;
+    vol.rageActive = false;
+    vol.rageMove = null;
     if (model?.root) {
       model.root.visible = true;
       model.root.position.y = ARENA_ORIGIN.y + 0.02;
@@ -1593,7 +1658,8 @@ export class BattleScene {
     const lockedMove =
       this.playerVolatiles.chargingMove ||
       this.playerVolatiles.bideMove ||
-      (this.playerVolatiles.rampageTurns > 0 ? this.playerVolatiles.rampageMove : null);
+      (this.playerVolatiles.rampageTurns > 0 ? this.playerVolatiles.rampageMove : null) ||
+      (this.playerVolatiles.rageActive ? this.playerVolatiles.rageMove : null);
 
     let move = lockedMove;
     let isContinuation = Boolean(lockedMove);
@@ -1620,6 +1686,15 @@ export class BattleScene {
     }
 
     this.busy = true;
+    if (this.unidentifiedGhost) {
+      await this._say(`${getDisplayName(this.playerCreature)} is too scared to move!`, 950);
+      if (!this.active) return;
+      await this._say('Get out... Get out...', 950);
+      if (!this.active) return;
+      this.busy = false;
+      this._emitUI(`What will ${getDisplayName(this.playerCreature)} do?`);
+      return;
+    }
     this.turnCount += 1;
     this.playerVolatiles.flinched = false;
     this.enemyVolatiles.flinched = false;
@@ -1786,6 +1861,7 @@ export class BattleScene {
       if (enemy.status) {
         enemy.status = null;
         enemy.statusTurns = 0;
+        this.enemyVolatiles.toxicCounter = 0;
         notes.push('cured status');
       }
       if (this.enemyVolatiles.confused > 0) {
@@ -1816,7 +1892,8 @@ export class BattleScene {
     const lockedMove =
       this.enemyVolatiles.chargingMove ||
       this.enemyVolatiles.bideMove ||
-      (this.enemyVolatiles.rampageTurns > 0 ? this.enemyVolatiles.rampageMove : null);
+      (this.enemyVolatiles.rampageTurns > 0 ? this.enemyVolatiles.rampageMove : null) ||
+      (this.enemyVolatiles.rageActive ? this.enemyVolatiles.rageMove : null);
 
     if (!lockedMove && this.mode === 'trainer' && this.trainer) {
       const itemChoice = chooseTrainerItem(this.wildCreature, this.trainer, this.enemyUsedItemCount);
@@ -2009,7 +2086,8 @@ export class BattleScene {
       if (!creature || creature.hp <= 0) continue;
 
       if (creature.status === 'burn' || creature.status === 'poison' || creature.status === 'toxic') {
-        const isToxic = creature.status === 'toxic' || vol.toxicCounter > 0;
+        const isToxic =
+          creature.status === 'toxic' || (creature.status === 'poison' && vol.toxicCounter > 0);
         let dot;
         if (isToxic) {
           const counter = Math.max(1, vol.toxicCounter || 1);
@@ -2210,6 +2288,7 @@ export class BattleScene {
       defVol.substituteHp = Math.max(0, defVol.substituteHp - dmg);
       return { hitSubstitute: true, subBroke: defVol.substituteHp === 0 };
     }
+    let rageRaised = false;
     defender.hp = Math.max(0, defender.hp - dmg);
     if (defVol) {
       defVol.lastDamageTaken = dmg;
@@ -2217,8 +2296,12 @@ export class BattleScene {
       if (defVol.bideTurns > 0) {
         defVol.bideDamage = (defVol.bideDamage || 0) + dmg;
       }
+      if (defVol.rageActive && defender.hp > 0 && dmg > 0 && (defender.atkStage ?? 0) < 6) {
+        defender.atkStage = Math.min(6, (defender.atkStage ?? 0) + 1);
+        rageRaised = true;
+      }
     }
-    return { hitSubstitute: false, subBroke: false };
+    return { hitSubstitute: false, subBroke: false, rageRaised };
   }
 
   async _performAttack(
@@ -2484,6 +2567,14 @@ export class BattleScene {
       } else if (isContinuation) {
         atkVol.rampageTurns = Math.max(0, (atkVol.rampageTurns || 1) - 1);
       }
+    }
+    // Gen-1 Rage lock-in (attacking move only; exclude Dragon Rage & status Rage)
+    const isRageMove =
+      (mid === 'rage' || mid === 'tm20_rage' || mname === 'rage') &&
+      String(move.category || '').toLowerCase() !== 'status';
+    if (isRageMove && metaDepth === 0) {
+      atkVol.rageActive = true;
+      atkVol.rageMove = move;
     }
 
     this._emitUI(moveAnnounce);
@@ -3546,6 +3637,11 @@ export class BattleScene {
         800
       );
       if (!this.active) return 'ended';
+    } else if (lastHitRes?.rageRaised) {
+      anyFollowUp = true;
+      audio.playStatUp?.();
+      await this._say(`${defPrefix}${defName}'s RAGE is building! Attack rose!`, 680);
+      if (!this.active) return 'ended';
     }
     if (plannedHits > 1) {
       anyFollowUp = true;
@@ -3720,32 +3816,41 @@ export class BattleScene {
     audio.playStatus?.(effect);
   }
 
-  async throwJoeball(ballId = 'joeball') {
+  async throwJoeball(ballId = 'joeball', { demoGuaranteed = false } = {}) {
     if (this.busy || !this.active) return;
 
-    if (this.mode === 'trainer') {
-      audio.playCatchFail();
-      this._emitUI("You can't catch another trainer's Copollamon!");
-      return;
+    if (!demoGuaranteed) {
+      if (this.mode === 'trainer') {
+        audio.playCatchFail();
+        this._emitUI("You can't catch another trainer's Copollamon!");
+        return;
+      }
+      if (this.unidentifiedGhost) {
+        audio.playCatchFail?.();
+        this._emitUI("It can't be caught! It's an unidentified GHOST!");
+        return;
+      }
     }
 
     const ball = ITEMS[ballId] || ITEMS.joeball;
-    const consumed = this.callbacks.consumeItem
-      ? this.callbacks.consumeItem(ballId, 1)
-      : ballId === 'joeball'
-      ? this.callbacks.consumeJoeball?.()
-      : false;
+    if (!demoGuaranteed) {
+      const consumed = this.callbacks.consumeItem
+        ? this.callbacks.consumeItem(ballId, 1)
+        : ballId === 'joeball'
+        ? this.callbacks.consumeJoeball?.()
+        : false;
 
-    if (!consumed) {
-      this._emitUI(`No ${ball.name}s left! Visit Joe-Mart to stock up.`);
-      return;
+      if (!consumed) {
+        this._emitUI(`No ${ball.name}s left! Visit Joe-Mart to stock up.`);
+        return;
+      }
     }
 
     this.busy = true;
     this.turnCount += 1;
     this.playerVolatiles.flinched = false;
     this.enemyVolatiles.flinched = false;
-    this._emitUI(`You threw a ${ball.name}!`);
+    this._emitUI(demoGuaranteed ? 'Old Man threw a Joeball!' : `You threw a ${ball.name}!`);
 
     if (this.joeballModel) {
       this.group.remove(this.joeballModel.root);
@@ -3792,10 +3897,28 @@ export class BattleScene {
     this.wildModel.root.visible = false;
 
     const groundOrbPos = this._ballGroundPos.copy(WILD_POS);
-    for (let i = 1; i <= 12; i++) {
-      this.joeballModel.root.position.lerpVectors(apexPos, groundOrbPos, i / 12);
-      await this._wait(16, true);
+    const dropSteps = animOff ? 6 : 14;
+    for (let i = 1; i <= dropSteps; i++) {
+      const t = i / dropSteps;
+      this.joeballModel.root.position.lerpVectors(apexPos, groundOrbPos, t * t);
+      await this._wait(animOff ? 12 : 18, true);
     }
+    audio.playBump?.();
+    const bounceHeights = animOff ? [0.22] : [0.58, 0.30, 0.12];
+    const bounceDurations = animOff ? [6] : [14, 10, 7];
+    for (let b = 0; b < bounceHeights.length; b++) {
+      const h = bounceHeights[b];
+      const bSteps = bounceDurations[b];
+      for (let i = 1; i <= bSteps; i++) {
+        const u = i / bSteps;
+        this.joeballModel.root.position.copy(groundOrbPos);
+        this.joeballModel.root.position.y += Math.sin(u * Math.PI) * h;
+        this.joeballModel.root.rotation.x += 0.08 * (1 - b * 0.25);
+        await this._wait(animOff ? 10 : 18, true);
+      }
+      audio.playBump?.();
+    }
+    this.joeballModel.root.position.copy(groundOrbPos);
     this.joeballModel.root.rotation.set(0, -0.6, 0);
 
     const sp = SPECIES[this.wildCreature.speciesId];
@@ -3807,7 +3930,7 @@ export class BattleScene {
     let caught = false;
     let wobbles = 0;
 
-    if (isMasterBall) {
+    if (demoGuaranteed || isMasterBall) {
       caught = true;
       wobbles = 3;
     } else {
@@ -3860,21 +3983,44 @@ export class BattleScene {
       this.battleVfx?.playCaptureWobble(_tmpVecA.set(groundOrbPos.x, groundOrbPos.y + 0.25, groundOrbPos.z), w, {
         animOff,
       });
-      await this._wait(920, true);
+      await this._wait(1100, true);
     }
 
     const wildName = getDisplayName(this.wildCreature);
 
     if (caught) {
       audio.setLowHpAlarm?.(false);
+      await this._wait(620, true);
       audio.playBallClick?.();
-      await this._wait(320, true);
+      await this._wait(360, true);
       audio.playCatchSuccess();
       this.battleVfx?.playCaptureSuccess(_tmpVecA.set(groundOrbPos.x, groundOrbPos.y + 0.35, groundOrbPos.z), {
         animOff,
       });
       clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
       clearCreatureVolatiles(this.enemyVolatiles, this.wildCreature);
+
+      if (demoGuaranteed) {
+        await this._say(`Gotcha! ${wildName} was caught!`, 0, {
+          waitForInput: true,
+          minWaitMs: 2800,
+        });
+        this.busy = false;
+        this.callbacks.onBattleEnd?.({
+          outcome: 'demo_done',
+          caughtCreature: null,
+          isNewSpecies: false,
+          rewardMoney: 0,
+          payDayCoins: 0,
+          badge: null,
+          tmReward: null,
+          evolutionsPending: [],
+          pendingMoveLearns: [],
+          trainerId: null,
+        });
+        return;
+      }
+
       const { xpSummary, leveledUpAny } = this._distributeBattleXp(this.wildCreature, false);
 
       let isNewSpecies = false;
@@ -3889,7 +4035,8 @@ export class BattleScene {
       this.playerModel?.triggerJuice?.('victory');
       await this._say(
         `Gotcha! ${wildName} (with Joe's face) was caught! ${xpSummary}`,
-        1650
+        0,
+        { waitForInput: true, minWaitMs: 2800 }
       );
       if (leveledUpAny && this.active) {
         audio.playLevelUp?.();
@@ -3901,7 +4048,7 @@ export class BattleScene {
         caughtCreature: this.wildCreature,
         isNewSpecies,
         rewardMoney: 0,
-        payDayCoins: this.payDayCoins,
+      payDayCoins: this.payDayCoins,
         badge: null,
         tmReward: null,
         evolutionsPending: this.evolutionsPending,
@@ -4003,13 +4150,52 @@ export class BattleScene {
   async useItemInBattle(itemId, targetPartyIdx) {
     if (this.busy || !this.active) return;
     const item = ITEMS[itemId];
-    const activeOnly = Boolean(item?.battleStat || item?.escapeWild);
+    const isFlute = itemId === 'poke_flute';
+    const activeOnly = Boolean(item?.battleStat || item?.escapeWild || isFlute);
     const target = this.party[targetPartyIdx] ?? (activeOnly ? this.playerCreature : null);
     if (!item || !target) return;
     const targetName = getDisplayName(target);
     const stageKeys = this._battleStatKeys(item.battleStat);
 
     // Validate before consuming
+    if (isFlute) {
+      if (!this.callbacks?.hasKeyItem?.('poke_flute')) {
+        this._emitUI("You don't have the JOE FLUTE!");
+        return;
+      }
+      this.busy = true;
+      this.turnCount += 1;
+      this.playerVolatiles.flinched = false;
+      this.enemyVolatiles.flinched = false;
+      audio.playFlute?.();
+      await this._say('Played the JOE FLUTE!', 1200);
+      let wokeAny = false;
+      if (this.playerCreature && this.playerCreature.hp > 0 && this.playerCreature.status === 'sleep') {
+        this.playerCreature.status = null;
+        this.playerCreature.statusTurns = 0;
+        wokeAny = true;
+      }
+      if (this.wildCreature && this.wildCreature.hp > 0 && this.wildCreature.status === 'sleep') {
+        this.wildCreature.status = null;
+        this.wildCreature.statusTurns = 0;
+        wokeAny = true;
+      }
+      if (wokeAny) {
+        await this._say('All sleeping Copollamons woke up!', 950);
+      } else {
+        await this._say("Now, that's a catchy tune!", 900);
+      }
+      const fluteEnemyRes = await this._enemyTurn();
+      if (fluteEnemyRes === 'ended') return;
+      if (this.playerCreature.hp > 0) {
+        const fluteEndRes = await this._applyEndOfTurnStatus();
+        if (fluteEndRes === 'ended') return;
+        this._setHeroCamera();
+        this.busy = false;
+        this._emitUI(`What will ${getDisplayName(this.playerCreature)} do?`);
+      }
+      return;
+    }
     if (item.escapeWild) {
       if (this.mode === 'trainer') {
         this._emitUI("There's no running from a Trainer battle!");
@@ -4058,7 +4244,13 @@ export class BattleScene {
           return;
         }
       }
-      if (item.curesStatusType && target.status !== item.curesStatusType) {
+      if (
+        item.curesStatusType &&
+        !(
+          target.status === item.curesStatusType ||
+          (item.curesStatusType === 'poison' && target.status === 'toxic')
+        )
+      ) {
         this._emitUI(`It won't have any effect on ${targetName}!`);
         return;
       }
@@ -4102,7 +4294,7 @@ export class BattleScene {
           caughtCreature: null,
           isNewSpecies: false,
           rewardMoney: 0,
-          payDayCoins: this.payDayCoins,
+      payDayCoins: this.payDayCoins,
           badge: null,
           tmReward: null,
           evolutionsPending: this.evolutionsPending,
@@ -4153,6 +4345,7 @@ export class BattleScene {
       if (target.status) {
         target.status = null;
         target.statusTurns = 0;
+        if (target === this.playerCreature) this.playerVolatiles.toxicCounter = 0;
         notes.push('cured status');
       }
       if (target === this.playerCreature && this.playerVolatiles.confused > 0) {
@@ -4170,6 +4363,7 @@ export class BattleScene {
       if (target.status) {
         target.status = null;
         target.statusTurns = 0;
+        if (target === this.playerCreature) this.playerVolatiles.toxicCounter = 0;
         notes.push('cured status');
       }
       if (target === this.playerCreature && this.playerVolatiles.confused > 0) {
@@ -4177,10 +4371,16 @@ export class BattleScene {
         notes.push('cured confusion');
       }
     }
-    if (item.curesStatusType && target.status === item.curesStatusType) {
+    if (
+      item.curesStatusType &&
+      (target.status === item.curesStatusType ||
+        (item.curesStatusType === 'poison' && target.status === 'toxic'))
+    ) {
+      const cured = target.status === 'toxic' ? 'poison' : item.curesStatusType;
       target.status = null;
       target.statusTurns = 0;
-      notes.push(`cured ${item.curesStatusType}`);
+      if (target === this.playerCreature) this.playerVolatiles.toxicCounter = 0;
+      notes.push(`cured ${cured}`);
     }
     if (item.restorePp && item.restoreAllMoves && Array.isArray(target.moves)) {
       let totalRestored = 0;
@@ -4319,14 +4519,14 @@ export class BattleScene {
       clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
       clearCreatureVolatiles(this.enemyVolatiles, this.wildCreature);
       audio.playRun ? audio.playRun() : audio.playSelect();
-      await this._say('Got away safely!', 850);
+      await this._say('Got away safely!', 0, { waitForInput: true, minWaitMs: 320 });
       this.busy = false;
       this.callbacks.onBattleEnd?.({
         outcome: 'ran',
         caughtCreature: null,
         isNewSpecies: false,
         rewardMoney: 0,
-        payDayCoins: this.payDayCoins,
+      payDayCoins: this.payDayCoins,
         badge: null,
         tmReward: null,
         evolutionsPending: this.evolutionsPending,
@@ -4465,7 +4665,9 @@ export class BattleScene {
       if (entry.leveledUp) {
         audio.playLevelUp?.();
         const d = entry.statDeltas || {};
-        await this._say(`${entry.name} grew to level ${entry.level}!`, 2100, {
+        await this._say(`${entry.name} grew to level ${entry.level}!`, 0, {
+          waitForInput: true,
+          minWaitMs: 650,
           levelUpBox: {
             name: entry.name,
             level: entry.level,
@@ -4488,6 +4690,8 @@ export class BattleScene {
   _awardXpAndTrack(creature, xpGain) {
     const res = awardCreatureXp(creature, xpGain);
     const leveledUp = typeof res === 'object' ? Boolean(res.leveledUp) : Boolean(res);
+    const levelsGained =
+      typeof res === 'object' ? Math.max(0, Number(res.levelsGained) || 0) : leveledUp ? 1 : 0;
     const statDeltas =
       typeof res === 'object' && res.statDeltas
         ? res.statDeltas
@@ -4496,12 +4700,17 @@ export class BattleScene {
     const pendingMoves =
       typeof res === 'object' && Array.isArray(res.pendingMoves) ? res.pendingMoves : [];
 
-    if (canEvolveTo) {
+    if (leveledUp && canEvolveTo) {
       const existing = this.evolutionsPending.find((e) => e.creature.uid === creature.uid);
       if (existing) {
         existing.targetSpeciesId = canEvolveTo;
+        existing.levelsGained = (existing.levelsGained || 0) + (levelsGained || 1);
       } else {
-        this.evolutionsPending.push({ creature, targetSpeciesId: canEvolveTo });
+        this.evolutionsPending.push({
+          creature,
+          targetSpeciesId: canEvolveTo,
+          levelsGained: levelsGained || 1,
+        });
       }
     }
     if (pendingMoves.length > 0) {
@@ -4523,7 +4732,7 @@ export class BattleScene {
     const animOff = this.options?.battleAnims === false;
     if (speciesId) {
       audio.playCry?.(speciesId, { fainted: true });
-      await this._waitRealMs(animOff ? 70 : 240);
+      await this._waitRealMs(animOff ? 90 : 480);
     }
     audio.playFaint?.();
     const faintPos = _tmpVecA.copy(model?.root?.position || WILD_POS);
@@ -4552,6 +4761,7 @@ export class BattleScene {
     model.root.visible = false;
     model.root.position.y = startY;
     model.root.rotation.x = startRotX;
+    await this._waitRealMs(animOff ? 40 : 240);
   }
 
   async _slideTrainerNpcForward() {
@@ -4601,7 +4811,7 @@ export class BattleScene {
       const wildLabel = this.mode === 'legendary' ? `Legendary ${wildName}` : `Wild ${wildName}`;
       await this._say(`${wildLabel} fainted!`, 1050);
       await this._presentBattleXp(this.wildCreature, false);
-      await this._wait(750);
+      await this._wait(1350);
 
       clearCreatureVolatiles(this.playerVolatiles, this.playerCreature);
       const rewardMoney = Math.round(25 + this.wildCreature.level * 5);
@@ -4611,7 +4821,7 @@ export class BattleScene {
         caughtCreature: null,
         isNewSpecies: false,
         rewardMoney,
-        payDayCoins: this.payDayCoins,
+      payDayCoins: this.payDayCoins,
         badge: null,
         tmReward: null,
         evolutionsPending: this.evolutionsPending,
@@ -4725,7 +4935,7 @@ export class BattleScene {
     const rawQuote = Array.isArray(this.trainer?.dialogueAfter) ? this.trainer.dialogueAfter[0] : null;
     const quote = rawQuote ? this._formatDialogueText(rawQuote) : '';
     if (quote) {
-      await this._say(quote, 1600);
+      await this._say(quote, 0, { waitForInput: true, minWaitMs: 350 });
     }
 
     await this._say(`${this.playerName} got ₽${rewardMoney} for winning!`, 1100);
@@ -4733,7 +4943,10 @@ export class BattleScene {
     if (badge) {
       const badgeName = trainersMod.BADGES?.[badge]?.name || badge;
       audio.playBadge?.();
-      await this._say(`${this.playerName} received the ${badgeName}!`, 1750);
+      await this._say(`${this.playerName} received the ${badgeName}!`, 0, {
+        waitForInput: true,
+        minWaitMs: 1400,
+      });
     }
 
     this.busy = false;
@@ -4795,10 +5008,18 @@ export class BattleScene {
     });
 
     audio.playBlackout?.();
-    await this._say(`${this.playerName} blacked out!`, 1400, {
+    await this._say(`${this.playerName} blacked out!`, 0, {
+      blackoutFade: true,
+      waitForInput: true,
+      minWaitMs: 650,
+    });
+    if (!this.active) return;
+    this._emitUI(`${this.playerName} blacked out!`, {
       blackoutFade: true,
       blackoutFull: true,
     });
+    await this._waitRealMs(1100);
+    if (!this.active) return;
 
     this.busy = false;
     this.callbacks.onBattleEnd?.({

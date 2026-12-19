@@ -147,7 +147,7 @@ export const POKERED_INTERIOR_TRAINERS = {
       { speciesId: 'ninetalesjoe', level: 44 },
     ],
     dialogueBefore: [
-      'Only trainers holding all 8 Kanto Badges reach Victory Road! Let’s see if you’re Elite Four material!',
+      'Only trainers holding all 8 Copolla Badges reach Victory Road! Let’s see if you’re Elite Four material!',
     ],
     dialogueAfter: [
       'Impressive poise! Push the boulder onto the golden switch to open the north gate!',

@@ -60,7 +60,38 @@ const HALF_PI = Math.PI * 0.5;
  *  - skipMat: RegExp of material names to drop (starter_table's baked balls -> real balls stay interactive)
  *  - collide: [hw, hd] extra AABB for props that stand on walkable floor
  */
+export const GYM_STATUE_PAIRS = {
+  pewter_gym: [[3, 9, 10], [6, 9, 10]],
+  cerulean_gym: [[3, 10, 11], [6, 10, 11]],
+  vermilion_gym: [[3, 13, 14], [6, 13, 14]],
+  celadon_gym: [[3, 14, 15], [6, 14, 15]],
+  fuchsia_gym: [[3, 14, 15], [6, 14, 15]],
+  saffron_gym: [[9, 14, 15]],
+  cinnabar_gym: [[17, 12, 13]],
+  viridian_gym: [[15, 14, 15], [18, 14, 15]],
+  fighting_dojo: [[3, 8, 9], [6, 8, 9]],
+};
+
+const gymStatueEntries = (roomId, h = 2.15) =>
+  (GYM_STATUE_PAIRS[roomId] || []).map(([tx, y0, y1]) => ({
+    url: HERO_URLS.gymStatue,
+    h,
+    at: [tx, (y0 + y1) * 0.5],
+    yaw: 0,
+    suppress: rect(tx, y0, tx, y1),
+  }));
+
 export const HERO_ROOM_PROPS = {
+  // ---- Gyms & Fighting Dojo (1×2 entrance statue pairs) ------------------------------------------------
+  pewter_gym: gymStatueEntries('pewter_gym'),
+  cerulean_gym: gymStatueEntries('cerulean_gym'),
+  vermilion_gym: gymStatueEntries('vermilion_gym'),
+  celadon_gym: gymStatueEntries('celadon_gym'),
+  fuchsia_gym: gymStatueEntries('fuchsia_gym'),
+  saffron_gym: gymStatueEntries('saffron_gym'),
+  cinnabar_gym: gymStatueEntries('cinnabar_gym'),
+  viridian_gym: gymStatueEntries('viridian_gym'),
+  fighting_dojo: gymStatueEntries('fighting_dojo'),
   // ---- Pewter Museum -------------------------------------------------------------------------------------
   pewter_museum: [
     { url: HERO_URLS.museumAerodactyl, h: 1.5, at: [2.5, 2.5], yaw: 0, suppress: rect(1, 2, 4, 3) },
@@ -75,11 +106,11 @@ export const HERO_ROOM_PROPS = {
   // Note: joe_corner_prize_room PROP tiles at (2,1),(4,1),(6,1) are clerk booths behind the counter (no slot machines).
   // ---- Houses / Centers / Lab ---------------------------------------------------------------------------
   bedroom_2f: [
-    { url: HERO_URLS.pcTerminal, h: 1.35, at: [0, 0], yaw: 0, suppress: [[0, 0]] },
+    { url: HERO_URLS.pcTerminal, h: 1.38, at: [0, 0.94], yaw: 0, suppress: [[0, 0], [0, 1]] },
     { url: HERO_URLS.snesTv, h: 1.25, at: [3, 4.5], yaw: 0, suppress: [[3, 4], [3, 5]] },
   ],
   copycats_house_2f: [
-    { url: HERO_URLS.pcTerminal, h: 1.35, at: [0, 0], yaw: 0, suppress: [[0, 0]] },
+    { url: HERO_URLS.pcTerminal, h: 1.38, at: [0, 0.94], yaw: 0, suppress: [[0, 0], [0, 1]] },
     { url: HERO_URLS.snesTv, h: 1.25, at: [3, 4.5], yaw: 0, swap: 'tv' },
   ],
   joe_center: [
@@ -101,8 +132,20 @@ export const HERO_ROOM_PROPS = {
       skipMat: /gloss$/i,
     },
     { url: HERO_URLS.pcTerminal, h: 1.4, tiles: [[4, 0]], yaw: 'auto' },
-    { url: HERO_URLS.officeDesk, h: 1.5, at: [6.5, 0], yaw: 0, suppress: rect(6, 0, 7, 0) },
-    { url: HERO_URLS.officeDesk, h: 1.5, at: [8.5, 0], yaw: 0, suppress: rect(8, 0, 9, 0) },
+  ],
+  bills_cottage: [
+    { url: HERO_URLS.cryoTank, h: 1.9, scale: [0.76, 1.0, 0.76], at: [1, 2], yaw: 0, suppress: [[1, 2]] },
+    { url: HERO_URLS.cryoTank, h: 1.9, scale: [0.76, 1.0, 0.76], at: [6, 2], yaw: 0, suppress: [[6, 2]] },
+    { url: HERO_URLS.pcTerminal, h: 1.4, at: [1, 4], yaw: 0, suppress: [[1, 4]] },
+  ],
+  celadon_dept_3f: [
+    { url: HERO_URLS.snesTv, h: 0.78, y: 0.72, tiles: [[2, 4], [5, 4], [2, 6], [5, 6]], yaw: 0 },
+  ],
+  celadon_mansion_2f: [
+    { url: HERO_URLS.pcTerminal, h: 1.32, tiles: [[0, 5], [1, 5]], yaw: 0 },
+  ],
+  celadon_mansion_3f: [
+    { url: HERO_URLS.pcTerminal, h: 1.32, tiles: [[1, 3], [4, 3], [1, 6]], yaw: 0 },
   ],
   celadon_dept_roof: [{ url: HERO_URLS.vendingMachine, h: 1.75, tiles: [[10, 1], [11, 1], [12, 2]], yaw: 'auto' }],
   bike_shop: [
@@ -115,6 +158,9 @@ export const HERO_ROOM_PROPS = {
   ],
   cinnabar_lab_fossil_room: [
     { url: HERO_URLS.fossilReviver, h: 1.95, at: [6.5, 0.5], yaw: 0, suppress: rect(6, 0, 7, 1) },
+    { url: HERO_URLS.cryoTank, h: 1.72, scale: [0.72, 1.0, 0.72], at: [1, 4], yaw: 0, suppress: [[1, 4]] },
+    { url: HERO_URLS.cryoTank, h: 1.72, scale: [0.72, 1.0, 0.72], at: [2, 4], yaw: 0, suppress: [[2, 4]] },
+    { url: HERO_URLS.pcTerminal, h: 1.35, tiles: [[0, 4], [3, 4]], yaw: 0 },
   ],
   hall_of_fame: [{ url: HERO_URLS.hofRecorder, h: 1.7, at: [4.5, 0.85], yaw: 0, suppress: [[4, 1], [5, 1]] }],
   // ---- 2F Gatehouse observation decks (barrels point out of the window = -Z) -----------------------------

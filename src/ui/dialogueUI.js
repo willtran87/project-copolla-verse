@@ -1,9 +1,9 @@
 import { audio } from '../engine/audio.js';
 
 const SPEED_MS = {
-  slow: 40,
-  mid: 20,
-  fast: 7,
+  slow: 83,
+  mid: 50,
+  fast: 17,
 };
 
 export class DialogueUI {
@@ -18,6 +18,10 @@ export class DialogueUI {
     this.lines = [];
     this.lineIdx = 0;
     this.onComplete = null;
+    this.onCancel = null;
+    this.choices = [];
+    this.choiceIdx = 0;
+    this._choicesVisible = false;
 
     this.speed = 'mid';
     this.charIdx = 0;
@@ -27,6 +31,7 @@ export class DialogueUI {
 
     this._boxEl = null;
     this._speakerEl = null;
+    this._choicesEl = null;
     this._textEl = null;
     this._progressEl = null;
     this._continueEl = null;
@@ -36,6 +41,31 @@ export class DialogueUI {
 
     this._onKeyDown = (e) => {
       if (!this.isOpen) return;
+      if (this._choicesVisible && this.choices.length > 0) {
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.choiceIdx = (this.choiceIdx - 1 + this.choices.length) % this.choices.length;
+          audio.playSelect?.();
+          this._syncChoiceCursor();
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.choiceIdx = (this.choiceIdx + 1) % this.choices.length;
+          audio.playSelect?.();
+          this._syncChoiceCursor();
+        } else if (e.code === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          this._selectChoice(this.choices.length - 1);
+        } else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
+          if (e.repeat) return;
+          e.preventDefault();
+          e.stopPropagation();
+          this._selectChoice(this.choiceIdx);
+        }
+        return;
+      }
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
         if (e.repeat) return;
         e.preventDefault();
@@ -49,7 +79,10 @@ export class DialogueUI {
   _buildShell() {
     this.el.innerHTML = `
       <div class="dialogue-frame">
-        <div class="dialogue-speaker hidden"></div>
+        <div class="dialogue-top-row">
+          <div class="dialogue-speaker hidden"></div>
+          <div class="dialogue-choices hidden" role="menu"></div>
+        </div>
         <div class="dialogue-box" role="button" tabindex="0">
           <div class="dialogue-text"></div>
           <div class="dialogue-footer">
@@ -64,12 +97,15 @@ export class DialogueUI {
     `;
     this._boxEl = this.el.querySelector('.dialogue-box');
     this._speakerEl = this.el.querySelector('.dialogue-speaker');
+    this._choicesEl = this.el.querySelector('.dialogue-choices');
     this._textEl = this.el.querySelector('.dialogue-text');
     this._progressEl = this.el.querySelector('.dialogue-progress');
     this._continueEl = this.el.querySelector('.dialogue-continue');
     this._caretEl = this.el.querySelector('.dialogue-caret');
 
-    this._boxEl?.addEventListener('click', () => this.advance());
+    this._boxEl?.addEventListener('click', () => {
+      if (!this._choicesVisible) this.advance();
+    });
   }
 
   setSpeed(speed = 'mid') {
@@ -85,13 +121,22 @@ export class DialogueUI {
    * Accepts either show({ speaker, lines, onComplete }) or show(speaker, lines, onComplete).
    */
   show(arg1, arg2, arg3) {
+    if (this.isOpen && this.onCancel) {
+      const prevCancel = this.onCancel;
+      this.onCancel = null;
+      prevCancel();
+    }
     let speaker = '';
     let lines = [];
     let onComplete = null;
+    let onCancel = null;
+    let choices = [];
     if (typeof arg1 === 'object' && arg1 !== null && !Array.isArray(arg1)) {
       speaker = arg1.speaker || '';
       lines = Array.isArray(arg1.lines) ? arg1.lines : [String(arg1.lines || '')];
       onComplete = arg1.onComplete || null;
+      onCancel = typeof arg1.onCancel === 'function' ? arg1.onCancel : null;
+      choices = Array.isArray(arg1.choices) ? arg1.choices : [];
     } else {
       speaker = arg1 || '';
       lines = Array.isArray(arg2) ? arg2 : [String(arg2 || '')];
@@ -102,6 +147,14 @@ export class DialogueUI {
     this.lines = lines.length > 0 ? lines : ['...'];
     this.lineIdx = 0;
     this.onComplete = onComplete;
+    this.onCancel = onCancel;
+    this.choices = choices;
+    this.choiceIdx = 0;
+    this._choicesVisible = false;
+    if (this._choicesEl) {
+      this._choicesEl.classList.add('hidden');
+      this._choicesEl.innerHTML = '';
+    }
     this.isOpen = true;
     this.el.classList.remove('hidden');
     this._startLine();
@@ -145,7 +198,7 @@ export class DialogueUI {
     this._updateFooter();
 
     const intervalMs = SPEED_MS[this.speed] ?? SPEED_MS.mid;
-    const stepChars = this.speed === 'fast' ? 2 : 1;
+    const stepChars = 1;
 
     this._typeTimer = setInterval(() => {
       if (!this.isOpen) {
@@ -181,11 +234,71 @@ export class DialogueUI {
     if (playBlip) {
       audio.playDialog?.() ?? audio.playSelect?.();
     }
+    if (this.choices.length > 0 && this.lineIdx >= this.lines.length - 1) {
+      this._choicesVisible = true;
+      this._renderChoices();
+    }
     this._updateFooter();
+  }
+
+  _renderChoices() {
+    if (!this._choicesEl) return;
+    this._choicesEl.innerHTML = '';
+    this.choices.forEach((choice, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `dialogue-choice-btn${idx === this.choiceIdx ? ' is-active' : ''}`;
+      btn.dataset.choiceIdx = String(idx);
+      const caret = document.createElement('span');
+      caret.className = 'dialogue-choice-caret';
+      caret.textContent = idx === this.choiceIdx ? '▶' : ' ';
+      const label = document.createElement('span');
+      label.textContent = String(choice?.label ?? '');
+      btn.appendChild(caret);
+      btn.appendChild(label);
+      btn.addEventListener('mouseenter', () => {
+        this.choiceIdx = idx;
+        this._syncChoiceCursor();
+      });
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._selectChoice(idx);
+      });
+      this._choicesEl.appendChild(btn);
+    });
+    this._choicesEl.classList.remove('hidden');
+  }
+
+  _syncChoiceCursor() {
+    if (!this._choicesEl) return;
+    this._choicesEl.querySelectorAll('.dialogue-choice-btn').forEach((btn) => {
+      const idx = Number(btn.dataset.choiceIdx);
+      const active = idx === this.choiceIdx;
+      btn.classList.toggle('is-active', active);
+      const caret = btn.querySelector('.dialogue-choice-caret');
+      if (caret) caret.textContent = active ? '▶' : ' ';
+    });
+  }
+
+  _selectChoice(idx) {
+    if (!this.isOpen || idx < 0 || idx >= this.choices.length) return;
+    const chosen = this.choices[idx];
+    audio.playSelect?.();
+    this.onCancel = null;
+    this.close();
+    chosen?.onSelect?.();
   }
 
   _updateFooter() {
     if (!this._continueEl) return;
+    if (this._choicesVisible) {
+      this._continueEl.textContent = 'SELECT';
+      if (this._caretEl) {
+        this._caretEl.textContent = '▾';
+        this._caretEl.classList.remove('blinking');
+      }
+      return;
+    }
     const isLast = this.lineIdx >= this.lines.length - 1;
     if (this.isRevealing) {
       this._continueEl.textContent = 'A / F / CLICK';
@@ -215,6 +328,7 @@ export class DialogueUI {
       this._startLine();
     } else {
       const cb = this.onComplete;
+      this.onCancel = null;
       this.close();
       cb?.();
     }
@@ -222,6 +336,7 @@ export class DialogueUI {
 
   close() {
     this._stopTyping();
+    const cancelCb = this.onCancel;
     this.isOpen = false;
     this.isRevealing = false;
     this.el.classList.add('hidden');
@@ -229,6 +344,15 @@ export class DialogueUI {
     this.lineIdx = 0;
     this.charIdx = 0;
     this.onComplete = null;
+    this.onCancel = null;
+    this.choices = [];
+    this.choiceIdx = 0;
+    this._choicesVisible = false;
+    if (this._choicesEl) {
+      this._choicesEl.classList.add('hidden');
+      this._choicesEl.innerHTML = '';
+    }
+    cancelCb?.();
   }
 
   render() {

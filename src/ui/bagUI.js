@@ -140,7 +140,10 @@ export class BagUI {
     if (item.vitaminStat === 'pp') return this._ppUpEligible(c);
     if (item.vitaminStat) return this._vitaminUses(c, item.vitaminStat) < this._vitaminLimit();
     if (item.curesStatusType) {
-      return c.status === item.curesStatusType;
+      return (
+        c.status === item.curesStatusType ||
+        (item.curesStatusType === 'poison' && c.status === 'toxic')
+      );
     }
     if (item.fullRestore || (item.curesStatus && item.heal)) {
       return c.hp < c.maxHp || Boolean(c.status);
@@ -184,8 +187,20 @@ export class BagUI {
     if (item.repelSteps) {
       if (this.handlers.onUseItem) {
         const ok = this.handlers.onUseItem(itemId, partyIdx);
-        if (ok === false) return;
+        if (ok === false) {
+          if ((this.state?.repelSteps ?? 0) > 0) {
+            this.feedback = "REPEL's effect still lingers!";
+            this.render(this.state);
+          }
+          return;
+        }
       } else {
+        if ((this.state.repelSteps ?? 0) > 0) {
+          audio.playBump?.() ?? audio.playDialog?.();
+          this.feedback = "REPEL's effect still lingers!";
+          this.render(this.state);
+          return;
+        }
         this.state.bag[itemId] = Math.max(0, count - 1);
         this.state.repelSteps = Math.max(this.state.repelSteps ?? 0, item.repelSteps);
       }
@@ -252,7 +267,11 @@ export class BagUI {
           c.status = null;
           c.statusTurns = 0;
         }
-        if (item.curesStatusType && c.status === item.curesStatusType) {
+        if (
+          item.curesStatusType &&
+          (c.status === item.curesStatusType ||
+            (item.curesStatusType === 'poison' && c.status === 'toxic'))
+        ) {
           c.status = null;
           c.statusTurns = 0;
         }
@@ -392,7 +411,7 @@ export class BagUI {
             <span class="bag-item-icon">${renderItemIconHtml('town_map', 'Town Map', '🗺️')}</span>
             <div>
               <div><strong>Town Map</strong></div>
-              <div class="muted">View all Kanto cities, routes, Gyms &amp; Fly fast-travel.</div>
+              <div class="muted">View all Copolla cities, routes, Gyms &amp; Fly fast-travel.</div>
             </div>
           </div>
           <button type="button" class="action-btn" id="btn-bag-open-map">🗺️ Open Map</button>
@@ -436,7 +455,7 @@ export class BagUI {
             <span class="bag-item-icon">${renderItemIconHtml('running_shoes', 'Running Shoes', '👟')}</span>
             <div>
               <div><strong>Running Shoes</strong></div>
-              <div class="muted">Hold <b>Shift</b> while exploring to dash across Kanto!</div>
+              <div class="muted">Hold <b>Shift</b> while exploring to dash across Copolla!</div>
             </div>
           </div>
           <span class="key-equipped-pill">Equipped</span>
@@ -668,7 +687,7 @@ export class BagUI {
     if (tmItems.length === 0) {
       return `
         <div class="pc-empty muted">
-          No Gym TMs owned yet! Defeat Kanto Gym Leaders, Indigo League, or redeem Coins at Celadon Game Corner.
+          No Gym TMs owned yet! Defeat Copolla Gym Leaders, Indigo League, or redeem Coins at Celadon Game Corner.
         </div>
       `;
     }

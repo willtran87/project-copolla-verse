@@ -1,4 +1,4 @@
-import { SPECIES_LIST, getDisplayName } from '../data/creatures.js';
+import { SPECIES_LIST, getDisplayName, healCreature } from '../data/creatures.js';
 import { ITEMS } from '../data/items.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import * as trainersData from '../data/trainers.js';
@@ -111,6 +111,14 @@ export class PCBoxUI {
     this.handlers.onClose?.();
   }
 
+  _wouldLeaveNoConsciousParty(removeIdx, replacementMon = null) {
+    const party = this.state?.party || [];
+    return !party.some((mon, i) => {
+      const next = i === removeIdx ? replacementMon : mon;
+      return next && (next.hp ?? 0) > 0;
+    });
+  }
+
   _swapOrMove(fromType, idx) {
     const party = this.state.party;
     const box = this.state.pcBox;
@@ -119,6 +127,13 @@ export class PCBoxUI {
       if (this.selectedBoxIdx !== null) {
         const pMon = party[idx];
         const bMon = box[this.selectedBoxIdx];
+        if (this._wouldLeaveNoConsciousParty(idx, bMon)) {
+          audio.playCatchFail?.();
+          this.notice = 'You must keep at least 1 conscious Copollamon in your party!';
+          this.render(this.state);
+          return;
+        }
+        healCreature(pMon);
         party[idx] = bMon;
         box[this.selectedBoxIdx] = pMon;
         this.notice = `Swapped ${getDisplayName(pMon)} with ${getDisplayName(bMon)}!`;
@@ -140,6 +155,13 @@ export class PCBoxUI {
       if (this.selectedPartyIdx !== null) {
         const pMon = party[this.selectedPartyIdx];
         const bMon = box[idx];
+        if (this._wouldLeaveNoConsciousParty(this.selectedPartyIdx, bMon)) {
+          audio.playCatchFail?.();
+          this.notice = 'You must keep at least 1 conscious Copollamon in your party!';
+          this.render(this.state);
+          return;
+        }
+        healCreature(pMon);
         party[this.selectedPartyIdx] = bMon;
         box[idx] = pMon;
         this.notice = `Swapped ${getDisplayName(pMon)} with ${getDisplayName(bMon)}!`;
@@ -166,7 +188,14 @@ export class PCBoxUI {
       this.render(this.state);
       return;
     }
+    if (this._wouldLeaveNoConsciousParty(partyIdx, null)) {
+      audio.playCatchFail?.();
+      this.notice = 'You must keep at least 1 conscious Copollamon in your party!';
+      this.render(this.state);
+      return;
+    }
     const [mon] = party.splice(partyIdx, 1);
+    healCreature(mon);
     box.push(mon);
     this.selectedPartyIdx = null;
     this.selectedBoxIdx = null;
@@ -206,6 +235,13 @@ export class PCBoxUI {
       this.render(this.state);
       return;
     }
+    if (source === 'party' && this._wouldLeaveNoConsciousParty(idx, null)) {
+      audio.playCatchFail?.();
+      this.notice = 'You must keep at least 1 conscious Copollamon in your party!';
+      this.pendingRelease = null;
+      this.render(this.state);
+      return;
+    }
     audio.playSelect?.();
     this.pendingRelease = { source, idx };
     this.render(this.state);
@@ -221,6 +257,13 @@ export class PCBoxUI {
       if (party.length <= 1) {
         audio.playCatchFail?.();
         this.notice = 'Cannot release your last active Copollamon!';
+        this.pendingRelease = null;
+        this.render(this.state);
+        return;
+      }
+      if (this._wouldLeaveNoConsciousParty(idx, null)) {
+        audio.playCatchFail?.();
+        this.notice = 'You must keep at least 1 conscious Copollamon in your party!';
         this.pendingRelease = null;
         this.render(this.state);
         return;
@@ -286,14 +329,36 @@ export class PCBoxUI {
       const res = this.handlers.onWithdrawItem(itemId, amount);
       if (res === false) return;
     } else {
-      const nextStored = Math.max(0, stored - amount);
-      if (nextStored === 0) delete this.state.pcItems[itemId];
-      else this.state.pcItems[itemId] = nextStored;
-      this.state.bag[itemId] = (this.state.bag[itemId] ?? 0) + amount;
+    const nextStored = Math.max(0, stored - amount);
+    if (nextStored === 0) delete this.state.pcItems[itemId];
+    else this.state.pcItems[itemId] = nextStored;
+    this.state.bag[itemId] = (this.state.bag[itemId] ?? 0) + amount;
     }
     const name = ITEMS[itemId]?.name || itemId;
     audio.playSelect?.();
     this.notice = `Withdrew ${amount}× ${name} into your Bag.`;
+    this.handlers.onChange?.();
+    this.render(this.state);
+  }
+
+  _tossItem(itemId, qty = 1) {
+    if (!this.state?.pcItems) return;
+    const item = ITEMS[itemId];
+    if (item?.category === 'key') {
+      audio.playCatchFail?.();
+      this.notice = `You cannot toss an important Key Item like ${item.name}!`;
+      this.render(this.state);
+      return;
+    }
+    const stored = this.state.pcItems[itemId] ?? 0;
+    const amount = Math.min(stored, Math.max(1, qty));
+    if (amount <= 0) return;
+    const nextStored = Math.max(0, stored - amount);
+    if (nextStored === 0) delete this.state.pcItems[itemId];
+    else this.state.pcItems[itemId] = nextStored;
+    const name = item?.name || itemId;
+    audio.playSelect?.();
+    this.notice = `Tossed ${amount}× ${name} from Item Storage.`;
     this.handlers.onChange?.();
     this.render(this.state);
   }
@@ -505,6 +570,11 @@ export class PCBoxUI {
                         ? `<button type="button" class="mini-btn" data-withdraw-item="${escapeHtml(id)}" data-qty="${qty}">All</button>`
                         : ''
                     }
+                    ${
+                      item?.category !== 'key'
+                        ? `<button type="button" class="mini-btn danger" data-toss-item="${escapeHtml(id)}" data-qty="1">Toss 1</button>`
+                        : ''
+                    }
                   </div>
                 </div>
               `;
@@ -548,7 +618,7 @@ export class PCBoxUI {
         ? rawRating
         : rawRating?.message || rawRating?.comment || rawRating?.text || rawRating?.rating || fallbackJoedexRating(seen, caught).message;
 
-    const diplomaUnlocked = caught >= 18 || Boolean(state.diplomaEarned);
+    const diplomaUnlocked = caught >= Math.min(150, total) || Boolean(state.diplomaEarned);
 
     return `
       <div class="pc-prof-panel">
@@ -811,6 +881,11 @@ export class PCBoxUI {
     this.el.querySelectorAll('[data-withdraw-item]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this._withdrawItem(btn.dataset.withdrawItem, Number(btn.dataset.qty));
+      });
+    });
+    this.el.querySelectorAll('[data-toss-item]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._tossItem(btn.dataset.tossItem, Number(btn.dataset.qty));
       });
     });
 

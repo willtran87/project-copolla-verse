@@ -156,7 +156,7 @@ const NPC_MODELS = [
     role: 'Jr. Trainers & Gym Guides',
     modelUrl: '/models/npcs/trainer_scout.glb',
     targetHeight: 1.58,
-    desc: 'Classic scout rig used for male Jr. Trainers across Kanto Gyms and Route 6, Trader Joe, and Gym Guide Joe.',
+    desc: 'Classic scout rig used for male Jr. Trainers across Copolla Gyms and Route 6, Trader Joe, and Gym Guide Joe.',
   },
   {
     id: 'gym_leader_draco',
@@ -196,7 +196,7 @@ const NPC_MODELS = [
     role: 'Joe-Center Healer',
     modelUrl: '/models/npcs/nurse_joe.glb',
     targetHeight: 1.58,
-    desc: 'Pink-smocked Joe-Center clinic healer with red Joeball nurse cap, stationed at every Kanto Joe-Center and Indigo Lobby.',
+    desc: 'Pink-smocked Joe-Center clinic healer with red Joeball nurse cap, stationed at every Copolla Joe-Center and Indigo Lobby.',
   },
   {
     id: 'mama_joe',
@@ -216,7 +216,7 @@ const NPC_MODELS = [
     role: 'Town Map Giver',
     modelUrl: '/models/npcs/daisy_joe.glb',
     targetHeight: 1.58,
-    desc: 'Stylish pastel sweater-vest neighbor in the Rival’s house who gifts the Kanto Town Map.',
+    desc: 'Stylish pastel sweater-vest neighbor in the Rival’s house who gifts the Copolla Town Map.',
   },
   {
     id: 'bill_joe',
@@ -253,7 +253,7 @@ const NPC_MODELS = [
     num: '15',
     name: 'Gate Guard Joe',
     category: 'Service',
-    role: 'Kanto Gate & Badge Guard',
+    role: 'Copolla Gate & Badge Guard',
     modelUrl: '/models/npcs/gate_guard.glb',
     targetHeight: 1.63,
     desc: 'Crisp navy security uniform and peaked badge cap for Saffron Gate, Pewter Guide, Cerulean Cave, and Route 23 guards.',
@@ -266,7 +266,7 @@ const NPC_MODELS = [
     role: 'Fishing Guru & Fisher',
     modelUrl: '/models/npcs/fishing_guru.glb',
     targetHeight: 1.62,
-    desc: 'Wide-brim lure hat, multi-pocket olive tackle vest, and waders for Kanto’s Rod Gurus and Fisher Ned Joe.',
+    desc: 'Wide-brim lure hat, multi-pocket olive tackle vest, and waders for Copolla’s Rod Gurus and Fisher Ned Joe.',
   },
   {
     id: 'brock_joe',
@@ -536,7 +536,7 @@ const NPC_MODELS = [
     role: 'S.S. Anne Gentleman',
     modelUrl: '/models/npcs/gentleman_joe.glb',
     targetHeight: 1.68,
-    desc: 'Tailored suit, cravat, and cane for refined S.S. Anne and Kanto Gentlemen.',
+    desc: 'Tailored suit, cravat, and cane for refined S.S. Anne and Copolla Gentlemen.',
   },
   {
     id: 'beauty_joe',
@@ -641,12 +641,12 @@ const NPC_MODELS = [
   {
     id: 'pokemaniac_joe',
     num: '54',
-    name: 'Pokemaniac Joe',
+    name: 'Joemaniac Joe',
     category: 'Trainer',
-    role: 'Cerulean Cave Pokemaniac',
+    role: 'Cerulean Cave Joemaniac',
     modelUrl: '/models/npcs/pokemaniac_joe.glb',
     targetHeight: 1.6,
-    desc: 'Round-glasses, collector-backpack PokéManiac rig for Cerulean Cave and routes.',
+    desc: 'Round-glasses, collector-backpack Joemaniac rig for Cerulean Cave and routes.',
   },
   {
     id: 'youngster_joe',
@@ -676,7 +676,7 @@ const NPC_MODELS = [
     role: 'Saffron Copycat',
     modelUrl: '/models/npcs/copycat_joe.glb',
     targetHeight: 1.6,
-    desc: 'Mimic-costume Copycat girl rig from Saffron City, owner of the Poké Doll.',
+    desc: 'Mimic-costume Copycat girl rig from Saffron City, owner of the Joe Doll.',
   },
 ];
 
