@@ -119,15 +119,16 @@ def _add_chiseled_boulder(
     pal_dk: str,
     rot_euler: tuple[float, float, float] = (0.0, 0.0, 0.0),
     crag_dir: tuple[float, float, float] = (0.4, -0.2, 0.6),
-    segs: int = 7,
+    segs: int = 10,
     jitter_amp: float = 1.0,
+    rings: int = 6,
+    keep_front_flush: bool = False,
 ):
-    """Build a rugged chiseled low-poly rock boulder with faceted mineral planes."""
+    """Build a rugged chiseled low-poly rock boulder with rich faceted mineral planes."""
     c = Vector(center)
     rx, ry, rz = radii
     rot = Euler(rot_euler, "XYZ").to_matrix()
 
-    rings = 4
     bot = part.vert(c + rot @ Vector((0.0, 0.0, -rz * 0.94)))
     top = part.vert(c + rot @ Vector((0.0, 0.0, rz * 0.94)))
     ring_verts = []
@@ -136,8 +137,10 @@ def _add_chiseled_boulder(
         cp, sp = math.cos(phi), math.sin(phi)
         row = []
         for s in range(segs):
-            th = 2.0 * math.pi * s / segs + (0.24 if r % 2 == 1 else -0.12)
-            wob = 1.0 + jitter_amp * (0.12 * math.sin(3.0 * th + r * 1.7) + 0.08 * math.cos(2.0 * th - r))
+            th = 2.0 * math.pi * s / segs + (0.20 if r % 2 == 1 else -0.10)
+            wob = 1.0 + jitter_amp * (0.095 * math.sin(3.0 * th + r * 1.7) + 0.065 * math.cos(2.0 * th - r))
+            if keep_front_flush and math.sin(th) < -0.25:
+                wob = min(wob, 0.96)
             local = Vector((rx * wob * cp * math.cos(th), ry * wob * cp * math.sin(th), rz * sp))
             row.append(part.vert(c + rot @ local))
         ring_verts.append(row)
@@ -150,17 +153,17 @@ def _add_chiseled_boulder(
         a, b = ring_verts[r], ring_verts[r + 1]
         for s in range(segs):
             sn = (s + 1) % segs
-            pk = pal_hi if (r == 1 and s % 3 == 0) else (pal_dk if (r == 0 and s % 2 == 1) else pal_main)
+            pk = pal_hi if (r >= len(ring_verts) - 2 and s % 3 == 0) else (pal_dk if (r == 0 and s % 2 == 1) else pal_main)
             part.face((a[s], a[sn], b[sn], b[s]), pk)
 
     d = Vector(crag_dir)
     if d.length > 1e-6:
         d.normalize()
     part.octa(
-        c + Vector((d.x * rx * 0.30, d.y * ry * 0.30, d.z * rz * 0.30)),
-        rx * 0.66,
-        ry * 0.62,
-        rz * 0.64,
+        c + Vector((d.x * rx * 0.28, d.y * ry * 0.28, d.z * rz * 0.28)),
+        rx * 0.62,
+        ry * 0.58,
+        rz * 0.60,
         pal_hi,
     )
 
@@ -1199,7 +1202,7 @@ def build_onixjoe():
     }
     tags = ["root", "seg2", "seg1", "neck", "head", "tail1", "tail2"]
     boulder_head_c = (0.0, -0.30, 1.60)
-    boulder_head_r = (0.380, 0.405, 0.335)
+    boulder_head_r = (0.415, 0.435, 0.365)
     head_c = (0.0, boulder_head_c[1] - boulder_head_r[1], boulder_head_c[2])
 
     col = core.reset_scene_state(pal, tags)
@@ -1213,12 +1216,12 @@ def build_onixjoe():
         "Onixjoe_Face",
         center=boulder_head_c,
         radius_xyz=boulder_head_r,
-        face_scale=(0.76, 0.74),
+        face_scale=(0.74, 0.72),
         bone_tag="head",
         rim_part=None,
         rim_pal=None,
         rim_width=0.011,
-        protrude=0.012,
+        protrude=0.020,
     )
     core.finalize(
         head_part,
@@ -1241,20 +1244,23 @@ def build_onixjoe():
         "stone_dk",
         rot_euler=(0.06, 0.0, 0.0),
         crag_dir=(0.0, 0.58, 0.72),
-        segs=8,
-        jitter_amp=1.35,
+        segs=12,
+        jitter_amp=1.05,
+        rings=6,
+        keep_front_flush=True,
     )
     _add_chiseled_boulder(
         boulders,
-        (0.0, -0.09, 1.70),
-        (0.345, 0.310, 0.295),
+        (0.0, -0.07, 1.72),
+        (0.375, 0.345, 0.325),
         "stone_hi",
         "stone",
         "stone_dk",
         rot_euler=(-0.15, 0.06, 0.0),
         crag_dir=(0.2, 0.4, 0.8),
-        segs=8,
-        jitter_amp=1.35,
+        segs=10,
+        jitter_amp=1.10,
+        rings=6,
     )
     # Angular occipital/temporal rock ridges for bold craggy silhouette
     for side in (1, -1):
@@ -1294,47 +1300,47 @@ def build_onixjoe():
     boulders.bevel_plate(jaw_prow, Vector((0.0, 0.175, 0.055)), "stone_dk", "crevice_rock", "stone", bevel=0.22)
 
     # Massive curved faceted granite spire horn rooted deeply inside the V-brow cranium
-    boulders.octa((0.0, -0.35, 1.84), 0.17, 0.17, 0.13, "stone_dk")
+    boulders.octa((0.0, -0.35, 1.84), 0.19, 0.19, 0.14, "stone_dk")
     boulders.limb(
         [
-            ((0.0, -0.32, 1.73), 0.155, 0.178),
-            ((0.0, -0.41, 1.92), 0.128, 0.148),
-            ((0.0, -0.45, 2.15), 0.088, 0.104),
-            ((0.0, -0.40, 2.39), 0.048, 0.058),
-            ((0.0, -0.31, 2.62), 0.010, 0.014),
+            ((0.0, -0.32, 1.74), 0.172, 0.196),
+            ((0.0, -0.41, 1.94), 0.140, 0.162),
+            ((0.0, -0.45, 2.18), 0.098, 0.114),
+            ((0.0, -0.40, 2.42), 0.052, 0.064),
+            ((0.0, -0.31, 2.66), 0.012, 0.016),
         ],
         "horn",
-        segs=6,
+        segs=8,
         cap_start="stone_dk",
         cap_end="stone_hi",
         smooth_path=True,
     )
 
-    # 13 varied jagged boulders forming a towering S-curve serpentine arch tapering cleanly to the tail (14 boulders total)
+    # 13 massive interlocking chiseled boulders forming a towering S-curve serpentine arch (14 boulders total)
     boulder_chain = [
-        ("neck", (0.08, 0.04, 1.70), (0.315, 0.295, 0.285), (0.22, 0.34, 0.12), "stone_hi", "stone", "stone_dk", (0.2, 0.1, 0.8), 8, 1.38),
-        ("neck", (0.22, 0.27, 1.71), (0.335, 0.315, 0.300), (0.32, -0.24, 0.45), "stone", "stone_hi", "stone_dk", (0.4, 0.3, 0.7), 8, 1.32),
-        ("seg1", (0.32, 0.46, 1.46), (0.325, 0.300, 0.295), (-0.25, 0.42, 0.20), "stone_hi", "stone", "stone_dk", (0.6, 0.3, 0.3), 8, 1.42),
-        ("seg1", (0.35, 0.52, 1.14), (0.305, 0.285, 0.275), (0.12, -0.34, 0.52), "stone", "stone_hi", "stone_dk", (0.7, 0.4, 0.1), 8, 1.35),
-        ("seg1", (0.25, 0.47, 0.83), (0.280, 0.262, 0.252), (0.42, 0.22, -0.25), "stone_dk", "stone", "stone_hi", (0.5, 0.5, 0.2), 7, 1.38),
-        ("seg2", (0.07, 0.37, 0.54), (0.255, 0.242, 0.230), (-0.32, 0.12, 0.62), "stone", "stone_hi", "stone_dk", (0.2, 0.6, 0.3), 7, 1.32),
-        ("seg2", (-0.13, 0.25, 0.29), (0.232, 0.222, 0.208), (0.24, -0.42, 0.14), "stone_hi", "stone", "stone_dk", (-0.3, 0.5, 0.4), 7, 1.28),
-        ("root", (-0.30, 0.12, 0.190), (0.205, 0.198, 0.182), (0.15, 0.34, -0.32), "stone_dk", "stone", "stone_hi", (-0.5, 0.2, 0.6), 7, 1.35),
-        ("root", (-0.43, -0.06, 0.155), (0.168, 0.164, 0.150), (-0.22, -0.24, 0.44), "stone", "stone_hi", "stone_dk", (-0.7, -0.2, 0.4), 7, 1.30),
-        ("tail1", (-0.40, -0.23, 0.125), (0.132, 0.132, 0.122), (0.34, 0.14, -0.22), "stone_hi", "stone", "stone_dk", (-0.6, -0.4, 0.4), 6, 1.35),
-        ("tail1", (-0.28, -0.33, 0.108), (0.104, 0.104, 0.100), (-0.14, 0.42, 0.34), "stone", "stone_hi", "stone_dk", (-0.4, -0.6, 0.4), 6, 1.30),
-        ("tail2", (-0.16, -0.36, 0.130), (0.080, 0.080, 0.080), (0.24, -0.34, 0.54), "stone_hi", "stone", "stone_dk", (-0.1, -0.6, 0.6), 6, 1.35),
-        ("tail2", (-0.06, -0.33, 0.172), (0.058, 0.058, 0.060), (-0.34, 0.22, -0.42), "stone_dk", "stone", "stone_hi", (0.2, -0.4, 0.7), 6, 1.30),
+        ("neck", (0.08, 0.06, 1.72), (0.375, 0.355, 0.340), (0.22, 0.34, 0.12), "stone_hi", "stone", "stone_dk", (0.2, 0.1, 0.8), 11, 1.10),
+        ("neck", (0.22, 0.29, 1.72), (0.395, 0.370, 0.355), (0.32, -0.24, 0.45), "stone", "stone_hi", "stone_dk", (0.4, 0.3, 0.7), 11, 1.08),
+        ("seg1", (0.33, 0.48, 1.46), (0.380, 0.355, 0.345), (-0.25, 0.42, 0.20), "stone_hi", "stone", "stone_dk", (0.6, 0.3, 0.3), 10, 1.12),
+        ("seg1", (0.36, 0.54, 1.14), (0.355, 0.335, 0.325), (0.12, -0.34, 0.52), "stone", "stone_hi", "stone_dk", (0.7, 0.4, 0.1), 10, 1.10),
+        ("seg1", (0.25, 0.48, 0.83), (0.328, 0.310, 0.298), (0.42, 0.22, -0.25), "stone_dk", "stone", "stone_hi", (0.5, 0.5, 0.2), 10, 1.10),
+        ("seg2", (0.07, 0.38, 0.54), (0.300, 0.285, 0.272), (-0.32, 0.12, 0.62), "stone", "stone_hi", "stone_dk", (0.2, 0.6, 0.3), 9, 1.08),
+        ("seg2", (-0.13, 0.26, 0.29), (0.272, 0.260, 0.245), (0.24, -0.42, 0.14), "stone_hi", "stone", "stone_dk", (-0.3, 0.5, 0.4), 9, 1.06),
+        ("root", (-0.31, 0.12, 0.200), (0.242, 0.232, 0.215), (0.15, 0.34, -0.32), "stone_dk", "stone", "stone_hi", (-0.5, 0.2, 0.6), 9, 1.08),
+        ("root", (-0.44, -0.06, 0.165), (0.202, 0.196, 0.180), (-0.22, -0.24, 0.44), "stone", "stone_hi", "stone_dk", (-0.7, -0.2, 0.4), 8, 1.06),
+        ("tail1", (-0.41, -0.23, 0.135), (0.160, 0.160, 0.148), (0.34, 0.14, -0.22), "stone_hi", "stone", "stone_dk", (-0.6, -0.4, 0.4), 8, 1.08),
+        ("tail1", (-0.28, -0.34, 0.118), (0.126, 0.126, 0.120), (-0.14, 0.42, 0.34), "stone", "stone_hi", "stone_dk", (-0.4, -0.6, 0.4), 8, 1.06),
+        ("tail2", (-0.16, -0.37, 0.138), (0.098, 0.098, 0.096), (0.24, -0.34, 0.54), "stone_hi", "stone", "stone_dk", (-0.1, -0.6, 0.6), 7, 1.08),
+        ("tail2", (-0.06, -0.33, 0.178), (0.072, 0.072, 0.074), (-0.34, 0.22, -0.42), "stone_dk", "stone", "stone_hi", (0.2, -0.4, 0.7), 7, 1.05),
     ]
-    prev_pos = Vector((0.0, -0.15, 1.52))
-    prev_r = 0.28
+    prev_pos = Vector((0.0, -0.15, 1.54))
+    prev_r = 0.34
     for idx_b, (tag, ctr, rads, rot_e, pm, phi, pdk, cdir, bsegs, jamp) in enumerate(boulder_chain):
         boulders.tag = tag
         cur_pos = Vector(ctr)
         joint_pos = prev_pos.lerp(cur_pos, 0.50)
-        jr = min(prev_r, rads[0]) * 0.74
-        boulders.sphere(joint_pos, jr, jr, jr, "crevice_rock", segs=8, rings=4)
-        _add_chiseled_boulder(boulders, ctr, rads, pm, phi, pdk, rot_euler=rot_e, crag_dir=cdir, segs=bsegs, jitter_amp=jamp)
+        jr = min(prev_r, rads[0]) * 0.80
+        boulders.sphere(joint_pos, jr, jr, jr, "crevice_rock", segs=8, rings=5)
+        _add_chiseled_boulder(boulders, ctr, rads, pm, phi, pdk, rot_euler=rot_e, crag_dir=cdir, segs=bsegs, jitter_amp=jamp, rings=5)
         if idx_b < 7:
             # Secondary dorsal/lateral crag facet for imposing granite mineral silhouette
             d_off = Vector((-cdir[0], -cdir[1], abs(cdir[2]) + 0.35))

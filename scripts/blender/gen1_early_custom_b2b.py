@@ -1133,106 +1133,143 @@ def build_golduck(spec: dict):
 
 
 def build_venomoth(spec: dict):
-    # Hovering moth with huge broad rounded pale-lavender wings, lilac scale bands, fuzzy segmented body, 3-spike crest
+    # Hovering moth matching Gen-1 Venomoth: rich sweeping scalloped lavender forewings & hindwings
+    # with raised lilac spot panels & symmetrical vein ribs, fuzzy banded thorax/abdomen, 3-spike crest, tucked feet
     head_c = (0.0, -0.14, 0.76)
-    head_r = (0.145, 0.135, 0.135)
+    head_r = (0.148, 0.138, 0.138)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
-        pal_extra={"crest": "#8e7eb8", "vein": "#6e5a8e", "band": "#c9bedf"},
+        pal_extra={
+            "crest": "#8c7ab8",
+            "vein": "#6a558e",
+            "band": "#c9bedf",
+            "wing_mid": "#b8a8d8",
+            "wing_hi": "#dcd2f0",
+            "wing_dk": "#8f7db2",
+            "spot": "#e8e0f8",
+        },
         face_mode="sculpted",
         sculpt_c=head_c,
         sculpt_r=head_r,
         sculpt_main="crest",
         sculpt_rim=None,
         sculpt_scale=(0.74, 0.68),
-        sculpt_segs=12,
+        sculpt_segs=14,
         sculpt_rings=8,
     )
     body.tag = "head"
-    # 3-spike forehead horn crest deeply rooted in head + cute pale lower fangs
+    # Bold sculpted 3-spike crown horn crest + fuzzy collar + tiny mandible fangs
     with mat_slot(body, "matte"):
         for bx, tx, ty, tz, rb in (
-            (0.0, 0.0, 0.08, 0.37, 0.048),
-            (0.052, 0.150, 0.05, 0.24, 0.036),
-            (-0.052, -0.150, 0.05, 0.24, 0.036),
+            (0.0, 0.0, 0.09, 0.39, 0.056),
+            (0.058, 0.175, 0.06, 0.27, 0.044),
+            (-0.058, -0.175, 0.06, 0.27, 0.044),
         ):
-            b = V(bx, head_c[1] + 0.02, head_c[2] + head_r[2] * 0.62)
+            b = V(bx, head_c[1] + 0.02, head_c[2] + head_r[2] * 0.60)
             t = V(tx, head_c[1] + 0.02 + ty, head_c[2] + head_r[2] * 0.80 + tz)
-            pyramid(body, b, t, V(1, 0, 0), V(0, 1, 0), rb, rb * 0.72, "crest", segs=6)
+            pyramid(body, b, t, V(1, 0, 0), V(0, 1, 0), rb, rb * 0.74, "crest", segs=7)
         for side in (1, -1):
-            fb = V(0.042 * side, head_c[1] - 0.10, head_c[2] - 0.105)
-            body.cone(fb, fb + V(0.008 * side, -0.02, -0.045), 0.014, "horn", segs=5)
+            fb = V(0.044 * side, head_c[1] - 0.10, head_c[2] - 0.105)
+            body.cone(fb, fb + V(0.008 * side, -0.02, -0.048), 0.015, "horn", segs=5)
 
-    # Fuzzy segmented pale-purple moth thorax + abdomen (all z >= 0.32)
+    # Plump fuzzy banded purple moth thorax + tapered segmented abdomen (14-seg crisp facets)
     body.tag = "body"
     segs = 14
     rows = [
-        (0.33, 0.12, 0.072, 0.068),
-        (0.40, 0.09, 0.135, 0.126),
-        (0.47, 0.05, 0.165, 0.150),
-        (0.54, 0.01, 0.168, 0.152),
-        (0.61, -0.02, 0.152, 0.138),
-        (0.68, -0.06, 0.112, 0.102),
+        (0.30, 0.14, 0.052, 0.048),
+        (0.36, 0.11, 0.118, 0.110),
+        (0.43, 0.07, 0.162, 0.150),
+        (0.51, 0.03, 0.180, 0.164),
+        (0.59, -0.01, 0.174, 0.158),
+        (0.66, -0.04, 0.142, 0.130),
+        (0.71, -0.07, 0.104, 0.096),
     ]
     with mat_slot(body, "matte"):
-        vloft(body, rows, segs, lambda k, _i: "vein" if k in (1, 3) else "main", cap_start="main", cap_end="crest")
-    neck_bridge(body, (0.0, -0.06, 0.67), 0.102, 0.096, head_c, (1, 1, 1), "crest", head_r=head_r)
+        vloft(body, rows, segs, lambda k, _i: "vein" if k in (1, 3, 5) else "crest", cap_start="vein", cap_end="crest")
+    neck_bridge(body, (0.0, -0.07, 0.70), 0.104, 0.096, head_c, (1, 1, 1), "crest", head_r=head_r)
 
-    # Huge broad rounded pale-lavender moth wings seated deeply in thorax, strictly L/R symmetric
-    for side, tag in ((1, "arm_l"), (-1, "arm_r")):
-        body.tag = "body"
-        body.sphere((0.12 * side, 0.03, 0.60), 0.060, 0.055, 0.065, "crest", segs=8, rings=5)
+    # Cute tucked little moth feet underneath the thorax
+    for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
         with mat_slot(body, "matte"):
-            # Broad rounded forewing contour (10-point smooth curved moth wing, rooted inside thorax)
-            fw_pts = [
-                V(0.08 * side, 0.02, 0.64),
-                V(0.32 * side, 0.10, 0.86),
-                V(0.64 * side, 0.18, 1.05),
-                V(0.90 * side, 0.23, 1.12),
-                V(1.00 * side, 0.24, 1.04),
-                V(0.98 * side, 0.23, 0.89),
-                V(0.84 * side, 0.20, 0.72),
-                V(0.58 * side, 0.14, 0.59),
-                V(0.28 * side, 0.08, 0.54),
-                V(0.08 * side, 0.03, 0.55),
-            ]
-            body.bevel_plate(fw_pts, V(0.0, 0.022, 0.0), "wing", "wing", "band", bevel=0.14)
-            # Subtle lilac wing-scale veins radiating symmetrically
-            for vt, vr in (
-                (V(0.92 * side, 0.22, 1.06), 0.011),
-                (V(0.92 * side, 0.21, 0.90), 0.009),
-                (V(0.78 * side, 0.18, 0.74), 0.009),
-                (V(0.55 * side, 0.13, 0.62), 0.008),
-            ):
-                body.limb([(V(0.10 * side, 0.025, 0.60), 0.013, 0.013), (vt, vr * 0.5, vr * 0.5)], "band", segs=5, cap_start="band", cap_end="band")
+            catmull_tube(
+                body,
+                [V(0.085 * side, -0.04, 0.44), V(0.105 * side, -0.12, 0.37), V(0.075 * side, -0.16, 0.33)],
+                [(0.028, 0.026), (0.022, 0.020), (0.016, 0.014)],
+                segs=6,
+                samples=1,
+                pal_fn="vein",
+                cap_start="vein",
+                cap_end="vein",
+            )
 
-            # Scalloped dusty-lavender hindwing with wavy outer lobes and tail-lobe (all z >= 0.31)
+    # Rich sweeping scalloped pale-lavender moth wings with layered scale bands, vein ribs & decorative spots!
+    for side, tag in ((1, "arm_l"), (-1, "arm_r")):
+        body.tag = "body"
+        body.sphere((0.125 * side, 0.02, 0.59), 0.068, 0.062, 0.074, "crest", segs=10, rings=6)
+        body.tag = tag
+        with mat_slot(body, "matte"):
+            # Broad sweeping sculpted forewing contour (12-point graceful moth wing)
+            fw_pts = [
+                V(0.08 * side, 0.02, 0.65),
+                V(0.28 * side, 0.09, 0.85),
+                V(0.54 * side, 0.16, 1.04),
+                V(0.80 * side, 0.22, 1.15),
+                V(0.98 * side, 0.25, 1.14),
+                V(1.06 * side, 0.25, 1.03),
+                V(1.02 * side, 0.24, 0.88),
+                V(0.90 * side, 0.21, 0.73),
+                V(0.72 * side, 0.17, 0.62),
+                V(0.48 * side, 0.12, 0.55),
+                V(0.24 * side, 0.07, 0.52),
+                V(0.08 * side, 0.03, 0.54),
+            ]
+            body.bevel_plate(fw_pts, V(0.0, 0.026, 0.0), "wing_mid", "wing_dk", "wing_hi", bevel=0.18)
+
+            # Sleek flush faceted pastel-lilac wing-pattern scale markings on forewing
+            for sx_p, sy_p, sz_p, rx_p, rz_p, pk in (
+                (0.76, 0.21, 0.96, 0.115, 0.082, "wing_hi"),
+                (0.54, 0.15, 0.82, 0.095, 0.068, "band"),
+                (0.72, 0.19, 0.72, 0.082, 0.056, "wing_hi"),
+            ):
+                body.sphere((sx_p * side, sy_p, sz_p), rx_p, 0.011, rz_p, pk, segs=8, rings=4)
+
+            # Sculpted radiating wing vein ribs (6 segs) + bold leading-edge costal spar
+            for vt, vr in (
+                (V(0.97 * side, 0.24, 1.12), 0.016),
+                (V(0.98 * side, 0.23, 0.95), 0.013),
+                (V(0.86 * side, 0.20, 0.78), 0.012),
+                (V(0.64 * side, 0.15, 0.64), 0.011),
+            ):
+                body.limb([(V(0.10 * side, 0.025, 0.60), 0.018, 0.016), (vt, vr * 0.55, vr * 0.55)], "wing_dk", segs=6, cap_start="crest", cap_end="wing_hi")
+
+            # Rich scalloped dusty-lavender hindwing with bold wavy lobes & tail plume
             hw_pts = [
                 V(0.08 * side, 0.04, 0.54),
-                V(0.42 * side, 0.13, 0.60),
-                V(0.60 * side, 0.17, 0.54),
-                V(0.56 * side, 0.16, 0.47),
-                V(0.63 * side, 0.17, 0.41),
-                V(0.51 * side, 0.14, 0.34),
-                V(0.45 * side, 0.13, 0.31),
-                V(0.36 * side, 0.11, 0.33),
-                V(0.26 * side, 0.09, 0.38),
+                V(0.44 * side, 0.13, 0.60),
+                V(0.66 * side, 0.18, 0.54),
+                V(0.61 * side, 0.17, 0.46),
+                V(0.68 * side, 0.18, 0.39),
+                V(0.55 * side, 0.15, 0.32),
+                V(0.46 * side, 0.13, 0.29),
+                V(0.36 * side, 0.11, 0.32),
+                V(0.24 * side, 0.08, 0.37),
                 V(0.08 * side, 0.04, 0.43),
             ]
-            body.bevel_plate(hw_pts, V(0.0, 0.018, 0.0), "wing", "wing", "band", bevel=0.14)
-            for vt in (V(0.56 * side, 0.16, 0.51), V(0.52 * side, 0.15, 0.38)):
-                body.limb([(V(0.10 * side, 0.04, 0.49), 0.010, 0.010), (vt, 0.005, 0.005)], "band", segs=5, cap_start="band", cap_end="band")
+            body.bevel_plate(hw_pts, V(0.0, 0.022, 0.0), "wing_mid", "wing_dk", "wing_hi", bevel=0.18)
+            body.sphere((0.44 * side, 0.13, 0.44), 0.080, 0.010, 0.062, "wing_hi", segs=8, rings=4)
+            for vt in (V(0.61 * side, 0.17, 0.50), V(0.56 * side, 0.15, 0.37)):
+                body.limb([(V(0.10 * side, 0.04, 0.49), 0.014, 0.014), (vt, 0.007, 0.007)], "wing_dk", segs=6, cap_start="crest", cap_end="wing_hi")
 
     bones = [
-        ("Root", None, (0.0, 0.0, 0.32), (0.0, 0.0, 0.52)),
+        ("Root", None, (0.0, 0.0, 0.30), (0.0, 0.0, 0.52)),
         ("Body", "Root", (0.0, 0.0, 0.52), (0.0, -0.06, 0.68)),
         ("Head", "Body", (0.0, -0.06, 0.68), (0.0, head_c[1], head_c[2] + head_r[2])),
-        ("Tail", "Body", (0.0, 0.06, 0.44), (0.0, 0.14, 0.34)),
-        ("Arm.L", "Body", (0.12, 0.03, 0.60), (0.76, 0.19, 0.90)),
-        ("Arm.R", "Body", (-0.12, 0.03, 0.60), (-0.76, 0.19, 0.90)),
-        ("Leg.L", "Root", (0.06, 0.02, 0.40), (0.08, 0.02, 0.34)),
-        ("Leg.R", "Root", (-0.06, 0.02, 0.40), (-0.08, 0.02, 0.34)),
+        ("Tail", "Body", (0.0, 0.06, 0.44), (0.0, 0.14, 0.32)),
+        ("Arm.L", "Body", (0.125, 0.02, 0.59), (0.80, 0.20, 0.92)),
+        ("Arm.R", "Body", (-0.125, 0.02, 0.59), (-0.80, 0.20, 0.92)),
+        ("Leg.L", "Root", (0.08, -0.04, 0.42), (0.08, -0.16, 0.33)),
+        ("Leg.R", "Root", (-0.08, -0.04, 0.42), (-0.08, -0.16, 0.33)),
     ]
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="winged", face_target=head_c, hover_z=0.18)
 
@@ -1421,28 +1458,57 @@ def _mole_dome(part: core.Part, tag: str, cx: float, cy: float, rx: float, ry: f
 
 def build_diglett(spec: dict):
     print("[b2b] custom diglettjoe")
-    flush_c = (0.0, 0.0, 0.31)
-    flush_r = (0.200, 0.194, 0.198)
+    flush_c = (0.0, 0.0, 0.37)
+    flush_r = (0.200, 0.194, 0.196)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
-        pal_extra={"pebble": "#92847a"},
+        pal_extra={
+            "dirt_dk": "#5c4a3c",
+            "dirt_mid": "#7b6552",
+            "pebble": "#9d8e82",
+            "pebble_lt": "#b8aba0",
+            "nose": "#f08a98",
+        },
         face_mode="flush",
         flush_c=flush_c,
         flush_r=flush_r,
-        flush_scale=(0.72, 0.68),
+        flush_scale=(0.72, 0.66),
         flush_tag="body",
         flush_protrude=0.015,
     )
-    _pebble_mound(body, 0.0, 0.01, 0.35, 0.32, 0.135, 11, "dark", "pebble", seed=50)
-    _mole_dome(body, "body", 0.0, 0.0, 0.195, 0.186, 0.31, 0.205, "main", "hi", segs=24)
+    # Rich multi-tiered angular faceted dirt clods & scattered river pebbles around Diglett's burrow!
+    _pebble_mound(body, 0.0, 0.01, 0.38, 0.35, 0.145, 14, "dirt_dk", "pebble", seed=50)
+    body.tag = "root"
+    with mat_slot(body, "matte"):
+        # Inner ring of taller angular churned-earth clods hugging Diglett's base tightly
+        for k in range(10):
+            ang = 2.0 * math.pi * k / 10.0 + 0.16
+            r_in = 0.255 if k % 2 == 0 else 0.295
+            cx_k, cy_k = r_in * math.cos(ang), 0.01 + r_in * 0.92 * math.sin(ang)
+            cz_k = 0.075 if k % 2 == 0 else 0.055
+            pk = "dirt_mid" if k % 3 == 0 else ("pebble_lt" if k % 3 == 1 else "pebble")
+            body.sphere((cx_k, cy_k, cz_k), 0.078, 0.070, 0.068, pk, segs=7, rings=5)
+        # Outer grounded angular pebbles for iconic Gen-1 rocky crater silhouette
+        for k in range(8):
+            ang = 2.0 * math.pi * (k + 0.5) / 8.0
+            r_out = 0.345
+            body.sphere((r_out * math.cos(ang), 0.01 + r_out * 0.92 * math.sin(ang), 0.036), 0.064, 0.058, 0.040, "pebble_lt" if k % 2 == 0 else "dirt_mid", segs=7, rings=4)
+
+    # Crisp 16-seg jewel-faceted brown mole dome (not over-smooth 24-seg cylinder!)
+    _mole_dome(body, "body", 0.0, 0.0, 0.198, 0.190, 0.36, 0.210, "main", "hi", segs=16)
+
+    # Iconic glossy oval pink Diglett nose neatly sculpted cleanly below Joe's chin (zero face clip!)
+    body.tag = "body"
+    with mat_slot(body, "gloss"):
+        body.sphere((0.0, -0.198, 0.215), 0.072, 0.048, 0.042, "nose", segs=12, rings=6)
 
     bones = [
         ("Root", None, (0.0, 0.0, 0.04), (0.0, 0.0, 0.16)),
-        ("Body", "Root", (0.0, 0.0, 0.16), (0.0, 0.0, 0.48)),
-        ("Head", "Body", (0.0, 0.0, 0.48), (0.0, 0.0, 0.54)),
+        ("Body", "Root", (0.0, 0.0, 0.16), (0.0, 0.0, 0.50)),
+        ("Head", "Body", (0.0, 0.0, 0.50), (0.0, 0.0, 0.58)),
         ("Tail", "Root", (0.0, 0.16, 0.06), (0.0, 0.24, 0.06)),
-        ("Arm.L", "Body", (0.14, 0.0, 0.20), (0.20, 0.0, 0.20)),
-        ("Arm.R", "Body", (-0.14, 0.0, 0.20), (-0.20, 0.0, 0.20)),
+        ("Arm.L", "Body", (0.14, 0.0, 0.22), (0.20, 0.0, 0.22)),
+        ("Arm.R", "Body", (-0.14, 0.0, 0.22), (-0.20, 0.0, 0.22)),
         ("Leg.L", "Root", (0.12, 0.0, 0.08), (0.14, 0.0, 0.02)),
         ("Leg.R", "Root", (-0.12, 0.0, 0.08), (-0.14, 0.0, 0.02)),
     ]

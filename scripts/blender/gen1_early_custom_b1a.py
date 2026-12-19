@@ -608,11 +608,11 @@ def build_caterpie_b1a(spec: dict):
 # #011 Metapod -- crescent-shaped angular chrysalis, sharp dorsal ridge, faceted plates
 # --------------------------------------------------------------------------------------
 def build_metapod_b1a(spec: dict):
-    flush_c = (0.0, -0.228, 0.66)
-    flush_r = (0.145, 0.148, 0.142)
+    flush_c = (0.0, -0.236, 0.67)
+    flush_r = (0.148, 0.148, 0.142)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
-        pal_extra={"plate_hi": "#8ed868", "seam": "#244e1c"},
+        pal_extra={"plate_hi": "#92de68", "plate_mid": "#5ab846", "plate_dk": "#36782a", "seam": "#214b1a"},
         face_mode="flush",
         flush_c=flush_c,
         flush_r=flush_r,
@@ -622,46 +622,49 @@ def build_metapod_b1a(spec: dict):
     )
 
     body.tag = "body"
-    # Sculpted angular crescent-curved emerald chrysalis in side profile (strictly L/R symmetric in X):
-    # sharp pointed upper apex, armored brow cowl, faceted dorsal carapace, and curved pointed tail-keel.
+    # Iconic bold crescent-hooked emerald chrysalis matching Gen-1 Metapod:
+    # dramatic swept-back curved lower tail hook (+Y to 0.62), sharp upper crest apex,
+    # chiseled dorsal ridge armor plates, and angular V-brow hood framing Joe's face cleanly.
     ctrl = [
-        V((0.0, 0.47, 0.21)),
-        V((0.0, 0.37, 0.16)),
-        V((0.0, 0.26, 0.17)),
-        V((0.0, 0.14, 0.21)),
-        V((0.0, 0.04, 0.28)),
+        V((0.0, 0.62, 0.25)),
+        V((0.0, 0.49, 0.16)),
+        V((0.0, 0.34, 0.15)),
+        V((0.0, 0.18, 0.19)),
+        V((0.0, 0.05, 0.27)),
         V((0.0, -0.06, 0.38)),
         V((0.0, -0.11, 0.52)),
-        V((0.0, -0.12, 0.66)),
-        V((0.0, -0.14, 0.80)),
-        V((0.0, -0.17, 0.95)),
-        V((0.0, -0.20, 1.09)),
+        V((0.0, -0.12, 0.67)),
+        V((0.0, -0.15, 0.82)),
+        V((0.0, -0.19, 0.97)),
+        V((0.0, -0.22, 1.12)),
     ]
     shape = [
-        (0.0, 1.08),
-        (0.56, 0.84),
-        (0.98, 0.36),
-        (1.06, -0.18),
-        (0.74, -0.72),
-        (0.32, -1.08),
-        (0.0, -1.32),
-        (-0.32, -1.08),
-        (-0.74, -0.72),
-        (-1.06, -0.18),
-        (-0.98, 0.36),
-        (-0.56, 0.84),
+        (0.0, 1.12),
+        (0.46, 0.92),
+        (0.84, 0.54),
+        (1.06, 0.08),
+        (0.98, -0.44),
+        (0.68, -0.88),
+        (0.28, -1.18),
+        (0.0, -1.38),
+        (-0.28, -1.18),
+        (-0.68, -0.88),
+        (-0.98, -0.44),
+        (-1.06, 0.08),
+        (-0.84, 0.54),
+        (-0.46, 0.92),
     ]
     rads = [
         (0.016, 0.020),
-        (0.066, 0.078),
-        (0.106, 0.118),
-        (0.148, 0.162),
-        (0.188, 0.204),
-        (0.222, 0.234),
-        (0.232, 0.236),
-        (0.208, 0.210),
-        (0.156, 0.170),
-        (0.084, 0.106),
+        (0.062, 0.074),
+        (0.108, 0.122),
+        (0.156, 0.172),
+        (0.198, 0.214),
+        (0.232, 0.244),
+        (0.242, 0.246),
+        (0.218, 0.218),
+        (0.162, 0.178),
+        (0.088, 0.112),
         (0.014, 0.020),
     ]
     with mat_slot(body, "matte"):
@@ -671,112 +674,110 @@ def build_metapod_b1a(spec: dict):
             rads,
             samples=3,
             ventral=(0.0, -0.707, -0.707),
-            pal=lambda t, i: "seam" if (t < 0.38 and int(t * 24) % 3 == 1) else ("plate_hi" if i in (0, 5, 6, 11) else ("dark" if i in (3, 4, 7, 8) else "main")),
-            cs="dark",
+            pal=lambda t, i: "seam" if (t < 0.42 and int(t * 26) % 4 == 1) else ("plate_hi" if i in (0, 6, 7, 13) else ("plate_dk" if i in (4, 5, 8, 9) else "plate_mid")),
+            cs="plate_dk",
             ce="plate_hi",
             shape=shape,
         )
 
-        # Curved pointed armored tail-keel plates along the lower crescent
-        tail_keel_shape = [(0.0, 1.15), (0.85, 0.25), (0.65, -0.75), (0.0, -1.25), (-0.65, -0.75), (-0.85, 0.25)]
+        # Curved layered segmented tail-hook carapace plates curving dramatically up at the rear (+Y)
+        tail_keel_shape = [(0.0, 1.18), (0.76, 0.45), (0.86, -0.35), (0.45, -1.05), (0.0, -1.28), (-0.45, -1.05), (-0.86, -0.35), (-0.76, 0.45)]
         tube(
             body,
-            [V((0.0, 0.14, 0.22)), V((0.0, 0.27, 0.17)), V((0.0, 0.39, 0.16)), V((0.0, 0.49, 0.22))],
-            [(0.145, 0.135), (0.110, 0.105), (0.068, 0.068), (0.016, 0.018)],
-            samples=2,
-            ventral=(0.0, -0.5, -0.866),
-            pal=lambda t, i: "seam" if (0.30 < t < 0.42 or 0.65 < t < 0.77) else ("plate_hi" if i in (0, 3) else "main"),
-            cs="main",
+            [V((0.0, 0.16, 0.22)), V((0.0, 0.33, 0.16)), V((0.0, 0.49, 0.17)), V((0.0, 0.64, 0.27))],
+            [(0.155, 0.145), (0.122, 0.116), (0.076, 0.076), (0.018, 0.022)],
+            samples=3,
+            ventral=(0.0, -0.45, -0.89),
+            pal=lambda t, i: "seam" if (0.28 < t < 0.38 or 0.62 < t < 0.72) else ("plate_hi" if i in (0, 7) else ("plate_dk" if i in (3, 4) else "plate_mid")),
+            cs="plate_mid",
             ce="plate_hi",
             shape=tail_keel_shape,
         )
 
-        # Crisp faceted armored dorsal carapace plates + sharp dorsal fin jutting from mid-back (+Y)
+        # Bold faceted dorsal ridge keel fin + stepped back armor blades jutting sharply from mid-back (+Y)
         fin_pts = [
-            V((0.0, 0.08, 0.76)),
-            V((0.0, 0.22, 0.67)),
-            V((0.0, 0.34, 0.61)),
-            V((0.0, 0.22, 0.47)),
-            V((0.0, 0.09, 0.36)),
+            V((0.0, 0.08, 0.80)),
+            V((0.0, 0.25, 0.70)),
+            V((0.0, 0.40, 0.62)),
+            V((0.0, 0.26, 0.47)),
+            V((0.0, 0.10, 0.35)),
         ]
-        fin_r = [(0.026, 0.044), (0.038, 0.078), (0.014, 0.036), (0.036, 0.074), (0.024, 0.046)]
-        dorsal_shape = [(0.0, 0.95), (0.65, 0.2), (0.45, -0.8), (0.0, -1.40), (-0.45, -0.8), (-0.65, 0.2)]
+        fin_r = [(0.032, 0.052), (0.052, 0.095), (0.018, 0.044), (0.046, 0.086), (0.028, 0.052)]
+        dorsal_shape = [(0.0, 1.00), (0.72, 0.30), (0.58, -0.75), (0.0, -1.42), (-0.58, -0.75), (-0.72, 0.30)]
         tube(
             body,
             fin_pts,
             fin_r,
-            samples=2,
+            samples=3,
             ventral=(0.0, 1.0, 0.0),
-            pal=lambda t, i: "plate_hi" if i in (0, 5) else ("dark" if i in (2, 3) else "main"),
-            cs="main",
-            ce="main",
+            pal=lambda t, i: "plate_hi" if i in (0, 5) else ("plate_dk" if i in (2, 3) else "plate_mid"),
+            cs="plate_mid",
+            ce="plate_mid",
             shape=dorsal_shape,
         )
 
-        # Stepped armored crescent chest prow (sharp diamond-wedge prow below face, z <= 0.51)
-        prow_shape = [(0.0, 1.08), (0.85, 0.15), (0.55, -0.75), (0.0, -1.22), (-0.55, -0.75), (-0.85, 0.15)]
+        # Stepped diamond armored crescent chest prow (sharp prow below Joe's chin)
+        prow_shape = [(0.0, 1.12), (0.86, 0.22), (0.58, -0.74), (0.0, -1.24), (-0.58, -0.74), (-0.86, 0.22)]
         tube(
             body,
             [
-                V((0.0, -0.20, 0.50)),
-                V((0.0, -0.33, 0.43)),
-                V((0.0, -0.34, 0.34)),
-                V((0.0, -0.21, 0.25)),
+                V((0.0, -0.20, 0.51)),
+                V((0.0, -0.35, 0.43)),
+                V((0.0, -0.36, 0.33)),
+                V((0.0, -0.22, 0.24)),
             ],
-            [(0.092, 0.048), (0.122, 0.072), (0.108, 0.064), (0.062, 0.038)],
-            samples=2,
+            [(0.100, 0.052), (0.132, 0.078), (0.118, 0.070), (0.068, 0.042)],
+            samples=3,
             ventral=(0.0, -1.0, 0.0),
-            pal=lambda t, i: "seam" if (0.42 < t < 0.55) else ("plate_hi" if i in (0, 5) else ("dark" if i in (2, 3, 4) else "main")),
-            cs="main",
-            ce="dark",
+            pal=lambda t, i: "seam" if (0.42 < t < 0.54) else ("plate_hi" if i in (0, 5) else ("plate_dk" if i in (2, 3) else "plate_mid")),
+            cs="plate_mid",
+            ce="plate_dk",
             shape=prow_shape,
         )
 
-        # Sharp armored brow crest & stepped side carapace plates framing Joe's face cleanly (zero face clip!)
-        plate_shape = [(0.0, 0.90), (1.0, 0.15), (0.60, -0.72), (-0.60, -0.72), (-1.0, 0.15)]
+        # Sharp sculpted V-brow armor cowl & layered lateral chrysalis plates framing Joe's face cleanly
+        plate_shape = [(0.0, 0.92), (0.98, 0.20), (0.62, -0.72), (-0.62, -0.72), (-0.98, 0.20)]
         for side in (1, -1):
-            # Sharp V-shaped armored brow crest above and outside the face plate
             tube(
                 body,
                 [
-                    V((0.015 * side, -0.215, 0.84)),
-                    V((0.105 * side, -0.195, 0.80)),
-                    V((0.158 * side, -0.165, 0.72)),
-                    V((0.168 * side, -0.130, 0.60)),
+                    V((0.015 * side, -0.225, 0.86)),
+                    V((0.115 * side, -0.202, 0.81)),
+                    V((0.172 * side, -0.168, 0.72)),
+                    V((0.180 * side, -0.132, 0.59)),
                 ],
-                [(0.030, 0.022), (0.038, 0.026), (0.042, 0.028), (0.044, 0.028)],
-                samples=2,
+                [(0.036, 0.026), (0.046, 0.032), (0.050, 0.034), (0.052, 0.034)],
+                samples=3,
                 ventral=(0.0, -1.0, 0.0),
-                pal=lambda t, i: "plate_hi" if i in (0, 4) else ("seam" if t > 0.82 else "main"),
+                pal=lambda t, i: "plate_hi" if i in (0, 4) else ("seam" if t > 0.84 else "plate_mid"),
                 cs="plate_hi",
-                ce="main",
+                ce="plate_mid",
                 shape=plate_shape,
             )
-            # Lower stepped flank armor plate
             tube(
                 body,
                 [
-                    V((0.115 * side, -0.245, 0.52)),
-                    V((0.188 * side, -0.150, 0.45)),
-                    V((0.170 * side, -0.050, 0.34)),
-                    V((0.080 * side, -0.040, 0.25)),
+                    V((0.120 * side, -0.252, 0.52)),
+                    V((0.200 * side, -0.152, 0.45)),
+                    V((0.182 * side, -0.048, 0.33)),
+                    V((0.088 * side, -0.038, 0.24)),
                 ],
-                [(0.046, 0.030), (0.072, 0.044), (0.068, 0.042), (0.038, 0.026)],
-                samples=2,
+                [(0.052, 0.034), (0.080, 0.048), (0.074, 0.046), (0.042, 0.028)],
+                samples=3,
                 ventral=(0.0, -1.0, 0.0),
-                pal=lambda t, i: "seam" if (0.45 < t < 0.58) else ("plate_hi" if i in (0, 4) else ("dark" if i in (2, 3) else "main")),
-                cs="main",
-                ce="dark",
+                pal=lambda t, i: "seam" if (0.44 < t < 0.56) else ("plate_hi" if i in (0, 4) else ("plate_dk" if i in (2, 3) else "plate_mid")),
+                cs="plate_mid",
+                ce="plate_dk",
                 shape=plate_shape,
             )
 
     bones = [
         ("Root", None, (0.0, 0.08, 0.08), (0.0, 0.04, 0.24)),
         ("Body", "Root", (0.0, 0.04, 0.24), (0.0, -0.11, 0.65)),
-        ("Head", "Body", (0.0, -0.11, 0.65), (0.0, -0.20, 1.08)),
-        ("Tail", "Root", (0.0, 0.22, 0.15), (0.0, 0.49, 0.22)),
-        ("Arm.L", "Body", (0.14, -0.04, 0.46), (0.18, -0.04, 0.40)),
-        ("Arm.R", "Body", (-0.14, -0.04, 0.46), (-0.18, -0.04, 0.40)),
+        ("Head", "Body", (0.0, -0.11, 0.65), (0.0, -0.22, 1.11)),
+        ("Tail", "Root", (0.0, 0.26, 0.16), (0.0, 0.64, 0.27)),
+        ("Arm.L", "Body", (0.14, -0.04, 0.46), (0.19, -0.04, 0.40)),
+        ("Arm.R", "Body", (-0.14, -0.04, 0.46), (-0.19, -0.04, 0.40)),
         ("Leg.L", "Root", (0.08, 0.06, 0.16), (0.08, 0.04, 0.08)),
         ("Leg.R", "Root", (-0.08, 0.06, 0.16), (-0.08, 0.04, 0.08)),
     ]
@@ -1199,165 +1200,183 @@ def build_butterfree_b1a(spec: dict):
 # #014 Kakuna -- tall slender curved golden cocoon, dome helmet top, folded collar crease
 # --------------------------------------------------------------------------------------
 def build_kakuna_b1a(spec: dict):
-    flush_c = (0.0, -0.075, 0.77)
-    flush_r = (0.155, 0.160, 0.135)
+    flush_c = (0.0, -0.095, 0.775)
+    flush_r = (0.168, 0.168, 0.140)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
-        pal_extra={"crease": "#24190a", "ochre_dk": "#9e721a", "gold_hi": "#fae68a"},
+        pal_extra={"crease": "#261b0c", "ochre_dk": "#9a6c16", "gold_mid": "#d9a92c", "gold_hi": "#fae482"},
         face_mode="flush",
         flush_c=flush_c,
         flush_r=flush_r,
-        flush_scale=(0.70, 0.66),
+        flush_scale=(0.72, 0.68),
         flush_tag="head",
-        flush_protrude=0.010,
+        flush_rim="crease",
+        flush_rim_width=0.018,
+        flush_protrude=0.014,
     )
 
     pupa_shape = [
-        (0.0, 1.05),
-        (0.56, 0.88),
-        (0.94, 0.44),
-        (1.04, 0.0),
-        (0.88, -0.52),
-        (0.48, -0.90),
-        (0.0, -1.04),
-        (-0.48, -0.90),
-        (-0.88, -0.52),
-        (-1.04, 0.0),
-        (-0.94, 0.44),
-        (-0.56, 0.88),
+        (0.0, 1.06),
+        (0.42, 0.94),
+        (0.78, 0.64),
+        (1.02, 0.20),
+        (1.02, -0.26),
+        (0.80, -0.68),
+        (0.42, -0.96),
+        (0.0, -1.06),
+        (-0.42, -0.96),
+        (-0.80, -0.68),
+        (-1.02, -0.26),
+        (-1.02, 0.20),
+        (-0.78, 0.64),
+        (-0.42, 0.94),
     ]
 
     with mat_slot(body, "matte"):
-        # --- Sleek sculpted golden-ochre armored chrysalis/pupa body ---
+        # Iconic broad-domed golden-ochre armored pupa body matching Gen-1 Kakuna
         body.tag = "body"
         tube(
             body,
             [
-                V((0.0, 0.05, 0.02)),
+                V((0.0, 0.06, 0.02)),
                 V((0.0, 0.03, 0.13)),
                 V((0.0, 0.00, 0.27)),
                 V((0.0, -0.02, 0.43)),
                 V((0.0, -0.03, 0.56)),
-                V((0.0, -0.03, 0.64)),
-                V((0.0, -0.04, 0.72)),
-                V((0.0, -0.03, 0.82)),
-                V((0.0, -0.01, 0.92)),
-                V((0.0, 0.02, 0.99)),
+                V((0.0, -0.04, 0.64)),
+                V((0.0, -0.05, 0.74)),
+                V((0.0, -0.04, 0.84)),
+                V((0.0, -0.01, 0.94)),
+                V((0.0, 0.02, 1.02)),
             ],
             [
-                (0.012, 0.014),
-                (0.066, 0.062),
-                (0.122, 0.114),
-                (0.162, 0.148),
-                (0.174, 0.154),
-                (0.144, 0.132),
-                (0.194, 0.174),
+                (0.016, 0.018),
+                (0.074, 0.070),
+                (0.136, 0.128),
+                (0.184, 0.168),
                 (0.198, 0.174),
-                (0.132, 0.120),
-                (0.036, 0.034),
+                (0.162, 0.148),
+                (0.222, 0.196),
+                (0.226, 0.194),
+                (0.150, 0.136),
+                (0.042, 0.040),
             ],
-            samples=2,
+            samples=3,
             ventral=(0.0, -1.0, 0.0),
-            pal=lambda t, i: "gold_hi" if i in (0, 11) else ("ochre_dk" if i in (4, 5, 6, 7) else "main"),
+            pal=lambda t, i: "ochre_dk" if (t < 0.52 and int(t * 22) % 4 == 1) else ("gold_hi" if i in (0, 13) else ("ochre_dk" if i in (5, 6, 7, 8) else "gold_mid")),
             cs="ochre_dk",
             ce="gold_hi",
             shape=pupa_shape,
             tag_fn=lambda t: "head" if t > 0.60 else "body",
         )
 
-        # --- Smooth golden head-cap framing Joe's face cleanly (no black collar or cheek masks) ---
+        # Bold faceted helmet brow hood crest framing Joe's visor cleanly
         body.tag = "head"
+        for side in (1, -1):
+            tube(
+                body,
+                [
+                    V((0.02 * side, -0.215, 0.90)),
+                    V((0.14 * side, -0.175, 0.87)),
+                    V((0.205 * side, -0.075, 0.78)),
+                    V((0.175 * side, 0.040, 0.69)),
+                ],
+                [(0.032, 0.022), (0.044, 0.028), (0.048, 0.030), (0.036, 0.024)],
+                samples=2,
+                ventral=(0.0, -1.0, 0.0),
+                pal=lambda t, i: "gold_hi" if i in (0, 4) else "gold_mid",
+                cs="gold_hi",
+                ce="ochre_dk",
+                shape=[(0.0, 0.90), (1.0, 0.20), (0.60, -0.70), (-0.60, -0.70), (-1.0, 0.20)],
+            )
 
-        # --- Geometric shield-like armored collar & chin-guard below Joe's face ---
+        # Iconic folded geometric necktie/collar carapace plates overlapping on front chest
         body.tag = "body"
-        bib_shape = [(0.0, 0.95), (1.0, 0.18), (0.0, -0.75), (-1.0, 0.18)]
+        bib_shape = [(0.0, 0.98), (1.0, 0.18), (0.0, -0.78), (-1.0, 0.18)]
         tube(
             body,
             [
-                V((0.0, -0.155, 0.670)),
-                V((0.0, -0.192, 0.610)),
-                V((0.0, -0.176, 0.535)),
+                V((0.0, -0.175, 0.675)),
+                V((0.0, -0.218, 0.605)),
+                V((0.0, -0.200, 0.525)),
             ],
-            [(0.078, 0.028), (0.060, 0.026), (0.012, 0.012)],
-            samples=2,
+            [(0.092, 0.034), (0.070, 0.032), (0.016, 0.014)],
+            samples=3,
             ventral=(0.0, -1.0, 0.0),
-            pal=lambda t, i: "gold_hi" if i in (0, 3) else "main",
-            cs="main",
+            pal=lambda t, i: "gold_hi" if i in (0, 3) else "gold_mid",
+            cs="gold_mid",
             ce="gold_hi",
             shape=bib_shape,
         )
 
-        # --- Subtle strictly symmetric V-shaped folded pupa arms tucked cleanly along front chest ---
-        plate_shape = [(0.0, 0.88), (1.0, 0.18), (0.65, -0.68), (-0.65, -0.68), (-1.0, 0.18)]
+        # Strictly symmetric V-shaped folded armored pupa arms & stepped lower abdominal plates
+        plate_shape = [(0.0, 0.90), (1.0, 0.18), (0.65, -0.68), (-0.65, -0.68), (-1.0, 0.18)]
         for side in (1, -1):
-            # Upper armored shoulder collar fairing smoothly into folded arm
             tube(
                 body,
                 [
-                    V((0.042 * side, -0.148, 0.635)),
-                    V((0.152 * side, -0.105, 0.585)),
-                    V((0.184 * side, 0.005, 0.545)),
-                    V((0.112 * side, 0.105, 0.525)),
+                    V((0.048 * side, -0.168, 0.640)),
+                    V((0.174 * side, -0.118, 0.585)),
+                    V((0.208 * side, 0.005, 0.545)),
+                    V((0.128 * side, 0.118, 0.525)),
                 ],
-                [(0.042, 0.020), (0.060, 0.028), (0.052, 0.024), (0.024, 0.014)],
-                samples=2,
+                [(0.048, 0.024), (0.068, 0.032), (0.058, 0.028), (0.028, 0.016)],
+                samples=3,
                 ventral=(0.0, -1.0, 0.0),
-                pal=lambda t, i: "gold_hi" if i in (0, 4) else ("ochre_dk" if i == 2 else "main"),
-                cs="main",
-                ce="main",
+                pal=lambda t, i: "gold_hi" if i in (0, 4) else ("ochre_dk" if i == 2 else "gold_mid"),
+                cs="gold_mid",
+                ce="gold_mid",
                 shape=plate_shape,
             )
-            # Symmetric V-shaped folded pupa arm tucked cleanly down & inward along chest
             tube(
                 body,
                 [
-                    V((0.158 * side, -0.095, 0.545)),
-                    V((0.148 * side, -0.142, 0.465)),
-                    V((0.072 * side, -0.175, 0.395)),
-                    V((0.024 * side, -0.172, 0.345)),
+                    V((0.180 * side, -0.105, 0.545)),
+                    V((0.168 * side, -0.160, 0.460)),
+                    V((0.082 * side, -0.198, 0.388)),
+                    V((0.026 * side, -0.194, 0.335)),
                 ],
-                [(0.044, 0.022), (0.050, 0.024), (0.036, 0.018), (0.014, 0.012)],
-                samples=2,
+                [(0.050, 0.026), (0.058, 0.028), (0.042, 0.022), (0.016, 0.014)],
+                samples=3,
                 ventral=(0.0, -1.0, 0.0),
-                pal=lambda t, i: "gold_hi" if i in (0, 4) else ("ochre_dk" if i == 2 else "main"),
-                cs="main",
+                pal=lambda t, i: "gold_hi" if i in (0, 4) else ("ochre_dk" if i == 2 else "gold_mid"),
+                cs="gold_mid",
                 ce="gold_hi",
                 shape=plate_shape,
             )
-            # Faceted golden shell plates tapering cleanly down to the pointed chrysalis tail
-            for z_hi, z_lo, r_hi, r_mid in ((0.41, 0.27, 0.040, 0.044), (0.29, 0.14, 0.032, 0.036)):
+            for z_hi, z_lo, r_hi, r_mid in ((0.41, 0.27, 0.046, 0.050), (0.29, 0.14, 0.036, 0.040)):
                 tube(
                     body,
                     [
-                        V((0.036 * side, -0.132 * (z_hi / 0.41), z_hi)),
-                        V((0.122 * side, -0.038 * (z_hi / 0.41), (z_hi + z_lo) * 0.5)),
-                        V((0.064 * side, 0.088 * (z_lo / 0.27), z_lo)),
+                        V((0.042 * side, -0.150 * (z_hi / 0.41), z_hi)),
+                        V((0.140 * side, -0.044 * (z_hi / 0.41), (z_hi + z_lo) * 0.5)),
+                        V((0.072 * side, 0.098 * (z_lo / 0.27), z_lo)),
                     ],
-                    [(r_hi, 0.016), (r_mid, 0.018), (0.016, 0.012)],
+                    [(r_hi, 0.018), (r_mid, 0.020), (0.018, 0.014)],
                     samples=2,
                     ventral=(0.0, -1.0, 0.0),
-                    pal=lambda t, i: "gold_hi" if i in (0, 4) else ("ochre_dk" if i == 2 else "main"),
-                    cs="main",
+                    pal=lambda t, i: "gold_hi" if i in (0, 4) else ("ochre_dk" if i == 2 else "gold_mid"),
+                    cs="gold_mid",
                     ce="ochre_dk",
                     shape=plate_shape,
                 )
 
-        # --- Central faceted diamond keel / tie-blade hugging the front chest & tapering to tail ---
-        tie_shape = [(0.0, 0.88), (1.0, 0.0), (0.0, -0.68), (-1.0, 0.0)]
+        # Central faceted necktie keel blade tapering cleanly to the chrysalis tip
+        tie_shape = [(0.0, 0.90), (1.0, 0.0), (0.0, -0.70), (-1.0, 0.0)]
         tube(
             body,
             [
-                V((0.0, -0.155, 0.59)),
-                V((0.0, -0.190, 0.50)),
-                V((0.0, -0.184, 0.38)),
-                V((0.0, -0.135, 0.22)),
-                V((0.0, -0.055, 0.09)),
+                V((0.0, -0.176, 0.59)),
+                V((0.0, -0.214, 0.50)),
+                V((0.0, -0.208, 0.38)),
+                V((0.0, -0.152, 0.22)),
+                V((0.0, -0.062, 0.09)),
             ],
-            [(0.046, 0.022), (0.062, 0.026), (0.064, 0.026), (0.034, 0.018), (0.010, 0.010)],
-            samples=2,
+            [(0.052, 0.026), (0.072, 0.030), (0.074, 0.030), (0.038, 0.020), (0.012, 0.012)],
+            samples=3,
             ventral=(0.0, -1.0, 0.0),
-            pal=lambda t, i: "gold_hi" if i in (0, 3) else "main",
-            cs="main",
+            pal=lambda t, i: "gold_hi" if i in (0, 3) else "gold_mid",
+            cs="gold_mid",
             ce="gold_hi",
             shape=tie_shape,
         )

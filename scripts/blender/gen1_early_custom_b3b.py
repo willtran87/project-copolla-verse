@@ -535,76 +535,97 @@ def build_pitcher_v6(spec: dict):
 # Tentacool & Tentacruel
 # --------------------------------------------------------------------------------------
 def build_tentacool_v6(spec: dict):
-    flush_c = (0.0, -0.095, 0.56)
-    flush_r = (0.195, 0.180, 0.180)
+    flush_c = (0.0, -0.078, 0.56)
+    flush_r = (0.196, 0.182, 0.178)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
-        pal_extra={"ruby": "#d82844", "ruby_hi": "#ff5c78", "tent_dk": "#737f91", "skirt_dk": "#18202c"},
+        pal_extra={
+            "bell_hi": "#68b8f0",
+            "bell_mid": "#3f94dc",
+            "bell_dk": "#2668a8",
+            "ruby": "#de2240",
+            "ruby_hi": "#ff627e",
+            "ruby_dk": "#961228",
+            "tent_mid": "#8a98ae",
+            "skirt_dk": "#182230",
+        },
         face_mode="flush",
         flush_c=flush_c,
         flush_r=flush_r,
         flush_scale=(0.72, 0.68),
         flush_tag="body",
-        flush_protrude=0.014,
+        flush_protrude=0.016,
     )
     body.tag = "body"
     with mat_slot(body, "matte"):
-        # Tall rounded sky-blue jellyfish bell dome (Gen-1 iconic silhouette)
-        body.sphere((0.0, 0.0, 0.72), 0.255, 0.240, 0.315, "main", segs=14, rings=9)
-        # Smoothly draped organic bell-skirt collar mantle (below Joe's chin, no flat saucer brim)
+        # Tall bulbous faceted azure jellyfish bell dome (16-seg x 10-ring jewel-faceted silhouette)
+        body.sphere((0.0, 0.0, 0.74), 0.270, 0.255, 0.340, "bell_mid", segs=16, rings=10)
+        # Subtle stepped upper crown highlight dome & fluted side bell ribs
+        body.sphere((0.0, 0.01, 0.89), 0.185, 0.175, 0.175, "bell_hi", segs=14, rings=7)
+        # Sculpted scalloped bell-skirt mantle collar cleanly framing below Joe's chin
         lathe(
             body,
-            V((0.0, 0.01, 0.44)),
+            V((0.0, 0.01, 0.435)),
             V((0.0, 0.0, -1.0)),
             [
-                (-0.04, 0.205, 0.190),
-                (0.0, 0.245, 0.225),
-                (0.04, 0.280, 0.255),
-                (0.07, 0.255, 0.230),
-                (0.05, 0.170, 0.155),
+                (-0.04, 0.215, 0.200),
+                (0.0, 0.265, 0.245),
+                (0.045, 0.305, 0.278),
+                (0.085, 0.275, 0.248),
+                (0.06, 0.180, 0.165),
             ],
-            lambda k, _i: "main" if k < 3 else "skirt_dk",
-            segs=14,
+            lambda k, _i: "bell_hi" if k == 2 else ("bell_mid" if k < 3 else "skirt_dk"),
+            segs=16,
             up_hint=(0, -1, 0),
-            cap_start="main",
+            cap_start="bell_mid",
             cap_end="skirt_dk",
         )
-        # Lower dark mantle core
-        body.sphere((0.0, 0.0, 0.41), 0.155, 0.145, 0.095, "skirt_dk", segs=10, rings=5)
-    # 3 prominent flat-shaded ruby-red crystal gems (large twin side orbs + prominent front forehead orb)
+        # Lower dark mantle core & sculpted ruffled underside frills
+        body.sphere((0.0, 0.0, 0.405), 0.170, 0.158, 0.105, "skirt_dk", segs=12, rings=6)
+
+    # 3 bold multi-faceted gleaming ruby crystal orbs with dark bezel sockets (twin big side gems + forehead gem!)
     with mat_slot(body, "matte"):
         for side in (1, -1):
-            body.sphere((0.208 * side, -0.02, 0.79), 0.132, 0.126, 0.150, "ruby", segs=10, rings=6)
-        body.sphere((0.0, -0.222, 0.83), 0.078, 0.062, 0.088, "ruby_hi", segs=9, rings=5)
+            body.sphere((0.205 * side, -0.01, 0.80), 0.142, 0.136, 0.162, "bell_dk", segs=12, rings=6)
+        body.sphere((0.0, -0.215, 0.85), 0.094, 0.072, 0.106, "bell_dk", segs=10, rings=5)
+    with mat_slot(body, "gloss"):
+        for side in (1, -1):
+            body.sphere((0.228 * side, -0.025, 0.80), 0.138, 0.130, 0.158, "ruby", segs=12, rings=7)
+            body.sphere((0.258 * side, -0.075, 0.845), 0.072, 0.062, 0.082, "ruby_hi", segs=8, rings=4)
+        body.sphere((0.0, -0.238, 0.855), 0.086, 0.068, 0.098, "ruby", segs=10, rings=6)
+        body.sphere((0.0, -0.268, 0.885), 0.044, 0.036, 0.050, "ruby_hi", segs=8, rings=4)
 
-    # Two graceful curved blue/red-banded jellyfish tentacles rooted cleanly beneath the mantle collar
+    # Two bold sinuous S-curved blue-grey jellyfish tentacles with crimson accent suction bands
     with mat_slot(body, "matte"):
         for side, tag in ((1, "arm_l"), (-1, "arm_r")):
             body.tag = tag
             catmull_tube(
                 body,
                 [
-                    V((0.115 * side, -0.01, 0.39)),
-                    V((0.245 * side, -0.05, 0.22)),
-                    V((0.395 * side, 0.02, 0.12)),
-                    V((0.525 * side, 0.08, 0.19)),
-                    V((0.575 * side, 0.11, 0.30)),
+                    V((0.120 * side, -0.01, 0.39)),
+                    V((0.245 * side, -0.06, 0.23)),
+                    V((0.400 * side, 0.01, 0.11)),
+                    V((0.545 * side, 0.08, 0.18)),
+                    V((0.600 * side, 0.11, 0.32)),
                 ],
-                [(0.048, 0.040), (0.040, 0.034), (0.038, 0.030), (0.054, 0.026), (0.028, 0.014)],
-                segs=8,
+                [(0.056, 0.048), (0.048, 0.042), (0.046, 0.038), (0.064, 0.032), (0.030, 0.016)],
+                segs=10,
                 samples=3,
-                pal_fn=lambda k, _i: "ruby" if k in (5, 9) else "main",
-                cap_start="main",
-                cap_end="main",
+                pal_fn=lambda k, _i: "ruby" if k in (4, 8, 10) else ("bell_hi" if k >= 11 else "tent_mid"),
+                cap_start="tent_mid",
+                cap_end="ruby",
             )
-        # Subtle tucked inner mantle lobes for Leg.L / Leg.R rig weighting
+            # Crisp crimson suction-bar ridge nodes on lower whip curve
+            body.sphere((0.495 * side, 0.045, 0.145), 0.044, 0.032, 0.036, "ruby", segs=8, rings=5)
+
+        # Tucked dark inner mantle lobes for Leg.L / Leg.R rig weighting
         for side, tag in ((1, "leg_l"), (-1, "leg_r")):
             body.tag = tag
             catmull_tube(
                 body,
-                [V((0.065 * side, 0.05, 0.39)), V((0.085 * side, 0.07, 0.31)), V((0.070 * side, 0.08, 0.24))],
-                [(0.028, 0.026), (0.020, 0.018), (0.012, 0.012)],
-                segs=6,
+                [V((0.068 * side, 0.05, 0.40)), V((0.092 * side, 0.07, 0.31)), V((0.072 * side, 0.08, 0.23))],
+                [(0.034, 0.030), (0.024, 0.022), (0.014, 0.014)],
+                segs=7,
                 samples=2,
                 pal_fn="skirt_dk",
                 cap_start="skirt_dk",
@@ -614,12 +635,12 @@ def build_tentacool_v6(spec: dict):
     bones = [
         ("Root", None, (0.0, 0.0, 0.34), (0.0, 0.0, 0.46)),
         ("Body", "Root", (0.0, 0.0, 0.46), (0.0, 0.0, 0.74)),
-        ("Head", "Body", (0.0, 0.0, 0.74), (0.0, 0.0, 0.96)),
+        ("Head", "Body", (0.0, 0.0, 0.74), (0.0, 0.0, 0.98)),
         ("Tail", "Root", (0.0, 0.08, 0.39), (0.0, 0.14, 0.24)),
-        ("Arm.L", "Body", (0.115, -0.01, 0.39), (0.545, 0.10, 0.28)),
-        ("Arm.R", "Body", (-0.115, -0.01, 0.39), (-0.545, 0.10, 0.28)),
-        ("Leg.L", "Root", (0.065, 0.05, 0.39), (0.070, 0.08, 0.24)),
-        ("Leg.R", "Root", (-0.065, 0.05, 0.39), (-0.070, 0.08, 0.24)),
+        ("Arm.L", "Body", (0.120, -0.01, 0.39), (0.560, 0.10, 0.30)),
+        ("Arm.R", "Body", (-0.120, -0.01, 0.39), (-0.560, 0.10, 0.30)),
+        ("Leg.L", "Root", (0.068, 0.05, 0.40), (0.072, 0.08, 0.23)),
+        ("Leg.R", "Root", (-0.068, 0.05, 0.40), (-0.072, 0.08, 0.23)),
     ]
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="winged", face_target=flush_c, hover_z=0.14)
 

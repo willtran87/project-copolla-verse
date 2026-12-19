@@ -169,74 +169,71 @@ def build_weedlejoe():
         mat_kind="body",
     )
 
-    # Larger glossy ivory conical forehead horn rooted deeply in head
+    # Crisp iconic glossy ivory conical forehead horn rooted deeply in head
     body.tag = "head"
     _add_tapered_horn(
         body,
-        (0.0, -0.262, 0.545),
-        (0.0, -0.285, 0.695),
+        (0.0, -0.260, 0.555),
+        (0.0, -0.285, 0.700),
         (0.0, -0.312, 0.855),
-        0.086,
-        0.044,
+        0.082,
+        0.042,
         "horn_dk",
         "horn",
-        segs=10,
+        segs=8,
     )
 
     # Iconic cute plump Weedle pink button nose tucked cleanly below Joe's chin (zero face clip)
-    body.sphere((0.0, -0.448, 0.288), 0.074, 0.058, 0.044, "pink_nose", segs=12, rings=7)
+    body.sphere((0.0, -0.448, 0.288), 0.076, 0.060, 0.046, "pink_nose", segs=10, rings=6)
 
-    # Smooth neck bridge blending the big round grub head seamlessly into the chunky curved body
+    # Smooth neck bridge blending the big round grub head into the curved segmented caterpillar body
     body.tag = "body"
-    body.sphere((0.0, -0.205, 0.302), 0.164, 0.152, 0.142, "tan", segs=14, rings=8)
+    body.sphere((0.0, -0.200, 0.305), 0.158, 0.148, 0.138, "tan", segs=12, rings=6)
 
-    # Chunkier curved multi-segmented warm golden-tan caterpillar body
+    # Iconic curved 7-segment warm golden-tan caterpillar larva in crisp facet sweet spot (~2,300-2,700 tris)
+    # Gentle lateral S-curve behind torso so segmented larva silhouette reads clearly in 3/4 AND front views!
     seg_specs = [
-        ("body", (0.0, -0.148, 0.238), (0.184, 0.156, 0.160), "tan_hi", 14, 8),
-        ("body", (0.0, -0.084, 0.194), (0.152, 0.092, 0.136), "chitin_band", 12, 6),
-        ("body", (0.0, -0.016, 0.168), (0.188, 0.158, 0.162), "tan", 14, 8),
-        ("mid", (0.0, 0.058, 0.154), (0.156, 0.090, 0.136), "chitin_band", 12, 6),
-        ("mid", (0.0, 0.130, 0.158), (0.182, 0.154, 0.156), "tan_hi", 14, 8),
-        ("mid", (0.0, 0.204, 0.178), (0.148, 0.086, 0.130), "chitin_band", 12, 6),
-        ("mid", (0.0, 0.272, 0.208), (0.168, 0.144, 0.148), "tan", 14, 8),
-        ("tail", (0.0, 0.340, 0.246), (0.134, 0.080, 0.120), "chitin_band", 12, 6),
-        ("tail", (0.0, 0.402, 0.288), (0.148, 0.132, 0.136), "tan_hi", 14, 8),
-        ("tail", (0.0, 0.460, 0.332), (0.116, 0.072, 0.108), "chitin_band", 12, 6),
-        ("tail", (0.0, 0.512, 0.374), (0.120, 0.112, 0.116), "tan", 12, 7),
+        ("body", (0.00, -0.135, 0.228), (0.175, 0.150, 0.155), "tan_hi", 12, 6),
+        ("body", (0.04, -0.025, 0.165), (0.178, 0.154, 0.156), "tan", 12, 6),
+        ("mid", (0.11, 0.105, 0.152), (0.174, 0.150, 0.150), "tan_hi", 12, 6),
+        ("mid", (0.16, 0.240, 0.180), (0.164, 0.142, 0.144), "tan", 12, 6),
+        ("tail", (0.15, 0.365, 0.240), (0.148, 0.132, 0.136), "tan_hi", 12, 6),
+        ("tail", (0.10, 0.470, 0.320), (0.128, 0.118, 0.122), "tan", 10, 6),
+        ("tail", (0.04, 0.545, 0.405), (0.102, 0.098, 0.102), "tan_hi", 10, 5),
     ]
     for tag, ctr, rads, pkey, s_cnt, r_cnt in seg_specs:
         body.tag = tag
         body.sphere(ctr, rads[0], rads[1], rads[2], pkey, segs=s_cnt, rings=r_cnt)
 
-    # Larger glossy ivory tail stinger rooted deeply in final tail segment
+    # Crisp ivory rear tail stinger rooted deeply in final tail bead
     body.tag = "tail"
     body.limb(
         [
-            ((0.0, 0.520, 0.382), 0.056, 0.056),
-            ((0.0, 0.595, 0.448), 0.072, 0.074),
-            ((0.0, 0.642, 0.542), 0.048, 0.050),
-            ((0.0, 0.646, 0.638), 0.018, 0.018),
-            ((0.0, 0.626, 0.715), 0.004, 0.004),
+            ((0.04, 0.548, 0.415), 0.052, 0.052),
+            ((0.02, 0.618, 0.490), 0.064, 0.066),
+            ((0.00, 0.654, 0.580), 0.040, 0.042),
+            ((-0.01, 0.650, 0.675), 0.014, 0.014),
+            ((-0.02, 0.630, 0.745), 0.004, 0.004),
         ],
         "horn",
-        segs=10,
+        segs=8,
         cap_start="horn_dk",
         cap_end="horn",
         smooth_path=True,
     )
 
-    # Pairs of rounded pink button feet cleanly seated under EVERY body segment
-    for tag, fx, fy, fz in (
-        ("body", 0.126, -0.148, 0.092),
-        ("body", 0.128, -0.018, 0.046),
-        ("mid", 0.124, 0.128, 0.046),
-        ("mid", 0.116, 0.268, 0.088),
-        ("tail", 0.104, 0.400, 0.178),
-        ("tail", 0.086, 0.506, 0.282),
+    # Pairs of cute pink bead feet cleanly seated under EVERY body segment
+    for tag, cx, cy, fz, spread in (
+        ("body", 0.00, -0.135, 0.088, 0.120),
+        ("body", 0.04, -0.025, 0.046, 0.122),
+        ("mid", 0.11, 0.105, 0.046, 0.118),
+        ("mid", 0.16, 0.240, 0.072, 0.110),
+        ("tail", 0.15, 0.365, 0.132, 0.098),
+        ("tail", 0.10, 0.470, 0.220, 0.084),
     ):
         body.tag = tag
         for side in (1, -1):
-            body.sphere((fx * side, fy, fz), 0.050, 0.052, 0.046, "pink_foot", segs=10, rings=6)
+            body.sphere((cx + spread * side, cy, fz), 0.046, 0.048, 0.042, "pink_foot", segs=8, rings=5)
 
     core.finalize(body, mat_pal, col, seed=1402, jitter=0.028, shade_min=0.72)
 

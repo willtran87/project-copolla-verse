@@ -378,128 +378,182 @@ def build_electabuzz_v23(spec: dict):
 
 
 def build_lickitung_v23(spec: dict):
-    """Plump rounded rosy-pink pear-bodied lizard, bold strictly-symmetric cream chevron belly bands,
-    huge thick wide curling glossy pink tongue emerging cleanly below Joe's chin, chunky clawed arms,
-    stout legs, and a heavy thick striped tapering chameleon tail.
+    """Chubby pear-bodied rosy-pink dinosaur-lizard matching Gen-1 Lickitung:
+    crisp 16-seg faceted pear torso with flush symmetric cream curved belly chevrons,
+    smoothly bridged round head framing Joe's face, iconic long downward-curling glossy
+    pink tongue emerging cleanly below the chin, chubby clawed arms, stout white-clawed
+    legs, and a thick curved cream-banded chameleon tail (~2,800-3,400 crisp tris).
     """
-    head_c = (0.0, -0.07, 0.70)
-    head_r = (0.198, 0.182, 0.158)
+    head_c = (0.0, -0.075, 0.725)
+    head_r = (0.195, 0.180, 0.158)
     col, mat_pal, body, pal = L.setup_late_creature(
         spec,
-        pal_extra={"tongue": "#ee5d8a", "hi": "#f8e4b6"},
+        pal_extra={
+            "main": "#f29ab4",
+            "dark": "#cf6c8b",
+            "tongue": "#ee5886",
+            "tongue_dk": "#cc3b6a",
+            "hi": "#f9e7b8",
+            "horn": "#f6f2e8",
+        },
         face_mode="sculpted",
         sculpt_c=head_c,
         sculpt_r=head_r,
         sculpt_main="main",
         sculpt_rim=None,
-        sculpt_scale=(0.80, 0.76),
+        sculpt_scale=(0.78, 0.75),
     )
 
+    # Smooth-macro chubby pear torso in crisp 16-seg flat-shaded facets
     body.tag = "body"
-    hip_z, top_z = 0.19, 0.59
-    segs = 26
+    hip_z, top_z = 0.19, 0.61
+    segs = 16
     lk_sec = core.Sec(
         [
-            (hip_z - 0.05, 0.03, 0.285, 0.270, 0.285),
-            (hip_z + 0.05, 0.015, 0.378, 0.355, 0.365),
-            (hip_z + 0.14, 0.002, 0.415, 0.388, 0.395),
-            (hip_z + 0.23, -0.005, 0.395, 0.368, 0.375),
-            (hip_z + 0.31, -0.012, 0.335, 0.312, 0.320),
-            (hip_z + 0.36, -0.028, 0.258, 0.240, 0.248),
-            (top_z, -0.055, 0.172, 0.158, 0.165),
+            (hip_z - 0.05, 0.030, 0.275, 0.255, 0.275),
+            (hip_z + 0.05, 0.015, 0.365, 0.340, 0.355),
+            (hip_z + 0.15, 0.002, 0.395, 0.365, 0.375),
+            (hip_z + 0.25, -0.008, 0.362, 0.332, 0.345),
+            (hip_z + 0.33, -0.022, 0.292, 0.268, 0.278),
+            (top_z, -0.052, 0.192, 0.175, 0.185),
         ],
-        pf=0.95,
+        pf=0.94,
         pb=1.0,
     )
     lk_rings = [lk_sec.ring(z, segs) for z in lk_sec.z]
     body.loft(lk_rings, "main", cap_start="main", cap_end="main")
 
-    # Bold smooth strictly-symmetric cream chevron belly bands sculpted onto the front pear torso
-    for z_c, width, thick in ((0.48, 0.210, 0.026), (0.37, 0.265, 0.030), (0.26, 0.235, 0.028)):
-        arc_pts = []
-        for u in (-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0):
-            x_u = u * width
-            z_u = z_c - (1.0 - abs(u)) * 0.044
-            # Sample front surface of pear body cleanly
-            rx_z = lk_sec.rx(z_u) if hasattr(lk_sec, "rx") else 0.39
-            ry_z = lk_sec.ry(z_u) if hasattr(lk_sec, "ry") else 0.37
-            cy_z = lk_sec.cy(z_u) if hasattr(lk_sec, "cy") else 0.0
-            nx = min(0.95, abs(x_u) / max(0.05, rx_z))
-            y_surf = cy_z - ry_z * 0.95 * math.sqrt(max(0.02, 1.0 - nx * nx))
-            arc_pts.append((x_u, y_surf - 0.008, z_u))
-        L.catmull_tube(
-            body,
-            arc_pts,
-            [
-                (thick * 0.55, thick * 0.45),
-                (thick * 0.85, thick * 0.60),
-                (thick * 1.05, thick * 0.70),
-                (thick * 1.15, thick * 0.76),
-                (thick * 1.20, thick * 0.80),
-                (thick * 1.15, thick * 0.76),
-                (thick * 1.05, thick * 0.70),
-                (thick * 0.85, thick * 0.60),
-                (thick * 0.55, thick * 0.45),
-            ],
-            segs=10,
-            samples=2,
-            pal_fn="hi",
-            cap_start="hi",
-            cap_end="hi",
-        )
+    # Strictly symmetric flush cream curved belly chevrons hugging the actual Sec surface
+    with L.mat_slot(body, "matte"):
+        for z_c, half_w, drop, half_h in (
+            (0.495, 0.175, 0.036, 0.020),
+            (0.385, 0.235, 0.044, 0.024),
+            (0.275, 0.215, 0.038, 0.022),
+        ):
+            arc_pts = []
+            arc_rads = []
+            samples_u = (-1.0, -0.66, -0.33, 0.0, 0.33, 0.66, 1.0)
+            for idx_u, u in enumerate(samples_u):
+                x_u = u * half_w
+                z_u = z_c - (1.0 - abs(u)) * drop
+                cy_z, rx_z, ryf_z, _ = lk_sec.at(z_u)
+                nx = min(0.94, abs(x_u) / max(0.05, rx_z))
+                p = lk_sec.pf
+                s_term = (max(0.02, 1.0 - (nx ** (1.0 / p)) ** 2)) ** p
+                y_surf = cy_z - ryf_z * s_term
+                arc_pts.append((x_u, y_surf - 0.010, z_u))
+                w_fac = 0.55 if idx_u in (0, len(samples_u) - 1) else (0.95 if idx_u in (1, len(samples_u) - 2) else 1.05)
+                arc_rads.append((half_h * w_fac, half_h * 0.65 * w_fac))
+            L.catmull_tube(
+                body,
+                arc_pts,
+                arc_rads,
+                segs=6,
+                samples=1,
+                pal_fn="hi",
+                cap_start="hi",
+                cap_end="hi",
+            )
 
-    L.neck_bridge(body, (0.0, -0.05, top_z - 0.02), 0.162, 0.148, head_c, (1, 1, 1), "main", head_r=head_r)
+    # Broad plush neck collar seamlessly connecting pear shoulders to round head
+    L.neck_bridge(body, (0.0, -0.05, top_z - 0.03), 0.188, 0.172, head_c, (1, 1, 1), "main", head_r=head_r)
 
-    # HUGE thick wide curling glossy pink tongue sweeping boldly forward and gently curved below Joe's chin
+    # Iconic long glossy curling pink tongue sweeping cleanly down-and-forward below Joe's chin
+    # Curved downward & slightly to the side (Gen-1 art silhouette) so cream belly stays visible!
     with L.mat_slot(body, "gloss"):
         body.tag = "head"
-        t_pal = "tongue" if "tongue" in pal else "dark"
+        tongue_pts = [
+            Vector((0.0, head_c[1] - head_r[1] * 0.72, head_c[2] - head_r[2] * 0.76)),
+            Vector((-0.015, head_c[1] - 0.255, 0.525)),
+            Vector((-0.055, head_c[1] - 0.380, 0.395)),
+            Vector((-0.105, head_c[1] - 0.445, 0.245)),
+            Vector((-0.135, head_c[1] - 0.420, 0.135)),
+            Vector((-0.110, head_c[1] - 0.355, 0.115)),
+        ]
+        tongue_rads = [
+            (0.072, 0.024),
+            (0.092, 0.028),
+            (0.102, 0.030),
+            (0.096, 0.028),
+            (0.080, 0.024),
+            (0.056, 0.020),
+        ]
         L.catmull_tube(
             body,
-            [
-                (0.0, head_c[1] - head_r[1] * 0.76, head_c[2] - head_r[2] * 0.72),
-                (0.0, head_c[1] - 0.27, head_c[2] - 0.155),
-                (0.0, head_c[1] - 0.44, 0.43),
-                (0.0, head_c[1] - 0.55, 0.28),
-                (0.0, head_c[1] - 0.60, 0.15),
-            ],
-            [(0.088, 0.032), (0.118, 0.038), (0.132, 0.042), (0.122, 0.038), (0.095, 0.032)],
-            segs=16,
-            samples=3,
-            pal_fn=t_pal,
-            cap_start=t_pal,
-            cap_end=t_pal,
+            tongue_pts,
+            tongue_rads,
+            segs=10,
+            samples=2,
+            pal_fn=lambda k, i: "tongue_dk" if i in (0, 5) else "tongue",
+            cap_start="tongue",
+            cap_end="tongue",
         )
-        body.sphere((0.0, head_c[1] - 0.605, 0.145), 0.095, 0.068, 0.036, t_pal, segs=14, rings=8)
+        body.sphere(tongue_pts[-1], 0.064, 0.048, 0.026, "tongue", segs=8, rings=5)
 
-    # Chunky rounded clawed arms seated cleanly in shoulder sockets
+    # Chubby waving arms cleanly seated in shoulder sockets with 3 white claws
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = "body"
-        sh = Vector((0.345 * side, -0.02, 0.45))
-        body.sphere(sh, 0.104, 0.100, 0.095, "main", segs=12, rings=8)
+        sh = Vector((0.315 * side, -0.02, 0.47))
+        body.sphere(sh, 0.096, 0.092, 0.090, "main", segs=10, rings=6)
         body.tag = tag
-        el = Vector((0.465 * side, -0.10, 0.37))
-        wr = Vector((0.425 * side, -0.22, 0.31))
-        body.sphere(sh, 0.086, 0.084, 0.080, "main", segs=12, rings=8)
-        L.catmull_tube(body, [sh, el, wr], [(0.086, 0.082), (0.072, 0.070), (0.058, 0.056)], segs=12, samples=2, pal_fn="main", cap_start="main", cap_end="main")
-        body.sculpted_claw_hand(wr, Vector((0, -1, 0)).normalized(), Vector((0, 0, 1)), Vector((side, 0, 0)), 0.056, "main", "horn", fingers=3)
+        el = Vector((0.435 * side, -0.10, 0.41))
+        wr = Vector((0.445 * side, -0.21, 0.37))
+        L.catmull_tube(
+            body,
+            [sh, el, wr],
+            [(0.084, 0.080), (0.068, 0.065), (0.056, 0.054)],
+            segs=8,
+            samples=1,
+            pal_fn="main",
+            cap_start="main",
+            cap_end="main",
+        )
+        body.sculpted_claw_hand(
+            wr,
+            Vector((0.25 * side, -0.95, -0.15)).normalized(),
+            Vector((0, 0, 1)),
+            Vector((side, 0, 0)),
+            0.054,
+            "main",
+            "horn",
+            fingers=3,
+        )
 
-    # Stout chunky legs
+    # Stout chunky thighs + wide grounded feet with cream soles/claws
     hip_x = 0.205
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere((hip_x * 0.88 * side, 0.015, hip_z), 0.102, 0.104, 0.098, "main", segs=12, rings=6)
-        L.biped_leg(body, side, tag, hip_x, hip_z, 0.086, 0.068, "main", "main", pal_claw="horn", claw_count=3, foot_size=(0.142, 0.186, 0.062))
+        body.sphere((hip_x * 0.85 * side, 0.015, hip_z + 0.02), 0.115, 0.115, 0.110, "main", segs=10, rings=6)
+        L.biped_leg(
+            body,
+            side,
+            tag,
+            hip_x,
+            hip_z,
+            0.092,
+            0.072,
+            "main",
+            "main",
+            pal_claw="horn",
+            claw_count=3,
+            foot_size=(0.145, 0.188, 0.064),
+        )
 
-    # Heavy thick striped tapering chameleon tail
+    # Massive thick muscular pink lizard tail curving smoothly upward with 2 symmetric cream bands
     body.tag = "tail"
     L.catmull_tube(
         body,
-        [(0.0, 0.24, 0.22), (0.0, 0.56, 0.26), (0.0, 0.82, 0.43), (0.0, 0.86, 0.62), (0.0, 0.78, 0.74)],
-        [(0.225, 0.205), (0.168, 0.155), (0.110, 0.102), (0.062, 0.058), (0.036, 0.034)],
-        segs=14,
-        samples=3,
-        pal_fn=lambda k, _i: "hi" if k in (3, 7) else "main",
+        [
+            (0.0, 0.22, 0.24),
+            (0.04, 0.50, 0.26),
+            (0.10, 0.74, 0.40),
+            (0.11, 0.80, 0.58),
+            (0.07, 0.70, 0.70),
+        ],
+        [(0.225, 0.205), (0.172, 0.160), (0.118, 0.112), (0.072, 0.068), (0.036, 0.034)],
+        segs=10,
+        samples=2,
+        pal_fn=lambda k, _i: "hi" if k in (2, 5) else "main",
         cap_start="main",
         cap_end="main",
     )
@@ -508,13 +562,13 @@ def build_lickitung_v23(spec: dict):
         ("Root", None, (0.0, 0.02, 0.10), (0.0, 0.02, hip_z)),
         ("Body", "Root", (0.0, 0.02, hip_z), (0.0, -0.05, top_z)),
         ("Head", "Body", (0.0, -0.05, top_z), (0.0, head_c[1], head_c[2] + head_r[2])),
-        ("Tail", "Body", (0.0, 0.24, 0.22), (0.0, 0.82, 0.54)),
-        ("Arm.L", "Body", (0.345, -0.02, 0.45), (0.425, -0.22, 0.31)),
-        ("Arm.R", "Body", (-0.345, -0.02, 0.45), (-0.425, -0.22, 0.31)),
+        ("Tail", "Body", (0.0, 0.22, 0.24), (0.10, 0.78, 0.52)),
+        ("Arm.L", "Body", (0.315, -0.02, 0.47), (0.445, -0.21, 0.37)),
+        ("Arm.R", "Body", (-0.315, -0.02, 0.47), (-0.445, -0.21, 0.37)),
         ("Leg.L", "Root", (hip_x, 0.0, hip_z), (hip_x, -0.04, 0.02)),
         ("Leg.R", "Root", (-hip_x, 0.0, hip_z), (-hip_x, -0.04, 0.02)),
     ]
-    L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=(0.0, -0.18, 0.62))
+    L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=(0.0, -0.18, 0.64))
 
 
 def build_hitmonchan_v23(spec: dict):

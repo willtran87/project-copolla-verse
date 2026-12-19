@@ -840,80 +840,108 @@ def _bat_ear(
 
 
 def build_zubat(spec: dict):
-    head_c = (0.0, -0.05, 0.52)
-    head_r = (0.165, 0.150, 0.165)
+    head_c = (0.0, -0.055, 0.54)
+    head_r = (0.168, 0.154, 0.168)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
-        pal_extra={"ear_in": "#884498", "wing_dk": "#4a2468"},
+        pal_extra={
+            "bat_mid": "#4c72d0",
+            "bat_hi": "#6e94ee",
+            "bat_dk": "#3252a6",
+            "ear_in": "#9e4ea8",
+            "wing_mem": "#8b3f9c",
+            "wing_dk": "#5a226c",
+        },
         face_mode="sculpted",
         sculpt_c=head_c,
         sculpt_r=head_r,
-        sculpt_main="main",
+        sculpt_main="bat_mid",
         sculpt_scale=(0.80, 0.76),
+        sculpt_segs=14,
+        sculpt_rings=9,
     )
     body.tag = "body"
     with mat_slot(body, "matte"):
-        body.sphere((0.0, 0.01, 0.41), 0.148, 0.142, 0.175, "main", segs=10, rings=7)
-        # Prominent pointed bat ears with purple inner hollows
+        # Plump faceted oval cobalt-blue bat torso (14-seg x 9-ring crisp facets)
+        body.sphere((0.0, 0.015, 0.42), 0.162, 0.152, 0.195, "bat_mid", segs=14, rings=9)
+        body.sphere((0.0, 0.02, 0.30), 0.118, 0.112, 0.102, "bat_dk", segs=12, rings=6)
+        # Sculpted larger cupped pointed bat ears with vivid purple inner hollows
         body.tag = "head"
         for side in (1, -1):
             _bat_ear(
                 body,
                 side,
-                (0.085, -0.02, 0.62),
-                (0.155, -0.01, 0.75),
-                (0.225, 0.02, 0.87),
-                w_base=0.068,
-                w_mid=0.072,
-                th_base=0.036,
-                pal_out="main",
+                (0.088, -0.02, 0.635),
+                (0.175, -0.01, 0.785),
+                (0.265, 0.03, 0.940),
+                w_base=0.082,
+                w_mid=0.092,
+                th_base=0.044,
+                pal_out="bat_mid",
                 pal_in="ear_in",
             )
 
-    # Sweeping arched bat wings with scalloped curved bottom arcs & symmetric fingers
+    # Rich sweeping arched bat wings with thick leading spars, finger ribs, wrist thumbs & scalloped purple membranes
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
+        body.tag = "body"
+        body.sphere((0.135 * side, 0.025, 0.48), 0.056, 0.052, 0.054, "bat_dk", segs=9, rings=5)
         _scalloped_bat_wing(
             body,
             side,
             tag,
-            sh=(0.12, 0.03, 0.46),
-            el=(0.28, 0.05, 0.56),
-            wr=(0.45, 0.07, 0.74),
-            tp=(0.76, 0.12, 0.86),
-            f1=(0.64, 0.10, 0.42),
-            f2=(0.43, 0.07, 0.35),
-            b_in=(0.12, 0.03, 0.34),
-            pal_strut="main",
-            pal_mem="wing",
-            arch_lift=0.058,
-            thick=0.013,
+            sh=(0.13, 0.03, 0.48),
+            el=(0.31, 0.05, 0.60),
+            wr=(0.50, 0.08, 0.80),
+            tp=(0.84, 0.14, 0.92),
+            f1=(0.70, 0.11, 0.44),
+            f2=(0.47, 0.08, 0.35),
+            b_in=(0.13, 0.03, 0.34),
+            pal_strut="bat_mid",
+            pal_mem="wing_mem",
+            arch_lift=0.054,
+            thick=0.014,
         )
+        # Sculpted bat-wing joint knuckles + wrist thumb claw + flush inner wing rib (strictly mirrored L/R!)
+        body.tag = tag
+        with mat_slot(body, "matte"):
+            body.sphere((0.31 * side, 0.05, 0.60), 0.036, 0.034, 0.034, "bat_hi", segs=8, rings=5)
+            body.sphere((0.50 * side, 0.08, 0.80), 0.034, 0.032, 0.032, "bat_hi", segs=8, rings=5)
+            body.cone((0.50 * side, 0.07, 0.81), (0.53 * side, 0.05, 0.89), 0.018, "bat_hi", segs=6)
+            body.limb(
+                [((0.31 * side, 0.05, 0.60), 0.016, 0.016), ((0.33 * side, 0.058, 0.43), 0.009, 0.009)],
+                "bat_dk",
+                segs=6,
+                cap_start="bat_mid",
+                cap_end="wing_dk",
+            )
 
-    # Two slender trailing tail streamers curving cleanly below torso
+    # Twin graceful sculpted ribbon tail streamers curving cleanly below torso
     body.tag = "tail"
-    for side in (1, -1):
-        catmull_tube(
-            body,
-            [
-                V((0.045 * side, 0.03, 0.29)),
-                V((0.075 * side, 0.08, 0.16)),
-                V((0.105 * side, 0.13, 0.02)),
-            ],
-            [(0.022, 0.018), (0.014, 0.012), (0.006, 0.006)],
-            segs=5,
-            samples=2,
-            pal_fn="main",
-            cap_start="main",
-            cap_end="dark",
-        )
+    with mat_slot(body, "matte"):
+        for side in (1, -1):
+            catmull_tube(
+                body,
+                [
+                    V((0.052 * side, 0.03, 0.29)),
+                    V((0.082 * side, 0.07, 0.18)),
+                    V((0.112 * side, 0.12, 0.07)),
+                    V((0.132 * side, 0.16, 0.00)),
+                ],
+                [(0.032, 0.026), (0.024, 0.020), (0.015, 0.013), (0.006, 0.006)],
+                segs=8,
+                samples=3,
+                pal_fn=lambda k, _i: "bat_dk" if k >= 6 else "bat_mid",
+                cap_start="bat_mid",
+                cap_end="bat_dk",
+            )
 
     bones = mk_bones(
         hip_z=0.32,
-        top_z=0.50,
-        head=(0.0, -0.04, 0.80),
-        arm_l=((0.12, 0.03, 0.46), (0.76, 0.12, 0.86)),
+        top_z=0.52,
+        head=(0.0, -0.04, 0.82),
+        arm_l=((0.13, 0.03, 0.48), (0.84, 0.14, 0.92)),
         leg_x=0.08,
-        tail=((0.0, 0.03, 0.29), (0.0, 0.13, 0.02)),
+        tail=((0.0, 0.03, 0.29), (0.0, 0.16, 0.00)),
     )
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="winged", face_target=head_c, hover_z=0.20)
 

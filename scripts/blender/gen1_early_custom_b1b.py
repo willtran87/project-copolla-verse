@@ -510,32 +510,39 @@ def build_ekans_b1b(spec: dict):
             rings.append(ring)
         return body.loft(rings, pal_fn, cap_start=cap_start, cap_end=cap_end), pts
 
-    segs = 10
-    ventral_set = core.ring_front_set(segs, 2)
+    segs = 14
+    ventral_set = core.ring_front_set(segs, 3)
 
     with mat_slot(body, "matte"):
-        # Coiled horizontal base: ventral side is -Z so yellow belly stays cleanly underneath
+        # Plump double-stacked horizontal ground coils matching Gen-1 Ekans silhouette
+        # Centered symmetrically across the front (-Y) before rising into the neck behind!
         body.tag = "root"
         coil_ctrl = [
-            V((0.30, 0.08, 0.14)),
-            V((0.24, -0.16, 0.095)),
-            V((0.00, -0.26, 0.095)),
-            V((-0.24, -0.16, 0.095)),
-            V((-0.24, 0.14, 0.115)),
-            V((0.02, 0.24, 0.145)),
-            V((0.18, 0.10, 0.195)),
-            V((0.08, -0.06, 0.235)),
-            V((0.00, 0.02, 0.265)),
+            V((0.36, 0.06, 0.14)),
+            V((0.29, -0.18, 0.105)),
+            V((0.00, -0.31, 0.105)),
+            V((-0.29, -0.18, 0.105)),
+            V((-0.30, 0.12, 0.120)),
+            V((0.00, 0.28, 0.155)),
+            V((0.22, 0.10, 0.215)),
+            V((0.16, -0.15, 0.245)),
+            V((0.00, -0.22, 0.255)),
+            V((-0.16, -0.14, 0.265)),
+            V((-0.18, 0.06, 0.295)),
+            V((0.00, 0.12, 0.340)),
         ]
         coil_rads = [
-            (0.062, 0.058),
-            (0.086, 0.080),
-            (0.096, 0.090),
-            (0.102, 0.095),
+            (0.068, 0.064),
+            (0.098, 0.092),
+            (0.114, 0.106),
+            (0.120, 0.112),
+            (0.124, 0.116),
+            (0.124, 0.116),
+            (0.116, 0.108),
             (0.110, 0.102),
-            (0.112, 0.104),
             (0.108, 0.100),
             (0.106, 0.098),
+            (0.104, 0.096),
             (0.104, 0.096),
         ]
         _oriented_tube(
@@ -543,75 +550,79 @@ def build_ekans_b1b(spec: dict):
             coil_rads,
             V((0.0, 0.0, -1.0)),
             segs=segs,
-            samples=2,
+            samples=3,
             pal_fn=lambda k, i: "hi" if i in ventral_set else "main",
             cap_start="main",
             cap_end="main",
         )
         # Rounded joint sphere bridging coil top into rising neck so rotation stays seamless
-        body.sphere((0.0, 0.02, 0.262), 0.104, 0.098, 0.096, "main", segs=10, rings=6)
+        body.sphere((0.0, 0.12, 0.340), 0.106, 0.100, 0.098, "main", segs=12, rings=7)
 
-        # Prominent upward-curling golden tail rattle on the +X flank
+        # Prominent upward-curling golden segmented tail rattle on the +X flank (tightly locked beads)
         body.tag = "tail"
         rattle_pts = [
-            V((0.30, 0.08, 0.14)),
-            V((0.35, 0.10, 0.23)),
-            V((0.37, 0.11, 0.32)),
-            V((0.36, 0.11, 0.40)),
-            V((0.33, 0.10, 0.47)),
-            V((0.29, 0.09, 0.53)),
+            V((0.36, 0.06, 0.14)),
+            V((0.40, 0.08, 0.22)),
+            V((0.42, 0.09, 0.30)),
+            V((0.41, 0.09, 0.375)),
+            V((0.385, 0.085, 0.440)),
+            V((0.355, 0.080, 0.492)),
         ]
-        rattle_r = [0.056, 0.058, 0.052, 0.044, 0.036, 0.026]
-        # Purple tail connector into first rattle bead
-        body.cone((0.27, 0.07, 0.12), (0.33, 0.095, 0.20), (0.060, 0.056), "main", segs=8, r_tip=0.048)
+        rattle_r = [0.064, 0.066, 0.060, 0.052, 0.044, 0.032]
+        body.cone((0.32, 0.05, 0.12), (0.39, 0.08, 0.20), (0.066, 0.062), "main", segs=10, r_tip=0.054)
         for idx, (rp, rr) in enumerate(zip(rattle_pts[1:], rattle_r[1:])):
             pal_r = "hi" if idx % 2 == 0 else "rattle_dk"
-            body.sphere(rp, rr, rr, rr * 1.12, pal_r, segs=8, rings=5)
+            body.sphere(rp, rr, rr, rr * 1.15, pal_r, segs=10, rings=6)
 
-        # Upright rising neck (centered at x=0 for strict L-R symmetry) with yellow belly & crisp yellow neck-ring collar
+        # Graceful S-curved rising neck (centered at x=0 for strict L-R symmetry) + yellow neck collar & belly
         body.tag = "body"
         neck_ctrl = [
-            V((0.0, 0.02, 0.250)),
-            V((0.0, 0.07, 0.40)),
-            V((0.0, 0.06, 0.53)),
-            V((0.0, 0.00, 0.64)),
-            V((0.0, -0.06, 0.75)),
+            V((0.0, 0.12, 0.335)),
+            V((0.0, 0.14, 0.46)),
+            V((0.0, 0.08, 0.58)),
+            V((0.0, -0.01, 0.68)),
+            V((0.0, -0.07, 0.76)),
         ]
-        neck_rads = [(0.104, 0.096), (0.102, 0.094), (0.098, 0.090), (0.094, 0.088), (0.092, 0.086)]
+        neck_rads = [(0.106, 0.098), (0.104, 0.096), (0.100, 0.092), (0.096, 0.090), (0.094, 0.088)]
+        # Strictly symmetric front quads for segs=14 centered on k=0: {12, 13, 0, 1}
+        neck_front_quads = {segs - 2, segs - 1, 0, 1}
 
         def _neck_pal(k, i):
-            # Crisp full-wrap yellow neck-ring collar contrasting against purple neck
-            return "hi" if k in (3, 4) else "main"
+            if k in (4, 5):
+                return "hi"
+            if i in neck_front_quads:
+                return "hi"
+            return "main"
 
         _oriented_tube(
             neck_ctrl,
             neck_rads,
             V((0.0, -1.0, 0.0)),
             segs=segs,
-            samples=2,
+            samples=3,
             pal_fn=_neck_pal,
             cap_start="main",
             cap_end="main",
         )
 
-    # Head details below Joe's face: subtle lower-jaw rim, tiny fang hints & forked tongue
+    # Head details below Joe's face: sculpted purple viper jaw rim, fangs & forked tongue
     body.tag = "head"
     with mat_slot(body, "matte"):
-        body.sphere((0.0, -0.145, 0.685), 0.115, 0.092, 0.048, "main", segs=10, rings=5)
-        body.cone((0.0, -0.20, 0.665), (0.0, -0.275, 0.635), (0.016, 0.008), "tongue", segs=4, r_tip=0.006)
+        body.sphere((0.0, -0.145, 0.685), 0.122, 0.098, 0.052, "main", segs=12, rings=6)
+        body.cone((0.0, -0.20, 0.665), (0.0, -0.285, 0.635), (0.018, 0.009), "tongue", segs=5, r_tip=0.007)
         for side in (1, -1):
-            body.cone((0.008 * side, -0.260, 0.640), (0.022 * side, -0.295, 0.625), (0.008, 0.005), "tongue", segs=4, r_tip=0.002)
+            body.cone((0.008 * side, -0.268, 0.640), (0.024 * side, -0.308, 0.625), (0.009, 0.006), "tongue", segs=5, r_tip=0.002)
     with mat_slot(body, "gloss"):
         for side in (1, -1):
-            body.cone((0.036 * side, -0.205, 0.672), (0.034 * side, -0.215, 0.640), (0.010, 0.008), "horn", segs=4, r_tip=0.003)
+            body.cone((0.038 * side, -0.208, 0.672), (0.036 * side, -0.218, 0.638), (0.011, 0.009), "horn", segs=5, r_tip=0.003)
 
     bones = [
-        ("Root", None, (0.0, 0.0, 0.08), (0.0, 0.0, 0.24)),
-        ("Body", "Root", (0.0, 0.02, 0.265), (0.0, -0.02, 0.66)),
-        ("Head", "Body", (0.0, -0.02, 0.66), (0.0, -0.08, 0.92)),
-        ("Tail", "Root", (0.30, 0.08, 0.14), (0.35, 0.10, 0.48)),
-        ("Arm.L", "Body", (0.08, 0.0, 0.50), (0.18, 0.0, 0.56)),
-        ("Arm.R", "Body", (-0.08, 0.0, 0.50), (-0.18, 0.0, 0.56)),
+        ("Root", None, (0.0, 0.0, 0.08), (0.0, 0.0, 0.28)),
+        ("Body", "Root", (0.0, 0.12, 0.34), (0.0, -0.02, 0.68)),
+        ("Head", "Body", (0.0, -0.02, 0.68), (0.0, -0.08, 0.92)),
+        ("Tail", "Root", (0.36, 0.06, 0.14), (0.41, 0.09, 0.50)),
+        ("Arm.L", "Body", (0.08, 0.0, 0.54), (0.18, 0.0, 0.58)),
+        ("Arm.R", "Body", (-0.08, 0.0, 0.54), (-0.18, 0.0, 0.58)),
         ("Leg.L", "Root", (0.14, 0.0, 0.12), (0.24, -0.04, 0.08)),
         ("Leg.R", "Root", (-0.14, 0.0, 0.12), (-0.24, -0.04, 0.08)),
     ]
@@ -624,7 +635,7 @@ def build_ekans_b1b(spec: dict):
         anim_kind="serpent",
         face_target=head_c,
         weight_overrides={
-            "body": lambda co: {"Root": 1.0 - core.smooth(0.24, 0.34, co.z), "Body": core.smooth(0.24, 0.34, co.z)},
+            "body": lambda co: {"Root": 1.0 - core.smooth(0.33, 0.50, co.z), "Body": core.smooth(0.33, 0.50, co.z)},
         },
     )
 

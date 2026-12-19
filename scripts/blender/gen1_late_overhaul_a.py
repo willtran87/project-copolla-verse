@@ -1434,130 +1434,202 @@ def build_koffing_family_overhaul(spec: dict):
 # --------------------------------------------------------------------------------------
 # 12. #111 Rhyhorn (interlocking faceted rock armor plates + spiral drill horn)
 # --------------------------------------------------------------------------------------
+def _bevel_armor_slab(
+    part: core.Part,
+    center: tuple[float, float, float],
+    rx: float,
+    ry: float,
+    rz: float,
+    pal_top: str,
+    pal_side: str,
+    tilt_x_deg: float = 0.0,
+    tilt_y_deg: float = 0.0,
+    n_sides: int = 6,
+):
+    """Chiseled flat-shaded hexagonal/polygonal granite armor plate with crisp beveled rim."""
+    cx, cy, cz = center
+    ax, ay = math.radians(tilt_x_deg), math.radians(tilt_y_deg)
+    cax, sax = math.cos(ax), math.sin(ax)
+    cay, say = math.cos(ay), math.sin(ay)
+
+    def xform(lx: float, ly: float, lz: float) -> Vector:
+        # Rotate around X then Y
+        y1 = ly * cax - lz * sax
+        z1 = ly * sax + lz * cax
+        x2 = lx * cay + z1 * say
+        z2 = -lx * say + z1 * cay
+        return Vector((cx + x2, cy + y1, cz + z2))
+
+    rings = []
+    for z_frac, s_frac in ((-0.75, 0.88), (-0.10, 1.04), (0.52, 0.84), (0.95, 0.48)):
+        ring = []
+        for i in range(n_sides):
+            ang = 2.0 * math.pi * (i + 0.5) / n_sides
+            ring.append(xform(math.cos(ang) * rx * s_frac, math.sin(ang) * ry * s_frac, rz * z_frac))
+        rings.append(ring)
+    part.loft(rings, lambda k, _i: pal_top if k >= 1 else pal_side, cap_start=pal_side, cap_end=pal_top)
+
+
 def build_rhyhorn_overhaul(spec: dict):
-    head_c = (0.0, -0.38, 0.45)
-    head_r = (0.24, 0.22, 0.21)
+    """Iconic armored stone rhinoceros matching Gen-1 Rhyhorn: bold overlapping chiseled
+    faceted granite armor slabs across back/shoulders/flanks, flared angular cheek guards,
+    pointed diamond ears, prominent curved conical drill horn, and wide-set pillar rock legs.
+    """
+    head_c = (0.0, -0.44, 0.44)
+    head_r = (0.245, 0.215, 0.200)
     col, mat_pal, body, pal = L.setup_late_creature(
         spec,
-        pal_extra={"plate_dk": "#586270", "plate_lt": "#9eaab8", "horn": "#d9d5cc"},
+        pal_extra={
+            "main": "#7f8c9b",
+            "plate_dk": "#4b5563",
+            "plate_lt": "#a9b5c4",
+            "horn": "#e4e0d6",
+        },
         face_mode="sculpted",
         sculpt_c=head_c,
         sculpt_r=head_r,
         sculpt_main="main",
         sculpt_rim="plate_dk",
-        sculpt_scale=(0.76, 0.72),
+        sculpt_scale=(0.74, 0.70),
     )
     body.tag = "head"
     with L.mat_slot(body, "matte"):
-        # Broad angular armored brow & cheek plates framing Joe's face cleanly
-        body.sphere((0.0, head_c[1] + 0.02, head_c[2] + 0.14), 0.22, 0.17, 0.10, "plate_lt", segs=10, rings=5)
+        # Bold angled armored brow helmet visor + chiseled jaw/cheek shields framing Joe's face
+        _bevel_armor_slab(body, (0.0, head_c[1] + 0.04, head_c[2] + 0.165), 0.25, 0.20, 0.088, "plate_lt", "plate_dk", tilt_x_deg=-18, n_sides=6)
+        _bevel_armor_slab(body, (0.0, head_c[1] + 0.16, head_c[2] + 0.145), 0.27, 0.17, 0.095, "main", "plate_dk", tilt_x_deg=-10, n_sides=6)
         for side in (1, -1):
-            body.sphere((0.20 * side, head_c[1] + 0.01, head_c[2] - 0.02), 0.11, 0.15, 0.14, "main", segs=8, rings=5)
-            body.sphere((0.18 * side, head_c[1] + 0.04, head_c[2] + 0.10), 0.11, 0.14, 0.09, "plate_lt", segs=8, rings=5)
-            # Angular armored ears
-            L.curved_blade(
+            # Flared angular cheek-jaw plates
+            _bevel_armor_slab(
                 body,
-                (0.18 * side, head_c[1] + 0.06, head_c[2] + 0.12),
-                (0.27 * side, head_c[1] + 0.11, head_c[2] + 0.24),
-                (0.32 * side, head_c[1] + 0.16, head_c[2] + 0.32),
-                0.085,
-                0.095,
-                0.028,
+                (0.225 * side, head_c[1] + 0.03, head_c[2] - 0.03),
+                0.105,
+                0.185,
+                0.135,
                 "plate_lt",
                 "plate_dk",
+                tilt_y_deg=26 * side,
+                n_sides=6,
+            )
+            # Bold swept-back diamond armored ears
+            L.curved_blade(
+                body,
+                (0.18 * side, head_c[1] + 0.07, head_c[2] + 0.12),
+                (0.29 * side, head_c[1] + 0.14, head_c[2] + 0.25),
+                (0.36 * side, head_c[1] + 0.20, head_c[2] + 0.35),
+                0.105,
+                0.118,
+                0.036,
+                "plate_lt",
+                "plate_dk",
+                up_hint=Vector((0, -1, 0.25)),
             )
 
-        # Bold grooved pale-grey nose horn + small rear horn
+        # Prominent sculpted curved granite nose drill-horn cleanly above Joe's brow
         horn_pts = [
-            Vector((0.0, head_c[1] - 0.11, head_c[2] + 0.06)),
-            Vector((0.0, head_c[1] - 0.21, head_c[2] + 0.14)),
-            Vector((0.0, head_c[1] - 0.29, head_c[2] + 0.24)),
-            Vector((0.0, head_c[1] - 0.33, head_c[2] + 0.34)),
+            Vector((0.0, head_c[1] - 0.10, head_c[2] + 0.095)),
+            Vector((0.0, head_c[1] - 0.22, head_c[2] + 0.185)),
+            Vector((0.0, head_c[1] - 0.30, head_c[2] + 0.305)),
+            Vector((0.0, head_c[1] - 0.33, head_c[2] + 0.425)),
         ]
         L.catmull_tube(
             body,
             horn_pts,
-            [(0.082, 0.072), (0.064, 0.056), (0.042, 0.036), (0.014, 0.012)],
+            [(0.092, 0.082), (0.070, 0.062), (0.044, 0.040), (0.012, 0.010)],
             segs=8,
             samples=2,
-            pal_fn=lambda k, _i: "plate_lt" if k % 3 == 1 else "horn",
+            pal_fn=lambda k, _i: "plate_lt" if k in (1, 4) else "horn",
             cap_start="horn",
             cap_end="horn",
         )
-        # Small rear forehead horn
+        # Rear crown dorsal horn spike
         body.cone(
-            (0.0, head_c[1] + 0.01, head_c[2] + 0.17),
-            (0.0, head_c[1] - 0.04, head_c[2] + 0.31),
-            0.054,
-            "horn",
+            (0.0, head_c[1] + 0.04, head_c[2] + 0.19),
+            (0.0, head_c[1] + 0.01, head_c[2] + 0.36),
+            0.062,
+            "plate_lt",
             segs=6,
         )
 
-    # Massive chunky armored cool-slate rock rhinoceros body
+    # Massive stocky wide-hipped armored rhinoceros torso
     body.tag = "body"
     with L.mat_slot(body, "matte"):
         rhy_pts = [
-            Vector((0.0, -0.32, 0.42)),
-            Vector((0.0, -0.06, 0.44)),
-            Vector((0.0, 0.22, 0.42)),
-            Vector((0.0, 0.44, 0.38)),
+            Vector((0.0, -0.38, 0.41)),
+            Vector((0.0, -0.10, 0.46)),
+            Vector((0.0, 0.18, 0.44)),
+            Vector((0.0, 0.44, 0.37)),
         ]
         L.catmull_tube(
             body,
             rhy_pts,
-            [(0.31, 0.27), (0.37, 0.32), (0.35, 0.30), (0.23, 0.21)],
+            [(0.33, 0.27), (0.41, 0.34), (0.39, 0.32), (0.25, 0.22)],
             segs=14,
             samples=2,
             pal_fn=lambda k, _i: "plate_dk" if k % 2 == 1 else "main",
             cap_start="main",
             cap_end="plate_dk",
         )
-        # Heavy chest/neck armor collar
-        body.sphere((0.0, -0.31, 0.30), 0.25, 0.16, 0.16, "plate_dk", segs=10, rings=5)
+        # Chiseled neck-chest armor collar & heavy lower breastplate
+        _bevel_armor_slab(body, (0.0, -0.35, 0.28), 0.28, 0.16, 0.13, "plate_dk", "plate_dk", tilt_x_deg=24, n_sides=6)
 
-        # Overlapping thick faceted dorsal stone armor plates
-        for py, pz, rx, ry, rz, p_pal in (
-            (-0.18, 0.66, 0.30, 0.14, 0.10, "plate_lt"),
-            (-0.01, 0.69, 0.33, 0.15, 0.11, "main"),
-            (0.16, 0.66, 0.31, 0.14, 0.10, "plate_lt"),
-            (0.32, 0.59, 0.24, 0.12, 0.09, "main"),
+        # Bold overlapping chiseled angular dorsal rock carapace plates + central spine ridge!
+        for py, pz, rx, ry, rz, tilt_x, p_top in (
+            (-0.22, 0.69, 0.34, 0.16, 0.11, -14, "plate_lt"),
+            (-0.02, 0.74, 0.38, 0.18, 0.12, -6, "main"),
+            (0.18, 0.70, 0.35, 0.17, 0.11, 10, "plate_lt"),
+            (0.35, 0.61, 0.26, 0.14, 0.095, 22, "main"),
         ):
-            body.sphere((0.0, py, pz), rx, ry, rz, p_pal, segs=8, rings=4)
+            _bevel_armor_slab(body, (0.0, py, pz), rx, ry, rz, p_top, "plate_dk", tilt_x_deg=tilt_x, n_sides=6)
+        # Jagged dorsal ridge peaks running cleanly down the spine plates
+        for sy, sz, sh in ((-0.20, 0.76, 0.12), (-0.01, 0.81, 0.14), (0.18, 0.77, 0.12), (0.34, 0.66, 0.10)):
+            body.cone((0.0, sy, sz - 0.03), (0.0, sy + 0.05, sz + sh), 0.072, "plate_lt", segs=5)
 
-        # Overlapping thick faceted shoulder & haunch flank armor plates
+        # Tight, contoured angular flank & shoulder-shield armor slabs hugging Rhyhorn's ribs
         for side in (1, -1):
-            body.sphere((0.33 * side, -0.15, 0.45), 0.12, 0.19, 0.19, "plate_lt", segs=8, rings=4)
-            body.sphere((0.34 * side, 0.04, 0.46), 0.11, 0.18, 0.18, "main", segs=8, rings=4)
-            body.sphere((0.30 * side, 0.24, 0.43), 0.12, 0.18, 0.18, "plate_lt", segs=8, rings=4)
+            _bevel_armor_slab(body, (0.305 * side, -0.17, 0.44), 0.080, 0.195, 0.185, "plate_lt", "plate_dk", tilt_y_deg=76 * side, n_sides=6)
+            _bevel_armor_slab(body, (0.325 * side, 0.05, 0.46), 0.082, 0.190, 0.190, "main", "plate_dk", tilt_y_deg=80 * side, n_sides=6)
+            _bevel_armor_slab(body, (0.285 * side, 0.25, 0.42), 0.075, 0.175, 0.175, "plate_lt", "plate_dk", tilt_y_deg=74 * side, n_sides=6)
 
+    # Chunky faceted armored rhino tail
     body.tag = "tail"
     with L.mat_slot(body, "matte"):
-        body.cone((0.0, 0.42, 0.38), (0.0, 0.62, 0.45), 0.075, "plate_dk", segs=6)
+        L.catmull_tube(
+            body,
+            [(0.0, 0.40, 0.38), (0.0, 0.56, 0.42), (0.0, 0.69, 0.50)],
+            [(0.095, 0.088), (0.068, 0.062), (0.024, 0.022)],
+            segs=6,
+            samples=1,
+            pal_fn=lambda k, _i: "plate_lt" if k == 1 else "plate_dk",
+            cap_start="plate_dk",
+            cap_end="plate_lt",
+        )
 
-    # Sturdy pillar rock legs with pale-grey claws
-    for is_f, ly in ((True, -0.19), (False, 0.25)):
+    # Heavy wide-set pillar rock legs with beveled knee armor cuffs & blunt granite claws
+    for is_f, ly in ((True, -0.21), (False, 0.26)):
         for side, tag in ((1, "arm_l" if is_f else "leg_l"), (-1, "arm_r" if is_f else "leg_r")):
             body.tag = tag
-            lx = 0.26 * side
-            L.quad_leg(body, is_f, side, tag, 0.26, ly, 0.35, 0.125, 0.102, "main", pal_foot="plate_dk")
-            for cx in (-0.042, 0.0, 0.042):
+            lx = 0.28 * side
+            L.quad_leg(body, is_f, side, tag, 0.28, ly, 0.36, 0.132, 0.108, "main", pal_foot="plate_dk")
+            # Beveled knee armor cap seated solidly on leg front
+            _bevel_armor_slab(body, (lx, ly - 0.075, 0.21), 0.105, 0.072, 0.092, "plate_lt", "plate_dk", tilt_x_deg=78, n_sides=5)
+            for cx in (-0.044, 0.0, 0.044):
                 body.cone(
-                    (lx + cx, ly - 0.08, 0.036),
-                    (lx + cx * 1.15, ly - 0.145, 0.020),
-                    0.022,
+                    (lx + cx, ly - 0.085, 0.038),
+                    (lx + cx * 1.12, ly - 0.155, 0.022),
+                    0.024,
                     "horn",
                     segs=5,
                 )
 
     bones = [
         ("Root", None, (0.0, 0.05, 0.16), (0.0, 0.05, 0.42)),
-        ("Body", "Root", (0.0, 0.05, 0.42), (0.0, -0.22, 0.44)),
-        ("Head", "Body", (0.0, -0.26, 0.44), head_c),
-        ("Tail", "Body", (0.0, 0.42, 0.38), (0.0, 0.60, 0.45)),
-        ("Arm.L", "Body", (0.26, -0.19, 0.35), (0.26, -0.19, 0.02)),
-        ("Arm.R", "Body", (-0.26, -0.19, 0.35), (-0.26, -0.19, 0.02)),
-        ("Leg.L", "Root", (0.26, 0.25, 0.35), (0.26, 0.25, 0.02)),
-        ("Leg.R", "Root", (-0.26, 0.25, 0.35), (-0.26, 0.25, 0.02)),
+        ("Body", "Root", (0.0, 0.05, 0.42), (0.0, -0.24, 0.44)),
+        ("Head", "Body", (0.0, -0.28, 0.44), head_c),
+        ("Tail", "Body", (0.0, 0.40, 0.38), (0.0, 0.68, 0.50)),
+        ("Arm.L", "Body", (0.28, -0.21, 0.36), (0.28, -0.21, 0.02)),
+        ("Arm.R", "Body", (-0.28, -0.21, 0.36), (-0.28, -0.21, 0.02)),
+        ("Leg.L", "Root", (0.28, 0.26, 0.36), (0.28, 0.26, 0.02)),
+        ("Leg.R", "Root", (-0.28, 0.26, 0.36), (-0.28, 0.26, 0.02)),
     ]
     L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="quad", face_target=head_c)
 
@@ -1629,99 +1701,198 @@ def build_chansey_overhaul(spec: dict):
 # 14. #114 Tangela (intertwining dark-blue vine coils + red boots)
 # --------------------------------------------------------------------------------------
 def build_tangela_overhaul(spec: dict):
-    fc = (0.0, -0.09, 0.43)
-    fr = (0.20, 0.18, 0.20)
+    fc = (0.0, -0.02, 0.43)
+    fr = (0.24, 0.25, 0.24)
     col, mat_pal, body, pal = L.setup_late_creature(
         spec,
-        pal_extra={"core": "#0d1018", "boot": "#e44c38", "sole": "#b83222", "vine_hi": "#487ed4", "vine_dk": "#264e96"},
+        pal_extra={
+            "core": "#0a0d16",
+            "boot": "#e44c38",
+            "sole": "#b83222",
+            "vine_hi": "#5c96ea",
+            "vine_dk": "#1d3d7a",
+        },
         face_mode="flush",
         flush_c=fc,
         flush_r=fr,
-        flush_scale=(0.80, 0.78),
+        flush_scale=(0.68, 0.66),
         flush_tag="body",
         flush_rim=None,
-        flush_protrude=0.020,
+        flush_protrude=0.012,
     )
     body.tag = "body"
-    # Deep-shadowed core inside the vine tangle
-    body.sphere((0.0, -0.01, 0.43), 0.22, 0.20, 0.22, "core", segs=12, rings=8)
+    # Deep-shadowed dark interior core hugging Joe's face seamlessly & anchoring every vine solidly
+    body.sphere(fc, fr[0], fr[1], fr[2], "core", segs=12, rings=8)
 
-    def _vine_arc(pts_list, r_tube, v_pal):
+    def _vine_loop(pts_list, r_tube, v_pal, samples=2):
         vecs = [Vector(p) for p in pts_list]
         radii = [(r_tube, r_tube)] * len(vecs)
-        L.catmull_tube(body, vecs, radii, segs=10, samples=3, pal_fn=v_pal, cap_start=v_pal, cap_end=v_pal)
+        L.catmull_tube(body, vecs, radii, segs=6, samples=samples, pal_fn=v_pal, cap_start=v_pal, cap_end=v_pal)
 
-    # Lush, smooth, thick-looping tangle of cobalt-blue rounded vines wrapping organically around the core
-    # Cleanly framing Joe's face with zero clip (no jagged spikes!)
+    def _vine_curl(pts_list, r_base, v_pal):
+        """Tapered curling vine tendril rooted inside the core and curving playfully around the silhouette."""
+        vecs = [Vector(p) for p in pts_list]
+        n = len(vecs)
+        radii = []
+        for idx in range(n):
+            t = idx / max(1, n - 1)
+            r = r_base * (1.0 - 0.42 * (t ** 1.4))
+            radii.append((r, r))
+        L.catmull_tube(body, vecs, radii, segs=6, samples=2, pal_fn=v_pal, cap_start=v_pal, cap_end=v_pal)
+
+    # Dense, distinct crisscrossing spaghetti-vine mop (~30 crisp 6-sided flat-shaded tubular vines + curling tips)
+    # Tightly rooted into the dark core sphere with contrasting shades and shadowed crevices between loops,
+    # keeping Joe's face 100% framed and flush with zero gap from front, 3/4, or side!
     with L.mat_slot(body, "matte"):
-        # Crown / brow framing loops (top of head)
-        _vine_arc([(-0.18, -0.10, 0.56), (-0.09, -0.17, 0.64), (0.09, -0.17, 0.64), (0.18, -0.10, 0.56)], 0.044, "main")
-        _vine_arc([(-0.22, 0.00, 0.58), (-0.12, -0.09, 0.68), (0.00, -0.06, 0.70), (0.12, -0.09, 0.68), (0.22, 0.00, 0.58)], 0.045, "vine_hi")
-        _vine_arc([(-0.16, 0.12, 0.58), (0.00, 0.08, 0.68), (0.16, 0.12, 0.58)], 0.044, "vine_dk")
+        # --- Brow & crown wavy vine loops (top of head) ---
+        _vine_loop([(-0.18, -0.14, 0.56), (-0.09, -0.23, 0.60), (0.00, -0.21, 0.64), (0.09, -0.23, 0.60), (0.18, -0.14, 0.56)], 0.036, "vine_hi")
+        _vine_loop([(-0.22, -0.04, 0.59), (-0.11, -0.16, 0.68), (0.00, -0.10, 0.72), (0.11, -0.16, 0.68), (0.22, -0.04, 0.59)], 0.037, "main")
+        _vine_loop([(-0.17, 0.07, 0.59), (-0.07, 0.00, 0.70), (0.07, 0.00, 0.70), (0.17, 0.07, 0.59)], 0.036, "vine_dk")
+        _vine_loop([(-0.14, 0.14, 0.57), (0.00, 0.10, 0.68), (0.14, 0.14, 0.57)], 0.036, "vine_hi")
 
-        # Chin / lower face framing loops (bottom of face)
-        _vine_arc([(-0.19, -0.11, 0.30), (-0.09, -0.19, 0.24), (0.09, -0.19, 0.24), (0.19, -0.11, 0.30)], 0.044, "main")
-        _vine_arc([(-0.23, -0.02, 0.26), (-0.11, -0.12, 0.19), (0.11, -0.12, 0.19), (0.23, -0.02, 0.26)], 0.045, "vine_dk")
+        # --- Chin & lower-front interlocking vine loops ---
+        _vine_loop([(-0.19, -0.15, 0.30), (-0.09, -0.24, 0.26), (0.00, -0.22, 0.22), (0.09, -0.24, 0.26), (0.19, -0.15, 0.30)], 0.036, "main")
+        _vine_loop([(-0.23, -0.05, 0.27), (-0.12, -0.17, 0.19), (0.00, -0.20, 0.20), (0.12, -0.17, 0.19), (0.23, -0.05, 0.27)], 0.037, "vine_dk")
+        _vine_loop([(-0.16, 0.05, 0.22), (-0.06, -0.06, 0.16), (0.06, -0.06, 0.16), (0.16, 0.05, 0.22)], 0.035, "vine_hi")
 
-        # Symmetric thick side-cheek & outer-flank loops framing Joe's face
+        # --- Symmetric side tangles, diagonal crossovers & iconic curling silhouette tendrils ---
         for side in (1, -1):
-            # Inner cheek curve
-            _vine_arc(
+            # Inner wavy cheek vine hugging right around Joe's shadowed face opening
+            _vine_loop(
                 [
-                    (0.14 * side, -0.13, 0.57),
-                    (0.22 * side, -0.15, 0.46),
-                    (0.21 * side, -0.14, 0.34),
-                    (0.13 * side, -0.12, 0.26),
+                    (0.11 * side, -0.16, 0.59),
+                    (0.19 * side, -0.22, 0.50),
+                    (0.18 * side, -0.20, 0.41),
+                    (0.19 * side, -0.21, 0.32),
+                    (0.11 * side, -0.15, 0.25),
                 ],
-                0.044,
+                0.035,
                 "vine_hi",
             )
-            # Outer mid-ear loop curving smoothly out and back in
-            _vine_arc(
+            # Second cheek-side wrap bridging front face rim to flank so 3/4 view is lushly covered
+            _vine_loop(
                 [
-                    (0.18 * side, -0.04, 0.58),
-                    (0.30 * side, -0.08, 0.52),
-                    (0.32 * side, -0.04, 0.40),
-                    (0.26 * side, -0.05, 0.28),
-                    (0.15 * side, -0.03, 0.23),
+                    (0.14 * side, -0.14, 0.58),
+                    (0.25 * side, -0.16, 0.48),
+                    (0.26 * side, -0.14, 0.37),
+                    (0.16 * side, -0.14, 0.26),
                 ],
-                0.046,
-                "main",
-            )
-            # Side-back wrapping loop
-            _vine_arc(
-                [
-                    (0.16 * side, 0.08, 0.60),
-                    (0.29 * side, 0.06, 0.48),
-                    (0.28 * side, 0.10, 0.34),
-                    (0.16 * side, 0.12, 0.24),
-                ],
-                0.044,
+                0.036,
                 "vine_dk",
             )
-            # Upper shoulder/temple curl
-            _vine_arc(
+            # Mid-flank diagonal crossover vine (front-top to rear-bottom)
+            _vine_loop(
                 [
-                    (0.08 * side, -0.02, 0.66),
-                    (0.21 * side, -0.02, 0.64),
-                    (0.26 * side, 0.06, 0.54),
-                    (0.20 * side, 0.16, 0.44),
+                    (0.16 * side, -0.10, 0.60),
+                    (0.29 * side, -0.11, 0.51),
+                    (0.31 * side, -0.01, 0.41),
+                    (0.26 * side, 0.10, 0.30),
+                    (0.14 * side, 0.14, 0.24),
                 ],
-                0.042,
+                0.037,
                 "main",
             )
+            # Counter-diagonal crossover vine (rear-top to front-bottom) creating classic woven look
+            _vine_loop(
+                [
+                    (0.14 * side, 0.11, 0.60),
+                    (0.28 * side, 0.08, 0.50),
+                    (0.32 * side, -0.03, 0.38),
+                    (0.26 * side, -0.13, 0.27),
+                    (0.14 * side, -0.09, 0.21),
+                ],
+                0.036,
+                "vine_dk",
+            )
+            # Outer mid-belly bulging loop
+            _vine_loop(
+                [
+                    (0.17 * side, -0.04, 0.54),
+                    (0.33 * side, -0.07, 0.46),
+                    (0.31 * side, 0.03, 0.35),
+                    (0.18 * side, 0.06, 0.26),
+                ],
+                0.036,
+                "vine_hi",
+            )
+            # Upper temple looping crest vine
+            _vine_loop(
+                [
+                    (0.06 * side, -0.06, 0.64),
+                    (0.18 * side, -0.10, 0.67),
+                    (0.27 * side, 0.00, 0.59),
+                    (0.21 * side, 0.12, 0.48),
+                ],
+                0.035,
+                "main",
+            )
+            # Rear-flank vertical loop
+            _vine_loop(
+                [
+                    (0.13 * side, 0.13, 0.56),
+                    (0.24 * side, 0.16, 0.45),
+                    (0.22 * side, 0.16, 0.32),
+                    (0.12 * side, 0.11, 0.23),
+                ],
+                0.036,
+                "main",
+            )
+            # Iconic curling silhouette vine tips (4 per side: crown, upper-side, lower-cheek, rear-hip)
+            _vine_curl(
+                [
+                    (0.09 * side, -0.04, 0.62),
+                    (0.16 * side, -0.07, 0.72),
+                    (0.24 * side, -0.09, 0.74),
+                    (0.27 * side, -0.07, 0.68),
+                ],
+                0.033,
+                "vine_hi",
+            )
+            _vine_curl(
+                [
+                    (0.20 * side, -0.06, 0.48),
+                    (0.33 * side, -0.10, 0.52),
+                    (0.39 * side, -0.07, 0.45),
+                    (0.36 * side, -0.04, 0.38),
+                ],
+                0.033,
+                "main",
+            )
+            _vine_curl(
+                [
+                    (0.20 * side, -0.08, 0.32),
+                    (0.33 * side, -0.11, 0.29),
+                    (0.36 * side, -0.08, 0.22),
+                    (0.30 * side, -0.06, 0.19),
+                ],
+                0.032,
+                "vine_dk",
+            )
+            _vine_curl(
+                [
+                    (0.17 * side, 0.09, 0.44),
+                    (0.29 * side, 0.16, 0.46),
+                    (0.33 * side, 0.20, 0.39),
+                    (0.28 * side, 0.21, 0.33),
+                ],
+                0.032,
+                "vine_hi",
+            )
 
-        # Back & top-rear overlapping vine loops
-        _vine_arc([(-0.18, 0.15, 0.54), (0.0, 0.24, 0.58), (0.18, 0.15, 0.54)], 0.045, "main")
-        _vine_arc([(-0.22, 0.14, 0.40), (0.0, 0.26, 0.42), (0.22, 0.14, 0.40)], 0.046, "vine_hi")
-        _vine_arc([(-0.18, 0.14, 0.28), (0.0, 0.23, 0.26), (0.18, 0.14, 0.28)], 0.044, "vine_dk")
+        # --- Back criss-crossing vine tangle (rooted solidly into dark core) ---
+        _vine_loop([(-0.18, 0.07, 0.56), (-0.08, 0.21, 0.58), (0.08, 0.19, 0.54), (0.18, 0.07, 0.56)], 0.036, "vine_dk")
+        _vine_loop([(-0.21, 0.04, 0.44), (-0.10, 0.22, 0.46), (0.10, 0.22, 0.46), (0.21, 0.04, 0.44)], 0.037, "vine_hi")
+        _vine_loop([(-0.19, 0.06, 0.31), (-0.09, 0.21, 0.33), (0.09, 0.21, 0.33), (0.19, 0.06, 0.31)], 0.036, "main")
+        _vine_loop([(0.00, 0.07, 0.62), (0.04, 0.22, 0.51), (-0.04, 0.22, 0.37), (0.00, 0.07, 0.24)], 0.037, "main")
+        _vine_loop([(-0.12, 0.13, 0.58), (0.00, 0.24, 0.44), (0.12, 0.13, 0.28)], 0.035, "vine_dk")
+        _vine_loop([(0.12, 0.13, 0.58), (0.00, 0.23, 0.42), (-0.12, 0.13, 0.28)], 0.035, "vine_hi")
 
-    # Cute bold red-orange sneakers/boots with crisp soles grounded at z=0
+    # Cute bold red-orange sneakers/boots with crisp soles seated deeply into core & grounded at z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
         lx = 0.12 * side
         with L.mat_slot(body, "matte"):
-            body.limb([((lx, 0.0, 0.24), 0.044, 0.044), ((lx, -0.02, 0.09), 0.042, 0.042)], "core", segs=8)
+            body.limb([((lx, 0.0, 0.32), 0.048, 0.048), ((lx, -0.02, 0.09), 0.042, 0.042)], "core", segs=8)
             body.sphere((lx, -0.055, 0.058), 0.072, 0.105, 0.050, "boot", segs=12, rings=7)
             body.sphere((lx, -0.055, 0.018), 0.074, 0.108, 0.018, "sole", segs=12, rings=5)
 
@@ -1732,8 +1903,8 @@ def build_tangela_overhaul(spec: dict):
         ("Tail", "Body", (0.0, 0.18, 0.43), (0.0, 0.34, 0.43)),
         ("Arm.L", "Body", (0.24, 0.0, 0.43), (0.34, -0.06, 0.43)),
         ("Arm.R", "Body", (-0.24, 0.0, 0.43), (-0.34, -0.06, 0.43)),
-        ("Leg.L", "Root", (0.12, -0.02, 0.18), (0.12, -0.05, 0.02)),
-        ("Leg.R", "Root", (-0.12, -0.02, 0.18), (-0.12, -0.05, 0.02)),
+        ("Leg.L", "Root", (0.12, 0.0, 0.28), (0.12, -0.05, 0.02)),
+        ("Leg.R", "Root", (-0.12, 0.0, 0.28), (-0.12, -0.05, 0.02)),
     ]
     L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=fc)
 
@@ -1940,6 +2111,202 @@ def build_kangaskhan_overhaul(spec: dict):
     L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=head_c)
 
 
+# --------------------------------------------------------------------------------------
+# 16. #120 Staryu & #121 Starmie (beveled crystal-faceted sea stars + ornate gold bezel + Joe face)
+# --------------------------------------------------------------------------------------
+def _sculpted_star_layer(
+    part: core.Part,
+    center: tuple[float, float, float],
+    arm_len: float,
+    arm_w: float,
+    arm_d: float,
+    angle_offset_deg: float,
+    pal_hi: str,
+    pal_mid: str,
+    pal_dk: str,
+    arm_tags: list[str] | None = None,
+):
+    """5 richly beveled multi-station faceted crystal star arms radiating from a central hub."""
+    cx, cy, cz = center
+    # Central beveled hub core gluing all 5 arms solidly together
+    part.tag = "body"
+    part.sphere((cx, cy, cz), arm_w * 1.32, arm_d * 1.15, arm_w * 1.32, pal_mid, segs=12, rings=7)
+    for k in range(5):
+        if arm_tags is not None:
+            part.tag = arm_tags[k]
+        ang = math.radians(angle_offset_deg + k * 72.0)
+        ux, uz = math.sin(ang), math.cos(ang)
+        px, pz = math.cos(ang), -math.sin(ang)  # perpendicular in XZ plane
+        # 7 stations along arm for rich beveled facet density (~1,700-2,600 tris)
+        stations = [
+            (0.06 * arm_len, arm_w * 0.98, arm_d * 0.94),
+            (0.22 * arm_len, arm_w * 0.90, arm_d * 0.88),
+            (0.40 * arm_len, arm_w * 0.76, arm_d * 0.78),
+            (0.58 * arm_len, arm_w * 0.58, arm_d * 0.64),
+            (0.74 * arm_len, arm_w * 0.39, arm_d * 0.46),
+            (0.88 * arm_len, arm_w * 0.21, arm_d * 0.27),
+            (1.00 * arm_len, arm_w * 0.06, arm_d * 0.10),
+        ]
+        # Crisp octagonal diamond-bevel cross-section for jewel-like flat-shaded star facets
+        profile = [
+            (0.0, -1.00),    # front central keel ridge
+            (0.62, -0.62),   # front-right bevel
+            (1.00, 0.0),     # right sharp flank edge
+            (0.62, 0.62),    # back-right bevel
+            (0.0, 1.00),     # back central keel ridge
+            (-0.62, 0.62),   # back-left bevel
+            (-1.00, 0.0),    # left sharp flank edge
+            (-0.62, -0.62),  # front-left bevel
+        ]
+        rings = []
+        for dist, rw, rd in stations:
+            ox = cx + ux * dist
+            oz = cz + uz * dist
+            ring = []
+            for sx, sy in profile:
+                ring.append(Vector((ox + px * sx * rw, cy + sy * rd, oz + pz * sx * rw)))
+            rings.append(ring)
+
+        def arm_pal(st_idx: int, i: int) -> str:
+            # Strictly symmetric L/R: quads 0 (0->1) & 7 (7->0) are the front keel pair;
+            # quads 3 (3->4) & 4 (4->5) are the rear keel pair!
+            if st_idx >= 4:
+                return pal_hi
+            if i in (0, 7):
+                return pal_hi if st_idx in (1, 2) else pal_mid
+            if i in (3, 4):
+                return pal_dk
+            return pal_mid
+
+        part.loft(rings, arm_pal, cap_start=pal_dk, cap_end=pal_hi)
+    part.tag = "body"
+
+
+def build_starfish_overhaul(spec: dict):
+    """Crisp jewel-faceted Staryujoe (#120) & double-layered Starmiejoe (#121)
+    with sculpted metallic gold bezel collar, ruby crystal accents, and clean Joe face.
+    """
+    is_starmie = spec["id"] == "starmiejoe"
+    cz = 0.52 if is_starmie else 0.50
+    flush_c = (0.0, -0.068, cz)
+    flush_r = (0.168, 0.135, 0.168)
+    pal_extra = (
+        {
+            "arm_mid": "#7b52b8",
+            "arm_hi": "#9b74d8",
+            "arm_dk": "#523285",
+            "rear_mid": "#482678",
+            "rear_hi": "#6741a2",
+            "rear_dk": "#361a5e",
+            "gold": "#eab63e",
+            "gold_dk": "#b8821c",
+            "gem": "#e11d48",
+        }
+        if is_starmie
+        else {
+            "arm_mid": "#b58b4e",
+            "arm_hi": "#d2ac6e",
+            "arm_dk": "#805e2e",
+            "gold": "#eab63e",
+            "gold_dk": "#b8821c",
+            "gem": "#e11d48",
+        }
+    )
+    col, mat_pal, body, pal = L.setup_late_creature(
+        spec,
+        pal_extra=pal_extra,
+        face_mode="flush",
+        flush_c=flush_c,
+        flush_r=flush_r,
+        flush_scale=(0.82, 0.82),
+        flush_tag="body",
+        flush_rim="gold",
+        flush_rim_width=0.026,
+        flush_protrude=0.018,
+    )
+
+    arm_tags = ["body", "arm_l", "leg_l", "leg_r", "arm_r"]
+    with L.mat_slot(body, "matte"):
+        _sculpted_star_layer(
+            body,
+            (0.0, 0.035, cz),
+            arm_len=0.55 if is_starmie else 0.53,
+            arm_w=0.148 if is_starmie else 0.165,
+            arm_d=0.125 if is_starmie else 0.138,
+            angle_offset_deg=0.0,
+            pal_hi="arm_hi",
+            pal_mid="arm_mid",
+            pal_dk="arm_dk",
+            arm_tags=arm_tags,
+        )
+        if is_starmie:
+            # Counter-rotated secondary royal-indigo rear star solidly fused at the hub
+            _sculpted_star_layer(
+                body,
+                (0.0, 0.125, cz),
+                arm_len=0.52,
+                arm_w=0.140,
+                arm_d=0.110,
+                angle_offset_deg=36.0,
+                pal_hi="rear_hi",
+                pal_mid="rear_mid",
+                pal_dk="rear_dk",
+                arm_tags=["tail"] * 5,
+            )
+
+    # Ornate metallic gold hub collar, stepped bezel ring & arm clasp straps framing Joe's face
+    body.tag = "body"
+    with L.mat_slot(body, "metal"):
+        # Central golden medallion body backing Joe's face cleanly
+        body.sphere((0.0, -0.025, cz), 0.195, 0.142, 0.195, "gold", segs=14, rings=8)
+        # Stepped dodecagonal outer bezel collar
+        n_bez = 12
+        bez_rings = []
+        for y_b, r_b in ((-0.105, 0.172), (-0.072, 0.212), (0.010, 0.228), (0.068, 0.185)):
+            bez_rings.append(
+                [Vector((r_b * math.cos(2 * math.pi * i / n_bez), y_b, cz + r_b * math.sin(2 * math.pi * i / n_bez))) for i in range(n_bez)]
+            )
+        body.loft(bez_rings, lambda k, _i: "gold" if k < 2 else "gold_dk", closed=True)
+
+        # Crisp gold mounting clasps gripping each valley between the star arms
+        n_clasps = 10 if is_starmie else 5
+        for c_i in range(n_clasps):
+            ang = math.radians(36.0 + c_i * (360.0 / n_clasps))
+            sx_c, sz_c = math.sin(ang), math.cos(ang)
+            body.limb(
+                [
+                    ((sx_c * 0.175, -0.045, cz + sz_c * 0.175), 0.032, 0.024),
+                    ((sx_c * (0.285 if is_starmie else 0.268), 0.015, cz + sz_c * (0.285 if is_starmie else 0.268)), 0.024, 0.018),
+                ],
+                "gold",
+                segs=6,
+                cap_start="gold",
+                cap_end="gold_dk",
+            )
+
+        # Gold crown prong seat at bottom (and top for Starmie) holding faceted ruby crystal jewels
+        gem_locs = [(0.0, -0.108, cz - 0.200)] + ([(0.0, -0.102, cz + 0.200)] if is_starmie else [])
+        for gx, gy, gz in gem_locs:
+            body.sphere((gx, gy + 0.018, gz), 0.058, 0.038, 0.058, "gold", segs=8, rings=5)
+
+    with L.mat_slot(body, "emissive"):
+        body.tag = "body"
+        for gx, gy, gz in gem_locs:
+            body.sphere((gx, gy, gz), 0.044, 0.036, 0.044, "gem", segs=8, rings=5)
+
+    bones = [
+        ("Root", None, (0.0, 0.035, 0.14), (0.0, 0.035, cz)),
+        ("Body", "Root", (0.0, 0.035, cz), (0.0, 0.035, cz + 0.26)),
+        ("Head", "Body", (0.0, 0.035, cz + 0.14), (0.0, 0.035, cz + 0.44)),
+        ("Tail", "Body", (0.0, 0.125, cz), (0.0, 0.30, cz)),
+        ("Arm.L", "Body", (0.14, 0.035, cz + 0.04), (0.46, 0.035, cz + 0.14)),
+        ("Arm.R", "Body", (-0.14, 0.035, cz + 0.04), (-0.46, 0.035, cz + 0.14)),
+        ("Leg.L", "Body", (0.08, 0.035, cz - 0.10), (0.28, 0.035, cz - 0.40)),
+        ("Leg.R", "Body", (-0.08, 0.035, cz - 0.10), (-0.28, 0.035, cz - 0.40)),
+    ]
+    L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="starfish", face_target=(0.0, -0.14, cz))
+
+
 OVERHAUL_A_BUILDERS: dict[str, callable] = {
     "magnemitejoe": build_magnemite_overhaul,
     "farfetchdjoe": build_farfetchd_overhaul,
@@ -1960,5 +2327,8 @@ OVERHAUL_A_BUILDERS: dict[str, callable] = {
     "hitmonchanjoe": build_hitmonchan_overhaul,
     "rhyhornjoe": build_rhyhorn_overhaul,
     "chanseyjoe": build_chansey_overhaul,
+    "tangelajoe": build_tangela_overhaul,
     "kangaskhanjoe": build_kangaskhan_overhaul,
+    "staryujoe": build_starfish_overhaul,
+    "starmiejoe": build_starfish_overhaul,
 }

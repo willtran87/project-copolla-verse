@@ -2064,7 +2064,7 @@ def build_bouldajoe():
     rock = core.Part("Bouldajoe_Rock")
     rock.tag = "body"
     boulder_c = (0.0, 0.02, 0.41)
-    boulder_r = (0.332, 0.268, 0.275)
+    boulder_r = (0.368, 0.286, 0.295)
     head_c = (0.0, boulder_c[1] - boulder_r[1], boulder_c[2])
 
     # Embed Joe's face FLUSH directly into Geodude's craggy granite boulder (zero porthole rim!)
@@ -2072,11 +2072,11 @@ def build_bouldajoe():
         "Bouldajoe_Face",
         center=boulder_c,
         radius_xyz=boulder_r,
-        face_scale=(0.84, 0.80),
+        face_scale=(0.82, 0.78),
         bone_tag="body",
         rim_part=None,
         rim_pal=None,
-        protrude=0.010,
+        protrude=0.018,
     )
     core.finalize(
         head_part,
@@ -2089,40 +2089,46 @@ def build_bouldajoe():
         base_override="#ffffff",
     )
 
-    # Deeper irregular angular rock-boulder facets on the torso sphere itself matching 074_bouldajoe.png
+    # Rich 14-seg sculpted granite boulder body with symmetric chiseled brow & mineral facets
     boulder_sec = core.Sec(
         [
-            (0.14, 0.02, 0.195, 0.160, 0.175),
-            (0.22, 0.02, 0.285, 0.215, 0.245),
-            (0.32, 0.02, 0.340, 0.260, 0.288),
-            (0.43, 0.02, 0.348, 0.270, 0.296),
-            (0.54, 0.02, 0.298, 0.232, 0.262),
-            (0.63, 0.03, 0.210, 0.164, 0.195),
+            (0.12, 0.02, 0.210, 0.175, 0.195),
+            (0.20, 0.02, 0.305, 0.235, 0.265),
+            (0.30, 0.02, 0.365, 0.278, 0.308),
+            (0.41, 0.02, 0.372, 0.285, 0.315),
+            (0.52, 0.02, 0.320, 0.248, 0.280),
+            (0.61, 0.03, 0.235, 0.185, 0.215),
+            (0.68, 0.03, 0.125, 0.105, 0.120),
         ],
-        pf=0.80,
-        pb=0.72,
+        pf=0.84,
+        pb=0.76,
     )
     rings = []
+    b_segs = 14
     for k, z in enumerate(boulder_sec.z):
-        ring = boulder_sec.ring(z, 9)
+        ring = boulder_sec.ring(z, b_segs)
         lumpy = []
         for i, p in enumerate(ring):
-            if p.y < -0.07 and abs(p.x) < 0.25 and 0.21 < z < 0.56:
+            # Keep Joe face front window smooth and clean
+            if p.y < -0.08 and abs(p.x) < 0.24 and 0.22 < z < 0.56:
                 lumpy.append(p)
                 continue
+            # Strictly symmetric L/R angular rock chiseled facets (cos of angle from front)
+            ang = -math.pi / 2 + 2.0 * math.pi * i / b_segs
+            sym = abs(math.cos(ang))
             bump = (
                 1.0
-                + 0.165 * math.sin(i * 2.4 + k * 1.7)
-                + 0.095 * math.cos(i * 3.3 - k * 1.1)
-                + (0.065 if (i + k) % 2 == 0 else -0.055)
+                + 0.115 * math.cos(sym * 5.2 + k * 1.4)
+                + 0.055 * math.sin(sym * 8.4 - k * 1.1)
+                + (0.045 if (k % 2 == 0 and sym > 0.35) else -0.025)
             )
-            dz = 0.024 * math.sin(i * 2.1 + k * 1.3)
+            dz = 0.018 * math.cos(sym * 4.5 + k * 1.2)
             lumpy.append(Vector((p.x * bump, 0.02 + (p.y - 0.02) * bump, p.z + dz)))
         rings.append(lumpy)
 
     rock.loft(
         rings,
-        lambda k, i: "stone_hi" if (k >= 3 and (k + i) % 3 == 0) else ("stone_dk" if (k <= 1 or (k + i) % 3 == 2) else "stone"),
+        lambda k, i: "stone_hi" if k >= 5 else ("stone_dk" if k <= 1 else "stone"),
         cap_start="stone_deep",
         cap_end="granite_ridge",
     )
@@ -2224,82 +2230,64 @@ def build_bouldajoe():
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         arms.tag = tag
         # Armored craggy rock deltoid cap seating deeply into torso shoulder socket
-        arms.sphere((0.306 * side, 0.02, 0.43), 0.122, 0.118, 0.120, "stone", segs=6, rings=5)
-        arms.octa((0.322 * side, 0.02, 0.448), 0.112, 0.106, 0.110, "granite_ridge")
+        arms.sphere((0.312 * side, 0.02, 0.43), 0.132, 0.126, 0.128, "stone", segs=10, rings=6)
+        arms.octa((0.330 * side, 0.02, 0.452), 0.118, 0.110, 0.114, "granite_ridge")
 
-        # Deeply craggy 6-seg faceted upper arm: pinched shoulder tendon -> bulging angular bicep -> elbow
+        # Richly sculpted 9-seg faceted muscular upper arm: shoulder tendon -> angular bicep -> elbow
         arms.limb(
             [
-                ((0.318 * side, 0.02, 0.428), 0.090, 0.092),
-                ((0.425 * side, 0.00, 0.396), 0.114, 0.108),
-                ((0.495 * side, -0.014, 0.372), 0.136, 0.120),
-                ((0.558 * side, -0.022, 0.352), 0.120, 0.110),
-                ((0.620 * side, -0.024, 0.338), 0.088, 0.090),
+                ((0.320 * side, 0.02, 0.428), 0.096, 0.096),
+                ((0.425 * side, 0.00, 0.396), 0.122, 0.116),
+                ((0.495 * side, -0.014, 0.372), 0.144, 0.128),
+                ((0.558 * side, -0.022, 0.352), 0.126, 0.116),
+                ((0.620 * side, -0.024, 0.338), 0.094, 0.094),
             ],
-            lambda k, i: "granite_ridge" if (k in (1, 2) and i in (1, 2)) else ("stone_dk" if i in (4, 5) else "stone"),
-            segs=6,
+            lambda k, i: "granite_ridge" if (k in (1, 2) and i in (1, 2, 3)) else ("stone_dk" if i in (5, 6, 7) else "stone"),
+            segs=9,
             cap_start="stone_dk",
             cap_end="stone_hi",
         )
-        # Sharp craggy bicep peak & elbow rock spur facets
-        arms.octa((0.494 * side, -0.020, 0.420), 0.096, 0.082, 0.078, "stone_hi")
-        arms.octa((0.638 * side, -0.014, 0.320), 0.118, 0.112, 0.114, "stone_dk")
-        arms.octa((0.654 * side, -0.010, 0.312), 0.086, 0.082, 0.084, "granite_ridge")
+        # Sculpted faceted bicep peak & elbow rock spur
+        arms.sphere((0.494 * side, -0.020, 0.422), 0.098, 0.086, 0.082, "stone_hi", segs=8, rings=5)
+        arms.sphere((0.638 * side, -0.014, 0.322), 0.116, 0.110, 0.112, "stone_dk", segs=8, rings=5)
 
-        # Deeply faceted muscular rock forearm: elbow exit -> broad craggy ridge -> chiseled wrist
+        # Richly faceted 9-seg muscular rock forearm: elbow exit -> broad craggy ridge -> chiseled wrist
         arms.limb(
             [
-                ((0.618 * side, -0.036, 0.344), 0.090, 0.090),
-                ((0.640 * side, -0.078, 0.418), 0.134, 0.120),
-                ((0.636 * side, -0.112, 0.478), 0.126, 0.114),
-                ((0.616 * side, -0.146, 0.534), 0.098, 0.096),
+                ((0.618 * side, -0.036, 0.344), 0.096, 0.094),
+                ((0.640 * side, -0.078, 0.418), 0.140, 0.126),
+                ((0.636 * side, -0.112, 0.478), 0.132, 0.118),
+                ((0.616 * side, -0.146, 0.534), 0.104, 0.100),
             ],
-            lambda k, i: "stone_hi" if (k == 1 and i in (0, 5)) else ("stone_dk" if i in (2, 3) else "stone"),
-            segs=6,
+            lambda k, i: "stone_hi" if (k == 1 and i in (0, 1, 8)) else ("stone_dk" if i in (3, 4, 5) else "stone"),
+            segs=9,
             cap_start="stone",
             cap_end="stone",
         )
-        arms.octa((0.664 * side, -0.092, 0.448), 0.082, 0.090, 0.084, "granite_ridge")
+        arms.sphere((0.664 * side, -0.092, 0.448), 0.082, 0.092, 0.084, "granite_ridge", segs=8, rings=4)
 
-        # Cohesive heavy sculpted 5-fingered raised stone fist with chunkier rock knuckles
+        # Cohesive heavy sculpted 5-fingered raised stone fist with beveled faceted palm & knuckles
         fx, fy, fz = 0.608 * side, -0.172, 0.562
         fist_eul = (-0.14, 0.10 * side, 0.54 * side)
         fist_rot = Euler(fist_eul, "XYZ").to_matrix()
-        arms.box((fx, fy, fz), 0.196, 0.170, 0.156, "stone", rot_euler=fist_eul)
-        # Bold faceted knuckle ridge cap integrated seamlessly over top-front of palm
-        knuckle_bar = Vector((fx, fy, fz)) + fist_rot @ Vector((0.0, -0.032, 0.060))
-        arms.box(knuckle_bar, 0.198, 0.126, 0.064, "granite_ridge", rot_euler=fist_eul)
+        arms.sphere((fx, fy, fz), 0.125, 0.112, 0.104, "stone", segs=10, rings=6)
+        knuckle_bar = Vector((fx, fy, fz)) + fist_rot @ Vector((0.0, -0.042, 0.056))
+        arms.sphere(knuckle_bar, 0.118, 0.078, 0.048, "granite_ridge", segs=9, rings=5)
 
-        # 4 tightly-packed curled multi-joint stone fingers with chunky boulder knuckle bosses
-        for i, (lat_off, len_mul) in enumerate(((-0.062, 0.98), (-0.021, 1.06), (0.021, 1.00), (0.062, 0.88))):
+        # 4 tightly-packed curled multi-joint faceted stone fingers with boulder knuckle bosses
+        for i, (lat_off, len_mul) in enumerate(((-0.064, 0.98), (-0.022, 1.08), (0.022, 1.02), (0.064, 0.88))):
             f_pal = "stone_hi" if i in (0, 1) else ("stone" if i == 2 else "stone_dk")
             k_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.078, 0.052))
-            f1_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.092, 0.004))
-            f2_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.080, -0.042))
-            arms.octa(k_pos, 0.038, 0.038, 0.034, "granite_ridge")
-            arms.box(
-                f1_pos,
-                0.048,
-                0.072 * len_mul,
-                0.064,
-                f_pal,
-                rot_euler=(0.35, 0.10 * side, 0.54 * side),
-            )
-            arms.box(
-                f2_pos,
-                0.044,
-                0.062 * len_mul,
-                0.054,
-                "stone_dk" if i >= 2 else "stone",
-                rot_euler=(-0.45, 0.10 * side, 0.54 * side),
-            )
+            f1_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.096, 0.002))
+            f2_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.082, -0.046))
+            arms.sphere(k_pos, 0.036, 0.036, 0.032, "granite_ridge", segs=7, rings=4)
+            arms.limb([(k_pos, 0.030, 0.030), (f1_pos, 0.032 * len_mul, 0.030), (f2_pos, 0.026, 0.024)], f_pal, segs=7, cap_start=f_pal, cap_end="stone_dk")
 
-        # Chunkier opposable stone thumb & thumb knuckle wrapping tightly across inner fist
-        th1_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.086 * side, -0.034, 0.016))
-        th2_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.052 * side, -0.082, -0.010))
-        arms.octa(th1_pos + fist_rot @ Vector((-0.010 * side, -0.014, 0.020)), 0.036, 0.036, 0.034, "stone_hi")
-        arms.box(th1_pos, 0.064, 0.100, 0.066, "granite_ridge", rot_euler=(0.24, 0.18 * side, -0.15 * side))
-        arms.box(th2_pos, 0.056, 0.074, 0.056, "stone", rot_euler=(0.15, 0.10 * side, -0.45 * side))
+        # Chunkier opposable faceted stone thumb wrapping tightly across inner fist
+        th0_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.096 * side, -0.015, 0.024))
+        th1_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.092 * side, -0.052, 0.010))
+        th2_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.050 * side, -0.096, -0.014))
+        arms.limb([(th0_pos, 0.036, 0.034), (th1_pos, 0.038, 0.036), (th2_pos, 0.030, 0.028)], "granite_ridge", segs=7, cap_start="stone", cap_end="stone_hi")
 
     core.finalize(arms, mat_pal, col, seed=56, jitter=0.036, shade_min=0.72)
 
