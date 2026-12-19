@@ -41,7 +41,7 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, Draco/WebP 
   - Evidence boards: [`v23_evidence_core.webp`](v23_evidence_core.webp), [`v23_evidence_b1.webp`](v23_evidence_b1.webp), [`v23_evidence_b2.webp`](v23_evidence_b2.webp), [`v23_evidence_b3.webp`](v23_evidence_b3.webp), [`v23_evidence_b4.webp`](v23_evidence_b4.webp), [`v23_evidence_b5.webp`](v23_evidence_b5.webp), [`v23_evidence_b6.webp`](v23_evidence_b6.webp), [`v23_overhaul_evidence.webp`](v23_overhaul_evidence.webp)
 - **Reference & Historical Dex Collages**:
   - [`evidence_core_starters.webp`](evidence_core_starters.webp), [`evidence_flagship_evos.webp`](evidence_flagship_evos.webp), [`evidence_title_icons.webp`](evidence_title_icons.webp), [`evidence_early_dex.webp`](evidence_early_dex.webp), [`evidence_late_dex.webp`](evidence_late_dex.webp)
-  - Local Blender batch snapshots (`evidence_core.png`, `evidence_flagships.png`, `evidence_icons.png`, `evidence_early.png`, `evidence_late.png`, `evidence_v7_*.png`, `evidence_v8_*.png`) are kept locally outside the Pages bundle.
+  - Local Blender batch snapshots (`evidence_core.png`, `evidence_flagships.png`, `evidence_icons.png`, `evidence_early.png`, `evidence_late.png`, `evidence_v7_*.png`, `evidence_v8_*.png`, `ref_v13`–`ref_v26` target sheets, and `v11`–`v26` overhaul/evidence boards) are kept locally outside the Pages bundle.
 
 ## QA & Calibration Summary (All 151 Species)
 
