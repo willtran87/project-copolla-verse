@@ -28,6 +28,8 @@ import {
 import * as trainersMod from '../data/trainers.js';
 import { ITEMS, getItemModelUrl } from '../data/items.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { IS_TEST_MODE } from '../engine/testMode.js';
 import { buildPokeredTerrainMesh, buildPokeredWaterMesh } from './terrainRenderer.js';
 import {
   createCoherentMaterialFactory,
@@ -400,12 +402,6 @@ export function getDoorExitPosition(doorOrRoomId) {
 
 const FALLBACK_STATICS = [];
 
-function isTextEntryTarget(target) {
-  if (!target) return false;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
-}
-
 function clamp01(v) {
   return Math.max(0, Math.min(1, v));
 }
@@ -700,7 +696,6 @@ export class Overworld {
     this.cameraPitch = 1.04;
     this._inspectTopDown = null;
 
-    this.keys = new Set();
     this.draggingOrbit = false;
     this.lastPointerX = 0;
     this.stepAccum = 0;
@@ -911,7 +906,7 @@ export class Overworld {
     this.active = isActive;
     this.group.visible = isActive;
     if (!isActive) {
-      this.keys.clear();
+      input.releaseAll();
       this.draggingOrbit = false;
       if (this._ledgeJump) {
         // Land the hop instead of freezing the player mid-air over the ledge tile.
@@ -981,7 +976,8 @@ export class Overworld {
   }
 
   _installInspectHook() {
-    if (typeof window === 'undefined') return;
+    // Debug-only: never ship the teleport/inspect hook to normal players.
+    if (typeof window === 'undefined' || !IS_TEST_MODE) return;
     const self = this;
     const codeNames = Object.fromEntries(
       Object.entries(TILE_CODES).map(([k, v]) => [v, k])
@@ -1098,7 +1094,7 @@ export class Overworld {
   }
 
   fastTravelTo(x, z, yaw = Math.PI) {
-    this.keys.clear();
+    input.releaseAll();
     this.draggingOrbit = false;
     this._clearTrainerApproach();
     this._ledgeJump = null;
@@ -7005,38 +7001,29 @@ uniform float uGrassSwayAmp;`
     if (this._boundListeners) return;
     this._boundListeners = true;
 
-    window.addEventListener('keydown', (e) => {
-      if (!this.active) return;
-      if (isTextEntryTarget(e.target)) return;
-      const code = e.code;
-      if (code === 'Space') e.preventDefault();
-      this.keys.add(code);
-      if (this.callbacks.isInputBlocked?.()) return;
-      if (
-        !e.repeat &&
-        (code === 'KeyF' || code === 'Space' || code === 'Enter' || code === 'KeyZ') &&
-        this.currentPrompt &&
-        !this._trainerAlertPending &&
-        !this.cutscene?.isActive
-      ) {
-        this.interact();
-      }
-    });
-    window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.code);
-    });
-
     const canvas = document.getElementById('game-canvas');
     if (canvas) {
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     }
   }
 
+  /**
+   * World-layer key handler. Called by main.js's world handler (via the input router) only when
+   * no overlay layer is open and no scripted sequence is running.
+   */
+  handleKey(e, ctx) {
+    if (!this.active || ctx.type !== 'keydown') return;
+    if (ctx.code === 'Space') e.preventDefault?.();
+    if (ctx.repeat || !ctx.is('confirm')) return;
+    if (this.currentPrompt && !this._trainerAlertPending && !this.cutscene?.isActive) {
+      this.interact();
+    }
+  }
+
   interact() {
     if (!this.currentPrompt || this._trainerAlertPending || this.cutscene?.isActive) return;
-    if (this.callbacks.isInputBlocked?.()) return;
     if (this._ledgeJump) return;
-    this.keys.clear();
+    input.releaseAll();
     if (this.currentPrompt.kind === 'door' && this.currentPrompt.door) {
       this.doorCooldown = 0.85;
       this.callbacks.onEnterInterior?.(this.currentPrompt.door);
@@ -7166,12 +7153,12 @@ uniform float uGrassSwayAmp;`
     } else if (!this._trainerAlertPending) {
       let forward = 0;
       let strafe = 0;
-      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
-      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forward -= 1;
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) strafe -= 1;
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) strafe += 1;
+      if (input.isHeld('up')) forward += 1;
+      if (input.isHeld('down')) forward -= 1;
+      if (input.isHeld('left')) strafe -= 1;
+      if (input.isHeld('right')) strafe += 1;
 
-      const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      const sprinting = input.isHeld('run');
       const moveSpeed = this.surfActive
         ? RED_OVERWORLD_WALK_SPEED
         : this.bikeActive
@@ -7286,7 +7273,7 @@ uniform float uGrassSwayAmp;`
               nx > pewterGate.x - 1.55
             ) {
               this._pewterGuideCooldown = 2.0;
-              this.keys.clear();
+              input.releaseAll();
               this.trainer.root.position.copy(this.trainerPos);
               this.trainer.root.rotation.y = this.trainerYaw;
               this.trainer.play('Idle');
@@ -7378,7 +7365,7 @@ uniform float uGrassSwayAmp;`
           });
 
           if (guardTriggered) {
-            this.keys.clear();
+            input.releaseAll();
             if (this._guardCooldown <= 0) {
               this._guardCooldown = 1.6;
               this.trainer.root.position.copy(this.trainerPos);
@@ -7551,7 +7538,7 @@ uniform float uGrassSwayAmp;`
         const ddz = pz - nz;
         if (ddx * ddx + ddz * ddz < 0.7225) {
           this.doorCooldown = 0.85;
-          this.keys.clear();
+          input.releaseAll();
           this.callbacks.onEnterInterior?.(d);
           return;
         }
@@ -8097,7 +8084,7 @@ uniform float uGrassSwayAmp;`
 
   _triggerTrainerSightAlert(t) {
     this._trainerAlertPending = true;
-    this.keys.clear();
+    input.releaseAll();
     this.trainer?.play('Idle');
     if (!t.inst) this._ensureEntityModel(t);
 

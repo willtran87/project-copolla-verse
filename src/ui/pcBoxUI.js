@@ -3,6 +3,22 @@ import { ITEMS } from '../data/items.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import * as trainersData from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor, navTargets } from './kbFocusNav.js';
+
+const PC_ROW_SEL = '.pc-slot, .pc-item-row';
+
+/** Keyboard targets inside one PC row: the row itself (if selectable) then its buttons. */
+function pcRowParts(row) {
+  const parts = navTargets(row, 'button');
+  if (row.dataset.selectParty != null || row.dataset.selectBox != null) parts.unshift(row);
+  return parts;
+}
+
+function pcRowsIn(container) {
+  if (!container) return [];
+  return [...container.querySelectorAll(PC_ROW_SEL)].filter((r) => pcRowParts(r).length > 0);
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -82,6 +98,20 @@ export class PCBoxUI {
     this.selectedBoxIdx = null;
     this.pendingRelease = null; // { source: 'party' | 'box', idx: number }
     this.notice = 'Copolla PC Terminal ready! Manage Copollamons, Item Storage, Prof. Joe ratings & Hall of Fame.';
+    this._popLayer = null;
+    this._kbSaved = false;
+    this._kbSavedKey = null;
+    this._kb = new KbCursor(
+      () => this.el,
+      '.pc-card button, .pc-card [data-select-party], .pc-card [data-select-box]',
+      {
+        preferred: () =>
+          this.el.querySelector('.pc-card [data-select-party]') ||
+          this.el.querySelector('.pc-card .pc-item-row button') ||
+          this.el.querySelector('[data-pc-tab].active'),
+      }
+    ).trackPointer();
+    this._onKey = (e, ctx) => this._handleKey(e, ctx);
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -93,6 +123,11 @@ export class PCBoxUI {
 
   open(state, tab = 'joes_pc') {
     this.isOpen = true;
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('pcBox', this._onKey, { isActive: () => this.isOpen });
+    this._kb.reset();
+    this._kbSaved = false;
+    this._kbSavedKey = null;
     this.state = state;
     this.activeTab = tab || 'joes_pc';
     this.selectedPartyIdx = null;
@@ -106,9 +141,80 @@ export class PCBoxUI {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.pendingRelease = null;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
+  }
+
+  _handleKey(e, ctx) {
+    if (!this.isOpen) return;
+    if (ctx.code === 'Tab') {
+      e.preventDefault();
+      return;
+    }
+    if (ctx.is('cancel')) {
+      e.preventDefault();
+      audio.playSelect?.();
+      // Back out one step: release prompt -> swap selection -> close.
+      if (this.pendingRelease) {
+        this.pendingRelease = null;
+        this.render(this.state);
+      } else if (this.selectedPartyIdx !== null || this.selectedBoxIdx !== null) {
+        this.selectedPartyIdx = null;
+        this.selectedBoxIdx = null;
+        this.render(this.state);
+      } else {
+        this.close();
+      }
+    } else if (ctx.is('confirm')) {
+      e.preventDefault();
+      this._kb.activate();
+    } else if (ctx.isDirection()) {
+      e.preventDefault();
+      this._moveKb(ctx);
+    }
+  }
+
+  /**
+   * Row-aware cursor movement: inside a party/box/item row, left/right walks the row's controls
+   * and then hops to the other column; up/down keeps the same control in the next row.
+   */
+  _moveKb(ctx) {
+    const cur = this._kb.current();
+    const row = cur?.closest(PC_ROW_SEL);
+    if (!row) {
+      this._kb.move(ctx);
+      return;
+    }
+    const parts = pcRowParts(row);
+    const sub = Math.max(0, parts.indexOf(cur));
+    const col = row.closest('.pc-col') || row.parentElement;
+    if (ctx.dx) {
+      const ns = sub + ctx.dx;
+      if (ns >= 0 && ns < parts.length) {
+        this._kb.focus(parts[ns]);
+        return;
+      }
+      const cols = [...this.el.querySelectorAll('.pc-col')];
+      const other = cols[cols.indexOf(col) + ctx.dx];
+      const rows = pcRowsIn(other);
+      if (rows.length) {
+        const ri = pcRowsIn(col).indexOf(row);
+        const tp = pcRowParts(rows[Math.min(Math.max(0, ri), rows.length - 1)]);
+        this._kb.focus(ctx.dx > 0 ? tp[0] : tp[tp.length - 1]);
+      }
+      return;
+    }
+    const rows = pcRowsIn(col);
+    const nr = rows.indexOf(row) + ctx.dy;
+    if (nr >= 0 && nr < rows.length) {
+      const tp = pcRowParts(rows[nr]);
+      this._kb.focus(tp[Math.min(sub, tp.length - 1)]);
+    } else if (ctx.dy < 0) {
+      this._kb.move(ctx); // up out of the list: tabs / header buttons
+    }
   }
 
   _wouldLeaveNoConsciousParty(removeIdx, replacementMon = null) {
@@ -894,5 +1000,22 @@ export class PCBoxUI {
       audio.playSelect?.();
       this.handlers.onOpenDiploma?.();
     });
+
+    // Keyboard cursor: a release prompt grabs it (on the safe "Cancel"); afterwards it returns.
+    const cancelRelease = this.pendingRelease ? this.el.querySelector('[data-cancel-release]') : null;
+    if (cancelRelease) {
+      if (!this._kbSaved) {
+        this._kbSaved = true;
+        this._kbSavedKey = this._kb._key;
+      }
+      this._kb.focus(cancelRelease);
+    } else {
+      if (this._kbSaved) {
+        this._kb._key = this._kbSavedKey;
+        this._kbSaved = false;
+        this._kbSavedKey = null;
+      }
+      this._kb.restore();
+    }
   }
 }

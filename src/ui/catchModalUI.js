@@ -1,6 +1,7 @@
 import { SPECIES, getDisplayName } from '../data/creatures.js';
 import { TYPE_COLORS } from '../data/types.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 
 const NICKNAME_PRESETS = ['JOE JR.', 'LIL JOE', 'SUPER JOE', 'COOL JOE', 'CHILL JOE', 'PRIME JOE'];
 
@@ -195,59 +196,53 @@ export class CatchModalUI {
     this._timers = [];
     this._seqId = 0;
 
-    this._onKeyDown = (e) => {
+    // Keys arrive through the input router: layer pushed in open(), popped in close().
+    this._popLayer = null;
+    this._onKeyDown = (e, ctx) => {
       if (!this.isOpen) return;
-      const isActionKey =
-        e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space' || e.code === 'Escape';
+      const isActionKey = ctx.isAny('confirm', 'cancel');
       if (isActionKey && performance.now() < this._inputUnlockAt) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         return;
       }
       if (this.stage === 'dex') {
         if (isActionKey) {
           e.preventDefault();
-          e.stopImmediatePropagation();
           this._advanceFromDex();
         }
         return;
       }
       const total = 1 + NICKNAME_PRESETS.length;
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      if (ctx.is('up')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         const next = this.focusIdx === 0 ? total - 1 : this.focusIdx <= 2 ? 0 : this.focusIdx - 2;
         this._setFocus(next);
-      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      } else if (ctx.is('down')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         const next = this.focusIdx === 0 ? 1 : this.focusIdx + 2 < total ? this.focusIdx + 2 : 0;
         this._setFocus(next);
-      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      } else if (ctx.is('left')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         this._setFocus((this.focusIdx - 1 + total) % total);
-      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      } else if (ctx.is('right')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         this._setFocus((this.focusIdx + 1) % total);
-      } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
+      } else if (ctx.is('confirm')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         audio.playSelect?.();
         if (this.focusIdx === 0) {
           this._finish(null);
         } else {
           this._finish(NICKNAME_PRESETS[this.focusIdx - 1] ?? null);
         }
-      } else if (e.code === 'Escape') {
+      } else if (ctx.is('cancel')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         audio.playSelect?.();
         this._finish(null);
+      } else if (ctx.code === 'Tab') {
+        e.preventDefault();
       }
     };
-    window.addEventListener('keydown', this._onKeyDown);
   }
 
   _clearTimers() {
@@ -289,6 +284,8 @@ export class CatchModalUI {
     this.focusIdx = 0;
     this.isOpen = true;
     this.el.classList.remove('hidden');
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('catchModal', this._onKeyDown, { isActive: () => this.isOpen });
 
     if (this.isNewSpecies) {
       this.stage = 'dex';
@@ -307,6 +304,8 @@ export class CatchModalUI {
 
   close() {
     this._clearTimers();
+    this._popLayer?.();
+    this._popLayer = null;
     if (!this.isOpen) return;
     this.isOpen = false;
     this.el.classList.add('hidden');

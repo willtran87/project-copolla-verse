@@ -1,6 +1,8 @@
 import { createCreatureInstance, getDisplayName } from '../data/creatures.js';
 import { addCreatureToCollection } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor, clearKbFocus } from './kbFocusNav.js';
 import { getItemIconUrl } from '../data/items.js';
 
 const REEL_SYMBOLS = ['😀', '7️⃣', '🔴', '🔥', '⚡'];
@@ -143,6 +145,34 @@ export class SlotsUI {
     this._autoStopTimer = null;
     this._payoutTimer = null;
     this._pendingPayout = 0;
+    this._popLayer = null;
+    this._kb = new KbCursor(() => this.el, '.slots-card button', {
+      preferred: () => this.el.querySelector('#btn-slot-spin:not([disabled])'),
+    }).trackPointer();
+    this._onKey = (e, ctx) => {
+      if (!this.isOpen) return;
+      if (ctx.code === 'Tab') {
+        e.preventDefault();
+        return;
+      }
+      if (this._isAnySpinning()) {
+        // Reels running: confirm stops the next reel; nothing else (can't leave mid-spin).
+        if (ctx.isAny('confirm', 'cancel') || ctx.isDirection()) e.preventDefault();
+        if (ctx.is('confirm')) this._stopNext();
+        return;
+      }
+      if (ctx.is('cancel')) {
+        e.preventDefault();
+        audio.playSelect?.();
+        this.close();
+      } else if (ctx.is('confirm')) {
+        e.preventDefault();
+        this._kb.activate();
+      } else if (ctx.isDirection()) {
+        e.preventDefault();
+        this._kb.move(ctx);
+      }
+    };
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el && !this._isAnySpinning()) {
@@ -155,6 +185,9 @@ export class SlotsUI {
   open(state, tab = 'slots') {
     this._clearTimers();
     this.isOpen = true;
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('slots', this._onKey, { isActive: () => this.isOpen });
+    this._kb.reset();
     this.state = state;
     if (this.state && !Number.isFinite(Number(this.state.coins))) {
       this.state.coins = 0;
@@ -172,6 +205,8 @@ export class SlotsUI {
     this._clearTimers();
     this.reelSpinning = [false, false, false];
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
   }
@@ -630,5 +665,8 @@ export class SlotsUI {
     this.el.querySelectorAll('[data-redeem-prize]').forEach((btn) => {
       btn.addEventListener('click', () => this._redeemPrize(btn.dataset.redeemPrize));
     });
+    // While the reels spin, confirm means "stop next reel", so hide the cursor until they stop.
+    if (spinning) clearKbFocus(this.el);
+    else this._kb.restore();
   }
 }

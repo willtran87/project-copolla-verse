@@ -1,4 +1,5 @@
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 import { BADGE_LIST } from '../data/trainers.js';
 
 function escapeHtml(str) {
@@ -30,39 +31,35 @@ export class StartMenuUI {
       }
     });
 
-    // Capture phase + stopImmediatePropagation: the key that picks SAVE/EXIT must not
-    // also reach the overworld/interior listeners (which would enter the faced door or
-    // talk to the faced NPC once the menu has closed).
-    this._onKeyDown = (e) => {
+    // Keys arrive through the input router (layer pushed in open(), popped in close()), so
+    // the key that picks SAVE/EXIT can't also reach the world once the menu has closed.
+    this._popLayer = null;
+    this._onKeyDown = (e, ctx) => {
       if (!this.isOpen) return;
       const btns = this.el.querySelectorAll('.start-menu-item');
       const count = btns.length || 9;
-      const consume = () => {
+      if (ctx.is('down')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
-      };
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-        consume();
         this.focusIdx = (this.focusIdx + 1) % count;
         this._syncFocusClass();
         audio.playSelect?.();
-      } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
-        consume();
+      } else if (ctx.is('up')) {
+        e.preventDefault();
         this.focusIdx = (this.focusIdx + count - 1) % count;
         this._syncFocusClass();
         audio.playSelect?.();
-      } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space' || e.code === 'KeyZ') {
-        consume();
-        if (e.repeat) return;
+      } else if (ctx.is('confirm')) {
+        e.preventDefault();
+        if (ctx.repeat) return;
         btns[this.focusIdx]?.click();
-      } else if (e.code === 'Escape' || e.code === 'KeyM' || e.code === 'KeyX') {
-        consume();
-        if (e.repeat) return;
+      } else if (ctx.isAny('cancel', 'menu')) {
+        e.preventDefault();
         audio.playSelect?.();
         this.close();
+      } else if (ctx.code === 'Tab') {
+        e.preventDefault();
       }
     };
-    window.addEventListener('keydown', this._onKeyDown, true);
   }
 
   open(state = null) {
@@ -70,6 +67,8 @@ export class StartMenuUI {
     this.isOpen = true;
     this.focusIdx = 0;
     this.el.classList.remove('hidden');
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('startMenu', this._onKeyDown, { isActive: () => this.isOpen });
     audio.playMenuOpen?.() ?? audio.playSelect?.();
     this.render();
   }
@@ -77,6 +76,8 @@ export class StartMenuUI {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
   }

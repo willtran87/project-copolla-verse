@@ -15,6 +15,7 @@ import {
 } from '../data/pokeredWorldGrid.js';
 import { getPokeredGridCanvas } from '../world/minimap.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 
 const ZONE_BY_ID = new Map((KANTO_ENCOUNTER_ZONES || []).map((z) => [z.id, z]));
 const TOWN_RECT_IDS = new Set([
@@ -132,44 +133,31 @@ export class TownMapUI {
       }
     });
 
-    this._onKeyDown = (e) => {
+    // Keys arrive through the input router: layer pushed in open(), popped in close().
+    this._popLayer = null;
+    this._onKeyDown = (e, ctx) => {
       if (!this.isOpen) return;
-
-      if (e.code === 'Escape' || e.key === 'Escape') {
+      if (ctx.is('cancel')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         audio.playSelect?.();
         this.close();
         return;
       }
-
-      if (e.code === 'Enter' || e.key === 'Enter') {
+      if (ctx.is('confirm')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         const loc = MAP_LOCATIONS.find((l) => l.id === this.selectedId);
         if (loc && this._canFlyTo(loc)) {
           this._flyToLocation(loc);
         }
         return;
       }
-
-      const dirMap = {
-        ArrowUp: [0, -1],
-        ArrowDown: [0, 1],
-        ArrowLeft: [-1, 0],
-        ArrowRight: [1, 0],
-      };
-      const dir = dirMap[e.code] || dirMap[e.key];
-      if (dir) {
+      if (ctx.dx || ctx.dy) {
         e.preventDefault();
-        e.stopImmediatePropagation();
-        this._navigateDirection(dir[0], dir[1]);
+        this._navigateDirection(ctx.dx, ctx.dy);
+        return;
       }
+      if (ctx.code === 'Tab' || ctx.isAny('menu', 'bag', 'dex')) e.preventDefault();
     };
-
-    if (typeof window !== 'undefined') {
-      window.addEventListener('keydown', this._onKeyDown, true);
-    }
   }
 
   _navigateDirection(dx, dz) {
@@ -249,12 +237,16 @@ export class TownMapUI {
     this.selectedId = closest.id;
 
     this.el.classList.remove('hidden');
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('townMap', this._onKeyDown, { isActive: () => this.isOpen });
     this.render();
   }
 
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
   }

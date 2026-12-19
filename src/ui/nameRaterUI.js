@@ -1,6 +1,8 @@
 import { SPECIES, getDisplayName } from '../data/creatures.js';
 import { TYPE_COLORS } from '../data/types.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor } from './kbCursor.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -170,18 +172,15 @@ export class NameRaterUI {
       }
     });
 
-    this._onKeyDown = (e) => {
-      if (!this.isOpen) return;
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        audio.playSelect?.();
-        this.close();
-      }
-    };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('keydown', this._onKeyDown);
-    }
+    // Keyboard: routed through the input router (layer pushed in open(), popped in close(),
+    // with textEntry so Enter in the nickname box saves). Escape in the box leaves the box
+    // (cursor mode: arrows pick a party member / button); Escape again closes.
+    this._popLayer = null;
+    this._cursor = new KbCursor({
+      root: () => this.el,
+      selector: '[data-nr-idx], #nr-nickname-input, #btn-nr-reset, #btn-nr-cancel, #btn-nr-save, #btn-nr-close',
+    });
+    this._onKeyDown = (e, ctx) => this._handleKey(e, ctx);
   }
 
   _getSpeciesName(mon) {
@@ -208,6 +207,12 @@ export class NameRaterUI {
         ? 'Select a party Copollamon, enter a new nickname (max 12 chars), or reset to its species name.'
         : 'You have no Copollamon in your party to rename!';
     this.el.classList.remove('hidden');
+    this._cursor.clear();
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('nameRater', this._onKeyDown, {
+      isActive: () => this.isOpen,
+      textEntry: true,
+    });
     this.render(state);
     this._focusInput();
   }
@@ -215,17 +220,61 @@ export class NameRaterUI {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.el.classList.add('hidden');
     this.callbacks.onClose?.();
   }
 
   _focusInput() {
-    const input = this.el.querySelector('#nr-nickname-input');
-    if (input) {
-      input.focus({ preventScroll: true });
-      const len = input.value.length;
-      input.setSelectionRange?.(len, len);
+    const inputEl = this.el.querySelector('#nr-nickname-input');
+    if (inputEl) {
+      inputEl.focus({ preventScroll: true });
+      const len = inputEl.value.length;
+      inputEl.setSelectionRange?.(len, len);
+      this._cursor.set(inputEl, { land: false, scroll: false });
     }
+  }
+
+  /**
+   * Name Rater keys. In the nickname box: typing is native, Enter saves, Escape leaves the box.
+   * Outside it: arrows move the cursor over party members / box / buttons, Confirm activates
+   * (picking a member or the box returns to typing), Cancel closes.
+   */
+  _handleKey(e, ctx) {
+    if (!this.isOpen) return;
+    if (ctx.textEntry) {
+      e.preventDefault();
+      if (ctx.is('confirm')) {
+        this._saveNickname();
+        return;
+      }
+      e.target?.blur?.();
+      this._cursor.set(this.el.querySelector('#nr-nickname-input'), { land: false, scroll: false });
+      return;
+    }
+    if (ctx.is('cancel')) {
+      e.preventDefault();
+      audio.playSelect?.();
+      this.close();
+      return;
+    }
+    if (ctx.dx || ctx.dy) {
+      e.preventDefault();
+      if (!this._cursor.current()) this._cursor.ensure();
+      else if (this._cursor.moveSpatial(ctx.dx, ctx.dy)) audio.playSelect?.();
+      return;
+    }
+    if (ctx.is('confirm')) {
+      e.preventDefault();
+      if (!this._cursor.current()) {
+        this._cursor.ensure();
+        return;
+      }
+      this._cursor.activate();
+      return;
+    }
+    if (ctx.code === 'Tab' || ctx.isAny('menu', 'bag', 'dex')) e.preventDefault();
   }
 
   _selectParty(idx) {
@@ -249,9 +298,9 @@ export class NameRaterUI {
     this._pendingReset = true;
     this.draftName = speciesName.slice(0, 12);
     audio.playSelect?.();
-    const input = this.el.querySelector('#nr-nickname-input');
-    if (input) {
-      input.value = this.draftName;
+    const inputEl = this.el.querySelector('#nr-nickname-input');
+    if (inputEl) {
+      inputEl.value = this.draftName;
       const counter = this.el.querySelector('#nr-char-count');
       if (counter) counter.textContent = `${this.draftName.length} / 12`;
       this._focusInput();
@@ -267,8 +316,8 @@ export class NameRaterUI {
     if (!mon) return;
 
     const speciesName = this._getSpeciesName(mon);
-    const input = this.el.querySelector('#nr-nickname-input');
-    const raw = input ? input.value : this.draftName;
+    const inputEl = this.el.querySelector('#nr-nickname-input');
+    const raw = inputEl ? inputEl.value : this.draftName;
     const trimmed = String(raw ?? '').trim().slice(0, 12);
 
     const isReset =
@@ -446,14 +495,6 @@ export class NameRaterUI {
       const counter = this.el.querySelector('#nr-char-count');
       if (counter) counter.textContent = `${this.draftName.length} / 12`;
     });
-    inputEl?.addEventListener('keydown', (e) => {
-      // Typing in the box must not reach window-level world listeners (they preventDefault
-      // Space and treat F/Enter as "interact"). Escape still bubbles so the overlay closes.
-      if (e.key !== 'Escape') e.stopPropagation();
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        this._saveNickname();
-      }
-    });
+    this._cursor.sync();
   }
 }

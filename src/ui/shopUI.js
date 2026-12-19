@@ -1,5 +1,7 @@
 import * as itemsData from '../data/items.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor } from './kbFocusNav.js';
 
 const { ITEMS, SHOP_ITEM_IDS, getItemIconUrl } = itemsData;
 
@@ -45,6 +47,15 @@ export class ShopUI {
     this.shopTitle = '🏪 Copolla Joe-Mart';
     this.customItemIds = null;
     this.feedbackMsg = '';
+    /** Keyboard quantity picker: { itemId, mode: 'buy'|'sell', n } while choosing a quantity. */
+    this._qty = null;
+    this._popLayer = null;
+    this._kb = new KbCursor(
+      () => this.el,
+      '.shop-card [data-shop-mode], .shop-card [data-shop-filter], .shop-card #btn-close-shop, .shop-card [data-shop-row]',
+      { preferred: () => this.el.querySelector('[data-shop-row]') || this.el.querySelector('[data-shop-mode].active') }
+    ).trackPointer();
+    this._onKey = (e, ctx) => this._handleKey(e, ctx);
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -56,6 +67,10 @@ export class ShopUI {
 
   open(state, opts = {}) {
     this.isOpen = true;
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('shop', this._onKey, { isActive: () => this.isOpen });
+    this._kb.reset();
+    this._qty = null;
     this.state = state;
     this.activeMode = 'buy';
     this.activeFilter = 'all';
@@ -76,8 +91,104 @@ export class ShopUI {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
+    this._qty = null;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
+  }
+
+  /** Largest quantity the keyboard picker allows for an item in the current mode. */
+  _maxQty(itemId, mode) {
+    const item = ITEMS[itemId];
+    if (!item) return 1;
+    if (mode === 'sell') return Math.max(1, Math.min(99, this._getOwned(itemId)));
+    const money = this.state?.money ?? 0;
+    return Math.max(1, Math.min(99, Math.floor(money / Math.max(1, item.price || 1))));
+  }
+
+  _openQty(itemId) {
+    const item = ITEMS[itemId];
+    if (!item) return;
+    audio.playSelect?.();
+    this._qty = { itemId, mode: this.activeMode, n: 1 };
+    this.render(this.state);
+  }
+
+  _confirmQty() {
+    const q = this._qty;
+    if (!q) return;
+    this._qty = null;
+    if (q.mode === 'sell') this._trySell(q.itemId, q.n);
+    else this._tryBuy(q.itemId, q.n);
+  }
+
+  _qtyHtml(itemId, unitPrice) {
+    const q = this._qty;
+    if (!q || q.itemId !== itemId || q.mode !== this.activeMode) return '';
+    const verb = q.mode === 'sell' ? 'Sell' : 'Buy';
+    const total = unitPrice * q.n;
+    return `
+      <div class="shop-qty-picker kb-qty" role="spinbutton" aria-valuenow="${q.n}" aria-label="Quantity">
+        <button type="button" class="mini-btn" data-qty-step="-1" aria-label="Less">◀</button>
+        <span class="shop-qty-value">×${q.n}</span>
+        <button type="button" class="mini-btn" data-qty-step="1" aria-label="More">▶</button>
+        <span class="muted">${q.mode === 'sell' ? '+' : ''}₽${total.toLocaleString()}</span>
+        <button type="button" class="action-btn primary-cta" data-qty-ok="1">${verb}</button>
+      </div>
+      <div class="muted" style="font-size:10.5px">←/→ ±1 • ↑/↓ ±10 • Enter ${verb.toLowerCase()} • Esc back</div>
+    `;
+  }
+
+  _stepQty(delta) {
+    const q = this._qty;
+    if (!q) return;
+    const max = this._maxQty(q.itemId, q.mode);
+    let n = q.n + delta;
+    if (n > max) n = delta === 1 ? 1 : max; // ±1 wraps, ±10 clamps
+    if (n < 1) n = delta === -1 ? max : 1;
+    if (n !== q.n) {
+      q.n = n;
+      audio.playSelect?.();
+      this.render(this.state);
+    }
+  }
+
+  _handleKey(e, ctx) {
+    if (!this.isOpen) return;
+    if (ctx.code === 'Tab') {
+      e.preventDefault();
+      return;
+    }
+    if (this._qty) {
+      if (ctx.is('cancel')) {
+        e.preventDefault();
+        audio.playSelect?.();
+        this._qty = null;
+        this.render(this.state);
+      } else if (ctx.is('confirm')) {
+        e.preventDefault();
+        this._confirmQty();
+      } else if (ctx.isDirection()) {
+        e.preventDefault();
+        if (ctx.dx) this._stepQty(ctx.dx);
+        else this._stepQty(ctx.dy < 0 ? 10 : -10);
+      }
+      return;
+    }
+    if (ctx.is('cancel')) {
+      e.preventDefault();
+      audio.playSelect?.();
+      this.close();
+    } else if (ctx.is('confirm')) {
+      e.preventDefault();
+      const cur = this._kb.current() || this._kb.restore();
+      if (cur?.dataset?.shopRow) this._openQty(cur.dataset.shopRow);
+      else cur?.click();
+    } else if (ctx.isDirection()) {
+      e.preventDefault();
+      this._kb.move(ctx);
+    }
   }
 
   _getOwned(itemId) {
@@ -198,7 +309,7 @@ export class ShopUI {
               const badge = this._getItemBadge(item);
 
               return `
-          <div class="shop-item-row">
+          <div class="shop-item-row" data-shop-row="${escapeHtml(id)}">
             <div class="shop-item-icon">${renderItemIconHtml(item.id, item.name, badge.icon)}</div>
             <div class="shop-item-info">
               <div class="shop-item-top">
@@ -214,6 +325,7 @@ export class ShopUI {
                 <button type="button" class="action-btn secondary" data-buy="${escapeHtml(id)}" data-qty="1" ${canBuy1 ? '' : 'disabled'}>Buy ×1</button>
                 <button type="button" class="action-btn" data-buy="${escapeHtml(id)}" data-qty="5" ${canBuy5 ? '' : 'disabled'}>×5 (₽${(item.price * 5).toLocaleString()})</button>
               </div>
+              ${this._qtyHtml(id, item.price)}
             </div>
           </div>
         `;
@@ -275,7 +387,7 @@ export class ShopUI {
         const multiQty = owned >= 5 ? 5 : owned;
 
         return `
-          <div class="shop-item-row">
+          <div class="shop-item-row" data-shop-row="${escapeHtml(id)}">
             <div class="shop-item-icon">${renderItemIconHtml(item.id, item.name, badge.icon)}</div>
             <div class="shop-item-info">
               <div class="shop-item-top">
@@ -295,6 +407,7 @@ export class ShopUI {
                     : ''
                 }
               </div>
+              ${this._qtyHtml(id, sellPrice)}
             </div>
           </div>
         `;
@@ -343,6 +456,7 @@ export class ShopUI {
     this.el.querySelectorAll('[data-shop-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         audio.playSelect?.();
+        this._qty = null;
         this.activeMode = btn.dataset.shopMode;
         this.feedbackMsg =
           this.activeMode === 'sell'
@@ -354,19 +468,27 @@ export class ShopUI {
     this.el.querySelectorAll('[data-shop-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
         audio.playSelect?.();
+        this._qty = null;
         this.activeFilter = btn.dataset.shopFilter;
         this.render(this.state);
       });
     });
     this.el.querySelectorAll('[data-buy]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        this._qty = null;
         this._tryBuy(btn.dataset.buy, Number(btn.dataset.qty));
       });
     });
     this.el.querySelectorAll('[data-sell]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        this._qty = null;
         this._trySell(btn.dataset.sell, Number(btn.dataset.qty));
       });
     });
+    this.el.querySelectorAll('[data-qty-step]').forEach((btn) => {
+      btn.addEventListener('click', () => this._stepQty(Number(btn.dataset.qtyStep)));
+    });
+    this.el.querySelector('[data-qty-ok]')?.addEventListener('click', () => this._confirmQty());
+    this._kb.restore();
   }
 }

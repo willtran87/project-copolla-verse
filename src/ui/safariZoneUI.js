@@ -1,6 +1,8 @@
 import { SPECIES } from '../data/creatures.js';
 import { TYPE_COLORS } from '../data/types.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor } from './kbCursor.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -199,30 +201,37 @@ export class SafariZoneUI {
     this.encounter = null;
     this.statusMsg = '';
 
-    this._onKeyDown = (e) => {
+    // Keyboard: routed through the input router (layer pushed in openEncounter(), popped in
+    // closeEncounter()). Arrows move a cursor over the 2x2 action grid, Confirm acts, 1-4 are
+    // hotkeys, Cancel runs.
+    this._popLayer = null;
+    this._cursor = new KbCursor({
+      root: () => this.el,
+      selector: '[data-sz-action]',
+      includeDisabled: true,
+    });
+    this._onKeyDown = (e, ctx) => {
       if (!this.isOpen || !this.encounter) return;
-      const key = e.key;
-      if (key === '1') {
+      const hotkeys = { Digit1: 'ball', Digit2: 'bait', Digit3: 'rock', Digit4: 'run' };
+      if (hotkeys[ctx.code]) {
         e.preventDefault();
-        this._triggerAction('ball');
-      } else if (key === '2') {
+        this._triggerAction(hotkeys[ctx.code]);
+      } else if (ctx.is('cancel')) {
         e.preventDefault();
-        this._triggerAction('bait');
-      } else if (key === '3') {
-        e.preventDefault();
-        this._triggerAction('rock');
-      } else if (key === '4') {
-        e.preventDefault();
-        this._triggerAction('run');
-      } else if (key === 'Escape') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
         this._triggerAction('run', true);
+      } else if (ctx.dx || ctx.dy) {
+        e.preventDefault();
+        if (!this._cursor.current()) this._cursor.ensure();
+        else if (this._cursor.moveSpatial(ctx.dx, ctx.dy)) audio.playSelect?.();
+      } else if (ctx.is('confirm')) {
+        e.preventDefault();
+        const el = this._cursor.current() || this._cursor.ensure();
+        const action = el?.dataset?.szAction;
+        if (action) this._triggerAction(action);
+      } else if (ctx.code === 'Tab' || ctx.isAny('menu', 'bag', 'dex')) {
+        e.preventDefault();
       }
     };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('keydown', this._onKeyDown);
-    }
   }
 
   showHud({ steps = 0, maxSteps = 500, balls = 30 } = {}) {
@@ -284,6 +293,9 @@ export class SafariZoneUI {
     this.statusMsg = `Wild ${resolved.name} appeared! Throw a Safari Ball, Bait, or Rock!`;
     this.isOpen = true;
     this.el.classList.remove('hidden');
+    this._cursor.clear();
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('safariEncounter', this._onKeyDown, { isActive: () => this.isOpen });
     this._renderEncounter();
   }
 
@@ -315,6 +327,8 @@ export class SafariZoneUI {
   closeEncounter() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.encounter = null;
     this.el.classList.add('hidden');
     this.callbacks.onClose?.();
@@ -425,5 +439,7 @@ export class SafariZoneUI {
         this._triggerAction(btn.dataset.szAction);
       });
     });
+    if (this._cursor.key) this._cursor.sync();
+    else this._cursor.ensure();
   }
 }

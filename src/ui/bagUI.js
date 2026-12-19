@@ -4,6 +4,8 @@ import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { BADGES, BADGE_LIST } from '../data/trainers.js';
 import { HM_REQUIREMENTS } from '../data/kantoMapData.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor } from './kbCursor.js';
 
 const { ITEMS, ITEM_LIST, getItemIconUrl } = itemsData;
 const {
@@ -62,28 +64,18 @@ export class BagUI {
       }
     });
 
-    this._onKeyDown = (e) => {
-      if (!this.isOpen) return;
-      const tabs = ['balls', 'medicine', 'stones', 'tms', 'key', 'treasure'];
-      let nextTab = null;
-      if (e.code === 'ArrowRight') {
-        nextTab = tabs[(tabs.indexOf(this.activeTab) + 1) % tabs.length];
-      } else if (e.code === 'ArrowLeft') {
-        nextTab = tabs[(tabs.indexOf(this.activeTab) + tabs.length - 1) % tabs.length];
-      } else if (/^Digit[1-6]$/.test(e.code)) {
-        nextTab = tabs[Number(e.code.slice(5)) - 1];
-      }
-      if (nextTab && nextTab !== this.activeTab) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        audio.playSelect?.();
-        this.activeTab = nextTab;
-        this.selectedItemId = null;
-        this.feedback = this._defaultFeedbackForTab(nextTab);
-        this.render(this.state);
-      }
-    };
-    window.addEventListener('keydown', this._onKeyDown);
+    // Keyboard: routed through the input router (layer pushed in open(), popped in close()).
+    // Two cursor zones: the left item column and the right party column ("Use"/"Teach" buttons).
+    this._kbZone = 'items';
+    this._popLayer = null;
+    this._cursor = new KbCursor({
+      root: () => this.el,
+      selector: () =>
+        this._kbZone === 'party'
+          ? '.bag-party-col button:not([disabled])'
+          : '.bag-items-col button:not([disabled])',
+    });
+    this._onKeyDown = (e, ctx) => this._handleKey(e, ctx);
   }
 
   open(state, tab = null) {
@@ -92,15 +84,120 @@ export class BagUI {
     if (tab) this.activeTab = tab;
     this.selectedItemId = null;
     this.feedback = this._defaultFeedbackForTab(this.activeTab);
+    this._kbZone = 'items';
+    this._cursor.clear();
     this.el.classList.remove('hidden');
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('bag', this._onKeyDown, { isActive: () => this.isOpen });
     this.render(state);
   }
 
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
+  }
+
+  _switchTab(nextTab) {
+    if (!nextTab || nextTab === this.activeTab) return;
+    audio.playSelect?.();
+    this.activeTab = nextTab;
+    this.selectedItemId = null;
+    this.feedback = this._defaultFeedbackForTab(nextTab);
+    this._kbZone = 'items';
+    this._cursor.clear();
+    this.render(this.state);
+  }
+
+  /**
+   * Bag keys: Left/Right (or 1-6) switch pocket; Up/Down move in the current column; Confirm
+   * uses the focused button (picking an item jumps to the party column); Cancel backs out of
+   * the party column, then closes; B (bag) closes.
+   */
+  _handleKey(e, ctx) {
+    if (!this.isOpen) return;
+    const tabs = ['balls', 'medicine', 'stones', 'tms', 'key', 'treasure'];
+    if (ctx.is('bag')) {
+      e.preventDefault();
+      audio.playSelect?.();
+      this.close();
+      return;
+    }
+    if (ctx.is('cancel')) {
+      e.preventDefault();
+      audio.playSelect?.();
+      if (this._kbZone === 'party') {
+        const selectedId = this.selectedItemId;
+        this._kbZone = 'items';
+        this.selectedItemId = null;
+        this.feedback = this._defaultFeedbackForTab(this.activeTab);
+        this.render(this.state);
+        const back = selectedId ? this.el.querySelector(`[data-bag-item="${CSS.escape(selectedId)}"]`) : null;
+        this._cursor.set(back, { land: false });
+        this._cursor.ensure();
+        return;
+      }
+      this.close();
+      return;
+    }
+    if (/^Digit[1-6]$/.test(ctx.code)) {
+      e.preventDefault();
+      this._switchTab(tabs[Number(ctx.code.slice(5)) - 1]);
+      return;
+    }
+    if (ctx.is('left') || ctx.is('right')) {
+      e.preventDefault();
+      if (this._kbZone === 'party') {
+        if (ctx.is('left')) {
+          this._kbZone = 'items';
+          const back = this.selectedItemId
+            ? this.el.querySelector(`[data-bag-item="${CSS.escape(this.selectedItemId)}"]`)
+            : null;
+          this._cursor.set(back, { land: false });
+          this._cursor.ensure();
+          audio.playSelect?.();
+        }
+        return;
+      }
+      const delta = ctx.is('right') ? 1 : -1;
+      this._switchTab(tabs[(tabs.indexOf(this.activeTab) + delta + tabs.length) % tabs.length]);
+      return;
+    }
+    if (ctx.is('up') || ctx.is('down')) {
+      e.preventDefault();
+      if (!this._cursor.current()) this._cursor.ensure();
+      else this._cursor.move(ctx.is('down') ? 1 : -1);
+      audio.playSelect?.();
+      return;
+    }
+    if (ctx.is('confirm')) {
+      e.preventDefault();
+      if (!this._cursor.current()) {
+        this._cursor.ensure();
+        return;
+      }
+      const prevSelected = this.selectedItemId;
+      const el = this._cursor.activate();
+      if (!el || !this.isOpen) return;
+      if (el.matches('[data-bag-item]') && this.selectedItemId && this.selectedItemId !== prevSelected) {
+        const target = this.el.querySelector('.bag-party-col button:not([disabled])');
+        const useBtn = this.el.querySelector('#btn-bag-use-repel, #btn-bag-use-escape-rope');
+        if (target) {
+          this._kbZone = 'party';
+          this._cursor.set(target, { land: false });
+        } else if (useBtn) {
+          this._cursor.set(useBtn, { land: false });
+        }
+      } else if (this._kbZone === 'party' && !this.el.querySelector('.bag-party-col button:not([disabled])')) {
+        this._kbZone = 'items';
+        this._cursor.ensure();
+      }
+      return;
+    }
+    if (ctx.code === 'Tab' || ctx.is('dex') || ctx.is('menu')) e.preventDefault();
   }
 
   _defaultFeedbackForTab(tab) {
@@ -1103,5 +1200,11 @@ export class BagUI {
         this._applyTm(this.selectedItemId, Number(btn.dataset.teachTm));
       });
     });
+
+    if (this._kbZone === 'party' && !this.el.querySelector('.bag-party-col button:not([disabled])')) {
+      this._kbZone = 'items';
+    }
+    if (this._cursor.current() || this._cursor.key) this._cursor.sync();
+    else this._cursor.ensure();
   }
 }

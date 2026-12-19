@@ -2,6 +2,8 @@ import { SPECIES, createCreatureInstance, getDisplayName } from '../data/creatur
 import { ITEMS, getItemIconUrl } from '../data/items.js';
 import { addCreatureToCollection } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor } from './kbCursor.js';
 
 const COIN_PACKAGES = [
   { amount: 50, cost: 1000, label: '50 Coins' },
@@ -96,18 +98,33 @@ export class PrizeCornerUI {
       }
     });
 
-    this._onKeyDown = (e) => {
+    // Keyboard: routed through the input router (layer pushed in open(), popped in close()).
+    // Arrows move a spatial cursor over the tabs, coin packages / prizes and LEAVE; Confirm
+    // buys/redeems (unaffordable entries can be browsed but not bought); Cancel leaves.
+    this._popLayer = null;
+    this._cursor = new KbCursor({
+      root: () => this.el,
+      selector: '[data-pcorn-tab], [data-buy-coins], [data-redeem-idx], #btn-close-prize-corner',
+      includeDisabled: true,
+    });
+    this._onKeyDown = (e, ctx) => {
       if (!this.isOpen) return;
-      if (e.key === 'Escape') {
+      if (ctx.is('cancel')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         audio.playSelect?.();
         this.close();
+      } else if (ctx.dx || ctx.dy) {
+        e.preventDefault();
+        if (!this._cursor.current()) this._cursor.ensure(this._defaultCursorTarget());
+        else if (this._cursor.moveSpatial(ctx.dx, ctx.dy)) audio.playSelect?.();
+      } else if (ctx.is('confirm')) {
+        e.preventDefault();
+        if (!this._cursor.current()) this._cursor.ensure(this._defaultCursorTarget());
+        else this._cursor.activate();
+      } else if (ctx.code === 'Tab' || ctx.isAny('menu', 'bag', 'dex')) {
+        e.preventDefault();
       }
     };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('keydown', this._onKeyDown);
-    }
   }
 
   open(state, catalog = [], initialTab = 'cashier') {
@@ -120,12 +137,21 @@ export class PrizeCornerUI {
     this.activeTab = initialTab === 'prizes' ? 'prizes' : 'cashier';
     this.feedbackMsg = 'Exchange ₽ for Game Corner Coins or redeem Coins for rare Copollamon & TMs!';
     this.el.classList.remove('hidden');
+    this._cursor.clear();
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('prizeCorner', this._onKeyDown, { isActive: () => this.isOpen });
     this.render(state);
+  }
+
+  _defaultCursorTarget() {
+    return this.el.querySelector('[data-buy-coins], [data-redeem-idx]');
   }
 
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.el.classList.add('hidden');
     this.callbacks.onClose?.();
   }
@@ -371,5 +397,8 @@ export class PrizeCornerUI {
         if (entry) this._redeemPrize(entry);
       });
     });
+
+    if (this._cursor.key) this._cursor.sync();
+    else this._cursor.ensure(this._defaultCursorTarget());
   }
 }

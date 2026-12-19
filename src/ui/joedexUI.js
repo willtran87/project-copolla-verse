@@ -77,6 +77,8 @@ function renderHabitatSection(speciesId) {
 }
 import { instantiateModel } from '../engine/assetLoader.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor } from './kbCursor.js';
 
 // Player-entered names (nicknames, player/rival names) must never be parsed as markup.
 function escapeHtml(value) {
@@ -157,46 +159,30 @@ export class JoedexUI {
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
 
-    this._onKeyDown = (e) => {
-      if (!this.isOpen) return;
-      // Another overlay (e.g. Summary opened from the party tab) is on top.
-      if (this.handlers.isBlocked?.()) return;
-      if (e.target?.id === 'dex-search-input') return;
-      if (e.code === 'Digit1') {
-        audio.playSelect();
-        this.activeTab = 'joedex';
-        this.render();
-      } else if (e.code === 'Digit2') {
-        audio.playSelect();
-        this.activeTab = 'party';
-        this.render();
-      } else if (e.code === 'Digit3') {
-        audio.playSelect();
-        this.activeTab = 'trainer';
-        this.render();
-      } else if (this.activeTab === 'joedex' && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
-        const joedexCaught = this.state?.joedexCaught || new Set();
-        const joedexSeen = this.state?.joedexSeen || new Set();
-        const effectiveSeen = new Set([...joedexSeen, ...joedexCaught]);
-        const filtered = this._getFilteredSpecies(joedexCaught, effectiveSeen);
-        if (filtered.length === 0) return;
-        e.preventDefault();
-        const curIdx = filtered.findIndex((item) => item.id === this.selectedSpeciesId);
-        const delta = e.code === 'ArrowDown' ? 1 : -1;
-        const nextIdx = curIdx === -1 ? 0 : (curIdx + delta + filtered.length) % filtered.length;
-        this.selectedSpeciesId = filtered[nextIdx].id;
-        this.activePreviewAnim = 'Idle';
-        audio.playSelect();
-        this._playSpeciesCry(this.selectedSpeciesId);
-        this.render();
-        if (this._scrollRafId) cancelAnimationFrame(this._scrollRafId);
-        this._scrollRafId = requestAnimationFrame(() => {
-          this._scrollRafId = 0;
-          this.el.querySelector('.dex-entry.selected')?.scrollIntoView({ block: 'nearest' });
-        });
-      }
-    };
-    window.addEventListener('keydown', this._onKeyDown);
+    // Keyboard: routed through the input router (layer pushed in open(), popped in close()).
+    // A spatial cursor walks the tab buttons, search box, filters, species list and preview
+    // controls; landing on a species selects it (as Up/Down always did).
+    this._popLayer = null;
+    this._cursor = new KbCursor({
+      root: () => this.el,
+      selector: () => {
+        const common = '#tab-dex, #tab-party, #tab-trainer, #btn-close-dex';
+        if (this.activeTab === 'party') return `${common}, [data-summary], [data-lead]`;
+        if (this.activeTab === 'trainer') return common;
+        return `${common}, #dex-search-input, [data-dex-filter], .dex-entry, [data-dex-anim], #btn-play-cry`;
+      },
+      onLand: (el) => {
+        if (el.matches('.dex-entry') && el.dataset.species !== this.selectedSpeciesId) {
+          el.click();
+          if (this._scrollRafId) cancelAnimationFrame(this._scrollRafId);
+          this._scrollRafId = requestAnimationFrame(() => {
+            this._scrollRafId = 0;
+            this.el.querySelector('.dex-entry.kb-focus, .dex-entry.selected')?.scrollIntoView({ block: 'nearest' });
+          });
+        }
+      },
+    });
+    this._onKeyDown = (e, ctx) => this._handleKey(e, ctx);
   }
 
   _ensureRenderer() {
@@ -223,12 +209,76 @@ export class JoedexUI {
     this.state = state;
     if (tab) this.activeTab = tab;
     this.el.classList.remove('hidden');
+    this._cursor.clear();
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('joedex', this._onKeyDown, { isActive: () => this.isOpen });
     this.render();
+  }
+
+  _setTab(tab) {
+    if (this.activeTab === tab) return;
+    audio.playSelect();
+    this.activeTab = tab;
+    this._cursor.clear();
+    this.render();
+  }
+
+  /**
+   * Joedex keys: arrows move the cursor (species list, filters, tabs, preview buttons);
+   * Confirm activates (focuses the search box when on it); 1/2/3 jump to a tab; Cancel or
+   * Tab (dex) closes; Escape inside the search box just leaves the box.
+   */
+  _handleKey(e, ctx) {
+    if (!this.isOpen) return;
+    if (ctx.textEntry) {
+      // Escape from the search box: leave the field, keep the cursor on it.
+      e.preventDefault();
+      e.target?.blur?.();
+      this._cursor.set(this.el.querySelector('#dex-search-input'), { land: false, scroll: false });
+      return;
+    }
+    if (ctx.isAny('cancel', 'dex')) {
+      e.preventDefault();
+      audio.playSelect();
+      this.close();
+      return;
+    }
+    if (ctx.code === 'Digit1' || ctx.code === 'Digit2' || ctx.code === 'Digit3') {
+      e.preventDefault();
+      this._setTab({ Digit1: 'joedex', Digit2: 'party', Digit3: 'trainer' }[ctx.code]);
+      return;
+    }
+    if (ctx.dx || ctx.dy) {
+      e.preventDefault();
+      if (!this._cursor.current()) this._cursor.ensure(this._defaultCursorTarget());
+      else if (this._cursor.moveSpatial(ctx.dx, ctx.dy)) audio.playSelect();
+      return;
+    }
+    if (ctx.is('confirm')) {
+      e.preventDefault();
+      if (!this._cursor.current()) {
+        this._cursor.ensure(this._defaultCursorTarget());
+        return;
+      }
+      this._cursor.activate();
+      return;
+    }
+    if (ctx.is('menu') || ctx.is('bag')) e.preventDefault();
+  }
+
+  _defaultCursorTarget() {
+    if (this.activeTab === 'joedex') {
+      return this.el.querySelector('.dex-entry.selected') || this.el.querySelector('.dex-entry');
+    }
+    if (this.activeTab === 'party') return this.el.querySelector('[data-summary]');
+    return this.el.querySelector('#tab-trainer');
   }
 
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.dragging = false;
     this._previewLoadToken++;
     this._previewAnimToken++;
@@ -723,14 +773,10 @@ export class JoedexUI {
     });
     this.el.querySelector('#btn-close-dex')?.addEventListener('click', () => this.close());
     const searchEl = this.el.querySelector('#dex-search-input');
-    searchEl?.addEventListener('keydown', (e) => {
-      if (e.code !== 'Escape') {
-        e.stopPropagation();
-      }
-    });
     searchEl?.addEventListener('input', (e) => {
       this.searchQuery = e.target.value;
       this._updateDexListOnly();
+      this._cursor.sync();
     });
     this.el.querySelectorAll('[data-dex-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -764,6 +810,9 @@ export class JoedexUI {
     this.el.querySelector('#btn-play-cry')?.addEventListener('click', () => {
       audio.playCry?.(sp.id);
     });
+
+    if (this._cursor.key) this._cursor.sync();
+    else this._cursor.ensure(this._defaultCursorTarget());
 
     const mount = this.el.querySelector('#dex-canvas-mount');
     if (mount) {

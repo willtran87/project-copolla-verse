@@ -2,6 +2,8 @@ import { TYPE_COLORS } from '../data/types.js';
 import { BADGE_LIST } from '../data/trainers.js';
 import { SPECIES_LIST } from '../data/creatures.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor } from './kbFocusNav.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -34,6 +36,30 @@ export class HallOfFameUI {
     this.phase = 'hof'; // 'inducting' | 'hof' | 'credits'
     this._inductIdx = 0;
     this._inductTimer = null;
+    this._popLayer = null;
+    // Keyboard cursor over the action buttons (hof / credits phases). Default = the button that
+    // advance() would trigger, so plain confirm behaves exactly as before.
+    this._kb = new KbCursor(() => this.el, '.hof-actions-row button', {
+      preferred: () =>
+        this.el.querySelector('#btn-hof-next, #btn-hof-credits, #btn-credits-finish'),
+    }).trackPointer();
+    this._onKey = (e, ctx) => {
+      if (!this.isOpen) return;
+      if (ctx.is('cancel')) {
+        e.preventDefault();
+        audio.playSelect?.();
+        this.close();
+      } else if (ctx.is('confirm')) {
+        e.preventDefault();
+        if (this.phase === 'inducting' || !this._kb.current()) this.advance();
+        else this._kb.activate();
+      } else if (ctx.isDirection()) {
+        e.preventDefault();
+        if (this.phase !== 'inducting') this._kb.move(ctx);
+      } else if (ctx.code === 'Tab') {
+        e.preventDefault();
+      }
+    };
   }
 
   _clearInductTimer() {
@@ -76,6 +102,10 @@ export class HallOfFameUI {
   open(state) {
     this.state = state || {};
     this.isOpen = true;
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('hallOfFame', this._onKey, { isActive: () => this.isOpen });
+    this._kb.reset();
+    this._kbPhase = null;
     this.el.classList.remove('hidden');
     audio.playHallOfFame?.() ?? audio.playBadge?.();
     const team = this._getWinningTeam();
@@ -91,6 +121,8 @@ export class HallOfFameUI {
     if (!this.isOpen) return;
     this._clearInductTimer();
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.phase = 'hof';
     this.el.classList.add('hidden');
     if (!skipOnClose) {
@@ -236,6 +268,16 @@ export class HallOfFameUI {
   }
 
   render() {
+    this._renderInner();
+    if (!this.isOpen) return;
+    if (this._kbPhase !== this.phase) {
+      this._kb.reset();
+      this._kbPhase = this.phase;
+    }
+    if (this.phase !== 'inducting') this._kb.restore();
+  }
+
+  _renderInner() {
     if (!this.isOpen || !this.state) return;
     const s = this.state;
 
@@ -277,6 +319,7 @@ export class HallOfFameUI {
     }
 
     const playerName = s.playerName || 'Joe';
+    const rivalName = s.rivalName || 'Rival Joe';
     const trainerId = String(s.trainerId ?? 42069).padStart(5, '0');
     const playTime = formatPlaytime(s.playTimeSec ?? 0);
     const caughtCount = s.joedexCaught?.size ?? s.joedexCaught?.length ?? 0;

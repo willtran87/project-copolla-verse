@@ -1,6 +1,7 @@
 import { getDisplayName, teachMove } from '../data/creatures.js';
 import { TYPE_COLORS } from '../data/types.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -55,17 +56,18 @@ export class MoveLearnUI {
     this._replaceCursor = 0;
     this._openedAt = 0;
 
-    this._onKeyDown = (e) => {
+    // Keys arrive through the input router: layer pushed in open(), popped in close().
+    this._popLayer = null;
+    this._onKeyDown = (e, ctx) => {
       if (!this.isOpen) return;
-      const isConfirm = e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF';
-      const isUp = e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ArrowLeft' || e.code === 'KeyA';
-      const isDown = e.code === 'ArrowDown' || e.code === 'KeyS' || e.code === 'ArrowRight' || e.code === 'KeyD';
-      const isEsc = e.code === 'Escape';
+      const isConfirm = ctx.is('confirm');
+      const isUp = ctx.isAny('up', 'left');
+      const isDown = ctx.isAny('down', 'right');
+      const isEsc = ctx.is('cancel');
+      if (ctx.code === 'Tab') e.preventDefault();
       if (!isConfirm && !isUp && !isDown && !isEsc) return;
-      // Everything below is ours: keep the keypress away from world/main listeners.
       e.preventDefault();
-      e.stopImmediatePropagation();
-      if (e.repeat) return;
+      if (ctx.repeat && !(isUp || isDown)) return;
       // Ignore the keypress that opened this overlay (or one landing in the same instant).
       if (performance.now() - this._openedAt < 250) return;
 
@@ -93,7 +95,6 @@ export class MoveLearnUI {
         this._finish(replaced);
       }
     };
-    window.addEventListener('keydown', this._onKeyDown);
   }
 
   _clearTimers() {
@@ -151,11 +152,15 @@ export class MoveLearnUI {
     this._openedAt = performance.now();
     this.isOpen = true;
     this.el.classList.remove('hidden');
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('moveLearn', this._onKeyDown, { isActive: () => this.isOpen });
     this.render();
   }
 
   close() {
     this._clearTimers();
+    this._popLayer?.();
+    this._popLayer = null;
     if (!this.isOpen) return;
     this.isOpen = false;
     this.el.classList.add('hidden');

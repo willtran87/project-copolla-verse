@@ -5,6 +5,7 @@ import { BADGE_LIST } from '../data/trainers.js';
 import { TYPE_COLORS } from '../data/types.js';
 import { hasSave, loadSave } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 
 const STAGE_Y = 40;
 
@@ -199,47 +200,53 @@ export class StarterSelect {
     this.camLook = new THREE.Vector3(0, STAGE_Y + 0.7, 0);
     this._targetScaleVec = new THREE.Vector3(1, 1, 1);
 
-    this._onKeyDown = (e) => {
-      if (this.isPreviewOpen) {
-        if (e.code === 'Escape') {
-          e.preventDefault();
-          e.stopImmediatePropagation();
+    // Keys arrive through the input router: the lab-ball preview pushes its own layer
+    // (openLabBallPreview / closeLabBallPreview) and the starter screen pushes one in show()/hide().
+    this._popPreviewLayer = null;
+    this._popLayer = null;
+    this._onPreviewKeyDown = (e, ctx) => {
+      if (!this.isPreviewOpen) return;
+      if (ctx.is('cancel')) {
+        e.preventDefault();
+        this._cancelPreview();
+      } else if (ctx.isDirection()) {
+        e.preventDefault();
+        this._previewCursorIdx = this._previewCursorIdx === 0 ? 1 : 0;
+        audio.playSelect?.();
+        this._syncPreviewCursor();
+      } else if (ctx.is('confirm')) {
+        e.preventDefault();
+        if (this._previewCursorIdx === 0) {
+          this._confirmPreview();
+        } else {
           this._cancelPreview();
-        } else if (
-          e.code === 'ArrowUp' ||
-          e.code === 'ArrowDown' ||
-          e.code === 'ArrowLeft' ||
-          e.code === 'ArrowRight' ||
-          e.code === 'KeyW' ||
-          e.code === 'KeyS'
-        ) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          this._previewCursorIdx = this._previewCursorIdx === 0 ? 1 : 0;
-          audio.playSelect?.();
-          this._syncPreviewCursor();
-        } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          if (this._previewCursorIdx === 0) {
-            this._confirmPreview();
-          } else {
-            this._cancelPreview();
-          }
         }
-        return;
-      }
-
-      if (!this.isOpen) return;
-      if (e.code === 'ArrowLeft') {
-        e.preventDefault();
-        this._select((this.selectedIdx + STARTER_IDS.length - 1) % STARTER_IDS.length);
-      } else if (e.code === 'ArrowRight') {
-        e.preventDefault();
-        this._select((this.selectedIdx + 1) % STARTER_IDS.length);
+      } else if (ctx.isAny('menu', 'bag', 'dex') || ctx.code === 'Tab') {
+        e.preventDefault(); // modal: swallow field shortcuts
       }
     };
-    window.addEventListener('keydown', this._onKeyDown);
+    this._onKeyDown = (e, ctx) => {
+      if (!this.isOpen) return;
+      if (ctx.is('left')) {
+        e.preventDefault();
+        this._select((this.selectedIdx + STARTER_IDS.length - 1) % STARTER_IDS.length);
+      } else if (ctx.is('right')) {
+        e.preventDefault();
+        this._select((this.selectedIdx + 1) % STARTER_IDS.length);
+      } else if (ctx.is('confirm')) {
+        e.preventDefault();
+        if (ctx.repeat) return;
+        this.el.querySelector('#btn-confirm-starter')?.click();
+      } else if (ctx.is('cancel')) {
+        const back = this.el.querySelector('#btn-back-to-title');
+        if (back) {
+          e.preventDefault();
+          back.click();
+        }
+      } else if (ctx.code === 'Tab') {
+        e.preventDefault();
+      }
+    };
   }
 
   async init() {
@@ -300,6 +307,10 @@ export class StarterSelect {
     this._previewCursorIdx = 0;
     this.isPreviewOpen = true;
     this.previewEl.classList.remove('hidden');
+    this._popPreviewLayer?.();
+    this._popPreviewLayer = input.pushLayer('starterPreview', this._onPreviewKeyDown, {
+      isActive: () => this.isPreviewOpen,
+    });
 
     audio.playCreatureCry?.(speciesId);
     this._renderLabBallPreview();
@@ -308,6 +319,8 @@ export class StarterSelect {
   closeLabBallPreview() {
     if (!this.isPreviewOpen) return;
     this.isPreviewOpen = false;
+    this._popPreviewLayer?.();
+    this._popPreviewLayer = null;
     this._previewSpeciesId = null;
     this._previewOnConfirm = null;
     this._previewOnCancel = null;
@@ -415,6 +428,8 @@ export class StarterSelect {
   show() {
     this.active = true;
     this.isOpen = true;
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('starterSelect', this._onKeyDown, { isActive: () => this.isOpen });
     this.group.visible = true;
     this.el.classList.remove('hidden');
     this._select(0, false);
@@ -425,6 +440,8 @@ export class StarterSelect {
   hide() {
     this.active = false;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.group.visible = false;
     this.el.classList.add('hidden');
   }

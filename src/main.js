@@ -47,6 +47,8 @@ import {
 } from './data/kantoEncounters.js';
 import { preloadAllModels, preloadModel } from './engine/assetLoader.js';
 import { audio } from './engine/audio.js';
+import { input } from './engine/input.js';
+import { IS_TEST_MODE, IS_FIXED_STEP, FIXED_STEP_DT } from './engine/testMode.js';
 import { POKERED_MART_INVENTORIES, PRIZE_CORNER_CATALOG } from './data/pokeredTrades.js';
 import { VfxManager } from './engine/vfx.js';
 import {
@@ -61,6 +63,8 @@ import { OpeningIntro } from './ui/openingIntro.js';
 import { OverworldHUD } from './ui/hud.js';
 import { DialogueUI } from './ui/dialogueUI.js';
 import { StartMenuUI } from './ui/startMenuUI.js';
+import { navTargets, setKbFocus, stepKbFocus, currentKbFocus } from './ui/kbFocusNav.js';
+import { initTouchControls } from './ui/touchControls.js';
 
 const OPTIONS_STORAGE_KEY = 'copolla_verse_options_v1';
 
@@ -355,7 +359,7 @@ function createLoadingScreen() {
           waitingForStart = false;
           if (startBtnEl) startBtnEl.disabled = true;
           startBtnEl?.removeEventListener('click', onClick);
-          window.removeEventListener('keydown', onKeyDown, true);
+          popLayer();
           await audio.ensureResumed();
           audio.playBootChime();
           await new Promise((r) => setTimeout(r, 220));
@@ -364,13 +368,13 @@ function createLoadingScreen() {
         const onClick = (e) => {
           activate(e);
         };
-        const onKeyDown = (e) => {
-          if (e.code === 'Enter' || e.code === 'Space') {
+        const onKeyDown = (e, ctx) => {
+          if (ctx.is('confirm') || e.code === 'Enter' || e.code === 'Space') {
             activate(e);
           }
         };
         startBtnEl?.addEventListener('click', onClick);
-        window.addEventListener('keydown', onKeyDown, true);
+        const popLayer = input.pushLayer('powerOn', onKeyDown);
       });
     },
     show(label = null) {
@@ -432,8 +436,7 @@ async function playRoomFade(midFn, { playSfx = true, nextTrack = null, preDelayM
   if (isRoomTransitioning) return;
   isRoomTransitioning = true;
   try {
-    overworld?.keys?.clear?.();
-    interiors?.keys?.clear?.();
+    input.releaseAll();
     if (!roomFadeEl) {
       roomFadeEl = document.createElement('div');
       roomFadeEl.className = 'room-fade-curtain';
@@ -575,23 +578,89 @@ function isOverlayOpen() {
 }
 
 /**
- * True while the field (overworld/interior) must ignore interaction keys: any overlay,
- * a non-field mode, or a scripted sequence (room fade, battle transition, Nurse heal,
- * fishing cast). Passed to Overworld/InteriorManager as `isInputBlocked`.
+ * Scripted sequences during which the field ignores keys even though no overlay layer is open:
+ * non-field modes, room fades, battle transitions, the fishing cast, cutscenes, the Safari
+ * encounter hand-off.
  */
-function isWorldInputBlocked() {
+function isFieldScriptBusy() {
   return (
     (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') ||
-    isOverlayOpen() ||
     isRoomTransitioning ||
     isBattleTransitioning ||
-    fishingBusy
+    fishingBusy ||
+    safariEncounterActive ||
+    isCutsceneActive()
   );
 }
 
-/** Whether a field menu (Start Menu / Bag / Joedex) may be opened right now. */
-function canOpenFieldMenu() {
-  return !isWorldInputBlocked();
+/** The field may act on input (open a menu, interact): no overlay layer and no script running. */
+function isFieldInputReady() {
+  return input.isWorldFocused() && !isFieldScriptBusy();
+}
+
+/**
+ * Invariant check: an overlay that is open must own the keyboard through an input layer. Returns
+ * the name of an open overlay if the world is (wrongly) receiving keys while it is up.
+ */
+function findOverlayWithoutLayer() {
+  const overlays = {
+    joedexUI, shopUI, pcBoxUI, bagUI, dialogueUI, evolutionUI, startMenuUI, townMapUI, optionsUI,
+    hallOfFameUI, catchModalUI, moveLearnUI, summaryUI, slotsUI, nameRaterUI, prizeCornerUI,
+    choiceModal, daycareUI, diplomaUI, tradeOfferModal, fossilChoiceModal, quizModal,
+  };
+  for (const [name, ui] of Object.entries(overlays)) if (ui?.isOpen) return name;
+  if (safariZoneUI?.isOpen) return 'safariZoneUI';
+  if (starterUI?.isPreviewOpen) return 'starterPreview';
+  if (interiors?.isModalOpen) return 'elevatorPicker';
+  return null;
+}
+
+function openFieldOverlay(ensure, openFn) {
+  input.releaseAll();
+  ensure().then((ui) => {
+    if (isFieldInputReady()) openFn(ui);
+  });
+}
+
+/** The input router's world layer: field shortcuts, then the active scene's interact key. */
+function onWorldKey(e, ctx) {
+  if (ctx.type !== 'keydown') return;
+  if (ctx.code === 'Tab' || ctx.code === 'Space') e.preventDefault?.();
+  const stray = findOverlayWithoutLayer();
+  if (stray) {
+    // Should be impossible: every overlay pushes a layer. Drop the key rather than let it act.
+    if (IS_TEST_MODE) console.error(`[input] world received ${ctx.code} while ${stray} is open without a layer`);
+    return;
+  }
+  if (isFieldScriptBusy()) return;
+
+  if (ctx.is('menu')) {
+    e.preventDefault?.();
+    input.releaseAll();
+    startMenuUI.open(state);
+    return;
+  }
+  if (ctx.is('dex')) {
+    e.preventDefault?.();
+    audio.playSelect();
+    openFieldOverlay(ensureJoedexUI, (ui) => ui.open(state));
+    return;
+  }
+  if (ctx.is('bag')) {
+    e.preventDefault?.();
+    audio.playSelect();
+    openFieldOverlay(ensureBagUI, (ui) => ui.open(state));
+    return;
+  }
+  if (ctx.is('bike')) {
+    if (state.mode === 'OVERWORLD') {
+      e.preventDefault?.();
+      toggleBicycle();
+    }
+    return;
+  }
+  if (state.mode === 'OVERWORLD') overworld?.handleKey?.(e, ctx);
+  else if (state.mode === 'INTERIOR') interiors?.handleKey?.(e, ctx);
 }
 
 let battleUiLoadErrorShown = false;
@@ -681,7 +750,6 @@ const ensureJoedexUI = createLazySingleton(
         // Joedex party tab = the Start Menu party path; field moves close the Joedex too.
         if (creature) ensureSummaryUI().then((ui) => ui.open(creature, state, null, { allowFieldMoves: true }));
       },
-      isBlocked: () => Boolean(summaryUI?.isOpen || moveLearnUI?.isOpen || choiceModal?.isOpen),
       onClose: () => {
         if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') hud.render(state);
       },
@@ -1015,8 +1083,7 @@ const ensureBagUI = createLazySingleton(
       },
       onOpenMap: () => {
         if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') {
-          overworld?.keys?.clear();
-          interiors?.keys?.clear();
+          input.releaseAll();
           ensureTownMapUI().then((ui) => ui.open(state, overworld?.getMinimapState?.()));
         }
       },
@@ -1252,12 +1319,46 @@ const ensureHallOfFameUI = createLazySingleton(
   }
 );
 
+/**
+ * Keyboard cursor for the small main.js modals (trade / choice / fossil / quiz): pushes an input
+ * layer, arrows/WASD move a visible `.kb-focus` cursor over `selector` buttons, confirm clicks
+ * the focused one, cancel calls onCancel. Returns the layer's pop function.
+ */
+function attachModalKeyNav(el, { name, selector = 'button', initial = null, onCancel, isOpen }) {
+  const targets = () => navTargets(el, selector);
+  const items = targets();
+  setKbFocus(el, (initial && items.find((b) => b.matches(initial))) || items[0] || null, false);
+  return input.pushLayer(
+    name,
+    (e, ctx) => {
+      if (ctx.is('cancel')) {
+        e.preventDefault();
+        onCancel?.();
+      } else if (ctx.isDirection()) {
+        e.preventDefault();
+        const list = targets();
+        if (!list.length) return;
+        stepKbFocus(el, list, ctx);
+        audio.playSelect?.();
+      } else if (ctx.is('confirm')) {
+        e.preventDefault();
+        const list = targets();
+        (currentKbFocus(el, list) || list[0])?.click();
+      } else if (ctx.code === 'Tab' || ctx.isAny('menu', 'bag', 'dex')) {
+        e.preventDefault();
+      }
+    },
+    { isActive: isOpen }
+  );
+}
+
 function createTradeOfferModal(rootEl) {
   const el = document.createElement('div');
   el.className = 'modal-backdrop hidden';
   rootEl.appendChild(el);
 
   let currentOpts = null;
+  let popLayer = null;
   const api = {
     isOpen: false,
     open(opts) {
@@ -1308,10 +1409,23 @@ function createTradeOfferModal(rootEl) {
         api.close();
         confirmFn?.();
       });
+      popLayer?.();
+      popLayer = attachModalKeyNav(el, {
+        name: 'tradeOffer',
+        selector: '.trade-actions button, #btn-close-trade',
+        initial: '#btn-trade-confirm',
+        onCancel: () => {
+          audio.playSelect();
+          api.close();
+        },
+        isOpen: () => api.isOpen,
+      });
     },
     close() {
       if (!api.isOpen) return;
       api.isOpen = false;
+      popLayer?.();
+      popLayer = null;
       currentOpts = null;
       el.classList.add('hidden');
     },
@@ -1330,7 +1444,7 @@ function createChoiceModal(rootEl) {
   const el = document.createElement('div');
   el.className = 'modal-backdrop hidden';
   rootEl.appendChild(el);
-  let escHandler = null;
+  let popLayer = null;
   const api = {
     isOpen: false,
     open({ title = 'Choose', message = '', choices = [] } = {}) {
@@ -1364,60 +1478,24 @@ function createChoiceModal(rootEl) {
           choice?.onSelect?.();
         });
       });
-      // Keyboard support: arrows/WASD move focus, Enter/F/Space pick, Esc closes.
-      let focusIdx = 0;
-      const btns = [...el.querySelectorAll('[data-choice-idx]')];
-      const syncFocus = () => {
-        btns.forEach((b, i) => {
-          const on = i === focusIdx;
-          b.classList.toggle('primary-cta', on);
-          b.classList.toggle('secondary', !on);
-        });
-        btns[focusIdx]?.focus?.({ preventScroll: true });
-      };
-      syncFocus();
-      if (escHandler) window.removeEventListener('keydown', escHandler, true);
-      escHandler = (e) => {
-        if (!api.isOpen) return;
-        const consume = () => {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-        };
-        if (e.code === 'Escape' || e.code === 'KeyX') {
-          consume();
-          if (e.repeat) return;
+      // Keyboard: arrows/WASD move the cursor, confirm picks, cancel closes (input router layer).
+      popLayer?.();
+      popLayer = attachModalKeyNav(el, {
+        name: 'choiceModal',
+        selector: '[data-choice-idx]',
+        onCancel: () => {
           audio.playSelect?.();
           api.close();
-        } else if (['ArrowDown', 'ArrowRight', 'KeyS', 'KeyD'].includes(e.code)) {
-          consume();
-          if (!btns.length) return;
-          focusIdx = (focusIdx + 1) % btns.length;
-          audio.playSelect?.();
-          syncFocus();
-        } else if (['ArrowUp', 'ArrowLeft', 'KeyW', 'KeyA'].includes(e.code)) {
-          consume();
-          if (!btns.length) return;
-          focusIdx = (focusIdx - 1 + btns.length) % btns.length;
-          audio.playSelect?.();
-          syncFocus();
-        } else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF' || e.code === 'KeyZ') {
-          consume();
-          if (e.repeat) return;
-          btns[focusIdx]?.click();
-        } else if (e.code === 'Tab') {
-          consume();
-        }
-      };
-      window.addEventListener('keydown', escHandler, true);
+        },
+        isOpen: () => api.isOpen,
+      });
     },
     close() {
       if (!api.isOpen) return;
       api.isOpen = false;
       el.classList.add('hidden');
-      if (escHandler) {
-        window.removeEventListener('keydown', escHandler, true);
-        escHandler = null;
-      }
+      popLayer?.();
+      popLayer = null;
     },
   };
   el.addEventListener('click', (e) => {
@@ -1432,6 +1510,7 @@ function createFossilChoiceModal(rootEl) {
   rootEl.appendChild(el);
 
   let currentOpts = null;
+  let popLayer = null;
   const api = {
     isOpen: false,
     open(opts) {
@@ -1479,10 +1558,23 @@ function createFossilChoiceModal(rootEl) {
           if (picked) onChoose?.(picked);
         });
       });
+      popLayer?.();
+      popLayer = attachModalKeyNav(el, {
+        name: 'fossilChoice',
+        selector: '.trade-actions button, #btn-close-fossil',
+        initial: '[data-fossil-idx]',
+        onCancel: () => {
+          audio.playSelect();
+          api.close();
+        },
+        isOpen: () => api.isOpen,
+      });
     },
     close() {
       if (!api.isOpen) return;
       api.isOpen = false;
+      popLayer?.();
+      popLayer = null;
       currentOpts = null;
       el.classList.add('hidden');
     },
@@ -1502,6 +1594,7 @@ function createQuizModal(rootEl) {
   rootEl.appendChild(el);
 
   let currentOpts = null;
+  let popLayer = null;
   const api = {
     isOpen: false,
     open(opts) {
@@ -1538,10 +1631,23 @@ function createQuizModal(rootEl) {
           onAnswer?.(idx);
         });
       });
+      popLayer?.();
+      popLayer = attachModalKeyNav(el, {
+        name: 'quiz',
+        selector: '[data-quiz-choice], #btn-close-quiz',
+        initial: '[data-quiz-choice]',
+        onCancel: () => {
+          audio.playSelect();
+          api.close();
+        },
+        isOpen: () => api.isOpen,
+      });
     },
     close() {
       if (!api.isOpen) return;
       api.isOpen = false;
+      popLayer?.();
+      popLayer = null;
       currentOpts = null;
       el.classList.add('hidden');
     },
@@ -1577,6 +1683,8 @@ function applyOptions(nextOptions = {}, { persist = true } = {}) {
   }
   dialogueUI?.setSpeed?.(merged.textSpeed || 'mid');
   battleUI?.setTextSpeed?.(merged.textSpeed || 'mid');
+  // Key rebinding (Options > Controls). sanitizeBindings() inside makes bad/missing data safe.
+  merged.keyBindings = input.setBindings(merged.keyBindings);
   battle?.setOptions?.(merged);
 
   if (persist) {
@@ -2271,7 +2379,7 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
   if (state.locationId && state.locationId !== targetRoom) {
     promotePendingFossilsOnExit(state.locationId);
   }
-  overworld?.keys?.clear();
+  input.releaseAll();
   overworld?.setActive(false);
   openingIntro?.hide();
   profIntro?.hide();
@@ -2342,7 +2450,7 @@ function enterOverworld() {
     state.safari = null;
     safariZoneUI?.hideHud();
   }
-  interiors?.keys?.clear();
+  input.releaseAll();
   interiors?.setActive(false);
   hud?.setDarkCaveMode?.(false);
   state.mode = 'OVERWORLD';
@@ -2456,8 +2564,7 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
   if (!isUnidentifiedGhost) {
     state.joedexSeen?.add(speciesId);
   }
-  overworld.keys.clear();
-  interiors?.keys?.clear();
+  input.releaseAll();
   hud?.setDarkCaveMode?.(false);
   setCameraFov(38);
   audio.playEncounter();
@@ -2498,6 +2605,9 @@ async function startWildEncounter(speciesId, level, wildRef, { mode = 'wild', st
       unidentifiedGhost: isUnidentifiedGhost,
       staticId: staticId || null,
       onStateUpdate: (bState) => {
+        // A late update after the battle ended must not re-show the battle UI (its input layer
+        // would then swallow every field key).
+        if (state.mode !== 'BATTLE') return;
         if (battleUI) battleUI.show(bState, state.party, state.bag);
         else showBattleUIWhenReady(bState);
       },
@@ -2521,8 +2631,7 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
   const speakerName = formatTrainerName(trainer, state.rivalName);
 
   if (!skipIntroDialogue && trainer.requiresBadges && badgeCount() < trainer.requiresBadges) {
-    overworld.keys.clear();
-    interiors?.keys?.clear();
+    input.releaseAll();
     audio.playDialog?.() ?? audio.playSelect();
     dialogueUI.show({
       speaker: speakerName,
@@ -2535,8 +2644,7 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
   }
 
   if (!skipIntroDialogue && Array.isArray(trainer.dialogueBefore) && trainer.dialogueBefore.length > 0) {
-    overworld.keys.clear();
-    interiors?.keys?.clear();
+    input.releaseAll();
     const encTrack = trainer.id === 'champion_rival' ? null : getTrainerEncounterTrack(trainer);
     if (encTrack) {
       audio.playMusic?.(encTrack);
@@ -2569,8 +2677,7 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
     if (slot.speciesId) state.joedexSeen?.add(slot.speciesId);
   }
 
-  overworld.keys.clear();
-  interiors?.keys?.clear();
+  input.releaseAll();
   hud?.setDarkCaveMode?.(false);
   setCameraFov(38);
   audio.playEncounter();
@@ -2623,6 +2730,9 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
       badges: state.badges,
       badgeCount: badgeCount(),
       onStateUpdate: (bState) => {
+        // A late update after the battle ended must not re-show the battle UI (its input layer
+        // would then swallow every field key).
+        if (state.mode !== 'BATTLE') return;
         if (battleUI) battleUI.show(bState, state.party, state.bag);
         else showBattleUIWhenReady(bState);
       },
@@ -2718,8 +2828,7 @@ async function runEvolutionQueue(queue, onAllDone) {
   // Field evolutions (stones, Rare Candy, post-catch) start from OVERWORLD/INTERIOR: pause the
   // world so its keydown listeners/updates don't run under the evolution screen. Every caller
   // re-enters the location in onAllDone (enterInterior/enterOverworld).
-  overworld?.keys?.clear?.();
-  interiors?.keys?.clear?.();
+  input.releaseAll();
   overworld?.setActive(false);
   interiors?.setActive(false);
   hud?.hide?.();
@@ -3113,8 +3222,7 @@ function handleBattleEnd(res = {}) {
       if (triggerHallOfFame) {
         const openHof = () => {
           state.mode = 'HALL_OF_FAME';
-          overworld.keys.clear();
-          interiors?.keys?.clear();
+          input.releaseAll();
           audio.playMusic('hallOfFame');
           ensureHallOfFameUI().then((ui) => ui.open(state));
         };
@@ -3230,7 +3338,7 @@ function startFishingWithRod(rodId = 'old_rod') {
   const rodName = ITEMS[rodId]?.name || 'Fishing Rod';
   fishingBusy = true;
   bagUI?.close?.();
-  overworld?.keys?.clear?.();
+  input.releaseAll();
   audio.playSplash?.();
   hud.setToast(`Casting the ${rodName}...`);
   hud.render(state);
@@ -3390,8 +3498,7 @@ async function startOldManDemoBattle(speaker) {
   state.activeWildRef = null;
   state.activeBattleMeta = { mode: 'demo', trainer: null, demoSpeaker: speaker };
 
-  overworld.keys.clear();
-  interiors?.keys?.clear();
+  input.releaseAll();
   hud?.setDarkCaveMode?.(false);
   setCameraFov(38);
   audio.playEncounter();
@@ -3416,6 +3523,9 @@ async function startOldManDemoBattle(speaker) {
       playerName: state.playerName,
       rivalName: state.rivalName,
       onStateUpdate: (bState) => {
+        // A late update after the battle ended must not re-show the battle UI (its input layer
+        // would then swallow every field key).
+        if (state.mode !== 'BATTLE') return;
         if (battleUI) battleUI.show(bState, state.party, state.bag);
         else showBattleUIWhenReady(bState);
       },
@@ -3662,8 +3772,7 @@ function handlePoisonStep() {
     state.bikeActive = false;
     state.safari = null;
     safariZoneUI?.hideHud();
-    overworld?.keys?.clear();
-    interiors?.keys?.clear();
+    input.releaseAll();
     const toastMsg =
       lost > 0
         ? `Blacked out! Dropped ₽${lost.toLocaleString()} and scurried to safety!`
@@ -3690,8 +3799,7 @@ function handlePoisonStep() {
       },
     });
   } else if (faintedNames.length > 0) {
-    overworld?.keys?.clear();
-    interiors?.keys?.clear();
+    input.releaseAll();
     syncOverworldState();
     syncInteriorsState();
     hud.setToast(`${faintedNames.join(', ')} fainted from poison!`);
@@ -3739,8 +3847,7 @@ function endSafariSession(reason = 'steps') {
   state.safari = null;
   safariEncounterActive = false;
   safariZoneUI?.hideHud();
-  overworld?.keys?.clear();
-  interiors?.keys?.clear();
+  input.releaseAll();
   audio.playAlert?.() ?? audio.playDialog?.();
   dialogueUI.show({
     speaker: 'Safari Zone PA',
@@ -3777,7 +3884,7 @@ function startSafariSession() {
   hud.setToast(`Paid ₽${SAFARI_ENTRY_FEE}! Received ${SAFARI_START_BALLS} Safari Balls!`);
   saveGame(false);
   hud.render(state);
-  interiors?.keys?.clear();
+  input.releaseAll();
   playRoomFade(() => enterInterior('safari_zone_center', 'default'), {
     nextTrack: getInteriorTrack('safari_zone_center'),
   });
@@ -3798,8 +3905,7 @@ function startSafariEncounter(speciesId, level) {
   if (!sp || !sf?.active || safariEncounterActive || isBattleTransitioning) return;
   safariEncounterActive = true;
   isBattleTransitioning = true;
-  overworld?.keys?.clear();
-  interiors?.keys?.clear();
+  input.releaseAll();
   state.joedexSeen?.add(speciesId);
   audio.playEncounter?.();
   audio.playMusic('battle');
@@ -4015,10 +4121,13 @@ function tryGiveDrinkToSaffronGuard(gate = null, npcOverride = null) {
   return true;
 }
 
+/** Field interaction counters (read by the e2e overlay matrix via the test API). */
+const testInteractionCounts = { interact: 0, door: 0 };
+
 function handleInteract(prompt) {
+  testInteractionCounts.interact += 1;
   if (!prompt || (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') || isOverlayOpen()) return;
-  overworld.keys.clear();
-  interiors?.keys?.clear();
+  input.releaseAll();
 
   ensureStateSet('storyFlags');
   const interactionId =
@@ -4425,8 +4534,7 @@ function handleInteract(prompt) {
           onSelect: async () => {
             if (isRoomTransitioning) return;
             isRoomTransitioning = true;
-            overworld?.keys?.clear?.();
-            interiors?.keys?.clear?.();
+            input.releaseAll();
             try {
               if (state.mode === 'INTERIOR') {
                 state.lastHealCenterDoorId = interiors?.getExitReturnDoorId?.() || 'joe_center';
@@ -4537,7 +4645,7 @@ function handleInteract(prompt) {
     if (canSurf) {
       if (hmFieldBusy) return;
       hmFieldBusy = true;
-      overworld?.keys?.clear?.();
+      input.releaseAll();
       dialogueUI.show({
         speaker: 'HM03 SURF',
         lines: [`${getHmUserName()} got on the water with SURF!`],
@@ -4582,8 +4690,7 @@ function handleInteract(prompt) {
     if (canCut) {
       if (hmFieldBusy) return;
       hmFieldBusy = true;
-      overworld?.keys?.clear?.();
-      interiors?.keys?.clear?.();
+      input.releaseAll();
       const isInterior = state.mode === 'INTERIOR';
       dialogueUI.show({
         speaker: 'HM01 CUT',
@@ -4629,7 +4736,7 @@ function handleInteract(prompt) {
     if (canPush) {
       if (hmFieldBusy) return;
       hmFieldBusy = true;
-      interiors?.keys?.clear?.();
+      input.releaseAll();
       const userName = getHmUserName();
       dialogueUI.show({
         speaker: 'HM04 STRENGTH',
@@ -5163,7 +5270,7 @@ function handleInteract(prompt) {
         {
           label: 'Trade Center',
           onSelect: () => {
-            interiors?.keys?.clear();
+            input.releaseAll();
             playRoomFade(() => enterInterior('trade_center', 'default'), {
               nextTrack: getInteriorTrack('trade_center'),
             });
@@ -5172,7 +5279,7 @@ function handleInteract(prompt) {
         {
           label: 'Colosseum',
           onSelect: () => {
-            interiors?.keys?.clear();
+            input.releaseAll();
             playRoomFade(() => enterInterior('colosseum', 'default'), {
               nextTrack: getInteriorTrack('colosseum'),
             });
@@ -5900,14 +6007,14 @@ function handleInteract(prompt) {
     if (isSnorlax && hasPokeFlute) {
       if (hmFieldBusy) return;
       hmFieldBusy = true;
-      overworld?.keys?.clear?.();
+      input.releaseAll();
       dialogueUI.show({
         speaker: zoneLabel,
         lines: [`${state.playerName} played the JOE FLUTE!`],
         onComplete: async () => {
           let handedToWakeDialogue = false;
           try {
-            overworld?.keys?.clear?.();
+            input.releaseAll();
             audio.playFlute?.();
             await new Promise((r) => setTimeout(r, 2200));
             if (state.mode !== 'OVERWORLD') return;
@@ -6127,8 +6234,7 @@ function triggerFlashFieldMove(userLabel) {
   if (hmFieldBusy) return false;
   hmFieldBusy = true;
   bagUI?.close?.();
-  overworld?.keys?.clear?.();
-  interiors?.keys?.clear?.();
+  input.releaseAll();
   dialogueUI.show({
     speaker: 'HM05 FLASH',
     lines: [
@@ -6565,33 +6671,30 @@ async function boot() {
 
   hud = new OverworldHUD(uiRoot, {
     onOpenJoedex: () => {
-      if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+      if (isFieldInputReady()) {
         audio.playSelect();
-        overworld?.keys?.clear();
-        interiors?.keys?.clear();
+        input.releaseAll();
         ensureJoedexUI().then((ui) => {
-          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+          if (isFieldInputReady()) {
             ui.open(state);
           }
         });
       }
     },
     onOpenBag: () => {
-      if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+      if (isFieldInputReady()) {
         audio.playSelect();
-        overworld?.keys?.clear();
-        interiors?.keys?.clear();
+        input.releaseAll();
         ensureBagUI().then((ui) => {
-          if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
+          if (isFieldInputReady()) {
             ui.open(state);
           }
         });
       }
     },
     onOpenMenu: () => {
-      if ((state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') && !isOverlayOpen()) {
-        overworld?.keys?.clear();
-        interiors?.keys?.clear();
+      if (isFieldInputReady()) {
+        input.releaseAll();
         startMenuUI.open(state);
       }
     },
@@ -6601,6 +6704,8 @@ async function boot() {
     onToggleMute: (muted) => audio.setMuted(muted),
     onToggleMusic: (muted) => audio.setMusicMuted?.(muted),
     onInteract: () => {
+      // HUD/touch interact button: same gate as the keyboard's world layer.
+      if (!isFieldInputReady()) return;
       if (state.mode === 'INTERIOR') interiors?.interact();
       else overworld?.interact();
     },
@@ -6616,25 +6721,21 @@ async function boot() {
 
   startMenuUI = new StartMenuUI(uiRoot, {
     onJoedex: () => {
-      overworld?.keys?.clear();
-      interiors?.keys?.clear();
-      ensureJoedexUI().then((ui) => canOpenFieldMenu() && ui.open(state, 'joedex'));
+      input.releaseAll();
+      ensureJoedexUI().then((ui) => isFieldInputReady() && ui.open(state, 'joedex'));
     },
     onParty: () => {
-      overworld?.keys?.clear();
-      interiors?.keys?.clear();
-      ensureJoedexUI().then((ui) => canOpenFieldMenu() && ui.open(state, 'party'));
+      input.releaseAll();
+      ensureJoedexUI().then((ui) => isFieldInputReady() && ui.open(state, 'party'));
     },
     onBag: () => {
-      overworld?.keys?.clear();
-      interiors?.keys?.clear();
-      ensureBagUI().then((ui) => canOpenFieldMenu() && ui.open(state));
+      input.releaseAll();
+      ensureBagUI().then((ui) => isFieldInputReady() && ui.open(state));
     },
     onTownMap: () => {
-      overworld?.keys?.clear();
-      interiors?.keys?.clear();
+      input.releaseAll();
       if (hasKeyItem('town_map')) {
-        ensureTownMapUI().then((ui) => canOpenFieldMenu() && ui.open(state, overworld?.getMinimapState?.()));
+        ensureTownMapUI().then((ui) => isFieldInputReady() && ui.open(state, overworld?.getMinimapState?.()));
       } else {
         audio.playDialog?.() ?? audio.playSelect();
         const msg = formatDialogueLines(
@@ -6649,17 +6750,15 @@ async function boot() {
       }
     },
     onTrainerCard: () => {
-      overworld?.keys?.clear();
-      interiors?.keys?.clear();
-      ensureJoedexUI().then((ui) => canOpenFieldMenu() && ui.open(state, 'trainer'));
+      input.releaseAll();
+      ensureJoedexUI().then((ui) => isFieldInputReady() && ui.open(state, 'trainer'));
     },
     onSave: () => {
       saveGame(true);
     },
     onOptions: () => {
-      overworld?.keys?.clear();
-      interiors?.keys?.clear();
-      ensureOptionsUI().then((ui) => canOpenFieldMenu() && ui.open(state.options));
+      input.releaseAll();
+      ensureOptionsUI().then((ui) => isFieldInputReady() && ui.open(state.options));
     },
     onTitleScreen: () => {
       saveGame(false);
@@ -6696,11 +6795,10 @@ async function boot() {
     getDoorExitPosition = realGetDoorExitPosition;
 
     overworld = new Overworld(scene, camera, vfx, {
-    isInputBlocked: () => isWorldInputBlocked(),
     onStoryFlag: (flag, value = true) => handleWorldStoryFlag(flag, value),
     onTriggerEncounter: (spId, lvl, ref) => startWildEncounter(spId, lvl, ref, { mode: 'wild' }),
     onTrainerSpotted: (trainer) => {
-      overworld.keys.clear();
+      input.releaseAll();
       audio.playExclamation?.();
       audio.playMusic(getTrainerEncounterTrack(trainer));
     },
@@ -6708,11 +6806,12 @@ async function boot() {
     onInteract: (prompt) => handleInteract(prompt),
     onHealAtShrine: () => handleInteract({ kind: 'heal' }),
     onEnterInterior: (door) => {
+      testInteractionCounts.door += 1;
       const targetRoom = door?.roomId || door?.doorId;
       if (!targetRoom || state.mode !== 'OVERWORLD' || isOverlayOpen() || isRoomTransitioning || isBattleTransitioning) {
         return;
       }
-      overworld.keys.clear();
+      input.releaseAll();
 
       const doorId = door?.doorId || targetRoom;
       let blockedMsg = null;
@@ -6848,7 +6947,7 @@ async function boot() {
     },
     onNoStarterBlocked: () => {
       if (state.mode !== 'OVERWORLD' || dialogueUI.isOpen || isOverlayOpen() || isRoomTransitioning) return;
-      overworld.keys.clear();
+      input.releaseAll();
       audio.playExclamation?.() ?? audio.playAlert?.() ?? audio.playDialog?.() ?? audio.playSelect?.();
       audio.playMusic('meetProfOak');
       overworld.playPalletOakRescueCutscene({
@@ -6878,7 +6977,7 @@ async function boot() {
     },
     onPewterGuideBlocked: () => {
       if (state.mode !== 'OVERWORLD' || dialogueUI.isOpen || isOverlayOpen() || isRoomTransitioning) return;
-      overworld.keys.clear();
+      input.releaseAll();
       audio.playMusic('museumGuy');
       Promise.resolve(
         overworld.playPewterGuideEscortCutscene?.({
@@ -6966,7 +7065,6 @@ async function boot() {
   });
 
   interiors = new InteriorManager(scene, camera, vfx, {
-    isInputBlocked: () => isWorldInputBlocked(),
     onStoryFlag: (flag, value = true) => handleWorldStoryFlag(flag, value),
     onToast: (msg) => hud?.setToast(msg),
     onPoisonStep: () => handlePoisonStep(),
@@ -6991,7 +7089,7 @@ async function boot() {
       if (state.mode !== 'INTERIOR' || isOverlayOpen() || isRoomTransitioning || isBattleTransitioning) {
         return;
       }
-      interiors.keys.clear();
+      input.releaseAll();
       const isStairs =
         (state.locationId === 'bedroom_2f' && toRoom === 'house_1f') ||
         (state.locationId === 'house_1f' && toRoom === 'bedroom_2f') ||
@@ -7010,7 +7108,7 @@ async function boot() {
       if (state.mode !== 'INTERIOR' || isOverlayOpen() || isRoomTransitioning || isBattleTransitioning) {
         return;
       }
-      interiors.keys.clear();
+      input.releaseAll();
       const exitPos = overworld?.getDoorExitPosition?.(fromRoomId) || getDoorExitPosition(fromRoomId);
       const exitZone =
         overworld?._computeZoneLabel?.(overworld?._getZoneAt?.(exitPos.x, exitPos.z)) ||
@@ -7042,7 +7140,7 @@ async function boot() {
     },
     onLabNeedStarter: () => {
       if (state.mode !== 'INTERIOR' || dialogueUI.isOpen || isOverlayOpen()) return;
-      interiors.keys.clear();
+      input.releaseAll();
       audio.playDialog?.() ?? audio.playSelect?.();
       dialogueUI.show({
         speaker: 'Prof. Joe',
@@ -7061,7 +7159,7 @@ async function boot() {
       });
     },
     onTrainerSpotted: (trainer) => {
-      interiors.keys.clear();
+      input.releaseAll();
       audio.playExclamation?.();
       audio.playMusic(getTrainerEncounterTrack(trainer));
     },
@@ -7158,7 +7256,7 @@ async function boot() {
 
   worldReadyPromise = prepareWorld();
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && IS_TEST_MODE) {
     window.__copollaVfxTest = {
       async startShowcaseBattle(playerSpeciesId = 'blazojoe', wildSpeciesId = 'aquajoe', biome = 'meadow') {
         if (!battle || !battleUI) return null;
@@ -7173,8 +7271,7 @@ async function boot() {
         profIntro?.hide?.();
         starterUI?.hide?.();
         starterUI?.closeLabBallPreview?.();
-        overworld?.keys?.clear?.();
-        interiors?.keys?.clear?.();
+        input.releaseAll();
         overworld?.setActive?.(false);
         interiors?.setActive?.(false);
         hud?.setDarkCaveMode?.(false);
@@ -7365,7 +7462,7 @@ async function boot() {
     };
   }
 
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && IS_TEST_MODE) {
     window.__COPOLLA_EVENTS_TEST__ = {
       getState: () => ({
         mode: state.mode,
@@ -7808,160 +7905,12 @@ async function boot() {
     })
     .catch(() => {});
 
-  // Keyboard shortcuts. Registered in the capture phase (after DialogueUI/StartMenuUI, which
-  // are also capture-phase) and every key that closes/advances an overlay is consumed with
-  // stopImmediatePropagation, so the same keypress can't fall through to the overworld /
-  // interior keydown listeners (re-triggering interact() or entering a door).
-  const consumeKey = (e) => {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-  };
-  const onGlobalShortcutKey = (e) => {
-    if (state.mode === 'EVOLUTION' && evolutionUI?.isOpen) {
-      if (evolutionUI.phase === 'done' || evolutionUI.phase === 'cancelled') {
-        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || e.code === 'KeyF') {
-          consumeKey(e);
-          if (!e.repeat) evolutionUI.close();
-        }
-      } else if (
-        (evolutionUI.phase === 'intro' || evolutionUI.phase === 'morph') &&
-        (e.code === 'KeyB' || e.code === 'KeyX' || e.code === 'Escape')
-      ) {
-        consumeKey(e);
-        evolutionUI.cancelEvolution?.();
-      }
-      return;
-    }
+  // World keys. The input router (src/engine/input.js) delivers a key here ONLY when no overlay
+  // layer is open: every overlay pushes its own layer and handles its own cancel/confirm, so the
+  // key that closes a box can never fall through to interact() or a door.
+  input.setWorldHandler(onWorldKey);
 
-    if (hallOfFameUI?.isOpen) {
-      if (e.code === 'Escape') {
-        consumeKey(e);
-        audio.playSelect();
-        hallOfFameUI.close();
-      } else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF') {
-        consumeKey(e);
-        if (!e.repeat) hallOfFameUI.advance?.();
-      }
-      return;
-    }
-
-    if (dialogueUI.isOpen || catchModalUI?.isOpen || moveLearnUI?.isOpen || starterUI?.isPreviewOpen) {
-      return; // Handled by their own listeners
-    }
-
-    if (diplomaUI?.isOpen) {
-      if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyF') {
-        consumeKey(e);
-        if (e.repeat) return;
-        audio.playSelect();
-        diplomaUI.close();
-      }
-      return;
-    }
-
-    if (summaryUI?.isOpen) {
-      if (e.code === 'Escape') {
-        consumeKey(e);
-        audio.playSelect();
-        summaryUI.close();
-      }
-      return;
-    }
-
-    if (optionsUI?.isOpen) {
-      if (e.code === 'Escape') {
-        consumeKey(e);
-        audio.playSelect();
-        optionsUI.close();
-      }
-      return;
-    }
-
-    if (e.code === 'Escape') {
-      if (slotsUI?.isOpen && slotsUI._isAnySpinning?.()) {
-        e.preventDefault();
-        return;
-      }
-      if (
-        joedexUI?.isOpen ||
-        shopUI?.isOpen ||
-        pcBoxUI?.isOpen ||
-        bagUI?.isOpen ||
-        townMapUI?.isOpen ||
-        startMenuUI.isOpen ||
-        slotsUI?.isOpen ||
-        daycareUI?.isOpen ||
-        tradeOfferModal?.isOpen ||
-        fossilChoiceModal?.isOpen ||
-        quizModal?.isOpen
-      ) {
-        consumeKey(e);
-        audio.playSelect();
-        closeAllModals({ keepFlowModals: true });
-        return;
-      }
-      if (canOpenFieldMenu()) {
-        consumeKey(e);
-        overworld?.keys?.clear();
-        interiors?.keys?.clear();
-        startMenuUI.open(state);
-      }
-      return;
-    }
-
-    if (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') return;
-
-    const activeTag = e.target?.tagName;
-    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
-
-    if (e.code === 'KeyM') {
-      e.preventDefault();
-      if (startMenuUI.isOpen) {
-        audio.playSelect();
-        startMenuUI.close();
-      } else if (canOpenFieldMenu()) {
-        overworld?.keys?.clear();
-        interiors?.keys?.clear();
-        startMenuUI.open(state);
-      }
-    } else if (e.code === 'Tab') {
-      e.preventDefault();
-      if (joedexUI?.isOpen) {
-        audio.playSelect();
-        joedexUI.close();
-      } else if (canOpenFieldMenu()) {
-        audio.playSelect();
-        overworld?.keys?.clear();
-        interiors?.keys?.clear();
-        ensureJoedexUI().then((ui) => {
-          if (canOpenFieldMenu()) {
-            ui.open(state);
-          }
-        });
-      }
-    } else if (e.code === 'KeyB') {
-      e.preventDefault();
-      if (bagUI?.isOpen) {
-        audio.playSelect();
-        bagUI.close();
-      } else if (canOpenFieldMenu()) {
-        audio.playSelect();
-        overworld?.keys?.clear();
-        interiors?.keys?.clear();
-        ensureBagUI().then((ui) => {
-          if (canOpenFieldMenu()) {
-            ui.open(state);
-          }
-        });
-      }
-    } else if (e.code === 'KeyC') {
-      if (state.mode === 'OVERWORLD' && canOpenFieldMenu()) {
-        e.preventDefault();
-        toggleBicycle();
-      }
-    }
-  };
-  window.addEventListener('keydown', onGlobalShortcutKey, true);
+  initTouchControls(uiRoot);
 }
 
 window.addEventListener('resize', () => {
@@ -7975,11 +7924,12 @@ window.addEventListener('resize', () => {
 });
 
 const clock = new THREE.Clock();
-function animate() {
-  requestAnimationFrame(animate);
-  const dt = Math.min(0.05, clock.getDelta());
-  const elapsed = clock.elapsedTime;
+// Extra simulated time from test-mode step()/fixedStep frames, so `elapsed` keeps advancing
+// monotonically with simulated dt. Always 0 in normal play.
+let testTimeOffset = 0;
 
+/** All per-frame simulation/update logic (no rendering). */
+function tick(dt, elapsed) {
   if (state.mode === 'OPENING') {
     openingIntro?.update(dt, elapsed);
   } else if (state.mode === 'PROF_INTRO') {
@@ -7990,7 +7940,7 @@ function animate() {
     state.playTimeSec += dt;
     // Scripted field sequences (Nurse heal, fishing cast, fades) freeze player movement.
     if ((isRoomTransitioning || fishingBusy || isBattleTransitioning) && !overworld?.cutscene?.isActive) {
-      overworld?.keys?.clear?.();
+      input.releaseAll();
     }
     if (overworld?.cutscene?.isActive || !isOverlayOpen()) {
       overworld?.update(dt, elapsed);
@@ -8003,7 +7953,7 @@ function animate() {
   } else if (state.mode === 'INTERIOR') {
     state.playTimeSec += dt;
     if ((isRoomTransitioning || fishingBusy || isBattleTransitioning) && !interiors?.cutscene?.isActive) {
-      interiors?.keys?.clear?.();
+      input.releaseAll();
     }
     if (interiors?.cutscene?.isActive || !isOverlayOpen()) {
       interiors?.update(dt, elapsed);
@@ -8016,6 +7966,10 @@ function animate() {
     evolutionUI?.update(dt);
   }
 
+  vfx.update(dt);
+}
+
+function renderFrame() {
   // Keep directional sun shadow centered on active camera region
   if (state.mode === 'OPENING') {
     sun.position.set(16, 148, 16);
@@ -8038,8 +7992,251 @@ function animate() {
   }
   sun.target.updateMatrixWorld();
 
-  vfx.update(dt);
   renderer.render(scene, camera);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const realDt = clock.getDelta();
+  let dt;
+  if (IS_FIXED_STEP) {
+    // Deterministic loop for e2e runs: one fixed sim step per rendered frame.
+    dt = FIXED_STEP_DT;
+    testTimeOffset += FIXED_STEP_DT - realDt;
+  } else {
+    dt = Math.min(0.05, realDt);
+  }
+  tick(dt, clock.elapsedTime + testTimeOffset);
+  renderFrame();
+}
+
+if (IS_TEST_MODE && typeof window !== 'undefined') {
+  installTestApi();
+}
+
+/**
+ * Deterministic test API (test mode only): step() advances the simulation synchronously
+ * without rendering, so e2e tests don't depend on headless WebGL frame rate.
+ */
+function installTestApi() {
+  const dispatchLog = [];
+  input.onDispatch((d) => {
+    dispatchLog.push({ target: d.target, code: d.code, actions: d.actions, mode: state.mode });
+    if (dispatchLog.length > 500) dispatchLog.shift();
+  });
+  const vec = (v) => (v ? { x: v.x, y: v.y, z: v.z } : null);
+  const promptInfo = (p) => (p ? { kind: p.kind || null, id: p.id || null, label: p.label || null } : null);
+  const creatureInfo = (c) =>
+    c
+      ? {
+          speciesId: c.speciesId,
+          name: getDisplayName(c),
+          level: c.level,
+          hp: c.hp,
+          maxHp: c.maxHp,
+        }
+      : null;
+
+  const api = {
+    step(frames = 1, dt = FIXED_STEP_DT) {
+      const n = Math.max(0, Math.floor(Number(frames) || 0));
+      const stepDt = Math.max(0, Number(dt) || FIXED_STEP_DT);
+      for (let i = 0; i < n; i++) {
+        testTimeOffset += stepDt;
+        tick(stepDt, clock.elapsedTime + testTimeOffset);
+      }
+      return api.getState();
+    },
+    getMode: () => state.mode,
+    isOverlayOpen: () => isOverlayOpen(),
+    isFieldInputReady: () => isFieldInputReady(),
+    /** Input router introspection: live layers and a log of where each key press was routed. */
+    input: {
+      layers: () => input.layerNames(),
+      log: () => dispatchLog.slice(),
+      clearLog: () => {
+        dispatchLog.length = 0;
+      },
+      bindings: () => input.getBindings(),
+    },
+    /** Counts of field interactions (interact() reaching handleInteract / doors / trainers). */
+    interactions: () => ({ ...testInteractionCounts }),
+    /**
+     * Open an overlay the way its NPC / menu would (for the overlay keyboard matrix). Resolves
+     * once it is on screen.
+     */
+    async openOverlay(name) {
+      const lead = (state.party || [])[0] || null;
+      switch (name) {
+        case 'shop': {
+          const inv = POKERED_MART_INVENTORIES.joe_mart || Object.values(POKERED_MART_INVENTORIES)[0];
+          (await ensureShopUI()).open(state, inv ? { title: inv.title, itemIds: inv.itemIds } : {});
+          break;
+        }
+        case 'pcBox':
+          (await ensurePCBoxUI()).open(state);
+          break;
+        case 'daycare':
+          (await ensureDaycareUI()).open(state);
+          break;
+        case 'slots':
+          (await ensureSlotsUI()).open(state);
+          break;
+        case 'prizeCorner':
+          (await ensurePrizeCornerUI()).open(state, PRIZE_CORNER_CATALOG, 'cashier');
+          break;
+        case 'nameRater':
+          (await ensureNameRaterUI()).open(state);
+          break;
+        case 'summary':
+          if (lead) (await ensureSummaryUI()).open(lead, state);
+          break;
+        case 'diploma':
+          (await ensureDiplomaUI()).open(state);
+          break;
+        case 'townMap':
+          (await ensureTownMapUI()).open(state, overworld?.getMinimapState?.());
+          break;
+        case 'options':
+          (await ensureOptionsUI()).open(state.options);
+          break;
+        case 'tradeOffer':
+          if (lead) {
+            tradeOfferModal.open({
+              npc: { name: 'Test Trader' },
+              offeredCreature: lead,
+              partyIdx: 0,
+              offer: { wantSpeciesId: lead.speciesId, giveSpeciesId: lead.speciesId, giveNickname: 'TESTJOE', giveLevel: lead.level },
+              onConfirm: () => {},
+            });
+          }
+          break;
+        case 'fossilChoice':
+          fossilChoiceModal.open({
+            npc: { name: 'Test Fossils' },
+            options: [
+              { choice: 'helix', label: 'Helix Fossil' },
+              { choice: 'dome', label: 'Dome Fossil' },
+            ],
+            onChoose: () => {},
+          });
+          break;
+        case 'quiz':
+          quizModal.open({ quizIndex: 0, question: 'Test question?', choices: ['Yes', 'No'], onAnswer: () => {} });
+          break;
+        case 'choice':
+          choiceModal.open({
+            title: 'Test',
+            message: 'Pick one',
+            choices: [
+              { label: 'First', onSelect: () => {} },
+              { label: 'Second', onSelect: () => {} },
+            ],
+          });
+          break;
+        default:
+          throw new Error(`openOverlay: unknown overlay ${name}`);
+      }
+      return api.getState();
+    },
+    getState() {
+      return {
+        mode: state.mode,
+        locationId: state.locationId,
+        playerName: state.playerName,
+        rivalName: state.rivalName,
+        hasStarter: Boolean(state.hasStarter),
+        party: (state.party || []).map(creatureInfo),
+        worldLoaded: Boolean(overworld && interiors),
+        overlayOpen: isOverlayOpen(),
+        inputLayers: input.layerNames(),
+        dialogueOpen: Boolean(dialogueUI?.isOpen),
+        startMenuOpen: Boolean(startMenuUI?.isOpen),
+        openingPhase: state.mode === 'OPENING' ? openingIntro?.phase || null : null,
+        profIntroStep: state.mode === 'PROF_INTRO' ? profIntro?.step || null : null,
+        roomTransitioning: isRoomTransitioning,
+        battleTransitioning: isBattleTransitioning,
+        interior:
+          state.mode === 'INTERIOR' && interiors
+            ? {
+                roomId: interiors.activeRoomId,
+                pos: vec(interiors.trainerPos),
+                yaw: interiors.trainerYaw,
+                prompt: promptInfo(interiors.currentPrompt),
+              }
+            : null,
+        overworld:
+          state.mode === 'OVERWORLD' && overworld
+            ? {
+                pos: vec(overworld.trainerPos),
+                yaw: overworld.trainerYaw,
+                zone: overworld.currentZoneName || null,
+                prompt: promptInfo(overworld.currentPrompt),
+              }
+            : null,
+        battle:
+          state.mode === 'BATTLE' && battle
+            ? {
+                active: Boolean(battle.active),
+                busy: Boolean(battle.busy),
+                uiVisible: Boolean(battleUI?.el && !battleUI.el.classList.contains('hidden')),
+                uiBusy: Boolean(battleUI?.lastState?.busy),
+                log: battleUI?.lastState?.log ?? null,
+                player: creatureInfo(battle.playerCreature),
+                enemy: creatureInfo(battle.wildCreature),
+              }
+            : null,
+      };
+    },
+    dialogue: {
+      isOpen: () => Boolean(dialogueUI?.isOpen),
+      text: () => (dialogueUI?.isOpen ? String(dialogueUI.lines?.[dialogueUI.lineIdx] ?? '') : null),
+      speaker: () => (dialogueUI?.isOpen ? dialogueUI.speaker || '' : null),
+      isRevealing: () => Boolean(dialogueUI?.isRevealing),
+    },
+    startMenu: {
+      isOpen: () => Boolean(startMenuUI?.isOpen),
+      focusIdx: () => startMenuUI?.focusIdx ?? -1,
+      items: () => (startMenuUI?._items || []).map((it) => it.id),
+    },
+    /** World-space positions of the active room's interactables and warps (for walking to them). */
+    getInteriorLayout() {
+      if (state.mode !== 'INTERIOR' || !interiors) return null;
+      const room = interiors.rooms?.get?.(interiors.activeRoomId);
+      if (!room) return null;
+      const ox = room.offsetX || 0;
+      return {
+        roomId: room.id,
+        entities: (room.entities || []).map((e) => ({ id: e.id, kind: e.kind, x: ox + e.x, z: e.z })),
+        warps: (room.warps || []).map((w) => ({
+          x: ox + w.x,
+          z: w.z,
+          warpTo: w.warpTo || null,
+          exitToOverworld: w.exitToOverworld || null,
+        })),
+      };
+    },
+    hasSave: () => hasSave(),
+    /** Skip the lab story segment: put a starter straight into the party. */
+    giveStarter(speciesId = 'pyrojoe', level = 5) {
+      const picked = SPECIES[speciesId] ? speciesId : 'pyrojoe';
+      if (!(state.party || []).length) {
+        addCreatureToCollection(state, createCreatureInstance(picked, level));
+      }
+      state.starterId = picked;
+      state.rivalStarterId = getCounterStarter(picked);
+      state.hasStarter = true;
+      syncInteriorsState();
+      syncOverworldState();
+      hud?.render?.(state);
+      return api.getState();
+    },
+    /** Start a wild battle through the real encounter path (returns when the battle is set up). */
+    startWildEncounter(speciesId = 'nidojoe', level = 3) {
+      return startWildEncounter(speciesId, level, null, { mode: 'wild' }).then(() => state.mode);
+    },
+  };
+  window.__COPOLLA_TEST__ = api;
 }
 
 boot().catch((err) => {

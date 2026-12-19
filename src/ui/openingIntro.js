@@ -3,6 +3,7 @@ import { instantiateModel } from '../engine/assetLoader.js';
 import { SPECIES, SPECIES_LIST } from '../data/creatures.js';
 import { BADGE_LIST } from '../data/trainers.js';
 import { hasSave, loadSave } from '../engine/saveSystem.js';
+import { input } from '../engine/input.js';
 import { audio } from '../engine/audio.js';
 
 const GB_FPS = 59.7275;
@@ -684,19 +685,15 @@ export class OpeningIntro {
     this.camPos = new THREE.Vector3(0, STAGE_Y + 0.85, 5.4);
     this.camLook = new THREE.Vector3(0, STAGE_Y + 0.85, 0);
 
-    this._onKeyDown = (e) => {
+    // Keys arrive through the input router: a layer is pushed in show() and popped in hide().
+    // The router drops auto-repeats of confirm, so holding Enter can't skip intro+title+menu.
+    this._popLayer = null;
+    this._onKeyDown = (e, ctx) => {
       if (!this.isOpen) return;
       if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
-      // Holding Enter/Space/F must not skip through the intro, title and menu in one press.
-      if (e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF')) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        return;
-      }
       if (this.phase === 'stinger' || this.phase === 'clash') {
-        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
+        if (ctx.is('confirm')) {
           e.preventDefault();
-          e.stopImmediatePropagation();
           audio.unlock?.();
           this._setPhase('title');
         }
@@ -704,9 +701,8 @@ export class OpeningIntro {
       }
 
       if (this.phase === 'title') {
-        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
+        if (ctx.is('confirm')) {
           e.preventDefault();
-          e.stopImmediatePropagation();
           audio.unlock?.();
           this._triggerTitleStart();
         }
@@ -714,23 +710,21 @@ export class OpeningIntro {
       }
 
       if (this.phase === 'menu' && this._menuItems.length > 0) {
-        if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        if (ctx.is('up')) {
           e.preventDefault();
-          e.stopImmediatePropagation();
           this._moveMenuCursor(-1);
-        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        } else if (ctx.is('down')) {
           e.preventDefault();
-          e.stopImmediatePropagation();
           this._moveMenuCursor(1);
-        } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
+        } else if (ctx.is('confirm')) {
           e.preventDefault();
-          e.stopImmediatePropagation();
           const item = this._menuItems[this.menuIdx];
           if (item) this._activateMenuItem(item.id);
+        } else if (ctx.code === 'Tab') {
+          e.preventDefault();
         }
       }
     };
-    window.addEventListener('keydown', this._onKeyDown);
 
     this.el.addEventListener('click', (e) => {
       if (!this.isOpen) return;
@@ -963,6 +957,8 @@ export class OpeningIntro {
     this.isOpen = true;
     this.group.visible = true;
     this.el.classList.remove('hidden');
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('openingIntro', this._onKeyDown, { isActive: () => this.isOpen });
     this.showcaseIdx = 0;
     this.showcaseTimer = 0;
     this.showcaseSlidePhase = 'hold';
@@ -973,6 +969,8 @@ export class OpeningIntro {
 
   hide() {
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.group.visible = false;
     this.el.classList.add('hidden');
     this.vfx?.clear?.();

@@ -1,6 +1,7 @@
 import { SPECIES_LIST } from '../data/creatures.js';
 import { BADGE_LIST } from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -129,6 +130,17 @@ export class DiplomaUI {
 
     this.isOpen = false;
     this.state = null;
+    this._popLayer = null;
+    this._onKey = (e, ctx) => {
+      if (!this.isOpen) return;
+      if (ctx.isAny('confirm', 'cancel')) {
+        e.preventDefault();
+        audio.playSelect?.();
+        this.close();
+      } else if (ctx.isDirection() || ctx.code === 'Tab') {
+        e.preventDefault();
+      }
+    };
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -141,6 +153,8 @@ export class DiplomaUI {
   open(state) {
     this.state = state || {};
     this.isOpen = true;
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('diploma', this._onKey, { isActive: () => this.isOpen });
     this.el.classList.remove('hidden');
     audio.playHallOfFame?.() ?? audio.playBadge?.();
     this.render(this.state);
@@ -149,6 +163,8 @@ export class DiplomaUI {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
   }
@@ -236,7 +252,7 @@ export class DiplomaUI {
           </div>
 
           <div style="display:flex;justify-content:center;margin-top:6px">
-            <button type="button" class="action-btn primary-cta" id="btn-close-diploma" style="max-width:240px">
+            <button type="button" class="action-btn primary-cta kb-focus" id="btn-close-diploma" style="max-width:240px">
               ✕ Close Diploma (Esc)
             </button>
           </div>

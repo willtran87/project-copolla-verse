@@ -1,4 +1,5 @@
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 
 const SPEED_MS = {
   slow: 83,
@@ -39,48 +40,39 @@ export class DialogueUI {
 
     this._buildShell();
 
-    // Registered in the capture phase and consumed with stopImmediatePropagation so the
-    // key that closes/advances the dialogue never reaches the overworld/interior/main
-    // keydown listeners on window (otherwise the final F/Enter re-triggers interact()).
-    const consume = (e) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    };
-    this._onKeyDown = (e) => {
+    // Keys arrive through the input router's focus-layer stack (pushed in show(), popped in
+    // close()), so the key that closes/advances the dialogue never reaches the world.
+    this._popLayer = null;
+    this._onKeyDown = (e, ctx) => {
       if (!this.isOpen) return;
-      const isConfirm = e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF' || e.code === 'KeyZ';
       if (this._choicesVisible && this.choices.length > 0) {
-        if (e.code === 'ArrowUp' || e.code === 'KeyW') {
-          consume(e);
+        if (ctx.is('up') || ctx.is('left')) {
+          e.preventDefault();
           this.choiceIdx = (this.choiceIdx - 1 + this.choices.length) % this.choices.length;
           audio.playSelect?.();
           this._syncChoiceCursor();
-        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-          consume(e);
+        } else if (ctx.is('down') || ctx.is('right')) {
+          e.preventDefault();
           this.choiceIdx = (this.choiceIdx + 1) % this.choices.length;
           audio.playSelect?.();
           this._syncChoiceCursor();
-        } else if (e.code === 'Escape' || e.code === 'KeyX') {
-          consume(e);
-          if (e.repeat) return;
+        } else if (ctx.is('cancel')) {
+          e.preventDefault();
           this._selectChoice(this.choices.length - 1);
-        } else if (isConfirm) {
-          consume(e);
-          if (e.repeat) return;
+        } else if (ctx.is('confirm')) {
+          e.preventDefault();
           this._selectChoice(this.choiceIdx);
         }
         return;
       }
-      if (isConfirm) {
-        consume(e);
-        if (e.repeat) return;
+      if (ctx.is('confirm')) {
+        e.preventDefault();
         this.advance();
-      } else if (e.code === 'Escape') {
-        // Esc while text is showing must not fall through and open the Start Menu.
-        consume(e);
+      } else if (ctx.isAny('cancel', 'menu', 'dex', 'bag') || ctx.code === 'Tab') {
+        // Swallowed: the dialogue is modal.
+        e.preventDefault();
       }
     };
-    window.addEventListener('keydown', this._onKeyDown, true);
   }
 
   _buildShell() {
@@ -164,6 +156,9 @@ export class DialogueUI {
     }
     this.isOpen = true;
     this.el.classList.remove('hidden');
+    // (Re)push so a dialogue shown over another overlay is always the top layer.
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('dialogue', this._onKeyDown, { isActive: () => this.isOpen });
     this._startLine();
   }
 
@@ -345,6 +340,8 @@ export class DialogueUI {
     this._stopTyping();
     const cancelCb = this.onCancel;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.isRevealing = false;
     this.el.classList.add('hidden');
     this.lines = [];

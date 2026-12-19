@@ -40,6 +40,7 @@ import { POKERED_INTERIOR_TRAINERS } from '../data/pokeredInteriorExtras.js';
 // Namespace import so a missing/late `POKERED_INTERIOR_HIDDEN_ITEMS` export never breaks Vite/Node linking.
 import * as extraItemsMod from '../data/pokeredExtraItems.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 import { POKERED_DUNGEON_ORDER, POKERED_DUNGEONS, DUNGEON_TILES } from '../data/pokeredDungeonData.js';
 import { POKERED_INTERIOR_ORDER, POKERED_INTERIORS, INTERIOR_TILES } from '../data/pokeredInteriorData.js';
 import { POKERED_PARITY_ORDER, POKERED_PARITY_MAPS } from '../data/pokeredParityData.js';
@@ -91,12 +92,6 @@ const ENTITY_ANIM_CULL_DIST_SQ = 28 * 28;
 const DUNGEON_PLAYER_RADIUS = 0.36;
 
 const _boxGeoCache = new Map();
-function isTextEntryTarget(target) {
-  if (!target) return false;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
-}
-
 function getBoxGeo(w, h, d) {
   const key = `${w}_${h}_${d}`;
   let geo = _boxGeoCache.get(key);
@@ -222,7 +217,6 @@ export class InteriorManager {
     this.trainerPos = new THREE.Vector3(0, STAGE_Y, 0);
     this.trainerYaw = 0;
 
-    this.keys = new Set();
     this.warpCooldown = 0;
     this.encounterCooldown = 0;
     this.stepAccum = 0;
@@ -330,7 +324,7 @@ export class InteriorManager {
     this.group.visible = this.active;
     if (!this.active) {
       this.cutscene?.cancel?.();
-      this.keys.clear();
+      input.releaseAll();
       this._spinSlide = null;
       this.currentPrompt = null;
       this._promptKey = '';
@@ -1053,7 +1047,7 @@ export class InteriorManager {
       r.group.visible = id === roomId;
     }
 
-    this.keys.clear();
+    input.releaseAll();
     this._clearTrainerApproach();
     this._spinSlide = null;
     this._spinCooldown = 0.25;
@@ -1187,31 +1181,22 @@ export class InteriorManager {
     this.camera.lookAt(target.x, target.y + 0.5, target.z - 0.2);
   }
 
+  /** Kept for API compatibility: keys now arrive through the input router (see handleKey). */
   _bindInput() {
-    if (this._boundListeners) return;
     this._boundListeners = true;
+  }
 
-    window.addEventListener('keydown', (e) => {
-      if (!this.active) return;
-      if (isTextEntryTarget(e.target)) return;
-      this.keys.add(e.code);
-      if (e.repeat) return;
-      if (e.code === 'Space') {
-        e.preventDefault();
-      }
-      if (this.isModalOpen || this.callbacks.isInputBlocked?.()) return;
-      if (
-        (e.code === 'KeyF' || e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyZ') &&
-        this.currentPrompt &&
-        !this._trainerAlertPending &&
-        !this.cutscene?.isActive
-      ) {
-        this.interact();
-      }
-    });
-    window.addEventListener('keyup', (e) => {
-      this.keys.delete(e.code);
-    });
+  /**
+   * World-layer key handler. Called by main.js's world handler (via the input router) only when
+   * no overlay layer is open and no scripted sequence is running.
+   */
+  handleKey(e, ctx) {
+    if (!this.active || ctx.type !== 'keydown' || ctx.repeat) return;
+    if (ctx.code === 'Space') e.preventDefault?.();
+    if (this.isModalOpen || !ctx.is('confirm')) return;
+    if (this.currentPrompt && !this._trainerAlertPending && !this.cutscene?.isActive) {
+      this.interact();
+    }
   }
 
   _faceEntityTowardPlayer(ent) {
@@ -1260,7 +1245,7 @@ export class InteriorManager {
   _startIndoorTrainerAlert(room, ent, { approachToPlayer = true } = {}) {
     if (!room || !ent || !ent.trainer) return;
     this._trainerAlertPending = true;
-    this.keys.clear();
+    input.releaseAll();
     this.trainer?.play('Idle');
     if (!ent._approachHome) ent._approachHome = { x: ent.x, z: ent.z, yaw: ent.yaw ?? 0 };
 
@@ -1307,8 +1292,8 @@ export class InteriorManager {
 
   interact() {
     if (!this.active || !this.currentPrompt || this._trainerAlertPending || this.cutscene?.isActive) return;
-    if (this.isModalOpen || this.callbacks.isInputBlocked?.()) return;
-    this.keys.clear();
+    if (this.isModalOpen) return;
+    input.releaseAll();
 
     const room = this.rooms.get(this.activeRoomId);
     let matchedEnt = null;
@@ -1519,7 +1504,7 @@ export class InteriorManager {
 
   _openElevatorPicker(complex) {
     this._closeElevatorPicker();
-    this.keys.clear();
+    input.releaseAll();
     const floors =
       complex === 'rocket_hideout'
         ? [
@@ -1568,8 +1553,10 @@ export class InteriorManager {
     const grid = document.createElement('div');
     grid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;';
 
+    let popLayer = null;
     const close = () => {
-      window.removeEventListener('keydown', onKey, true);
+      popLayer?.();
+      popLayer = null;
       overlay.remove();
       if (this._elevatorModalEl === overlay) this._elevatorModalEl = null;
       if (this._elevatorClose === close) this._elevatorClose = null;
@@ -1608,44 +1595,32 @@ export class InteriorManager {
 
     const floorBtns = Array.from(grid.querySelectorAll('button'));
     const focusables = [...floorBtns, cancelBtn];
-    const onKey = (e) => {
-      const code = e.code;
-      const handled =
-        code === 'Escape' ||
-        code === 'Enter' ||
-        code === 'Space' ||
-        code === 'KeyF' ||
-        code === 'KeyZ' ||
-        code.startsWith('Arrow') ||
-        code === 'KeyW' ||
-        code === 'KeyA' ||
-        code === 'KeyS' ||
-        code === 'KeyD';
+    const onKey = (e, ctx) => {
+      // Routed through the input router: this layer is on top while the picker is open, so the
+      // key belongs to the picker only.
+      const handled = ctx.isAny('cancel', 'confirm', 'up', 'down', 'left', 'right');
       if (!handled) return;
-      // Capture-phase + stopImmediatePropagation: this keypress belongs to the picker only.
       e.preventDefault();
-      e.stopImmediatePropagation();
-      if (code === 'Escape') {
+      if (ctx.is('cancel')) {
         close();
         return;
       }
-      if (e.repeat && (code === 'Enter' || code === 'Space' || code === 'KeyF' || code === 'KeyZ')) return;
       let idx = focusables.indexOf(document.activeElement);
       if (idx < 0) idx = 0;
-      if (code === 'Enter' || code === 'Space' || code === 'KeyF' || code === 'KeyZ') {
+      if (ctx.is('confirm')) {
         focusables[idx]?.click();
         return;
       }
       const cols = 3;
       let next = idx;
-      if (code === 'ArrowLeft' || code === 'KeyA') next = idx - 1;
-      else if (code === 'ArrowRight' || code === 'KeyD') next = idx + 1;
-      else if (code === 'ArrowUp' || code === 'KeyW') next = idx >= floorBtns.length ? floorBtns.length - 1 : idx - cols;
-      else if (code === 'ArrowDown' || code === 'KeyS') next = idx + cols >= floorBtns.length ? floorBtns.length : idx + cols;
+      if (ctx.is('left')) next = idx - 1;
+      else if (ctx.is('right')) next = idx + 1;
+      else if (ctx.is('up')) next = idx >= floorBtns.length ? floorBtns.length - 1 : idx - cols;
+      else if (ctx.is('down')) next = idx + cols >= floorBtns.length ? floorBtns.length : idx + cols;
       next = Math.max(0, Math.min(focusables.length - 1, next));
       focusables[next]?.focus();
     };
-    window.addEventListener('keydown', onKey, true);
+    popLayer = input.pushLayer('elevatorPicker', onKey, { isActive: () => overlay.isConnected });
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) close();
     });
@@ -1923,13 +1898,13 @@ export class InteriorManager {
       let forward = 0;
       let strafe = 0;
       if (!this._trainerAlertPending) {
-        if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
-        if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forward -= 1;
-        if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) strafe -= 1;
-        if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) strafe += 1;
+        if (input.isHeld('up')) forward += 1;
+        if (input.isHeld('down')) forward -= 1;
+        if (input.isHeld('left')) strafe -= 1;
+        if (input.isHeld('right')) strafe += 1;
       }
 
-      const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      const sprinting = input.isHeld('run');
       const tileSize = room.tileGrid?.tileSize || 1.25;
       const baseWalkSpeed = (59.73 / 16) * tileSize;
       const moveSpeed = sprinting ? baseWalkSpeed * 1.5 : baseWalkSpeed;
@@ -2001,7 +1976,7 @@ export class InteriorManager {
               if (cx !== tx || cy !== ty) {
                 const dest = tileToLocal(grid, cx, cy);
                 const spinSpeed = (59.73 / 8) * (grid.tileSize || 1.25);
-                this.keys.clear();
+                input.releaseAll();
                 this._spinSlide = { targetX: dest.x, targetZ: dest.z, speed: spinSpeed };
                 audio.playStairs?.() ?? audio.playSelect?.();
               }
@@ -2010,7 +1985,7 @@ export class InteriorManager {
         } else if (Array.isArray(room.spinTiles) && room.spinTiles.length > 0) {
           for (const st of room.spinTiles) {
             if (Math.hypot(lx - st.x, lz - st.z) < (st.radius || 0.62)) {
-              this.keys.clear();
+              input.releaseAll();
               const spinSpeed = (59.73 / 8) * (room.tileGrid?.tileSize || 1.25);
               this._spinSlide = {
                 targetX: st.destX,
@@ -2219,7 +2194,7 @@ export class InteriorManager {
         }
         if (Math.hypot(lx - w.x, lz - w.z) < (w.radius || 0.78)) {
           if (w.requiresBadges && this.state.badgeCount < w.requiresBadges) {
-            this.keys.clear();
+            input.releaseAll();
             this.warpCooldown = 0.7;
             this.trainerPos.z = Math.max(lz, w.z + 1.15);
             this.trainer.root.position.copy(this.trainerPos);
@@ -2239,7 +2214,7 @@ export class InteriorManager {
             return;
           }
 
-          this.keys.clear();
+          input.releaseAll();
           this.warpCooldown = 0.75;
 
           if (w.teleporterTo) {
@@ -4816,7 +4791,10 @@ export class InteriorManager {
           true
         );
       }
-    } else if (roomId === 'house_1f' || roomId === 'rival_house') {
+    }
+    // Wall TV for the two family houses (previously unreachable: the chain above already
+    // matched house_1f / rival_house for their portraits).
+    if (roomId === 'house_1f' || roomId === 'rival_house') {
       const tvSpot = findNorthWallWorld(0, used);
       if (tvSpot) {
         const tvTex = createJoeTvScreenTexture(roomId === 'rival_house' ? 'standby' : 'news');

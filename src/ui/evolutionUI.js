@@ -3,6 +3,7 @@ import { SPECIES, computeStats, evolveCreature } from '../data/creatures.js';
 import { TYPE_COLORS } from '../data/types.js';
 import { instantiateModel } from '../engine/assetLoader.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 
 const EVO_INTRO_END = 1.8;   // 0.0 -> 1.8s: anticipation beat + pre-evolution cry
 const EVO_MORPH_END = 8.0;   // 1.8 -> 8.0s (6.2s): accelerating old <-> new silhouette swaps
@@ -124,6 +125,8 @@ export class EvolutionUI {
     this.onComplete = onComplete;
     this.canCancel = Boolean(canCancel);
     this.isOpen = true;
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('evolution', (e, ctx) => this._onKey(e, ctx), { isActive: () => this.isOpen });
     this.phase = 'loading';
     this.timer = 0;
     this.yaw = 0;
@@ -194,6 +197,26 @@ export class EvolutionUI {
     }
   }
 
+  /** Router layer handler (moved here from main.js's global shortcut handler). */
+  _onKey(e, ctx) {
+    if (!this.isOpen) return;
+    if (this.phase === 'done' || this.phase === 'cancelled') {
+      if (ctx.isAny('confirm', 'cancel')) {
+        e.preventDefault();
+        this.close();
+        return;
+      }
+    } else if ((this.phase === 'intro' || this.phase === 'morph') && ctx.isAny('cancel', 'bag')) {
+      e.preventDefault();
+      this.cancelEvolution();
+      return;
+    }
+    // Modal: swallow everything else (Tab focus moves, Space page scroll).
+    if (ctx.isDirection() || ctx.isAny('confirm', 'cancel', 'menu', 'dex', 'bag') || ctx.code === 'Tab') {
+      e.preventDefault();
+    }
+  }
+
   cancelEvolution() {
     if (!this.isOpen || !this.canCancel) return;
     if (this.phase !== 'intro' && this.phase !== 'morph') return;
@@ -222,6 +245,8 @@ export class EvolutionUI {
     if (!this.isOpen) return;
     const wasDone = this.phase === 'done';
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.phase = 'idle';
     this._loadToken++;
     if (this._rafId) {
@@ -486,12 +511,12 @@ export class EvolutionUI {
           ${this._renderTypePills(this.toSpecies)}
         </div>
         <p class="muted">${this.toSpecies.lore}</p>
-        <button class="action-btn primary-cta" id="btn-evo-done">Continue Adventure</button>
+        <button class="action-btn primary-cta kb-focus" id="btn-evo-done">Continue Adventure</button>
       `
       : isCancelled
       ? `
         <p class="evo-status-msg muted">${this.fromSpecies.name} remained unchanged.</p>
-        <button class="action-btn primary-cta" id="btn-evo-done">Continue Adventure</button>
+        <button class="action-btn primary-cta kb-focus" id="btn-evo-done">Continue Adventure</button>
       `
       : `
         <p class="evo-status-msg muted" id="evo-status-msg">${

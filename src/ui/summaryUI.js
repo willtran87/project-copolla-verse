@@ -1,6 +1,8 @@
 import { SPECIES, NATURES, getDisplayName, xpForNextLevel } from '../data/creatures.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor } from './kbFocusNav.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -217,6 +219,42 @@ export class SummaryUI {
     this.creature = null;
     this.state = null;
     this.activeTab = 'info'; // 'info' | 'stats' | 'moves'
+    this._popLayer = null;
+    this._kb = new KbCursor(() => this.el, '.summary-card button', {
+      preferred: () => this.el.querySelector(`#tab-sum-${this.activeTab}`),
+    }).trackPointer();
+    this._onKey = (e, ctx) => {
+      if (!this.isOpen) return;
+      if (ctx.is('cancel')) {
+        e.preventDefault();
+        audio.playSelect?.();
+        this.close();
+        return;
+      }
+      if (ctx.is('confirm')) {
+        e.preventDefault();
+        this._kb.activate();
+        return;
+      }
+      if (ctx.isDirection()) {
+        e.preventDefault();
+        const cur = this._kb.current();
+        const tabMatch = cur?.id?.match(/^tab-sum-(info|stats|moves)$/);
+        if (tabMatch && ctx.dx !== 0) {
+          // Left/right on the tab row pages through Info / Stats / Moves.
+          const order = ['info', 'stats', 'moves'];
+          const next = order[(order.indexOf(tabMatch[1]) + ctx.dx + order.length) % order.length];
+          audio.playSelect?.();
+          this.activeTab = next;
+          this._kb.reset();
+          this.render();
+          return;
+        }
+        this._kb.move(ctx);
+        return;
+      }
+      if (ctx.code === 'Tab') e.preventDefault();
+    };
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -238,6 +276,9 @@ export class SummaryUI {
       this.activeTab = 'info';
     }
     this.isOpen = true;
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('summary', this._onKey, { isActive: () => this.isOpen });
+    this._kb.reset();
     this.el.classList.remove('hidden');
     this.render();
   }
@@ -245,6 +286,8 @@ export class SummaryUI {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
   }
@@ -260,7 +303,14 @@ export class SummaryUI {
     audio.playSelect?.();
     this.handlers.onReorderMoves?.(this.creature);
     this.handlers.onChange?.(this.creature);
+    const hadCursor = Boolean(this._kb.current());
     this.render();
+    if (hadCursor) {
+      // Keep the cursor on the moved move's arrow so repeated presses keep moving it.
+      const sel = delta < 0 ? `[data-move-up="${nextIdx}"]` : `[data-move-down="${nextIdx}"]`;
+      const el = this.el.querySelector(sel);
+      if (el && !el.disabled) this._kb.focus(el);
+    }
   }
 
   _renderTypePills(c, sp) {
@@ -521,5 +571,6 @@ export class SummaryUI {
         this.handlers?.onUseFieldMove?.(c, move);
       });
     });
+    this._kb.restore();
   }
 }

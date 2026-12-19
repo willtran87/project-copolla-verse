@@ -2,6 +2,8 @@ import { getDisplayName, xpForNextLevel } from '../data/creatures.js';
 import { TYPE_COLORS, STATUS_INFO } from '../data/types.js';
 import { addCreatureToCollection } from '../engine/saveSystem.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
+import { KbCursor } from './kbFocusNav.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -23,6 +25,28 @@ export class DaycareUI {
     this.isOpen = false;
     this.state = null;
     this.notice = 'Daycare Joe: Leave a Copollamon here and it will gain 1 XP for every step you walk!';
+    this._popLayer = null;
+    this._kb = new KbCursor(() => this.el, '.daycare-card button', {
+      preferred: () =>
+        this.el.querySelector('#btn-daycare-withdraw:not([disabled])') ||
+        this.el.querySelector('[data-daycare-deposit]:not([disabled])'),
+    }).trackPointer();
+    this._onKey = (e, ctx) => {
+      if (!this.isOpen) return;
+      if (ctx.is('cancel')) {
+        e.preventDefault();
+        audio.playSelect?.();
+        this.close();
+      } else if (ctx.is('confirm')) {
+        e.preventDefault();
+        this._kb.activate();
+      } else if (ctx.isDirection()) {
+        e.preventDefault();
+        this._kb.move(ctx);
+      } else if (ctx.code === 'Tab') {
+        e.preventDefault();
+      }
+    };
 
     this.el.addEventListener('click', (e) => {
       if (e.target === this.el) {
@@ -34,6 +58,9 @@ export class DaycareUI {
 
   open(state) {
     this.isOpen = true;
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('daycare', this._onKey, { isActive: () => this.isOpen });
+    this._kb.reset();
     this.state = state;
     this.notice = state?.daycare
       ? 'Your Copollamon is thriving! Check its progress or pay the fee to withdraw.'
@@ -45,6 +72,8 @@ export class DaycareUI {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this.el.classList.add('hidden');
     this.handlers.onClose?.();
   }
@@ -271,5 +300,6 @@ export class DaycareUI {
     this.el.querySelectorAll('[data-daycare-deposit]').forEach((btn) => {
       btn.addEventListener('click', () => this._deposit(Number(btn.dataset.daycareDeposit)));
     });
+    this._kb.restore();
   }
 }

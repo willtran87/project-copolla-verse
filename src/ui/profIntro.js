@@ -3,6 +3,7 @@ import { instantiateModel } from '../engine/assetLoader.js';
 import { SPECIES } from '../data/creatures.js';
 import { NPCS } from '../data/trainers.js';
 import { audio } from '../engine/audio.js';
+import { input } from '../engine/input.js';
 
 const STAGE_Y = 160;
 
@@ -226,19 +227,15 @@ export class ProfIntro {
     this.camLook = new THREE.Vector3(0.15, STAGE_Y + 0.92, 0);
     this._scaleVec = new THREE.Vector3(1, 1, 1);
 
-    this._onKeyDown = (e) => {
+    // Keys arrive through the input router (layer pushed in show(), popped in hide()). The router
+    // drops auto-repeats of confirm, so holding Enter can't auto-advance or auto-pick a preset.
+    this._popLayer = null;
+    this._onKeyDown = (e, ctx) => {
       if (!this.isOpen) return;
-      // Holding Enter/Space/F must not auto-advance dialogue or auto-pick a name preset.
-      if (e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF')) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        return;
-      }
 
       if (this.step === 'dialogue' || this.step === 'outro') {
-        if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') {
+        if (ctx.is('confirm')) {
           e.preventDefault();
-          e.stopImmediatePropagation();
           this._advanceDialogue();
         }
         return;
@@ -249,30 +246,26 @@ export class ProfIntro {
         const presets = isRival ? RIVAL_PRESETS : PLAYER_PRESETS;
         const total = isRival ? presets.length + 1 : presets.length; // +1 for BACK on rival step
 
-        if (e.code === 'ArrowUp' || e.code === 'ArrowLeft' || e.code === 'KeyW' || e.code === 'KeyA') {
+        if (ctx.is('up') || ctx.is('left')) {
           e.preventDefault();
-          e.stopImmediatePropagation();
           this._moveCursor(-1, total);
-        } else if (e.code === 'ArrowDown' || e.code === 'ArrowRight' || e.code === 'KeyS' || e.code === 'KeyD') {
+        } else if (ctx.is('down') || ctx.is('right')) {
           e.preventDefault();
-          e.stopImmediatePropagation();
           this._moveCursor(1, total);
-        } else if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'Space') {
+        } else if (ctx.is('confirm')) {
           e.preventDefault();
-          e.stopImmediatePropagation();
           if (isRival && this.cursorIdx >= presets.length) {
             this._goBackToPlayerName();
           } else {
             this._commitPreset(presets[this.cursorIdx] || presets[0]);
           }
-        } else if ((e.code === 'Escape' || e.code === 'Backspace') && isRival) {
+        } else if ((ctx.is('cancel') || ctx.code === 'Backspace') && isRival) {
           e.preventDefault();
-          e.stopImmediatePropagation();
+          if (ctx.repeat) return;
           this._goBackToPlayerName();
         }
       }
     };
-    window.addEventListener('keydown', this._onKeyDown);
   }
 
   async init() {
@@ -344,6 +337,8 @@ export class ProfIntro {
 
   show() {
     this.isOpen = true;
+    this._popLayer?.();
+    this._popLayer = input.pushLayer('profIntro', this._onKeyDown, { isActive: () => this.isOpen });
     this.step = 'dialogue';
     this.lineIdx = 0;
     this.cursorIdx = 0;
@@ -376,6 +371,8 @@ export class ProfIntro {
 
   hide() {
     this.isOpen = false;
+    this._popLayer?.();
+    this._popLayer = null;
     this._shrinking = false;
     this._shrinkTimer = 0;
     this._pendingResult = null;
