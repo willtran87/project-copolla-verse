@@ -1,4 +1,3 @@
-import { POKERED_MUSIC_DATA } from '../data/pokeredMusicData.js';
 import { POKERED_CRY_DATA, POKERED_BASE_CRIES } from '../data/pokeredCryData.js';
 
 function midiToFreq(midi) {
@@ -127,10 +126,7 @@ const TRACKS = {
     drums: [[0,24],['M',6],['M',6],['L',6],['L',6],['S',12],[0,36],['S',12],[0,60],['S',12],['S',12],['S',12],[0,36],['S',12],['S',12],['S',12],[0,36],['M',16],['L',16],['S',16],['M',16],['S',16],['K',16],['S',12],[0,36],['S',12],[0,60],['S',12],['S',12],['M',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['S',12],['M',12],[0,12],['M',12],['S',12],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,12],['S',12],[0,12],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,12],['M',6],['M',6],['L',6],['L',6],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,12],['M',12],['S',12],['S',12],[0,36],['S',12],[0,60],['S',12],['M',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,36],['S',12],[0,36],['S',12],[0,60],['M',12],['S',12],['S',12],[0,12],['L',12],['M',12],['S',12],[0,36],['M',12],[0,60],['S',12],['L',12],['S',12],[0,12],['M',6],['M',6],['L',6],['L',6],['K',12],[0,36],['S',12],[0,60],['M',12],['S',12],['K',12],[0,36],['S',12],[0,36],['M',12],[0,60],['M',12],['S',12],['M',12],[0,36],['S',12],[0,36],['M',12],[0,60],['S',12],['M',12],['L',12],[0,12],['M',12],['S',12],['S',12],[0,36],['M',12],[0,60],['S',12],['M',12],['S',12],[0,36],['O',12],[0,60],['S',12],['0',36],['M',12],['S',12],['K',12],[0,60],['S',12],['M',12],['S',12],[0,12],['K',12],[0,12],['S',32],['M',32],['K',32],['O',12],[0,60],['S',12],['0',36],['M',12],['S',12],['M',12],[0,60],['S',12],['M',12],['K',12],[0,12],['M',12],['S',12],['S',32],['M',32],['S',32]],
   }),
 
-  // 2-41. Verbatim 40 pret/pokered tracks compiled from POKERED_MUSIC_DATA
-  ...Object.fromEntries(
-    Object.entries(POKERED_MUSIC_DATA).map(([key, data]) => [key, compilePokeredTrack(data)])
-  ),
+  // 2-45. Verbatim pret/pokered tracks are compiled lazily from POKERED_MUSIC_DATA (see getCompiledTrack)
 
   // 28. Evolution Suspense Theme (64 steps, loopStart: 0) — Rising GBA chiptune pulse arpeggios
   evo: {
@@ -180,68 +176,119 @@ const TRACKS = {
   },
 };
 
-// Backward-compatible & zone/encounter aliases
-TRACKS.town = TRACKS.pallet;
-TRACKS.overworld = TRACKS.route1;
-TRACKS.route = TRACKS.route1;
-TRACKS.route11 = TRACKS.route24;
-TRACKS.routes1 = TRACKS.route1;
-TRACKS.routes2 = TRACKS.route2;
-TRACKS.routes3 = TRACKS.route3;
-TRACKS.routes4 = TRACKS.route24;
-TRACKS.wild = TRACKS.battle;
-TRACKS.trainer = TRACKS.trainerBattle;
-TRACKS.trainerbattle = TRACKS.trainerBattle;
-TRACKS.gymbattle = TRACKS.gymBattle;
-TRACKS.final = TRACKS.champion;
-TRACKS.league = TRACKS.indigo;
-TRACKS.static = TRACKS.battle;
-TRACKS.legendary = TRACKS.gymBattle;
-TRACKS.rocketHideout = TRACKS.cave;
-TRACKS.meetrival = TRACKS.meetRival;
-TRACKS.meeteviltrainer = TRACKS.meetEvilTrainer;
-TRACKS.meetmaletrainer = TRACKS.meetMaleTrainer;
-TRACKS.meetfemaletrainer = TRACKS.meetFemaleTrainer;
-TRACKS.victorytrainer = TRACKS.trainerVictory;
-TRACKS.victorygym = TRACKS.gymVictory;
-TRACKS.ssanne = TRACKS.ssAnne;
-TRACKS.silphco = TRACKS.silphCo;
-TRACKS.pokemontower = TRACKS.pokemonTower;
-TRACKS.mansion = TRACKS.cinnabarMansion;
-TRACKS.cycling = TRACKS.bikeRiding;
-TRACKS.meetoak = TRACKS.meetProfOak;
-TRACKS.halloffame = TRACKS.hallOfFame;
-TRACKS.dungeon1 = TRACKS.cave;
-TRACKS.dungeon2 = TRACKS.forest;
-TRACKS.museumguy = TRACKS.museumGuy;
-TRACKS.unusedsong = TRACKS.unusedSong;
+// Backward-compatible & zone/encounter aliases (alias -> canonical track key)
+const TRACK_ALIASES = {
+  town: 'pallet',
+  overworld: 'route1',
+  route: 'route1',
+  route11: 'route24',
+  routes1: 'route1',
+  routes2: 'route2',
+  routes3: 'route3',
+  routes4: 'route24',
+  wild: 'battle',
+  trainer: 'trainerBattle',
+  trainerbattle: 'trainerBattle',
+  gymbattle: 'gymBattle',
+  final: 'champion',
+  league: 'indigo',
+  static: 'battle',
+  legendary: 'gymBattle',
+  rocketHideout: 'cave',
+  meetrival: 'meetRival',
+  meeteviltrainer: 'meetEvilTrainer',
+  meetmaletrainer: 'meetMaleTrainer',
+  meetfemaletrainer: 'meetFemaleTrainer',
+  victorytrainer: 'trainerVictory',
+  victorygym: 'gymVictory',
+  ssanne: 'ssAnne',
+  silphco: 'silphCo',
+  pokemontower: 'pokemonTower',
+  mansion: 'cinnabarMansion',
+  cycling: 'bikeRiding',
+  meetoak: 'meetProfOak',
+  halloffame: 'hallOfFame',
+  dungeon1: 'cave',
+  dungeon2: 'forest',
+  museumguy: 'museumGuy',
+  unusedsong: 'unusedSong',
+};
 
-const FAST_FADE_IN_TRACKS = new Set(
-  [
-    TRACKS.intro,
-    TRACKS.title,
-    TRACKS.victory,
-    TRACKS.trainerVictory,
-    TRACKS.gymVictory,
-    TRACKS.meetProfOak,
-    TRACKS.meetRival,
-    TRACKS.meetMaleTrainer,
-    TRACKS.meetFemaleTrainer,
-    TRACKS.meetEvilTrainer,
-    TRACKS.jigglypuff,
-    TRACKS.pkmnHealed,
-    TRACKS.museumGuy,
-  ].filter(Boolean)
-);
+// Lazily-compiled Verbatim pret/pokered tracks (keys of POKERED_MUSIC_DATA; the data module is
+// dynamically imported by ensureMusicDataLoaded() so it stays out of the boot module graph).
+const POKERED_TRACK_KEYS = new Set([
+  'pallet', 'route1', 'route3', 'city', 'cerulean', 'vermilion', 'celadon', 'lavender', 'cinnabar',
+  'lab', 'center', 'gym', 'gamecorner', 'cave', 'forest', 'indigo', 'battle', 'trainerBattle',
+  'gymBattle', 'champion', 'victory', 'trainerVictory', 'gymVictory', 'hallOfFame', 'meetRival',
+  'pkmnHealed', 'route2', 'route24', 'pokemonTower', 'silphCo', 'safariZone', 'cinnabarMansion',
+  'surfing', 'bikeRiding', 'meetMaleTrainer', 'meetFemaleTrainer', 'meetEvilTrainer', 'meetProfOak',
+  'ssAnne', 'credits', 'dungeon3', 'jigglypuff', 'museumGuy', 'unusedSong',
+]);
 
-const BATTLE_TRACKS = new Set(
-  [
-    TRACKS.battle,
-    TRACKS.trainerBattle,
-    TRACKS.gymBattle,
-    TRACKS.champion,
-  ].filter(Boolean)
-);
+let POKERED_MUSIC_DATA = null;
+let _musicDataPromise = null;
+
+function ensureMusicDataLoaded() {
+  if (POKERED_MUSIC_DATA) return Promise.resolve(POKERED_MUSIC_DATA);
+  if (!_musicDataPromise) {
+    _musicDataPromise = import('../data/pokeredMusicData.js')
+      .then((mod) => {
+        POKERED_MUSIC_DATA = mod.POKERED_MUSIC_DATA;
+        return POKERED_MUSIC_DATA;
+      })
+      .catch((err) => {
+        _musicDataPromise = null;
+        throw err;
+      });
+  }
+  return _musicDataPromise;
+}
+
+function isMusicDataLoaded() {
+  return Boolean(POKERED_MUSIC_DATA);
+}
+
+/** Canonical track key (resolves aliases such as 'town' -> 'pallet'). */
+function canonicalTrackKey(key) {
+  return Object.prototype.hasOwnProperty.call(TRACK_ALIASES, key) ? TRACK_ALIASES[key] : key;
+}
+
+/** True if the track key is known (inline, lazy Pokered, or alias), regardless of load state. */
+function hasTrack(key) {
+  return typeof key === 'string' && Object.prototype.hasOwnProperty.call(TRACKS, key);
+}
+
+/** True when the track is a Pokered track whose data module has not finished loading yet. */
+function trackNeedsMusicData(key) {
+  return !POKERED_MUSIC_DATA && POKERED_TRACK_KEYS.has(canonicalTrackKey(key));
+}
+
+/** Compile a Pokered track on first request and cache it into TRACKS. */
+function getCompiledTrack(key) {
+  const k = canonicalTrackKey(key);
+  const desc = Object.getOwnPropertyDescriptor(TRACKS, k);
+  if (desc && 'value' in desc) return desc.value;
+  if (!POKERED_MUSIC_DATA || !POKERED_TRACK_KEYS.has(k) || !POKERED_MUSIC_DATA[k]) return undefined;
+  const compiled = compilePokeredTrack(POKERED_MUSIC_DATA[k]);
+  Object.defineProperty(TRACKS, k, { value: compiled, writable: true, enumerable: true, configurable: true });
+  return compiled;
+}
+
+for (const key of [...POKERED_TRACK_KEYS, ...Object.keys(TRACK_ALIASES)]) {
+  Object.defineProperty(TRACKS, key, {
+    enumerable: true,
+    configurable: true,
+    get: () => getCompiledTrack(key),
+  });
+}
+
+// Keyed by canonical track key so they never force compilation of Pokered tracks.
+const FAST_FADE_IN_KEYS = new Set([
+  'intro', 'title', 'victory', 'trainerVictory', 'gymVictory', 'meetProfOak', 'meetRival',
+  'meetMaleTrainer', 'meetFemaleTrainer', 'meetEvilTrainer', 'jigglypuff', 'pkmnHealed', 'museumGuy',
+]);
+
+const BATTLE_KEYS = new Set(['battle', 'trainerBattle', 'gymBattle', 'champion']);
 
 const CRY_PROFILES = {
   pyrojoe: { wave: 'square', accent: 'triangle', steps: [[440, 0.09, 680], [660, 0.12, 520]] },
@@ -312,6 +359,8 @@ class SoundEngine {
     this._jingleTimerId = null;
     this._jingleResumeTrack = null;
     this._transitionToken = 0;
+    this._musicRequestToken = 0;
+    this._pendingMusicRequest = null;
     this._fadeOutEndTime = 0;
     this._stepIndex = 0;
     this._nextNoteTime = 0;
@@ -425,6 +474,7 @@ class SoundEngine {
 
   unlock({ skipAutoStart = false } = {}) {
     if (typeof window === 'undefined') return;
+    this.preloadMusicData();
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
@@ -564,21 +614,40 @@ class SoundEngine {
   }
 
   _resolveTrackKey(trackName) {
-    return TRACKS[trackName] ? trackName : 'none';
+    return hasTrack(trackName) ? trackName : 'none';
+  }
+
+  hasTrack(trackName) {
+    return hasTrack(trackName);
+  }
+
+  getTrackNames() {
+    return Object.keys(TRACKS);
+  }
+
+  /** Cached async load of the lazily-imported Pokered music data module. */
+  ensureMusicDataLoaded() {
+    return ensureMusicDataLoaded();
+  }
+
+  /** Fire-and-forget warm-up of the Pokered music data (never throws, never blocks). */
+  preloadMusicData() {
+    if (isMusicDataLoaded()) return;
+    ensureMusicDataLoaded().catch(() => {});
   }
 
   isSameTrack(trackA, trackB = this.currentTrack) {
     const a = this._resolveTrackKey(trackA);
     const b = this._resolveTrackKey(trackB);
     if (a === 'none' && b === 'none') return true;
-    return Boolean(TRACKS[a] && TRACKS[a] === TRACKS[b]);
+    return a !== 'none' && b !== 'none' && canonicalTrackKey(a) === canonicalTrackKey(b);
   }
 
   _getDefaultFadeTimes(nextKey) {
     if (nextKey === 'none') return { fadeOut: 0.38, fadeIn: 0 };
-    const track = TRACKS[nextKey];
-    if (FAST_FADE_IN_TRACKS.has(track)) return { fadeOut: 0.2, fadeIn: 0.08 };
-    if (BATTLE_TRACKS.has(track)) return { fadeOut: 0.22, fadeIn: 0.18 };
+    const canonical = canonicalTrackKey(nextKey);
+    if (FAST_FADE_IN_KEYS.has(canonical)) return { fadeOut: 0.2, fadeIn: 0.08 };
+    if (BATTLE_KEYS.has(canonical)) return { fadeOut: 0.22, fadeIn: 0.18 };
     return { fadeOut: 0.4, fadeIn: 0.45 };
   }
 
@@ -601,6 +670,18 @@ class SoundEngine {
     if (key === 'none') return false;
     if (this.musicMuted || this._isHidden()) return false;
 
+    if (trackNeedsMusicData(key)) {
+      // Music data still loading: replay once ready unless a newer music request superseded this one.
+      const reqToken = ++this._musicRequestToken;
+      this.ensureMusicDataLoaded()
+        .then(() => {
+          if (reqToken !== this._musicRequestToken) return;
+          this.playJingle(trackName, { resumeTrack, fadeOut, fadeIn, resumeFadeIn });
+        })
+        .catch(() => {});
+      return true;
+    }
+
     const targetResume = resumeTrack
       ? this._resolveTrackKey(resumeTrack)
       : (this._jingleResumeTrack || (this.currentTrack !== 'none' && !this.isSameTrack(key, this.currentTrack) ? this.currentTrack : 'none'));
@@ -610,7 +691,7 @@ class SoundEngine {
     this.playMusic(key, { fadeOut, fadeIn, restart: true, _isJingle: true });
     const token = this._transitionToken;
 
-    const tr = TRACKS[key];
+    const tr = getCompiledTrack(key);
     const totalSteps = tr?.channels?.[0]?.notes?.length || 0;
     const jingleSec = totalSteps > 0 ? totalSteps * tr.stepSec : 2.0;
     const waitMs = Math.round((fadeOut + jingleSec + 0.12) * 1000);
@@ -733,6 +814,23 @@ class SoundEngine {
 
   playMusic(trackName = 'none', options = {}) {
     const next = this._resolveTrackKey(trackName);
+    const requestToken = ++this._musicRequestToken;
+    if (trackNeedsMusicData(next)) {
+      // Pokered data not loaded yet: remember the request, load, then play only if still the latest.
+      this._pendingMusicRequest = { trackName, options, token: requestToken };
+      this.ensureMusicDataLoaded()
+        .then(() => {
+          const pending = this._pendingMusicRequest;
+          if (!pending || pending.token !== requestToken || requestToken !== this._musicRequestToken) return;
+          this._pendingMusicRequest = null;
+          this.playMusic(pending.trackName, pending.options);
+        })
+        .catch(() => {
+          if (this._pendingMusicRequest?.token === requestToken) this._pendingMusicRequest = null;
+        });
+      return;
+    }
+    this._pendingMusicRequest = null;
     const { immediate = false, restart = false, _isJingle = false } = options || {};
     const defaults = this._getDefaultFadeTimes(next);
     const fadeOut = immediate ? 0 : (options?.fadeOut ?? defaults.fadeOut);
@@ -1875,8 +1973,13 @@ class SoundEngine {
   playHeal() {
     this.unlock();
     // Authentic pret/pokered pkmnhealed.asm 5-note Pokémon Center restore jingle
-    const healed = TRACKS.pkmnHealed;
-    if (!healed) return;
+    const healed = getCompiledTrack('pkmnHealed');
+    if (!healed) {
+      if (trackNeedsMusicData('pkmnHealed')) {
+        this.ensureMusicDataLoaded().then(() => this.playHeal()).catch(() => {});
+      }
+      return;
+    }
     const stepSec = healed.stepSec;
     healed.channels.forEach((ch, chIdx) => {
       const notes = ch.notes;
@@ -2409,5 +2512,5 @@ class SoundEngine {
   }
 }
 
-export { SoundEngine, TRACKS, CRY_PROFILES };
+export { SoundEngine, TRACKS, CRY_PROFILES, ensureMusicDataLoaded, getCompiledTrack };
 export const audio = new SoundEngine();

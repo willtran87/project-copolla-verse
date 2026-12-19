@@ -13,6 +13,9 @@
  *  6b. Animations: drop channels constant at the node rest pose in EVERY clip (clip durations kept via
  *     anchor channels), collapse in-clip constants to 2 keys, prune collinear LINEAR keys (<3e-4 / <1.5e-3 rad)
  *     & repeated STEP keys, dedupe identical timestamp/value accessors; un-share indices accessors for Draco.
+ *  6c. Lossless glTF 2.0 JSON compaction: pack every animation-only accessor into ONE shared `bufferView`
+ *     (no `target`, 4-byte aligned; mesh / Draco / skin IBM / image bufferViews stay separate) and omit spec
+ *     defaults (`interpolation: LINEAR`, `byteOffset: 0`, `doubleSided: false`, `alphaMode: OPAQUE`).
  *  7. Clean binary re-assembly with strict 4-byte alignment and unused accessor/bufferView pruning.
  *
  * Usage:
@@ -734,7 +737,7 @@ function optimizeAnimations(json, bvEntries, allocBufferView, stats) {
       if (sIdx === undefined) {
         sIdx = samplers.length;
         const s = { input };
-        if (c.explicitInterp !== undefined) s.interpolation = c.explicitInterp;
+        if (c.explicitInterp !== undefined && c.explicitInterp !== 'LINEAR') s.interpolation = c.explicitInterp;
         s.output = output;
         samplers.push(s);
         samplerKeys.set(sKey, sIdx);
@@ -746,6 +749,107 @@ function optimizeAnimations(json, bvEntries, allocBufferView, stats) {
     anim.channels = channels;
     anim.samplers = samplers;
     stats.channelsAfter += channels.length;
+  }
+}
+
+/**
+ * Pack all animation-only accessors into ONE shared bufferView (no `target`: forbidden on animation
+ * bufferViews by glTF 2.0). Accessors that are also used by meshes / skins, and bufferViews that also back
+ * meshes, images, Draco payloads or sparse data, are left untouched.
+ */
+function packAnimationAccessors(json, bvEntries, allocBufferView, stats) {
+  const accessors = json.accessors || [];
+  const animAcc = new Set();
+  for (const anim of json.animations || []) {
+    for (const s of anim.samplers || []) {
+      if (s.input !== undefined) animAcc.add(s.input);
+      if (s.output !== undefined) animAcc.add(s.output);
+    }
+  }
+  if (animAcc.size === 0) return;
+
+  // Accessors with any non-animation use (live references only; orphans are pruned later).
+  const nonAnimAcc = new Set();
+  const blockedBv = new Set();
+  const addNonAnim = (i) => {
+    if (i !== undefined && i !== null) nonAnimAcc.add(i);
+  };
+  for (const mesh of json.meshes || []) {
+    for (const prim of mesh.primitives || []) {
+      addNonAnim(prim.indices);
+      for (const ai of Object.values(prim.attributes || {})) addNonAnim(ai);
+      for (const t of prim.targets || []) for (const ai of Object.values(t || {})) addNonAnim(ai);
+      const d = prim.extensions?.KHR_draco_mesh_compression;
+      if (d && d.bufferView !== undefined) blockedBv.add(d.bufferView);
+    }
+  }
+  for (const skin of json.skins || []) addNonAnim(skin.inverseBindMatrices);
+  for (const img of json.images || []) if (img.bufferView !== undefined) blockedBv.add(img.bufferView);
+  for (const i of nonAnimAcc) {
+    const a = accessors[i];
+    if (a?.bufferView !== undefined) blockedBv.add(a.bufferView);
+  }
+  for (const i of animAcc) {
+    const a = accessors[i];
+    if (a?.sparse) {
+      if (a.sparse.indices?.bufferView !== undefined) blockedBv.add(a.sparse.indices.bufferView);
+      if (a.sparse.values?.bufferView !== undefined) blockedBv.add(a.sparse.values.bufferView);
+    }
+  }
+
+  const eligible = [...animAcc]
+    .filter((i) => {
+      const a = accessors[i];
+      if (!a || a.sparse || a.bufferView === undefined || nonAnimAcc.has(i)) return false;
+      const e = bvEntries[a.bufferView];
+      return !!e && e.byteStride === undefined && !blockedBv.has(a.bufferView);
+    })
+    .sort((a, b) => a - b);
+  if (eligible.length === 0) return;
+
+  const chunks = [];
+  let cursor = 0;
+  const placements = [];
+  for (const i of eligible) {
+    const a = accessors[i];
+    const { itemBytes } = getAccessorMetrics(a, null);
+    const start = a.byteOffset || 0;
+    const len = a.count * itemBytes;
+    const src = bvEntries[a.bufferView].data;
+    if (start + len > src.length) return; // malformed: leave everything as-is
+    const aligned = align4(cursor);
+    if (aligned > cursor) chunks.push(Buffer.alloc(aligned - cursor, 0));
+    cursor = aligned;
+    placements.push({ i, offset: cursor });
+    chunks.push(Buffer.from(src.subarray(start, start + len)));
+    cursor += len;
+  }
+  const packedIdx = allocBufferView(Buffer.concat(chunks, cursor));
+  for (const { i, offset } of placements) {
+    accessors[i].bufferView = packedIdx;
+    if (offset === 0) delete accessors[i].byteOffset;
+    else accessors[i].byteOffset = offset;
+  }
+  stats.animAccessorsPacked += placements.length;
+}
+
+/** Omit glTF 2.0 spec-default properties (loader-equivalent, strictly lossless). */
+function omitSpecDefaults(json) {
+  for (const anim of json.animations || []) {
+    for (const s of anim.samplers || []) {
+      if (s.interpolation === 'LINEAR') delete s.interpolation;
+    }
+  }
+  for (const acc of json.accessors || []) {
+    if (acc.byteOffset === 0) delete acc.byteOffset;
+    if (acc.sparse) {
+      if (acc.sparse.indices?.byteOffset === 0) delete acc.sparse.indices.byteOffset;
+      if (acc.sparse.values?.byteOffset === 0) delete acc.sparse.values.byteOffset;
+    }
+  }
+  for (const mat of json.materials || []) {
+    if (mat.doubleSided === false) delete mat.doubleSided;
+    if (mat.alphaMode === 'OPAQUE') delete mat.alphaMode;
   }
 }
 
@@ -1130,6 +1234,10 @@ async function optimizeGlbFile(filePath, stats) {
   // 6b. Draco-safe animation optimization (channel pruning, keyframe decimation, buffer dedup)
   optimizeAnimations(json, bvEntries, allocBufferView, stats);
 
+  // 6c. Lossless JSON compaction: one shared animation bufferView + omit spec defaults
+  packAnimationAccessors(json, bvEntries, allocBufferView, stats);
+  omitSpecDefaults(json);
+
   // 7. Clean Binary Re-Assembly: drop unreferenced accessors & bufferViews, pack 4-byte aligned
   const usedAccSet = new Set();
   const usedBvSet = new Set();
@@ -1225,11 +1333,9 @@ async function optimizeGlbFile(filePath, stats) {
       binCursor = alignedOffset;
     }
 
-    const bvObj = {
-      buffer: 0,
-      byteOffset: binCursor,
-      byteLength: entry.data.length,
-    };
+    const bvObj = { buffer: 0 };
+    if (binCursor !== 0) bvObj.byteOffset = binCursor;
+    bvObj.byteLength = entry.data.length;
     if (entry.byteStride !== undefined) bvObj.byteStride = entry.byteStride;
     if (entry.target !== undefined) bvObj.target = entry.target;
 
@@ -1457,7 +1563,12 @@ function verifyGlbFile(filePath) {
         errors.push(`${label}.samplers[${si}] references missing accessor (input=${s.input}, output=${s.output})`);
         continue;
       }
-      const interp = s.interpolation || 'LINEAR';
+      const interp = s.interpolation ?? 'LINEAR'; // omitted => spec default LINEAR
+      for (const acc of [inAcc, outAcc]) {
+        if (acc.bufferView !== undefined && bufferViews[acc.bufferView]?.target !== undefined) {
+          errors.push(`${label}.samplers[${si}] accessor bufferView ${acc.bufferView} must not have a target`);
+        }
+      }
       const expectedOut = interp === 'CUBICSPLINE' ? inAcc.count * 3 : inAcc.count;
       if (outAcc.count !== expectedOut) {
         errors.push(`${label}.samplers[${si}] output count ${outAcc.count} !== expected ${expectedOut} (${interp})`);
@@ -1559,6 +1670,7 @@ async function main() {
     keyframesPruned: 0,
     keyframesInDroppedChannels: 0,
     animAccessorsDeduped: 0,
+    animAccessorsPacked: 0,
     maxLinErr: 0,
     maxRotErrRad: 0,
   };

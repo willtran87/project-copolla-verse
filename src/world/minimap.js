@@ -101,6 +101,9 @@ export class MinimapRenderer {
     this.staticCtx = null;
     this._staticKey = '';
     this._lastDrawTime = 0;
+    this._lastSig = '';
+    this._staticLandmarks = null;
+    this._staticLandmarkCount = 0;
 
     if (this.canvas) {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -193,13 +196,134 @@ export class MinimapRenderer {
       ctx.lineTo(S, p);
       ctx.stroke();
     }
+
+    // 5. Static landmarks / town boxes (never change frame-to-frame)
+    this._staticLandmarks = state?.landmarks || null;
+    this._staticLandmarkCount = Array.isArray(this._staticLandmarks) ? this._staticLandmarks.length : 0;
+    if (this._staticLandmarkCount > 0) {
+      for (const lm of this._staticLandmarks) {
+        if (typeof lm?.x !== 'number' || typeof lm?.z !== 'number') continue;
+        this._drawLandmark(ctx, lm, b);
+      }
+    }
   }
+
+  _drawLandmark(ctx, lm, bounds) {
+    const [lx, ly] = this._toCanvas(lm.x, lm.z, bounds);
+    if (lm.kind === 'center') {
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(lx - 2.6, ly - 2.6, 5.2, 5.2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(lx - 0.7, ly - 1.8, 1.4, 3.6);
+      ctx.fillRect(lx - 1.8, ly - 0.7, 3.6, 1.4);
+    } else if (lm.kind === 'mart') {
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(lx - 2.5, ly - 2.5, 5.0, 5.0);
+      ctx.fillStyle = '#bfdbfe';
+      ctx.fillRect(lx - 1.2, ly - 1.2, 2.4, 2.4);
+    } else if (lm.kind === 'lab' || lm.kind === 'museum') {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(lx - 3.0, ly - 2.5, 6.0, 5.0);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(lx - 3.0, ly - 2.5, 6.0, 5.0);
+    } else if (lm.kind === 'house' || lm.kind === 'shop' || lm.kind === 'corner') {
+      ctx.fillStyle = lm.kind === 'corner' ? '#f43f5e' : lm.kind === 'shop' ? '#14b8a6' : '#fb923c';
+      ctx.fillRect(lx - 2.1, ly - 2.1, 4.2, 4.2);
+      ctx.strokeStyle = '#7c2d12';
+      ctx.lineWidth = 0.75;
+      ctx.strokeRect(lx - 2.1, ly - 2.1, 4.2, 4.2);
+    } else if (lm.kind === 'tower') {
+      ctx.fillStyle = '#7c3aed';
+      ctx.fillRect(lx - 2.6, ly - 3.0, 5.2, 6.0);
+      ctx.strokeStyle = '#ddd6fe';
+      ctx.lineWidth = 0.85;
+      ctx.strokeRect(lx - 2.6, ly - 3.0, 5.2, 6.0);
+    } else if (lm.kind === 'cave' || lm.kind === 'underground') {
+      ctx.fillStyle = '#57534e';
+      ctx.strokeStyle = '#e7e5e4';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (lm.kind === 'ship') {
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 0.9;
+      ctx.fillRect(lx - 3.0, ly - 2.0, 6.0, 4.0);
+      ctx.strokeRect(lx - 3.0, ly - 2.0, 6.0, 4.0);
+    } else if (lm.kind === 'gym' || lm.kind === 'dojo') {
+      ctx.fillStyle = lm.kind === 'dojo' ? '#fb923c' : '#facc15';
+      ctx.strokeStyle = '#713f12';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly - 3.6);
+      ctx.lineTo(lx + 3.0, ly);
+      ctx.lineTo(lx, ly + 3.6);
+      ctx.lineTo(lx - 3.0, ly);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (lm.kind === 'summit') {
+      ctx.fillStyle = '#a855f7';
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
 
   shouldRender(force = false) {
     if (!this.ctx) return false;
     if (force || this._lastDrawTime === 0) return true;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     return now - this._lastDrawTime >= 80;
+  }
+
+  /** Force the next render() to repaint (e.g. after the canvas was hidden/resized externally). */
+  invalidate() {
+    this._lastSig = '';
+  }
+
+  // Cheap signature of everything render() draws on top of the static layer.
+  // Player is quantized to 1/8 px and ~1 degree so sub-pixel jitter does not repaint.
+  _dirtySignature(state, bounds) {
+    const p = state.player;
+    let sig = `${this.canvas ? this.canvas.width : 0}|${this.size}`;
+    if (p && typeof p.x === 'number' && typeof p.z === 'number') {
+      const [px, py] = this._toCanvas(p.x, p.z, bounds);
+      const yaw = Number.isFinite(p.yaw) ? p.yaw : Math.PI;
+      sig += `|${Math.round(px * 8)},${Math.round(py * 8)},${Math.round(yaw * 50)}`;
+    }
+    const arrs = [
+      state.cutBushes,
+      state.worldGates,
+      state.dungeonPortals,
+      state.orbs,
+      state.statics,
+      state.storyNpcs,
+      state.trainers,
+    ];
+    for (let a = 0; a < arrs.length; a++) {
+      const arr = arrs[a];
+      if (!Array.isArray(arr)) {
+        sig += '|-';
+        continue;
+      }
+      let h = 0;
+      for (let i = 0; i < arr.length; i++) {
+        const e = arr[i];
+        if (!e) continue;
+        h += (e.x || 0) * 1.7 + (e.z || 0) * 2.3;
+        if (e.cut || e.cleared || e.open || e.unlocked || e.collected || e.defeated) h += 1013.5;
+      }
+      sig += `|${arr.length}:${h.toFixed(2)}`;
+    }
+    return sig;
   }
 
   render(state, force = false) {
@@ -216,10 +340,19 @@ export class MinimapRenderer {
     const bounds = this._resolveBounds(state.worldBounds);
 
     const staticKey = `${S}:${bounds.minX},${bounds.maxX},${bounds.minZ},${bounds.maxZ}`;
-    if (this.staticCanvas && this._staticKey !== staticKey) {
+    const landmarksChanged =
+      state.landmarks !== this._staticLandmarks ||
+      (Array.isArray(state.landmarks) ? state.landmarks.length : 0) !== this._staticLandmarkCount;
+    const staticDirty = Boolean(this.staticCanvas) && (this._staticKey !== staticKey || landmarksChanged);
+    if (staticDirty) {
       this._staticKey = staticKey;
       this._buildStaticLayer(state, bounds);
     }
+
+    // Stationary frame: identical player pose + entity sets + canvas size -> nothing to repaint.
+    const sig = this._dirtySignature(state, bounds);
+    if (!staticDirty && sig === this._lastSig) return;
+    this._lastSig = sig;
 
     ctx.clearRect(0, 0, S, S);
 
@@ -316,78 +449,6 @@ export class MinimapRenderer {
         ctx.arc(sx, sy, st.isMewtwo ? 3.2 : 2.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-      }
-    }
-
-    // Landmarks
-    if (Array.isArray(state.landmarks)) {
-      for (const lm of state.landmarks) {
-        if (typeof lm?.x !== 'number' || typeof lm?.z !== 'number') continue;
-        const [lx, ly] = this._toCanvas(lm.x, lm.z, bounds);
-        if (lm.kind === 'center') {
-          ctx.fillStyle = '#ef4444';
-          ctx.fillRect(lx - 2.6, ly - 2.6, 5.2, 5.2);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(lx - 0.7, ly - 1.8, 1.4, 3.6);
-          ctx.fillRect(lx - 1.8, ly - 0.7, 3.6, 1.4);
-        } else if (lm.kind === 'mart') {
-          ctx.fillStyle = '#2563eb';
-          ctx.fillRect(lx - 2.5, ly - 2.5, 5.0, 5.0);
-          ctx.fillStyle = '#bfdbfe';
-          ctx.fillRect(lx - 1.2, ly - 1.2, 2.4, 2.4);
-        } else if (lm.kind === 'lab' || lm.kind === 'museum') {
-          ctx.fillStyle = '#f8fafc';
-          ctx.fillRect(lx - 3.0, ly - 2.5, 6.0, 5.0);
-          ctx.strokeStyle = '#334155';
-          ctx.lineWidth = 0.8;
-          ctx.strokeRect(lx - 3.0, ly - 2.5, 6.0, 5.0);
-        } else if (lm.kind === 'house' || lm.kind === 'shop' || lm.kind === 'corner') {
-          ctx.fillStyle = lm.kind === 'corner' ? '#f43f5e' : lm.kind === 'shop' ? '#14b8a6' : '#fb923c';
-          ctx.fillRect(lx - 2.1, ly - 2.1, 4.2, 4.2);
-          ctx.strokeStyle = '#7c2d12';
-          ctx.lineWidth = 0.75;
-          ctx.strokeRect(lx - 2.1, ly - 2.1, 4.2, 4.2);
-        } else if (lm.kind === 'tower') {
-          ctx.fillStyle = '#7c3aed';
-          ctx.fillRect(lx - 2.6, ly - 3.0, 5.2, 6.0);
-          ctx.strokeStyle = '#ddd6fe';
-          ctx.lineWidth = 0.85;
-          ctx.strokeRect(lx - 2.6, ly - 3.0, 5.2, 6.0);
-        } else if (lm.kind === 'cave' || lm.kind === 'underground') {
-          ctx.fillStyle = '#57534e';
-          ctx.strokeStyle = '#e7e5e4';
-          ctx.lineWidth = 0.85;
-          ctx.beginPath();
-          ctx.arc(lx, ly, 2.4, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        } else if (lm.kind === 'ship') {
-          ctx.fillStyle = '#f8fafc';
-          ctx.strokeStyle = '#0284c7';
-          ctx.lineWidth = 0.9;
-          ctx.fillRect(lx - 3.0, ly - 2.0, 6.0, 4.0);
-          ctx.strokeRect(lx - 3.0, ly - 2.0, 6.0, 4.0);
-        } else if (lm.kind === 'gym' || lm.kind === 'dojo') {
-          ctx.fillStyle = lm.kind === 'dojo' ? '#fb923c' : '#facc15';
-          ctx.strokeStyle = '#713f12';
-          ctx.lineWidth = 0.9;
-          ctx.beginPath();
-          ctx.moveTo(lx, ly - 3.6);
-          ctx.lineTo(lx + 3.0, ly);
-          ctx.lineTo(lx, ly + 3.6);
-          ctx.lineTo(lx - 3.0, ly);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        } else if (lm.kind === 'summit') {
-          ctx.fillStyle = '#a855f7';
-          ctx.strokeStyle = '#fef08a';
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
       }
     }
 

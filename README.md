@@ -1,6 +1,6 @@
-# COPOLLAMON Red — All-Joe Edition (`project-copolla-verse`)
+# COPOLLAMON: All-Joe Version (`project-copolla-verse`)
 
-A full 3D Three.js + Blender recreation of **Pokémon Red** (built to `pret/pokered` parity across Kanto maps, dungeons, moves, battle formulas, evolution chains, sound cues, and story progression) where **every Copollamon, trainer, NPC, and player features Joe's face**.
+A full 3D Three.js + Blender recreation of **Copollamon: All-Joe Version** (built to `pret/pokered` parity across Copolla maps, dungeons, moves, battle formulas, evolution chains, sound cues, and story progression) where **every Copollamon, trainer, NPC, and player features Joe's face**.
 
 - **Play Live**: [https://willtran87.github.io/project-copolla-verse/](https://willtran87.github.io/project-copolla-verse/)
 - **Dev Studio Hub**: [https://willtran87.github.io/project-copolla-verse/dev/](https://willtran87.github.io/project-copolla-verse/dev/)
@@ -9,15 +9,15 @@ A full 3D Three.js + Blender recreation of **Pokémon Red** (built to `pret/poke
 
 ## Core Features
 
-- **3D Kanto Overworld**: Full `340×360` tile grid ([pokeredWorldGrid.js](src/data/pokeredWorldGrid.js)) covering `36` towns, cities, and routes (`Pallet Town` to `Indigo Plateau`), including coastal water with shoreline foam, jumpable one-way ledges, HMM-gated trees/boulders/Surf, animated S.S. Anne departure, live `KANTO MAP` radar minimap, and Town Map Fly fast-travel.
-- **91 Interiors & Dungeons**: Seamless 3D interiors across `32` buildings/gyms + `59` compiled dungeon rooms ([pokeredDungeonData.js](src/data/pokeredDungeonData.js)) — Player's House, Prof. Joe's Lab, Joe-Centers, Joe-Marts, all 8 Kanto Gyms (including Vermilion's trash-can lock puzzle & Saffron warp tiles), Viridian Forest, Mt. Moon, Rock Tunnel, Rocket Hideout, Copollamon Tower, Silph Co., Power Plant, Seafoam Islands, Victory Road, Cerulean Cave, and Indigo League Hall of Fame.
-- **Complete 151-Species Roster & 3D Asset Library**: `405` Draco-compressed glTF 2.0 `.glb` models (`14.73 MiB` GLBs, `15.45 MiB` total `public/models/`):
-  - `151` Copollamons (`#001 Bulbajoe` – `#151 Mewjoe`, `8.02 MiB`) with calibrated battle scales (`[0.52, 2.38]`) and `Idle`/`Walk`/`Attack`/`Hit` clips.
-  - `56` NPC/Gym Leader/Elite Four/Rival rigs + player `trainer.glb` (`4.36 MiB` NPCs).
-  - `135` 3D item props (`1.73 MiB`) + `135` `192×192` WebP icons (`0.60 MiB`).
+- **3D Copolla Overworld**: Full `340×360` tile grid ([pokeredWorldGrid.js](src/data/pokeredWorldGrid.js)) covering `36` towns, cities, and routes (`Pallet Town` to `Indigo Plateau`), including coastal water with shoreline foam, jumpable one-way ledges, HMM-gated trees/boulders/Surf, animated S.S. Anne departure, live `COPOLLA MAP` radar minimap, and Town Map Fly fast-travel.
+- **169 Interiors & Dungeons**: Seamless 3D interiors across `52` main interiors ([pokeredInteriorData.js](src/data/pokeredInteriorData.js)) + `58` parity rooms ([pokeredParityData.js](src/data/pokeredParityData.js)) + `59` compiled dungeon floors ([pokeredDungeonData.js](src/data/pokeredDungeonData.js)) — Player's House, Prof. Joe's Lab, Joe-Centers, Joe-Marts, all 8 Copolla Gyms (including Vermilion's trash-can lock puzzle & Saffron warp tiles), Viridian Forest, Mt. Moon, Rock Tunnel, Rocket Hideout, Copollamon Tower, Silph Co., Power Plant, Seafoam Islands, Victory Road, Cerulean Cave, and Indigo League Hall of Fame.
+- **Complete 151-Species Roster & 3D Asset Library**: `405` Draco-compressed glTF 2.0 `.glb` models (`14.21 MiB` GLBs, `14.93 MiB` total `public/models/`):
+  - `151` Copollamons (`#001 Bulbajoe` – `#151 Mewjoe`, `7.74 MiB`) with calibrated battle scales (`[0.52, 2.38]`) and `Idle`/`Walk`/`Attack`/`Hit` clips.
+  - `56` NPC/Gym Leader/Elite Four/Rival rigs + player `trainer.glb` (`4.14 MiB` NPCs).
+  - `135` 3D item props (`1.72 MiB`) + `135` `192×192` WebP icons (`0.60 MiB`).
   - `53` world/interior architectural & foliage props (`0.47 MiB`), `8` sculpted metallic Gym Badges (`0.05 MiB`) + `8` WebP icons (`0.03 MiB`), plus `joeball.glb`.
 - **1:1 Gen-1 Battle Engine & 176 Bespoke Move VFX**: Turn-based combat with Gen-1 accuracy/crit/STAB/status formulas, trainer AI ([trainerAI.js](src/battle/trainerAI.js)), catching, XP/evolution, move learning, `10` biome battle arenas ([battleArenaEnv.js](src/battle/battleArenaEnv.js)), and `176` signature 3D move VFX & choreography profiles ([bespokeVfx.js](src/battle/bespokeVfx.js), [skillChoreography.js](src/battle/skillChoreography.js)).
-- **Game Boy Chiptune Audio Synthesizer**: Web Audio API dual-pulse/wave/noise synthesizer ([audio.js](src/engine/audio.js)) playing `42` `pokered` music tracks, all `151` species cries, and battle/overworld SFX with idle scheduler pausing when muted and automatic node cleanup.
+- **Chiptune Audio Synthesizer**: Web Audio API dual-pulse/wave/noise synthesizer ([audio.js](src/engine/audio.js)) playing `44` `pokered` music tracks, all `151` species cries, and battle/overworld SFX with idle scheduler pausing when muted and automatic node cleanup.
 - **Pokered Opening, Prof. Intro & Joe Name Selection**: Original `GAME JOE / THE COPOLLA VERSE` splash, `Spectrajoe` vs `Nidojoe` opening duel, cycling Title Screen showcase, Prof. Joe intro, starter table selection, and local save persistence ([saveSystem.js](src/engine/saveSystem.js)).
 
 ---
@@ -33,7 +33,7 @@ A full 3D Three.js + Blender recreation of **Pokémon Red** (built to `pret/poke
 | `Esc` / `M` | Open Start Menu / Close active overlay |
 | `Tab` | Open / Close Joedex, Party & Trainer Card |
 | `B` | Open / Close Bag |
-| HUD `[RADAR]`, `[BGM]`, `[SFX]` | Toggle Kanto minimap radar, background music, and SFX |
+| HUD `[RADAR]`, `[BGM]`, `[SFX]` | Toggle Copolla minimap radar, background music, and SFX |
 
 ---
 
@@ -41,20 +41,20 @@ A full 3D Three.js + Blender recreation of **Pokémon Red** (built to `pret/poke
 
 COPOLLAMON includes a multi-layered asset, bundle, CPU, and GPU optimization pipeline:
 
-- **Draco Mesh Compression, Animation Pruning & Shared WebP Textures**:
+- **Draco Mesh Compression, Animation Pruning, glTF JSON Compaction & Shared WebP Textures**:
   - `405` GLBs (`1,420` Draco primitives, `0` non-Draco primitives) compressed with `KHR_draco_mesh_compression` (`14-bit` position, `10-bit` normal & vertex color, `12-bit` UV, and lossless `uint8` `JOINTS_0`/`WEIGHTS_0`) decoded off-main-thread via self-hosted WebAssembly Web Workers (`public/draco/`).
-  - Draco-safe animation optimization ([optimize-glbs.mjs](scripts/optimize-glbs.mjs)): dropped `16,030 / 24,636` always-rest channels (`-65.1%` mixer track evaluations), pruned `95,228` redundant collinear keyframes, and deduped `4,399` timestamp/value accessors (`18.02 → 14.73 MiB` GLBs).
-  - Duplicate embedded `512×512` and `1024×1024` Joe-face PNGs stripped into 2 shared WebP textures ([joe_face_512.webp](public/models/shared/joe_face_512.webp) & [joe_face_1024.webp](public/models/shared/joe_face_1024.webp), `47.1 KiB` total, `0` embedded PNGs remaining); `135` item & `8` badge icons converted to RGBA WebP (`4.56 → 0.63 MiB`, `-86.3%`); `151` `/dev/atlas/` previews converted to `≤960w` WebP (`47.87 → 1.90 MiB`), dropping total `dist/` to **`31.54 MiB`** (down from `151.65 MiB`).
+  - Draco-safe animation pruning & lossless JSON compaction ([optimize-glbs.mjs](scripts/optimize-glbs.mjs)): dropped `16,030 / 24,636` always-rest channels (`-65.1%` mixer evaluations), pruned `95,228+` redundant keyframes, packed `12,813` animation accessors into `1` shared `bufferView` per animated GLB (`bufferViews` JSON `786.7 → 81.9 KB`, `-89.6%`), and omitted glTF 2.0 defaults (`31.83 → 14.21 MiB` GLBs, `-55.4%`).
+  - Duplicate embedded Joe-face PNGs stripped into 2 shared WebP textures ([joe_face_512.webp](public/models/shared/joe_face_512.webp) & [joe_face_1024.webp](public/models/shared/joe_face_1024.webp), `47.1 KiB` total, `0` embedded PNGs remaining); `135` item & `8` badge icons converted to RGBA WebP (`4.56 → 0.63 MiB`, `-86.3%`); `151` `/dev/atlas/` previews converted to `≤960w` WebP (`47.87 → 1.90 MiB`), dropping total `dist/` to **`31.03 MiB`** (down from `151.65 MiB`, **`-79.5%`**).
   - Deduplicated at runtime via normalized-URL & `ImageBitmap` cache fast-path with 16×16 FNV-1a fallback, `anisotropy = 4`, trilinear mipmapping, `THREE.Cache`, and a `32`-species LRU cache with active instance ref-counting ([assetLoader.js](src/engine/assetLoader.js)).
-- **Two-Phase Progressive Boot, Non-Blocking Fonts & On-Demand Chunk Splitting**:
-  - **Phase 1**: Preconnects + loads Google Fonts non-render-blocking (`index.html`), downloads only `10` Opening/Title GLBs before starting the `GAME JOE` Opening Intro; `dist/index.html` preloads only `core-engine`, `three-vendor`, `pokered-music`, `pokered-gen1`, `pokered-kanto-map` (`164 kB`), and `pokered-world-data` (`404 kB`).
-  - **Phase 2 (`prepareWorld()`)**: Dynamically imports `world-engine` (`251 kB`), `interiors-engine` (`497 kB` + `pokered-interior-data` `359 kB`), and `battle-engine` (`270 kB`, with `battlePacing.js` in `core-engine` so `battle-engine` stays off boot preload!) in parallel with `8` early-game NPCs + core creatures/props while the intro plays; distant Kanto entities (`> 85` units) stream lazily on proximity inside `Overworld._updateVisibilityCulling()`.
-  - Every app chunk stays `< 500 kB` with zero circular warnings (`battle-vfx-data` `250 kB`, `ui-overlays` `196 kB`, and `joedex-overlay` `23 kB` load strictly on demand); `copyDevViewerAssetsPlugin()` copies only `.webp` + `manifest.json` into `dist/dev/` (`11.09 MiB` including `151` previews).
-- **GPU Draw-Call Collapse, Frame-Rate Controls & Spatial Indexing**:
-  - `6×6` frustum-culled terrain & non-empty water chunks ([terrainRenderer.js](src/world/terrainRenderer.js)) with tile-branch-gated fragment texture fetches, early inland `discard`, and `anisotropy = 4`.
-  - Hidden-tab zero-GPU pause (`document.hidden`), `shadowMap.autoUpdate = false` with `10 Hz` overlay-paused backdrop throttling, light-space texel-snapped directional sun shadows (eliminates edge shimmer while walking), and shared scratch vectors in [main.js](src/main.js) & [vfx.js](src/engine/vfx.js).
+- **Two-Phase Progressive Boot, Lazy Music, Non-Blocking Fonts & On-Demand Chunk Splitting**:
+  - **Phase 1**: Preconnects + loads Google Fonts non-render-blocking (`index.html`), preloads `pokeredMusicData.js` lazily in parallel (`audio.js` compiles tracks on demand, keeping `pokered-music` `198 kB` off boot preload!), and downloads only `10` Opening/Title GLBs before starting the `GAME JOE` Opening Intro; `dist/index.html` preloads only `core-engine`, `three-vendor`, `pokered-gen1`, `pokered-kanto-map` (`166 kB`), and `pokered-world-data` (`404 kB`) (`-195.7 kB` boot JS).
+  - **Phase 2 (`prepareWorld()`)**: Dynamically imports `world-engine` (`252 kB`), `interiors-engine` (`198 kB` + `interiors-builders` `301 kB` + `pokered-interior-data` `359 kB`), and `battle-engine` (`270 kB`, with `battlePacing.js` in `core-engine` so `battle-engine` stays off boot preload!) in parallel with `8` early-game NPCs + core creatures/props while the intro plays; distant Copolla entities (`> 85` units) stream lazily on proximity inside `Overworld._updateVisibilityCulling()`.
+  - Every app chunk stays `≤ 404 kB` with zero circular warnings (`battle-vfx-data` `250 kB`, `ui-overlays` `197 kB`, `pokered-music` `198 kB`, and `joedex-overlay` `23 kB` load strictly on demand); `copyDevViewerAssetsPlugin()` copies only `.webp` + `manifest.json` into `dist/dev/` (`11.09 MiB` including `151` previews).
+- **GPU Draw-Call Collapse, Lambert Terrain & Frame-Rate Controls**:
+  - `6×6` frustum-culled `MeshLambertMaterial` terrain & non-empty water chunks ([terrainRenderer.js](src/world/terrainRenderer.js)) with cached procedural `256×256` terrain textures, tile-branch-gated fragment fetches, early inland `discard`, and `anisotropy = 4`.
+  - Hidden-tab zero-GPU pause (`document.hidden`), `shadowMap.autoUpdate = false` with `10 Hz` overlay-paused backdrop throttling, light-space texel-snapped directional sun shadows (eliminates edge shimmer while walking), dirty-checked minimap with baked static landmarks ([minimap.js](src/world/minimap.js)), and shared scratch vectors in [main.js](src/main.js) & [vfx.js](src/engine/vfx.js).
   - Pre-filtered `78u` nearby entity/door/trainer lists + `30 Hz` distant background animation LOD (`> 26u`) in [overworld.js](src/world/overworld.js), dirty-flagged `_refreshDynamicVisuals()`, per-room cached glow lists, hoisted `SPIN_TILE_DIRS`, `28u` animation culling & throttled interaction prompts in [interiors.js](src/world/interiors.js), and `!root.visible` / empty-clip mixer early-exit in [assetLoader.js](src/engine/assetLoader.js).
-  - Cached `MeshLambertMaterial` factories across overworld architecture, interiors, dungeons, and architectural wall details ([interiorStyles.js](src/world/interiorStyles.js), [dungeonStyles.js](src/world/dungeonStyles.js), [wallDetailBuilder.js](src/world/wallDetailBuilder.js), [wallTextures.js](src/world/wallTextures.js)), trimmed interior/dungeon static shadow casters (`108 → 66`), GPU vertex-shader tall-grass sway, static geometry bucket merging ([mergeStaticMeshes.js](src/engine/mergeStaticMeshes.js)), frozen static transform matrices (`matrixAutoUpdate = false`), and `8`-unit spatial hash grids.
+  - Cached `MeshLambertMaterial` factories across overworld architecture, interiors, dungeons, architectural wall details, Joedex & Evolution pedestals ([interiorStyles.js](src/world/interiorStyles.js), [dungeonStyles.js](src/world/dungeonStyles.js), [wallDetailBuilder.js](src/world/wallDetailBuilder.js), [wallTextures.js](src/world/wallTextures.js), [joedexUI.js](src/ui/joedexUI.js), [evolutionUI.js](src/ui/evolutionUI.js)), trimmed interior/dungeon static shadow casters (`108 → 66`), GPU vertex-shader tall-grass sway, static geometry bucket merging ([mergeStaticMeshes.js](src/engine/mergeStaticMeshes.js)), frozen static transform matrices (`matrixAutoUpdate = false`), and `8`-unit spatial hash grids.
 
 ---
 
@@ -65,16 +65,16 @@ All 12 standalone Three.js & reference tools are configured in [vite.config.js](
 | Route | Tool | What It Inspects |
 | :--- | :--- | :--- |
 | `/dev/` | Dev Studio Hub | Index of all dev viewers & direct live `?inspect=` world shortcuts |
-| `/dev/world/` | 3D World Section Viewer | All `36` Kanto overworld towns/routes, minimap, & warps |
-| `/dev/interior/` | 3D Interior Inspector | All `91` interiors/dungeons with colliders, warps & lighting presets |
+| `/dev/world/` | 3D World Section Viewer | All `36` Copolla overworld towns/routes, minimap, & warps |
+| `/dev/interior/` | 3D Interior Inspector | All `169` interiors/dungeons with colliders, warps & lighting presets |
 | `/dev/copollamon/` | 3D Copollamon Viewer | `151` species GLBs, animations, bones, materials & target heights |
 | `/dev/models/` | Legacy Model Inspector | Direct alias to the 3D Copollamon & reference inspector |
-| `/dev/npcs/` | 3D NPC & Character Viewer | Player + `40` NPC/Leader/Rival rigs & Idle/Walk playback |
+| `/dev/npcs/` | 3D NPC & Character Viewer | Player + `56` NPC/Leader/Rival rigs & Idle/Walk playback |
 | `/dev/items/` | 3D Item Model Viewer | `134` item models + `8` Gym Badges & `192×192` icons |
-| `/dev/props/` | 3D Props & Vehicles Viewer | `36` catalog props (buildings, S.S. Anne, Bike, foliage, kiosks) |
-| `/dev/badges/` | Kanto Gym Badges & Case | All `8` sculpted metallic badges + Trophy Case & TM rewards |
+| `/dev/props/` | 3D Props & Vehicles Viewer | `54` catalog props (buildings, S.S. Anne, Bike, foliage, kiosks) |
+| `/dev/badges/` | Copolla Gym Badges & Case | All `8` sculpted metallic badges + Trophy Case & TM rewards |
 | `/dev/vfx/` | Battle Arenas & VFX Sandbox | `176+` bespoke move VFX across `10` battle arena biomes |
-| `/dev/audio/` | Chiptune Sound Test & Cries | `42` `pokered` tracks, `151` species cries & SFX soundboard |
+| `/dev/audio/` | Chiptune Sound Test & Cries | `44` `pokered` tracks, `151` species cries & SFX soundboard |
 | `/dev/atlas/` | Dex Atlas & Reference Sheets | `18` WebP showcase/atlas sheets + `151` side-by-side dex refs |
 
 Main-game URL shortcuts also support `/?inspect=<section>` (e.g., `/?inspect=pallet_town`, `/?inspect=interior:prof_lab`, `/?inspect=town_map`).
@@ -101,7 +101,7 @@ project-copolla-verse/
 ├── src/
 │   ├── main.js                 # 2-phase boot, game state machine, save/modal/loop wiring
 │   ├── battle/                 # BattleScene, 10 biome arenas, AI, choreo & VFX modules
-│   ├── data/                   # Species, moves, trainers, items, Kanto grid & Pokered music
+│   ├── data/                   # Species, moves, trainers, items, Copolla grid & Pokered music
 │   ├── dev/                    # 11 standalone viewer apps for /dev/*
 │   ├── engine/                 # assetLoader (Draco/LRU/dedup), audio, mergeStaticMeshes, saveSystem, vfx
 │   ├── ui/                     # Opening/Prof/Starter intros, HUD, BattleUI & 14 lazy modals

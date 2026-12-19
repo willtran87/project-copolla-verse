@@ -120,7 +120,7 @@ export class JoedexUI {
 
     const ped = new THREE.Mesh(
       new THREE.CylinderGeometry(0.95, 1.05, 0.12, 24),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7, flatShading: true })
+      new THREE.MeshLambertMaterial({ color: 0x334155, flatShading: true })
     );
     ped.position.y = -0.06;
     this.viewerScene.add(ped);
@@ -586,8 +586,8 @@ export class JoedexUI {
             <div class="muted">ID No. <strong>#${formattedId}</strong> • Rival: <strong>${rivalName}</strong></div>
             ${
               isChamp
-                ? `<div class="hof-banner">🏆 KANTO CHAMPION — HALL OF FAME</div>`
-                : `<div class="muted">Earn all 8 Kanto Gym Badges to challenge the Indigo League!</div>`
+                ? `<div class="hof-banner">🏆 COPOLLA CHAMPION — HALL OF FAME</div>`
+                : `<div class="muted">Earn all 8 Copolla Gym Badges to challenge the Indigo League!</div>`
             }
           </div>
           <div class="trainer-stats-pills">

@@ -429,6 +429,145 @@ function buildGridChunkGeometry({
   return geo;
 }
 
+// Module-level cache: the 6 procedural 256x256 terrain textures are identical for
+// every call, so draw them once and share the GPU textures across meshes.
+let sharedTerrainTextures = null;
+
+function getSharedTerrainTextures() {
+  if (!sharedTerrainTextures) {
+    const textures = {
+      grassTex: createGrassTexture(),
+      dirtTex: createDirtTexture(),
+      flagstoneTex: createFlagstoneTexture(),
+      rockPathTex: createRockPathTexture(),
+      turfTex: createTurfTexture(),
+      sandTex: createSandTexture(),
+    };
+    for (const tex of Object.values(textures)) tex.userData.shared = true;
+    sharedTerrainTextures = textures;
+  }
+  return sharedTerrainTextures;
+}
+
+// Shared classification of coastal ocean VOID vs inland woodland VOID and small enclosed inland ponds.
+// Keeps legitimate coastal waters (Vermilion Harbor, Route 12/13/19/20/21, Cinnabar Sea,
+// Cerulean River, Route 24/25 Sea) intact while restoring lush continental ground around inland routes.
+function computeOceanVoidMask({ POKERED_W, POKERED_H, TILE_CODES, getPokeredTile }) {
+  const count = POKERED_W * POKERED_H;
+  const oceanVoid = new Uint8Array(count);
+  const vis = new Uint8Array(count);
+  const queueX = [];
+  const queueZ = [];
+
+  const isOceanAllowed = (x, z) => {
+    if (z >= 296) return true;                        // Southern sea (south of Fuchsia/Route 15/18)
+    if (x <= 49 && z >= 188) return true;             // Western sea (south of Route 22, west of Pallet/Route 21/Cinnabar)
+    if (x >= 50 && x <= 109 && z >= 248) return true; // Pallet south shore / Route 21 / west of Cycling Road
+    if (x >= 220 && z >= 210) return true;            // Vermilion Harbor bay & Route 12/13/14 ocean
+    if (x >= 325 && z >= 134) return true;            // East bay (Route 12 coast)
+    if (x >= 245 && z <= 43) return true;             // Northeast cape sea (Route 24/25)
+    return false;
+  };
+
+  const pushSeed = (x, z) => {
+    if (x < 0 || x >= POKERED_W || z < 0 || z >= POKERED_H) return;
+    const i = z * POKERED_W + x;
+    if (vis[i] || !isOceanAllowed(x, z)) return;
+    const c = getPokeredTile(x, z);
+    if (c !== TILE_CODES.VOID && c !== TILE_CODES.WATER) return;
+    vis[i] = 1;
+    if (c === TILE_CODES.VOID) oceanVoid[i] = 1;
+    queueX.push(x);
+    queueZ.push(z);
+  };
+
+  for (let x = 0; x < POKERED_W; x++) {
+    pushSeed(x, POKERED_H - 1);
+    pushSeed(x, 0);
+  }
+  for (let z = 0; z < POKERED_H; z++) {
+    pushSeed(0, z);
+    pushSeed(POKERED_W - 1, z);
+  }
+  // Seed Vermilion Harbor bay and western Route 20/21 open sea explicitly
+  pushSeed(235, 220);
+  pushSeed(80, 300);
+
+  const dxs = [1, -1, 0, 0];
+  const dzs = [0, 0, 1, -1];
+  let head = 0;
+  while (head < queueX.length) {
+    const cx = queueX[head];
+    const cz = queueZ[head];
+    head++;
+    for (let k = 0; k < 4; k++) {
+      const nx = cx + dxs[k];
+      const nz = cz + dzs[k];
+      if (nx < 0 || nx >= POKERED_W || nz < 0 || nz >= POKERED_H) continue;
+      const ni = nz * POKERED_W + nx;
+      if (vis[ni] || !isOceanAllowed(nx, nz)) continue;
+      const nc = getPokeredTile(nx, nz);
+      if (nc === TILE_CODES.VOID || nc === TILE_CODES.WATER) {
+        vis[ni] = 1;
+        if (nc === TILE_CODES.VOID) oceanVoid[ni] = 1;
+        queueX.push(nx);
+        queueZ.push(nz);
+      }
+    }
+  }
+
+  // Detect small enclosed inland WATER basins (Celadon central pond, Fuchsia Safari Zoo pens,
+  // Viridian pond, Route 6/22/25 ponds) distinct from coastal oceans & large rivers.
+  const inlandPondWater = new Uint8Array(count);
+  const wVis = new Uint8Array(count);
+  for (let tz = 0; tz < POKERED_H; tz++) {
+    for (let tx = 0; tx < POKERED_W; tx++) {
+      const startIdx = tz * POKERED_W + tx;
+      if (wVis[startIdx] || getPokeredTile(tx, tz) !== TILE_CODES.WATER) continue;
+      const comp = [];
+      const qx = [tx];
+      const qz = [tz];
+      wVis[startIdx] = 1;
+      let touchesBorder = false;
+      let touchesOceanVoid = false;
+      let touchesCoastalBand = false;
+      let qh = 0;
+      while (qh < qx.length) {
+        const cx = qx[qh];
+        const cz = qz[qh];
+        qh++;
+        const ci = cz * POKERED_W + cx;
+        comp.push(ci);
+        if (cx === 0 || cx === POKERED_W - 1 || cz === 0 || cz === POKERED_H - 1) {
+          touchesBorder = true;
+        }
+        // Keep coastal fishing pools along Route 12/19/20/21 sandy rather than stone-curbed
+        if ((cx >= 320 && cz >= 134) || cz >= 306 || (cx <= 69 && cz >= 250)) {
+          touchesCoastalBand = true;
+        }
+        for (let k = 0; k < 4; k++) {
+          const nx = cx + dxs[k];
+          const nz = cz + dzs[k];
+          if (nx < 0 || nx >= POKERED_W || nz < 0 || nz >= POKERED_H) continue;
+          const nt = getPokeredTile(nx, nz);
+          const ni = nz * POKERED_W + nx;
+          if (nt === TILE_CODES.VOID && oceanVoid[ni]) touchesOceanVoid = true;
+          if (!wVis[ni] && nt === TILE_CODES.WATER) {
+            wVis[ni] = 1;
+            qx.push(nx);
+            qz.push(nz);
+          }
+        }
+      }
+      if (comp.length <= 64 && !touchesBorder && !touchesOceanVoid && !touchesCoastalBand) {
+        for (let k = 0; k < comp.length; k++) inlandPondWater[comp[k]] = 1;
+      }
+    }
+  }
+
+  return { oceanVoid, inlandPondWater };
+}
+
 export function buildPokeredTerrainMesh({
   POKERED_W,
   POKERED_H,
@@ -458,6 +597,33 @@ export function buildPokeredTerrainMesh({
   const halfH = worldH * 0.5;
   const vyGrid = new Float32Array(cols * (segZ + 1));
 
+  const { oceanVoid, inlandPondWater } = computeOceanVoidMask({
+    POKERED_W,
+    POKERED_H,
+    TILE_CODES,
+    getPokeredTile,
+  });
+
+  // Raise inland VOID vertices smoothly to continental forest height (visual mesh only;
+  // never alters pokeredWorldGrid or collision heights) so inland routes don't float over an abyss.
+  const inlandBlendAt = (tx, tz) => {
+    let sum = 0;
+    let total = 0;
+    for (let dz = -1; dz <= 1; dz++) {
+      const nz = tz + dz;
+      if (nz < 0 || nz >= POKERED_H) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = tx + dx;
+        if (nx < 0 || nx >= POKERED_W) continue;
+        const idx = nz * POKERED_W + nx;
+        const c = getPokeredTile(nx, nz);
+        if (c === TILE_CODES.VOID && !oceanVoid[idx]) sum += 1;
+        total += 1;
+      }
+    }
+    return total > 0 ? sum / total : 0;
+  };
+
   for (let gz = 0; gz <= segZ; gz++) {
     const vz = gz * segH - halfH;
     const tz = Math.max(0, Math.min(POKERED_H - 1, Math.floor((vz + halfH) / TILE_SIZE)));
@@ -466,15 +632,28 @@ export function buildPokeredTerrainMesh({
       let vy = getTerrainHeight(vx, vz);
 
       const tx = Math.max(0, Math.min(POKERED_W - 1, Math.floor((vx + halfW) / TILE_SIZE)));
+      const idx = tz * POKERED_W + tx;
       const code = getPokeredTile(tx, tz);
       const mapInfo = getPokeredMapAt ? getPokeredMapAt(tx, tz) : null;
       const mapKey = mapInfo?.key || '';
       const isTown = TOWN_MAP_KEYS?.has ? TOWN_MAP_KEYS.has(mapKey) : Array.isArray(TOWN_MAP_KEYS) ? TOWN_MAP_KEYS.includes(mapKey) : false;
 
-      // Subtle organic faceted jitter <= 0.04 ONLY on non-town GROUND
-      if (code === TILE_CODES.GROUND && !isTown) {
-        const jitter = (hash2D(gx, gz, 41) - 0.5) * 0.068; // [-0.034, +0.034]
-        vy += jitter;
+      if (code === TILE_CODES.VOID && !oceanVoid[idx]) {
+        const ridge = 0.24 + (hash2D(gx, gz, 77) - 0.5) * 0.14;
+        const w = inlandBlendAt(tx, tz);
+        vy = Math.max(vy, ridge * w + (1 - w) * 0.24);
+        if (vy < 0.16 && w > 0.5) vy = 0.18 + hash2D(gx, gz, 79) * 0.12;
+      } else if (code !== TILE_CODES.WATER && code !== TILE_CODES.VOID) {
+        // Gentle edge support where route borders meet inland VOID so drop-off doesn't expose void
+        if (vy < 0.18) {
+          const w = inlandBlendAt(tx, tz);
+          if (w > 0.15) vy = Math.max(vy, 0.22);
+        }
+        // Subtle organic faceted jitter <= 0.04 ONLY on non-town GROUND
+        if (code === TILE_CODES.GROUND && !isTown) {
+          const jitter = (hash2D(gx, gz, 41) - 0.5) * 0.068; // [-0.034, +0.034]
+          vy += jitter;
+        }
       }
       vyGrid[gz * cols + gx] = vy;
     }
@@ -634,13 +813,28 @@ export function buildPokeredTerrainMesh({
       const isForest = key === 'ViridianForest' || key === 'Route2';
       const isIndigo = key === 'IndigoPlateau';
 
+      const idx = tz * POKERED_W + tx;
       let nearWaterSand = false;
-      if (code === TILE_CODES.GROUND) {
-        nearWaterSand =
-          getPokeredTile(tx - 1, tz) === TILE_CODES.WATER ||
-          getPokeredTile(tx + 1, tz) === TILE_CODES.WATER ||
-          getPokeredTile(tx, tz - 1) === TILE_CODES.WATER ||
-          getPokeredTile(tx, tz + 1) === TILE_CODES.WATER;
+      let bit128 = false;
+      if (code === TILE_CODES.VOID) {
+        // bit 128 on VOID => inland woodland Kanto continent ground (0 => coastal ocean)
+        bit128 = oceanVoid[idx] === 0;
+      } else if (code === TILE_CODES.WATER) {
+        // bit 128 on WATER => small enclosed inland pond basin
+        bit128 = inlandPondWater[idx] === 1;
+      } else if (code === TILE_CODES.GROUND) {
+        let touchesPond = false;
+        const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        for (let d = 0; d < 4; d++) {
+          const nx = tx + dirs[d][0];
+          const nz = tz + dirs[d][1];
+          if (nx < 0 || nx >= POKERED_W || nz < 0 || nz >= POKERED_H) continue;
+          if (getPokeredTile(nx, nz) === TILE_CODES.WATER) {
+            if (inlandPondWater[nz * POKERED_W + nx]) touchesPond = true;
+            else nearWaterSand = true;
+          }
+        }
+        if (touchesPond && !nearWaterSand) bit128 = true;
       }
 
       const hasFunctionalDoor = functionalDoorSet
@@ -654,7 +848,8 @@ export function buildPokeredTerrainMesh({
         (isForest ? 8 : 0) |
         (nearWaterSand ? 16 : 0) |
         (isIndigo ? 32 : 0) |
-        (hasFunctionalDoor ? 64 : 0);
+        (hasFunctionalDoor ? 64 : 0) |
+        (bit128 ? 128 : 0);
 
       const byteIdx = (tz * POKERED_W + tx) * 4;
       tileBytes[byteIdx] = code & 255;
@@ -680,19 +875,19 @@ export function buildPokeredTerrainMesh({
   tileDataTex.generateMipmaps = false;
   tileDataTex.needsUpdate = true;
 
-  const grassTex = createGrassTexture();
-  const dirtTex = createDirtTexture();
-  const flagstoneTex = createFlagstoneTexture();
-  const rockPathTex = createRockPathTexture();
-  const turfTex = createTurfTexture();
-  const sandTex = createSandTexture();
+  const {
+    grassTex,
+    dirtTex,
+    flagstoneTex,
+    rockPathTex,
+    turfTex,
+    sandTex,
+  } = getSharedTerrainTextures();
 
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshLambertMaterial({
     flatShading: true,
-    roughness: 0.94,
-    metalness: 0.0,
   });
-  mat.customProgramCacheKey = () => 'pokered-tile-terrain-v3';
+  mat.customProgramCacheKey = () => 'pokered-tile-terrain-v5';
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -859,6 +1054,7 @@ vec3 pokeredComputeGrassCol(
   float nearWaterSand = pokeredMaskBit(sC, 16.0);
   float isIndigo = pokeredMaskBit(sC, 32.0);
   float hasFunctionalDoor = pokeredMaskBit(sC, 64.0);
+  float specialBit = pokeredMaskBit(sC, 128.0);
   float tileRand = sC.b;
 
   vec2 uvOrg = tileCoord * 0.5;
@@ -872,17 +1068,44 @@ vec3 pokeredComputeGrassCol(
   float dE = 1.0 - tf.x;
 
   if (code == TC_VOID) {
-    col = pokeredSrgbToLin(vec3(0.03, 0.21, 0.40));
-  } else if (code == TC_WATER) {
-    bool nLand = (cN != TC_WATER && cN != TC_VOID) || (cS != TC_WATER && cS != TC_VOID) ||
-                 (cW != TC_WATER && cW != TC_VOID) || (cE != TC_WATER && cE != TC_VOID);
-    vec3 shallowBed = pokeredSrgbToLin(vec3(0.14, 0.50, 0.68));
-    vec3 deepBed = pokeredSrgbToLin(vec3(0.03, 0.21, 0.40));
-    if (nLand) {
-      vec3 sandTexCol = texture2D(uSandTex, uvOrg).rgb;
-      col = mix(shallowBed, sandTexCol * 0.68, 0.24);
+    if (specialBit > 0.5) {
+      // Inland Kanto continent woodland ground (no ocean sea behind inland routes)
+      vec3 turfTexCol = texture2D(uTurfTex, uvOrg * 0.72).rgb;
+      vec3 deepWood = pokeredSrgbToLin(vec3(0.075, 0.215, 0.105));
+      vec3 midWood = pokeredSrgbToLin(vec3(0.118, 0.305, 0.145));
+      float dapple = clamp((turfTexCol.g - 0.10) * 2.5, 0.0, 1.0);
+      float macro = 0.5 + 0.5 * sin(tileCoord.x * 0.35 + cos(tileCoord.y * 0.29) * 1.4);
+      col = mix(deepWood, midWood, clamp(dapple * 0.58 + macro * 0.38, 0.0, 1.0));
+      col *= (0.94 + 0.11 * tileRand);
     } else {
-      col = deepBed;
+      col = pokeredSrgbToLin(vec3(0.03, 0.21, 0.40));
+    }
+  } else if (code == TC_WATER) {
+    if (specialBit > 0.5) {
+      // Enclosed inland town/zoo park pond basin: clear emerald-teal bed with dark mossy stone rim
+      vec3 pondShallow = pokeredSrgbToLin(vec3(0.13, 0.52, 0.58));
+      vec3 pondDeep = pokeredSrgbToLin(vec3(0.06, 0.32, 0.40));
+      float edgeDist = 1.0;
+      if (cN != TC_WATER) edgeDist = min(edgeDist, dN);
+      if (cS != TC_WATER) edgeDist = min(edgeDist, dS);
+      if (cW != TC_WATER) edgeDist = min(edgeDist, dW);
+      if (cE != TC_WATER) edgeDist = min(edgeDist, dE);
+      col = mix(pondDeep, pondShallow, smoothstep(0.0, 0.55, 1.0 - edgeDist));
+      if (edgeDist < 0.12) {
+        vec3 rimStone = pokeredSrgbToLin(vec3(0.32, 0.36, 0.34));
+        col = mix(rimStone, col, smoothstep(0.03, 0.12, edgeDist));
+      }
+    } else {
+      bool nLand = (cN != TC_WATER && cN != TC_VOID) || (cS != TC_WATER && cS != TC_VOID) ||
+                   (cW != TC_WATER && cW != TC_VOID) || (cE != TC_WATER && cE != TC_VOID);
+      vec3 shallowBed = pokeredSrgbToLin(vec3(0.14, 0.50, 0.68));
+      vec3 deepBed = pokeredSrgbToLin(vec3(0.03, 0.21, 0.40));
+      if (nLand) {
+        vec3 sandTexCol = texture2D(uSandTex, uvOrg).rgb;
+        col = mix(shallowBed, sandTexCol * 0.68, 0.24);
+      } else {
+        col = deepBed;
+      }
     }
   } else if (code == TC_BRIDGE) {
     float plank = smoothstep(0.0, 0.08, fract(tf.y * 4.0)) * smoothstep(1.0, 0.92, fract(tf.y * 4.0));
@@ -1102,6 +1325,32 @@ vec3 pokeredComputeGrassCol(
       if (code == TC_FENCE && isTown > 0.5) {
         col *= 1.02;
       }
+      // Cohesive grassy/park stone curb perimeter around small enclosed inland town/zoo ponds
+      if (code == TC_GROUND && specialBit > 0.5) {
+        float pondEdge = 1.0;
+        float jointCoord = 0.0;
+        if (cN == TC_WATER && dN < pondEdge) { pondEdge = dN; jointCoord = tf.x; }
+        if (cS == TC_WATER && dS < pondEdge) { pondEdge = dS; jointCoord = tf.x; }
+        if (cW == TC_WATER && dW < pondEdge) { pondEdge = dW; jointCoord = tf.y; }
+        if (cE == TC_WATER && dE < pondEdge) { pondEdge = dE; jointCoord = tf.y; }
+        if (pondEdge < 0.24) {
+          float joint = 1.0 - smoothstep(0.0, 0.04, abs(fract(jointCoord * 2.0) - 0.5));
+          vec3 curbOuter = pokeredSrgbToLin(vec3(0.36, 0.39, 0.35));
+          vec3 curbStone = mix(
+            pokeredSrgbToLin(vec3(0.76, 0.78, 0.73)),
+            pokeredSrgbToLin(vec3(0.55, 0.57, 0.52)),
+            joint * 0.65
+          );
+          vec3 grassEdgeAO = col * 0.76;
+          if (pondEdge < 0.045) {
+            col = curbOuter;
+          } else if (pondEdge < 0.165) {
+            col = curbStone;
+          } else {
+            col = mix(grassEdgeAO, col, smoothstep(0.165, 0.24, pondEdge));
+          }
+        }
+      }
     }
     // Crisp curb shadow where town lawn borders flagstone PATH
     if (isTown > 0.5 && (code == TC_GROUND || code == TC_FENCE || code == TC_FLOWER)) {
@@ -1162,15 +1411,9 @@ vec3 pokeredComputeGrassCol(
 
   group.updateMatrix();
   group.matrixAutoUpdate = false;
-  group.userData.terrainTextures = [
-    tileDataTex,
-    grassTex,
-    dirtTex,
-    flagstoneTex,
-    rockPathTex,
-    turfTex,
-    sandTex,
-  ];
+  // Only per-mesh textures are caller-disposable; the shared procedural
+  // textures (tex.userData.shared) live in a module-level cache and are reused.
+  group.userData.terrainTextures = [tileDataTex];
   return group;
 }
 
@@ -1202,6 +1445,20 @@ export function buildPokeredWaterMesh({
     }
   }
 
+  const { oceanVoid } = computeOceanVoidMask({
+    POKERED_W,
+    POKERED_H,
+    TILE_CODES,
+    getPokeredTile,
+  });
+  const isWaterOrOceanVoid = (tx, tz) => {
+    const c = getPokeredTile(tx, tz);
+    if (c === TILE_CODES.WATER) return true;
+    if (c !== TILE_CODES.VOID) return false;
+    if (tx < 0 || tx >= POKERED_W || tz < 0 || tz >= POKERED_H) return true;
+    return oceanVoid[tz * POKERED_W + tx] === 1;
+  };
+
   // Compute exact Euclidean distance-to-land field (in tiles) across POKERED_W x POKERED_H
   const count = POKERED_W * POKERED_H;
   const distSq = new Float32Array(count);
@@ -1213,8 +1470,7 @@ export function buildPokeredWaterMesh({
 
   for (let tz = 0; tz < POKERED_H; tz++) {
     for (let tx = 0; tx < POKERED_W; tx++) {
-      const c = getPokeredTile(tx, tz);
-      if (c !== TILE_CODES.WATER && c !== TILE_CODES.VOID) {
+      if (!isWaterOrOceanVoid(tx, tz)) {
         const i = tz * POKERED_W + tx;
         distSq[i] = 0;
         seedX[i] = tx;
@@ -1297,7 +1553,7 @@ export function buildPokeredWaterMesh({
     transparent: true,
     opacity: 0.94,
   });
-  mat.customProgramCacheKey = () => 'pokered-coastal-water-v1';
+  mat.customProgramCacheKey = () => 'pokered-coastal-water-v2';
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -1407,8 +1663,7 @@ vec3 waterSrgbToLin(vec3 c) {
       let hasWater = false;
       for (let tz = tz0; tz <= tz1 && !hasWater; tz++) {
         for (let tx = tx0; tx <= tx1; tx++) {
-          const c = getPokeredTile(tx, tz);
-          if (c === TILE_CODES.WATER || c === TILE_CODES.VOID) {
+          if (isWaterOrOceanVoid(tx, tz)) {
             hasWater = true;
             break;
           }

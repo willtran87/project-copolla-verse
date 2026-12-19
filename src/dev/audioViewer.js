@@ -38,10 +38,10 @@ const TRACK_LABELS = {
   cinnabar: { title: 'Cinnabar Island', category: 'Towns' },
   lab: { title: "Prof. Joe's Lab", category: 'Interiors' },
   center: { title: 'Copollamon Joe-Center / Dept. Store', category: 'Interiors' },
-  gym: { title: "Kanto Gym Hall / Lorelei's Room", category: 'Interiors' },
+  gym: { title: "Copolla Gym Hall / Lorelei's Room", category: 'Interiors' },
   gamecorner: { title: 'Celadon Game Corner', category: 'Interiors' },
   cave: { title: "Rocket Hideout / Power Plant / Cerulean Cave / Bruno", category: 'Dungeons' },
-  forest: { title: "Viridian Forest / Diglett's Cave / Seafoam", category: 'Dungeons' },
+  forest: { title: "Viridian Forest / Diglettjoe's Cave / Seafoam", category: 'Dungeons' },
   dungeon3: { title: 'Mt. Moon / Rock Tunnel / Victory Road', category: 'Dungeons' },
   pokemonTower: { title: "Copollamon Tower / Agatha's Room", category: 'Dungeons' },
   silphCo: { title: 'Silph Co. HQ', category: 'Dungeons' },
@@ -67,7 +67,7 @@ const TRACK_LABELS = {
   meetFemaleTrainer: { title: 'Trainer Eyes Meet (Lass)', category: 'Events' },
   meetEvilTrainer: { title: 'Trainer Eyes Meet (Rocket)', category: 'Events' },
   museumGuy: { title: 'Pewter Guide Escort', category: 'Events' },
-  jigglypuff: { title: "Jigglypuff's Song", category: 'Events' },
+  jigglypuff: { title: "Jigglypuffjoe's Song", category: 'Events' },
   unusedSong: { title: 'Unused Track (Gen 1)', category: 'Events' },
 };
 
@@ -160,7 +160,7 @@ const SFX_GROUPS = [
       { label: 'Shop Buy', fn: () => audio.playBuy?.() },
       { label: 'Slot Spin', fn: () => audio.playSlotSpin?.() },
       { label: 'Slot Jackpot!', fn: () => audio.playSlotWin?.() },
-      { label: 'Game Boy Boot Ping', fn: () => audio.playBootChime?.() },
+      { label: 'All-Joe Boot Ping', fn: () => audio.playBootChime?.() },
       { label: 'Blackout Fade', fn: () => audio.playBlackout?.() },
     ],
   },
@@ -188,12 +188,17 @@ class AudioStudioApp {
     this._render();
   }
 
-  _playTrack(trackId) {
+  async _playTrack(trackId) {
+    audio.unlock?.();
     audio.setMuted?.(false);
     audio.setMusicMuted?.(false);
     audio.setMusicVolume?.(this.musicVol);
     audio.setSfxVolume?.(this.sfxVol);
     this.activeTrackId = trackId;
+    try {
+      await audio.ensureMusicDataLoaded?.();
+    } catch {}
+    if (this.activeTrackId !== trackId) return;
     audio.playMusic(trackId, { fadeOut: 0.08, fadeIn: 0.08, restart: true });
     const url = new URL(window.location.href);
     url.searchParams.set('track', trackId);

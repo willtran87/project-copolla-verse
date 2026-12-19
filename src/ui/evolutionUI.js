@@ -43,7 +43,7 @@ export class EvolutionUI {
 
     const ped = new THREE.Mesh(
       new THREE.CylinderGeometry(1.0, 1.15, 0.14, 28),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, flatShading: true })
+      new THREE.MeshLambertMaterial({ color: 0x1e293b, flatShading: true })
     );
     ped.position.y = -0.07;
     this.scene.add(ped);

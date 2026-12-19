@@ -154,8 +154,12 @@ const POKERED_INTERIOR_DATA_PATHS = [
   'pokeredDungeonData','pokeredInteriorData','pokeredParityData','pokeredAllTrainers','propsCatalog',
 ].map((n) => '/src/data/' + n + '.js');
 
+const INTERIORS_BUILDER_PATHS = [
+  'dungeonBuilder','dungeonStyles','dungeonBiomeProps','pokeredInteriorBuilder','pokeredParityBuilder','interiorStyles','interiorHeroProps','wallDetailBuilder','wallTextures',
+].map((n) => '/src/world/' + n + '.js');
+
 const INTERIORS_ENGINE_PATHS = [
-  'interiors','dungeonBuilder','dungeonStyles','dungeonBiomeProps','pokeredInteriorBuilder','pokeredParityBuilder','interiorStyles','interiorHeroProps','interiorCutscenes','wallDetailBuilder','wallTextures',
+  'interiors','interiorCutscenes',
 ].map((n) => '/src/world/' + n + '.js');
 
 export default defineConfig({
@@ -230,6 +234,9 @@ export default defineConfig({
           }
           if (normalized.includes('/src/battle/')) {
             return 'battle-engine';
+          }
+          if (INTERIORS_BUILDER_PATHS.some((p) => normalized.endsWith(p))) {
+            return 'interiors-builders';
           }
           if (INTERIORS_ENGINE_PATHS.some((p) => normalized.endsWith(p))) {
             return 'interiors-engine';

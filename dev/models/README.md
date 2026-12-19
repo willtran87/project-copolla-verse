@@ -4,13 +4,13 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, Draco/WebP 
 
 ## Runtime Asset Corpus (`public/models/`)
 
-- **`405` Verified Draco-Compressed GLBs (`14.73 MiB` GLBs, `15.45 MiB` total `public/models/`, `1,420` Draco primitives, `0` non-Draco primitives, `0` verification errors)**:
-  - **`creatures/`** (`151` GLBs, `8.02 MiB`) — All `#001`–`#151` Copollamons with bound rigs, `Idle`/`Walk`/`Attack`/`Hit` clips (pruned of `16,030` always-rest channels & `95,228` collinear keyframes across the corpus), `14-bit` quantized positions, `10-bit` normals & vertex colors, `12-bit` UVs, and lossless `uint8` `JOINTS_0`/`WEIGHTS_0`.
-  - **`npcs/`** (`56` GLBs, `4.36 MiB`) — Trainers, Town NPCs, Gym Leaders, Elite Four, and Rivals.
-  - **`items/`** (`135` GLBs + `135` `192×192` WebP icons, `1.73 MiB` GLBs / `0.60 MiB` icons) — Joeballs, Medicine, Vitamins, Battle Items, Evolution Stones, TMs/HMs, and Key Items.
+- **`405` Verified Draco-Compressed GLBs (`14.21 MiB` GLBs, `14.93 MiB` total `public/models/`, `1,420` Draco primitives, `0` non-Draco primitives, `0` verification errors)**:
+  - **`creatures/`** (`151` GLBs, `7.74 MiB`) — All `#001`–`#151` Copollamons with bound rigs, `Idle`/`Walk`/`Attack`/`Hit` clips (pruned of always-rest channels & collinear keyframes, animation accessors packed into `1` shared `bufferView` per GLB, glTF defaults omitted), `14-bit` quantized positions, `10-bit` normals & vertex colors, `12-bit` UVs, and lossless `uint8` `JOINTS_0`/`WEIGHTS_0`.
+  - **`npcs/`** (`56` GLBs, `4.14 MiB`) — Trainers, Town NPCs, Gym Leaders, Elite Four, and Rivals.
+  - **`items/`** (`135` GLBs + `135` `192×192` WebP icons, `1.72 MiB` GLBs / `0.60 MiB` icons) — Joeballs, Medicine, Vitamins, Battle Items, Evolution Stones, TMs/HMs, and Key Items.
   - **`props/`** (`53` GLBs, `0.47 MiB`) — Buildings, trees, tall grass, kiosks, S.S. Anne, Bicycle, Surf Mount, boulders, and shrines.
   - **`badges/`** (`8` GLBs + `8` WebP icons, `0.05 MiB` GLBs / `0.03 MiB` icons) — Sculpted Kanto Gym Badges.
-  - **Root (`public/models/`)** — `trainer.glb` & `joeball.glb` (`0.10 MiB` combined).
+  - **Root (`public/models/`)** — `trainer.glb` & `joeball.glb` (`0.09 MiB` combined).
 - **`shared/`** — `2` external shared Joe-face WebP textures (`joe_face_512.webp`, `joe_face_1024.webp`; `47.1 KiB` total, replacing duplicate embedded PNGs with `0` embedded Joe PNGs left in GLBs via Draco-safe `bufferView` remapping in `scripts/optimize-glbs.mjs`).
 - **Phase-1 Opening/Title Preload Set (`10` GLBs = `0.57 MiB` / `585 KB`)** — `trainer.glb`, `joeball.glb`, `spectrajoe.glb`, `nidojoe.glb`, `bulbajoe.glb`, `pyrojoe.glb`, `aquajoe.glb`, `voltajoe.glb`, `tree_oak.glb`, `tall_grass.glb`.
 

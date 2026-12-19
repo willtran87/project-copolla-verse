@@ -299,7 +299,7 @@ function createLoadingScreen() {
     <div class="loading-card">
       <div class="brand-badge">3D COPOLLAMON RPG • ALL-JOE VERSION</div>
       <h1 class="loading-logo">COPOLLAMON</h1>
-      <div class="muted" id="loading-status">Preparing Kanto Region assets...</div>
+      <div class="muted" id="loading-status">Preparing Copolla Region assets...</div>
       <div class="loading-bar-track">
         <div class="loading-bar-fill" id="loading-bar-fill"></div>
       </div>
@@ -1025,6 +1025,18 @@ const ensureOptionsUI = createLazySingleton(
   }
 );
 
+const LEAGUE_GAUNTLET_IDS = ['e4_lorelei', 'e4_bruno', 'e4_agatha', 'e4_lance', 'champion_rival'];
+
+function resetLeagueGauntlet() {
+  if (!(state.defeatedTrainers instanceof Set)) return false;
+  let cleared = false;
+  for (const id of LEAGUE_GAUNTLET_IDS) {
+    if (state.defeatedTrainers.delete(id)) cleared = true;
+  }
+  if (cleared) syncInteriorsState();
+  return cleared;
+}
+
 const ensureHallOfFameUI = createLazySingleton(
   () => hallOfFameUI,
   (inst) => {
@@ -1034,6 +1046,7 @@ const ensureHallOfFameUI = createLazySingleton(
     const { HallOfFameUI } = await import('./ui/hallOfFameUI.js');
     return new HallOfFameUI(uiRoot, {
       onContinue: () => {
+        resetLeagueGauntlet();
         overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
         saveGame(false);
         enterOverworld();
@@ -1042,6 +1055,7 @@ const ensureHallOfFameUI = createLazySingleton(
       },
       onClose: () => {
         if (state.mode === 'HALL_OF_FAME') {
+          resetLeagueGauntlet();
           overworld?.setTrainerPosition?.(PALLET_FLY_X, PALLET_FLY_Z, Math.PI);
           saveGame(false);
           enterOverworld();
@@ -1897,6 +1911,9 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
   battle?.setActive(false);
   battleUI.hide();
 
+  if (targetRoom === 'indigo_lobby') {
+    resetLeagueGauntlet();
+  }
   state.mode = 'INTERIOR';
   state.locationId = targetRoom;
   setCameraFov(34);
@@ -1949,6 +1966,7 @@ function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = null) {
 }
 
 function enterOverworld() {
+  resetLeagueGauntlet();
   if (state.safari) {
     state.safari = null;
     safariZoneUI?.hideHud();
@@ -2096,7 +2114,7 @@ async function startTrainerBattle(trainer, skipIntroDialogue = false) {
     dialogueUI.show({
       speaker: speakerName,
       lines: formatDialogueLines(
-        trainer.dialogueLocked || [`Come back with ${trainer.requiresBadges} Kanto Gym Badges!`],
+        trainer.dialogueLocked || [`Come back with ${trainer.requiresBadges} Copolla Gym Badges!`],
         { playerName: state.playerName, rivalName: state.rivalName }
       ),
     });
@@ -2549,6 +2567,7 @@ function handleBattleEnd(res = {}) {
       };
       postCutsceneFn = () => interiors?.playLabRivalExit?.();
     } else {
+      resetLeagueGauntlet();
       const lost = Math.floor((state.money ?? 0) / 2);
       state.money = Math.max(0, (state.money ?? 0) - lost);
       healParty({ silent: true });
@@ -2741,7 +2760,7 @@ function startFishingWithRod(rodId = 'old_rod') {
     hud.render(state);
     return false;
   }
-  const enc = rollFishingEncounter(rodId);
+  const enc = rollFishingEncounter(rodId, hud.zoneName || state.locationId || '');
   if (!enc || !enc.speciesId) {
     hud.setToast('Not even a nibble...');
     hud.render(state);
@@ -2913,7 +2932,7 @@ const LINK_TRADE_PAIRS = [
 ];
 
 function runLinkTradeTerminal(prompt) {
-  const speaker = prompt.label || 'Blue Version Link Trade Terminal';
+  const speaker = prompt.label || 'Link Trade Terminal';
   const choices = [];
   for (const mon of state.party || []) {
     if (!mon) continue;
@@ -2929,7 +2948,7 @@ function runLinkTradeTerminal(prompt) {
   if (!choices.length) {
     const names = LINK_TRADE_PAIRS.map(([a, b]) => `${SPECIES[a]?.name || a}↔${SPECIES[b]?.name || b}`).join(', ');
     showNpcDialogue(speaker, [
-      'Offline Link Trade ready. Bring a version-exclusive Copollamon in your party to swap with the Blue Version partner.',
+      'Offline Link Trade ready. Bring a version-exclusive Copollamon in your party to swap with the visiting partner trainer.',
       `Available trades: ${names}.`,
     ]);
     return;
@@ -2938,7 +2957,7 @@ function runLinkTradeTerminal(prompt) {
   audio.playSelect?.();
   choiceModal.open({
     title: speaker,
-    message: 'Choose a Copollamon to trade with the Blue Version partner:',
+    message: 'Choose a Copollamon to trade with the visiting partner trainer:',
     choices,
   });
 }
@@ -3434,7 +3453,7 @@ function handleInteract(prompt) {
       dialogueUI.show({
         speaker: prompt.npc?.name || prompt.storyNpc?.name || 'Mr. Fuji Joe',
         lines: formatDialogueLines(
-          ["May the JOE FLUTE's calm melody guide your Copollamons across Kanto, {PLAYER}!"],
+          ["May the JOE FLUTE's calm melody guide your Copollamons across Copolla, {PLAYER}!"],
           { playerName: state.playerName, rivalName: state.rivalName }
         ),
       });
@@ -3461,7 +3480,7 @@ function handleInteract(prompt) {
     } else {
       audio.playDialog?.() ?? audio.playSelect();
       dialogueUI.show({
-        speaker: 'Bill Joe (Pokemaniac)',
+        speaker: 'Bill Joe (Joemaniac)',
         lines: formatDialogueLines(
           ['Thanks again for helping me out, {PLAYER}! Enjoy your voyage aboard the S.S. ANNE!'],
           { playerName: state.playerName, rivalName: state.rivalName }
@@ -3706,7 +3725,7 @@ function handleInteract(prompt) {
     const info = GYM_STATUS[prompt.gymId] || {};
     const badgeId = prompt.badgeId || info.badgeId || 'boulder_badge';
     const badgeObj = BADGES[badgeId];
-    const gymLabel = prompt.gymTitle || info.gymLabel || (badgeObj?.gym ? badgeObj.gym.toUpperCase() : 'KANTO GYM');
+    const gymLabel = prompt.gymTitle || info.gymLabel || (badgeObj?.gym ? badgeObj.gym.toUpperCase() : 'COPOLLA GYM');
     const leaderLabel = prompt.leaderName || info.leaderLabel || badgeObj?.leader || 'Gym Leader';
     const badgeName = badgeObj?.name || badgeId;
     const earned = hasBadge(badgeId);
@@ -3813,7 +3832,7 @@ function handleInteract(prompt) {
       overworld.setSurfActive(true);
       audio.playSplash?.();
       audio.playMusic(getOverworldTrack(hud.zoneName));
-      hud.setToast('Surfing on Kanto waters!');
+      hud.setToast('Surfing on Copolla waters!');
       saveGame(false);
       hud.render(state);
       return;
@@ -4355,17 +4374,17 @@ function handleInteract(prompt) {
   }
 
   if (prompt.kind === 'jigglypuff') {
-    const speaker = prompt.npc?.name || 'Jigglypuff';
+    const speaker = prompt.npc?.name || 'Jigglypuffjoe';
     if (!audio.playJingle?.('jigglypuff')) {
       audio.playMusic?.('jigglypuff');
     }
     showNpcDialogue(
       speaker,
       [
-        'Jigglypuff: Jiggly... jigglyyy... puuuff~',
+        'Jigglypuffjoe: Jiggly... jigglyyy... puuuff~',
         'It sang a soothing, sleepy lullaby...',
         'Zzz... zzz... everyone nearby is getting drowsy!',
-        'Jigglypuff puffed up its cheeks, annoyed that nobody stayed awake to applaud!',
+        'Jigglypuffjoe puffed up its cheeks, annoyed that nobody stayed awake to applaud!',
       ],
       () => restoreAreaMusic()
     );
@@ -4665,7 +4684,7 @@ function handleInteract(prompt) {
           'Thanks again for helping me out, {PLAYER}! Enjoy that S.S. TICKET!',
         ],
         mr_fuji_joe: [
-          "May the JOE-FLUTE's calm melody guide your Copollamons across Kanto, {PLAYER}!",
+          "May the JOE-FLUTE's calm melody guide your Copollamons across Copolla, {PLAYER}!",
         ],
         silph_president: [
           'Saffron City owes you a huge debt, {PLAYER}! Take good care of that Master Joeball!',
@@ -4676,11 +4695,11 @@ function handleInteract(prompt) {
       };
       audio.playDialog?.() ?? audio.playSelect();
       dialogueUI.show({
-        speaker: npc.name || 'Kanto Citizen',
+        speaker: npc.name || 'Copolla Citizen',
         lines: formatDialogueLines(
           npc.dialogueDone ||
             doneLines[npc.id] ||
-            ['Good luck on your Kanto Copollamon League challenge, {PLAYER}!'],
+            ['Good luck on your Copolla Copollamon League challenge, {PLAYER}!'],
           { playerName: state.playerName, rivalName: state.rivalName }
         ),
       });
@@ -4751,7 +4770,7 @@ function handleInteract(prompt) {
           ? [`(Bring a ${ITEMS[npc.requiresItemId]?.name || npc.requiresItemId} for me!)`]
           : [];
       dialogueUI.show({
-        speaker: npc.name || 'Kanto Citizen',
+        speaker: npc.name || 'Copolla Citizen',
         lines: formatDialogueLines(
           [...(npc.dialogue || ['Come back when you are ready, {PLAYER}!']), ...missingItemHint],
           { playerName: state.playerName, rivalName: state.rivalName }
@@ -4764,7 +4783,7 @@ function handleInteract(prompt) {
     if (!flag && !hasRewards) {
       audio.playDialog?.() ?? audio.playSelect();
       dialogueUI.show({
-        speaker: npc.name || 'Kanto Citizen',
+        speaker: npc.name || 'Copolla Citizen',
         lines: formatDialogueLines(
           npc.dialogueDone || npc.dialogueSuccess || npc.dialogue || ['Safe travels, {PLAYER}!'],
           { playerName: state.playerName, rivalName: state.rivalName }
@@ -4812,7 +4831,7 @@ function handleInteract(prompt) {
     hud.render(state);
     const lines = npc.dialogueSuccess || (npc.dialogue?.length ? npc.dialogue : [`Received ${rewardNotes.join(' & ')}!`]);
     dialogueUI.show({
-      speaker: npc.name || 'Kanto Citizen',
+      speaker: npc.name || 'Copolla Citizen',
       lines: formatDialogueLines(lines, {
         playerName: state.playerName,
         rivalName: state.rivalName,
@@ -5088,7 +5107,7 @@ function handleInteract(prompt) {
       Boolean(staticDef?.isMewtwo) ||
       ['articunojoe', 'zapdosjoe', 'moltresjoe', 'omnijoe'].includes(speciesId);
     const monName = SPECIES[speciesId]?.name || staticDef?.name || prompt.name || speciesId;
-    const zoneLabel = prompt.zone || staticDef?.zone || (isLeg ? 'Legendary Chamber' : 'Kanto Road');
+    const zoneLabel = prompt.zone || staticDef?.zone || (isLeg ? 'Legendary Chamber' : 'Copolla Road');
     const isSnorlax =
       staticId === 'static_snorlax' ||
       staticId === 'static_snorlax_r16' ||
@@ -5162,12 +5181,59 @@ function handleUseFieldMove(creature, move) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '');
-  if (moveKey !== 'dig' && moveKey !== 'teleport' && moveKey !== 'flash') return false;
+  if (
+    moveKey !== 'dig' &&
+    moveKey !== 'teleport' &&
+    moveKey !== 'flash' &&
+    moveKey !== 'soft_boiled' &&
+    moveKey !== 'softboiled' &&
+    moveKey !== 'tm41_soft_boiled'
+  ) {
+    return false;
+  }
 
   summaryUI?.close();
   startMenuUI?.close();
   const monLabel =
     creature?.nickname || SPECIES[creature?.speciesId]?.name || creature?.name || 'Your Copollamon';
+
+  if (moveKey === 'soft_boiled' || moveKey === 'softboiled' || moveKey === 'tm41_soft_boiled') {
+    const shareHp = Math.floor((creature?.maxHp || 1) * 0.2);
+    if ((creature?.hp ?? 0) <= shareHp || shareHp < 1) {
+      audio.playBump?.() ?? audio.playDialog?.();
+      hud.setToast(`${monLabel} does not have enough HP to share with Soft-Boiled!`);
+      hud.render(state);
+      return false;
+    }
+    const allies = (state.party || [])
+      .map((ally, idx) => ({ ally, idx }))
+      .filter(({ ally }) => ally && ally !== creature && ally.hp > 0 && ally.hp < ally.maxHp);
+    if (allies.length === 0) {
+      audio.playDialog?.() ?? audio.playSelect?.();
+      hud.setToast('No injured teammates need Soft-Boiled right now!');
+      hud.render(state);
+      return false;
+    }
+    choiceModal.open({
+      title: `${monLabel} — Soft-Boiled`,
+      prompt: `Share ${shareHp} HP with which teammate?`,
+      options: allies.map(({ ally, idx }) => ({
+        label: `${getDisplayName(ally)} (${ally.hp}/${ally.maxHp} HP) → +${shareHp} HP`,
+        value: idx,
+      })),
+      onSelect: (opt) => {
+        const target = state.party?.[opt.value];
+        if (!target || target === creature || target.hp <= 0) return;
+        creature.hp = Math.max(1, creature.hp - shareHp);
+        target.hp = Math.min(target.maxHp, target.hp + shareHp);
+        audio.playHeal?.() ?? audio.playSelect?.();
+        hud.setToast(`${monLabel} shared ${shareHp} HP with ${getDisplayName(target)}!`);
+        saveGame(false);
+        hud.render(state);
+      },
+    });
+    return true;
+  }
 
   if (moveKey === 'dig') {
     const roomMeta = state.mode === 'INTERIOR' ? interiors?.getActiveRoomMeta?.() : null;
@@ -5471,6 +5537,8 @@ const CORE_PRELOAD_IDS = [
 
 async function boot() {
   const loadingScreen = createLoadingScreen();
+  // Warm the lazily-imported Pokered music data in parallel with Phase 1 GLBs (non-blocking).
+  audio.preloadMusicData?.();
 
   // Phase 1: Immediate blocking boot — only the 10 GLBs needed by Opening Intro + Title Screen
   const phase1Urls = [
@@ -5529,7 +5597,7 @@ async function boot() {
   let worldReadyPromise = null;
   let isEnteringWorld = false;
 
-  async function ensureWorldReady(label = 'Loading Kanto Region...') {
+  async function ensureWorldReady(label = 'Loading Copolla Region...') {
     if (worldReady) return;
     loadingScreen.show(label);
     try {
@@ -5547,7 +5615,7 @@ async function boot() {
         audio.unlock();
         const saved = loadSave();
         if (!saved || (!saved.party?.length && !saved.locationId)) return;
-        await ensureWorldReady('Loading Kanto Region...');
+        await ensureWorldReady('Loading Copolla Region...');
         applySaveData(saved);
         applyOptions(state.options, { persist: false });
         overworld.setTrainerPosition(
@@ -5560,7 +5628,7 @@ async function boot() {
         } else {
           enterOverworld();
         }
-        hud.setToast(`Welcome back to Kanto, ${state.playerName}!`);
+        hud.setToast(`Welcome back to Copolla, ${state.playerName}!`);
         hud.render(state);
       } finally {
         isEnteringWorld = false;
@@ -5571,7 +5639,7 @@ async function boot() {
       isEnteringWorld = true;
       try {
         audio.unlock();
-        await ensureWorldReady('Loading Kanto Region...');
+        await ensureWorldReady('Loading Copolla Region...');
         enterProfIntro();
       } finally {
         isEnteringWorld = false;
@@ -5646,7 +5714,7 @@ async function boot() {
         lines: formatDialogueLines(
           [
             `You chose ${starter.name}! {RIVAL} grabbed ${rivalStarterName} and headed north! Take these 10 Joeballs and your Joedex!`,
-            'Explore Kanto to earn all 8 Gym Badges, then challenge the Indigo League!',
+            'Explore Copolla to earn all 8 Gym Badges, then challenge the Indigo League!',
           ],
           { playerName: state.playerName, rivalName: state.rivalName }
         ),
@@ -5783,7 +5851,7 @@ async function boot() {
   await openingIntro.init();
 
   async function prepareWorld() {
-    loadingScreen.setProgress(0, remainingWorldUrls.length, 'Loading Kanto Region...');
+    loadingScreen.setProgress(0, remainingWorldUrls.length, 'Loading Copolla Region...');
     const [
       _worldLoadResult,
       { Overworld, getDoorExitPosition: realGetDoorExitPosition },
@@ -5792,7 +5860,7 @@ async function boot() {
       { BattleScene },
     ] = await Promise.all([
       preloadAllModels(remainingWorldUrls, (loaded, total) => {
-        loadingScreen.setProgress(loaded, total, 'Loading Kanto Region...');
+        loadingScreen.setProgress(loaded, total, 'Loading Copolla Region...');
       }),
       import('./world/overworld.js'),
       import('./world/interiors.js'),
@@ -5830,7 +5898,7 @@ async function boot() {
       } else if ((doorId === 'viridian_gym' || targetRoom === 'viridian_gym') && badgeCount() < 7) {
         blockedSpeaker = 'Viridian Gym Door';
         blockedMsg = [
-          `Viridian Gym is locked! Earn at least 7 Kanto Gym Badges before challenging the final Gym Leader! (Current: ${badgeCount()}/8)`,
+          `Viridian Gym is locked! Earn at least 7 Copolla Gym Badges before challenging the final Gym Leader! (Current: ${badgeCount()}/8)`,
         ];
       } else if ((doorId === 'ss_anne' || targetRoom === 'ss_anne') && state.storyFlags.has('ss_anne_departed')) {
         blockedSpeaker = 'S.S. Anne Pier';
@@ -5844,7 +5912,7 @@ async function boot() {
       } else if ((doorId === 'cerulean_cave' || targetRoom === 'cerulean_cave') && !state.hallOfFame) {
         blockedSpeaker = 'Cerulean Cave Guard';
         blockedMsg = [
-          'Only Kanto League Champions who have entered the Hall of Fame may enter Cerulean Cave!',
+          'Only Copolla League Champions who have entered the Hall of Fame may enter Cerulean Cave!',
         ];
       } else if (doorId === 'cerulean_trashed_house' && !state.storyFlags.has('bill_helped')) {
         blockedSpeaker = 'Officer Joe';
@@ -5855,7 +5923,7 @@ async function boot() {
       } else if ((doorId === 'indigo_league' || targetRoom === 'indigo_league') && badgeCount() < 8) {
         blockedSpeaker = 'Indigo League Gatekeeper';
         blockedMsg = [
-          `Halt! You need all 8 Kanto Gym Badges to enter the Indigo League! (Current: ${badgeCount()}/8)`,
+          `Halt! You need all 8 Copolla Gym Badges to enter the Indigo League! (Current: ${badgeCount()}/8)`,
         ];
       } else if ((doorId === 'saffron_gym' || targetRoom === 'saffron_gym') && !state.storyFlags.has('silph_saved')) {
         blockedSpeaker = 'Team Rocket Grunt';
@@ -6180,7 +6248,7 @@ async function boot() {
     interiors.setActive(false);
     battle.setActive(false);
 
-    loadingScreen.setProgress(remainingWorldUrls.length, remainingWorldUrls.length, 'Building Kanto Region stages...');
+    loadingScreen.setProgress(remainingWorldUrls.length, remainingWorldUrls.length, 'Building Copolla Region stages...');
     await Promise.all([
       overworld.init(),
       interiors.init(),
@@ -6497,7 +6565,7 @@ async function boot() {
           apply();
           return;
         }
-        return ensureWorldReady('Loading Kanto Region...').then(apply);
+        return ensureWorldReady('Loading Copolla Region...').then(apply);
       },
       enterInteriorRoom: (roomId, spawnKey = 'default', returnDoorId = null) => {
         const apply = () => {
@@ -6513,7 +6581,7 @@ async function boot() {
           apply();
           return;
         }
-        return ensureWorldReady('Loading Kanto Region...').then(apply);
+        return ensureWorldReady('Loading Copolla Region...').then(apply);
       },
       triggerPalletOakRescue: () => {
         state.hasStarter = false;
@@ -6830,7 +6898,7 @@ async function boot() {
     if (!isEnteringWorld) {
       isEnteringWorld = true;
       try {
-        await ensureWorldReady('Loading Kanto Region...');
+        await ensureWorldReady('Loading Copolla Region...');
         const roomId = inspectSection.slice('interior:'.length).trim() || 'bedroom_2f';
         state.hasStarter = true;
         addKeyItem('town_map');
@@ -6847,7 +6915,7 @@ async function boot() {
     if (Number.isFinite(wx) && Number.isFinite(wz) && !isEnteringWorld) {
       isEnteringWorld = true;
       try {
-        await ensureWorldReady('Loading Kanto Region...');
+        await ensureWorldReady('Loading Copolla Region...');
         state.hasStarter = true;
         addKeyItem('town_map');
         overworld.setTrainerPosition(wx, wz, Math.PI);
@@ -6861,7 +6929,7 @@ async function boot() {
     if (!isEnteringWorld) {
       isEnteringWorld = true;
       try {
-        await ensureWorldReady('Loading Kanto Region...');
+        await ensureWorldReady('Loading Copolla Region...');
         const target = INSPECT_COORDS[inspectSection];
         state.hasStarter = true;
         addKeyItem('town_map');
