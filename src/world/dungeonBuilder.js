@@ -181,8 +181,10 @@ function findNearestWalkable(tiles, w, h, tx, ty, maxR = 2) {
   return { x: tx, y: ty };
 }
 
-function findPushDestination(tiles, w, h, tx, ty) {
-  // Prefer pushing onto an adjacent floor/path tile or hole tile so boulders can always move 1 tile out of the way
+function findPushDestination(tiles, w, h, tx, ty, occupied = null) {
+  // Prefer pushing onto an adjacent floor/path tile or hole tile so boulders can always move 1 tile out of the way.
+  // `occupied` ("x,y" keys) holds tiles claimed by other boulders (start tiles + already-assigned destinations):
+  // pushing onto one would stack two boulders and could seal the player in (Seafoam B3F boulder_3/boulder_4).
   const dirs = [
     [1, 0],
     [-1, 0],
@@ -192,6 +194,7 @@ function findPushDestination(tiles, w, h, tx, ty) {
   for (const [dx, dy] of dirs) {
     const nx = tx + dx;
     const ny = ty + dy;
+    if (occupied?.has(`${nx},${ny}`)) continue;
     const nt = tileAt(tiles, w, h, nx, ny);
     if (nt === DUNGEON_TILES.HOLE || isWalkableBase(nt)) {
       return { x: nx, y: ny };
@@ -1498,9 +1501,10 @@ function buildSeafoamB4FCurrent(interiors, room, spec) {
     room.group.add(rg);
     room._dynamicObjects?.push(rg);
     const flag = `seafoam_boulder_dropped_${r.id}`;
-    rg.visible = flags.has(flag);
+    // Read the live Set: syncState() replaces interiors.state.storyFlags.
+    rg.visible = Boolean(interiors.state?.storyFlags?.has?.(flag));
     interiors._dynamicSyncCallbacks.push(() => {
-      rg.visible = flags.has(flag);
+      rg.visible = Boolean(interiors.state?.storyFlags?.has?.(flag));
     });
   }
 }
@@ -1650,12 +1654,19 @@ function populateCanonicalDungeonEntities(interiors, room, spec) {
   }
 
   // Canonical Strength boulders (Seafoam holes / B3F current plugs and Victory Road hole drops fall away)
+  const boulderClaims = new Set(
+    (spec.boulders || []).flatMap((o) => [`${o.x},${o.y}`, ...(o.pushTo ? [`${o.pushTo.x},${o.pushTo.y}`] : [])])
+  );
   for (const b of spec.boulders || []) {
     const start = tileToLocal(spec, b.x, b.y);
     const sf = SEAFOAM_BOULDER_DROPS[b.id];
-    const destTile = sf ? (sf.hole || { x: b.x, y: b.y }) : findPushDestination(tiles, w, h, b.x, b.y);
+    // `pushTo` (data) pins a hand-checked push target; otherwise pick the first free adjacent tile.
+    const destTile = sf
+      ? sf.hole || { x: b.x, y: b.y }
+      : b.pushTo || findPushDestination(tiles, w, h, b.x, b.y, boulderClaims);
     const dest = tileToLocal(spec, destTile.x, destTile.y);
     const drops = Boolean(sf) || tileAt(tiles, w, h, destTile.x, destTile.y) === DUNGEON_TILES.HOLE;
+    if (!drops) boulderClaims.add(`${destTile.x},${destTile.y}`); // a resting boulder keeps its tile
     const bEnt = interiors._addStrengthBoulder(room, b.id, start.x, start.z, dest.x, dest.z, drops ? -1.2 : 0);
     if (drops && bEnt) {
       bEnt.dropsToHole = true;

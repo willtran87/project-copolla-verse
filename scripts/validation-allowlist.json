@@ -1,0 +1,9 @@
+{
+  "validate-data": {
+    "trainer.room": {
+      "rival_vermilion": "Intentional: interiorId 'ss_anne_legacy' parks this legacy S.S. Anne rival entry. Overworld spawning skips trainers with any interiorId (overworld.js) and no room has that id, so it never spawns; kept for save/defeated-id compatibility.",
+      "rival_saffron": "Intentional: interiorId 'silph_co_legacy' parks this legacy Silph Co. rival entry (same mechanism as rival_vermilion)."
+    }
+  },
+  "verify-reachability": {}
+}

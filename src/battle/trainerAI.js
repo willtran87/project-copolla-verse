@@ -1,9 +1,5 @@
 import { getTypeEffectiveness } from '../data/types.js';
-
-function stageMult(stage) {
-  const s = Math.max(-6, Math.min(6, stage || 0));
-  return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
-}
+import { fixedDamageKind, fixedMoveDamage, stageMult } from './battleMath.js';
 
 function getTypes(creature) {
   if (!creature) return ['Normal'];
@@ -41,11 +37,11 @@ function estimateDamage(attacker, defender, move) {
   if (eff === 0 && mid !== 'counter') return 0;
 
   const level = Math.max(1, Number(attacker?.level) || 5);
-  if (mid === 'dragon_rage') return 40;
-  if (mid === 'sonicboom' || mid === 'sonic_boom') return 20;
-  if (mid === 'night_shade' || mid === 'seismic_toss') return level;
-  if (mid === 'super_fang') return Math.max(1, Math.floor((defender?.hp || 1) / 2));
-  if (move.psywave || mid === 'psywave' || mid === 'tm_psywave') return Math.max(1, Math.floor(level * 0.75));
+  // Same detection as the battle engine (id or display name, so TM variants like
+  // tm19_seismic_toss count); Psywave is estimated at its average instead of rolled.
+  const fixedKind = fixedDamageKind(move);
+  if (fixedKind === 'psywave') return Math.max(1, Math.floor(level * 0.75));
+  if (fixedKind) return fixedMoveDamage(move, { attackerLevel: level, defenderHp: defender?.hp || 1 });
   if (move.ohko || mid === 'fissure' || mid === 'tm_fissure' || mid === 'guillotine' || mid === 'horn_drill') {
     return (attacker?.spd || 0) >= (defender?.spd || 0) ? Math.max(1, Number(defender?.hp) || 1) : 0;
   }

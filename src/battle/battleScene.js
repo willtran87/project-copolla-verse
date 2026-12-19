@@ -11,6 +11,20 @@ import { BattleArenaEnvironment } from './battleArenaEnv.js';
 import { chooseEnemyMove, chooseTrainerItem } from './trainerAI.js';
 import { animateSkillTrajectory, getSkillChoreography } from './skillChoreography.js';
 import { getTextSpeedConfig, calcTypewriterMs, calcHpDrainMs } from './battlePacing.js';
+import {
+  calcCatch,
+  calcHitDamage,
+  confusionSelfDamage,
+  critChance as calcCritChance,
+  damageRoll,
+  effectiveStat,
+  fixedMoveDamage,
+  rollAccuracy,
+  rollCrit,
+  rollEscape,
+  rollMultiHitCount,
+  stabMultiplier,
+} from './battleMath.js';
 
 if (VFX_COLORS) {
   if (!VFX_COLORS.Bug) VFX_COLORS.Bug = [0x84cc16, 0xd9f99d];
@@ -53,15 +67,6 @@ const GEN1_BADGE_ORDER = [
   'volcano_badge',
   'earth_badge',
 ];
-
-const GEN1_ACC_STAGE_TABLE = [
-  0.25, 0.28, 0.33, 0.4, 0.5, 0.66, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0,
-];
-
-function accStageMult(stage) {
-  const idx = Math.max(-6, Math.min(6, Math.round(stage || 0))) + 6;
-  return GEN1_ACC_STAGE_TABLE[idx] ?? 1.0;
-}
 
 function getDisplayName(creature) {
   if (!creature) return '';
@@ -305,11 +310,6 @@ function clearCreatureVolatiles(vol, creature = null) {
   vol.lastDamageType = null;
   vol.transformBackup = null;
   return vol;
-}
-
-function stageMult(stage) {
-  const s = Math.max(-6, Math.min(6, stage || 0));
-  return s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
 }
 
 function formatStatLabel(statKey) {
@@ -1515,7 +1515,7 @@ export class BattleScene {
   pulseArenaLight(colorHex = 0xffffff, dipAmount = 0.45, duration = 0.35) {
     if (!this.active) return;
     this._pulseColor.set(colorHex ?? 0xffffff);
-    this._lightPulseState.dipAmount = Math.max(0, Math.min(0.85, Number(dipAmount) ?? 0.45));
+    this._lightPulseState.dipAmount = Math.max(0, Math.min(0.85, Number.isFinite(Number(dipAmount)) ? Number(dipAmount) : 0.45));
     this._lightPulseState.duration = Math.max(0.08, Number(duration) || 0.35);
     this._lightPulseState.elapsed = 0;
     this._lightPulse = this._lightPulseState;
@@ -1640,29 +1640,23 @@ export class BattleScene {
   }
 
   _effectiveAtk(c, stageOverride = null) {
-    const stage = stageOverride !== null ? stageOverride : c.atkStage;
-    return (c.atk ?? 50) * stageMult(stage) * (c.status === 'burn' ? 0.5 : 1.0) * this._badgeStatMult(c, 'atk');
+    return effectiveStat(c, 'atk', stageOverride, this._badgeStatMult(c, 'atk'));
   }
 
   _effectiveDef(c, stageOverride = null) {
-    const stage = stageOverride !== null ? stageOverride : c.defStage;
-    return (c.def ?? 50) * stageMult(stage) * this._badgeStatMult(c, 'def');
+    return effectiveStat(c, 'def', stageOverride, this._badgeStatMult(c, 'def'));
   }
 
   _effectiveSpAtk(c, stageOverride = null) {
-    const stage = stageOverride !== null ? stageOverride : (c.spAtkStage ?? 0);
-    const base = typeof c.spAtk === 'number' ? c.spAtk : (c.atk ?? 50);
-    return base * stageMult(stage) * this._badgeStatMult(c, 'spAtk');
+    return effectiveStat(c, 'spAtk', stageOverride, this._badgeStatMult(c, 'spAtk'));
   }
 
   _effectiveSpDef(c, stageOverride = null) {
-    const stage = stageOverride !== null ? stageOverride : (c.spDefStage ?? 0);
-    const base = typeof c.spDef === 'number' ? c.spDef : (c.def ?? 50);
-    return base * stageMult(stage) * this._badgeStatMult(c, 'spDef');
+    return effectiveStat(c, 'spDef', stageOverride, this._badgeStatMult(c, 'spDef'));
   }
 
   _effectiveSpd(c) {
-    return (c.spd ?? 50) * stageMult(c.spdStage) * (c.status === 'paralyze' ? 0.25 : 1.0) * this._badgeStatMult(c, 'spd');
+    return effectiveStat(c, 'spd', null, this._badgeStatMult(c, 'spd'));
   }
 
   _enemyLabelPrefix() {
@@ -2122,12 +2116,10 @@ export class BattleScene {
       audio.playStatus?.('confuse');
       await this._say(`${prefix}${cName} is confused!`, 700);
       if (Math.random() < 0.5) {
-        const effAtk = this._effectiveAtk(creature);
-        const effDef = Math.max(1, this._effectiveDef(creature));
-        const levelTerm = Math.floor((2 * creature.level) / 5) + 2;
-        const selfDmg = Math.max(
-          1,
-          Math.floor(Math.floor((levelTerm * 40 * effAtk) / effDef) / 50) + 2
+        const selfDmg = confusionSelfDamage(
+          creature.level,
+          this._effectiveAtk(creature),
+          this._effectiveDef(creature)
         );
         const hpBefore = creature.hp;
         creature.hp = Math.max(0, creature.hp - selfDmg);
@@ -2351,17 +2343,7 @@ export class BattleScene {
   }
 
   _rollMultiHitCount(multiHit) {
-    if (!multiHit) return 1;
-    const min = Array.isArray(multiHit) ? Number(multiHit[0] || 2) : 2;
-    const max = Array.isArray(multiHit) ? Number(multiHit[1] || 5) : 5;
-    if (min === 2 && max === 5) {
-      const r = Math.random();
-      if (r < 0.375) return 2;
-      if (r < 0.75) return 3;
-      if (r < 0.875) return 4;
-      return 5;
-    }
-    return min + Math.floor(Math.random() * Math.max(1, max - min + 1));
+    return rollMultiHitCount(multiHit);
   }
 
   async _endBattleEarly(outcome = 'ran') {
@@ -2779,10 +2761,7 @@ export class BattleScene {
 
     // Accuracy check (non-OHKO, non-alwaysHits)
     if (!alwaysHits && !isOhko) {
-      const rawAcc = move.accuracy ?? 100;
-      const netAcc =
-        (rawAcc * accStageMult(attacker.accStage)) / accStageMult(defender.evaStage);
-      if (Math.random() * 100 >= netAcc) {
+      if (!rollAccuracy(move.accuracy ?? 100, attacker.accStage, defender.evaStage)) {
         const hpBefore = attacker.hp;
         if (isExplode) attacker.hp = 0;
         if (isJumpCrash) {
@@ -2873,6 +2852,13 @@ export class BattleScene {
     }
 
     if (mid === 'transform' || mname === 'transform') {
+      // Re-transforming hands out a fresh 5-PP copy of the target's moves every time, so two
+      // transformed creatures trading Transform never run out of PP and the battle never ends.
+      if (atkVol.transformBackup?.kind === 'transform') {
+        await this._say('But it failed!', 850);
+        atkModel?.play('Idle');
+        return 'ok';
+      }
       if (!atkVol.transformBackup) {
         atkVol.transformBackup = {
           type: attacker.type,
@@ -3375,7 +3361,9 @@ export class BattleScene {
     }
 
     const defTypes = this._getEntityTypes(defender);
-    const eff = getTypeEffectiveness(move.type, defTypes);
+    // Struggle ignores type matchups: as a Normal move it could never hit a Ghost, so two
+    // Ghosts out of PP (or a Ghost foe in an unrunnable trainer battle) would loop forever.
+    const eff = move.isStruggle ? 1 : getTypeEffectiveness(move.type, defTypes);
 
     // 0× Type Immunity check
     if (eff === 0 && mid !== 'counter') {
@@ -3408,8 +3396,7 @@ export class BattleScene {
         atkModel.play('Idle');
         return 'ok';
       }
-      const ohkoAcc = (30 * accStageMult(attacker.accStage)) / accStageMult(defender.evaStage);
-      if (Math.random() * 100 >= ohkoAcc) {
+      if (!rollAccuracy(30, attacker.accStage, defender.evaStage)) {
         atkModel?.triggerJuice?.('lunge', { intensity: 0.45, duration: 0.16 });
         audio.playMiss?.();
         await restorePositions();
@@ -3524,23 +3511,7 @@ export class BattleScene {
     }
 
     // Fixed / Level / Psywave Damage
-    let fixedDmg = null;
-    if (mid === 'dragon_rage' || mname === 'dragonrage') {
-      fixedDmg = 40;
-    } else if (mid === 'sonicboom' || mid === 'sonic_boom' || mname === 'sonicboom') {
-      fixedDmg = 20;
-    } else if (
-      mid === 'night_shade' ||
-      mid === 'seismic_toss' ||
-      mname === 'nightshade' ||
-      mname === 'seismictoss'
-    ) {
-      fixedDmg = Math.max(1, Number(attacker.level) || 1);
-    } else if (mid === 'super_fang' || mname === 'superfang') {
-      fixedDmg = Math.max(1, Math.floor(defender.hp / 2));
-    } else if (move.psywave || mid === 'psywave' || mid === 'tm_psywave' || mname === 'psywave') {
-      fixedDmg = Math.max(1, Math.floor(Math.random() * Math.floor((attacker.level || 1) * 1.5)) + 1);
-    }
+    const fixedDmg = fixedMoveDamage(move, { attackerLevel: attacker.level, defenderHp: defender.hp });
 
     if (fixedDmg !== null) {
       const hpBefore = defender.hp;
@@ -3587,13 +3558,15 @@ export class BattleScene {
 
     const attackerSpecies = SPECIES[attacker?.speciesId];
     const atkTypes = this._getEntityTypes(attacker);
-    const stab = atkTypes.includes(move.type) ? 1.5 : 1.0;
+    const stab = stabMultiplier(atkTypes, move.type);
     const isSpecial = move.category === 'special';
-    const baseCrit = Math.min(0.996, (attackerSpecies?.baseStats?.spd || attacker?.spd || 50) / 512);
-    const critChance = Math.min(
-      0.996,
-      baseCrit * (move.highCrit ? 4 : 1) * (atkVol.focusEnergy ? 4 : 1)
-    );
+    const critChance = calcCritChance({
+      baseSpeed: attackerSpecies?.baseStats?.spd || attacker?.spd || 50,
+      highCrit: Boolean(move.highCrit),
+      focusEnergy: Boolean(atkVol.focusEnergy),
+    });
+    const atkBadgeMult = this._badgeStatMult(attacker, isSpecial ? 'spAtk' : 'atk');
+    const defBadgeMult = this._badgeStatMult(defender, isSpecial ? 'spDef' : 'def');
     const plannedHits = this._rollMultiHitCount(move.multiHit);
 
     let totalDmg = 0;
@@ -3607,43 +3580,24 @@ export class BattleScene {
     for (let h = 0; h < plannedHits; h++) {
       if (defender.hp <= 0) break;
 
-      const isCrit = Math.random() < critChance;
+      const isCrit = rollCrit(critChance);
       if (isCrit) anyCrit = true;
 
-      const atkStageRaw = attacker[isSpecial ? 'spAtkStage' : 'atkStage'] || 0;
-      const defStageRaw = defender[isSpecial ? 'spDefStage' : 'defStage'] || 0;
-      // Verbatim Gen 1: Critical hits ignore ALL stat stages (positive AND negative) AND screens
-      const atkStageCalc = isCrit ? 0 : atkStageRaw;
-      const defStageCalc = isCrit ? 0 : defStageRaw;
-      const effAtk = isSpecial
-        ? this._effectiveSpAtk(attacker, atkStageCalc)
-        : this._effectiveAtk(attacker, atkStageCalc);
-      let effDef = Math.max(
-        1,
-        isSpecial
-          ? this._effectiveSpDef(defender, defStageCalc)
-          : this._effectiveDef(defender, defStageCalc)
-      );
-      if (isExplode && !isSpecial) {
-        effDef = Math.max(1, Math.floor(effDef / 2));
-      }
-
-      const critFactor = isCrit ? 2 : 1;
-      const levelTerm = Math.floor((2 * attacker.level * critFactor) / 5) + 2;
-      const baseDmg =
-        Math.floor(Math.floor((levelTerm * move.power * effAtk) / Math.max(1, effDef)) / 50) + 2;
-      const hasScreen = isSpecial ? defVol.lightScreen > 0 : defVol.reflect > 0;
-
-      let dmg = baseDmg;
-      if (!isCrit && hasScreen) {
-        dmg = Math.max(1, Math.floor(dmg * 0.5));
-      }
-      if (stab > 1) {
-        dmg = Math.floor(dmg * stab);
-      }
-      dmg = Math.floor(dmg * eff);
-      const randRoll = (217 + Math.floor(Math.random() * 39)) / 255;
-      dmg = Math.max(1, Math.floor(dmg * randRoll));
+      // Verbatim Gen 1: critical hits ignore ALL stat stages (positive AND negative) AND screens.
+      const dmg = calcHitDamage({
+        attacker,
+        defender,
+        power: move.power,
+        isSpecial,
+        isCrit,
+        isExplode,
+        screenUp: isSpecial ? defVol.lightScreen > 0 : defVol.reflect > 0,
+        stab,
+        eff,
+        roll: damageRoll(),
+        atkBadgeMult,
+        defBadgeMult,
+      });
 
       const hitHpBefore = defender.hp;
       lastHitRes = this._applyDamageToTarget(defender, defVol, dmg, move.type);
@@ -4048,59 +4002,15 @@ export class BattleScene {
     this.joeballModel.root.rotation.set(0, -0.6, 0);
 
     const sp = SPECIES[this.wildCreature.speciesId];
-    const mult = ball.catchMult ?? 1.0;
-    const isMasterBall = ballId === 'master_joeball' || ballId === 'masterball' || mult >= 50;
-    const isGreatBall = ballId === 'great_joeball' || ballId === 'greatball';
-    const isUltraBall = ballId === 'ultra_joeball' || ballId === 'ultraball';
-
-    let caught = false;
-    let wobbles = 0;
-
-    if (demoGuaranteed || isMasterBall) {
-      caught = true;
-      wobbles = 3;
-    } else {
-      const rawCatchRate = sp?.catchRate ?? 45;
-      const catchRate = rawCatchRate <= 1 ? Math.round(rawCatchRate * 255) : Math.round(rawCatchRate);
-      const st = this.wildCreature.status;
-      const statusBonus =
-        st === 'sleep' || st === 'freeze'
-          ? 25
-          : st === 'burn' || st === 'paralyze' || st === 'poison' || st === 'toxic'
-          ? 12
-          : 0;
-      const maxRand1 = isUltraBall ? 151 : isGreatBall ? 201 : 256;
-      const rand1 = Math.floor(Math.random() * maxRand1);
-      const maxHp = Math.max(1, Number(this.wildCreature.maxHp) || 1);
-      const curHp = Math.max(1, Number(this.wildCreature.hp) || 1);
-      const ballDiv = isGreatBall ? 8 : 12;
-      const f = Math.min(
-        255,
-        Math.floor(((maxHp * 255) / ballDiv) / Math.max(1, Math.floor(curHp / 4)))
-      );
-
-      if (rand1 < statusBonus) {
-        caught = true;
-        wobbles = 3;
-      } else if (rand1 - statusBonus <= catchRate) {
-        const rand2 = Math.floor(Math.random() * 256);
-        if (rand2 <= f) {
-          caught = true;
-          wobbles = 3;
-        }
-      }
-
-      if (!caught) {
-        const d = Math.floor((catchRate * 100) / (isGreatBall ? 200 : isUltraBall ? 150 : 255));
-        const w =
-          Math.floor((d * f) / 255) +
-          (st === 'sleep' || st === 'freeze' ? 10 : st ? 5 : 0);
-        if (w < 10) wobbles = 0;
-        else if (w < 30) wobbles = 1;
-        else if (w < 70) wobbles = 2;
-        else wobbles = 3;
-      }
-    }
+    const { caught, wobbles } = calcCatch({
+      ballId,
+      catchMult: ball.catchMult ?? 1.0,
+      catchRate: sp?.catchRate,
+      status: this.wildCreature.status,
+      hp: this.wildCreature.hp,
+      maxHp: this.wildCreature.maxHp,
+      guaranteed: demoGuaranteed,
+    });
 
     for (let w = 0; w < wobbles; w++) {
       this._emitUI(`Wobble${'.'.repeat(w + 1)}`);
@@ -4625,12 +4535,7 @@ export class BattleScene {
 
     const playerSpd = this._effectiveSpd(this.playerCreature);
     const wildSpd = this._effectiveSpd(this.wildCreature);
-    const escapeOdds =
-      (playerSpd * 32) / Math.max(1, Math.floor(wildSpd / 4)) + 30 * this.escapeAttempts;
-    const escaped =
-      playerSpd >= wildSpd ||
-      this.escapeAttempts >= 3 ||
-      escapeOdds > Math.floor(Math.random() * 256);
+    const escaped = rollEscape({ playerSpd, wildSpd, attempts: this.escapeAttempts });
 
     if (escaped) {
       audio.setLowHpAlarm?.(false);

@@ -168,7 +168,7 @@ Work in this order. Each phase gives the next one a safety net.
 ### Rules, UI and AI
 - [ ] **`docs/BATTLE_DEVIATIONS.md`** listing every deliberate difference from Gen 1 (glitches kept or fixed, badge stat boosts, AI behaviour), each pinned by a test.
 - [ ] **Turn state machine** (`CHOOSING → RESOLVING → ANIMATING → END`) with the UI accepting input only in `CHOOSING`. Replaces the current `busy` flag.
-- [ ] **Trainer AI parity:** Gen-1 AI layers and per-class item use (Potions, X items, Full Heal) from the trainer data, with tests.
+- [ ] **Trainer AI:** document each trainer class's behaviour (move choice, when it uses items), and pin it with tests.
 - [ ] **Battle UI clarity:** type, power, accuracy and PP shown for each move; status and stat-stage indicators; full keyboard and gamepad control.
 
 ---
@@ -178,7 +178,7 @@ Work in this order. Each phase gives the next one a safety net.
 **An A means:** world data is generated from source or validated by machine, CI fails on any broken reference, and the critical path is proven walkable.
 
 - [x] Per-floor encounter tables, Tower 1F/2F with no encounters, the Route 25 water table.
-- [ ] **Generate the encounter tables instead of hand-writing them.** The new per-floor tables were **written from memory** and are unverified. Add `scripts/compile-pokered-encounters.mjs`, following the other `compile-pokered-*.mjs` scripts, to build `kantoEncounters.js` from the `pret/pokered` `data/wild/maps` source. CI fails if the generated file differs from the committed one.
+- [ ] **Design and verify the encounter tables.** The new per-floor tables were **written from memory** and nobody has checked them. Replace them with tables designed for this game (species mix, level curve per area), and have the data validator check them in CI.
 - [ ] **Data validator** (`scripts/validate-data.mjs`) run in CI. It checks:
   - **Warps and doors:** every one has a target, and every exit tile is walkable (the review's checks, made permanent).
   - **Encounter tables:** 10 slots, species exist, levels in range, rates valid.
@@ -224,6 +224,8 @@ Work in this order. Each phase gives the next one a safety net.
 ---
 
 ## Outside the grade: originality and IP risk
+
+> Claude won't do roadmap items that copy more of the original game: importing its data, or matching its maps, music, text or AI. General engineering, and work that makes the game its own, are fine.
 
 The README presents the game as a recreation of a specific existing game, built to `pret/pokered` parity: the same towns (Pallet, Viridian, Cerulean...), buildings (Silph Co., the Tower, the Mansion), story and data, with the creatures renamed. Publishing that on GitHub Pages carries real intellectual-property risk whatever the code quality, and cleaning up the code doesn't reduce it.
 

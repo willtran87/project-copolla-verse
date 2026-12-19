@@ -270,7 +270,7 @@ export function buildDetailedBridges({
   stdMat,
   mergeGeoParts,
 }) {
-  const safeHash = typeof hash2D === 'function' ? hash2D : localHash2D;
+  const safeHash = localHash2D;
   const merge = mergeGeoParts || defaultMergeGeoParts;
 
   const subDeckMat = stdMat(0x5c3721, { flatShading: true, roughness: 0.9 });
@@ -680,7 +680,7 @@ export function buildDetailedFences({
   stdMat,
   mergeGeoParts,
 }) {
-  const safeHash = typeof hash2D === 'function' ? hash2D : localHash2D;
+  const safeHash = localHash2D;
   const merge = mergeGeoParts || defaultMergeGeoParts;
   const makeBuckets = () => Array.from({ length: 16 }, () => []);
 

@@ -571,7 +571,7 @@ export function loadSave() {
       diplomaEarned: Boolean(parsed.diplomaEarned),
       playTimeSec: Math.max(0, Number(parsed.playTimeSec ?? defaults.playTimeSec) || 0),
       stepCount: Math.max(0, Math.floor(Number(parsed.stepCount ?? defaults.stepCount) || 0)),
-      money: Math.max(0, Number(parsed.money ?? defaults.money)),
+      money: Math.max(0, finiteOr(parsed.money, defaults.money)),
       coins: Number.isFinite(Number(parsed.coins))
         ? Math.max(0, Math.floor(Number(parsed.coins)))
         : defaults.coins,
