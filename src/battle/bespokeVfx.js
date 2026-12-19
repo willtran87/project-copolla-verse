@@ -608,6 +608,12 @@ export class BespokeSkillVfx {
       palmSlab: palmSlabGeo,
       footStamp: footStampGeo,
     };
+    for (const geo of Object.values(this._geos)) {
+      if (geo) {
+        geo.userData = geo.userData || {};
+        geo.userData.shared = true;
+      }
+    }
     return this._geos;
   }
 
@@ -653,6 +659,8 @@ export class BespokeSkillVfx {
         side,
         depthWrite,
       });
+      mat.userData = mat.userData || {};
+      mat.userData.shared = true;
       this._matCache.set(key, mat);
     }
     return mat;
@@ -673,6 +681,8 @@ export class BespokeSkillVfx {
     let geo = this._ringGeoCache.get(key);
     if (!geo) {
       geo = new THREE.RingGeometry(rInner, rOuter, 8);
+      geo.userData = geo.userData || {};
+      geo.userData.shared = true;
       this._ringGeoCache.set(key, geo);
     }
     const mat = this._flatMat(color, { side: THREE.DoubleSide });
@@ -683,30 +693,44 @@ export class BespokeSkillVfx {
 
   _trackMats(mats, mesh) {
     const uncached = new Set();
-    if (Array.isArray(mats)) {
-      for (const m of mats) {
-        if (m && m._uncached && typeof m.dispose === 'function') {
+    const collectMat = (m) => {
+      if (!m || m.userData?.shared) return;
+      if (m._uncached || typeof m.dispose === 'function') {
+        if (!m.userData?.shared) {
           uncached.add(m);
         }
+      }
+      for (const texKey of ['map', 'alphaMap', 'emissiveMap']) {
+        const tex = m[texKey];
+        if (tex && !tex.userData?.shared && typeof tex.dispose === 'function') {
+          uncached.add(tex);
+        }
+      }
+    };
+    if (Array.isArray(mats)) {
+      for (const item of mats) {
+        if (!item || item.userData?.shared) continue;
+        if (item.isMaterial) collectMat(item);
+        else if (typeof item.dispose === 'function') uncached.add(item);
       }
     }
     if (mesh && typeof mesh.traverse === 'function') {
       mesh.traverse((child) => {
+        const g = child?.geometry;
+        if (g && !g.userData?.shared && typeof g.dispose === 'function') {
+          uncached.add(g);
+        }
         const m = child?.material;
         if (Array.isArray(m)) {
-          for (const item of m) {
-            if (item && item._uncached && typeof item.dispose === 'function') {
-              uncached.add(item);
-            }
-          }
-        } else if (m && m._uncached && typeof m.dispose === 'function') {
-          uncached.add(m);
+          for (const item of m) collectMat(item);
+        } else if (m) {
+          collectMat(m);
         }
       });
     }
     if (uncached.size === 0) return () => {};
     return () => {
-      for (const m of uncached) m.dispose();
+      for (const d of uncached) d.dispose();
     };
   }
 

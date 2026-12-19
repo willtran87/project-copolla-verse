@@ -4,8 +4,8 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, Draco/WebP 
 
 ## Runtime Asset Corpus (`public/models/`)
 
-- **`405` Verified Draco-Compressed GLBs (`14.21 MiB` GLBs, `14.93 MiB` total `public/models/`, `1,420` Draco primitives, `0` non-Draco primitives, `0` verification errors)**:
-  - **`creatures/`** (`151` GLBs, `7.74 MiB`) — All `#001`–`#151` Copollamons with bound rigs, `Idle`/`Walk`/`Attack`/`Hit` clips (pruned of always-rest channels & collinear keyframes, animation accessors packed into `1` shared `bufferView` per GLB, glTF defaults omitted), `14-bit` quantized positions, `10-bit` normals & vertex colors, `12-bit` UVs, and lossless `uint8` `JOINTS_0`/`WEIGHTS_0`.
+- **`405` Verified Draco-Compressed GLBs (`14.45 MiB` GLBs, `15.17 MiB` total `public/models/`, `1,419` Draco primitives, `0` non-Draco primitives, `0` verification errors)**:
+  - **`creatures/`** (`151` GLBs, `7.98 MiB`) — All `#001`–`#151` Copollamons with bound rigs, `Idle`/`Walk`/`Attack`/`Hit` clips (pruned of always-rest channels & collinear keyframes, animation accessors packed into `1` shared `bufferView` per GLB, glTF defaults omitted), `14-bit` quantized positions, `10-bit` normals & vertex colors, `12-bit` UVs, and lossless `uint8` `JOINTS_0`/`WEIGHTS_0`.
   - **`npcs/`** (`56` GLBs, `4.14 MiB`) — Trainers, Town NPCs, Gym Leaders, Elite Four, and Rivals.
   - **`items/`** (`135` GLBs + `135` `192×192` WebP icons, `1.72 MiB` GLBs / `0.60 MiB` icons) — Joeballs, Medicine, Vitamins, Battle Items, Evolution Stones, TMs/HMs, and Key Items.
   - **`props/`** (`53` GLBs, `0.47 MiB`) — Buildings, trees, tall grass, kiosks, S.S. Anne, Bicycle, Surf Mount, boulders, and shrines.
@@ -16,7 +16,7 @@ Canonical Gen-1 visual references, calibrated battle-scale metadata, Draco/WebP 
 
 ## `dev/models/` Reference & Evidence Library
 
-- **`previews/`** — `151` WebP species previews (`≤960w`, `q84, m6`, `1.90 MiB` total vs `47.87 MiB` source PNGs in `models/previews/`) served to `/dev/atlas/` via [atlasViewer.js](../../src/dev/atlasViewer.js).
+- **`previews/`** — `174` WebP previews (`≤960w`, `q84, m6`, `3.29 MiB` total vs `models/previews/*.png`) served to `/dev/atlas/` via [atlasViewer.js](../../src/dev/atlasViewer.js).
 - **`refs/`** — `151` official Gen-1 Pokémon reference WebPs (`001_bulbajoe.webp` – `151_mewjoe.webp`, converted at `quality=88, method=6` from source PNGs for `-83.0%` size reduction) used as silhouette, proportion, and palette targets.
 - **`manifest.json`** — Master metadata index for all `151` species (`number`, `id`, `name`, `heightM`, synced `targetHeight` in `[0.52, 2.38]`, and `refPath` pointing to `.webp`). All `72` evolution edges across `54` root Gen-1 evolution chains are strictly monotonic.
 - **Battle-Scale Lineup** — Proportional grounded lineup showing true `targetHeight` contrast from tiny (`0.52u` Diglettjoe) to colossal (`2.24u` Gyaradosjoe, `2.38u` Onixjoe):

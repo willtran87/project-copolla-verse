@@ -307,10 +307,8 @@ function createFallbackGroup(height, colorHex, castShadow, receiveShadow) {
   const h = Math.max(0.25, height || 1.0);
   const r = Math.max(0.18, h * 0.34);
   const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshLambertMaterial({
     color: colorHex,
-    roughness: 0.72,
-    metalness: 0.08,
     flatShading: true,
   });
   mat._clonedInstance = true;

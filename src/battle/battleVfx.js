@@ -379,6 +379,7 @@ export class BattleVfxController {
       player: this._createSideState('player'),
       enemy: this._createSideState('enemy'),
     };
+    this._persistentSides = [this._persistent.player, this._persistent.enemy];
     this._lastMoveFromPos = null;
     this._lastMoveToPos = null;
     this._arenaGroundYCache = undefined;
@@ -387,6 +388,8 @@ export class BattleVfxController {
     this._shaderAnchorGroup = null;
     this._anchorMaterials = [];
     this._statusMatCache = new Map();
+    this._joeBurstTex = null;
+    this._joeBurstPool = [];
     this.bespoke = new BespokeSkillVfx(this);
   }
 
@@ -455,7 +458,25 @@ export class BattleVfxController {
       confusedStarGeo: new THREE.OctahedronGeometry(0.075, 0),
       ringGeo,
       ringEdgeGeo,
+      daimonjiOuterMat: new THREE.MeshLambertMaterial({
+        color: 0xff551a,
+        emissive: 0xff3d00,
+        emissiveIntensity: 0.65,
+        flatShading: true,
+      }),
+      daimonjiCoreMat: new THREE.MeshLambertMaterial({
+        color: 0xfef08a,
+        emissive: 0xffb703,
+        emissiveIntensity: 0.85,
+        flatShading: true,
+      }),
     };
+    for (const res of Object.values(this._shared)) {
+      if (res) {
+        res.userData = res.userData || {};
+        res.userData.shared = true;
+      }
+    }
     return this._shared;
   }
 
@@ -530,6 +551,10 @@ export class BattleVfxController {
     anchor.add(hexMesh, m1, m2, m3, m4, edgeLines);
     this._shaderAnchorGroup = anchor;
     this._anchorMaterials = [hexMat, opaqueFront, opaqueDouble, transFront, transDouble, lineMat];
+    for (const mat of this._anchorMaterials) {
+      mat.userData = mat.userData || {};
+      mat.userData.shared = true;
+    }
     this.rootGroup.add(anchor);
   }
 
@@ -601,24 +626,132 @@ export class BattleVfxController {
     this.callbacks.pulseArenaLight?.(colorHex, dipAmount, duration);
   }
 
+  _ensureJoeBurstAssets() {
+    if (!this._joeBurstTex) {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const cx = size * 0.5;
+      const cy = size * 0.5;
+
+      // Crisp golden starburst behind the "J!" accent
+      ctx.save();
+      const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, 58);
+      grad.addColorStop(0, 'rgba(254, 249, 195, 0.96)');
+      grad.addColorStop(0.45, 'rgba(250, 204, 21, 0.78)');
+      grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      const rays = 8;
+      for (let i = 0; i < rays * 2; i++) {
+        const r = i % 2 === 0 ? 58 : 26;
+        const a = (i / (rays * 2)) * Math.PI * 2 - Math.PI / 2;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // Bold golden "J!" lettering with dark crisp stroke for arena readability
+      ctx.font = '900 72px Georgia, "Times New Roman", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#3b1d02';
+      ctx.strokeText('J!', cx + 2, cy + 3);
+      const txtGrad = ctx.createLinearGradient(0, 24, 0, 102);
+      txtGrad.addColorStop(0, '#fffbeb');
+      txtGrad.addColorStop(0.5, '#facc15');
+      txtGrad.addColorStop(1, '#d97706');
+      ctx.fillStyle = txtGrad;
+      ctx.fillText('J!', cx + 2, cy + 3);
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.userData = tex.userData || {};
+      tex.userData.shared = true;
+      this._joeBurstTex = tex;
+    }
+
+    if (this._joeBurstPool.length === 0) {
+      for (let i = 0; i < 4; i++) {
+        const mat = new THREE.SpriteMaterial({
+          map: this._joeBurstTex,
+          transparent: true,
+          opacity: 1,
+          depthWrite: false,
+          toneMapped: false,
+        });
+        mat.userData = mat.userData || {};
+        mat.userData.shared = true;
+        const sprite = new THREE.Sprite(mat);
+        sprite.visible = false;
+        sprite.renderOrder = 20;
+        this._joeBurstPool.push({ sprite, mat, inUse: false });
+      }
+    }
+    return this._joeBurstPool;
+  }
+
+  _spawnJoeCritBurst(pos, { isOhko = false, animOff = false } = {}) {
+    if (animOff || typeof document === 'undefined') return;
+    const pool = this._ensureJoeBurstAssets();
+    const slot = pool.find((s) => !s.inUse);
+    if (!slot) return;
+    slot.inUse = true;
+
+    const startX = pos.x + (Math.random() - 0.5) * 0.28;
+    const startY = pos.y + (isOhko ? 0.62 : 0.48);
+    const startZ = pos.z + 0.12;
+    const rise = isOhko ? 1.05 : 0.85;
+    const baseScale = isOhko ? 1.38 : 1.06;
+
+    slot.sprite.position.set(startX, startY, startZ);
+    slot.sprite.scale.setScalar(baseScale * 0.4);
+    slot.sprite.material.opacity = 1;
+    slot.sprite.material.rotation = (Math.random() - 0.5) * 0.2;
+    slot.sprite.visible = true;
+
+    this._addTransient({
+      mesh: slot.sprite,
+      age: 0,
+      duration: 0.45,
+      update: (t) => {
+        const easeOut = 1 - (1 - t) * (1 - t);
+        slot.sprite.position.set(startX, startY + easeOut * rise, startZ);
+        let pop;
+        if (t < 0.18) {
+          pop = 0.4 + (t / 0.18) * 0.82;
+        } else if (t < 0.34) {
+          pop = 1.22 - ((t - 0.18) / 0.16) * 0.22;
+        } else {
+          pop = 1.0 + (t - 0.34) * 0.14;
+        }
+        slot.sprite.scale.setScalar(baseScale * pop);
+        const fade = t < 0.42 ? 1.0 : Math.max(0, 1 - (t - 0.42) / 0.58);
+        slot.mat.opacity = fade;
+      },
+      dispose: () => {
+        slot.sprite.visible = false;
+        slot.inUse = false;
+      },
+    });
+  }
+
   _cameraPulse(zoomDelta, duration = 0.24) {
     this.callbacks.triggerCameraPulse?.(zoomDelta, duration);
   }
 
   _createDaimonjiStarGroup() {
     const shared = this._ensureShared();
-    const outerMat = new THREE.MeshLambertMaterial({
-      color: 0xff551a,
-      emissive: 0xff3d00,
-      emissiveIntensity: 0.65,
-      flatShading: true,
-    });
-    const coreMat = new THREE.MeshLambertMaterial({
-      color: 0xfef08a,
-      emissive: 0xffb703,
-      emissiveIntensity: 0.85,
-      flatShading: true,
-    });
+    const outerMat = shared.daimonjiOuterMat;
+    const coreMat = shared.daimonjiCoreMat;
 
     const outerMesh = new THREE.Mesh(shared.starGeo, outerMat);
     const coreMesh = new THREE.Mesh(shared.starGeo, coreMat);
@@ -631,11 +764,11 @@ export class BattleVfxController {
     const root = new THREE.Group();
     root.add(spinGroup);
 
-    return { root, spinGroup, outerMat, coreMat };
+    return { root, spinGroup };
   }
 
   _spawnDaimonjiStar(pos, duration = 0.55, scale = 1.15) {
-    const { root, spinGroup, outerMat, coreMat } = this._createDaimonjiStarGroup();
+    const { root, spinGroup } = this._createDaimonjiStarGroup();
     root.position.copy(pos);
     root.scale.setScalar(scale * 0.25);
     if (this.scene?.userData?.camera) {
@@ -664,15 +797,11 @@ export class BattleVfxController {
         spinGroup.rotation.x = Math.sin(t * Math.PI) * 0.22;
         spinGroup.rotation.y = Math.cos(t * Math.PI * 2) * 0.18;
       },
-      dispose: () => {
-        outerMat.dispose();
-        coreMat.dispose();
-      },
     });
   }
 
   _spawnFlyingDaimonji(fromPos, toPos, duration = 0.38) {
-    const { root, spinGroup, outerMat, coreMat } = this._createDaimonjiStarGroup();
+    const { root, spinGroup } = this._createDaimonjiStarGroup();
     root.position.copy(fromPos);
     root.scale.setScalar(0.45);
     this._addTransient({
@@ -692,10 +821,6 @@ export class BattleVfxController {
         root.scale.setScalar((0.52 + t * 0.72) * popIn * popOut);
         spinGroup.rotation.z = t * Math.PI * 3.0;
         spinGroup.rotation.x = 0.26;
-      },
-      dispose: () => {
-        outerMat.dispose();
-        coreMat.dispose();
       },
     });
   }
@@ -1776,9 +1901,11 @@ export class BattleVfxController {
       if (isOhko) {
         this._shake(animOff ? 0.12 : 0.34, 0.42 * durScale);
         this._cameraPulse(-4.8, 0.32 * durScale);
+        this._spawnJoeCritBurst(center, { isOhko: true, animOff });
       } else if (crit) {
         this._shake(animOff ? 0.08 : 0.2, 0.26 * durScale);
         this._cameraPulse(-3.4, 0.22 * durScale);
+        this._spawnJoeCritBurst(center, { isOhko: false, animOff });
       } else if (isSuper && hitIndex === 0) {
         this._pulseLight(pal[0], 0.18, 0.28 * durScale);
         this._shake(animOff ? 0.05 : 0.14, 0.22 * durScale);
@@ -2312,6 +2439,10 @@ export class BattleVfxController {
       this.vfx.spawnLightFlash(center, 0xfef08a, { intensity: 9.5, distance: 12, duration: 0.38 * durScale });
       this._shake(animOff ? 0.08 : 0.2, 0.28 * durScale);
       this._cameraPulse(-3.6, 0.24 * durScale);
+    }
+
+    if (crit || isOhko) {
+      this._spawnJoeCritBurst(center, { isOhko, animOff });
     }
 
     if (isSuper && hitIndex === 0) {
@@ -3270,6 +3401,8 @@ export class BattleVfxController {
     if (!mat) {
       mat = factory();
       mat._sharedStatusMat = true;
+      mat.userData = mat.userData || {};
+      mat.userData.shared = true;
       this._statusMatCache.set(key, mat);
     }
     return mat;
@@ -3695,7 +3828,7 @@ export class BattleVfxController {
     }
 
     // 3. Persistent status & volatile effects
-    for (const sideState of [this._persistent.player, this._persistent.enemy]) {
+    for (const sideState of this._persistentSides) {
       if (!sideState.hasCreature) continue;
       this._updateSidePersistent(sideState, safeDt, t);
     }
@@ -3852,6 +3985,14 @@ export class BattleVfxController {
       mat?.dispose?.();
     }
     this._statusMatCache.clear();
+    for (const slot of this._joeBurstPool) {
+      slot.mat?.dispose?.();
+    }
+    this._joeBurstPool.length = 0;
+    if (this._joeBurstTex) {
+      this._joeBurstTex.dispose?.();
+      this._joeBurstTex = null;
+    }
     if (this._shared) {
       for (const geo of Object.values(this._shared)) {
         geo?.dispose?.();

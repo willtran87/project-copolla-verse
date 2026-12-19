@@ -148,6 +148,8 @@ const UI_OVERLAY_PATHS = new Set([
   '/src/ui/nameRaterUI.js',
   '/src/ui/safariZoneUI.js',
   '/src/ui/prizeCornerUI.js',
+  '/src/ui/profIntro.js',
+  '/src/ui/starterSelect.js',
 ]);
 
 const POKERED_INTERIOR_DATA_PATHS = [
@@ -190,6 +192,9 @@ export default defineConfig({
           }
           if (normalized.endsWith('/src/ui/joedexUI.js')) {
             return 'joedex-overlay';
+          }
+          if (normalized.endsWith('/src/ui/battleUI.js')) {
+            return 'battle-engine';
           }
           for (const overlayPath of UI_OVERLAY_PATHS) {
             if (normalized.endsWith(overlayPath)) {

@@ -33,6 +33,8 @@ import {
   createCoherentMaterialFactory,
   buildUnclaimedTownBuildings,
   buildDetailedGateArches,
+  buildPalletWelcomeArch,
+  getJoeBuildingSignMaterial,
 } from './townArchitecture.js';
 import {
   buildDetailedCliffs,
@@ -40,6 +42,11 @@ import {
   buildDetailedLedges,
   buildDetailedFences,
   buildGroundAccents,
+  buildJoeStatues,
+  buildMtRushJoeAndTotems,
+  buildJoeVendingMachines,
+  createJoePennant,
+  buildJoeSkyCloud,
 } from './envStructures.js';
 import { CutsceneRunner } from './cutsceneRunner.js';
 import {
@@ -67,6 +74,12 @@ const HM_REQUIREMENTS = kantoMapMod.HM_REQUIREMENTS || {
 
 const MAP_ALIGNED = (kantoMapMod.WORLD_BOUNDS?.maxX ?? 0) > 200;
 
+const RED_WALK_TILES_PER_SEC = 59.73 / 16;
+const RED_BIKE_TILES_PER_SEC = 59.73 / 8;
+const RED_OVERWORLD_WALK_SPEED = RED_WALK_TILES_PER_SEC * TILE_SIZE;
+const RED_OVERWORLD_BIKE_SPEED = RED_BIKE_TILES_PER_SEC * TILE_SIZE;
+const RED_OVERWORLD_SPRINT_SPEED = RED_OVERWORLD_WALK_SPEED * 1.5;
+
 const WARP_DEST_TO_DOOR = {
   REDS_HOUSE_1F: { doorId: 'house_1f', roomId: 'house_1f', label: "{PLAYER}'s House", kind: 'house' },
   BLUES_HOUSE: { doorId: 'rival_house', roomId: 'rival_house', label: "{RIVAL}'s House", kind: 'house' },
@@ -80,7 +93,7 @@ const WARP_DEST_TO_DOOR = {
   PEWTER_MART: { doorId: 'joe_mart_pewter', roomId: 'joe_mart', label: 'Pewter Joe-Mart', kind: 'mart' },
   PEWTER_GYM: { doorId: 'pewter_gym', roomId: 'pewter_gym', label: 'Pewter Gym', kind: 'gym' },
   MUSEUM_1F: { doorId: 'pewter_museum', roomId: 'pewter_museum', label: 'Pewter Museum of Science', kind: 'museum' },
-  PEWTER_NIDORAN_HOUSE: { doorId: 'pewter_nidoran_house', roomId: 'pewter_nidoran_house', label: 'Pewter Nidoran House', kind: 'house' },
+  PEWTER_NIDORAN_HOUSE: { doorId: 'pewter_nidoran_house', roomId: 'pewter_nidoran_house', label: 'Pewter Nidoranjoe House', kind: 'house' },
   PEWTER_SPEECH_HOUSE: { doorId: 'pewter_speech_house', roomId: 'pewter_speech_house', label: 'Pewter Town House', kind: 'house' },
   MT_MOON_POKECENTER: { doorId: 'joe_center_mtmoon', roomId: 'joe_center', label: 'Mt. Moon Joe-Center', kind: 'center' },
   MT_MOON_1F: { doorId: 'mt_moon', roomId: 'mt_moon', label: 'Mt. Moon', kind: 'cave' },
@@ -101,7 +114,7 @@ const WARP_DEST_TO_DOOR = {
   VERMILION_MART: { doorId: 'joe_mart_vermilion', roomId: 'joe_mart', label: 'Vermilion Joe-Mart', kind: 'mart' },
   VERMILION_GYM: { doorId: 'vermilion_gym', roomId: 'vermilion_gym', label: 'Vermilion Gym', kind: 'gym' },
   POKEMON_FAN_CLUB: { doorId: 'vermilion_fan_club', roomId: 'vermilion_fan_club', label: 'Copollamon Fan Club', kind: 'house' },
-  VERMILION_PIDGEY_HOUSE: { doorId: 'vermilion_pidgey_house', roomId: 'vermilion_pidgey_house', label: 'Vermilion Pidgey House', kind: 'house' },
+  VERMILION_PIDGEY_HOUSE: { doorId: 'vermilion_pidgey_house', roomId: 'vermilion_pidgey_house', label: 'Vermilion Pidgeyjoe House', kind: 'house' },
   VERMILION_OLD_ROD_HOUSE: { doorId: 'vermilion_old_rod_house', roomId: 'vermilion_old_rod_house', label: 'Vermilion Fishing Guru', kind: 'house' },
   VERMILION_TRADE_HOUSE: { doorId: 'vermilion_trade_house', roomId: 'vermilion_trade_house', label: 'Vermilion Trade House', kind: 'house' },
   VERMILION_DOCK: { doorId: 'ss_anne', roomId: 'vermilion_dock', label: 'Vermilion Harbor Dock', kind: 'ship' },
@@ -109,14 +122,14 @@ const WARP_DEST_TO_DOOR = {
   SAFFRON_MART: { doorId: 'joe_mart_saffron', roomId: 'joe_mart', label: 'Saffron Joe-Mart', kind: 'mart' },
   SAFFRON_GYM: { doorId: 'saffron_gym', roomId: 'saffron_gym', label: 'Saffron Gym', kind: 'gym' },
   FIGHTING_DOJO: { doorId: 'fighting_dojo', roomId: 'fighting_dojo', label: 'Saffron Fighting Dojo', kind: 'dojo' },
-  SILPH_CO_1F: { doorId: 'silph_co', roomId: 'silph_co', label: 'Silph Co. HQ', kind: 'lab' },
+  SILPH_CO_1F: { doorId: 'silph_co', roomId: 'silph_co', label: 'Silph Joe Co. HQ', kind: 'lab' },
   COPYCATS_HOUSE_1F: { doorId: 'copycats_house_1f', roomId: 'copycats_house_1f', label: "Copycat's House", kind: 'house' },
-  SAFFRON_PIDGEY_HOUSE: { doorId: 'saffron_pidgey_house', roomId: 'saffron_pidgey_house', label: 'Saffron Pidgey House', kind: 'house' },
+  SAFFRON_PIDGEY_HOUSE: { doorId: 'saffron_pidgey_house', roomId: 'saffron_pidgey_house', label: 'Saffron Pidgeyjoe House', kind: 'house' },
   MR_PSYCHICS_HOUSE: { doorId: 'mr_psychics_house', roomId: 'mr_psychics_house', label: "Mr. Psychic's House", kind: 'house' },
   CELADON_POKECENTER: { doorId: 'joe_center_celadon', roomId: 'joe_center', label: 'Celadon Joe-Center', kind: 'center' },
   CELADON_MART_1F: { doorId: 'celadon_dept', roomId: 'celadon_dept', label: 'Celadon Dept. Store', kind: 'mart' },
-  GAME_CORNER: { doorId: 'joe_corner', roomId: 'joe_corner', label: 'Celadon Game Corner', kind: 'corner' },
-  GAME_CORNER_PRIZE_ROOM: { doorId: 'joe_corner_prize_room', roomId: 'joe_corner_prize_room', label: 'Game Corner Prize Exchange', kind: 'corner' },
+  GAME_CORNER: { doorId: 'joe_corner', roomId: 'joe_corner', label: 'Celadon Joe Corner', kind: 'corner' },
+  GAME_CORNER_PRIZE_ROOM: { doorId: 'joe_corner_prize_room', roomId: 'joe_corner_prize_room', label: 'Joe Corner Prize Exchange', kind: 'corner' },
   CELADON_MANSION_1F: { doorId: 'celadon_mansion', roomId: 'celadon_mansion', label: 'Celadon Condominiums', kind: 'house' },
   CELADON_GYM: { doorId: 'celadon_gym', roomId: 'celadon_gym', label: 'Celadon Gym', kind: 'gym' },
   CELADON_DINER: { doorId: 'celadon_diner', roomId: 'celadon_diner', label: 'Celadon Diner', kind: 'house' },
@@ -124,12 +137,12 @@ const WARP_DEST_TO_DOOR = {
   CELADON_HOTEL: { doorId: 'celadon_hotel', roomId: 'celadon_hotel', label: 'Celadon Hotel', kind: 'house' },
   ROCK_TUNNEL_POKECENTER: { doorId: 'joe_center_r10', roomId: 'joe_center', label: 'Route 10 Joe-Center', kind: 'center' },
   ROCK_TUNNEL_1F: { doorId: 'rock_tunnel_n', roomId: 'rock_tunnel', label: 'Rock Tunnel', kind: 'cave' },
-  POWER_PLANT: { doorId: 'power_plant', roomId: 'power_plant', label: 'Kanto Power Plant', kind: 'lab' },
+  POWER_PLANT: { doorId: 'power_plant', roomId: 'power_plant', label: 'Copolla Power Plant', kind: 'lab' },
   LAVENDER_POKECENTER: { doorId: 'joe_center_lavender', roomId: 'joe_center', label: 'Lavender Joe-Center', kind: 'center' },
   LAVENDER_MART: { doorId: 'joe_mart_lavender', roomId: 'joe_mart', label: 'Lavender Joe-Mart', kind: 'mart' },
   POKEMON_TOWER_1F: { doorId: 'pokemon_tower', roomId: 'pokemon_tower', label: 'Copollamon Tower', kind: 'tower' },
   MR_FUJIS_HOUSE: { doorId: 'fuji_house', roomId: 'fuji_house', label: "Mr. Fuji's Volunteer House", kind: 'house' },
-  LAVENDER_CUBONE_HOUSE: { doorId: 'lavender_cubone_house', roomId: 'lavender_cubone_house', label: 'Lavender Cubone House', kind: 'house' },
+  LAVENDER_CUBONE_HOUSE: { doorId: 'lavender_cubone_house', roomId: 'lavender_cubone_house', label: 'Lavender Cubonejoe House', kind: 'house' },
   NAME_RATERS_HOUSE: { doorId: 'name_raters_house', roomId: 'name_raters_house', label: "Name Rater's House", kind: 'house' },
   FUCHSIA_POKECENTER: { doorId: 'joe_center_fuchsia', roomId: 'joe_center', label: 'Fuchsia Joe-Center', kind: 'center' },
   FUCHSIA_MART: { doorId: 'joe_mart_fuchsia', roomId: 'joe_mart', label: 'Fuchsia Joe-Mart', kind: 'mart' },
@@ -581,6 +594,46 @@ function createAlertSprite() {
   return sprite;
 }
 
+const _fastLambertCache = new WeakMap();
+
+/**
+ * Converts matte MeshStandardMaterial instances from loaded GLB props/foliage
+ * into cached MeshLambertMaterial instances for faster shading and instanced batching.
+ */
+function toFastLambertIfMatte(mat) {
+  if (!mat) return mat;
+  if (Array.isArray(mat)) return mat.map(toFastLambertIfMatte);
+  if (!mat.isMeshStandardMaterial) return mat;
+  if (
+    (mat.metalness ?? 0) > 0.15 ||
+    mat.normalMap ||
+    mat.roughnessMap ||
+    mat.metalnessMap ||
+    mat.envMap
+  ) {
+    return mat;
+  }
+  const cached = _fastLambertCache.get(mat);
+  if (cached) return cached;
+  const lambert = new THREE.MeshLambertMaterial({
+    color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
+    map: mat.map || null,
+    emissive: mat.emissive ? mat.emissive.clone() : new THREE.Color(0x000000),
+    emissiveIntensity: mat.emissiveIntensity ?? 1,
+    emissiveMap: mat.emissiveMap || null,
+    vertexColors: !!mat.vertexColors,
+    transparent: !!mat.transparent,
+    opacity: mat.opacity ?? 1,
+    alphaTest: mat.alphaTest ?? 0,
+    side: mat.side ?? THREE.FrontSide,
+    flatShading: !!mat.flatShading,
+    depthWrite: mat.depthWrite ?? true,
+  });
+  if (mat.name) lambert.name = mat.name;
+  _fastLambertCache.set(mat, lambert);
+  return lambert;
+}
+
 export class Overworld {
   constructor(scene, camera, vfx, callbacks) {
     this.scene = scene;
@@ -717,6 +770,9 @@ export class Overworld {
     this._lastZoneLabel = 'Pallet Town';
     this._archGeos = new Map();
     this._archMats = new Map();
+    this._animatedPennants = [];
+    this._joeNeonMarqueeMats = [];
+    this._joeSkyCloud = null;
   }
 
   _cachedGeo(key, factory) {
@@ -2034,6 +2090,19 @@ uniform float uGrassSwayAmp;`
       group: this.group,
       cachedGeo: this._cachedGeo.bind(this),
     });
+    // Iconic "WELCOME TO PALLET JOE" arch spanning Pallet Town's north exit (tx=60..61, tz=235)
+    const p0 = tileToWorld(60, 235);
+    const p1 = tileToWorld(61, 235);
+    const archX = (p0.x + p1.x) * 0.5;
+    const archZ = p0.z;
+    buildPalletWelcomeArch({
+      x: archX,
+      z: archZ,
+      baseY: getEffectiveGroundHeight(archX, archZ) - 0.03,
+      boxGeo: this._boxGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
+      group: this.group,
+    });
   }
 
   _facetedRockGeo(key, rTop, rBot, height, radialSegs = 7, heightSegs = 2, jitterR = 0.1, jitterY = 0.05, seed = 17) {
@@ -2525,9 +2594,39 @@ uniform float uGrassSwayAmp;`
     const signBoard = new THREE.Mesh(this._boxGeo(2.04, 0.24, 0.36), brassCap);
     signBoard.position.set(0, 2.38, 0);
     archGrp.add(signBoard);
+    if (typeof document !== 'undefined') {
+      const archSignMat = getJoeBuildingSignMaterial('ss_anne_arch');
+      const archSignGeo = new THREE.PlaneGeometry(1.94, 0.34);
+      for (const side of [1, -1]) {
+        const face = new THREE.Mesh(archSignGeo, archSignMat);
+        face.position.set(0, 2.4, side * 0.19);
+        if (side < 0) face.rotation.y = Math.PI;
+        archGrp.add(face);
+      }
+    }
     this._registerStaticGroup(archGrp, x, doorZ, 6);
 
-    // Stylized 3D S.S. Anne Cruise Ship moored cleanly south of the Vermilion Dock pier end
+    // Animated fluttering "J" pennants flanking the Vermilion Pier boarding arch
+    for (const [idx, sx] of [[-1, -1], [1, 1]]) {
+      const pen = createJoePennant({
+        x: x + sx * 1.38,
+        y: 2.6,
+        z: doorZ,
+        color: 0x1e3a8a,
+        accentColor: 0xfacc15,
+        height: 1.5,
+        phase: idx * 0.9,
+        boxGeo: this._boxGeo.bind(this),
+        cachedGeo: this._cachedGeo.bind(this),
+        stdMat: this._stdMat.bind(this),
+      });
+      if (pen) {
+        this.group.add(pen.grp);
+        this._animatedPennants.push(pen);
+      }
+    }
+
+    // Stylized 3D S.S. Joe-Anne Cruise Ship moored cleanly south of the Vermilion Dock pier end
     const shipZ = z + 5.1;
     const shipGrp = new THREE.Group();
     shipGrp.position.set(x, SEA_Y + 0.15, shipZ);
@@ -2603,6 +2702,18 @@ uniform float uGrassSwayAmp;`
         const port = new THREE.Mesh(this._boxGeo(0.36, 0.32, 0.08), portholeGlow);
         port.position.set(pi * 1.15, 1.38, sz);
         shipGrp.add(port);
+      }
+    }
+
+    // Bold golden "S.S. JOE-ANNE" lettering along both hull sides
+    if (typeof document !== 'undefined') {
+      const hullNameMat = getJoeBuildingSignMaterial('ss_anne');
+      const hullNameGeo = new THREE.PlaneGeometry(5.6, 0.78);
+      for (const side of [1, -1]) {
+        const label = new THREE.Mesh(hullNameGeo, hullNameMat);
+        label.position.set(0, 0.86, side * 2.09);
+        if (side < 0) label.rotation.y = Math.PI;
+        shipGrp.add(label);
       }
     }
 
@@ -2863,7 +2974,7 @@ uniform float uGrassSwayAmp;`
       route2_aide_house: { wall: 0xf1f5f9, roof: 0x0284c7 },
       bills_cottage: { wall: 0xfefce8, roof: 0x0d9488 },
       route5_daycare: { wall: 0xfff1f2, roof: 0xe11d48 },
-      vermilion_fan_club: { wall: 0xfef3c7, roof: 0xd97706 },
+      vermilion_fan_club: { wall: 0xfaf3e6, roof: 0xb8651f, trim: 0x5c3419, door: 0x7c3f1d },
       cerulean_badge_house: { wall: 0xf1f5f9, roof: 0x0284c7 },
       cerulean_trashed_house: { wall: 0xf1f5f9, roof: 0x2563eb },
       celadon_mansion: { wall: 0xf1f5f9, roof: 0x0f766e, wallHeight: 3.2 },
@@ -3130,6 +3241,19 @@ uniform float uGrassSwayAmp;`
       if (lm.kind === 'center') {
         const foot = claimBuildingFootprint(lm, 4, 4);
         await placeFittedGlb('/models/props/joecenter.glb', lm, foot, 4.2, 0xf43f5e);
+        if (typeof document !== 'undefined') {
+          const sx = foot ? foot.cx : lm.x;
+          const sz = (foot ? foot.cz : lm.z) + (foot ? foot.d * 0.5 : 1.75) + 0.08;
+          const sy = getEffectiveGroundHeight(sx, sz) + 2.55;
+          const signGrp = new THREE.Group();
+          signGrp.position.set(sx, sy, sz);
+          const backing = new THREE.Mesh(this._boxGeo(2.58, 0.68, 0.12), this._stdMat(0x7f1d1d, { flatShading: true }));
+          signGrp.add(backing);
+          const face = new THREE.Mesh(new THREE.PlaneGeometry(2.44, 0.6), getJoeBuildingSignMaterial('center'));
+          face.position.z = 0.07;
+          signGrp.add(face);
+          this._registerStaticGroup(signGrp, sx, sz, 6);
+        }
       } else if (lm.kind === 'mart') {
         if (lm.id === 'celadon_dept') {
           const foot = claimBuildingFootprint(lm, 8, 8);
@@ -3201,6 +3325,19 @@ uniform float uGrassSwayAmp;`
         } else {
           const foot = claimBuildingFootprint(lm, 4, 4);
           await placeFittedGlb('/models/props/joemart.glb', lm, foot, 4.0, 0x3b82f6);
+          if (typeof document !== 'undefined') {
+            const sx = foot ? foot.cx : lm.x;
+            const sz = (foot ? foot.cz : lm.z) + (foot ? foot.d * 0.5 : 1.7) + 0.08;
+            const sy = getEffectiveGroundHeight(sx, sz) + 2.48;
+            const signGrp = new THREE.Group();
+            signGrp.position.set(sx, sy, sz);
+            const backing = new THREE.Mesh(this._boxGeo(2.38, 0.64, 0.12), this._stdMat(0x1e3a8a, { flatShading: true }));
+            signGrp.add(backing);
+            const face = new THREE.Mesh(new THREE.PlaneGeometry(2.24, 0.56), getJoeBuildingSignMaterial('mart'));
+            face.position.z = 0.07;
+            signGrp.add(face);
+            this._registerStaticGroup(signGrp, sx, sz, 6);
+          }
         }
       } else if (lm.kind === 'gym') {
         const foot = claimBuildingFootprint(lm, 6, 4);
@@ -3239,8 +3376,8 @@ uniform float uGrassSwayAmp;`
           roofHeight: 1.35,
           wallColor: isForestGate ? 0xe7ede4 : hc.wall,
           roofColor: isForestGate ? 0x166534 : hc.roof,
-          trimColor: isForestGate ? 0x452719 : 0x1e293b,
-          doorColor: isForestGate ? 0x5c3721 : 0x7c2d12,
+          trimColor: isForestGate ? 0x452719 : hc.trim ?? 0x1e293b,
+          doorColor: isForestGate ? 0x5c3721 : hc.door ?? 0x7c2d12,
           style: isForestGate ? 'forest_gate' : 'house',
           skipObstacle: true,
           ...doorwayOpts(foot),
@@ -3265,6 +3402,7 @@ uniform float uGrassSwayAmp;`
             hasNeonBand: true,
             style: 'hq',
             skipObstacle: true,
+            signKind: 'silph',
             ...doorwayOpts(foot),
           });
         } else if (lm.id === 'pokemon_mansion') {
@@ -3419,14 +3557,15 @@ uniform float uGrassSwayAmp;`
           z: foot ? foot.cz : lm.z,
           width: foot ? foot.w : 3.8,
           depth: foot ? foot.d : 3.0,
-          wallHeight: 2.4,
-          roofHeight: 1.2,
+          wallHeight: 2.45,
+          roofHeight: 1.32,
           wallColor: 0xf8fafc,
-          roofColor: 0x0ea5e9,
-          trimColor: 0xef4444,
-          doorColor: 0x1e293b,
-          hasNeonBand: true,
-          style: 'arcade',
+          roofColor: 0x0284c7,
+          trimColor: 0x0f172a,
+          accentColor: 0xdc2626,
+          doorColor: 0x1e3a5f,
+          hasNeonBand: false,
+          style: 'bike_shop',
           skipObstacle: true,
           ...doorwayOpts(foot),
         });
@@ -3446,6 +3585,7 @@ uniform float uGrassSwayAmp;`
           hasNeonBand: true,
           style: 'arcade',
           skipObstacle: true,
+          signKind: 'corner',
           ...doorwayOpts(foot),
         });
       } else if (lm.kind === 'prize_exchange') {
@@ -3465,6 +3605,7 @@ uniform float uGrassSwayAmp;`
           hasNeonBand: true,
           style: 'arcade',
           skipObstacle: true,
+          signKind: 'prize',
           ...doorwayOpts(foot),
         });
       } else if (lm.kind === 'dojo') {
@@ -3565,21 +3706,171 @@ uniform float uGrassSwayAmp;`
       mergeGeoParts,
     });
 
+    // Vermilion City Machop Construction Lot (non-blocking timber framing, stakes & lumber stacks)
+    this._buildVermilionConstructionLot();
+
     // Red Welcome Door Mats
     this._buildDoorMats();
 
-    // Route Signs
+    // Joe Monument Statues (non-blocking plaza/courtyard accents at Pewter Museum, Celadon Plaza, Indigo Plateau steps)
+    const pewterStatuePos = tileToWorld(56, 62);
+    const celadonStatuePos = tileToWorld(165, 122);
+    const indigoStatuePos = tileToWorld(6, 14);
+    buildJoeStatues({
+      placements: [
+        { x: pewterStatuePos.x, z: pewterStatuePos.z, label: 'PEWTER JOE STATUE', rotY: 0, scale: 1.0 },
+        { x: celadonStatuePos.x, z: celadonStatuePos.z, label: 'CELADON JOE PLAZA', rotY: 0, scale: 1.05 },
+        { x: indigoStatuePos.x, z: indigoStatuePos.z, label: 'CHAMPION JOE', rotY: 0.25, scale: 1.15 },
+      ],
+      getEffectiveGroundHeight,
+      boxGeo: this._boxGeo.bind(this),
+      cachedGeo: this._cachedGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
+      registerStaticGroup: this._registerStaticGroup.bind(this),
+      obstacles: this.obstacles,
+    });
+
+    // Cliffside "Mt. Rush-Joe" carved reliefs (Mt. Moon & Indigo Plateau) + carved stone "J" totems
+    const rushMoonPos = tileToWorld(149.5, 46.2);
+    const rushIndigoPos = tileToWorld(9.5, 9.5);
+    const totemPlacements = [];
+    const vicDoor = this.doors.find((d) => d.doorId === 'victory_road_s');
+    if (vicDoor) {
+      totemPlacements.push(
+        { x: vicDoor.x - 1.75, z: vicDoor.z + 0.85, rotY: 0 },
+        { x: vicDoor.x + 1.75, z: vicDoor.z + 0.85, rotY: 0 }
+      );
+    }
+    const indDoor = this.doors.find((d) => d.doorId === 'indigo_lobby');
+    if (indDoor) {
+      const i0 = tileToWorld(9, 13);
+      const i1 = tileToWorld(10, 13);
+      const ix = (i0.x + i1.x) * 0.5;
+      const iz = i0.z + 0.65;
+      totemPlacements.push(
+        { x: ix - 2.35, z: iz, rotY: 0 },
+        { x: ix + 2.35, z: iz, rotY: 0 }
+      );
+    }
+    buildMtRushJoeAndTotems({
+      rushPlacements: [
+        { x: rushMoonPos.x, z: rushMoonPos.z, y: getEffectiveGroundHeight(rushMoonPos.x, rushMoonPos.z) + 1.45, scale: 1.0, label: 'MT. RUSH-JOE' },
+        { x: rushIndigoPos.x, z: rushIndigoPos.z, y: getEffectiveGroundHeight(rushIndigoPos.x, rushIndigoPos.z) + 2.65, scale: 1.15, label: 'INDIGO RUSH-JOE' },
+      ],
+      totemPlacements,
+      getEffectiveGroundHeight,
+      boxGeo: this._boxGeo.bind(this),
+      cachedGeo: this._cachedGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
+      registerStaticGroup: this._registerStaticGroup.bind(this),
+    });
+
+    // Branded "JOE-COLA" vending machines near Celadon Dept, Cinnabar, and Viridian plazas (off walkable paths)
+    const vendCeladon = tileToWorld(164.0, 121.6);
+    const vendCinnabar = tileToWorld(67.6, 353.8);
+    const vendViridian = tileToWorld(66.4, 187.4);
+    buildJoeVendingMachines({
+      placements: [
+        { x: vendCeladon.x, z: vendCeladon.z, rotY: 0 },
+        { x: vendCinnabar.x, z: vendCinnabar.z, rotY: 0 },
+        { x: vendViridian.x, z: vendViridian.z, rotY: 0 },
+      ],
+      getEffectiveGroundHeight,
+      boxGeo: this._boxGeo.bind(this),
+      stdMat: this._stdMat.bind(this),
+      registerStaticGroup: this._registerStaticGroup.bind(this),
+      obstacles: this.obstacles,
+    });
+
+    // Subtle Joe-shaped cloud drifting slowly high across the Kanto sky
+    this._joeSkyCloud = buildJoeSkyCloud({
+      x: -45,
+      y: 42,
+      z: -60,
+      scale: 1.15,
+      stdMat: this._stdMat.bind(this),
+      group: this.group,
+    });
+
+    // Route Signs with charming Joe flair
+    const JOE_SIGN_OVERRIDES = {
+      sign_pallet_town: {
+        title: "Pallet Town · Shades of Joe's Journey Await!",
+        lines: [
+          "PALLET TOWN: Shades of Joe's Journey Await! North leads to Route 1 and Viridian City.",
+          "TRAINER TIPS: Press M for the Kanto Joe-Map! Visit Prof. Joe's Lab for your first Copollamon.",
+        ],
+      },
+      sign_route1: {
+        title: 'Route 1 · Pallet Town to Viridian City',
+        lines: [
+          'ROUTE 1: Wild Aerojoe and Rattatajoe roam the tall grass. Hop south ledges for a quick shortcut!',
+          'TRAINER TIPS: Press M for the Kanto Joe-Map! Sleep or Paralysis makes wild Copollamons easier to catch.',
+        ],
+      },
+      sign_pewter_gym: {
+        title: 'Pewter City · Home of the Joe Monument',
+        lines: [
+          'PEWTER CITY: A Stone Gray City! Challenge Brock Joe at Pewter Gym for the Boulder Badge.',
+          'Viridian Forest: Watch Out for Wild Bug-Joes! East leads past Mt. Rush-Joe to Cerulean City.',
+        ],
+      },
+      sign_cerulean_city: {
+        title: 'Cerulean City · Floral Joe Lagoon',
+        lines: [
+          'CERULEAN CITY: A Mysterious, Blue Joe Aura Surrounds It! Challenge Misty Joe for the Cascade Badge.',
+          'TRAINER TIPS: Press M for the Kanto Joe-Map! Strong champions may dare enter Cerulean Cave.',
+        ],
+      },
+      sign_saffron_city: {
+        title: 'Saffron City · Silph Joe Co. Crossroads',
+        lines: [
+          'SAFFRON CITY: Shining, Golden Land of Joe Commerce! Look up to spot SILPH JOE CO. Tower.',
+          'West: Celadon Joe Corner & Plaza | East: Lavender Town | South: Vermilion S.S. Joe-Anne Pier.',
+        ],
+      },
+      sign_lavender_town: {
+        title: 'Lavender Town · Silence Joe Bridge',
+        lines: [
+          'LAVENDER TOWN: The Noble Purple Town! Copollamon Tower rises just to the south.',
+          "Route 12's Silence Joe Bridge continues south toward Fuchsia City and the Safari Zone.",
+        ],
+      },
+      sign_cinnabar_island: {
+        title: 'Cinnabar Island · Volcanic Joe Resort',
+        lines: [
+          'CINNABAR ISLAND: The Fiery Town of Burning Joe Desire! Challenge Blaine Joe for the Volcano Badge.',
+          'Grab a refreshing JOE-COLA at the plaza before surfing toward Seafoam Islands or Pallet Town!',
+        ],
+      },
+      sign_route22: {
+        title: 'Route 22 · Joe League Ahead',
+        lines: [
+          'ROUTE 22: West of Viridian City, climbing past Victory Road to the Indigo Joe League!',
+          'LEAGUE NOTICE: All 8 Kanto Joe Gym Badges are required to pass the Route 22 Badge Gate.',
+        ],
+      },
+      sign_indigo_plateau: {
+        title: 'Indigo Plateau · Kanto Joe League',
+        lines: [
+          'INDIGO PLATEAU: The Ultimate Goal of Joe Trainers! Stand beneath Mt. Rush-Joe and claim glory.',
+          'TRAINER TIPS: Heal at the Joe-Center inside and press M for the Kanto Joe-Map anytime!',
+        ],
+      },
+    };
     const signList =
       MAP_ALIGNED && Array.isArray(ROUTE_SIGNS) && ROUTE_SIGNS.length > 0
         ? ROUTE_SIGNS
         : [
-            { id: 'sign_pallet', title: 'Pallet Town', x: -153.3, z: 87.5, rotY: 0, lines: ['PALLET TOWN: Shades of your journey await!'] },
-            { id: 'sign_viridian', title: 'Viridian City', x: -153.3, z: 10.5, rotY: 0, lines: ['VIRIDIAN CITY: The Eternally Green Paradise.'] },
-            { id: 'sign_pewter', title: 'Pewter City', x: -154.7, z: -151.9, rotY: 0, lines: ['PEWTER CITY: A Stone Gray City! Pewter Gym ahead.'] },
-            { id: 'sign_cerulean', title: 'Cerulean City', x: 95.9, z: -175.7, rotY: 0, lines: ['CERULEAN CITY: A Mysterious, Blue Aura Surrounds It!'] },
-            { id: 'sign_indigo', title: 'Indigo Plateau', x: -224.7, z: -227.5, rotY: 0, lines: ['INDIGO PLATEAU: The Ultimate Goal of Trainers!'] },
+            { id: 'sign_pallet_town', title: "Pallet Town · Shades of Joe's Journey Await!", x: -153.3, z: 87.5, rotY: 0, lines: ["PALLET TOWN: Shades of Joe's Journey Await!"] },
+            { id: 'sign_viridian', title: 'Viridian City · Bug-Joe Forest North', x: -153.3, z: 10.5, rotY: 0, lines: ['VIRIDIAN CITY: The Eternally Green Joe Paradise.', 'Viridian Forest: Watch Out for Wild Bug-Joes!'] },
+            { id: 'sign_pewter_gym', title: 'Pewter City', x: -154.7, z: -151.9, rotY: 0, lines: ['PEWTER CITY: A Stone Gray City! Pewter Gym ahead.'] },
+            { id: 'sign_cerulean_city', title: 'Cerulean City', x: 95.9, z: -175.7, rotY: 0, lines: ['CERULEAN CITY: A Mysterious, Blue Joe Aura Surrounds It!'] },
+            { id: 'sign_indigo_plateau', title: 'Indigo Plateau', x: -224.7, z: -227.5, rotY: 0, lines: ['INDIGO PLATEAU: The Ultimate Goal of Joe Trainers!'] },
           ];
-    for (const s of signList) {
+    for (const rawSign of signList) {
+      const ov = JOE_SIGN_OVERRIDES[rawSign.id];
+      const s = ov ? { ...rawSign, ...ov } : rawSign;
       const x = s.x ?? s.pos?.x ?? 0;
       const z = s.z ?? s.pos?.z ?? 0;
       const { tx, tz } = worldToTile(x, z);
@@ -3617,11 +3908,9 @@ uniform float uGrassSwayAmp;`
     if (entry.isFallback || !entry.gltf) {
       const geo = new THREE.ConeGeometry(targetHeight * 0.3, targetHeight, 6);
       geo.translate(0, targetHeight * 0.5, 0);
-      const baseMat = new THREE.MeshStandardMaterial({
+      const baseMat = new THREE.MeshLambertMaterial({
         color: fallbackColor,
         flatShading: true,
-        roughness: 0.86,
-        metalness: 0.02,
       });
       const mat = isGrass ? this._attachGrassSwayShader(baseMat) : baseMat;
       const instMesh = new THREE.InstancedMesh(geo, mat, placements.length);
@@ -3676,7 +3965,8 @@ uniform float uGrassSwayAmp;`
     });
 
     for (const cm of childMeshes) {
-      const mat = isGrass ? this._attachGrassSwayShader(cm.material) : cm.material;
+      const fastMat = toFastLambertIfMatte(cm.material);
+      const mat = isGrass ? this._attachGrassSwayShader(fastMat) : fastMat;
       const instMesh = new THREE.InstancedMesh(cm.geometry, mat, placements.length);
       instMesh.userData.defaultCastShadow = castShadow;
       instMesh.castShadow = castShadow && this.graphicsQuality === 'high';
@@ -3719,11 +4009,9 @@ uniform float uGrassSwayAmp;`
     if (entry.isFallback || !entry.gltf) {
       const geo = new THREE.ConeGeometry(targetHeight * 0.3, targetHeight, 6);
       geo.translate(0, targetHeight * 0.5, 0);
-      const baseMat = new THREE.MeshStandardMaterial({
+      const baseMat = new THREE.MeshLambertMaterial({
         color: fallbackColor,
         flatShading: true,
-        roughness: 0.86,
-        metalness: 0.02,
       });
       const mat = isGrass ? this._attachGrassSwayShader(baseMat) : baseMat;
       this._emitChunkedBatches(buckets, geo, mat, {
@@ -3761,7 +4049,8 @@ uniform float uGrassSwayAmp;`
     });
 
     for (const cm of childMeshes) {
-      const mat = isGrass ? this._attachGrassSwayShader(cm.material) : cm.material;
+      const fastMat = toFastLambertIfMatte(cm.material);
+      const mat = isGrass ? this._attachGrassSwayShader(fastMat) : fastMat;
       this._emitChunkedBatches(buckets, cm.geometry, mat, {
         castShadow,
         receiveShadow,
@@ -4257,7 +4546,7 @@ uniform float uGrassSwayAmp;`
       ctx.lineWidth = 3;
       ctx.strokeRect(11, 11, 234, 74);
 
-      // Stylized Gym Pokeball/Badge crest emblem on the left
+      // Stylized Gym Joeball/Badge crest emblem on the left
       ctx.fillStyle = roofHex;
       ctx.beginPath();
       ctx.arc(54, 48, 22, 0, Math.PI * 2);
@@ -4280,11 +4569,16 @@ uniform float uGrassSwayAmp;`
 
       ctx.fillStyle = accentHex;
       ctx.beginPath();
-      ctx.arc(54, 48, 6.5, 0, Math.PI * 2);
+      ctx.arc(54, 48, 8.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 2.5;
       ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 11px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('J', 54, 49);
 
       // Bold "GYM" typography
       ctx.fillStyle = '#f8fafc';
@@ -4360,6 +4654,7 @@ uniform float uGrassSwayAmp;`
     backDoorOffsetX = null,
     frontStairsDepth = 0,
     frontStairsEndY = null,
+    signKind = null,
   }) {
     const grp = new THREE.Group();
     const baseY = getEffectiveGroundHeight(x, z) - 0.04;
@@ -4841,7 +5136,10 @@ uniform float uGrassSwayAmp;`
       const winW = style === 'arcade' ? 0.82 : shutterMat ? 0.54 : 0.68;
       const cornerClr = shutterMat ? 0.42 : 0.34;
       const doorClr = shutterMat ? 0.92 : style === 'league' ? 1.85 : 0.92;
-      const frontWinX = this._computeFacadeWindowPositions(width, frontDoorXs, winW, cornerClr, doorClr);
+      const frontWinX =
+        style === 'bike_shop'
+          ? []
+          : this._computeFacadeWindowPositions(width, frontDoorXs, winW, cornerClr, doorClr);
 
       for (const wx of frontWinX) {
         this._addDetailedWindow(grp, {
@@ -5060,6 +5358,26 @@ uniform float uGrassSwayAmp;`
       gymEnt.add(signFace);
       grp.add(gymEnt);
 
+      // Animated fluttering "J" pennants crowning the Gym parapet corners
+      for (const side of [-1, 1]) {
+        const pen = createJoePennant({
+          x: x + side * (width * 0.44),
+          y: baseY + roofY + 0.55,
+          z: z + frontFaceSign * (frontZ * 0.72),
+          color: roofColor,
+          accentColor: 0xfacc15,
+          height: 1.55,
+          phase: (x + side) * 0.21,
+          boxGeo: this._boxGeo.bind(this),
+          cachedGeo: this._cachedGeo.bind(this),
+          stdMat: this._stdMat.bind(this),
+        });
+        if (pen) {
+          this.group.add(pen.grp);
+          this._animatedPennants.push(pen);
+        }
+      }
+
       // Layered parapet roof + corner parapet piers + tapered clerestory + skylight dome
       const cornice = new THREE.Mesh(this._boxGeo(width + 0.46, 0.14, depth + 0.46), trimMat);
       cornice.position.y = roofY + 0.04;
@@ -5142,6 +5460,122 @@ uniform float uGrassSwayAmp;`
         tip.rotation.z = Math.PI * 0.25;
         grp.add(tip);
       }
+    } else if (style === 'bike_shop') {
+      // Miracle Cycle Bike Shop: pitched overhanging storefront roof, red/white striped awning,
+      // display bay window with silhouette bike wheels, and rooftop bicycle crest sign.
+      const whiteMat = this._stdMat(0xf8fafc, { roughness: 0.78, flatShading: true });
+      const stripeRedMat = this._stdMat(accentColor ?? 0xdc2626, { roughness: 0.72, flatShading: true });
+      const warmBayMat = this._stdMat(0x0c4a6e, {
+        color: 0x0ea5e9,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.34,
+        roughness: 0.25,
+        metalness: 0.2,
+      });
+      const wheelMat = this._stdMat(0x1e293b, { roughness: 0.45, metalness: 0.4 });
+      const bikeFrameMat = this._stdMat(0xfacc15, {
+        emissive: 0xd97706,
+        emissiveIntensity: 0.28,
+        roughness: 0.32,
+        metalness: 0.55,
+      });
+
+      // Overhanging pitched storefront gable roof
+      this._addGableRoof(grp, {
+        width: width + 0.2,
+        depth: depth + 0.24,
+        roofY,
+        roofHeight,
+        roofMat,
+        trimMat,
+        roofColor,
+        hasChimney: false,
+      });
+
+      // Full-width red-and-white striped storefront awning projecting over door & bay window
+      const awningW = width - 0.16;
+      const awningY = plinthHeight + 1.54;
+      const awningZ = frontFaceSign * (frontZ + 0.38);
+      const awningTilt = frontFaceSign * 0.28;
+      const stripeCount = Math.max(6, Math.round(awningW / 0.48));
+      const stripeW = awningW / stripeCount;
+      for (let i = 0; i < stripeCount; i++) {
+        const sx = (-0.5 + (i + 0.5) / stripeCount) * awningW;
+        const sm = i % 2 === 0 ? stripeRedMat : whiteMat;
+        const slat = new THREE.Mesh(this._boxGeo(stripeW - 0.01, 0.07, 0.72), sm);
+        slat.position.set(sx, awningY, awningZ);
+        slat.rotation.x = awningTilt;
+        slat.castShadow = true;
+        grp.add(slat);
+        const valance = new THREE.Mesh(this._boxGeo(stripeW - 0.01, 0.15, 0.05), sm);
+        valance.position.set(sx, awningY - 0.14, frontFaceSign * (frontZ + 0.7));
+        grp.add(valance);
+      }
+      const awningBar = new THREE.Mesh(this._boxGeo(awningW + 0.1, 0.08, 0.08), trimMat);
+      awningBar.position.set(0, awningY + 0.08, frontFaceSign * (frontZ + 0.04));
+      grp.add(awningBar);
+
+      // Display bay window on the non-door side of the storefront facade
+      const baySide = doorOffsetX >= 0 ? -1 : 1;
+      const bayX = baySide * Math.min(width * 0.26, Math.max(0.85, width * 0.5 - 1.15));
+      if (Math.abs(bayX - doorOffsetX) >= 1.1) {
+        const bayW = Math.min(1.65, width * 0.38);
+        const bayBase = new THREE.Mesh(this._boxGeo(bayW + 0.2, 0.12, 0.36), sillMat);
+        bayBase.position.set(bayX, plinthHeight + 0.34, frontFaceSign * (frontZ + 0.14));
+        grp.add(bayBase);
+        const bayFrame = new THREE.Mesh(this._boxGeo(bayW + 0.16, 1.02, 0.28), trimMat);
+        bayFrame.position.set(bayX, plinthHeight + 0.9, frontFaceSign * (frontZ + 0.12));
+        grp.add(bayFrame);
+        const bayGlass = new THREE.Mesh(this._boxGeo(bayW - 0.06, 0.86, 0.06), warmBayMat);
+        bayGlass.position.set(bayX, plinthHeight + 0.9, frontFaceSign * (frontZ + 0.24));
+        grp.add(bayGlass);
+        const bayMullion = new THREE.Mesh(this._boxGeo(0.06, 0.88, 0.09), trimMat);
+        bayMullion.position.set(bayX, plinthHeight + 0.9, frontFaceSign * (frontZ + 0.245));
+        grp.add(bayMullion);
+        const bayCap = new THREE.Mesh(this._boxGeo(bayW + 0.24, 0.1, 0.38), roofMat);
+        bayCap.position.set(bayX, plinthHeight + 1.44, frontFaceSign * (frontZ + 0.15));
+        grp.add(bayCap);
+      }
+
+      // Bicycle crest sign mounted above the awning on the storefront fascia
+      const signGrp = new THREE.Group();
+      signGrp.position.set(0, roofY - 0.02, frontFaceSign * (frontZ + 0.24));
+      signGrp.rotation.y = frontFaceRotY;
+      const signBacking = new THREE.Mesh(this._boxGeo(1.76, 0.68, 0.12), trimMat);
+      signGrp.add(signBacking);
+      const signTrim = new THREE.Mesh(this._boxGeo(1.84, 0.76, 0.08), roofMat);
+      signTrim.position.z = -0.02;
+      signGrp.add(signTrim);
+      const signField = new THREE.Mesh(this._boxGeo(1.58, 0.52, 0.05), whiteMat);
+      signField.position.z = 0.05;
+      signGrp.add(signField);
+      const torusGeo = this._cachedGeo('bikeShop:wheel', () => new THREE.TorusGeometry(0.16, 0.032, 6, 12));
+      for (const wx of [-0.34, 0.34]) {
+        const wh = new THREE.Mesh(torusGeo, wheelMat);
+        wh.position.set(wx, -0.04, 0.095);
+        signGrp.add(wh);
+        const hub = new THREE.Mesh(this._boxGeo(0.06, 0.06, 0.05), bikeFrameMat);
+        hub.position.set(wx, -0.04, 0.095);
+        signGrp.add(hub);
+      }
+      const topTube = new THREE.Mesh(this._boxGeo(0.46, 0.05, 0.04), stripeRedMat);
+      topTube.position.set(0.0, 0.08, 0.1);
+      signGrp.add(topTube);
+      const seatPost = new THREE.Mesh(this._boxGeo(0.05, 0.24, 0.04), stripeRedMat);
+      seatPost.position.set(-0.14, 0.07, 0.1);
+      seatPost.rotation.z = 0.25;
+      signGrp.add(seatPost);
+      const downTube = new THREE.Mesh(this._boxGeo(0.05, 0.3, 0.04), stripeRedMat);
+      downTube.position.set(0.16, 0.06, 0.1);
+      downTube.rotation.z = 0.45;
+      signGrp.add(downTube);
+      const saddle = new THREE.Mesh(this._boxGeo(0.16, 0.045, 0.05), wheelMat);
+      saddle.position.set(-0.18, 0.2, 0.1);
+      signGrp.add(saddle);
+      const handlebar = new THREE.Mesh(this._boxGeo(0.16, 0.04, 0.05), bikeFrameMat);
+      handlebar.position.set(0.24, 0.2, 0.1);
+      signGrp.add(handlebar);
+      grp.add(signGrp);
     } else if (style === 'arcade') {
       // Retro neon entertainment hall: marquee canopy aligned to doorOffsetX + neon bands + rooftop crown sign
       const neonGold = this._stdMat(0xfacc15, { emissive: 0xf59e0b, emissiveIntensity: 0.9, roughness: 0.25 });
@@ -5169,16 +5603,23 @@ uniform float uGrassSwayAmp;`
       parapet.position.y = roofY + 0.13;
       grp.add(parapet);
 
-      const crownSign = new THREE.Mesh(this._boxGeo(2.4, 0.72, 0.22), trimMat);
-      crownSign.position.set(0, roofY + 0.62, frontFaceSign * frontZ * 0.62);
+      const crownSign = new THREE.Mesh(this._boxGeo(3.2, 0.88, 0.24), trimMat);
+      crownSign.position.set(0, roofY + 0.68, frontFaceSign * frontZ * 0.62);
       grp.add(crownSign);
-      const crownFace = new THREE.Mesh(this._boxGeo(2.14, 0.5, 0.25), neonPink);
-      crownFace.position.set(0, roofY + 0.62, frontFaceSign * frontZ * 0.62);
-      grp.add(crownFace);
-      const crownStar = new THREE.Mesh(this._boxGeo(0.36, 0.36, 0.28), neonGold);
-      crownStar.position.set(0, roofY + 0.62, frontFaceSign * frontZ * 0.62);
-      crownStar.rotation.z = Math.PI * 0.25;
-      grp.add(crownStar);
+      if (typeof document !== 'undefined') {
+        const marqueeMat = getJoeBuildingSignMaterial(signKind === 'prize' ? 'prize' : 'corner');
+        if (!this._joeNeonMarqueeMats.includes(marqueeMat)) {
+          this._joeNeonMarqueeMats.push(marqueeMat);
+        }
+        const marqueeFace = new THREE.Mesh(new THREE.PlaneGeometry(3.04, 0.76), marqueeMat);
+        marqueeFace.position.set(0, roofY + 0.68, frontFaceSign * (frontZ * 0.62 + 0.13));
+        if (frontFaceSign < 0) marqueeFace.rotation.y = Math.PI;
+        grp.add(marqueeFace);
+      } else {
+        const crownFace = new THREE.Mesh(this._boxGeo(2.9, 0.6, 0.25), neonPink);
+        crownFace.position.set(0, roofY + 0.68, frontFaceSign * frontZ * 0.62);
+        grp.add(crownFace);
+      }
     } else if (style === 'hq' || style === 'dept' || style === 'dept_wing') {
       // Corporate skyscraper / Celadon Dept Store crown, blue/cyan neon trim & rooftop features
       const isDept = style === 'dept' || style === 'dept_wing';
@@ -5229,13 +5670,31 @@ uniform float uGrassSwayAmp;`
         pentRoof.position.set(0, roofY + 1.42, -depth * 0.12);
         pentRoof.castShadow = true;
         grp.add(pentRoof);
-        const deptBanner = new THREE.Mesh(this._boxGeo(3.4, 0.62, 0.2), roofMat);
-        deptBanner.position.set(0, roofY + 0.85, frontFaceSign * (frontZ * 0.62));
+        const deptBanner = new THREE.Mesh(this._boxGeo(3.6, 0.72, 0.22), roofMat);
+        deptBanner.position.set(0, roofY + 0.88, frontFaceSign * (frontZ * 0.62));
         grp.add(deptBanner);
-        const deptBannerFace = new THREE.Mesh(this._boxGeo(3.1, 0.4, 0.22), accentGlow);
-        deptBannerFace.position.set(0, roofY + 0.85, frontFaceSign * (frontZ * 0.62));
-        grp.add(deptBannerFace);
+        if (typeof document !== 'undefined') {
+          const deptFace = new THREE.Mesh(new THREE.PlaneGeometry(3.42, 0.62), getJoeBuildingSignMaterial('dept'));
+          deptFace.position.set(0, roofY + 0.88, frontFaceSign * (frontZ * 0.62 + 0.12));
+          if (frontFaceSign < 0) deptFace.rotation.y = Math.PI;
+          grp.add(deptFace);
+        } else {
+          const deptBannerFace = new THREE.Mesh(this._boxGeo(3.1, 0.4, 0.22), accentGlow);
+          deptBannerFace.position.set(0, roofY + 0.85, frontFaceSign * (frontZ * 0.62));
+          grp.add(deptBannerFace);
+        }
       } else {
+        // Silph Joe Co. rooftop skyscraper sign
+        if (signKind === 'silph' && typeof document !== 'undefined') {
+          const silphBack = new THREE.Mesh(this._boxGeo(4.1, 1.06, 0.26), trimMat);
+          silphBack.position.set(0, roofY + 0.96, frontFaceSign * (frontZ * 0.74));
+          grp.add(silphBack);
+          const silphMat = getJoeBuildingSignMaterial('silph');
+          const silphFace = new THREE.Mesh(new THREE.PlaneGeometry(3.88, 0.94), silphMat);
+          silphFace.position.set(0, roofY + 0.96, frontFaceSign * (frontZ * 0.74 + 0.145));
+          if (frontFaceSign < 0) silphFace.rotation.y = Math.PI;
+          grp.add(silphFace);
+        }
         // Helipad
         const heliGeo = this._cachedGeo('hq:helipad', () => new THREE.CylinderGeometry(1.05, 1.05, 0.08, 16));
         const heli = new THREE.Mesh(heliGeo, padMat);
@@ -5265,7 +5724,25 @@ uniform float uGrassSwayAmp;`
         }
       }
     } else if (style === 'league') {
-      // Grand Pokemon League palace: portico aligned to doorOffsetX, domed pavilion & royal banners
+      // Grand Copollamon League palace: portico aligned to doorOffsetX, domed pavilion & royal banners
+      for (const side of [-1, 1]) {
+        const pen = createJoePennant({
+          x: x + side * (width * 0.44),
+          y: baseY + roofY + 0.22,
+          z: z + frontFaceSign * (frontZ * 0.76),
+          color: 0x4f46e5,
+          accentColor: 0xfacc15,
+          height: 2.0,
+          phase: side * 0.7,
+          boxGeo: this._boxGeo.bind(this),
+          cachedGeo: this._cachedGeo.bind(this),
+          stdMat: this._stdMat.bind(this),
+        });
+        if (pen) {
+          this.group.add(pen.grp);
+          this._animatedPennants.push(pen);
+        }
+      }
       const leaguePortico = new THREE.Group();
       leaguePortico.position.set(doorOffsetX, 0, 0);
       leaguePortico.rotation.y = frontFaceRotY;
@@ -5384,6 +5861,141 @@ uniform float uGrassSwayAmp;`
         this.obstacles.push({ x, z, radius: obstacleRadius });
       }
     }
+  }
+
+  // Non-blocking low-poly wooden framing, corner stakes & stacked timber planks
+  // decorating the bare grey foundation tiles of Vermilion City's Machop construction lot.
+  _buildVermilionConstructionLot() {
+    const c0 = tileToWorld(248, 186);
+    const c1 = tileToWorld(251, 189);
+    const cx = (c0.x + c1.x) * 0.5;
+    const cz = (c0.z + c1.z) * 0.5;
+    const baseY = getEffectiveGroundHeight(cx, cz);
+
+    const lotW = 3 * TILE_SIZE + 0.8;
+    const lotD = 3 * TILE_SIZE + 0.8;
+    const hw = lotW * 0.5;
+    const hd = lotD * 0.5;
+
+    const timberDark = this._stdMat(0x7c4d27, { flatShading: true, roughness: 0.88 });
+    const timberWarm = this._stdMat(0xb57d47, { flatShading: true, roughness: 0.82 });
+    const plankLight = this._stdMat(0xd4a36a, { flatShading: true, roughness: 0.8 });
+    const stakePaint = this._stdMat(0xdc2626, { flatShading: true, roughness: 0.72 });
+    const stringMat = this._stdMat(0xfef08a, { roughness: 0.65 });
+    const concreteMat = this._stdMat(0x94a3b8, { flatShading: true, roughness: 0.92 });
+
+    const grp = new THREE.Group();
+    grp.position.set(cx, baseY, cz);
+
+    // Subtle foundation perimeter curb stones
+    for (const sz of [-1, 1]) {
+      const curbZ = new THREE.Mesh(this._boxGeo(lotW + 0.25, 0.08, 0.22), concreteMat);
+      curbZ.position.set(0, 0.02, sz * hd);
+      curbZ.receiveShadow = true;
+      grp.add(curbZ);
+    }
+    for (const sx of [-1, 1]) {
+      const curbX = new THREE.Mesh(this._boxGeo(0.22, 0.08, lotD + 0.25), concreteMat);
+      curbX.position.set(sx * hw, 0.02, 0);
+      curbX.receiveShadow = true;
+      grp.add(curbX);
+    }
+
+    // Corner wooden stakes with red safety caps + low string lines along N/E/S sides
+    const corners = [
+      [-hw, -hd],
+      [hw, -hd],
+      [hw, hd],
+      [-hw, hd],
+    ];
+    for (const [px, pz] of corners) {
+      const stake = new THREE.Mesh(this._boxGeo(0.14, 0.86, 0.14), timberDark);
+      stake.position.set(px, 0.43, pz);
+      stake.castShadow = true;
+      grp.add(stake);
+      const cap = new THREE.Mesh(this._boxGeo(0.18, 0.12, 0.18), stakePaint);
+      cap.position.set(px, 0.88, pz);
+      grp.add(cap);
+    }
+    // Safety string lines around north & east edges (leaving front open for clear walking)
+    const northLine = new THREE.Mesh(this._boxGeo(lotW, 0.04, 0.04), stringMat);
+    northLine.position.set(0, 0.68, -hd);
+    grp.add(northLine);
+    const eastLine = new THREE.Mesh(this._boxGeo(0.04, 0.04, lotD), stringMat);
+    eastLine.position.set(hw, 0.68, 0);
+    grp.add(eastLine);
+
+    // Partially raised wooden post-and-beam structural frame at the north edge
+    const postXs = [-hw + 0.35, -0.55, 0.85, hw - 0.35];
+    for (const px of postXs) {
+      const post = new THREE.Mesh(this._boxGeo(0.18, 2.05, 0.18), timberWarm);
+      post.position.set(px, 1.02, -hd + 0.32);
+      post.castShadow = true;
+      grp.add(post);
+      const foot = new THREE.Mesh(this._boxGeo(0.32, 0.14, 0.32), concreteMat);
+      foot.position.set(px, 0.07, -hd + 0.32);
+      grp.add(foot);
+    }
+    const topBeam = new THREE.Mesh(this._boxGeo(lotW - 0.5, 0.18, 0.2), timberDark);
+    topBeam.position.set(0, 2.02, -hd + 0.32);
+    topBeam.castShadow = true;
+    grp.add(topBeam);
+    // Diagonal timber braces on outer bays
+    for (const side of [-1, 1]) {
+      const brace = new THREE.Mesh(this._boxGeo(0.1, 0.95, 0.1), timberWarm);
+      brace.position.set(side * (hw - 0.72), 1.62, -hd + 0.32);
+      brace.rotation.z = side * 0.72;
+      grp.add(brace);
+    }
+    // Partial side rafters projecting forward over the north edge
+    for (const rx of [-hw + 0.35, hw - 0.35]) {
+      const rPost = new THREE.Mesh(this._boxGeo(0.18, 1.68, 0.18), timberWarm);
+      rPost.position.set(rx, 0.84, -hd + 1.55);
+      rPost.castShadow = true;
+      grp.add(rPost);
+      const rafter = new THREE.Mesh(this._boxGeo(0.16, 0.16, 1.65), timberDark);
+      rafter.position.set(rx, 1.85, -hd + 0.96);
+      rafter.rotation.x = 0.22;
+      grp.add(rafter);
+    }
+
+    // Stacked timber planks neatly off the southwest corner of the foundation
+    const stackGrp = new THREE.Group();
+    stackGrp.position.set(-hw + 0.95, 0, hd - 0.55);
+    stackGrp.rotation.y = 0.18;
+    for (const bx of [-0.55, 0.55]) {
+      const sleeper = new THREE.Mesh(this._boxGeo(0.14, 0.1, 0.68), timberDark);
+      sleeper.position.set(bx, 0.05, 0);
+      stackGrp.add(sleeper);
+    }
+    for (let layer = 0; layer < 4; layer++) {
+      for (let row = 0; row < 3; row++) {
+        const len = 1.65 + ((layer + row) % 2) * 0.22;
+        const plank = new THREE.Mesh(
+          this._boxGeo(len, 0.08, 0.18),
+          (layer + row) % 2 === 0 ? plankLight : timberWarm
+        );
+        plank.position.set(0, 0.14 + layer * 0.09, (row - 1) * 0.21);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        stackGrp.add(plank);
+      }
+    }
+    grp.add(stackGrp);
+
+    // Second low pile of short lumber blocks & a small sawhorse near the east side
+    const blockGrp = new THREE.Group();
+    blockGrp.position.set(hw - 0.72, 0, 0.45);
+    blockGrp.rotation.y = -0.35;
+    for (let i = 0; i < 3; i++) {
+      const beam = new THREE.Mesh(this._boxGeo(0.22, 0.2, 1.25), i === 2 ? plankLight : timberWarm);
+      beam.position.set((i % 2 - 0.5) * 0.28, 0.1 + Math.floor(i / 2) * 0.2, 0);
+      beam.castShadow = true;
+      blockGrp.add(beam);
+    }
+    grp.add(blockGrp);
+
+    this._registerStaticGroup(grp, cx, cz, 5);
   }
 
   _buildDoorMats() {
@@ -6514,7 +7126,13 @@ uniform float uGrassSwayAmp;`
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) strafe += 1;
 
       const sprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-      const moveSpeed = this.bikeActive ? 11.6 : sprinting ? 9.6 : 6.2;
+      const moveSpeed = this.surfActive
+        ? RED_OVERWORLD_WALK_SPEED
+        : this.bikeActive
+          ? RED_OVERWORLD_BIKE_SPEED
+          : sprinting
+            ? RED_OVERWORLD_SPRINT_SPEED
+            : RED_OVERWORLD_WALK_SPEED;
 
       const camFwdX = -Math.sin(this.cameraYaw);
       const camFwdZ = -Math.cos(this.cameraYaw);
@@ -6586,7 +7204,7 @@ uniform float uGrassSwayAmp;`
             endY: getEffectiveGroundHeight(landTarget.x, landTarget.z, this.surfActive),
             endZ: landTarget.z,
             t: 0,
-            duration: 0.42,
+            duration: 0.52,
           };
           this.trainerYaw = Math.atan2(fx, fz);
           this.trainer.play('Run', { timeScale: 1.15 });
@@ -6753,10 +7371,10 @@ uniform float uGrassSwayAmp;`
             encounterZone = this._getGrassPatchAt(this.trainerPos.x, this.trainerPos.z)?.zone || null;
           }
 
-          if (encounterZone && movedDist > 0 && this.repelSteps > 0) {
+          if (movedDist > 0 && this.repelSteps > 0) {
             this.repelStepAccum += movedDist;
-            while (this.repelStepAccum >= 1.8 && this.repelSteps > 0) {
-              this.repelStepAccum -= 1.8;
+            while (this.repelStepAccum >= TILE_SIZE && this.repelSteps > 0) {
+              this.repelStepAccum -= TILE_SIZE;
               this.repelSteps = Math.max(0, this.repelSteps - 1);
               this.callbacks.onRepelStep?.(this.repelSteps);
               if (this.repelSteps === 0) {
@@ -6849,6 +7467,27 @@ uniform float uGrassSwayAmp;`
     if (this.legendaryRing && this.legendaryRing.visible) {
       const pulse = 1 + Math.sin(elapsed * 2.8) * 0.08;
       this.legendaryRing.scale.set(pulse, pulse, 1);
+    }
+
+    // Subtle zero-allocation animations: fluttering "J" pennants, neon marquee pulse, drifting Joe cloud
+    if (this._animatedPennants.length > 0) {
+      for (let i = 0; i < this._animatedPennants.length; i++) {
+        const pen = this._animatedPennants[i];
+        pen.pivot.rotation.y = Math.sin(elapsed * 3.8 + pen.phase) * 0.34;
+      }
+    }
+    if (this._joeNeonMarqueeMats.length > 0) {
+      const neonGlow = 0.78 + Math.sin(elapsed * 4.2) * 0.28;
+      for (let i = 0; i < this._joeNeonMarqueeMats.length; i++) {
+        this._joeNeonMarqueeMats[i].emissiveIntensity = neonGlow;
+      }
+    }
+    if (this._joeSkyCloud) {
+      const cl = this._joeSkyCloud;
+      let cx = cl.grp.position.x + cl.speed * dt;
+      if (cx > cl.maxX) cx = cl.minX;
+      cl.grp.position.x = cx;
+      cl.grp.position.y = cl.baseY + Math.sin(elapsed * 0.25) * 0.9;
     }
 
     // Check building Door Mats
@@ -6980,7 +7619,7 @@ uniform float uGrassSwayAmp;`
     if (zTx !== this._lastZoneTx || zTz !== this._lastZoneTz) {
       this._lastZoneTx = zTx;
       this._lastZoneTz = zTz;
-      this._lastZoneLabel = getPokeredMapAt(zTx, zTz)?.name || 'Kanto Region';
+      this._lastZoneLabel = getPokeredMapAt(zTx, zTz)?.name || 'Copolla Region';
     }
     const zoneLabel = this._lastZoneLabel;
     if (zoneLabel !== this.currentZoneName) {
@@ -7416,7 +8055,7 @@ uniform float uGrassSwayAmp;`
     this._trainerApproach = {
       trainerEntity: t,
       phase: 'alert',
-      timer: 0.52,
+      timer: 1.0,
       walkTimer: 0,
     };
   }
@@ -7781,7 +8420,7 @@ uniform float uGrassSwayAmp;`
 
   _computeZoneLabel(_activeZone) {
     const { tx, tz } = worldToTile(this.trainerPos.x, this.trainerPos.z);
-    return getPokeredMapAt(tx, tz)?.name || 'Kanto Region';
+    return getPokeredMapAt(tx, tz)?.name || 'Copolla Region';
   }
 
   _getGrassPatchAt(x, z) {
