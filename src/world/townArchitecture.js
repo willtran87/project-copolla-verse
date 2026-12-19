@@ -1380,10 +1380,47 @@ export function buildDetailedGateArches({
     roughness: 0.22,
   });
   const ironMat = stdMat(0x1e293b, { roughness: 0.45, metalness: 0.55 });
+  const portalVoidMat = stdMat(0x0b101b, { flatShading: true, roughness: 0.98 });
+  const portalCheekMat = stdMat(0x151c2c, { flatShading: true, roughness: 0.94 });
+  const thresholdGlowMat = stdMat(0xfde68a, {
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.48,
+    roughness: 0.4,
+  });
+  const soffitGlowMat = stdMat(0xfef08a, {
+    emissive: 0xd97706,
+    emissiveIntensity: 0.36,
+    roughness: 0.35,
+  });
+  const thresholdWashMat = stdMat(0xfbbf24, {
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.24,
+    transparent: true,
+    opacity: 0.26,
+    roughness: 0.55,
+  });
+  thresholdWashMat.depthWrite = false;
 
   const getGeo = (key, factory) => (cachedGeo ? cachedGeo(key, factory) : factory());
   const chamferPillarGeo = getGeo('gateArch:chamferPillar', () => createUnitChamferPillarGeo(0.16));
   const hippedRoofGeo = getGeo('gateArch:hippedRoof', () => createUnitHippedRoofGeo(0.28, 0.04));
+  // Segmental arch spandrel geometry (normalized 1m wide; single non-self-intersecting shape, no holes)
+  // With position.y = 0.04: shoulders sit at y = 2.62m (>= 2.6m headroom), apex at 2.78m, outer top at 2.82m.
+  const archSpandrelGeo = getGeo('gateArch:spandrel', () => {
+    const s = new THREE.Shape();
+    s.moveTo(-0.5, 2.58);
+    s.quadraticCurveTo(0, 2.90, 0.5, 2.58);
+    s.lineTo(0.5, 2.78);
+    s.lineTo(-0.5, 2.78);
+    s.closePath();
+    const geo = new THREE.ExtrudeGeometry(s, {
+      depth: 0.26,
+      bevelEnabled: false,
+      curveSegments: 10,
+    });
+    geo.translate(0, 0, -0.13);
+    return geo;
+  });
 
   for (const arch of POKERED_GATE_ARCHES) {
     if (!Array.isArray(arch.tiles) || arch.tiles.length === 0) continue;
@@ -1446,6 +1483,37 @@ export function buildDetailedGateArches({
       const keystone = new THREE.Mesh(boxGeo(0.42, 0.28, 0.44), stoneMat);
       keystone.position.set(0, 2.88, mouthZ + sz * 0.1);
       grp.add(keystone);
+
+      // Dark recessed entrance arch cutout (backing + inner jamb cheeks + upper soffit & segmental arch spandrel)
+      // Keeps >= 2.60m headroom across the entire doorway opening while reading unmistakably from the elevated camera.
+      const recessZ = mouthZ - sz * 0.14;
+      const portalBack = new THREE.Mesh(boxGeo(passW + 0.04, 2.74, 0.16), portalVoidMat);
+      portalBack.position.set(0, 1.40, recessZ - sz * 0.08);
+      grp.add(portalBack);
+
+      const portalSoffit = new THREE.Mesh(boxGeo(passW + 0.04, 0.14, 0.36), portalCheekMat);
+      portalSoffit.position.set(0, 2.71, recessZ + sz * 0.06);
+      grp.add(portalSoffit);
+
+      const archSpandrel = new THREE.Mesh(archSpandrelGeo, trimMat);
+      archSpandrel.scale.set(passW + 0.06, 1, 1);
+      archSpandrel.position.set(0, 0.04, mouthZ + sz * 0.02);
+      grp.add(archSpandrel);
+
+      for (const side of [-1, 1]) {
+        const innerCheek = new THREE.Mesh(boxGeo(0.10, 2.72, 0.36), portalCheekMat);
+        innerCheek.position.set(side * (passW * 0.5 - 0.03), 1.40, recessZ + sz * 0.06);
+        grp.add(innerCheek);
+      }
+
+      // Subtle warm archway threshold glow bar tucked inside the doorway sill + faint warm upper soffit rim light
+      const thresholdGlowBar = new THREE.Mesh(boxGeo(passW - 0.18, 0.022, 0.12), thresholdGlowMat);
+      thresholdGlowBar.position.set(0, 0.052, mouthZ - sz * 0.02);
+      grp.add(thresholdGlowBar);
+
+      const soffitGlowBar = new THREE.Mesh(boxGeo(passW - 0.42, 0.04, 0.09), soffitGlowMat);
+      soffitGlowBar.position.set(0, 2.63, recessZ + sz * 0.04);
+      grp.add(soffitGlowBar);
     }
 
     // 2. Stepped stone plinths + chamfered brick pillars + pillar capitals + mouth lanterns
@@ -1607,6 +1675,14 @@ export function buildDetailedGateArches({
     }
 
     mergeStaticGroupMeshes(grp);
+    // Soft transparent warm threshold floor spill added after static opaque merge (prevents z-fighting/batch breaks)
+    const washGeo = getGeo(`gateArch:wash:${passW.toFixed(2)}`, () => boxGeo(passW - 0.06, 0.012, 0.44));
+    for (const sz of [-1, 1]) {
+      const mouthZ = sz * (passLen * 0.5);
+      const wash = new THREE.Mesh(washGeo, thresholdWashMat);
+      wash.position.set(0, 0.048, mouthZ + sz * 0.10);
+      grp.add(wash);
+    }
     if (typeof document !== 'undefined') {
       const bannerInfo = getGateBannerSpec(arch);
       const bannerMat = getGateBannerMaterial(bannerInfo.text, bannerInfo.theme);
@@ -1683,7 +1759,7 @@ function drawProceduralJoeFace(ctx, cx, cy, r) {
 }
 
 /**
- * Lazily loads `${import.meta.env.BASE_URL}models/joe_face_portrait.png` once per module
+ * Lazily loads `${import.meta.env.BASE_URL}models/portraits/prof_joe.webp` once per module
  * and notifies subscribers once ready so canvas textures can redraw & set `needsUpdate = true`.
  */
 export function ensureJoePortraitLoaded(onReady) {
@@ -1708,7 +1784,7 @@ export function ensureJoePortraitLoaded(onReady) {
     img.onerror = () => {
       _joePortraitCallbacks.length = 0;
     };
-    img.src = `${import.meta.env.BASE_URL}models/joe_face_portrait.png`;
+    img.src = `${import.meta.env.BASE_URL}models/portraits/prof_joe.webp`;
   }
   return null;
 }
@@ -1754,7 +1830,7 @@ const GATE_BANNER_THEMES = {
 
 function getGateBannerSpec(arch) {
   if (arch?.id && GATE_BANNER_BY_ID[arch.id]) return GATE_BANNER_BY_ID[arch.id];
-  return { text: 'KANTO JOE GATE', theme: 'royal' };
+  return { text: 'COPOLLA JOE GATE', theme: 'royal' };
 }
 
 function getGateBannerMaterial(text, theme = 'royal') {
@@ -1794,6 +1870,7 @@ function getGateBannerMaterial(text, theme = 'royal') {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 4;
   tex.needsUpdate = true;
   const mat = new THREE.MeshBasicMaterial({ map: tex });
   _joeSignMatCache.set(key, mat);
@@ -1971,6 +2048,7 @@ export function getJoeBuildingSignMaterial(kind) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 4;
   tex.needsUpdate = true;
 
   let mat;

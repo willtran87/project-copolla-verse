@@ -351,6 +351,7 @@ function buildGridChunkGeometry({
   iz0,
   iz1,
   computeTriShade = null,
+  shouldEmitQuad = null,
 }) {
   const cols = segX + 1;
   const segW = width / segX;
@@ -360,7 +361,16 @@ function buildGridChunkGeometry({
 
   const cellX = ix1 - ix0;
   const cellZ = iz1 - iz0;
-  const vertCount = cellX * cellZ * 6;
+  let quadCount = cellX * cellZ;
+  if (shouldEmitQuad) {
+    quadCount = 0;
+    for (let gz = iz0; gz < iz1; gz++) {
+      for (let gx = ix0; gx < ix1; gx++) {
+        if (shouldEmitQuad(gx, gz)) quadCount++;
+      }
+    }
+  }
+  const vertCount = quadCount * 6;
   const positions = new Float32Array(vertCount * 3);
   const uvs = new Float32Array(vertCount * 2);
   const colors = computeTriShade ? new Float32Array(vertCount * 3) : null;
@@ -412,6 +422,7 @@ function buildGridChunkGeometry({
 
   for (let gz = iz0; gz < iz1; gz++) {
     for (let gx = ix0; gx < ix1; gx++) {
+      if (shouldEmitQuad && !shouldEmitQuad(gx, gz)) continue;
       writeTri(gx, gz, gx, gz + 1, gx + 1, gz);
       writeTri(gx, gz + 1, gx + 1, gz + 1, gx + 1, gz);
     }
@@ -1459,67 +1470,77 @@ export function buildPokeredWaterMesh({
     return oceanVoid[tz * POKERED_W + tx] === 1;
   };
 
-  // Compute exact Euclidean distance-to-land field (in tiles) across POKERED_W x POKERED_H
+  // Compute exact Euclidean distance fields (in tiles) across POKERED_W x POKERED_H
   const count = POKERED_W * POKERED_H;
-  const distSq = new Float32Array(count);
-  const seedX = new Int16Array(count);
-  const seedZ = new Int16Array(count);
-  distSq.fill(1e9);
-  seedX.fill(-1);
-  seedZ.fill(-1);
+  const computeDistFieldSq = (isSeed) => {
+    const distSq = new Float32Array(count);
+    const seedX = new Int16Array(count);
+    const seedZ = new Int16Array(count);
+    distSq.fill(1e9);
+    seedX.fill(-1);
+    seedZ.fill(-1);
 
-  for (let tz = 0; tz < POKERED_H; tz++) {
-    for (let tx = 0; tx < POKERED_W; tx++) {
-      if (!isWaterOrOceanVoid(tx, tz)) {
-        const i = tz * POKERED_W + tx;
-        distSq[i] = 0;
-        seedX[i] = tx;
-        seedZ[i] = tz;
+    for (let tz = 0; tz < POKERED_H; tz++) {
+      for (let tx = 0; tx < POKERED_W; tx++) {
+        if (isSeed(tx, tz)) {
+          const i = tz * POKERED_W + tx;
+          distSq[i] = 0;
+          seedX[i] = tx;
+          seedZ[i] = tz;
+        }
       }
     }
-  }
 
-  const relax = (tx, tz, nx, nz) => {
-    if (nx < 0 || nx >= POKERED_W || nz < 0 || nz >= POKERED_H) return;
-    const ni = nz * POKERED_W + nx;
-    const sx = seedX[ni];
-    if (sx < 0) return;
-    const sz = seedZ[ni];
-    const d2 = (tx - sx) * (tx - sx) + (tz - sz) * (tz - sz);
-    const i = tz * POKERED_W + tx;
-    if (d2 < distSq[i]) {
-      distSq[i] = d2;
-      seedX[i] = sx;
-      seedZ[i] = sz;
+    const relax = (tx, tz, nx, nz) => {
+      if (nx < 0 || nx >= POKERED_W || nz < 0 || nz >= POKERED_H) return;
+      const ni = nz * POKERED_W + nx;
+      const sx = seedX[ni];
+      if (sx < 0) return;
+      const sz = seedZ[ni];
+      const d2 = (tx - sx) * (tx - sx) + (tz - sz) * (tz - sz);
+      const i = tz * POKERED_W + tx;
+      if (d2 < distSq[i]) {
+        distSq[i] = d2;
+        seedX[i] = sx;
+        seedZ[i] = sz;
+      }
+    };
+
+    for (let tz = 0; tz < POKERED_H; tz++) {
+      for (let tx = 0; tx < POKERED_W; tx++) {
+        relax(tx, tz, tx - 1, tz);
+        relax(tx, tz, tx, tz - 1);
+        relax(tx, tz, tx - 1, tz - 1);
+        relax(tx, tz, tx + 1, tz - 1);
+      }
     }
+    for (let tz = POKERED_H - 1; tz >= 0; tz--) {
+      for (let tx = POKERED_W - 1; tx >= 0; tx--) {
+        relax(tx, tz, tx + 1, tz);
+        relax(tx, tz, tx, tz + 1);
+        relax(tx, tz, tx + 1, tz + 1);
+        relax(tx, tz, tx - 1, tz + 1);
+      }
+    }
+    return distSq;
   };
 
-  for (let tz = 0; tz < POKERED_H; tz++) {
-    for (let tx = 0; tx < POKERED_W; tx++) {
-      relax(tx, tz, tx - 1, tz);
-      relax(tx, tz, tx, tz - 1);
-      relax(tx, tz, tx - 1, tz - 1);
-      relax(tx, tz, tx + 1, tz - 1);
-    }
-  }
-  for (let tz = POKERED_H - 1; tz >= 0; tz--) {
-    for (let tx = POKERED_W - 1; tx >= 0; tx--) {
-      relax(tx, tz, tx + 1, tz);
-      relax(tx, tz, tx, tz + 1);
-      relax(tx, tz, tx + 1, tz + 1);
-      relax(tx, tz, tx - 1, tz + 1);
-    }
-  }
+  const distToLandSq = computeDistFieldSq((tx, tz) => !isWaterOrOceanVoid(tx, tz));
+  const distToWaterSq = computeDistFieldSq((tx, tz) => isWaterOrOceanVoid(tx, tz));
 
   const distBytes = new Uint8Array(count * 4);
+  const distToWaterBytes = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
-    const d = Math.sqrt(distSq[i]);
+    const d = Math.sqrt(distToLandSq[i]);
     const enc = Math.min(255, Math.max(0, Math.round(d * 16)));
     const b = i * 4;
     distBytes[b] = enc;
     distBytes[b + 1] = enc;
     distBytes[b + 2] = enc;
     distBytes[b + 3] = 255;
+
+    const dw = Math.sqrt(distToWaterSq[i]);
+    distToWaterBytes[i] = Math.min(255, Math.max(0, Math.round(dw * 16)));
   }
 
   const waterDistTex = new THREE.DataTexture(
@@ -1644,6 +1665,24 @@ vec3 waterSrgbToLin(vec3 c) {
   const halfW = width * 0.5;
   const halfH = depth * 0.5;
 
+  const sampleWaterDistByte = (gx, gz) => {
+    const wx = gx * segW - halfW;
+    const wz = gz * segH - halfH;
+    const tx = Math.floor((wx + worldW * 0.5) / TILE_SIZE);
+    const tz = Math.floor((wz + worldH * 0.5) / TILE_SIZE);
+    if (tx < 0 || tx >= POKERED_W || tz < 0 || tz >= POKERED_H) return 0;
+    return distToWaterBytes[tz * POKERED_W + tx];
+  };
+
+  // Skip dry-inland water quads whose 4 corners and center are all >= 2.0 tiles (distBytes >= 32)
+  // from any water/oceanVoid tile, preserving a full 2-tile coastal skirt beneath shoreline slopes.
+  const shouldEmitWaterQuad = (ix, iz) =>
+    sampleWaterDistByte(ix, iz) < 32 ||
+    sampleWaterDistByte(ix + 1, iz) < 32 ||
+    sampleWaterDistByte(ix, iz + 1) < 32 ||
+    sampleWaterDistByte(ix + 1, iz + 1) < 32 ||
+    sampleWaterDistByte(ix + 0.5, iz + 0.5) < 32;
+
   for (let cz = 0; cz < chunksZ; cz++) {
     const iz0 = Math.floor((cz * segZ) / chunksZ);
     const iz1 = Math.floor(((cz + 1) * segZ) / chunksZ);
@@ -1682,7 +1721,12 @@ vec3 waterSrgbToLin(vec3 c) {
         iz0,
         iz1,
         computeTriShade,
+        shouldEmitQuad: shouldEmitWaterQuad,
       });
+      if (chunkGeo.getAttribute('position').count === 0) {
+        chunkGeo.dispose();
+        continue;
+      }
       const chunkMesh = new THREE.Mesh(chunkGeo, mat);
       chunkMesh.name = `PokeredWaterChunk_${cx}_${cz}`;
       chunkMesh.receiveShadow = Boolean(receiveShadow);

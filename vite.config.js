@@ -92,11 +92,26 @@ function devRoutesPlugin() {
   };
 }
 
-const UNREFERENCED_DEV_SHEETS = new Set([
-  'evidence_core.png',
-  'evidence_early.png',
-  'evidence_flagships.png',
-  'evidence_icons.png',
+const ALLOWED_DEV_MODEL_FILES = new Set([
+  'manifest.json',
+  'scale_lineup.webp',
+  'evidence_core_starters.webp',
+  'evidence_flagship_evos.webp',
+  'evidence_title_icons.webp',
+  'evidence_early_dex.webp',
+  'evidence_late_dex.webp',
+  'atlas_001_030.webp',
+  'atlas_031_060.webp',
+  'atlas_061_090.webp',
+  'atlas_091_120.webp',
+  'atlas_121_151.webp',
+  'comparison_showcase_1.webp',
+  'comparison_showcase_2.webp',
+  'comparison_showcase_3.webp',
+  'ref_sheet_001_051.webp',
+  'ref_sheet_052_102.webp',
+  'ref_sheet_103_151.webp',
+  'ref_overhaul_targets.webp',
 ]);
 
 function copyDevViewerAssetsPlugin() {
@@ -110,10 +125,7 @@ function copyDevViewerAssetsPlugin() {
         copyFilesMatching(
           path.resolve(__dirname, 'dev/models'),
           path.join(distDir, 'dev/models'),
-          (name) =>
-            (isNonTempViewerImg(name) || name === 'manifest.json') &&
-            name !== 'index.html' &&
-            !UNREFERENCED_DEV_SHEETS.has(name)
+          (name) => ALLOWED_DEV_MODEL_FILES.has(name)
         ),
         copyFilesMatching(
           path.resolve(__dirname, 'dev/models/refs'),

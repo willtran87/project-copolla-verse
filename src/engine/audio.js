@@ -960,7 +960,7 @@ class SoundEngine {
     if (typeof window === 'undefined' || !this.ctx || this._schedulerId !== null || this.musicMuted || this._isHidden()) return;
     if (!TRACKS[this._playingTrack]) return;
     this._nextNoteTime = Math.max(this._nextNoteTime, this.ctx.currentTime + 0.04);
-    this._schedulerId = setInterval(() => this._tickMusic(), 25);
+    this._schedulerId = setInterval(() => this._tickMusic(), 40);
   }
 
   _bindVoiceCleanup(sources, sharedNodes) {
@@ -988,12 +988,15 @@ class SoundEngine {
   }
 
   _tickMusic() {
-    if (!this.ctx || this.musicMuted || this._isHidden() || !TRACKS[this._playingTrack]) return;
+    if (!this.ctx || this.musicMuted || this._isHidden() || !TRACKS[this._playingTrack]) {
+      this._stopScheduler();
+      return;
+    }
     if (this.ctx.state === 'suspended') return;
     const track = TRACKS[this._playingTrack];
     const totalSteps = track.channels[0].notes.length;
     const loopStart = track.loopStart || 0;
-    const lookAhead = 0.16;
+    const lookAhead = 0.20;
 
     if (this._nextNoteTime < this.ctx.currentTime - 0.25) {
       this._nextNoteTime = this.ctx.currentTime + 0.02;

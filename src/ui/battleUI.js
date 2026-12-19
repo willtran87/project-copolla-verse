@@ -863,10 +863,17 @@ function ensureBattleUiStyles() {
       box-shadow: 0 0 14px rgba(250, 204, 21, 0.72), 2px 2px 0 rgba(24, 24, 24, 0.65);
     }
     .battle-ui .dmg-popup.is-crit .dmg-num {
-      color: #fb7185;
+      color: #fef08a;
       font-size: 21px;
-      border-color: #fb7185;
-      box-shadow: 0 0 16px rgba(251, 113, 133, 0.8), 2px 2px 0 rgba(24, 24, 24, 0.7);
+      border-color: #facc15;
+      box-shadow: 0 0 16px rgba(250, 204, 21, 0.85), 2px 2px 0 rgba(24, 24, 24, 0.72);
+    }
+    .battle-ui .dmg-popup.is-ko .dmg-num {
+      color: #fef9c3;
+      font-size: 23px;
+      border-color: #f59e0b;
+      background: #2b0f0a;
+      box-shadow: 0 0 20px rgba(250, 204, 21, 0.92), 0 0 8px rgba(220, 38, 38, 0.85), 2px 2px 0 rgba(24, 24, 24, 0.8);
     }
     .battle-ui .dmg-popup.is-immune .dmg-num {
       color: #d4d4d8;
@@ -874,15 +881,34 @@ function ensureBattleUiStyles() {
       border-color: #a1a1aa;
     }
     .battle-ui .dmg-crit-tag {
-      background: #cc2929;
-      color: #f8f8f0;
+      background: linear-gradient(180deg, #fef08a 0%, #f59e0b 100%);
+      color: #181818;
       border: 1.5px solid #181818;
-      font-size: 9px;
+      font-size: 9.5px;
       font-weight: 900;
-      padding: 2px 6px;
+      padding: 2px 7px;
       border-radius: 2px;
-      letter-spacing: 0.06em;
-      box-shadow: 2px 2px 0 rgba(24, 24, 24, 0.45);
+      letter-spacing: 0.08em;
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.75), 2px 2px 0 rgba(24, 24, 24, 0.55);
+      animation: battleJoeBadgePop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+    .battle-ui .dmg-ko-tag {
+      background: linear-gradient(180deg, #fef08a 0%, #f59e0b 52%, #dc2626 100%);
+      color: #fffbeb;
+      text-shadow: 1px 1px 0 #181818, -1px -1px 0 #181818;
+      border: 2px solid #181818;
+      font-size: 10.5px;
+      font-weight: 900;
+      padding: 3px 8px;
+      border-radius: 3px;
+      letter-spacing: 0.09em;
+      box-shadow: 0 0 14px rgba(250, 204, 21, 0.88), 2px 2px 0 rgba(24, 24, 24, 0.7);
+      animation: battleJoeBadgePop 0.26s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+    @keyframes battleJoeBadgePop {
+      0% { transform: scale(0.4) rotate(-8deg); opacity: 0; }
+      70% { transform: scale(1.16) rotate(2deg); opacity: 1; }
+      100% { transform: scale(1) rotate(-2deg); opacity: 1; }
     }
     .battle-ui .dmg-super-tag {
       background: #eab308;
@@ -962,6 +988,9 @@ export class BattleUI {
     this.lastBag = {};
     this._domStructureKey = null;
     this._patchCache = {};
+    this._domRefs = {};
+    this._lastBlackoutFade = false;
+    this._lastBlackoutFull = false;
 
     this._onKeyDown = (e) => {
       if (this.el.classList.contains('hidden')) return;
@@ -1027,6 +1056,7 @@ export class BattleUI {
     this.focusedMoveIdx = 0;
     this._domStructureKey = null;
     this._patchCache = {};
+    this._invalidateDomRefs();
     this._activePopups = { enemy: null, player: null };
     this._activeImpactFlash = null;
     if (this._impactFlashTimer) {
@@ -1058,16 +1088,76 @@ export class BattleUI {
     this._logIsTyping = false;
   }
 
-  _renderLogNode() {
-    const pane = this.el.querySelector('.pkred-left-pane');
-    if (pane) {
-      pane.classList.toggle('is-advanceable', Boolean(this.lastState?.busy && !this.lastState?.shiftPrompt));
+  _invalidateDomRefs() {
+    this._domRefs = {};
+  }
+
+  _cacheDomRefs() {
+    const roles = [
+      'impact-flash-host',
+      'enemy-box',
+      'enemy-popup-host',
+      'enemy-balls-host',
+      'enemy-status',
+      'enemy-level',
+      'enemy-hp-fill',
+      'enemy-types',
+      'enemy-hp-val',
+      'enemy-volatiles-host',
+      'levelup-host',
+      'player-box',
+      'player-popup-host',
+      'player-balls-host',
+      'player-status',
+      'player-level',
+      'player-hp-fill',
+      'player-stages',
+      'player-hp-val',
+      'player-xp-fill',
+      'player-volatiles-host',
+      'battle-log',
+    ];
+    const refs = {};
+    for (let i = 0; i < roles.length; i++) {
+      const sel = `[data-role="${roles[i]}"]`;
+      const el = this.el.querySelector(sel);
+      if (el) refs[sel] = el;
     }
-    const node = this.el.querySelector('[data-role="battle-log"]');
+    const leftPane = this.el.querySelector('.pkred-left-pane');
+    if (leftPane) refs['.pkred-left-pane'] = leftPane;
+    const bottomFrame = this.el.querySelector('.pkred-bottom-frame');
+    if (bottomFrame) refs['.pkred-bottom-frame'] = bottomFrame;
+    this._domRefs = refs;
+  }
+
+  _getRef(selector) {
+    let el = this._domRefs[selector];
+    if (el && el.isConnected !== false) return el;
+    el = this.el.querySelector(selector);
+    if (el) this._domRefs[selector] = el;
+    return el;
+  }
+
+  _renderLogNode() {
+    const pane = this._getRef('.pkred-left-pane');
+    if (pane) {
+      const adv = Boolean(this.lastState?.busy && !this.lastState?.shiftPrompt);
+      if (this._patchCache.paneAdvanceable !== adv) {
+        this._patchCache.paneAdvanceable = adv;
+        pane.classList.toggle('is-advanceable', adv);
+      }
+    }
+    const node = this._getRef('[data-role="battle-log"]');
     if (!node) return;
     const shown = this._logFullText.slice(0, this._logCharIdx);
+    const showCaret = !this._logIsTyping && this._logShowCaret;
+    if (this._patchCache.logShown === shown && this._patchCache.logCaret === showCaret) {
+      return;
+    }
+    this._patchCache.logShown = shown;
+    this._patchCache.logCaret = showCaret;
     node.textContent = shown;
-    if (!this._logIsTyping && this._logShowCaret) {
+    if (showCaret) {
       const caret = document.createElement('span');
       caret.className = 'pkred-log-caret';
       caret.setAttribute('aria-hidden', 'true');
@@ -1171,12 +1261,20 @@ export class BattleUI {
     const max = Math.max(1, Number(maxHp) || 1);
     const clamped = Math.max(0, Math.min(max, Number(curHp) || 0));
     const pct = Math.max(0, Math.min(100, (clamped / max) * 100));
-    const fillEl = this.el.querySelector(`[data-role="${side}-hp-fill"]`);
+    const fillEl = this._getRef(`[data-role="${side}-hp-fill"]`);
     if (fillEl) {
       const cls = `hp-fill ${this._hpClass(Math.round(pct))}`;
-      if (fillEl.className !== cls) fillEl.className = cls;
+      const clsKey = `hpCls_${side}`;
+      if (this._patchCache[clsKey] !== cls) {
+        this._patchCache[clsKey] = cls;
+        if (fillEl.className !== cls) fillEl.className = cls;
+      }
       const w = `${pct.toFixed(2)}%`;
-      if (fillEl.style.width !== w) fillEl.style.width = w;
+      const wKey = `hpWidth_${side}`;
+      if (this._patchCache[wKey] !== w) {
+        this._patchCache[wKey] = w;
+        if (fillEl.style.width !== w) fillEl.style.width = w;
+      }
     }
     this._patchText(`[data-role="${side}-hp-val"]`, `${Math.round(clamped)}/ ${max}`);
   }
@@ -1438,24 +1536,40 @@ export class BattleUI {
     return `<div class="battle-impact-flash ${f.cls}" style="--impact-rgb:${f.rgb};animation-delay:-${elapsed}ms" aria-hidden="true"></div>`;
   }
 
-  _renderHitPopup(targetKey) {
+  _renderHitPopup(targetKey, targetMon = null) {
     const p = this._activePopups[targetKey];
     if (!p) return '';
     const elapsed = Math.max(0, Date.now() - p.ts);
     if (elapsed >= 1050) return '';
     const isImmune = p.eff === 0;
     const isSuper = !isImmune && p.eff > 1.05;
+    const isOhko =
+      !isImmune &&
+      Boolean(
+        p.isOhko ||
+        p.ohko ||
+        (targetMon &&
+          Number(targetMon.maxHp) > 0 &&
+          Number(p.dmg) >= Number(targetMon.maxHp) &&
+          Number(targetMon.hp) <= 0)
+      );
     const tint = this._typeTintInfo(p.moveType);
     const cls = [
       'dmg-popup',
+      isOhko ? 'is-ko' : '',
       p.crit ? 'is-crit' : '',
       isImmune ? 'is-immune' : isSuper ? 'is-super' : '',
     ]
       .filter(Boolean)
       .join(' ');
+    const joeBadgeHtml = isOhko
+      ? '<span class="dmg-ko-tag">JOE-KO!</span>'
+      : p.crit
+      ? '<span class="dmg-crit-tag">J-CRIT!</span>'
+      : '';
     return `
       <div class="${cls}" data-popup-target="${targetKey}" data-hit-ts="${p.ts}" style="--dmg-glow:${tint.hexStr};--dmg-rgb:${tint.rgb};animation-delay:-${elapsed}ms">
-        ${p.crit ? '<span class="dmg-crit-tag">CRITICAL!</span>' : ''}
+        ${joeBadgeHtml}
         ${isSuper ? '<span class="dmg-super-tag">SUPER EFFECTIVE!</span>' : ''}
         <span class="dmg-num">${isImmune ? 'IMMUNE!' : `-${p.dmg}`}</span>
       </div>
@@ -1508,7 +1622,7 @@ export class BattleUI {
   _patchHtml(cacheKey, selector, html, useDisplayContents = false) {
     if (this._patchCache[cacheKey] === html) return;
     this._patchCache[cacheKey] = html;
-    const node = this.el.querySelector(selector);
+    const node = this._getRef(selector);
     if (!node) return;
     node.innerHTML = html;
     if (useDisplayContents) {
@@ -1517,7 +1631,10 @@ export class BattleUI {
   }
 
   _patchText(selector, text) {
-    const node = this.el.querySelector(selector);
+    const cacheKey = `text:${selector}`;
+    if (this._patchCache[cacheKey] === text) return;
+    this._patchCache[cacheKey] = text;
+    const node = this._getRef(selector);
     if (node && node.textContent !== text) {
       node.textContent = text;
     }
@@ -1600,34 +1717,37 @@ export class BattleUI {
       : '';
     if (this._patchCache.impactKey !== impactKey) {
       this._patchCache.impactKey = impactKey;
-      const host = this.el.querySelector('[data-role="impact-flash-host"]');
+      const host = this._getRef('[data-role="impact-flash-host"]');
       if (host) {
-        host.innerHTML = this._renderImpactFlashHtml();
-        host.style.display = host.innerHTML ? 'contents' : 'none';
+        const html = this._renderImpactFlashHtml();
+        host.innerHTML = html;
+        host.style.display = html ? 'contents' : 'none';
       }
     }
 
     const enemyPopupKey = this._activePopups.enemy ? String(this._activePopups.enemy.ts) : '';
     if (this._patchCache.enemyPopupKey !== enemyPopupKey) {
       this._patchCache.enemyPopupKey = enemyPopupKey;
-      const host = this.el.querySelector('[data-role="enemy-popup-host"]');
+      const host = this._getRef('[data-role="enemy-popup-host"]');
       if (host) {
-        host.innerHTML = this._renderHitPopup('enemy');
-        host.style.display = host.innerHTML ? 'contents' : 'none';
+        const html = this._renderHitPopup('enemy', opp);
+        host.innerHTML = html;
+        host.style.display = html ? 'contents' : 'none';
       }
     }
 
     const playerPopupKey = this._activePopups.player ? String(this._activePopups.player.ts) : '';
     if (this._patchCache.playerPopupKey !== playerPopupKey) {
       this._patchCache.playerPopupKey = playerPopupKey;
-      const host = this.el.querySelector('[data-role="player-popup-host"]');
+      const host = this._getRef('[data-role="player-popup-host"]');
       if (host) {
-        host.innerHTML = this._renderHitPopup('player');
-        host.style.display = host.innerHTML ? 'contents' : 'none';
+        const html = this._renderHitPopup('player', player);
+        host.innerHTML = html;
+        host.style.display = html ? 'contents' : 'none';
       }
     }
 
-    const enemyBox = this.el.querySelector('[data-role="enemy-box"]');
+    const enemyBox = this._getRef('[data-role="enemy-box"]');
     if (enemyBox) {
       const enemyShakeTs = enemyHitShake ? this._activeHitShake.enemy : 0;
       if (this._patchCache.enemyShakeTs !== enemyShakeTs) {
@@ -1637,9 +1757,12 @@ export class BattleUI {
       }
     }
 
-    const playerBox = this.el.querySelector('[data-role="player-box"]');
+    const playerBox = this._getRef('[data-role="player-box"]');
     if (playerBox) {
-      playerBox.classList.toggle('low-hp-pulse', isPlayerLowHp);
+      if (this._patchCache.isPlayerLowHp !== isPlayerLowHp) {
+        this._patchCache.isPlayerLowHp = isPlayerLowHp;
+        playerBox.classList.toggle('low-hp-pulse', isPlayerLowHp);
+      }
       const playerShakeTs = playerHitShake ? this._activeHitShake.player : 0;
       if (this._patchCache.playerShakeTs !== playerShakeTs) {
         this._patchCache.playerShakeTs = playerShakeTs;
@@ -1664,10 +1787,13 @@ export class BattleUI {
     this._patchText('[data-role="player-level"]', `:L${player.level}`);
     this._syncHpDisplay('player', player);
     this._patchHtml('playerStagesHtml', '[data-role="player-stages"]', stageBadges);
-    const xpFill = this.el.querySelector('[data-role="player-xp-fill"]');
+    const xpFill = this._getRef('[data-role="player-xp-fill"]');
     if (xpFill) {
       const xw = `${xpPct}%`;
-      if (xpFill.style.width !== xw) xpFill.style.width = xw;
+      if (this._patchCache.xpWidth !== xw) {
+        this._patchCache.xpWidth = xw;
+        if (xpFill.style.width !== xw) xpFill.style.width = xw;
+      }
     }
     this._patchHtml('playerVolatilesHtml', '[data-role="player-volatiles-host"]', this._renderVolatileBadges(state.playerVolatiles), true);
 
@@ -1680,7 +1806,7 @@ export class BattleUI {
 
     if (this.subMenu === 'fight') {
       if (allOutOfPp) {
-        const struggleBtn = this.el.querySelector('#btn-battle-struggle');
+        const struggleBtn = this._getRef('#btn-battle-struggle');
         if (struggleBtn && struggleBtn.disabled !== Boolean(busy)) {
           struggleBtn.disabled = Boolean(busy);
         }
@@ -1709,14 +1835,14 @@ export class BattleUI {
         : movesList[this.focusedMoveIdx] || movesList[0];
       const detailHtml = this._renderMoveDetailHtml(activeMove, opp);
       this._patchHtml('moveDetailHtml', '#pkred-move-detail', detailHtml);
-      const backBtn = this.el.querySelector('#btn-battle-back');
+      const backBtn = this._getRef('#btn-battle-back');
       if (backBtn && backBtn.disabled !== Boolean(busy)) backBtn.disabled = Boolean(busy);
       return;
     }
 
     if (this.subMenu === 'switch') {
       this._patchText('[data-role="battle-log"]', log || 'Bring out which Copollamon?');
-      const backBtn = this.el.querySelector('#btn-battle-back');
+      const backBtn = this._getRef('#btn-battle-back');
       if (backBtn && backBtn.disabled !== Boolean(busy)) backBtn.disabled = Boolean(busy);
       this._patchPartyButtons('.switch-btn[data-switch]', party, player, busy, false);
       return;
@@ -1743,7 +1869,7 @@ export class BattleUI {
           const qtyText = `x${count}`;
           if (qtyEl && qtyEl.textContent !== qtyText) qtyEl.textContent = qtyText;
         });
-        const backBtn = this.el.querySelector('#btn-battle-back');
+        const backBtn = this._getRef('#btn-battle-back');
         if (backBtn && backBtn.disabled !== Boolean(busy)) backBtn.disabled = Boolean(busy);
       }
       return;
@@ -1758,21 +1884,21 @@ export class BattleUI {
     const defaultPrompt = `What will ${playerNameUpper} do?`;
     this._updateBattleLog(log || defaultPrompt, {
       animate: Boolean(busy && log),
-      showCaret: Boolean(busy && log),
+      showCaret: Boolean(state.awaitingInput || (busy && log)),
     });
 
-    const fightBtn = this.el.querySelector('#btn-battle-fight');
+    const fightBtn = this._getRef('#btn-battle-fight');
     if (fightBtn && fightBtn.disabled !== Boolean(busy)) fightBtn.disabled = Boolean(busy);
-    const switchBtn = this.el.querySelector('#btn-battle-switch');
+    const switchBtn = this._getRef('#btn-battle-switch');
     const switchDisabled = Boolean(busy || party.length < 2);
     if (switchBtn && switchBtn.disabled !== switchDisabled) switchBtn.disabled = switchDisabled;
-    const bagBtn = this.el.querySelector('#btn-battle-bag');
+    const bagBtn = this._getRef('#btn-battle-bag');
     if (bagBtn) {
       if (bagBtn.disabled !== Boolean(busy)) bagBtn.disabled = Boolean(busy);
       const bagTitle = `${totalBalls} Joeballs`;
       if (bagBtn.title !== bagTitle) bagBtn.title = bagTitle;
     }
-    const runBtn = this.el.querySelector('#btn-battle-run');
+    const runBtn = this._getRef('#btn-battle-run');
     const runDisabled = Boolean(busy || isTrainer);
     if (runBtn && runBtn.disabled !== runDisabled) runBtn.disabled = runDisabled;
   }
@@ -1788,8 +1914,16 @@ export class BattleUI {
     const bag = this._normalizeBag(bagOrBalls);
     this.lastBag = bag;
 
-    this.el.classList.toggle('is-blackout-fade', Boolean(state.blackoutFade));
-    this.el.classList.toggle('is-blackout-full', Boolean(state.blackoutFull));
+    const blackoutFade = Boolean(state.blackoutFade);
+    if (this._lastBlackoutFade !== blackoutFade) {
+      this._lastBlackoutFade = blackoutFade;
+      this.el.classList.toggle('is-blackout-fade', blackoutFade);
+    }
+    const blackoutFull = Boolean(state.blackoutFull);
+    if (this._lastBlackoutFull !== blackoutFull) {
+      this._lastBlackoutFull = blackoutFull;
+      this.el.classList.toggle('is-blackout-full', blackoutFull);
+    }
 
     if (state.hitEvent && state.hitEvent.ts && state.hitEvent.ts !== this._lastHitTs) {
       this._lastHitTs = state.hitEvent.ts;
@@ -1836,8 +1970,8 @@ export class BattleUI {
         this._hitShakeTimers[targetKey] = setTimeout(() => {
           this._activeHitShake[targetKey] = 0;
           this._hitShakeTimers[targetKey] = null;
-          const cardSel = targetKey === 'player' ? '.pkred-player-box' : '.pkred-enemy-box';
-          this.el.querySelector(cardSel)?.classList.remove('is-hit-shake');
+          const cardSel = targetKey === 'player' ? '[data-role="player-box"]' : '[data-role="enemy-box"]';
+          this._getRef(cardSel)?.classList.remove('is-hit-shake');
         }, 380);
       }
     }
@@ -1856,7 +1990,7 @@ export class BattleUI {
     const isPlayerLowHp = player.hp > 0 && player.maxHp > 0 && player.hp / player.maxHp < 0.2;
     const xpPct = player.nextXp ? Math.min(100, Math.round((player.xp / player.nextXp) * 100)) : 0;
 
-    // Trainer & Player Pokeball indicators (healthy / status / fainted / empty)
+    // Trainer & Player Joeball indicators (healthy / status / fainted / empty)
     let trainerBallsHtml = '';
     if (isTrainer) {
       const team = state.trainerTeam || state.opponentTeam;
@@ -1928,7 +2062,7 @@ export class BattleUI {
 
     if (
       this._domStructureKey === structureKey &&
-      this.el.querySelector('.pkred-bottom-frame')
+      this._getRef('.pkred-bottom-frame')
     ) {
       this._patchInPlace({
         state,
@@ -2172,8 +2306,8 @@ export class BattleUI {
     }
 
     const impactFlashHtml = this._renderImpactFlashHtml();
-    const enemyPopupHtml = this._renderHitPopup('enemy');
-    const playerPopupHtml = this._renderHitPopup('player');
+    const enemyPopupHtml = this._renderHitPopup('enemy', opp);
+    const playerPopupHtml = this._renderHitPopup('player', player);
     const enemyStatusHtml = this._renderStatusPill(opp);
     const playerStatusHtml = this._renderStatusPill(player);
     const enemyTypesHtml = this._renderTypePills(opp);
@@ -2183,6 +2317,7 @@ export class BattleUI {
     const oppDisp = this._getDisplayedHp('enemy', opp);
     const playerDisp = this._getDisplayedHp('player', player);
 
+    this._invalidateDomRefs();
     this.el.innerHTML = `
       <div data-role="impact-flash-host" style="display:${impactFlashHtml ? 'contents' : 'none'}">${impactFlashHtml}</div>
       <div class="pkred-hud-top">
@@ -2244,23 +2379,7 @@ export class BattleUI {
       </div>
     `;
 
-    this._syncHpDisplay('enemy', opp, { forceDom: true });
-    this._syncHpDisplay('player', player, { forceDom: true });
-    if (!shiftPrompt && this.subMenu === 'root') {
-      const rootLog = log || `What will ${playerNameUpper} do?`;
-      this._updateBattleLog(rootLog, {
-        animate: Boolean(busy && log),
-        showCaret: Boolean(busy && log),
-        forceDomSync: true,
-      });
-    }
-
-    this.el.querySelector('.pkred-left-pane')?.addEventListener('click', () => {
-      if (this.lastState?.busy && !this.lastState?.shiftPrompt) {
-        this._handleAdvanceInput();
-      }
-    });
-
+    this._cacheDomRefs();
     this._domStructureKey = structureKey;
     this._patchCache = {
       impactKey: this._activeImpactFlash
@@ -2270,6 +2389,8 @@ export class BattleUI {
       playerPopupKey: this._activePopups.player ? String(this._activePopups.player.ts) : '',
       enemyShakeTs: enemyHitShake ? this._activeHitShake.enemy : 0,
       playerShakeTs: playerHitShake ? this._activeHitShake.player : 0,
+      isPlayerLowHp,
+      xpWidth: `${xpPct}%`,
       enemyBallsHtml: trainerBallsHtml,
       playerBallsHtml,
       levelUpBoxHtml,
@@ -2281,6 +2402,23 @@ export class BattleUI {
       playerVolatilesHtml,
       moveDetailHtml: activeMove ? this._renderMoveDetailHtml(activeMove, opp) : '',
     };
+
+    this._syncHpDisplay('enemy', opp, { forceDom: true });
+    this._syncHpDisplay('player', player, { forceDom: true });
+    if (!shiftPrompt && this.subMenu === 'root') {
+      const rootLog = log || `What will ${playerNameUpper} do?`;
+      this._updateBattleLog(rootLog, {
+        animate: Boolean(busy && log),
+        showCaret: Boolean(state.awaitingInput || (busy && log)),
+        forceDomSync: true,
+      });
+    }
+
+    this._getRef('.pkred-left-pane')?.addEventListener('click', () => {
+      if (this.lastState?.busy && !this.lastState?.shiftPrompt) {
+        this._handleAdvanceInput();
+      }
+    });
 
     // Root 2x2 menu handlers (always read latest refs from this.lastState / this.lastParty / this.lastBag)
     this.el.querySelector('#btn-battle-fight')?.addEventListener('click', () => {

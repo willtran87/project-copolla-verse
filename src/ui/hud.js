@@ -100,7 +100,7 @@ export class OverworldHUD {
           <div class="hud-toolbar" id="hud-toolbar"></div>
           <div class="minimap-wrap" id="hud-minimap-wrap">
             <canvas id="minimap-canvas" width="164" height="164"></canvas>
-            <div class="minimap-label">KANTO MAP</div>
+            <div class="minimap-label">COPOLLA MAP</div>
           </div>
         </div>
       </div>
@@ -335,7 +335,7 @@ export class OverworldHUD {
         modePills.push(`<span class="hud-mode-pill bike" title="Bicycle equipped (C to toggle)">🚲 BIKE</span>`);
       }
       if (isSurf) {
-        modePills.push(`<span class="hud-mode-pill surf" title="Surfing on Kanto waters">🌊 SURF</span>`);
+        modePills.push(`<span class="hud-mode-pill surf" title="Surfing on Copolla waters">🌊 SURF</span>`);
       }
       if (flashLit) {
         modePills.push(`<span class="hud-mode-pill flash" title="HM05 Flash illuminating Rock Tunnel">🔦 FLASH</span>`);
