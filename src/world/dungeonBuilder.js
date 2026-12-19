@@ -126,6 +126,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
   const wallTopCapXforms = [];
   const southCutawayXforms = [];
   const southCutawayMask = new Set();
+  const northWallBackMask = new Set();
   const mansionSwitchMask = new Set();
   const cavernPlinthXforms = [];
   const cavernSpireXforms = [];
@@ -207,7 +208,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
     warpByCoord, warpCoordSet, waterStairCoordSet, isRoyalCarpetTile, floorXforms, floorColors,
     pathXforms, pathCurbXforms, wallEdgeXforms, wallBaseboardXforms, wallWainscotXforms,
     wallCorniceXforms, wallDeepXforms, wallTopCapXforms, southCutawayXforms, southCutawayMask,
-    mansionSwitchMask, cavernPlinthXforms, cavernSpireXforms, cavernAccentXforms, forestBedXforms,
+    northWallBackMask, mansionSwitchMask, cavernPlinthXforms, cavernSpireXforms, cavernAccentXforms, forestBedXforms,
     treeTrunkXforms, treePineXforms, treeOakXforms, grassPadXforms, grassTuftXforms, waterXforms,
     waterCurbXforms, propPrimaryXforms, propSecondaryXforms, propTertiaryXforms, propCabinetXforms,
     propDividerXforms, silphPanelXforms, propEmissiveXforms, holeShaftXforms, holeRimXforms,
@@ -278,7 +279,7 @@ export function buildExactPokeredDungeon(interiors, roomId, idx, spec) {
     roomId, spec, halfW, halfD, style, pal, mats, tiles, isSsAnneBow, wallTheme, wallTextured,
     wallMats, grp, floorXforms, floorColors, pathXforms, pathCurbXforms, wallEdgeXforms,
     wallBaseboardXforms, wallWainscotXforms, wallCorniceXforms, wallDeepXforms, wallTopCapXforms,
-    southCutawayXforms, southCutawayMask, mansionSwitchMask, cavernPlinthXforms, cavernSpireXforms,
+    southCutawayXforms, southCutawayMask, northWallBackMask, mansionSwitchMask, cavernPlinthXforms, cavernSpireXforms,
     cavernAccentXforms, forestBedXforms, treeTrunkXforms, treePineXforms, treeOakXforms, isForest,
     isCavern,
   });

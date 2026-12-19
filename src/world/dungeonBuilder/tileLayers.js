@@ -29,7 +29,7 @@ export function collectDungeonTileLayers(ctx) {
     warpByCoord, warpCoordSet, waterStairCoordSet, isRoyalCarpetTile, floorXforms, floorColors,
     pathXforms, pathCurbXforms, wallEdgeXforms, wallBaseboardXforms, wallWainscotXforms,
     wallCorniceXforms, wallDeepXforms, wallTopCapXforms, southCutawayXforms, southCutawayMask,
-    mansionSwitchMask, cavernPlinthXforms, cavernSpireXforms, cavernAccentXforms, forestBedXforms,
+    northWallBackMask, mansionSwitchMask, cavernPlinthXforms, cavernSpireXforms, cavernAccentXforms, forestBedXforms,
     treeTrunkXforms, treePineXforms, treeOakXforms, grassPadXforms, grassTuftXforms, waterXforms,
     waterCurbXforms, propPrimaryXforms, propSecondaryXforms, propTertiaryXforms, propCabinetXforms,
     propDividerXforms, silphPanelXforms, propEmissiveXforms, holeShaftXforms, holeRimXforms,
@@ -268,6 +268,19 @@ export function collectDungeonTileLayers(ctx) {
         continue;
       }
 
+      if (t === DUNGEON_TILES.PROP && ty === 0 && !isForest && !isCavern && !isSsAnneBow) {
+        // Row y=0 non-portal PROP tiles in indoor architectural dungeons must form a continuous
+        // north wall so the camera never stares over a prop into pitch-black void.
+        // Portals (DOOR=9, STAIR_UP=6, STAIR_DOWN=7) are separate tile types and stay untouched.
+        wallEdgeXforms.push({ x, y: 0.865, z });
+        wallTopCapXforms.push({ x, y: 2.1725, z });
+        wallBaseboardXforms.push({ x, y: 0.11, z });
+        wallWainscotXforms.push({ x, y: 0.92, z });
+        wallCorniceXforms.push({ x, y: 2.09, z });
+        northWallBackMask.add(`${tx},${ty}`);
+        continue;
+      }
+
       // Base walkable slab: distinct seamless PATH vs FLOOR layers (0.42m deep down to skirt at -0.42)
       if (t === DUNGEON_TILES.PATH && !isSsAnneBow) {
         pathXforms.push({ x, y: -0.208, z });
@@ -499,6 +512,42 @@ export function collectDungeonTileLayers(ctx) {
         const [fdx, fdy] = resolvePortalFacing(tiles, spec.w, spec.h, tx, ty);
         portalTiles.push({ tx, ty, dx: fdx, dy: fdy, isElevator: false, isCabinDoor: false });
       }
+    }
+  }
+
+  // Purely visual outer cavern cliff rim along open non-warp north/west/east boundaries
+  // so cavern floors (e.g. digletts_cave, mt_moon, rock_tunnel, cerulean_cave, seafoam, victory_road)
+  // never look awkwardly sliced off into pitch-black void. Colliders/warps/tileGrid are untouched.
+  if (isCavern) {
+    const isPortalKind = (t) =>
+      t === DUNGEON_TILES.DOOR || t === DUNGEON_TILES.STAIR_UP || t === DUNGEON_TILES.STAIR_DOWN;
+    const emitOuterCavernCliff = (otx, oty, inTx, inTy) => {
+      const nt = tileAt(tiles, spec.w, spec.h, inTx, inTy);
+      if (isWallOrVoid(nt) || isPortalKind(nt)) return;
+      if (warpCoordSet.has(`${inTx},${inTy}`)) return;
+      const { x, z } = tileToLocal(spec, otx, oty);
+      const jitter = hash2D(otx + 31, oty + 17);
+      const cliffH = 1.75 + jitter * 0.7;
+      const yaw = Math.floor(jitter * 8) * (Math.PI * 0.25);
+      cavernPlinthXforms.push({ x, y: -0.17, z });
+      wallEdgeXforms.push({ x, y: 0, z, ry: yaw, sx: 1.0, sy: cliffH, sz: 1.0 });
+      if (jitter > 0.48) {
+        const spireH = 0.55 + hash2D(otx + 11, oty + 5) * 0.55;
+        cavernSpireXforms.push({
+          x: x + (jitter - 0.5) * 0.16,
+          y: cliffH - 0.12,
+          z: z + (hash2D(otx, oty + 13) - 0.5) * 0.16,
+          ry: yaw + 0.4,
+          sx: 0.9,
+          sy: spireH,
+          sz: 0.9,
+        });
+      }
+    };
+    for (let tx = 0; tx < spec.w; tx++) emitOuterCavernCliff(tx, -1, tx, 0);
+    for (let ty = 0; ty < spec.h; ty++) {
+      emitOuterCavernCliff(-1, ty, 0, ty);
+      emitOuterCavernCliff(spec.w, ty, spec.w - 1, ty);
     }
   }
 }

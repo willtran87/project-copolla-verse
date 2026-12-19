@@ -31,7 +31,7 @@ export function buildDungeonBaseLayers(ctx) {
     roomId, spec, halfW, halfD, style, pal, mats, tiles, isSsAnneBow, wallTheme, wallTextured,
     wallMats, grp, floorXforms, floorColors, pathXforms, pathCurbXforms, wallEdgeXforms,
     wallBaseboardXforms, wallWainscotXforms, wallCorniceXforms, wallDeepXforms, wallTopCapXforms,
-    southCutawayXforms, southCutawayMask, mansionSwitchMask, cavernPlinthXforms, cavernSpireXforms,
+    southCutawayXforms, southCutawayMask, northWallBackMask, mansionSwitchMask, cavernPlinthXforms, cavernSpireXforms,
     cavernAccentXforms, forestBedXforms, treeTrunkXforms, treePineXforms, treeOakXforms, isForest,
     isCavern,
   } = ctx;
@@ -260,7 +260,7 @@ export function buildDungeonBaseLayers(ctx) {
       // Mask open-air bow gunwale & deck bollard tiles (tx < 14) and cutaway south-rim walls
       // so tall wall fixtures / portholes / pilasters never render on low rims or gunwales.
       let decorTiles = tiles;
-      if (isSsAnneBow || southCutawayMask.size || mansionSwitchMask.size) {
+      if (isSsAnneBow || southCutawayMask.size || northWallBackMask.size || mansionSwitchMask.size) {
         decorTiles = new Uint8Array(tiles);
         if (isSsAnneBow) {
           for (let ty = 0; ty < spec.h; ty++) {
@@ -275,6 +275,10 @@ export function buildDungeonBaseLayers(ctx) {
         for (const key of southCutawayMask) {
           const [cx, cy] = key.split(',').map(Number);
           decorTiles[cy * spec.w + cx] = DUNGEON_TILES.FLOOR;
+        }
+        for (const key of northWallBackMask) {
+          const [cx, cy] = key.split(',').map(Number);
+          decorTiles[cy * spec.w + cx] = DUNGEON_TILES.WALL;
         }
         for (const key of mansionSwitchMask) {
           const [cx, cy] = key.split(',').map(Number);
