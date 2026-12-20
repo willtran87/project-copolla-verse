@@ -497,18 +497,20 @@ def build_electabuzz_v23(spec: dict):
 
 
 def build_lickitung_v23(spec: dict):
-    """Plump upright pastel-pink Gen-1 Lickitung:
-    smooth 28-seg faceted pear torso with flush symmetric pale-cream chest crescent and curved
-    belly bands (zero protruding ridges), seamless neck framing Joe's face, huge glossy
-    coral-pink J-curling tongue, plump clawed arms & feet, and thick cream-banded tail.
+    """Plump upright rosy-pink Gen-1 Lickitung:
+    smooth 32-seg faceted pear torso with flush symmetric curved creamy-yellow chevron belly
+    markings, seamless neck framing Joe's face, grand plump curling glossy magenta-pink tongue
+    sweeping forward & upward, lively 3-clawed arms & feet, and thick cream-banded tail.
     """
-    head_c = (0.0, -0.075, 0.725)
-    head_r = (0.202, 0.188, 0.166)
+    head_c = (0.0, -0.070, 0.720)
+    head_r = (0.212, 0.194, 0.172)
     col, mat_pal, body, _pal = L.setup_late_creature(
         spec,
         pal_extra={
-            "tongue_dk": "#cc3b6a",
+            "tongue_dk": "#c23464",
+            "tongue_hi": "#ff7aa8",
             "cream_band": "#faecc6",
+            "pink_dk": "#d46a8a",
             "claw_ivory": "#f6f2e8",
         },
         face_mode="sculpted",
@@ -519,158 +521,173 @@ def build_lickitung_v23(spec: dict):
         sculpt_scale=(0.76, 0.72),
     )
 
-    # Plump pear-shaped pastel-pink torso seamlessly meeting head base with flush cream markings
+    # Plump pear-shaped rosy-pink torso seamlessly meeting head base with flush curved chevron markings
     body.tag = "body"
     hip_z, top_z = 0.18, 0.66
-    segs = 28
+    segs = 32
     lk_sec = core.Sec(
         [
-            (hip_z - 0.05, 0.032, 0.270, 0.252, 0.270),
-            (hip_z + 0.03, 0.018, 0.362, 0.336, 0.352),
-            (hip_z + 0.08, 0.010, 0.396, 0.370, 0.380),
-            (hip_z + 0.13, 0.004, 0.408, 0.382, 0.390),
-            (hip_z + 0.18, -0.002, 0.402, 0.374, 0.382),
-            (hip_z + 0.23, -0.008, 0.382, 0.354, 0.364),
-            (hip_z + 0.28, -0.014, 0.352, 0.324, 0.334),
-            (hip_z + 0.33, -0.022, 0.312, 0.286, 0.296),
-            (hip_z + 0.38, -0.034, 0.262, 0.242, 0.252),
-            (hip_z + 0.43, -0.048, 0.210, 0.194, 0.204),
-            (top_z, -0.062, 0.162, 0.150, 0.158),
+            (hip_z - 0.05, 0.032, 0.275, 0.256, 0.275),
+            (hip_z + 0.02, 0.020, 0.365, 0.340, 0.356),
+            (hip_z + 0.06, 0.014, 0.398, 0.372, 0.386),
+            (hip_z + 0.10, 0.008, 0.412, 0.386, 0.396),
+            (hip_z + 0.14, 0.002, 0.416, 0.390, 0.398),
+            (hip_z + 0.18, -0.003, 0.408, 0.380, 0.390),
+            (hip_z + 0.22, -0.008, 0.392, 0.364, 0.374),
+            (hip_z + 0.26, -0.014, 0.370, 0.342, 0.352),
+            (hip_z + 0.30, -0.020, 0.344, 0.316, 0.326),
+            (hip_z + 0.34, -0.026, 0.312, 0.286, 0.296),
+            (hip_z + 0.38, -0.034, 0.278, 0.254, 0.264),
+            (hip_z + 0.42, -0.044, 0.240, 0.220, 0.230),
+            (hip_z + 0.45, -0.054, 0.204, 0.188, 0.198),
+            (top_z, -0.064, 0.172, 0.158, 0.168),
         ],
         pf=0.94,
         pb=1.0,
     )
     lk_rings = [lk_sec.ring(z, segs) for z in lk_sec.z]
-    # Gentle symmetric downward dip on front belly rings for natural curved crescent & belly bands
-    for k_ring, dip in ((1, 0.012), (2, 0.016), (4, 0.018), (5, 0.020), (7, 0.024), (8, 0.026)):
+    # Bold, strictly symmetric curved U-chest crescent + V/W chevron belly contours (zero crossing!)
+    dip_weights = (0.0, 0.024, 0.048, 0.068, 0.076, 0.076, 0.072, 0.068, 0.064, 0.060, 0.056, 0.040, 0.020, 0.0)
+    for k_ring, dip in enumerate(dip_weights):
+        if dip <= 0.0:
+            continue
         for i, v in enumerate(lk_rings[k_ring]):
             th = 2.0 * math.pi * i / segs
-            front_w = max(0.0, math.cos(th)) ** 1.6
-            v.z -= dip * front_w
+            th_s = th if th <= math.pi else th - 2.0 * math.pi
+            front_cos = max(0.0, math.cos(th)) ** 1.35
+            v_shape = max(0.0, 1.0 - abs(th_s) / (math.pi * 0.40))
+            if k_ring <= 7:
+                # Crisp symmetric W-chevron on lower belly (arches at center, dips at front-flanks)
+                w_wave = math.cos(4.0 * th_s) * max(0.0, math.cos(th))
+                v.z += dip * (0.55 * w_wave - 0.35 * (v_shape ** 1.15))
+            else:
+                # Graceful curved U-crescent on upper chest
+                v.z -= dip * (0.50 * front_cos + 0.50 * (v_shape ** 1.1))
 
-    front_crescent = core.ring_front_set(segs, 5)
-    front_band_mid = core.ring_front_set(segs, 5)
-    front_band_low = core.ring_front_set(segs, 4)
+    front_crescent = core.ring_front_set(segs, 4)
+    front_chev_mid = core.ring_front_set(segs, 4)
+    front_chev_low = core.ring_front_set(segs, 3)
 
     def lick_torso_pal(k: int, i: int) -> str:
-        # k == 7: chest crescent; k == 4: mid curved belly band; k == 1: lower belly band
-        if k == 7 and i in front_crescent:
+        # Flush symmetric curved creamy-yellow crescent & chevron belly markings
+        if k == 10 and i in front_crescent:
             return "cream_band"
-        if k == 4 and i in front_band_mid:
+        if k == 6 and i in front_chev_mid:
             return "cream_band"
-        if k == 1 and i in front_band_low:
+        if k == 2 and i in front_chev_low:
             return "cream_band"
         return "main"
 
-    body.loft(lk_rings, lick_torso_pal, closed=True, cap_start="main", cap_end="main")
+    body.loft(lk_rings, lick_torso_pal, closed=True, cap_start="pink_dk", cap_end="main")
 
-    # Smooth plush neck seamlessly connecting upper shoulders into skull base (zero shelf)
-    L.neck_bridge(body, (0.0, -0.060, top_z - 0.04), 0.160, 0.148, head_c, (1, 1, 1), "main", segs=14, head_r=head_r)
+    # Smooth plush neck seamlessly connecting upper shoulders into broad skull base
+    L.neck_bridge(body, (0.0, -0.060, top_z - 0.04), 0.172, 0.158, head_c, (1, 1, 1), "main", segs=16, head_r=head_r)
 
-    # Iconic huge glossy coral-pink tongue sweeping down & forward in a smooth J-curl (zero pinch!)
-    with L.mat_slot(body, "gloss"):
-        body.tag = "head"
-        tongue_ctrl = [
-            Vector((0.0, head_c[1] - head_r[1] * 0.68, head_c[2] - head_r[2] * 0.78)),
-            Vector((0.0, -0.31, 0.505)),
-            Vector((0.0, -0.41, 0.375)),
-            Vector((0.0, -0.48, 0.285)),
-            Vector((0.0, -0.55, 0.275)),
-            Vector((0.0, -0.58, 0.335)),
-        ]
-        t_pts = core.catmull(tongue_ctrl, samples=3)
-        n_t = len(t_pts)
-        n_prof = 12
-        t_rings = []
-        side_v = Vector((1.0, 0.0, 0.0))
-        for idx, pt in enumerate(t_pts):
-            u_t = idx / max(1, n_t - 1)
-            tan = (t_pts[min(idx + 1, n_t - 1)] - t_pts[max(idx - 1, 0)]).normalized()
-            norm_v = side_v.cross(tan).normalized()
-            w_t = 0.066 + 0.042 * math.sin(math.pi * min(1.0, u_t * 1.05)) - 0.026 * (u_t ** 2)
-            h_t = 0.022 + 0.005 * math.sin(math.pi * u_t) - 0.006 * (u_t ** 2)
-            ring = []
-            for si in range(n_prof):
-                phi = 2.0 * math.pi * si / n_prof
-                cx_t = math.cos(phi) * w_t
-                cy_t = math.sin(phi) * h_t
-                if math.sin(phi) > 0.15:
-                    groove = 0.007 * (math.sin(phi) ** 2) * math.exp(-((math.cos(phi) * 3.0) ** 2)) * (1.0 - 0.45 * u_t)
-                    cy_t -= groove
-                ring.append(pt + side_v * cx_t + norm_v * cy_t)
-            t_rings.append(ring)
-        vr_t = body.loft(
-            t_rings,
-            lambda k, _i: "tongue_dk" if k <= 1 else "tongue",
-            closed=True,
-            cap_start="tongue_dk",
-        )
-        body.fan(vr_t[-1], t_pts[-1] + (t_pts[-1] - t_pts[-2]).normalized() * 0.020, "tongue", closed=True)
+    # Grand, plump, playfully curling magenta-pink tongue emerging cleanly below Joe's chin
+    # and swooping boldly forward & upward (zero face/torso clipping, clear of lower belly chevrons!)
+    body.tag = "head"
+    tongue_ctrl = [
+        Vector((0.0, head_c[1] - head_r[1] * 0.34, head_c[2] - head_r[2] * 0.88)),
+        Vector((0.0, -0.315, 0.555)),
+        Vector((0.0, -0.495, 0.480)),
+        Vector((0.0, -0.635, 0.435)),
+        Vector((0.0, -0.715, 0.465)),
+        Vector((0.0, -0.720, 0.545)),
+        Vector((0.0, -0.660, 0.600)),
+    ]
+    t_pts = core.catmull(tongue_ctrl, samples=4)
+    n_t = len(t_pts)
+    n_prof = 16
+    t_rings = []
+    side_v = Vector((1.0, 0.0, 0.0))
+    for idx, pt in enumerate(t_pts):
+        u_t = idx / max(1, n_t - 1)
+        tan = (t_pts[min(idx + 1, n_t - 1)] - t_pts[max(idx - 1, 0)]).normalized()
+        norm_v = side_v.cross(tan).normalized()
+        w_t = 0.068 + 0.052 * math.sin(math.pi * min(1.0, u_t * 1.04)) - 0.040 * (u_t ** 2.2)
+        h_t = 0.036 + 0.016 * math.sin(math.pi * u_t) - 0.018 * (u_t ** 2.2)
+        ring = []
+        for si in range(n_prof):
+            phi = 2.0 * math.pi * si / n_prof
+            cx_t = math.cos(phi) * w_t
+            cy_t = math.sin(phi) * h_t
+            if math.sin(phi) > 0.12:
+                groove = 0.012 * (math.sin(phi) ** 1.6) * math.exp(-((math.cos(phi) * 2.8) ** 2)) * (1.0 - 0.40 * u_t)
+                cy_t -= groove
+            ring.append(pt + side_v * cx_t + norm_v * cy_t)
+        t_rings.append(ring)
+    vr_t = body.loft(
+        t_rings,
+        lambda k, i: "tongue_dk" if (k <= 2 or 10 <= i <= 14) else ("tongue_hi" if k >= len(t_rings) - 5 and i in (2, 3, 4, 5, 6) else "tongue"),
+        closed=True,
+        cap_start="tongue_dk",
+    )
+    body.fan(vr_t[-1], t_pts[-1] + (t_pts[-1] - t_pts[-2]).normalized() * 0.024, "tongue_hi", closed=True)
 
-    # Plump waving arms cleanly seated in shoulder sockets with 3 crisp ivory claws
+    # Lively plump arms reaching slightly forward & outward with 3 crisp ivory claws
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = "body"
-        sh = Vector((0.310 * side, -0.02, 0.47))
-        body.sphere(sh, 0.098, 0.094, 0.092, "main", segs=12, rings=6)
+        sh = Vector((0.312 * side, -0.02, 0.465))
+        body.sphere(sh, 0.102, 0.098, 0.096, "main", segs=12, rings=6)
         body.tag = tag
-        el = Vector((0.435 * side, -0.10, 0.42))
-        wr = Vector((0.455 * side, -0.23, 0.39))
+        el = Vector((0.435 * side, -0.140, 0.440))
+        wr = Vector((0.455 * side, -0.285, 0.468))
         L.catmull_tube(
             body,
             [sh, el, wr],
-            [(0.084, 0.080), (0.068, 0.064), (0.056, 0.054)],
-            segs=10,
-            samples=2,
+            [(0.088, 0.084), (0.072, 0.068), (0.058, 0.056)],
+            segs=12,
+            samples=3,
             pal_fn="main",
             cap_start="main",
             cap_end="main",
         )
         body.sculpted_claw_hand(
             wr,
-            Vector((0.28 * side, -0.94, -0.12)).normalized(),
+            Vector((0.20 * side, -0.96, 0.08)).normalized(),
             Vector((0, 0, 1)),
             Vector((side, 0, 0)),
-            0.056,
+            0.058,
             "main",
             "claw_ivory",
             fingers=3,
         )
 
-    # Sturdy chunky thighs + grounded wide feet with cream claws
-    hip_x = 0.205
+    # Sturdy chunky thighs + grounded wide 3-clawed lizard feet
+    hip_x = 0.212
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere((hip_x * 0.85 * side, 0.015, hip_z + 0.025), 0.118, 0.118, 0.112, "main", segs=12, rings=6)
+        body.sphere((hip_x * 0.85 * side, 0.015, hip_z + 0.025), 0.122, 0.122, 0.114, "main", segs=12, rings=6)
         L.biped_leg(
             body,
             side,
             tag,
             hip_x,
             hip_z,
-            0.094,
-            0.072,
+            0.098,
+            0.074,
             "main",
             "main",
             pal_claw="claw_ivory",
             claw_count=3,
-            foot_size=(0.145, 0.190, 0.066),
+            foot_size=(0.148, 0.195, 0.068),
         )
 
-    # Thick sculpted tapered faceted pink lizard tail curving smoothly back & up with 2 symmetric cream bands
+    # Thick sculpted tapered rosy-pink iguana tail curving smoothly back & up with 2 pale cream rings
     body.tag = "tail"
     L.catmull_tube(
         body,
         [
-            (0.0, 0.20, 0.23),
-            (0.0, 0.46, 0.24),
-            (0.0, 0.68, 0.34),
-            (0.0, 0.76, 0.50),
-            (0.0, 0.68, 0.64),
+            (0.0, 0.22, 0.22),
+            (0.0, 0.46, 0.23),
+            (0.0, 0.68, 0.33),
+            (0.0, 0.785, 0.495),
+            (0.0, 0.710, 0.640),
         ],
-        [(0.220, 0.205), (0.168, 0.158), (0.116, 0.110), (0.072, 0.068), (0.034, 0.032)],
-        segs=14,
-        samples=3,
-        pal_fn=lambda k, _i: "cream_band" if k in (4, 8) else "main",
+        [(0.195, 0.185), (0.165, 0.155), (0.118, 0.112), (0.072, 0.068), (0.030, 0.028)],
+        segs=18,
+        samples=4,
+        pal_fn=lambda k, _i: "cream_band" if k in (5, 6, 11, 12) else "main",
         cap_start="main",
         cap_end="main",
     )
@@ -679,13 +696,23 @@ def build_lickitung_v23(spec: dict):
         ("Root", None, (0.0, 0.02, 0.10), (0.0, 0.02, hip_z)),
         ("Body", "Root", (0.0, 0.02, hip_z), (0.0, -0.05, top_z)),
         ("Head", "Body", (0.0, -0.05, top_z), (0.0, head_c[1], head_c[2] + head_r[2])),
-        ("Tail", "Body", (0.0, 0.20, 0.23), (0.0, 0.74, 0.48)),
-        ("Arm.L", "Body", (0.310, -0.02, 0.47), (0.455, -0.23, 0.39)),
-        ("Arm.R", "Body", (-0.310, -0.02, 0.47), (-0.455, -0.23, 0.39)),
+        ("Tail", "Body", (0.0, 0.22, 0.22), (0.0, 0.76, 0.48)),
+        ("Arm.L", "Body", (0.312, -0.02, 0.465), (0.455, -0.285, 0.468)),
+        ("Arm.R", "Body", (-0.312, -0.02, 0.465), (-0.455, -0.285, 0.468)),
         ("Leg.L", "Root", (hip_x, 0.0, hip_z), (hip_x, -0.04, 0.02)),
         ("Leg.R", "Root", (-hip_x, 0.0, hip_z), (-hip_x, -0.04, 0.02)),
     ]
-    L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=(0.0, -0.18, 0.64))
+    w_body, w_tail = L._radial_seam_weight_fns(Vector((0.0, 0.34, 0.23)), half_w=0.40, b_a="Body", b_b="Tail")
+    L.finish_late_creature(
+        spec,
+        col,
+        mat_pal,
+        body,
+        bones,
+        anim_kind="biped",
+        face_target=(0.0, -0.18, 0.64),
+        weight_overrides={"body": w_body, "tail": w_tail},
+    )
 
 
 def build_hitmonchan_v23(spec: dict):

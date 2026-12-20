@@ -1035,12 +1035,13 @@ def build_ekans_b1b(spec: dict):
 
 
 def build_arbokjoe(spec: dict):
-    head_c = (0.0, -0.12, 0.86)
-    head_r = (0.162, 0.148, 0.140)
+    head_c = (0.0, -0.125, 0.865)
+    head_r = (0.160, 0.152, 0.142)
     col, mat_pal, body, pal = _setup(
         spec,
         {
-            "hood_rim": "#482268",
+            "hood_rim": "#542a76",
+            "belly": "#cab2de",
             "eye_gold": "#f7d646",
             "eye_red": "#dc2632",
             "eye_blk": "#161220",
@@ -1049,174 +1050,340 @@ def build_arbokjoe(spec: dict):
         },
         head_c,
         head_r,
-        scale=(0.80, 0.75),
+        scale=(0.76, 0.72),
     )
     V = Vector
-    # Plump, tightly stacked double-tier symmetric royal-purple cobra ground coil (matching upgraded Ekansjoe!)
+
+    # --- 1. Thick, supple, tightly coiled royal-purple serpent body with dark bands & lavender-cream ventral scutes ---
     body.tag = "root"
     coil_pts = [
-        V((0.30, 0.28, 0.11)),
-        V((0.40, 0.02, 0.12)),
-        V((0.28, -0.24, 0.12)),
-        V((0.00, -0.32, 0.12)),
-        V((-0.28, -0.24, 0.12)),
-        V((-0.40, 0.02, 0.13)),
-        V((-0.26, 0.26, 0.18)),
-        V((0.00, 0.30, 0.24)),
-        V((0.26, 0.20, 0.27)),
-        V((0.22, -0.10, 0.27)),
-        V((0.00, -0.18, 0.27)),
-        V((-0.22, -0.10, 0.27)),
-        V((-0.20, 0.14, 0.29)),
-        V((0.00, 0.18, 0.32)),
+        V((0.33, 0.25, 0.10)),
+        V((0.42, 0.00, 0.125)),
+        V((0.30, -0.26, 0.132)),
+        V((0.00, -0.34, 0.136)),
+        V((-0.30, -0.26, 0.132)),
+        V((-0.42, 0.00, 0.135)),
+        V((-0.28, 0.26, 0.175)),
+        V((0.00, 0.32, 0.225)),
+        V((0.27, 0.22, 0.265)),
+        V((0.24, -0.10, 0.272)),
+        V((0.00, -0.19, 0.275)),
+        V((-0.24, -0.10, 0.272)),
+        V((-0.21, 0.15, 0.295)),
+        V((0.00, 0.19, 0.325)),
     ]
     coil_rads = [
-        (0.068, 0.062),
-        (0.115, 0.105),
-        (0.135, 0.120),
-        (0.142, 0.124),
-        (0.135, 0.120),
-        (0.130, 0.118),
-        (0.130, 0.118),
-        (0.130, 0.118),
-        (0.124, 0.112),
-        (0.122, 0.110),
-        (0.122, 0.110),
-        (0.122, 0.110),
-        (0.126, 0.114),
-        (0.136, 0.124),
+        (0.078, 0.072),
+        (0.122, 0.112),
+        (0.138, 0.126),
+        (0.144, 0.132),
+        (0.138, 0.126),
+        (0.134, 0.122),
+        (0.134, 0.122),
+        (0.134, 0.122),
+        (0.128, 0.118),
+        (0.124, 0.114),
+        (0.124, 0.114),
+        (0.124, 0.114),
+        (0.128, 0.118),
+        (0.138, 0.128),
     ]
+
+    def _coil_pal(k, i):
+        # Ventral lavender-cream plates on lower/front face; crisp dark dorsal saddle bands along coils
+        if i in (5, 6, 7, 8):
+            return "belly"
+        if (k % 6 == 0) and i not in (4, 9):
+            return "dark"
+        return "main"
+
     with mat_slot(body, "matte"):
         catmull_tube(
             body,
             coil_pts,
             coil_rads,
-            segs=12,
-            samples=2,
-            pal_fn=lambda k, i: "hi" if i in (5, 6, 7) else ("dark" if (k % 5 == 0) else "main"),
+            segs=14,
+            samples=3,
+            pal_fn=_coil_pal,
             cap_start="dark",
             cap_end="main",
             up_hint=V((0.0, 0.0, 1.0)),
         )
-        # Solid joint sphere anchoring rising torso smoothly into upper coil center
-        body.sphere((0.0, 0.16, 0.32), 0.148, 0.142, 0.138, "main", segs=12, rings=6)
+        # Solid anatomical transition anchoring rising torso into upper coil center
+        body.sphere((0.0, 0.17, 0.325), 0.152, 0.146, 0.142, "main", segs=14, rings=6)
 
-        # Curved tapered tail tip extending cleanly from outer coil end
+        # Graceful S-curved upturned tapering tail tip extending cleanly from outer coil end
         body.tag = "tail"
         catmull_tube(
             body,
-            [V((0.30, 0.28, 0.11)), V((0.40, 0.36, 0.14)), V((0.46, 0.32, 0.26)), V((0.42, 0.26, 0.39))],
-            [(0.068, 0.062), (0.052, 0.048), (0.034, 0.032), (0.012, 0.012)],
-            segs=8,
+            [
+                V((0.33, 0.25, 0.10)),
+                V((0.43, 0.33, 0.14)),
+                V((0.49, 0.29, 0.27)),
+                V((0.46, 0.23, 0.40)),
+                V((0.40, 0.18, 0.49)),
+            ],
+            [(0.078, 0.072), (0.060, 0.056), (0.042, 0.038), (0.024, 0.022), (0.008, 0.008)],
+            segs=10,
             samples=2,
-            pal_fn=lambda k, _i: "dark" if k == 2 else "main",
+            pal_fn=lambda k, _i: "dark" if k in (3, 4) else "main",
             cap_start="main",
             cap_end="main",
         )
 
-        # Graceful S-curved upright cobra neck overlapping deeply into coil center
+        # --- 2. Muscular S-curved cobra spine/neck + sculpted cupped cobra hood ---
         body.tag = "body"
         neck_pts = [
-            V((0.0, 0.16, 0.29)),
-            V((0.0, 0.14, 0.44)),
-            V((0.0, 0.07, 0.62)),
+            V((0.0, 0.17, 0.30)),
+            V((0.0, 0.14, 0.45)),
+            V((0.0, 0.07, 0.63)),
             V((0.0, -0.04, 0.78)),
-            V((0.0, -0.10, 0.86)),
+            V((0.0, -0.105, 0.865)),
         ]
         catmull_tube(
             body,
             neck_pts,
-            [(0.142, 0.132), (0.136, 0.126), (0.128, 0.118), (0.116, 0.106), (0.106, 0.098)],
-            segs=12,
+            [(0.146, 0.136), (0.142, 0.132), (0.134, 0.124), (0.122, 0.112), (0.110, 0.102)],
+            segs=14,
             samples=2,
-            pal_fn=lambda k, i: "hi" if i in (0, 1, 2, 11) else "main",
+            pal_fn=lambda k, i: "belly" if (i in (0, 1, 12, 13) and k < 7) else "main",
             cap_start="main",
             cap_end="main",
             up_hint=V((0.0, -1.0, 0.0)),
         )
 
-        # Grand, sweeping, organic teardrop-arched cobra hood (8 rings x 12-pt smooth profile!)
-        def _hood_ring(z_c: float, y_c: float, half_w: float, thick: float, cup: float):
-            return [
-                V((0.0, y_c - thick * 0.56, z_c)),
-                V((half_w * 0.34, y_c - thick * 0.50 - cup * 0.22, z_c + 0.008)),
-                V((half_w * 0.68, y_c - thick * 0.32 - cup * 0.58, z_c + 0.016)),
-                V((half_w * 0.92, y_c - thick * 0.08 - cup * 0.90, z_c + 0.022)),
-                V((half_w, y_c - cup * 0.85, z_c + 0.020)),
-                V((half_w * 0.78, y_c + thick * 0.48 - cup * 0.35, z_c + 0.012)),
-                V((0.0, y_c + thick * 0.72, z_c)),
-                V((-half_w * 0.78, y_c + thick * 0.48 - cup * 0.35, z_c + 0.012)),
-                V((-half_w, y_c - cup * 0.85, z_c + 0.020)),
-                V((-half_w * 0.92, y_c - thick * 0.08 - cup * 0.90, z_c + 0.022)),
-                V((-half_w * 0.68, y_c - thick * 0.32 - cup * 0.58, z_c + 0.016)),
-                V((-half_w * 0.34, y_c - thick * 0.50 - cup * 0.22, z_c + 0.008)),
-            ]
-
-        hood_rings = [
-            _hood_ring(0.36, 0.14, 0.155, 0.122, 0.00),
-            _hood_ring(0.46, 0.10, 0.345, 0.116, 0.036),
-            _hood_ring(0.57, 0.06, 0.535, 0.108, 0.072),
-            _hood_ring(0.68, 0.04, 0.630, 0.102, 0.095),
-            _hood_ring(0.79, 0.03, 0.605, 0.096, 0.092),
-            _hood_ring(0.90, 0.04, 0.485, 0.088, 0.070),
-            _hood_ring(1.00, 0.05, 0.305, 0.076, 0.042),
-            _hood_ring(1.08, 0.06, 0.125, 0.062, 0.014),
+        # Sculpted, organically arched & spoon-cupped Gen-1 Arbok cobra hood (12 Z-rings x 18-pt cross-section)
+        # Profile: (z_c, y_c, half_w, thick_front, thick_back, cup_fwd)
+        hood_profile = [
+            (0.35, 0.145, 0.165, 0.088, 0.095, 0.000),
+            (0.42, 0.122, 0.285, 0.082, 0.092, 0.025),
+            (0.50, 0.092, 0.425, 0.076, 0.088, 0.056),
+            (0.58, 0.068, 0.535, 0.072, 0.084, 0.086),
+            (0.67, 0.052, 0.595, 0.068, 0.080, 0.108),
+            (0.76, 0.044, 0.585, 0.066, 0.078, 0.110),
+            (0.85, 0.042, 0.515, 0.062, 0.074, 0.094),
+            (0.93, 0.036, 0.405, 0.058, 0.068, 0.068),
+            (1.01, 0.015, 0.265, 0.052, 0.062, 0.040),
+            (1.07, -0.015, 0.155, 0.046, 0.054, 0.018),
+            (1.11, -0.045, 0.075, 0.036, 0.042, 0.006),
         ]
-        body.loft(hood_rings, lambda _k, i: "hood_rim" if i in (3, 4, 8, 9) else "main", cap_start="main", cap_end="main")
 
-        # Iconic strictly symmetric Arbok cobra hood pattern seated flush on front hood curvature!
+        def _hood_ring(z_c: float, y_c: float, hw: float, tf: float, tb: float, cup: float):
+            # 18-point symmetric ring starting at x=0 front-center, sweeping +X -> back -> -X
+            # Raised lateral margins + smooth muscular spinal ridge in back
+            pts_r = []
+            n_seg = 18
+            for i in range(n_seg):
+                th = -math.pi / 2 + 2.0 * math.pi * i / n_seg
+                cx = math.cos(th)
+                sy = math.sin(th)
+                x = hw * cx * (1.0 + 0.06 * abs(cx))
+                edge_t = abs(cx) ** 1.6
+                if sy < 0:
+                    # Front concave dish curving forward toward lateral rims
+                    y = y_c + tf * sy * (1.0 - 0.35 * edge_t) - cup * edge_t
+                else:
+                    # Muscular dorsal hood with central spine ridge
+                    spine_bulge = 0.036 * ((1.0 - abs(cx)) ** 2.0)
+                    y = y_c + (tb + spine_bulge) * sy - cup * 0.55 * edge_t
+                z_arch = z_c + 0.022 * edge_t
+                pts_r.append(V((x, y, z_arch)))
+            return pts_r
+
+        hood_rings = [_hood_ring(*row) for row in hood_profile]
+
+        def _hood_pal(k, i):
+            # Subtle lavender-cream chest stripe on central lower front hood (k in 0..3, i in 0, 17)
+            if k in (0, 1, 2, 3) and i in (0, 17):
+                return "belly"
+            # Deep royal-purple rim along lateral hood crest
+            if i in (3, 4, 5, 12, 13, 14):
+                return "hood_rim"
+            return "main"
+
+        body.loft(hood_rings, _hood_pal, closed=True, cap_start="main", cap_end="main")
+
+        # Helper evaluating the exact front (-Y) surface of the hood for flush symmetric markings
+        def _hood_front_pt(x: float, z: float, proud: float = 0.0) -> Vector:
+            zs = [row[0] for row in hood_profile]
+            zc = max(zs[0], min(zs[-1], z))
+            idx = 0
+            for j in range(len(zs) - 1):
+                if zs[j] <= zc <= zs[j + 1]:
+                    idx = j
+                    break
+            t = (zc - zs[idx]) / max(1e-6, zs[idx + 1] - zs[idx])
+            r0, r1 = hood_profile[idx], hood_profile[idx + 1]
+            y_c = r0[1] + (r1[1] - r0[1]) * t
+            hw = r0[2] + (r1[2] - r0[2]) * t
+            tf = r0[3] + (r1[3] - r0[3]) * t
+            cup = r0[5] + (r1[5] - r0[5]) * t
+            cx = max(-0.98, min(0.98, x / max(1e-4, hw)))
+            sy = -math.sqrt(max(0.0, 1.0 - cx * cx))
+            edge_t = abs(cx) ** 1.6
+            y = y_c + tf * sy * (1.0 - 0.35 * edge_t) - cup * edge_t - proud
+            z_out = z + 0.022 * edge_t
+            return V((x, y, z_out))
+
+        # --- 3. Iconic Symmetric Cobra Hood-Face Pattern (curved flush onto the front hood dish) ---
+        def _hood_eyespot(side: int):
+            # Tilted almond eye-spot: black outline -> crimson iris -> golden pupil, curved onto hood dish
+            cx_e, cz_e = 0.260 * side, 0.665
+            tilt = math.radians(18.0 * side)
+            ct, st = math.cos(tilt), math.sin(tilt)
+
+            def _almond_layer(rx_e: float, rz_e: float, proud_rim: float, proud_ctr: float, pal_k: str, n_pts: int = 12):
+                ring = []
+                for i in range(n_pts):
+                    a = 2.0 * math.pi * i / n_pts
+                    lx = rx_e * math.cos(a)
+                    lz = rz_e * math.sin(a) * (1.0 - 0.16 * abs(math.cos(a)))
+                    wx = cx_e + lx * ct - lz * st
+                    wz = cz_e + lx * st + lz * ct
+                    ring.append(_hood_front_pt(wx, wz, proud=proud_rim))
+                ctr_p = _hood_front_pt(cx_e, cz_e, proud=proud_ctr)
+                # Build closed shallow lens (front fan + back embedded inside hood)
+                back_ring = [_hood_front_pt(p.x, p.z, proud=-0.014) for p in ring]
+                vr_f = [body.vert(p) for p in ring]
+                vr_b = [body.vert(p) for p in back_ring]
+                vc = body.vert(ctr_p)
+                for i in range(n_pts):
+                    j = (i + 1) % n_pts
+                    body.face((vr_f[i], vr_f[j], vc), pal_k)
+                    body.face((vr_b[j], vr_b[i], vr_f[i], vr_f[j]), pal_k)
+                body.face(vr_b[::-1], pal_k)
+
+            _almond_layer(0.145, 0.098, 0.004, 0.012, "eye_blk", n_pts=12)
+            _almond_layer(0.114, 0.072, 0.009, 0.017, "eye_red", n_pts=12)
+            # Fierce slanted golden pupil shifted slightly inward
+            p_cx, p_cz = cx_e - 0.022 * side, cz_e + 0.006
+            ring_g = []
+            for i in range(10):
+                a = 2.0 * math.pi * i / 10
+                lx = 0.052 * math.cos(a)
+                lz = 0.042 * math.sin(a)
+                wx = p_cx + lx * ct - lz * st
+                wz = p_cz + lx * st + lz * ct
+                ring_g.append(_hood_front_pt(wx, wz, proud=0.014))
+            vr_g = [body.vert(p) for p in ring_g]
+            vr_gb = [body.vert(_hood_front_pt(p.x, p.z, proud=-0.006)) for p in ring_g]
+            vc_g = body.vert(_hood_front_pt(p_cx, p_cz, proud=0.022))
+            for i in range(10):
+                j = (i + 1) % 10
+                body.face((vr_g[i], vr_g[j], vc_g), "eye_gold")
+                body.face((vr_gb[j], vr_gb[i], vr_g[i], vr_g[j]), "eye_gold")
+            body.face(vr_gb[::-1], "eye_gold")
+
         for side in (1, -1):
-            eye_c = V((0.275 * side, -0.048, 0.660))
-            body.sphere(eye_c, 0.148, 0.028, 0.104, "eye_blk", segs=12, rings=5)
-            body.sphere(eye_c + V((0.0, -0.016, 0.0)), 0.118, 0.024, 0.078, "eye_red", segs=10, rings=4)
-            body.sphere(eye_c + V((-0.024 * side, -0.028, 0.010)), 0.056, 0.018, 0.046, "eye_gold", segs=8, rings=4)
-            # Fierce slanted brow-line hugging hood curvature
-            brow_pts = [
-                V((0.125 * side, -0.024, 0.765)),
-                V((0.265 * side, -0.056, 0.796)),
-                V((0.405 * side, -0.096, 0.762)),
-                V((0.388 * side, -0.090, 0.736)),
-                V((0.258 * side, -0.052, 0.768)),
-                V((0.130 * side, -0.022, 0.740)),
+            _hood_eyespot(side)
+            # Fierce slanted jet-black cobra brow line sweeping smoothly over each eye-spot
+            brow_ctrl = [
+                _hood_front_pt(0.115 * side, 0.755, proud=0.005),
+                _hood_front_pt(0.245 * side, 0.805, proud=0.008),
+                _hood_front_pt(0.385 * side, 0.785, proud=0.008),
+                _hood_front_pt(0.455 * side, 0.735, proud=0.005),
             ]
-            body.bevel_plate(brow_pts, V((0.0, -0.014, 0.0)), "eye_blk", "eye_blk", "eye_blk", bevel=0.18)
-            # Outer wing chevron streak under each eye-spot
-            streak_pts = [
-                V((0.26 * side, -0.058, 0.545)),
-                V((0.42 * side, -0.094, 0.585)),
-                V((0.40 * side, -0.088, 0.552)),
-                V((0.25 * side, -0.054, 0.515)),
+            catmull_tube(
+                body,
+                brow_ctrl,
+                [(0.014, 0.010), (0.022, 0.014), (0.020, 0.014), (0.010, 0.008)],
+                segs=6,
+                samples=2,
+                pal_fn="eye_blk",
+                cap_start="eye_blk",
+                cap_end="eye_blk",
+                up_hint=V((0.0, -1.0, 0.0)),
+            )
+            # Outer crimson cheek accent tucked cleanly along upper cheek under eye-spot
+            wing_ctrl = [
+                _hood_front_pt(0.245 * side, 0.548, proud=0.004),
+                _hood_front_pt(0.320 * side, 0.562, proud=0.007),
+                _hood_front_pt(0.378 * side, 0.576, proud=0.004),
             ]
-            body.bevel_plate(streak_pts, V((0.0, -0.014, 0.0)), "eye_red", "eye_blk", "eye_blk", bevel=0.20)
+            catmull_tube(
+                body,
+                wing_ctrl,
+                [(0.012, 0.008), (0.018, 0.012), (0.009, 0.007)],
+                segs=6,
+                samples=2,
+                pal_fn="eye_red",
+                cap_start="eye_blk",
+                cap_end="eye_blk",
+                up_hint=V((0.0, -1.0, 0.0)),
+            )
 
-        # Bold symmetric dark cobra grin-chevron across lower hood
-        chev_pts = [
-            V((-0.34, -0.074, 0.578)),
-            V((-0.16, -0.036, 0.516)),
-            V((0.00, -0.020, 0.486)),
-            V((0.16, -0.036, 0.516)),
-            V((0.34, -0.074, 0.578)),
-            V((0.18, -0.032, 0.562)),
-            V((0.00, -0.016, 0.540)),
-            V((-0.18, -0.032, 0.562)),
+        # Iconic jagged symmetric dark cobra smile-chevron across lower front hood
+        grin_ctrl = [
+            _hood_front_pt(-0.335, 0.568, proud=0.005),
+            _hood_front_pt(-0.185, 0.506, proud=0.008),
+            _hood_front_pt(-0.075, 0.526, proud=0.008),
+            _hood_front_pt(0.000, 0.494, proud=0.009),
+            _hood_front_pt(0.075, 0.526, proud=0.008),
+            _hood_front_pt(0.185, 0.506, proud=0.008),
+            _hood_front_pt(0.335, 0.568, proud=0.005),
         ]
-        body.bevel_plate(chev_pts, V((0.0, -0.014, 0.0)), "eye_blk", "eye_blk", "eye_blk", bevel=0.20)
+        catmull_tube(
+            body,
+            grin_ctrl,
+            [(0.011, 0.008), (0.019, 0.012), (0.018, 0.012), (0.021, 0.013), (0.018, 0.012), (0.019, 0.012), (0.011, 0.008)],
+            segs=6,
+            samples=2,
+            pal_fn="eye_blk",
+            cap_start="eye_blk",
+            cap_end="eye_blk",
+            up_hint=V((0.0, -1.0, 0.0)),
+        )
 
-    # Lower jaw rim + twin glossy ivory fangs + forked crimson tongue cleanly below Joe's chin
+    # --- 4. Sleek Royal-Purple Cobra Head Framing Joe's Face + Ivory Fangs & Forked Tongue ---
     body.tag = "head"
     with mat_slot(body, "matte"):
-        body.sphere((0.0, -0.175, 0.745), 0.118, 0.088, 0.044, "main", segs=10, rings=5)
+        # Sleek tapered cobra brow-crest & temple ridges cleanly integrated into cranium (zero lumpy tubes)
+        for side in (1, -1):
+            catmull_tube(
+                body,
+                [
+                    V((0.030 * side, head_c[1] - 0.092, head_c[2] + 0.116)),
+                    V((0.105 * side, head_c[1] - 0.062, head_c[2] + 0.106)),
+                    V((0.146 * side, head_c[1] + 0.012, head_c[2] + 0.056)),
+                ],
+                [(0.016, 0.012), (0.026, 0.018), (0.020, 0.016)],
+                segs=7,
+                samples=2,
+                pal_fn="main",
+                cap_start="main",
+                cap_end="main",
+                up_hint=V((0.0, 0.0, 1.0)),
+            )
+        # Cleanly tucked royal-purple lower cobra jaw angling smoothly into throat
+        body.sphere((0.0, head_c[1] - 0.028, head_c[2] - 0.122), 0.088, 0.072, 0.038, "main", segs=10, rings=5)
+
     with mat_slot(body, "gloss"):
         for side in (1, -1):
-            body.cone((0.048 * side, -0.232, 0.745), (0.046 * side, -0.246, 0.692), 0.015, "fang", segs=5)
-            body.cone((0.008 * side, -0.245, 0.732), (0.034 * side, -0.325, 0.694), 0.011, "tongue", segs=5)
-        body.cone((0.0, -0.215, 0.738), (0.0, -0.275, 0.722), 0.015, "tongue", segs=5)
+            # Curved ivory cobra fangs cleanly tucked below Joe's chin/jaw corners
+            catmull_tube(
+                body,
+                [
+                    V((0.056 * side, head_c[1] - 0.070, head_c[2] - 0.110)),
+                    V((0.054 * side, head_c[1] - 0.086, head_c[2] - 0.144)),
+                    V((0.048 * side, head_c[1] - 0.074, head_c[2] - 0.184)),
+                ],
+                [(0.017, 0.015), (0.012, 0.011), (0.002, 0.002)],
+                segs=6,
+                samples=1,
+                pal_fn="fang",
+                cap_start="fang",
+                cap_end="fang",
+                up_hint=V((0.0, -1.0, 0.0)),
+            )
+            # Forked crimson tongue tips
+            body.cone((0.006 * side, head_c[1] - 0.092, head_c[2] - 0.138), (0.032 * side, head_c[1] - 0.175, head_c[2] - 0.172), 0.010, "tongue", segs=5)
+        body.cone((0.0, head_c[1] - 0.062, head_c[2] - 0.128), (0.0, head_c[1] - 0.125, head_c[2] - 0.145), 0.014, "tongue", segs=5)
 
     bones = [
         ("Root", None, (0.0, 0.04, 0.08), (0.0, 0.12, 0.24)),
         ("Body", "Root", (0.0, 0.16, 0.34), (0.0, -0.02, 0.70)),
         ("Head", "Body", (0.0, -0.02, 0.70), (0.0, -0.12, 1.00)),
-        ("Tail", "Root", (0.30, 0.28, 0.11), (0.44, 0.28, 0.38)),
+        ("Tail", "Root", (0.33, 0.25, 0.10), (0.44, 0.23, 0.44)),
         ("Arm.L", "Body", (0.20, 0.02, 0.72), (0.50, 0.0, 0.80)),
         ("Arm.R", "Body", (-0.20, 0.02, 0.72), (-0.50, 0.0, 0.80)),
         ("Leg.L", "Root", (0.14, 0.0, 0.12), (0.24, -0.04, 0.08)),

@@ -901,148 +901,220 @@ def build_exeggutor_overhaul(spec: dict):
 # --------------------------------------------------------------------------------------
 def build_cubone_family_overhaul(spec: dict):
     is_maro = spec["id"] == "marowakjoe"
-    head_c = (0.0, -0.06, 0.87 if is_maro else 0.71)
-    head_r = (0.178, 0.172, 0.158) if is_maro else (0.194, 0.184, 0.170)
+    head_c = (0.0, -0.055, 0.88 if is_maro else 0.67)
+    head_r = (0.162, 0.162, 0.156) if is_maro else (0.186, 0.178, 0.164)
+    # Note: spec["palette"] overrides pal_extra keys of the same name ("main", "dark", "hi", "horn", "skull"),
+    # so all extra accents use distinct key names here.
     col, mat_pal, body, pal = L.setup_late_creature(
         spec,
         pal_extra={
-            "main": "#b87a46" if is_maro else "#c98e54",
-            "dark": "#7f4f28" if is_maro else "#8e5f34",
-            "skull": "#f4efe2",
-            "skull_sh": "#d2c7b0",
-            "belly": "#efe0b4",
+            "belly": "#f2e2b8",
+            "skull_mid": "#e8dfd0",
+            "skull_sh": "#cfc3ac",
             "claw": "#fbf8ef",
-            "crack": "#6a5f50",
+            "crack": "#54493c",
+            "club_grip": "#e2d8c5",
+            "brown_dk": "#7b4e26" if is_maro else "#8d5d31",
         },
         face_mode="sculpted",
         sculpt_c=head_c,
         sculpt_r=head_r,
         sculpt_main="skull",
         sculpt_rim="skull",
-        sculpt_scale=(0.76, 0.74),
+        sculpt_scale=(0.76, 0.74) if is_maro else (0.76, 0.74),
+        sculpt_segs=18,
+        sculpt_rings=10,
+        sculpt_rim_width=0.012,
+        sculpt_protrude=0.010,
     )
-    # Sculpted Gen-1 bone dinosaur skull helmet: angular brow overhang, snug zygomatic cheek plates,
-    # distinct dino muzzle + nostrils below Joe's chin, forehead skull crack & bold swept rear horns!
+
+    def _sculpt_bone_club(grip: Vector, club_dir: Vector, club_len: float, r_shaft: float, r_knob: float):
+        """Sculpt a chunky double-knobbled Gen-1 ivory bone club centered at `grip`."""
+        axis = club_dir.normalized()
+        u_ax, v_ax = core.ortho_frame(axis, Vector((0.0, 1.0, 0.0)))
+        stations = [
+            (-0.28 * club_len, r_shaft * 1.40, "skull_mid"),
+            (-0.18 * club_len, r_shaft * 1.06, "skull"),
+            (-0.04 * club_len, r_shaft * 0.90, "club_grip"),
+            (0.06 * club_len, r_shaft * 0.90, "club_grip"),
+            (0.28 * club_len, r_shaft * 1.04, "skull"),
+            (0.54 * club_len, r_shaft * 1.28, "skull"),
+            (0.72 * club_len, r_shaft * 1.60, "skull"),
+        ]
+        rings = [core.axis_ring(grip + axis * d, u_ax, v_ax, rad, rad * 0.94, 10) for d, rad, _ in stations]
+        body.loft(
+            rings,
+            lambda k, _i: stations[min(k + 1, len(stations) - 1)][2],
+            cap_start="skull_sh",
+            cap_end="skull",
+        )
+        for d_end, rad, sep_f, p_col in (
+            (-0.30 * club_len, r_knob * 0.78, 0.56, "skull_mid"),
+            (0.75 * club_len, r_knob, 0.62, "skull"),
+        ):
+            c_end = grip + axis * d_end
+            for sgn_k in (-1.0, 1.0):
+                k_pos = c_end + u_ax * (sgn_k * rad * sep_f)
+                body.sphere(k_pos, rad, rad * 0.94, rad, p_col, segs=10, rings=6)
+            body.sphere(c_end - axis * (rad * 0.18), rad * 0.74, rad * 0.74, rad * 0.74, "skull_mid", segs=8, rings=5)
+
+    # ------------------------------------------------------------------
+    # 1. Unified Sculpted Dinosaur Skull Head (snug brow visor, sleek cheeks, snout & swept horns)
+    # ------------------------------------------------------------------
     body.tag = "head"
+    hx, hy, hz = head_c
+    rx, ry, rz = head_r
     with L.mat_slot(body, "matte"):
-        skull_sec = core.Sec(
+        # Smooth occipital & parietal rear skull extension blended tightly into the sculpted skull sphere
+        # (NO detached helmet rim gap and NO chinstrap collar!)
+        skull_back = core.Sec(
             [
-                (head_c[2] - 0.06, head_c[1] + 0.05, head_r[0] * 1.06, head_r[1] * 0.72, head_r[1] * 1.18),
-                (head_c[2] + 0.06, head_c[1] + 0.03, head_r[0] * 1.18, head_r[1] * 0.92, head_r[1] * 1.24),
-                (head_c[2] + 0.16, head_c[1] + 0.04, head_r[0] * 1.08, head_r[1] * 0.96, head_r[1] * 1.14),
-                (head_c[2] + 0.24, head_c[1] + 0.06, head_r[0] * 0.66, head_r[1] * 0.64, head_r[1] * 0.78),
+                (hz - rz * 0.52, hy + 0.055, rx * 0.86, ry * 0.42, ry * 0.96),
+                (hz + rz * 0.08, hy + 0.048, rx * 0.98, ry * 0.58, ry * 1.12),
+                (hz + rz * 0.62, hy + 0.032, rx * 0.98, ry * 0.74, ry * 1.14),
+                (hz + rz * 0.92, hy + 0.025, rx * 0.82, ry * 0.74, ry * 0.96),
+                (hz + rz * 1.12, hy + 0.035, rx * 0.48, ry * 0.48, ry * 0.62),
+                (hz + rz * 1.21, hy + 0.042, rx * 0.20, ry * 0.22, ry * 0.26),
             ],
-            pf=0.88,
+            pf=0.90,
             pb=1.0,
         )
-        body.loft([skull_sec.ring(z, 14) for z in skull_sec.z], lambda k, _i: "skull_sh" if k == 0 else "skull", cap_start="skull_sh", cap_end="skull")
+        body.loft(
+            [skull_back.ring(z, 18) for z in skull_back.z],
+            lambda k, _i: "skull_sh" if k == 0 else ("skull_mid" if k == 1 else "skull"),
+            cap_start="skull_sh",
+            cap_end="skull",
+        )
+
+        # Snug angled dinosaur brow visor & sleek temple cheekbones tapering directly into snout
         for side in (1, -1):
-            # Sharp overhanging angular skull brow arch cleanly above Joe's face
+            # Fierce angled brow crest hugging forehead cleanly above Joe's eyes
+            brow_pts = [
+                (0.003 * side, hy - ry * 0.84, hz + rz * (0.64 if is_maro else 0.68)),
+                (0.062 * side, hy - ry * 0.88, hz + rz * (0.76 if is_maro else 0.78)),
+                (0.124 * side, hy - ry * 0.56, hz + rz * (0.76 if is_maro else 0.74)),
+                (rx * 0.88 * side, hy + 0.01, hz + rz * 0.42),
+            ]
             L.catmull_tube(
                 body,
-                [
-                    (0.02 * side, head_c[1] - head_r[1] * 0.84, head_c[2] + head_r[2] * 0.70),
-                    (0.11 * side, head_c[1] - head_r[1] * 0.78, head_c[2] + head_r[2] * 0.84),
-                    (0.19 * side, head_c[1] - 0.01, head_c[2] + head_r[2] * 0.72),
-                ],
-                [(0.038, 0.028), (0.048, 0.034), (0.044, 0.034)],
-                segs=6,
-                samples=1,
+                brow_pts,
+                [(0.024, 0.020), (0.028, 0.024), (0.028, 0.024), (0.022, 0.018)],
+                segs=8,
+                samples=2,
                 pal_fn="skull",
                 cap_start="skull",
-                cap_end="skull",
+                cap_end="skull_mid",
             )
-            # Tighter sculpted zygomatic skull cheek-guard hugging lower head sides (cleaner silhouette!)
-            L.curved_blade(
-                body,
-                (head_r[0] * 0.84 * side, head_c[1] + 0.02, head_c[2] - 0.01),
-                (head_r[0] * 1.14 * side, head_c[1] - 0.04, head_c[2] - 0.05),
-                (head_r[0] * 1.18 * side, head_c[1] + 0.05, head_c[2] - 0.11),
-                0.072,
-                0.088,
-                0.036,
-                "skull",
-                "skull_sh",
-                up_hint=Vector((0, 0, 1)),
+            # Sleek temple-to-jaw bone cheek ridge (tucked along sides, NO chinstrap collar!)
+            body.cone(
+                (rx * 0.86 * side, hy + 0.02, hz - rz * 0.06),
+                (rx * 0.62 * side, hy - ry * 0.48, hz - rz * 0.70),
+                (0.036, 0.028),
+                "skull_mid",
+                segs=7,
+                r_tip=0.022,
             )
-            # Bold backward-and-upward swept skull horns (stout iconic Cubone horns vs dramatic curved Marowak horns!)
+
+            # Bold swept rear skull horns — deeply rooted inside upper-rear cranium (base_out = 0.000m!)
             if is_maro:
+                horn_pts = [
+                    (0.056 * side, hy + 0.02, hz + rz * 0.58),
+                    (0.122 * side, hy + 0.14, hz + rz * 0.96),
+                    (0.205 * side, hy + 0.29, hz + rz * 1.32),
+                    (0.275 * side, hy + 0.44, hz + rz * 1.62),
+                ]
+                horn_rads = [(0.080, 0.070), (0.054, 0.048), (0.028, 0.026), (0.006, 0.006)]
                 L.catmull_tube(
                     body,
-                    [
-                        (0.095 * side, head_c[1] + 0.07, head_c[2] + head_r[2] * 0.80),
-                        (0.195 * side, head_c[1] + 0.22, head_c[2] + head_r[2] + 0.16),
-                        (0.305 * side, head_c[1] + 0.36, head_c[2] + head_r[2] + 0.29),
-                    ],
-                    [(0.070, 0.064), (0.044, 0.040), (0.008, 0.008)],
-                    segs=7,
+                    horn_pts,
+                    horn_rads,
+                    segs=8,
                     samples=2,
-                    pal_fn=lambda k, _i: "skull" if k <= 2 else "skull_sh",
+                    pal_fn=lambda k, _i: "skull" if k <= 3 else "skull_mid",
                     cap_start="skull",
-                    cap_end="skull_sh",
+                    cap_end="skull_mid",
                 )
+                # Sleek swept rear-cheek bone fin along lower jawline
                 body.cone(
-                    (0.13 * side, head_c[1] + 0.10, head_c[2] + 0.04),
-                    (0.24 * side, head_c[1] + 0.25, head_c[2] + 0.08),
-                    (0.048, 0.008),
-                    "skull_sh",
+                    (rx * 0.64 * side, hy + 0.03, hz - rz * 0.22),
+                    (rx * 1.22 * side, hy + 0.20, hz - rz * 0.06),
+                    (0.040, 0.030),
+                    "skull_mid",
                     segs=6,
+                    r_tip=0.006,
                 )
             else:
+                # Iconic chunky, sturdy triangular Gen-1 Cubone skull horns
+                horn_pts = [
+                    (0.064 * side, hy + 0.02, hz + rz * 0.56),
+                    (0.132 * side, hy + 0.12, hz + rz * 0.98),
+                    (0.198 * side, hy + 0.22, hz + rz * 1.38),
+                ]
+                horn_rads = [(0.088, 0.078), (0.050, 0.046), (0.008, 0.008)]
                 L.catmull_tube(
                     body,
-                    [
-                        (0.095 * side, head_c[1] + 0.06, head_c[2] + head_r[2] * 0.80),
-                        (0.165 * side, head_c[1] + 0.17, head_c[2] + head_r[2] + 0.11),
-                        (0.215 * side, head_c[1] + 0.25, head_c[2] + head_r[2] + 0.20),
-                    ],
-                    [(0.066, 0.060), (0.040, 0.036), (0.008, 0.008)],
-                    segs=6,
-                    samples=1,
+                    horn_pts,
+                    horn_rads,
+                    segs=7,
+                    samples=2,
                     pal_fn="skull",
                     cap_start="skull",
-                    cap_end="skull_sh",
+                    cap_end="skull_mid",
                 )
 
-        # Prominent angular dinosaur skull snout muzzle + nostril notches cleanly below Joe's chin (zero face clip!)
-        snout_len = 0.132 if is_maro else 0.112
-        body.sphere(
-            (0.0, head_c[1] - head_r[1] * 0.74, head_c[2] - head_r[2] * 0.80),
-            0.122 if is_maro else 0.132,
-            snout_len,
-            0.054,
-            "skull",
-            segs=10,
-            rings=5,
+        # Integrated sculpted dinosaur muzzle/snout cleanly below Joe's chin (zero gap, zero face clip!)
+        snout_ext = 1.44 if is_maro else 1.26
+        snout_z = hz - rz * 0.80
+        snout_y_vals = [hy + 0.01, hy - ry * 0.56, hy - ry * (snout_ext * 0.76), hy - ry * snout_ext]
+        snout_w_vals = [rx * 0.76, rx * 0.72, rx * 0.62, rx * 0.42]
+        snout_h_vals = [0.044, 0.042, 0.036, 0.025]
+        snout_rings = []
+        for sy, sw, sh in zip(snout_y_vals, snout_w_vals, snout_h_vals):
+            ring = []
+            for i in range(12):
+                th = 2.0 * math.pi * i / 12.0
+                dz_r = math.sin(th) * sh * (0.76 if math.sin(th) < 0 else 1.0)
+                ring.append(Vector((math.cos(th) * sw, sy, snout_z + dz_r)))
+            snout_rings.append(ring)
+        body.loft(
+            snout_rings,
+            lambda k, _i: "skull_mid" if k == 0 else "skull",
+            cap_start="skull_sh",
+            cap_end="skull",
         )
         for side in (1, -1):
-            body.sphere(
-                (0.046 * side, head_c[1] - head_r[1] * 0.74 - snout_len * 0.78, head_c[2] - head_r[2] * 0.74),
-                0.017,
-                0.013,
-                0.013,
-                "crack",
-                segs=6,
-                rings=4,
-            )
+            ny = hy - ry * (snout_ext * 0.84)
+            body.sphere((0.042 * side, ny + 0.012, snout_z + 0.022), 0.022, 0.024, 0.016, "skull", segs=8, rings=4)
+            body.sphere((0.040 * side, ny - 0.004, snout_z + 0.020), 0.013, 0.011, 0.010, "crack", segs=6, rings=4)
+
         if is_maro:
-            body.cone(
-                (0.0, head_c[1] + 0.02, head_c[2] + head_r[2] * 0.92),
-                (0.0, head_c[1] + 0.18, head_c[2] + head_r[2] + 0.16),
-                (0.048, 0.008),
-                "skull",
-                segs=5,
-            )
-        else:
-            # Signature Cubone forehead crack line cleanly above Joe's brow
+            # Sleek flush parietal brow ridge along Marowak's skull crown
             L.catmull_tube(
                 body,
                 [
-                    (0.0, head_c[1] - head_r[1] * 0.56, head_c[2] + head_r[2] * 0.98),
-                    (0.012, head_c[1] - head_r[1] * 0.32, head_c[2] + head_r[2] * 1.12),
-                    (-0.008, head_c[1] - head_r[1] * 0.08, head_c[2] + head_r[2] * 1.18),
+                    (0.0, hy - ry * 0.68, hz + rz * 0.80),
+                    (0.0, hy - ry * 0.22, hz + rz * 1.08),
+                    (0.0, hy + 0.10, hz + rz * 1.24),
                 ],
-                [(0.014, 0.010), (0.014, 0.010), (0.010, 0.008)],
+                [(0.026, 0.022), (0.028, 0.026), (0.014, 0.014)],
+                segs=6,
+                samples=2,
+                pal_fn="skull",
+                cap_start="skull",
+                cap_end="skull_mid",
+            )
+        else:
+            # Crisp signature Gen-1 Cubone zig-zag forehead skull crack inlaid clearly on front-right brow
+            crack_pts = [
+                (0.036, hy - ry * 0.72, hz + rz * 0.78),
+                (0.014, hy - ry * 0.60, hz + rz * 0.92),
+                (0.044, hy - ry * 0.42, hz + rz * 1.02),
+                (0.022, hy - ry * 0.14, hz + rz * 1.12),
+            ]
+            L.catmull_tube(
+                body,
+                crack_pts,
+                [(0.012, 0.009), (0.013, 0.010), (0.012, 0.009), (0.009, 0.007)],
                 segs=5,
                 samples=1,
                 pal_fn="crack",
@@ -1050,136 +1122,164 @@ def build_cubone_family_overhaul(spec: dict):
                 cap_end="crack",
             )
 
-    # Smoothly contoured pear-shaped baby dino torso (Cubone) vs athletic lizard-warrior torso (Marowak)
-    # Contoured symmetric oval cream belly (NO square boxy apron!)
+    # ------------------------------------------------------------------
+    # 2. Contoured Dinosaur Body, Symmetric Oval Cream Belly & Dorsal Spikes
+    # ------------------------------------------------------------------
     body.tag = "body"
-    hip_z = 0.27 if is_maro else 0.21
-    top_z = 0.71 if is_maro else 0.55
-    r_b = 0.242 if is_maro else 0.244
-    b_sec = core.Sec(
-        [
-            (hip_z - 0.05, 0.03, r_b * 0.86, r_b * 0.78, r_b * 0.86),
-            (hip_z + 0.08, 0.00, r_b * (1.14 if is_maro else 1.20), r_b * 1.08, r_b * 1.12),
-            (hip_z + 0.20, -0.02, r_b * (1.00 if is_maro else 1.06), r_b * 0.92, r_b * 0.96),
-            (top_z - 0.12, -0.03, r_b * (0.94 if is_maro else 0.86), r_b * 0.82, r_b * 0.86),
-            (top_z - 0.04, -0.045, r_b * (0.80 if is_maro else 0.72), r_b * 0.68, r_b * 0.74),
-            (top_z, -0.055, r_b * 0.54, r_b * 0.50, r_b * 0.54),
-        ],
-        pf=0.92,
-        pb=1.0,
-    )
-    segs = 20
-    wide_bell = core.ring_front_set(segs, 3)   # 6 quads on widest belly center
-    narrow_bell = core.ring_front_set(segs, 2) # 4 quads tapering at chest & lower belly
+    hip_z = 0.26 if is_maro else 0.18
+    top_z = 0.73 if is_maro else 0.51
+    r_b = 0.232 if is_maro else 0.246
+    if is_maro:
+        b_sec = core.Sec(
+            [
+                (hip_z - 0.05, 0.03, r_b * 0.84, r_b * 0.76, r_b * 0.86),
+                (hip_z + 0.06, 0.01, r_b * 1.08, r_b * 1.00, r_b * 1.06),
+                (hip_z + 0.18, -0.01, r_b * 1.00, r_b * 0.92, r_b * 0.96),
+                (hip_z + 0.30, -0.02, r_b * 0.98, r_b * 0.90, r_b * 0.94),
+                (top_z - 0.09, -0.03, r_b * 0.94, r_b * 0.84, r_b * 0.88),
+                (top_z - 0.03, -0.045, r_b * 0.74, r_b * 0.66, r_b * 0.72),
+                (top_z + 0.01, -0.055, r_b * 0.50, r_b * 0.48, r_b * 0.52),
+            ],
+            pf=0.90,
+            pb=1.0,
+        )
+        belly_hw = (2, 3, 4, 4, 3, 2)
+    else:
+        b_sec = core.Sec(
+            [
+                (hip_z - 0.05, 0.03, r_b * 0.86, r_b * 0.80, r_b * 0.88),
+                (hip_z + 0.05, 0.00, r_b * 1.20, r_b * 1.14, r_b * 1.14),
+                (hip_z + 0.13, -0.01, r_b * 1.16, r_b * 1.08, r_b * 1.10),
+                (hip_z + 0.21, -0.02, r_b * 1.02, r_b * 0.94, r_b * 0.96),
+                (top_z - 0.07, -0.03, r_b * 0.86, r_b * 0.80, r_b * 0.84),
+                (top_z - 0.02, -0.045, r_b * 0.70, r_b * 0.66, r_b * 0.70),
+                (top_z + 0.01, -0.055, r_b * 0.52, r_b * 0.48, r_b * 0.52),
+            ],
+            pf=0.90,
+            pb=1.0,
+        )
+        belly_hw = (2, 4, 4, 3, 2, 1)
+
+    segs = 24
+    belly_sets = [core.ring_front_set(segs, hw) for hw in belly_hw]
 
     def cub_pal(k: int, i: int) -> str:
-        if k in (1, 2) and i in wide_bell:
-            return "belly"
-        if k in (0, 3) and i in narrow_bell:
+        if 0 <= k < len(belly_sets) and i in belly_sets[k]:
             return "belly"
         return "main"
 
     body.loft([b_sec.ring(z, segs) for z in b_sec.z], cub_pal, cap_start="main", cap_end="main")
-    L.neck_bridge(body, (0.0, -0.05, top_z - 0.02), 0.112, 0.106, head_c, (1, 1, 1), "main", pal_front="main", head_r=head_r)
-    for dz_b in ((0.25, 0.35, 0.45) if not is_maro else (0.30, 0.41, 0.52, 0.62)):
-        y_base = 0.09 if dz_b > 0.55 else 0.14
+    L.neck_bridge(body, (0.0, -0.05, top_z - 0.01), 0.112, 0.106, head_c, (1, 1, 1), "main", pal_front="main", head_r=head_r)
+
+    spike_zs = (0.31, 0.42, 0.53, 0.63) if is_maro else (0.28, 0.38)
+    for idx_s, dz_b in enumerate(spike_zs):
+        y_base = b_sec.col(dz_b, 0) + b_sec.col(dz_b, 3) * 0.72
+        sp_len = (0.145 if idx_s in (1, 2) else 0.115) if is_maro else 0.110
         body.cone(
             (0.0, y_base, dz_b),
-            (0.0, 0.28 + (0.02 if is_maro else 0.0), dz_b + 0.025),
-            (0.044, 0.008),
-            "dark",
-            segs=5,
+            (0.0, y_base + sp_len, dz_b + 0.036),
+            (0.042, 0.036),
+            "brown_dk",
+            segs=6,
+            r_tip=0.006,
         )
 
-    # Thick sweeping tapered lizard tail curving powerfully behind
+    # ------------------------------------------------------------------
+    # 3. Muscular Swept Dinosaur Tail (parented to Body via Tail bone)
+    # ------------------------------------------------------------------
     body.tag = "tail"
-    tail_len = 0.72 if is_maro else 0.58
+    tail_len = 0.76 if is_maro else 0.58
     L.catmull_tube(
         body,
         [
-            (0.0, 0.14, hip_z + 0.05),
-            (0.0, 0.36, hip_z + 0.01),
-            (0.0, 0.54, hip_z + 0.09),
-            (0.0, tail_len, hip_z + 0.24),
+            (0.0, 0.10, hip_z + 0.04),
+            (0.0, 0.32, hip_z - 0.01),
+            (0.0, 0.52, hip_z + 0.06),
+            (0.0, tail_len, hip_z + 0.22),
         ],
-        [(0.128, 0.120), (0.088, 0.084), (0.052, 0.050), (0.014, 0.014)],
-        segs=10,
-        samples=2,
+        [(0.132, 0.124), (0.092, 0.088), (0.054, 0.052), (0.014, 0.014)],
+        segs=12,
+        samples=3,
         pal_fn="main",
         cap_start="main",
         cap_end="main",
     )
 
-    # Dynamic warrior pose arms + bold raised chunky twin-condyle bone club!
+    # ------------------------------------------------------------------
+    # 4. Warrior Arms, Gripping Fingers & Sculptural Double-Knobbled Bone Club
+    # ------------------------------------------------------------------
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = tag
-        sh = Vector((r_b * 0.80 * side, -0.02, top_z - 0.09))
+        sh = Vector((r_b * 0.78 * side, -0.02, top_z - 0.09))
         if side == -1:
-            el = Vector(((r_b + 0.12) * side, -0.08, top_z - 0.12))
-            hd = Vector(((r_b + 0.15) * side, -0.22, top_z - (0.02 if is_maro else 0.08)))
+            el = Vector(((r_b + 0.10) * side, -0.09, top_z - 0.12))
+            hd = Vector(((r_b + 0.15) * side, -0.24, top_z - (0.02 if is_maro else 0.08)))
         else:
-            el = Vector(((r_b + 0.10) * side, -0.09, top_z - 0.16))
-            hd = Vector(((r_b + 0.13) * side, -0.22, top_z - 0.16))
-        body.sphere(sh, 0.082, 0.078, 0.076, "main", segs=8, rings=5)
+            el = Vector(((r_b + 0.09) * side, -0.08, top_z - 0.15))
+            hd = Vector(((r_b + 0.12) * side, -0.22, top_z - 0.16))
+        body.sphere(sh, 0.084, 0.080, 0.078, "main", segs=10, rings=6)
         L.catmull_tube(
             body,
             [sh, el, hd],
-            [(0.074, 0.070), (0.060, 0.058), (0.054, 0.052)],
-            segs=8,
+            [(0.076, 0.072), (0.062, 0.060), (0.056, 0.054)],
+            segs=10,
             samples=2,
             pal_fn="main",
             cap_start="main",
             cap_end="main",
         )
-        for c_off in (-0.024, 0.0, 0.024):
-            cb = hd + Vector((c_off, -0.025, -0.01))
-            ct = cb + Vector((0.014 * side, -0.054, -0.016))
-            body.cone(cb, ct, (0.016, 0.004), "claw", segs=5)
-        if side == -1:
-            # Larger sculptural twin-knuckle bone club held boldly upright/angled in warrior grip!
-            club_len = 0.50 if is_maro else 0.38
-            c_bot = hd + Vector((0.03, 0.05, -0.10))
-            c_mid = hd + Vector((-0.04, -0.05, club_len * 0.42))
-            c_top = hd + Vector((-0.11, -0.14, club_len))
-            L.catmull_tube(
-                body,
-                [c_bot, c_mid, c_top],
-                [(0.044, 0.042), (0.032, 0.030), (0.048, 0.046)],
-                segs=8,
-                samples=2,
-                pal_fn="skull",
-                cap_start="skull",
-                cap_end="skull",
+        if side == 1:
+            body.sphere(hd, 0.058, 0.060, 0.054, "main", segs=8, rings=5)
+            for c_off in (-0.024, 0.0, 0.024):
+                cb = hd + Vector((c_off, -0.026, -0.008))
+                ct = cb + Vector((0.014 * side, -0.056, -0.014))
+                body.cone(cb, ct, (0.017, 0.005), "claw", segs=5)
+        else:
+            grip_pt = hd + Vector((-0.028, -0.015, 0.012))
+            club_dir = Vector((-0.24, -0.28, 1.0)) if is_maro else Vector((-0.22, -0.24, 1.0))
+            club_len = 0.56 if is_maro else 0.42
+            _sculpt_bone_club(
+                grip_pt,
+                club_dir,
+                club_len,
+                r_shaft=0.038 if is_maro else 0.034,
+                r_knob=0.064 if is_maro else 0.054,
             )
-            for end_pt, rad, sep in ((c_bot, 0.050, 0.028), (c_top, 0.064 if is_maro else 0.054, 0.034)):
-                body.sphere((end_pt.x - sep, end_pt.y, end_pt.z), rad, rad * 0.92, rad, "skull", segs=8, rings=5)
-                body.sphere((end_pt.x + sep, end_pt.y, end_pt.z), rad, rad * 0.92, rad, "skull", segs=8, rings=5)
+            body.sphere(hd + Vector((-0.006, 0.006, 0.0)), 0.060, 0.058, 0.054, "main", segs=10, rings=6)
+            for c_dz in (-0.022, 0.0, 0.022):
+                cb = hd + Vector((-0.016, -0.038, c_dz))
+                ct = grip_pt + Vector((-0.034, -0.024, c_dz * 0.9))
+                body.cone(cb, ct, (0.016, 0.006), "claw", segs=5)
 
-    # Sturdy muscular crouched dino thighs & big 3-clawed feet
+    # ------------------------------------------------------------------
+    # 5. Sturdy Crouched Dinosaur Thighs & Clawed Feet
+    # ------------------------------------------------------------------
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
+        hip_x = 0.168 if is_maro else 0.158
+        body.sphere((hip_x * 0.86 * side, 0.01, hip_z + 0.04), 0.108, 0.114, 0.098, "main", segs=10, rings=6)
         L.biped_leg(
             body,
             side,
             tag,
-            0.165 if is_maro else 0.155,
+            hip_x,
             hip_z + 0.04,
-            0.106 if is_maro else 0.098,
-            0.072,
+            0.108 if is_maro else 0.100,
+            0.074,
             "main",
             pal_foot="main",
             pal_claw="claw",
             claw_count=3,
-            foot_size=(0.132, 0.195, 0.066),
+            foot_size=(0.136, 0.205, 0.068),
         )
 
     bones = [
         ("Root", None, (0.0, 0.0, 0.12), (0.0, 0.0, hip_z + 0.08)),
         ("Body", "Root", (0.0, 0.0, hip_z + 0.08), (0.0, -0.03, top_z)),
         ("Head", "Body", (0.0, -0.05, top_z), head_c),
-        ("Tail", "Body", (0.0, 0.14, hip_z + 0.05), (0.0, tail_len * 0.9, hip_z + 0.22)),
-        ("Arm.L", "Body", (r_b * 0.80, -0.02, top_z - 0.09), (r_b + 0.13, -0.22, top_z - 0.16)),
-        ("Arm.R", "Body", (-r_b * 0.80, -0.02, top_z - 0.09), (-r_b - 0.15, -0.22, top_z - (0.02 if is_maro else 0.08))),
+        ("Tail", "Body", (0.0, 0.10, hip_z + 0.04), (0.0, tail_len * 0.9, hip_z + 0.22)),
+        ("Arm.L", "Body", (r_b * 0.78, -0.02, top_z - 0.09), (r_b + 0.12, -0.22, top_z - 0.16)),
+        ("Arm.R", "Body", (-r_b * 0.78, -0.02, top_z - 0.09), (-r_b - 0.15, -0.24, top_z - (0.02 if is_maro else 0.08))),
         ("Leg.L", "Root", (0.16, 0.0, hip_z + 0.02), (0.16, 0.0, 0.02)),
         ("Leg.R", "Root", (-0.16, 0.0, hip_z + 0.02), (-0.16, 0.0, 0.02)),
     ]
@@ -1191,109 +1291,244 @@ def build_cubone_family_overhaul(spec: dict):
 # --------------------------------------------------------------------------------------
 def build_hitmonlee_overhaul(spec: dict):
     head_c = (0.0, -0.05, 0.79)
-    head_r = (0.172, 0.162, 0.192)
+    head_r = (0.178, 0.166, 0.194)
+    # Note: spec["palette"] overrides pal_extra keys of the same name ("main", "dark", "hi", "horn"),
+    # so distinct palette keys are used here for warm tan shading, furrowed brow, and bandage coils.
     col, mat_pal, body, pal = L.setup_late_creature(
         spec,
         pal_extra={
-            "main": "#a78c73",
-            "dark": "#755d49",
-            "hood": "#5b4636",
-            "coil": "#cbbba5",
-            "coil_dk": "#87725e",
-            "claw": "#f3ede0",
+            "tan_sh": "#ac7d59",
+            "brow": "#7a5134",
+            "coil_band": "#e6d8b8",
+            "coil_groove": "#b3997b",
+            "claw": "#f5ede0",
         },
         face_mode="flush",
         flush_c=head_c,
         flush_r=head_r,
-        flush_scale=(0.80, 0.80),
+        flush_scale=(0.78, 0.76),
         flush_tag="body",
         flush_rim=None,
-        flush_protrude=0.018,
+        flush_protrude=0.022,
     )
-    # Tall sleek almond-teardrop Gen-1 Hitmonlee fighter torso in warm taupe-brown!
+
+    def _bandage_spring_limb(
+        ctrl: list[Vector],
+        r_core0: float,
+        r_core1: float,
+        r_rib0: float,
+        r_rib1: float,
+        n_ribs: int,
+        segs: int = 12,
+        start_u: float = 0.05,
+    ):
+        """Build thick, cushioned, beveled horizontal bandage-spring rings along a curved martial-arts limb."""
+        pts = core.catmull([Vector(p) for p in ctrl], samples=max(4, n_ribs))
+        n_ctrl = len(ctrl)
+        c_rads = [(r_core0 + (r_core1 - r_core0) * (k / max(1, n_ctrl - 1)),) * 2 for k in range(n_ctrl)]
+        L.catmull_tube(
+            body,
+            ctrl,
+            c_rads,
+            segs=segs,
+            samples=3,
+            pal_fn="coil_groove",
+            cap_start="coil_groove",
+            cap_end="coil_groove",
+        )
+        if len(pts) < 2:
+            return
+        prev_u = None
+        for i in range(n_ribs):
+            u = start_u + (0.95 - start_u) * (i / max(1, n_ribs - 1))
+            fidx = u * (len(pts) - 1)
+            idx0 = min(len(pts) - 2, int(fidx))
+            frac = fidx - idx0
+            p = pts[idx0] * (1.0 - frac) + pts[idx0 + 1] * frac
+            tan = (pts[idx0 + 1] - pts[idx0]).normalized()
+            if prev_u is None:
+                u_v, v_v = core.ortho_frame(tan, Vector((0.0, 0.0, 1.0)))
+            else:
+                u_v = prev_u - tan * prev_u.dot(tan)
+                if u_v.length < 1e-4:
+                    u_v, v_v = core.ortho_frame(tan, Vector((0.0, 0.0, 1.0)))
+                else:
+                    u_v.normalize()
+                    v_v = tan.cross(u_v).normalized()
+            prev_u = u_v
+            r_in = (r_core0 + (r_core1 - r_core0) * u) * 0.96
+            r_out = r_rib0 + (r_rib1 - r_rib0) * u
+            r_bev = r_out * 0.92
+            hw = 0.017
+            hb = 0.009
+            rings = [
+                core.axis_ring(p - tan * hw, u_v, v_v, r_in, r_in, segs),
+                core.axis_ring(p - tan * hb, u_v, v_v, r_bev, r_bev, segs),
+                core.axis_ring(p, u_v, v_v, r_out, r_out, segs),
+                core.axis_ring(p + tan * hb, u_v, v_v, r_bev, r_bev, segs),
+                core.axis_ring(p + tan * hw, u_v, v_v, r_in, r_in, segs),
+            ]
+            body.loft(
+                rings,
+                lambda k, _i: "coil_band" if k in (1, 2) else "coil_groove",
+                closed=True,
+            )
+
+    def _clenched_fist(wrist: Vector, forward_dir: Vector, side: int):
+        """Sculpt a clenched warm-tan martial-arts fist with 4 curled knuckles and tucked thumb."""
+        f_dir = forward_dir.normalized()
+        up_dir = Vector((0.0, 0.0, 1.0))
+        out_dir = f_dir.cross(up_dir).normalized() * side
+        up_dir = out_dir.cross(f_dir).normalized() * side
+        palm_c = wrist + f_dir * 0.044
+        body.sphere(wrist, 0.062, 0.060, 0.058, "tan_sh", segs=10, rings=5)
+        body.sphere(palm_c, 0.072, 0.076, 0.068, "main", segs=12, rings=7)
+        for idx_f, off in enumerate((-0.036, -0.012, 0.012, 0.036)):
+            k_pos = palm_c + f_dir * 0.046 + out_dir * off + up_dir * (0.012 - abs(off) * 0.15)
+            body.sphere(k_pos, 0.025, 0.024, 0.024, "main" if idx_f % 2 == 0 else "tan_sh", segs=8, rings=4)
+            curl_pos = k_pos + f_dir * 0.010 - up_dir * 0.026
+            body.sphere(curl_pos, 0.022, 0.022, 0.020, "tan_sh", segs=6, rings=4)
+        th_base = palm_c - out_dir * 0.048 + up_dir * 0.032 + f_dir * 0.018
+        th_tip = palm_c - out_dir * 0.012 + up_dir * 0.042 + f_dir * 0.042
+        L.catmull_tube(
+            body,
+            [th_base, (th_base + th_tip) * 0.5 + up_dir * 0.012, th_tip],
+            [(0.026, 0.024), (0.024, 0.022), (0.020, 0.018)],
+            segs=7,
+            samples=1,
+            pal_fn="main",
+            cap_start="main",
+            cap_end="tan_sh",
+        )
+
+    def _martial_foot(ankle: Vector, fwd_dir: Vector, is_kick: bool = False):
+        """Sculpt a sturdy warm-tan 3-clawed martial-arts foot with crisp ivory claws."""
+        f_dir = fwd_dir.normalized()
+        lat_dir = f_dir.cross(Vector((0.0, 0.0, 1.0)))
+        if lat_dir.length < 1e-4:
+            lat_dir = Vector((1.0, 0.0, 0.0))
+        else:
+            lat_dir.normalize()
+        up_dir = lat_dir.cross(f_dir).normalized()
+
+        body.sphere(ankle, 0.068, 0.068, 0.056, "tan_sh", segs=10, rings=5)
+        foot_c = ankle + f_dir * 0.052 - up_dir * (0.012 if not is_kick else 0.004)
+        body.sphere(foot_c, 0.088, 0.112, 0.046, "main", segs=12, rings=6)
+        for t_off in (-0.046, 0.0, 0.046):
+            toe_root = foot_c + f_dir * 0.065 + lat_dir * t_off
+            toe_tip = toe_root + f_dir * 0.058 + lat_dir * (t_off * 0.22) - up_dir * (0.010 if not is_kick else 0.0)
+            L.catmull_tube(
+                body,
+                [toe_root, toe_tip],
+                [(0.026, 0.022), (0.020, 0.018)],
+                segs=7,
+                samples=1,
+                pal_fn="main",
+                cap_start="main",
+                cap_end="main",
+            )
+            claw_tip = toe_tip + f_dir * 0.056 + lat_dir * (t_off * 0.10) + up_dir * (0.014 if is_kick else -0.006)
+            body.cone(toe_tip - f_dir * 0.008, claw_tip, (0.020, 0.016), "claw", segs=6, r_tip=0.004)
+
+    # ------------------------------------------------------------------
+    # 1. Almond-Shaped Martial-Arts Torso with Rounded Crown & Muscular Shoulders
+    # ------------------------------------------------------------------
     body.tag = "body"
     lee_sec = core.Sec(
         [
-            (0.36, 0.03, 0.145, 0.138, 0.148),
-            (0.51, 0.01, 0.214, 0.196, 0.205),
-            (0.67, -0.01, 0.222, 0.198, 0.208),
-            (0.81, -0.03, 0.190, 0.174, 0.184),
-            (0.95, -0.04, 0.125, 0.118, 0.126),
-            (1.04, -0.03, 0.048, 0.048, 0.048),
+            (0.35, 0.030, 0.130, 0.124, 0.134),
+            (0.44, 0.015, 0.195, 0.178, 0.188),
+            (0.55, 0.000, 0.232, 0.202, 0.214),
+            (0.67, -0.015, 0.244, 0.206, 0.218),
+            (0.79, -0.026, 0.210, 0.174, 0.198),
+            (0.89, -0.028, 0.172, 0.140, 0.172),
+            (0.96, -0.028, 0.136, 0.114, 0.142),
+            (1.015, -0.028, 0.088, 0.076, 0.092),
+            (1.055, -0.028, 0.036, 0.034, 0.038),
+            (1.070, -0.028, 0.014, 0.014, 0.016),
         ],
-        pf=0.92,
+        pf=0.90,
         pb=1.0,
     )
-    body.loft([lee_sec.ring(z, 18) for z in lee_sec.z], lambda k, _i: "main", cap_start="main", cap_end="main")
-    # Crisp dark-taupe sculpted almond brow-hood & fierce V-brow crest framing Joe's face cleanly
+    segs = 24
+    body.loft(
+        [lee_sec.ring(z, segs) for z in lee_sec.z],
+        lambda k, i: "tan_sh" if (k == 0 or (k in (2, 3) and i in (6, 7, 16, 17))) else "main",
+        cap_start="tan_sh",
+        cap_end="main",
+    )
+
+    # Sculpted contoured athletic shoulder deltoids, subtle chest bevels & symmetric hip sockets
+    for side in (1, -1):
+        body.sphere((0.200 * side, -0.010, 0.69), 0.092, 0.086, 0.076, "main", segs=10, rings=6)
+        body.sphere((0.228 * side, -0.015, 0.66), 0.076, 0.072, 0.058, "tan_sh", segs=10, rings=5)
+        body.sphere((0.128 * side, 0.015, 0.42), 0.090, 0.086, 0.082, "tan_sh", segs=10, rings=6)
+        body.sphere((0.088 * side, -0.145, 0.60), 0.078, 0.048, 0.046, "main", segs=8, rings=5)
+
+    # Bold furrowed V-brow ridge cleanly above Joe's forehead (zero face clip & tucked inside temples!)
     for side in (1, -1):
         L.catmull_tube(
             body,
             [
-                (0.015 * side, -0.192, 0.895),
-                (0.115 * side, -0.170, 0.935),
-                (0.182 * side, -0.085, 0.885),
-                (0.192 * side, -0.065, 0.745),
+                (0.006 * side, -0.172, 0.922),
+                (0.072 * side, -0.168, 0.950),
+                (0.122 * side, -0.128, 0.928),
+                (0.144 * side, -0.086, 0.868),
             ],
-            [(0.030, 0.024), (0.040, 0.030), (0.036, 0.028), (0.026, 0.020)],
-            segs=6,
-            samples=1,
-            pal_fn="hood",
-            cap_start="hood",
+            [(0.022, 0.018), (0.028, 0.022), (0.024, 0.020), (0.018, 0.016)],
+            segs=7,
+            samples=2,
+            pal_fn=lambda k, _i: "brow" if k < 4 else "tan_sh",
+            cap_start="brow",
             cap_end="main",
         )
-        # Sculpted upper shoulder deltoid & hip sockets blending cleanly into coiled spring limbs
-        body.sphere((0.180 * side, -0.01, 0.69), 0.082, 0.076, 0.074, "main", segs=8, rings=5)
-        body.sphere((0.122 * side, 0.01, 0.43), 0.084, 0.080, 0.078, "main", segs=8, rings=5)
+    body.sphere((0.0, -0.176, 0.926), 0.022, 0.016, 0.024, "brow", segs=6, rings=4)
 
-    # Authentic taupe-grey coiled spring martial-arts arms + 3-clawed guard hands!
+    # ------------------------------------------------------------------
+    # 2. Symmetric Thick Bandage-Spring Guard Arms + Clenched Warm-Tan Fists
+    # ------------------------------------------------------------------
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = tag
-        pts = [
-            Vector((0.185 * side, -0.01, 0.69)),
-            Vector((0.35 * side, -0.10, 0.65)),
-            Vector((0.43 * side, -0.25, 0.76)),
+        arm_pts = [
+            Vector((0.200 * side, -0.010, 0.68)),
+            Vector((0.360 * side, -0.110, 0.635)),
+            Vector((0.415 * side, -0.268, 0.755)),
         ]
-        L.spring_coil_limb(body, pts, 0.046, 0.070, 8, "coil_dk", "coil")
-        wr = pts[-1]
-        body.sphere(wr, 0.064, 0.066, 0.058, "main", segs=8, rings=5)
-        for f_off in (-0.028, 0.0, 0.028):
-            fb = wr + Vector((f_off, -0.04, 0.01))
-            ft = fb + Vector((f_off * 0.4, -0.076, 0.038))
-            body.cone(fb, ft, (0.020, 0.005), "claw", segs=5)
+        _bandage_spring_limb(arm_pts, 0.052, 0.046, 0.076, 0.068, n_ribs=10, segs=12, start_u=0.06)
+        _clenched_fist(arm_pts[-1], Vector((-0.18 * side, -1.0, 0.30)), side=side)
 
-    # Planted left spring-leg with sleek 3-toed fighter foot
+    # ------------------------------------------------------------------
+    # 3. Muscular Bandage-Spring Kicking Legs + Sturdy 3-Clawed Fighter Feet
+    # ------------------------------------------------------------------
+    # Planted left support leg (symmetric hip socket down to z=0.35, coils cleanly below)
     body.tag = "leg_l"
-    l_pts = [Vector((0.125, 0.01, 0.43)), Vector((0.155, -0.02, 0.23)), Vector((0.155, -0.01, 0.055))]
-    L.spring_coil_limb(body, l_pts, 0.052, 0.080, 9, "coil_dk", "coil")
-    body.sphere((0.155, -0.058, 0.042), 0.082, 0.124, 0.042, "main", segs=10, rings=5)
-    for c_x in (-0.046, 0.0, 0.046):
-        body.cone((0.155 + c_x, -0.152, 0.034), (0.155 + c_x * 1.18, -0.238, 0.018), (0.022, 0.005), "claw", segs=5)
+    l_pts = [
+        Vector((0.128, 0.015, 0.42)),
+        Vector((0.160, 0.012, 0.23)),
+        Vector((0.160, 0.006, 0.052)),
+    ]
+    _bandage_spring_limb(l_pts, 0.060, 0.054, 0.088, 0.078, n_ribs=10, segs=12, start_u=0.14)
+    _martial_foot(l_pts[-1], Vector((0.0, -1.0, 0.0)), is_kick=False)
 
-    # Extended dynamic high-kick right spring-leg with sleek 3-clawed fighter foot!
+    # Dynamic poised high-kick right leg
     body.tag = "leg_r"
-    r_pts = [Vector((-0.125, 0.01, 0.43)), Vector((-0.26, -0.15, 0.39)), Vector((-0.39, -0.34, 0.54))]
-    L.spring_coil_limb(body, r_pts, 0.052, 0.080, 10, "coil_dk", "coil")
-    rf = r_pts[-1]
-    body.sphere(rf, 0.084, 0.114, 0.048, "main", segs=10, rings=5)
-    for c_x in (-0.044, 0.0, 0.044):
-        body.cone(
-            (rf.x + c_x, rf.y - 0.080, rf.z + 0.008),
-            (rf.x + c_x * 1.15 - 0.04, rf.y - 0.170, rf.z + 0.045),
-            (0.022, 0.005),
-            "claw",
-            segs=5,
-        )
+    r_pts = [
+        Vector((-0.128, 0.015, 0.42)),
+        Vector((-0.265, -0.155, 0.39)),
+        Vector((-0.400, -0.335, 0.55)),
+    ]
+    _bandage_spring_limb(r_pts, 0.060, 0.054, 0.088, 0.078, n_ribs=11, segs=12, start_u=0.14)
+    _martial_foot(r_pts[-1], Vector((-0.34, -1.0, 0.20)), is_kick=True)
 
     bones = [
         ("Root", None, (0.0, 0.0, 0.14), (0.0, 0.0, 0.44)),
         ("Body", "Root", (0.0, 0.0, 0.44), (0.0, -0.02, 0.75)),
         ("Head", "Body", (0.0, -0.02, 0.75), (0.0, -0.04, 1.00)),
         ("Tail", "Body", (0.0, 0.18, 0.52), (0.0, 0.34, 0.52)),
-        ("Arm.L", "Body", (0.185, -0.01, 0.69), (0.43, -0.25, 0.76)),
-        ("Arm.R", "Body", (-0.185, -0.01, 0.69), (-0.43, -0.25, 0.76)),
-        ("Leg.L", "Root", (0.125, 0.01, 0.43), (0.155, -0.01, 0.04)),
-        ("Leg.R", "Root", (-0.125, 0.01, 0.43), (-0.39, -0.34, 0.54)),
+        ("Arm.L", "Body", (0.200, -0.010, 0.68), (0.415, -0.268, 0.755)),
+        ("Arm.R", "Body", (-0.200, -0.010, 0.68), (-0.415, -0.268, 0.755)),
+        ("Leg.L", "Root", (0.128, 0.015, 0.42), (0.160, 0.006, 0.04)),
+        ("Leg.R", "Root", (-0.128, 0.015, 0.42), (-0.400, -0.335, 0.55)),
     ]
     L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=head_c)
 
@@ -2282,200 +2517,314 @@ def build_tangela_overhaul(spec: dict):
 # 15. #115 Kangaskhan (armored kangaroo-dino + Baby Joe peeking from belly pouch x2!)
 # --------------------------------------------------------------------------------------
 def build_kangaskhan_overhaul(spec: dict):
-    head_c = (0.0, -0.10, 0.98)
-    head_r = (0.172, 0.160, 0.146)
-    baby_c = (0.0, -0.305, 0.505)
-    baby_r = (0.118, 0.106, 0.104)
+    head_c = (0.0, -0.095, 1.020)
+    head_r = (0.184, 0.170, 0.154)
+    baby_c = (0.0, -0.338, 0.548)
+    baby_r = (0.136, 0.122, 0.120)
     col, mat_pal, body, pal = L.setup_late_creature(
         spec,
         pal_extra={
-            "main": "#a88d70",
-            "dark": "#78624d",
-            "claw": "#f6f0df",
-            "armor": "#564132",
-            "belly": "#ecdfb9",
-            "baby_fur": "#a89dc6",
-            "baby_dk": "#7b6f9b",
+            "k_caramel": "#b67e4c",
+            "k_caramel_hi": "#cf9662",
+            "k_caramel_dk": "#875730",
+            "k_armor": "#593923",
+            "k_armor_lt": "#754d32",
+            "k_cream": "#f2dfc1",
+            "k_cream_dk": "#d4bc96",
+            "k_claw": "#f6f0df",
+            "k_baby": "#b7aad4",
+            "k_baby_hi": "#cec3e8",
+            "k_baby_dk": "#8475a6",
         },
         face_mode="sculpted",
         sculpt_c=head_c,
         sculpt_r=head_r,
-        sculpt_main="main",
-        sculpt_rim="armor",
+        sculpt_main="k_caramel",
+        sculpt_rim="k_armor",
         sculpt_scale=(0.76, 0.72),
-        extra_sculpted_heads=[("body", baby_c, baby_r, "baby_fur", None, (0.82, 0.80))],
+        sculpt_segs=14,
+        sculpt_rings=9,
+        extra_sculpted_heads=[("body", baby_c, baby_r, "k_baby", None, (0.84, 0.80))],
     )
-    # Sculpted dark-chocolate helmet crest plates, brow arches & BIG upright kangaroo ears!
+
+    def _bevel_slab(
+        center: tuple[float, float, float],
+        rx: float,
+        ry: float,
+        rz: float,
+        pal_top: str,
+        pal_side: str,
+        tilt_x_deg: float = 0.0,
+        tilt_y_deg: float = 0.0,
+        tilt_z_deg: float = 0.0,
+        n_sides: int = 6,
+    ):
+        cx, cy, cz = center
+        ax, ay, az = math.radians(tilt_x_deg), math.radians(tilt_y_deg), math.radians(tilt_z_deg)
+        cax, sax = math.cos(ax), math.sin(ax)
+        cay, say = math.cos(ay), math.sin(ay)
+        caz, saz = math.cos(az), math.sin(az)
+
+        def xform(lx: float, ly: float, lz: float) -> Vector:
+            y1 = ly * cax - lz * sax
+            z1 = ly * sax + lz * cax
+            x2 = lx * cay + z1 * say
+            z2 = -lx * say + z1 * cay
+            x3 = x2 * caz - y1 * saz
+            y3 = x2 * saz + y1 * caz
+            return Vector((cx + x3, cy + y3, cz + z2))
+
+        rings = []
+        for z_frac, s_frac in ((-0.78, 0.86), (-0.12, 1.05), (0.54, 0.84), (0.96, 0.46)):
+            ring = []
+            for i in range(n_sides):
+                ang = 2.0 * math.pi * (i + 0.5) / n_sides
+                ring.append(xform(math.cos(ang) * rx * s_frac, math.sin(ang) * ry * s_frac, rz * z_frac))
+            rings.append(ring)
+        body.loft(rings, lambda k, _i: pal_top if k >= 1 else pal_side, closed=True, cap_start=pal_side, cap_end=pal_top)
+
+    # Sculpted dark-brown helmeted head-crest, brow visor, jaw & compact upright kangaroo ears
     body.tag = "head"
     with L.mat_slot(body, "matte"):
-        body.sphere((0.0, head_c[1] + 0.02, head_c[2] + head_r[2] * 0.82), 0.174, 0.166, 0.082, "armor", segs=12, rings=6)
-        body.sphere((0.0, head_c[1] + 0.09, head_c[2] + head_r[2] * 0.58), 0.156, 0.148, 0.092, "armor", segs=10, rings=5)
+        # Contoured helmeted crest hugging crown & forehead naturally (zero flat beret look!)
+        _bevel_slab((0.0, head_c[1] + 0.005, head_c[2] + head_r[2] * 0.78), 0.184, 0.165, 0.048, "k_armor_lt", "k_armor", tilt_x_deg=-24, n_sides=6)
+        _bevel_slab((0.0, head_c[1] + 0.088, head_c[2] + head_r[2] * 0.58), 0.190, 0.155, 0.056, "k_armor", "k_armor_lt", tilt_x_deg=-6, n_sides=6)
+        # Chiseled caramel jaw/muzzle cleanly below Joe's chin (zero clipping!)
+        _bevel_slab((0.0, head_c[1] - 0.025, head_c[2] - 0.120), 0.150, 0.118, 0.040, "k_caramel_hi", "k_caramel_dk", tilt_x_deg=14, n_sides=6)
         for side in (1, -1):
-            L.curved_blade(
-                body,
-                (0.105 * side, head_c[1] + 0.02, head_c[2] + 0.09),
-                (0.220 * side, head_c[1] + 0.03, head_c[2] + 0.21),
-                (0.320 * side, head_c[1] + 0.05, head_c[2] + 0.30),
-                0.102,
-                0.124,
-                0.040,
-                "main",
-                "armor",
-                up_hint=Vector((0, -1, 0.22)),
+            # Sleek swept-back temple/cheek armor plates hugging skull seamlessly
+            _bevel_slab(
+                (0.148 * side, head_c[1] + 0.045, head_c[2] + 0.018),
+                0.042,
+                0.115,
+                0.082,
+                "k_armor_lt",
+                "k_armor",
+                tilt_y_deg=10 * side,
+                tilt_z_deg=-26 * side,
+                n_sides=6,
             )
-            body.sphere((0.200 * side, head_c[1] - 0.008, head_c[2] + 0.188), 0.048, 0.020, 0.058, "belly", segs=7, rings=4)
-            body.cone(
-                (0.04 * side, head_c[1] - 0.12, head_c[2] + 0.11),
-                (0.14 * side, head_c[1] - 0.07, head_c[2] + 0.15),
-                (0.034, 0.014),
-                "armor",
-                segs=5,
+            # Sturdy upright-angled rounded-triangular kangaroo ears deeply seated in skull (base_out == 0)
+            L.catmull_tube(
+                body,
+                [
+                    Vector((0.095 * side, head_c[1] + 0.015, head_c[2] + 0.088)),
+                    Vector((0.155 * side, head_c[1] + 0.022, head_c[2] + 0.185)),
+                    Vector((0.200 * side, head_c[1] + 0.028, head_c[2] + 0.268)),
+                    Vector((0.226 * side, head_c[1] + 0.034, head_c[2] + 0.330)),
+                ],
+                [(0.060, 0.046), (0.064, 0.042), (0.048, 0.030), (0.015, 0.011)],
+                segs=8,
+                samples=2,
+                pal_fn=lambda k, i: "k_armor" if (k >= 5 or i in (3, 4)) else ("k_cream" if (1 <= k <= 3 and i in (0, 7)) else "k_caramel"),
+                cap_start="k_caramel",
+                cap_end="k_armor",
+                up_hint=Vector((0.0, -1.0, 0.15)),
             )
 
-    # Broad-hipped athletic kangaroo-dinosaur kaiju torso (wide powerful hips tapering up to muscular chest!)
+    # Rich caramel-brown faceted marsupial titan torso with strictly symmetric smooth cream belly
     body.tag = "body"
-    hip_z, top_z = 0.25, 0.84
-    segs = 20
+    hip_z, top_z = 0.23, 0.87
+    segs = 18
     torso = core.Sec(
         [
-            (hip_z - 0.06, 0.04, 0.320, 0.285, 0.305),
-            (hip_z + 0.09, 0.010, 0.405, 0.355, 0.360),
-            (hip_z + 0.24, -0.015, 0.355, 0.315, 0.320),
-            (hip_z + 0.40, -0.030, 0.280, 0.250, 0.260),
-            (top_z - 0.08, -0.055, 0.235, 0.205, 0.215),
-            (top_z, -0.075, 0.138, 0.126, 0.135),
+            (hip_z - 0.05, 0.045, 0.335, 0.288, 0.312),
+            (hip_z + 0.09, 0.015, 0.415, 0.355, 0.368),
+            (hip_z + 0.24, -0.010, 0.382, 0.325, 0.338),
+            (hip_z + 0.39, -0.028, 0.325, 0.272, 0.288),
+            (top_z - 0.11, -0.048, 0.278, 0.230, 0.246),
+            (top_z - 0.02, -0.072, 0.175, 0.148, 0.162),
         ],
         pf=0.90,
         pb=1.0,
     )
-    wide_i = core.ring_front_set(segs, 4)
-    narrow_i = core.ring_front_set(segs, 3)
+    wide_i = core.ring_front_set(segs, 3)
+    narrow_i = core.ring_front_set(segs, 2)
 
     def kang_pal(k: int, i: int) -> str:
         if k in (1, 2) and i in wide_i:
-            return "belly"
+            return "k_cream"
         if k == 3 and i in narrow_i:
-            return "belly"
-        return "main"
+            return "k_cream"
+        if i in (8, 9):
+            return "k_caramel_dk"
+        return "k_caramel"
 
-    body.loft([torso.ring(z, segs) for z in torso.z], kang_pal, cap_start="main", cap_end="main")
-    L.neck_bridge(body, (0.0, -0.07, top_z - 0.02), 0.128, 0.118, head_c, (1, 1, 1), "main", pal_front="belly", head_r=head_r)
+    body.loft([torso.ring(z, segs) for z in torso.z], kang_pal, cap_start="k_caramel_dk", cap_end="k_caramel")
+    L.neck_bridge(body, (0.0, -0.07, top_z - 0.03), 0.158, 0.140, head_c, (1, 1, 1), "k_caramel", pal_front="k_cream", head_r=head_r)
 
-    # Layered dark-chocolate segmented dorsal armor plates down back
-    for dz_a, rx_a in ((0.74, 0.20), (0.62, 0.24), (0.49, 0.25), (0.37, 0.22)):
-        body.sphere((0.0, 0.22, dz_a), rx_a, 0.110, 0.074, "armor", segs=10, rings=5)
+    # Layered dark-chocolate beveled dorsal armor plates down Mama's spine
+    for dz_a, dy_a, rx_a, tilt_a in (
+        (0.77, 0.20, 0.19, -12.0),
+        (0.64, 0.24, 0.23, -4.0),
+        (0.50, 0.26, 0.25, 6.0),
+        (0.36, 0.24, 0.22, 14.0),
+    ):
+        _bevel_slab((0.0, dy_a, dz_a), rx_a, 0.088, 0.068, "k_armor_lt", "k_armor", tilt_x_deg=90.0 + tilt_a, n_sides=6)
 
-    # Plush sculpted cream marsupial belly pouch + contoured rim cradling expressive Baby Joe!
-    body.sphere((0.0, -0.285, 0.345), 0.230, 0.155, 0.148, "belly", segs=14, rings=7)
-    L.catmull_tube(
-        body,
-        [
-            (-0.195, -0.255, 0.440),
-            (-0.110, -0.365, 0.402),
-            (0.0, -0.400, 0.390),
-            (0.110, -0.365, 0.402),
-            (0.195, -0.255, 0.440),
-        ],
-        [(0.040, 0.036), (0.046, 0.038), (0.048, 0.040), (0.046, 0.038), (0.040, 0.036)],
-        segs=8,
-        samples=2,
-        pal_fn="main",
-        cap_start="main",
-        cap_end="main",
-    )
-    # Baby Joe's perky triangular kangaroo ears, crown crest & cute arms resting atop pouch rim!
-    body.sphere((baby_c[0], baby_c[1] + 0.02, baby_c[2] + baby_r[2] * 0.80), 0.098, 0.088, 0.040, "baby_dk", segs=8, rings=4)
-    for side in (1, -1):
-        body.cone(
-            (0.068 * side, baby_c[1] + 0.015, baby_c[2] + 0.065),
-            (0.162 * side, baby_c[1] + 0.035, baby_c[2] + 0.168),
-            (0.046, 0.008),
-            "baby_fur",
-            segs=6,
+    # Deep sculpted marsupial pouch: recessed dark interior cushion + thick sculpted 3D cream/caramel pouch bowl & rolled rim
+    with L.mat_slot(body, "matte"):
+        body.sphere((0.0, -0.275, 0.435), 0.178, 0.082, 0.118, "k_armor", segs=12, rings=6)
+
+        # 3D sculpted marsupial pouch cup hugging lower belly & cradling Baby cleanly
+        pouch_outer = []
+        pouch_inner = []
+        pouch_rows = [
+            (0.225, 0.135, -0.320, 0.035),
+            (0.285, 0.195, -0.378, 0.042),
+            (0.348, 0.220, -0.410, 0.046),
+            (0.402, 0.214, -0.416, 0.044),
+        ]
+        n_p = 10
+        for row_idx, (pz, prx, py_front, thick_p) in enumerate(pouch_rows):
+            ro = []
+            ri = []
+            for j in range(n_p + 1):
+                u = -1.0 + 2.0 * (j / n_p)
+                ang = math.pi * 0.48 * u
+                px = prx * math.sin(ang)
+                side_lift = 0.052 * (u * u) if row_idx >= 2 else 0.020 * (u * u)
+                py_o = -0.245 + (py_front + 0.245) * (math.cos(ang) ** 0.85)
+                py_i = py_o + thick_p * math.cos(ang * 0.7)
+                ro.append(Vector((px, py_o, pz + side_lift)))
+                ri.append(Vector((px * 0.92, py_i, pz + side_lift + 0.008)))
+            pouch_outer.append(ro)
+            pouch_inner.append(ri)
+
+        body.shell(
+            pouch_outer,
+            pouch_inner,
+            lambda k, _i: "k_cream_dk" if k == 0 else "k_cream",
+            "k_armor",
+            pal_rim="k_cream_dk",
         )
-        # Cute little lavender baby arm & paw propped proudly on the pouch rim!
+        # Plush rolled pouch rim wrapping cleanly around the front opening below Baby's chin
         L.catmull_tube(
             body,
-            [(0.075 * side, -0.315, 0.435), (0.108 * side, -0.375, 0.420), (0.105 * side, -0.398, 0.415)],
-            [(0.034, 0.032), (0.032, 0.030), (0.034, 0.030)],
-            segs=7,
-            samples=1,
-            pal_fn="baby_fur",
-            cap_start="baby_fur",
-            cap_end="baby_fur",
+            [
+                (-0.205, -0.255, 0.458),
+                (-0.125, -0.372, 0.420),
+                (0.0, -0.416, 0.404),
+                (0.125, -0.372, 0.420),
+                (0.205, -0.255, 0.458),
+            ],
+            [(0.036, 0.034), (0.042, 0.036), (0.044, 0.038), (0.042, 0.036), (0.036, 0.034)],
+            segs=8,
+            samples=2,
+            pal_fn="k_cream",
+            cap_start="k_cream_dk",
+            cap_end="k_cream_dk",
         )
 
-    # Massive sweeping armored kangaroo tail
+        # Adorable pale-lavender-grey Baby Kangaskhan nestled inside pouch with clear unclipped Joe face!
+        body.sphere((0.0, -0.338, 0.425), 0.132, 0.098, 0.105, "k_baby", segs=12, rings=6)
+        body.sphere((baby_c[0], baby_c[1] + 0.018, baby_c[2] + baby_r[2] * 0.72), 0.114, 0.102, 0.046, "k_baby", segs=10, rings=5)
+        for side in (1, -1):
+            # Cute softer rounded-triangular baby kangaroo ears (clear of Mama's chin & Baby's face!)
+            L.catmull_tube(
+                body,
+                [
+                    Vector((0.072 * side, baby_c[1] + 0.015, baby_c[2] + 0.072)),
+                    Vector((0.115 * side, baby_c[1] + 0.024, baby_c[2] + 0.145)),
+                    Vector((0.138 * side, baby_c[1] + 0.030, baby_c[2] + 0.192)),
+                ],
+                [(0.044, 0.032), (0.044, 0.028), (0.018, 0.012)],
+                segs=8,
+                samples=2,
+                pal_fn=lambda k, i: "k_baby_dk" if i in (2, 3) else "k_baby",
+                cap_start="k_baby",
+                cap_end="k_baby",
+                up_hint=Vector((0.0, -1.0, 0.15)),
+            )
+            # Cute little lavender baby arms & tiny paws resting on pouch rim (strictly below Baby's chin z=0.476!)
+            L.catmull_tube(
+                body,
+                [
+                    (0.088 * side, -0.345, 0.440),
+                    (0.115 * side, -0.402, 0.422),
+                    (0.112 * side, -0.426, 0.406),
+                ],
+                [(0.034, 0.032), (0.032, 0.028), (0.034, 0.028)],
+                segs=7,
+                samples=1,
+                pal_fn="k_baby",
+                cap_start="k_baby",
+                cap_end="k_baby_hi",
+            )
+            body.sphere((0.112 * side, -0.432, 0.404), 0.032, 0.030, 0.026, "k_baby_hi", segs=7, rings=4)
+
+    # Massive sweeping armored kangaroo tail (Tail parented to Body!)
     body.tag = "tail"
     L.catmull_tube(
         body,
-        [(0.0, 0.22, 0.28), (0.0, 0.54, 0.21), (0.0, 0.84, 0.29), (0.0, 1.02, 0.40)],
-        [(0.185, 0.175), (0.132, 0.125), (0.078, 0.074), (0.024, 0.024)],
+        [(0.0, 0.22, 0.28), (0.0, 0.54, 0.21), (0.0, 0.80, 0.30), (0.0, 0.96, 0.45)],
+        [(0.195, 0.185), (0.142, 0.134), (0.084, 0.078), (0.026, 0.024)],
         segs=10,
         samples=2,
-        pal_fn="main",
-        cap_start="main",
-        cap_end="main",
+        pal_fn=lambda k, i: "k_caramel_dk" if i in (4, 5) else "k_caramel",
+        cap_start="k_caramel_dk",
+        cap_end="k_caramel",
     )
-    for ty_t, tz_t, rt in ((0.44, 0.30, 0.082), (0.66, 0.30, 0.064)):
-        body.sphere((0.0, ty_t, tz_t), rt, 0.088, 0.046, "armor", segs=8, rings=4)
+    for ty_t, tz_t, rx_t, rz_t in ((0.44, 0.30, 0.088, 0.042), (0.66, 0.31, 0.066, 0.036), (0.84, 0.38, 0.046, 0.028)):
+        _bevel_slab((0.0, ty_t, tz_t), rx_t, 0.078, rz_t, "k_armor_lt", "k_armor", tilt_x_deg=-14, n_sides=6)
 
-    # Bold sculpted armored shoulder pauldrons + BIG raised protective mama-protector 3-clawed arms!
+    # Bold sculpted beveled shoulder armor-pauldrons + powerful protective 3-clawed arms
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = tag
-        # Multi-tiered chocolate shoulder armor pauldrons
-        body.sphere((0.255 * side, -0.02, 0.72), 0.132, 0.118, 0.102, "armor", segs=10, rings=6)
-        body.sphere((0.325 * side, -0.03, 0.67), 0.112, 0.102, 0.076, "armor", segs=9, rings=5)
-        sh = Vector((0.26 * side, -0.03, 0.68))
-        el = Vector((0.45 * side, -0.10, 0.62))
-        hd = Vector((0.43 * side, -0.26, 0.72))
+        # Layered beveled chocolate shoulder armor-pauldrons
+        _bevel_slab((0.265 * side, -0.020, 0.775), 0.128, 0.140, 0.062, "k_armor_lt", "k_armor", tilt_y_deg=26 * side, n_sides=6)
+        _bevel_slab((0.338 * side, -0.028, 0.705), 0.112, 0.126, 0.054, "k_armor", "k_armor_lt", tilt_y_deg=38 * side, n_sides=6)
+        sh = Vector((0.275 * side, -0.03, 0.70))
+        el = Vector((0.465 * side, -0.10, 0.61))
+        hd = Vector((0.435 * side, -0.28, 0.70))
         L.catmull_tube(
             body,
             [sh, el, hd],
-            [(0.092, 0.088), (0.078, 0.074), (0.070, 0.066)],
-            segs=8,
+            [(0.102, 0.096), (0.088, 0.082), (0.076, 0.072)],
+            segs=9,
             samples=2,
-            pal_fn="main",
-            cap_start="main",
-            cap_end="main",
+            pal_fn="k_caramel",
+            cap_start="k_caramel",
+            cap_end="k_caramel_hi",
         )
-        body.sphere(hd, 0.072, 0.070, 0.064, "main", segs=8, rings=5)
-        for c_off in (-0.030, 0.0, 0.030):
-            body.cone(
-                (hd.x + c_off, hd.y - 0.03, hd.z + 0.01),
-                (hd.x + c_off * 1.15, hd.y - 0.115, hd.z + 0.045),
-                (0.022, 0.005),
-                "claw",
-                segs=5,
-            )
+        body.sculpted_claw_hand(
+            hd,
+            (-0.14 * side, -1.0, 0.12),
+            (0.0, 0.15, 1.0),
+            (side, -0.14 * side, 0.0),
+            0.076,
+            "k_caramel_dk",
+            "k_claw",
+            fingers=3,
+        )
 
-    # Thick heavy stomping kangaroo thighs & big 3-clawed feet
+    # Thick heavy stomping kangaroo thighs & sturdy planted 3-clawed feet at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
         L.biped_leg(
             body,
             side,
             tag,
-            0.240,
+            0.245,
             0.29,
-            0.145,
-            0.102,
-            "main",
-            pal_foot="main",
-            pal_claw="claw",
+            0.148,
+            0.106,
+            "k_caramel",
+            pal_foot="k_caramel_dk",
+            pal_claw="k_claw",
             claw_count=3,
-            foot_size=(0.168, 0.240, 0.078),
+            foot_size=(0.172, 0.246, 0.078),
         )
 
     bones = [
         ("Root", None, (0.0, 0.0, 0.14), (0.0, 0.0, 0.36)),
-        ("Body", "Root", (0.0, 0.0, 0.36), (0.0, -0.04, 0.80)),
-        ("Head", "Body", (0.0, -0.06, 0.80), head_c),
+        ("Body", "Root", (0.0, 0.0, 0.36), (0.0, -0.04, 0.82)),
+        ("Head", "Body", (0.0, -0.06, 0.82), head_c),
         ("Tail", "Body", (0.0, 0.22, 0.28), (0.0, 0.94, 0.36)),
-        ("Arm.L", "Body", (0.26, -0.03, 0.68), (0.43, -0.26, 0.72)),
-        ("Arm.R", "Body", (-0.26, -0.03, 0.68), (-0.43, -0.26, 0.72)),
-        ("Leg.L", "Root", (0.240, 0.0, 0.29), (0.240, 0.0, 0.02)),
-        ("Leg.R", "Root", (-0.240, 0.0, 0.29), (-0.240, 0.0, 0.02)),
+        ("Arm.L", "Body", (0.275, -0.03, 0.70), (0.435, -0.28, 0.70)),
+        ("Arm.R", "Body", (-0.275, -0.03, 0.70), (-0.435, -0.28, 0.70)),
+        ("Leg.L", "Root", (0.245, 0.0, 0.29), (0.245, 0.0, 0.02)),
+        ("Leg.R", "Root", (-0.245, 0.0, 0.29), (-0.245, 0.0, 0.02)),
     ]
     L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=head_c)
 

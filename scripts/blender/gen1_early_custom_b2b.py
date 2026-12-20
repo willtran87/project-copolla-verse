@@ -1512,146 +1512,282 @@ def build_psyduck(spec: dict):
 # #055 Golduck
 # --------------------------------------------------------------------------------------
 def build_golduck(spec: dict):
-    # Sleek, athletic deep-cobalt amphibious duck-kappa: sculpted streamlined torso & powerful haunches,
-    # 4-blade swept cobalt head crest, glowing crimson forehead gem, sleek flattened pale-cream duck bill,
-    # dynamic webbed cream-clawed arms, muscular webbed duck-frog feet, and long sweeping swimmer tail.
+    # Sleek, athletic deep-cobalt Gen-1 Golduck: swept-back 4-spike blue crown crest,
+    # glowing beveled faceted crimson forehead jewel, sculpted pale-cream duck bill below chin,
+    # broad hydrodynamic chest, muscular bent swimmer arms with 3-clawed webbed blue-cream hands,
+    # strong bent legs with webbed cream-accented feet, and sweeping muscular swimmer tail.
     head_c = (0.0, -0.18, 0.96)
-    head_r = (0.158, 0.148, 0.144)
+    head_r = (0.160, 0.150, 0.146)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
-        pal_extra={"nail": "#f6eed8", "belly": "#9ecbf5", "bill": "#f6e5b6", "nostril": "#665032"},
+        pal_extra={
+            "nail": "#f8f1dc",
+            "web_cream": "#ebe1be",
+            "bill_hi": "#f7e7b8",
+            "bill_sh": "#d9bd78",
+            "nostril": "#5e492c",
+            "gem_hi": "#ff5a5e",
+            "gem_dk": "#8e151d",
+        },
         face_mode="sculpted",
         sculpt_c=head_c,
         sculpt_r=head_r,
         sculpt_main="main",
         sculpt_rim=None,
         sculpt_scale=(0.76, 0.70),
-        sculpt_segs=16,
-        sculpt_rings=9,
+        sculpt_segs=18,
+        sculpt_rings=10,
     )
+
+    def _swept_fin(base, mid, tip, w_base, w_mid, th_base, th_mid, pal_top, pal_bot, up_hint):
+        b, m, t = Vector(base), Vector(mid), Vector(tip)
+        ctrl = m * 2.0 - (b + t) * 0.5
+        ts = (0.0, 0.22, 0.46, 0.70, 0.90, 1.0)
+        pts = [b * ((1.0 - s) ** 2) + ctrl * (2.0 * (1.0 - s) * s) + t * (s * s) for s in ts]
+        ws = [w_base, w_base * 0.55 + w_mid * 0.50, w_mid, w_mid * 0.72, w_mid * 0.32, 0.004]
+        ths = [th_base, th_base * 0.88, th_mid, th_mid * 0.68, th_mid * 0.36, 0.003]
+        rings = []
+        for idx_p, p in enumerate(pts):
+            tan = pts[min(idx_p + 1, len(pts) - 1)] - pts[max(idx_p - 1, 0)]
+            u, v = core.ortho_frame(tan, up_hint)
+            hw, ht = ws[idx_p] * 0.5, ths[idx_p] * 0.5
+            rings.append([
+                p + u * hw,
+                p + u * (hw * 0.35) + v * ht,
+                p - u * (hw * 0.35) + v * ht,
+                p - u * hw,
+                p - u * (hw * 0.35) - v * (ht * 0.72),
+                p + u * (hw * 0.35) - v * (ht * 0.72),
+            ])
+        vr = body.loft(rings[:-1], lambda _k, idx_f: pal_top if idx_f in (0, 1, 2) else pal_bot, closed=True, cap_start=pal_bot)
+        tan_end = (t - pts[-2]).normalized()
+        body.fan(vr[-1], t + tan_end * 0.008, pal_top)
+
+    def _clawed_web_hand(wrist_p, fwd, side_v, pal_f, pal_w, pal_cl):
+        wp = Vector(wrist_p)
+        F = Vector(fwd).normalized()
+        S = Vector(side_v).normalized()
+        U = F.cross(S).normalized()
+        # Roll palm slightly so webbed blue-and-cream hand reads cleanly from front & 3/4
+        S_r = (S * 0.90 + U * 0.44).normalized()
+        U_r = F.cross(S_r).normalized()
+        palm_c = wp + F * 0.022
+        body.sphere(palm_c, 0.048, 0.050, 0.036, pal_f, segs=10, rings=5)
+        bases, mids = [], []
+        for j in range(3):
+            f = -1.0 + j
+            d = (F * math.cos(0.46 * f) + S_r * math.sin(0.46 * f) - U_r * 0.06).normalized()
+            ln = 0.145 * (1.0 - 0.10 * abs(f))
+            b_d = palm_c + d * 0.020
+            m_d = palm_c + d * (ln * 0.55) - U_r * 0.006
+            t_d = palm_c + d * ln - U_r * 0.018
+            catmull_tube(
+                body,
+                [b_d, m_d, t_d],
+                [(0.020, 0.016), (0.016, 0.013), (0.010, 0.009)],
+                segs=7,
+                samples=2,
+                pal_fn=pal_f,
+                cap_start=pal_f,
+                cap_end=pal_f,
+                up_hint=U_r,
+            )
+            with mat_slot(body, "gloss"):
+                body.cone(t_d - d * 0.005, t_d + (d - U_r * 0.22).normalized() * 0.052, 0.012, pal_cl, segs=6, r_tip=0.002)
+            bases.append(b_d + d * 0.016)
+            mids.append(palm_c + d * (ln * 0.80) - U_r * 0.008)
+        for j in range(2):
+            body.bevel_plate([bases[j], mids[j], mids[j + 1], bases[j + 1]], U_r * 0.013, pal_w, pal_w, pal_w, bevel=0.14)
+
+    def _sculpted_duck_bill(c0, length, w0, w1, th_top, th_bot, droop):
+        c0 = Vector(c0)
+        stations = [
+            (0.00, w0 * 0.92, th_top * 0.95, th_bot * 0.90, 0.000),
+            (0.22, w0 * 1.04, th_top * 1.05, th_bot * 1.00, droop * 0.10),
+            (0.48, w1, th_top * 0.92, th_bot * 0.92, droop * 0.34),
+            (0.74, w1 * 0.84, th_top * 0.70, th_bot * 0.72, droop * 0.66),
+            (0.92, w1 * 0.46, th_top * 0.44, th_bot * 0.46, droop * 0.90),
+            (1.00, 0.018, th_top * 0.22, th_bot * 0.22, droop),
+        ]
+        n_b = 14
+        rings_b = []
+        for t, rx_b, tz_u, tz_l, dz_b in stations:
+            cy_b = c0.y - length * t
+            cz_b = c0.z - dz_b
+            ring_b = []
+            for i in range(n_b):
+                a = -math.pi * 0.5 + 2.0 * math.pi * i / n_b
+                sa = math.sin(a)
+                ca = math.cos(a)
+                # Subtle arched culmen ridge along top center
+                ridge = (0.008 * (1.0 - t * 0.75) * max(0.0, sa) ** 3)
+                rz_local = tz_u if sa >= 0 else tz_l
+                ring_b.append(V(c0.x + rx_b * ca, cy_b, cz_b + rz_local * sa + ridge))
+            rings_b.append(ring_b)
+        body.loft(
+            rings_b,
+            lambda _k, idx_b: "bill_sh" if idx_b in (0, 1, n_b - 2, n_b - 1) else "bill_hi",
+            closed=True,
+            cap_start="bill_hi",
+            cap_end="bill_hi",
+        )
+
     body.tag = "head"
-    # Bold sculpted 4-blade swept cobalt head crest deeply seated inside skull
+    # Swept-back 4-spike cobalt crown crest deeply seated inside skull (flowing backward, NOT vertical forks!)
     with mat_slot(body, "matte"):
         for side in (1, -1):
-            # Upper inner swept blade
-            curved_blade(
-                body,
-                V(0.040 * side, head_c[1] - 0.010, head_c[2] + 0.075),
-                V(0.078 * side, head_c[1] + 0.105, head_c[2] + 0.225),
-                V(0.115 * side, head_c[1] + 0.235, head_c[2] + 0.345),
-                0.048,
-                0.070,
+            # Upper inner swept crest fin
+            _swept_fin(
+                V(0.036 * side, head_c[1] - 0.010, head_c[2] + 0.058),
+                V(0.056 * side, head_c[1] + 0.130, head_c[2] + 0.175),
+                V(0.072 * side, head_c[1] + 0.295, head_c[2] + 0.228),
+                0.054,
+                0.066,
+                0.036,
                 0.028,
                 "main",
                 "dark",
-                up_hint=V(0.35 * side, -0.65, 0.65),
+                up_hint=V(0.28 * side, -0.58, 0.76),
             )
-            # Lower outer swept blade
-            curved_blade(
-                body,
-                V(0.078 * side, head_c[1] + 0.008, head_c[2] + 0.032),
-                V(0.168 * side, head_c[1] + 0.105, head_c[2] + 0.138),
-                V(0.252 * side, head_c[1] + 0.210, head_c[2] + 0.218),
-                0.044,
-                0.064,
-                0.025,
+            # Lower outer swept temple fin
+            _swept_fin(
+                V(0.068 * side, head_c[1] + 0.008, head_c[2] + 0.022),
+                V(0.148 * side, head_c[1] + 0.125, head_c[2] + 0.098),
+                V(0.212 * side, head_c[1] + 0.268, head_c[2] + 0.142),
+                0.048,
+                0.058,
+                0.032,
+                0.024,
                 "main",
                 "dark",
-                up_hint=V(0.15 * side, -0.60, 0.78),
+                up_hint=V(0.14 * side, -0.52, 0.84),
             )
 
-    # Prominent glowing crimson-ruby oval forehead gem cleanly centered above Joe's brow
-    p, n = sphere_dir(head_c, head_r, 50.0, 0.0, 0.001)
+    # Glowing beveled faceted crimson forehead jewel cleanly centered above Joe's brow (zero clip!)
+    p_gem, n_gem = sphere_dir(head_c, head_r, 53.0, 0.0, 0.0)
+    u_g = V(1.0, 0.0, 0.0)
+    v_g = n_gem.cross(u_g).normalized()
     with mat_slot(body, "matte"):
-        body.sphere(p - n * 0.004, 0.030, 0.012, 0.036, "dark", segs=10, rings=5)
+        bez_pts = [p_gem - n_gem * 0.007 + u_g * (0.033 * math.cos(a)) + v_g * (0.041 * math.sin(a)) for a in [2 * math.pi * k / 8 for k in range(8)]]
+        body.bevel_plate(bez_pts, n_gem * 0.011, "dark", "dark", "dark", bevel=0.22)
     with mat_slot(body, "gloss"):
-        body.sphere(p + n * 0.001, 0.025, 0.014, 0.030, "gem", segs=10, rings=6)
+        gem_pts = [p_gem + n_gem * 0.002 + u_g * (0.025 * math.cos(a)) + v_g * (0.033 * math.sin(a)) for a in [2 * math.pi * k / 8 for k in range(8)]]
+        body.bevel_plate(gem_pts, n_gem * 0.014, "gem", "gem_hi", "gem_dk", bevel=0.44)
 
-    # Sleek flattened pale-cream duck bill tucked cleanly below Joe's chin (zero face clip)
-    bill_z = head_c[2] - head_r[2] * 0.74
-    bill_y0 = head_c[1] - head_r[1] * 0.52
+    # Sleek sculpted 3D pale-cream duck bill tucked cleanly below Joe's chin (zero face clip)
+    bill_z = head_c[2] - head_r[2] * 0.78
+    bill_y0 = head_c[1] - head_r[1] * 0.36
     with mat_slot(body, "matte"):
-        body.sphere((0.0, bill_y0 + 0.028, bill_z + 0.004), 0.080, 0.056, 0.028, "bill", segs=10, rings=5)
-    duck_bill(body, (0.0, bill_y0, bill_z), 0.240, 0.086, 0.098, 0.030, 0.022, 0.042, "bill", pal_under="horn", n=12, taper_start=0.40, tip_w=0.016)
-    for side in (1, -1):
-        body.sphere((0.026 * side, bill_y0 - 0.072, bill_z + 0.015), 0.008, 0.013, 0.004, "nostril", segs=6, rings=3)
-
-    # --- sleek streamlined athletic deep-cobalt kappa torso ---
-    body.tag = "body"
-    segs = 18
-    rows = [
-        (0.38, 0.070, 0.146, 0.126),
-        (0.47, 0.042, 0.142, 0.122),
-        (0.57, -0.008, 0.170, 0.136),
-        (0.67, -0.062, 0.194, 0.144),
-        (0.75, -0.102, 0.192, 0.140),
-        (0.82, -0.134, 0.148, 0.114),
-        (0.88, -0.158, 0.106, 0.088),
-    ]
-    vloft(body, rows, segs, lambda _k, _i: "main", cap_start="main", cap_end="main")
-    neck_bridge(body, (0.0, -0.150, 0.85), 0.106, 0.090, head_c, (1, 1, 1), "main", segs=12, head_r=head_r)
-    with mat_slot(body, "matte"):
+        body.sphere((0.0, bill_y0 + 0.015, bill_z + 0.002), 0.076, 0.056, 0.028, "bill_hi", segs=12, rings=6)
+        _sculpted_duck_bill((0.0, bill_y0 - 0.008, bill_z), 0.195, 0.074, 0.088, 0.028, 0.018, 0.030)
         for side in (1, -1):
-            body.sphere(V(0.068 * side, -0.136, 0.700), 0.092, 0.056, 0.068, "main", segs=10, rings=6)
-            body.sphere(V(0.175 * side, -0.098, 0.725), 0.082, 0.078, 0.076, "main", segs=10, rings=6)
+            body.sphere((0.022 * side, bill_y0 - 0.074, bill_z + 0.022), 0.007, 0.013, 0.004, "nostril", segs=6, rings=3)
 
-    # --- powerful muscular swimmer haunches & webbed duck-frog feet ---
+    # --- Broad hydrodynamic cobalt-blue kappa torso (strict L/R symmetry) ---
+    body.tag = "body"
+    segs = 20
+    rows = [
+        (0.37, 0.068, 0.160, 0.128),
+        (0.45, 0.044, 0.154, 0.124),
+        (0.53, 0.008, 0.168, 0.130),
+        (0.61, -0.034, 0.196, 0.142),
+        (0.69, -0.076, 0.214, 0.148),
+        (0.76, -0.110, 0.206, 0.142),
+        (0.82, -0.138, 0.158, 0.116),
+        (0.88, -0.160, 0.112, 0.092),
+    ]
+    with mat_slot(body, "matte"):
+        vloft(body, rows, segs, lambda _k, _i: "main", cap_start="main", cap_end="main")
+        neck_bridge(body, (0.0, -0.152, 0.85), 0.110, 0.092, head_c, (1, 1, 1), "main", segs=14, head_r=head_r)
+        for side in (1, -1):
+            # Sculpted swimmer pectoral slabs, flaring lats, traps & broad deltoid sockets
+            body.sphere(V(0.082 * side, -0.145, 0.708), 0.106, 0.062, 0.076, "main", segs=10, rings=6)
+            body.sphere(V(0.145 * side, -0.055, 0.635), 0.082, 0.056, 0.072, "main", segs=8, rings=5)
+            body.sphere(V(0.198 * side, -0.092, 0.728), 0.090, 0.084, 0.082, "main", segs=10, rings=6)
+            body.sphere(V(0.074 * side, -0.125, 0.815), 0.078, 0.068, 0.064, "main", segs=8, rings=5)
+
+    # --- Strong bent swimmer legs with webbed cream-accented feet ---
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere(V(0.122 * side, 0.052, 0.43), 0.096, 0.094, 0.090, "main", segs=9, rings=5)
+        body.sphere(V(0.124 * side, 0.050, 0.43), 0.104, 0.100, 0.096, "main", segs=10, rings=5)
         body.tag = tag
-        hp = V(0.126 * side, 0.055, 0.43)
-        kn = V(0.156 * side, -0.102, 0.265)
-        cf = V(0.148 * side, 0.012, 0.145)
-        an = V(0.145 * side, 0.012, 0.050)
+        hp = V(0.128 * side, 0.052, 0.43)
+        kn = V(0.150 * side, -0.102, 0.270)
+        cf = V(0.142 * side, 0.015, 0.150)
+        an = V(0.140 * side, 0.012, 0.052)
         with mat_slot(body, "matte"):
             catmull_tube(
                 body,
                 [hp, kn, cf, an],
-                [(0.100, 0.104), (0.076, 0.078), (0.066, 0.066), (0.048, 0.048)],
-                segs=10,
-                samples=2,
+                [(0.108, 0.112), (0.082, 0.084), (0.072, 0.072), (0.050, 0.050)],
+                segs=12,
+                samples=3,
                 pal_fn="main",
                 cap_start="main",
                 cap_end="main",
             )
-            body.sphere(an, 0.052, 0.054, 0.040, "main", segs=8, rings=5)
-            body.sphere(V(0.145 * side, -0.032, 0.028), 0.068, 0.088, 0.030, "main", segs=8, rings=4)
-            webbed_digits(body, V(0.145 * side, -0.082, 0.025), V(0, -1, 0), V(side, 0, 0), 3, 0.56, 0.210, 0.024, 0.014, "main", "hi", "nail", claw_len=0.056, web_t=0.44, web_th=0.013)
+            body.sphere(kn + V(0.0, -0.012, 0.008), 0.078, 0.076, 0.074, "main", segs=9, rings=5)
+            body.sphere(an, 0.054, 0.056, 0.042, "main", segs=9, rings=5)
+            body.sphere(V(0.140 * side, -0.036, 0.028), 0.074, 0.092, 0.030, "main", segs=10, rings=5)
+            webbed_digits(
+                body,
+                V(0.140 * side, -0.086, 0.024),
+                V(0, -1, 0),
+                V(side, 0, 0),
+                3,
+                0.56,
+                0.205,
+                0.026,
+                0.015,
+                "main",
+                "web_cream",
+                "nail",
+                claw_len=0.054,
+                web_t=0.40,
+                web_th=0.013,
+            )
 
-    # --- dynamic athletic arms with webbed cream-clawed hands ---
+    # --- Muscular bent swimmer arms ending in 3-clawed webbed blue-and-cream hands ---
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = tag
-        sh = V(0.180 * side, -0.098, 0.725)
-        bi = V(0.262 * side, -0.100, 0.645)
-        el = V(0.302 * side, -0.130, 0.560)
-        fa = V(0.275 * side, -0.238, 0.535)
-        wr = V(0.235 * side, -0.340, 0.535)
+        sh_in = V(0.145 * side, -0.086, 0.725)
+        sh = V(0.210 * side, -0.094, 0.728)
+        bi = V(0.285 * side, -0.072, 0.648)
+        el = V(0.322 * side, -0.082, 0.558)
+        fa = V(0.296 * side, -0.204, 0.552)
+        wr = V(0.252 * side, -0.326, 0.564)
         with mat_slot(body, "matte"):
             catmull_tube(
                 body,
-                [sh, bi, el, fa, wr],
-                [(0.072, 0.070), (0.062, 0.060), (0.052, 0.050), (0.065, 0.058), (0.044, 0.040)],
-                segs=10,
-                samples=2,
+                [sh_in, sh, bi, el, fa, wr],
+                [(0.076, 0.074), (0.084, 0.082), (0.074, 0.072), (0.058, 0.056), (0.072, 0.064), (0.046, 0.042)],
+                segs=12,
+                samples=3,
                 pal_fn="main",
                 cap_start="main",
                 cap_end="main",
             )
-            body.sphere(el, 0.055, 0.054, 0.054, "main", segs=8, rings=5)
-            body.sphere(wr + V(0.0, -0.018, -0.008), 0.050, 0.054, 0.040, "main", segs=8, rings=5)
-            webbed_digits(body, wr + V(0.0, -0.036, -0.016), V(-0.14 * side, -0.90, -0.36), V(side, -0.12, 0.0), 3, 0.58, 0.190, 0.022, 0.013, "main", "hi", "nail", claw_len=0.056, web_t=0.46, web_th=0.013)
+            body.sphere(bi + V(0.0, -0.016, 0.010), 0.066, 0.062, 0.062, "main", segs=9, rings=5)
+            body.sphere(el, 0.060, 0.058, 0.058, "main", segs=9, rings=5)
+            fwd = (wr - fa).normalized()
+            _clawed_web_hand(wr, fwd, V(side, 0.16, 0.0), "main", "web_cream", "nail")
 
-    # --- long sweeping streamlined swimmer tail ---
+    # --- Sweeping muscular blue swimmer tail ---
     body.tag = "tail"
-    tail_pts = [V(0.0, 0.06, 0.42), V(0.0, 0.26, 0.36), V(0.0, 0.50, 0.37), V(0.0, 0.72, 0.47), V(0.0, 0.88, 0.66)]
+    tail_pts = [
+        V(0.0, 0.04, 0.42),
+        V(0.0, 0.25, 0.34),
+        V(0.0, 0.50, 0.36),
+        V(0.0, 0.74, 0.49),
+        V(0.0, 0.92, 0.72),
+    ]
     with mat_slot(body, "matte"):
         catmull_tube(
             body,
             tail_pts,
-            [(0.120, 0.132), (0.088, 0.108), (0.054, 0.084), (0.028, 0.056), (0.010, 0.020)],
-            segs=12,
-            samples=2,
+            [(0.132, 0.148), (0.102, 0.126), (0.068, 0.098), (0.036, 0.068), (0.012, 0.028)],
+            segs=14,
+            samples=3,
             pal_fn="main",
             cap_start="main",
             cap_end="main",
@@ -1661,11 +1797,11 @@ def build_golduck(spec: dict):
         ("Root", None, (0.0, 0.05, 0.22), (0.0, 0.05, 0.43)),
         ("Body", "Root", (0.0, 0.05, 0.43), (0.0, -0.15, 0.85)),
         ("Head", "Body", (0.0, -0.15, 0.85), (0.0, head_c[1], head_c[2] + head_r[2])),
-        ("Tail", "Body", (0.0, 0.06, 0.42), (0.0, 0.88, 0.66)),
-        ("Arm.L", "Body", (0.192, -0.098, 0.725), (0.242, -0.40, 0.50)),
-        ("Arm.R", "Body", (-0.192, -0.098, 0.725), (-0.242, -0.40, 0.50)),
-        ("Leg.L", "Root", (0.132, 0.055, 0.43), (0.148, -0.09, 0.03)),
-        ("Leg.R", "Root", (-0.132, 0.055, 0.43), (-0.148, -0.09, 0.03)),
+        ("Tail", "Body", (0.0, 0.06, 0.42), (0.0, 0.92, 0.72)),
+        ("Arm.L", "Body", (0.210, -0.094, 0.728), (0.252, -0.38, 0.55)),
+        ("Arm.R", "Body", (-0.210, -0.094, 0.728), (-0.252, -0.38, 0.55)),
+        ("Leg.L", "Root", (0.136, 0.052, 0.43), (0.152, -0.09, 0.03)),
+        ("Leg.R", "Root", (-0.136, 0.052, 0.43), (-0.152, -0.09, 0.03)),
     ]
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=head_c)
 

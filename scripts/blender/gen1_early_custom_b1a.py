@@ -542,146 +542,309 @@ def build_ivysaur_b1a(spec: dict):
 # #005 Charmeleon -- sleek athletic forward-leaning raptor-lizard, deep-rooted horn, broad clawed arms, big flame
 # --------------------------------------------------------------------------------------
 def build_charmeleon_b1a(spec: dict):
-    head_c = (0.0, -0.20, 0.94)
-    head_r = (0.164, 0.170, 0.150)
+    head_c = (0.0, -0.13, 0.945)
+    head_r = (0.168, 0.178, 0.152)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
-        pal_extra={"claw": "#f7f2dc"},
+        pal_extra={
+            "main_hi": "#ef5640",
+            "main_dk": "#a82419",
+            "cream": "#f5e3b4",
+            "cream_sh": "#dcc48e",
+            "claw": "#f7f2dc",
+            "flame_out": "#e84418",
+            "flame_mid": "#f58a22",
+            "flame_in": "#ffe048",
+        },
         face_mode="sculpted",
         sculpt_c=head_c,
         sculpt_r=head_r,
         sculpt_main="main",
         sculpt_rim=None,
-        sculpt_scale=(0.82, 0.78),
-        sculpt_segs=14,
-        sculpt_rings=9,
+        sculpt_scale=(0.80, 0.74),
+        sculpt_segs=16,
+        sculpt_rings=10,
+        sculpt_protrude=0.007,
     )
-    tail_tip = (0.0, 0.88, 0.68)
-    _register_fx("flame", "Tail", tail_tip, (0.0, 0.92, 1.06))
+    tail_tip = (0.0, 0.78, 0.64)
+    _register_fx("flame", "Tail", tail_tip, (0.0, 0.80, 1.00))
 
-    # --- Head: bold smooth swept-back occipital horn rooted deeply in skull + sleek reptile jaw
+    def _add_charmeleon_flame(part: core.Part, base: Vector, height: float, radius: float):
+        """Multi-layered teardrop tail flame solidly anchored into the tail tip."""
+        prev_kind = part.mat_kind
+        prev_tag = part.tag
+        part.mat_kind = "emissive"
+        bx, by, bz = base
+
+        part.tag = "fx_a"
+        in_sec = core.Sec(
+            [
+                (bz - height * 0.03, by, radius * 0.26, radius * 0.26, radius * 0.26),
+                (bz + height * 0.18, by - radius * 0.04, radius * 0.56, radius * 0.52, radius * 0.50),
+                (bz + height * 0.44, by - radius * 0.03, radius * 0.46, radius * 0.42, radius * 0.42),
+                (bz + height * 0.70, by, radius * 0.22, radius * 0.20, radius * 0.20),
+            ]
+        )
+        in_rings = [[V((p.x + bx, p.y, p.z)) for p in in_sec.ring(z, 10)] for z in in_sec.z]
+        in_vr = part.loft(
+            in_rings,
+            lambda k, _i: "flame_in" if k <= 1 else "flame_mid",
+            closed=True,
+            cap_start="flame_in",
+        )
+        part.fan(in_vr[-1], V((bx + radius * 0.02, by + radius * 0.02, bz + height * 0.88)), "flame_in")
+
+        part.tag = "fx_b"
+        outer_sec = core.Sec(
+            [
+                (bz - height * 0.06, by, radius * 0.28, radius * 0.28, radius * 0.28),
+                (bz + height * 0.07, by + radius * 0.01, radius * 0.64, radius * 0.58, radius * 0.58),
+                (bz + height * 0.25, by + radius * 0.03, radius * 0.82, radius * 0.68, radius * 0.74),
+                (bz + height * 0.48, by + radius * 0.04, radius * 0.64, radius * 0.54, radius * 0.60),
+                (bz + height * 0.72, by + radius * 0.04, radius * 0.36, radius * 0.30, radius * 0.36),
+                (bz + height * 0.90, by + radius * 0.03, radius * 0.14, radius * 0.12, radius * 0.14),
+            ]
+        )
+        out_rings = []
+        for k, z in enumerate(outer_sec.z):
+            ring = outer_sec.ring(z, 12)
+            adj = []
+            for p in ring:
+                if p.y < by - radius * 0.12 and 1 <= k <= 4:
+                    adj.append(V((p.x * 0.72 + bx, by - radius * 0.12, p.z)))
+                else:
+                    adj.append(V((p.x + bx, p.y, p.z)))
+            out_rings.append(adj)
+        out_vr = part.loft(
+            out_rings,
+            lambda k, i: "flame_in" if (k in (1, 2) and i in (11, 0)) else ("flame_mid" if k <= 2 else "flame_out"),
+            closed=True,
+            cap_start="flame_mid",
+        )
+        part.fan(out_vr[-1], V((bx - radius * 0.02, by + radius * 0.05, bz + height * 1.06)), "flame_out")
+
+        tongue_specs = (
+            (0.0, 1.08, 0.54, 0.22, 0.36, "flame_in", "flame_mid", "fx_a"),
+            (1.15, 0.94, 0.48, 0.30, 0.42, "flame_mid", "flame_out", "fx_b"),
+            (-1.15, 0.92, 0.48, -0.28, 0.42, "flame_mid", "flame_out", "fx_b"),
+            (2.25, 0.82, 0.44, 0.32, 0.42, "flame_out", "flame_mid", "fx_b"),
+            (-2.25, 0.80, 0.44, -0.32, 0.42, "flame_out", "flame_mid", "fx_b"),
+        )
+        for ang, h_mul, w_mul, twist, r_mul, p_top, p_bot, t_tag in tongue_specs:
+            part.tag = t_tag
+            sx, cy = math.sin(ang), math.cos(ang)
+            sx_m, cy_m = math.sin(ang + twist), math.cos(ang + twist)
+            sx_t, cy_t = math.sin(ang + twist * 0.5), math.cos(ang + twist * 0.5)
+            b_pt = V((bx + sx * radius * r_mul, by + cy * radius * r_mul * 0.82, bz + height * 0.04))
+            m_pt = V((bx + sx_m * radius * 0.78, by + cy_m * radius * 0.68, bz + height * 0.46 * h_mul))
+            t_pt = V((bx + sx_t * radius * 0.16, by + cy_t * radius * 0.14, bz + height * h_mul))
+            rad_out = V((-sx_m, -cy_m, 0.22)).normalized()
+            curved_blade(
+                part,
+                b_pt,
+                m_pt,
+                t_pt,
+                radius * w_mul,
+                radius * w_mul * 1.04,
+                radius * 0.24,
+                p_top,
+                p_bot,
+                up_hint=rad_out,
+            )
+
+        part.tag = prev_tag
+        part.mat_kind = prev_kind
+
+    # --- Head: sleek reptilian cranium, fierce brow crests, blended jaw, swept-back cranial horn
     body.tag = "head"
+    hx, hy, hz = head_c
     with mat_slot(body, "matte"):
+        # Prominent swept-back crimson cranial horn curving sleekly backward from upper skull
         tube(
             body,
             [
-                (0.0, head_c[1] - 0.02, head_c[2] + 0.04),
-                (0.0, head_c[1] + 0.08, head_c[2] + 0.075),
-                (0.0, head_c[1] + 0.20, head_c[2] + 0.120),
-                (0.0, head_c[1] + 0.32, head_c[2] + 0.162),
-                (0.0, head_c[1] + 0.42, head_c[2] + 0.192),
+                (0.0, hy - 0.005, hz + 0.015),
+                (0.0, hy + 0.095, hz + 0.048),
+                (0.0, hy + 0.205, hz + 0.095),
+                (0.0, hy + 0.315, hz + 0.152),
+                (0.0, hy + 0.405, hz + 0.205),
             ],
-            [(0.116, 0.110), (0.092, 0.088), (0.064, 0.060), (0.038, 0.036), (0.018, 0.018)],
+            [(0.116, 0.106), (0.092, 0.084), (0.064, 0.058), (0.036, 0.034), (0.010, 0.010)],
             segs=12,
             samples=3,
             ventral=(0, 0, -1),
-            pal="main",
+            pal=lambda t, i: "main_dk" if (core.ring_sym_dist(i, 12) <= 1 and t > 0.22) else "main",
             cs="main",
             ce="main",
         )
-        # Occipital skull volume blending horn seamlessly into the back of the head
-        body.sphere((0.0, head_c[1] + 0.068, head_c[2] + 0.022), 0.130, 0.134, 0.124, "main", segs=12, rings=6)
-    # Sleek reptile lower jaw tucked cleanly below Joe's chin
-    body.cone((0.0, head_c[1] + 0.02, head_c[2] - 0.086), (0.0, head_c[1] - 0.122, head_c[2] - 0.076), (0.080, 0.038), "main", segs=8, r_tip=0.032)
+        # Occipital skull volume blending horn seamlessly into back of head
+        body.sphere((0.0, hy + 0.068, hz + 0.022), 0.134, 0.138, 0.122, "main", segs=12, rings=6)
+        # Smoothly blended reptilian lower jaw & cheek fullness below Joe's face (zero lip step)
+        body.sphere((0.0, hy - 0.048, hz - 0.096), 0.096, 0.078, 0.044, "main", segs=10, rings=5)
+        for side in (1, -1):
+            body.sphere((0.094 * side, hy - 0.044, hz - 0.046), 0.062, 0.068, 0.050, "main", segs=10, rings=5)
+            brow_pts = [
+                V((0.024 * side, hy - 0.122, hz + 0.112)),
+                V((0.092 * side, hy - 0.104, hz + 0.122)),
+                V((0.132 * side, hy - 0.050, hz + 0.094)),
+                V((0.092 * side, hy - 0.072, hz + 0.084)),
+                V((0.024 * side, hy - 0.102, hz + 0.088)),
+            ]
+            body.bevel_plate(brow_pts, V((0.0, 0.052, -0.012)), "main_hi", "main_dk", "main", bevel=0.22)
 
-    # --- Sleek athletic upright-leaning crimson reptile torso + flush warm-cream belly
+    # --- Athletic V-shouldered pear torso + sleek neck bridge with flush symmetric pale-cream belly
     body.tag = "body"
-    segs = 20
-
-    def belly_pal(t: float, i: int) -> str:
-        d = core.ring_sym_dist(i, segs)
-        u = min(1.0, max(0.0, (t - 0.05) / 0.74))
-        w = 3.8 * (math.sin(math.pi * u) ** 0.82) * (1.0 - 0.18 * u)
-        if 0.05 < t < 0.79 and d < w:
-            return "hi"
-        return "main"
-
-    tube(
-        body,
-        [
-            (0.0, 0.10, 0.32),
-            (0.0, 0.06, 0.44),
-            (0.0, 0.00, 0.58),
-            (0.0, -0.06, 0.72),
-            (0.0, -0.13, 0.83),
-            (0.0, -0.18, 0.90),
-        ],
-        [
-            (0.115, 0.108),
-            (0.182, 0.168),
-            (0.158, 0.148),
-            (0.128, 0.122),
-            (0.098, 0.098),
-            (0.094, 0.094),
-        ],
-        segs=segs,
-        samples=3,
-        ventral=(0, -1, 0),
-        pal=belly_pal,
-        cs="main",
-        ce="main",
-    )
-
-    # --- Dynamic clawed forearms seated smoothly in shoulder sockets
-    for side, tag in ((1, "arm_l"), (-1, "arm_r")):
-        body.tag = tag
-        sh = V((0.118 * side, -0.05, 0.70))
-        el = V((0.242 * side, -0.13, 0.62))
-        wr = V((0.268 * side, -0.27, 0.54))
-        body.sphere(sh, 0.068, 0.066, 0.066, "main", segs=8, rings=5)
-        catmull_tube(body, [sh, el, wr], [(0.060, 0.056), (0.050, 0.046), (0.042, 0.040)], segs=10, samples=2, pal_fn="main", cap_start="main", cap_end="main")
-        body.sculpted_claw_hand(wr, V((0.14 * side, -0.86, -0.40)).normalized(), V((0, 0, 1)), V((side, 0, 0)), 0.058, "main", "claw", fingers=3)
-
-    # --- Planted muscular digitigrade clawed legs (sleek athletic stance, no bow-legged gap)
-    for side, tag in ((1, "leg_l"), (-1, "leg_r")):
-        body.tag = tag
-        hip = V((0.115 * side, 0.05, 0.41))
-        thigh_m = V((0.128 * side, -0.01, 0.31))
-        knee = V((0.132 * side, -0.06, 0.22))
-        ank = V((0.126 * side, 0.02, 0.095))
-        toe = V((0.126 * side, -0.03, 0.048))
-        body.sphere(hip, 0.112, 0.124, 0.115, "main", segs=10, rings=6)
-        body.limb(
-            [(hip, 0.106, 0.112), (thigh_m, 0.096, 0.102), (knee, 0.076, 0.080), (ank, 0.055, 0.058), (toe, 0.048, 0.050)],
-            "main",
-            segs=10,
+    with mat_slot(body, "matte"):
+        neck_sec = core.Sec(
+            [
+                (0.64, -0.048, 0.134, 0.118, 0.138),
+                (0.75, -0.082, 0.112, 0.100, 0.118),
+                (0.84, -0.108, 0.102, 0.092, 0.108),
+            ],
+            pf=0.92,
+            pb=1.0,
+        )
+        neck_front = core.ring_front_set(18, 1)
+        neck_back = core.ring_back_set(18, 2)
+        body.loft(
+            [neck_sec.ring(z, 18) for z in neck_sec.z],
+            lambda k, i: "cream" if (k <= 1 and i in neck_front) else ("main_dk" if i in neck_back else "main"),
+            closed=True,
             cap_start="main",
             cap_end="main",
         )
-        body.sphere(knee, 0.078, 0.080, 0.074, "main", segs=8, rings=5)
-        arched_paw(body, 0.126 * side, -0.110, 0.0, 0.126, 0.235, 0.066, "main", pal_claw="claw", claw_count=3, claw_len=0.066, claw_r=0.019)
 
-    # --- Sweeping tapered tail ending in a rich multi-layered crimson-orange-gold flame
+        torso_sec = core.Sec(
+            [
+                (0.20, 0.062, 0.134, 0.122, 0.140),
+                (0.27, 0.044, 0.194, 0.172, 0.196),
+                (0.35, 0.026, 0.214, 0.188, 0.208),
+                (0.44, 0.008, 0.196, 0.172, 0.192),
+                (0.53, -0.012, 0.176, 0.152, 0.174),
+                (0.61, -0.032, 0.156, 0.136, 0.156),
+                (0.66, -0.050, 0.134, 0.118, 0.138),
+            ],
+            pf=0.90,
+            pb=1.0,
+        )
+        t_segs = 20
+        t_rings = [torso_sec.ring(z, t_segs) for z in torso_sec.z]
+        belly_wide = core.ring_front_set(t_segs, 3)
+        belly_mid = core.ring_front_set(t_segs, 2)
+        belly_tip = core.ring_front_set(t_segs, 1)
+        t_back = core.ring_back_set(t_segs, 3)
+
+        def _torso_pal(k: int, i: int) -> str:
+            if k == 0 and i in belly_mid:
+                return "cream_sh"
+            if k in (1, 2) and i in belly_wide:
+                return "cream"
+            if k in (3, 4) and i in belly_mid:
+                return "cream"
+            if k == 5 and i in belly_tip:
+                return "cream"
+            return "main_dk" if i in t_back else "main"
+
+        body.loft(t_rings, _torso_pal, closed=True, cap_start="main_dk", cap_end="main")
+
+    # --- Lively wider forward-reaching bent 3-clawed battle arms seated deeply in shoulder sockets
+    for side, tag in ((1, "arm_l"), (-1, "arm_r")):
+        body.tag = "body"
+        with mat_slot(body, "matte"):
+            body.sphere((0.128 * side, -0.028, 0.608), 0.068, 0.068, 0.066, "main", segs=10, rings=6)
+        body.tag = tag
+        sh = V((0.112 * side, -0.028, 0.606))
+        el = V((0.228 * side, -0.066, 0.556))
+        fa = V((0.242 * side, -0.175, 0.562))
+        wr = V((0.198 * side, -0.268, 0.585))
+        with mat_slot(body, "matte"):
+            catmull_tube(
+                body,
+                [sh, el, fa, wr],
+                [(0.062, 0.060), (0.052, 0.050), (0.046, 0.044), (0.040, 0.038)],
+                segs=10,
+                samples=2,
+                pal_fn="main",
+                cap_start="main",
+                cap_end="main_hi",
+            )
+            body.sculpted_claw_hand(
+                wr,
+                V((-0.34 * side, -0.88, -0.18)).normalized(),
+                V((0.16 * side, -0.16, 0.97)).normalized(),
+                V((0.92 * side, -0.34 * side, 0.0)).normalized(),
+                0.048,
+                "main_hi",
+                "claw",
+                fingers=3,
+            )
+
+    # --- Muscular bent thighs with planted 3-clawed feet
+    for side, tag in ((1, "leg_l"), (-1, "leg_r")):
+        body.tag = "body"
+        with mat_slot(body, "matte"):
+            body.sphere((0.130 * side, 0.032, 0.312), 0.116, 0.126, 0.114, "main", segs=10, rings=6)
+        body.tag = tag
+        with mat_slot(body, "matte"):
+            body.limb(
+                [
+                    ((0.106 * side, 0.032, 0.312), 0.110, 0.120),
+                    ((0.160 * side, -0.056, 0.194), 0.088, 0.098),
+                    ((0.154 * side, 0.008, 0.100), 0.062, 0.068),
+                    ((0.154 * side, -0.020, 0.040), 0.054, 0.060),
+                ],
+                lambda k, _i: "main" if k <= 3 else "main_dk",
+                segs=10,
+                cap_start="main",
+                cap_end="main",
+                smooth_path=True,
+            )
+            arched_paw(
+                body,
+                0.154 * side,
+                -0.072,
+                0.0,
+                0.126,
+                0.184,
+                0.062,
+                "main",
+                pal_claw="claw",
+                claw_count=3,
+                claw_len=0.056,
+                claw_r=0.016,
+                toe_pal="main_hi",
+            )
+
+    # --- Sweeping tapered crimson tail (symmetric cream underside) + multi-layered teardrop flame
     body.tag = "tail"
-    tail_ctrl = [(0.0, 0.09, 0.38), (0.0, 0.34, 0.31), (0.0, 0.59, 0.32), (0.0, 0.79, 0.48), tail_tip]
-    tail_rad = [(0.112, 0.106), (0.090, 0.086), (0.068, 0.064), (0.050, 0.046), (0.038, 0.038)]
-    tube(
-        body,
-        tail_ctrl,
-        tail_rad,
-        segs=12,
-        samples=3,
-        ventral=(0, 0, -1),
-        pal=lambda t, i: "hi" if (core.ring_sym_dist(i, 12) == 0 and t < 0.56) else "main",
-        cs="main",
-        ce="main",
-    )
-    layered_flame(body, V(tail_tip), 0.39, 0.160, "flame", "flame_in", tilt=(0.0, 0.10, 1.0), tag="fx_a")
-    layered_flame(body, V((tail_tip[0], tail_tip[1], tail_tip[2] + 0.025)), 0.27, 0.110, "flame_in", "flame", tilt=(0.0, 0.02, 1.0), tag="fx_b")
-    layered_flame(body, V((tail_tip[0], tail_tip[1], tail_tip[2] + 0.045)), 0.17, 0.068, "flame", "flame_in", tilt=(0.0, -0.04, 1.0), tag="fx_a")
+    tail_ctrl = [(0.0, 0.08, 0.31), (0.0, 0.28, 0.24), (0.0, 0.50, 0.26), (0.0, 0.68, 0.41), tail_tip]
+    tail_rad = [(0.130, 0.122), (0.102, 0.096), (0.076, 0.072), (0.054, 0.052), (0.034, 0.034)]
+    with mat_slot(body, "matte"):
+        tube(
+            body,
+            tail_ctrl,
+            tail_rad,
+            segs=12,
+            samples=3,
+            ventral=(0, 0, -1),
+            pal=lambda t, i: ("cream_sh" if t < 0.35 else "cream") if (core.ring_sym_dist(i, 12) <= 1 and t < 0.82) else "main",
+            cs="main_dk",
+            ce="flame_mid",
+        )
+    _add_charmeleon_flame(body, V(tail_tip) - V((0.0, 0.0, 0.018)), height=0.38, radius=0.140)
 
     bones = _joe_bones_biped(
-        (0.0, 0.08, 0.39),
-        (0.0, -0.12, 0.85),
+        (0.0, 0.03, 0.34),
+        (0.0, -0.08, 0.78),
         head_c,
         head_r,
-        (0.0, 0.11, 0.37),
+        (0.0, 0.10, 0.31),
         tail_tip,
-        ((0.118, -0.05, 0.70), (0.268, -0.27, 0.54)),
-        ((-0.118, -0.05, 0.70), (-0.268, -0.27, 0.54)),
-        ((0.115, 0.05, 0.41), (0.126, -0.03, 0.04)),
-        ((-0.115, 0.05, 0.41), (-0.126, -0.03, 0.04)),
-        root=(0.0, 0.08, 0.25),
+        ((0.128, -0.028, 0.608), (0.198, -0.268, 0.585)),
+        ((-0.128, -0.028, 0.608), (-0.198, -0.268, 0.585)),
+        ((0.130, 0.032, 0.312), (0.154, -0.020, 0.04)),
+        ((-0.130, 0.032, 0.312), (-0.154, -0.020, 0.04)),
+        root=(0.0, 0.03, 0.22),
     )
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=head_c)
 
@@ -2675,16 +2838,18 @@ def _outward_quad_leg(
 
 
 def build_nidoran_b1a(spec: dict):
-    """Muscular high-detail crouched quadruped builder for Nidorina (#030)."""
+    """Prouder, larger pale-teal armored Gen-1 Nidorina (#030) bridging toward Nidoqueen."""
     cid = spec["id"]
     is_nidorina = cid == "nidorinajoe"
-    body_r = float(spec.get("body_r", 0.248 if is_nidorina else 0.212))
-    head_c = tuple(spec.get("head_c", (0.0, -0.315, 0.445) if is_nidorina else (0.0, -0.268, 0.368)))
-    head_r = (0.186, 0.172, 0.162) if is_nidorina else (0.162, 0.150, 0.144)
+    body_r = float(spec.get("body_r", 0.258 if is_nidorina else 0.212))
+    head_c = tuple(spec.get("head_c", (0.0, -0.260, 0.640) if is_nidorina else (0.0, -0.268, 0.368)))
+    head_r = (0.194, 0.180, 0.168) if is_nidorina else (0.162, 0.150, 0.144)
     pal_extra = {
-        "ear_in": "#226c7a" if is_nidorina else "#2c8c94",
-        "spot": "#366490" if is_nidorina else "#5676a8",
-        "belly": "#cbe7f5",
+        "main_dk": "#327288" if is_nidorina else "#4a78a4",
+        "ear_in": "#1c5464" if is_nidorina else "#246e7d",
+        "spot": "#265578" if is_nidorina else "#4472a8",
+        "belly": "#d8eef5",
+        "belly_rim": "#a8cedb",
     }
     col, mat_pal, body, pal = setup_late_creature(
         spec,
@@ -2697,160 +2862,220 @@ def build_nidoran_b1a(spec: dict):
         sculpt_scale=(0.78, 0.74),
         sculpt_segs=16,
         sculpt_rings=10,
+        sculpt_protrude=0.007,
     )
+    if is_nidorina:
+        pal["main"] = "#62b2c6"
+        pal["dark"] = "#2c6b82"
+        pal["hi"] = "#cbeaf2"
+        core.set_palette(pal)
+        mat_pal = core.make_pbr_materials(f"Mat_{spec.get('title', cid.capitalize())}")
 
-    # --- Head: broad expressive cheeks, nose/muzzle ridge, swept-back cheek whiskers, scalloped cupped ears
+    def _armor_spot(pts, inset_vec):
+        body.bevel_plate([V(p) for p in pts], V(inset_vec), "spot", "main_dk", "main_dk", bevel=0.22)
+
+    # --- Head: proud armored cranium, crisp forehead spot, brow & cheek plates, smooth wide arched cupped ears
     body.tag = "head"
     hx, hy, hz = head_c
     with mat_slot(body, "matte"):
-        # Smooth lower muzzle cushion & subtle brow ridge framing Joe's face cleanly (zero clipping)
-        body.sphere((0.0, hy - head_r[1] * 0.28, hz - head_r[2] * 0.68), head_r[0] * 0.46, head_r[1] * 0.42, head_r[2] * 0.24, "main", segs=12, rings=6)
-        body.sphere((0.0, hy - head_r[1] * 0.22, hz + head_r[2] * 0.68), head_r[0] * 0.56, head_r[1] * 0.42, head_r[2] * 0.24, "main", segs=12, rings=5)
+        body.sphere((0.0, hy - head_r[1] * 0.24, hz - head_r[2] * 0.56), head_r[0] * 0.54, head_r[1] * 0.46, head_r[2] * 0.30, "main", segs=12, rings=6)
+        body.sphere((0.0, hy + 0.045, hz + 0.025), head_r[0] * 0.86, head_r[1] * 0.84, head_r[2] * 0.84, "main", segs=12, rings=6)
         for side in (1, -1):
-            # Broad muscular cheek puffs
-            body.sphere((head_r[0] * 0.76 * side, hy - 0.015, hz - 0.025), head_r[0] * 0.32, head_r[1] * 0.36, head_r[2] * 0.32, "main", segs=10, rings=5)
-            # Swept-back 2-tuft cheek whiskers in powder-cyan fur (organic thicker tapered tufts)
-            for dz, dy, len_x, r_w in ((0.018, 0.008, 0.252, 0.022), (-0.016, 0.020, 0.236, 0.019)):
-                body.cone(
-                    (head_r[0] * 0.72 * side, hy - 0.015 + dy, hz - 0.022 + dz),
-                    (len_x * side, hy + 0.068 + dy, hz - 0.012 + dz * 1.4),
-                    r_w,
-                    "main",
-                    segs=6,
-                    r_tip=0.004,
-                )
+            body.sphere((head_r[0] * 0.76 * side, hy - 0.015, hz - 0.032), head_r[0] * 0.32, head_r[1] * 0.36, head_r[2] * 0.30, "main", segs=10, rings=5)
+            curved_blade(
+                body,
+                V((head_r[0] * 0.68 * side, hy - 0.020, hz - 0.028)),
+                V((head_r[0] * 0.96 * side, hy + 0.038, hz - 0.024)),
+                V((head_r[0] * 1.14 * side, hy + 0.095, hz - 0.012)),
+                0.044,
+                0.032,
+                0.024,
+                "main",
+                "main_dk",
+                up_hint=V((0.0, 0.0, 1.0)),
+            )
+            brow_pts = [
+                V((0.026 * side, hy - 0.138, hz + 0.112)),
+                V((0.112 * side, hy - 0.118, hz + 0.128)),
+                V((0.156 * side, hy - 0.062, hz + 0.096)),
+                V((0.110 * side, hy - 0.088, hz + 0.084)),
+                V((0.026 * side, hy - 0.118, hz + 0.088)),
+            ]
+            body.bevel_plate(brow_pts, V((0.0, 0.052, -0.012)), "main", "main_dk", "main_dk", bevel=0.18)
 
-        # Wide expressive scalloped cyan rabbit ears with dark teal cupped interiors, deeply seated into skull
-        ez0 = hz + head_r[2] * 0.36
+        # Clean visible Gen-1 Nidorina angular dark-teal forehead armor spot proud of brow
+        _armor_spot(
+            [
+                (-0.046, hy - 0.118, hz + 0.132),
+                (0.0, hy - 0.134, hz + 0.116),
+                (0.046, hy - 0.118, hz + 0.132),
+                (0.034, hy - 0.058, hz + 0.172),
+                (-0.034, hy - 0.058, hz + 0.172),
+            ],
+            (0.0, 0.056, -0.052),
+        )
+
+        # Wide arched pointed-tip pale-teal ears with dark-teal inner hollows, deeply seated in skull
+        ez0 = hz + head_r[2] * 0.34
         for side in (1, -1):
-            # Smooth scalloped ear angled gracefully outward (~35 deg) with broad cyan rim
             leaf_tube(
                 body,
                 [
-                    V((0.088 * side, hy + 0.020, ez0 - 0.028)),
-                    V((0.175 * side, hy + 0.062, ez0 + 0.088)),
-                    V((0.252 * side, hy + 0.105, ez0 + 0.195)),
-                    V((0.282 * side, hy + 0.122, ez0 + 0.255)),
-                    V((0.305 * side, hy + 0.135, ez0 + 0.312)),
-                    V((0.278 * side, hy + 0.142, ez0 + 0.365)),
+                    V((0.082 * side, hy + 0.020, ez0 - 0.025)),
+                    V((0.188 * side, hy + 0.065, ez0 + 0.110)),
+                    V((0.288 * side, hy + 0.112, ez0 + 0.258)),
+                    V((0.330 * side, hy + 0.140, ez0 + 0.382)),
                 ],
-                [0.064, 0.118, 0.132, 0.120, 0.092, 0.028],
-                [0.038, 0.036, 0.030, 0.026, 0.022, 0.014],
+                [0.068, 0.142, 0.124, 0.018],
+                [0.040, 0.036, 0.028, 0.014],
                 "main",
                 "ear_in",
-                trough=0.012,
-                hint=(0.42 * side, -0.88, 0.22),
+                trough=0.022,
+                hint=(0.18 * side, -0.92, 0.30),
                 segs=14,
                 samples=3,
             )
-            # Crisp ear-base tuft spike bridging ear base cleanly
-            body.cone((0.110 * side, hy + 0.015, ez0 + 0.005), (0.192 * side, hy + 0.035, ez0 + 0.096), 0.026, "main", segs=6, r_tip=0.005)
 
-    # --- Torso: muscular crouched pear-shaped quadruped with proud chest, arched back & heavy haunches
+    # --- Torso: proud upright/alert armored quadruped rising from heavy haunches to broad sculpted chest
     body.tag = "body"
-    tz = 0.285 if is_nidorina else 0.235
-    y_chest = -body_r * 0.88
-    y_mid = body_r * 0.38
-    y_rump = body_r * 1.66
+    tz_rump = 0.285 if is_nidorina else 0.235
+    tz_chest = 0.405 if is_nidorina else 0.255
+    y_chest = -0.185 if is_nidorina else -0.180
+    y_mid = 0.085
+    y_rump = 0.355 if is_nidorina else 0.340
     segs_t = 18
     with mat_slot(body, "matte"):
         tube(
             body,
             [
-                (0.0, y_rump + body_r * 0.28, tz - 0.045),
-                (0.0, y_rump - body_r * 0.18, tz + 0.008),
-                (0.0, y_mid, tz + 0.028),
-                (0.0, y_chest + body_r * 0.20, tz + 0.022),
-                (0.0, y_chest - body_r * 0.22, tz + 0.015),
+                (0.0, y_rump + 0.085, tz_rump - 0.042),
+                (0.0, y_rump - 0.040, tz_rump + 0.012),
+                (0.0, y_mid, (tz_rump + tz_chest) * 0.5 + 0.014),
+                (0.0, y_chest + 0.055, tz_chest - 0.005),
+                (0.0, y_chest - 0.045, tz_chest + 0.018),
             ],
             [
-                (body_r * 0.56, body_r * 0.48),
-                (body_r * 1.14, body_r * 1.02),
+                (body_r * 0.58, body_r * 0.50),
+                (body_r * 1.16, body_r * 1.04),
                 (body_r * 1.08, body_r * 0.98),
-                (body_r * 0.94, body_r * 0.88),
-                (body_r * 0.74, body_r * 0.68),
+                (body_r * 1.04, body_r * 0.96),
+                (body_r * 0.80, body_r * 0.74),
             ],
             segs=segs_t,
             samples=3,
             ventral=(0, 0, -1),
-            pal=lambda t, i: "belly" if (0.38 < t < 0.88 and core.ring_sym_dist(i, segs_t) <= 2) else "main",
+            pal=lambda t, i: "belly" if (0.34 < t < 0.94 and core.ring_sym_dist(i, segs_t) <= 2) else "main",
             cs="main",
             ce="main",
         )
-        # Thick muscular neck bridge seamlessly connecting chest to skull
+        # Sturdy proud neck bridge lifting head high & alert
         tube(
             body,
-            [(0.0, y_chest - 0.02, tz + 0.025), (0.0, (y_chest + hy) * 0.5, (tz + hz) * 0.5), (0.0, hy + 0.04, hz - 0.015)],
-            [(body_r * 0.78, body_r * 0.72), (head_r[0] * 0.88, head_r[2] * 0.84), (head_r[0] * 0.80, head_r[2] * 0.76)],
+            [
+                (0.0, y_chest - 0.015, tz_chest + 0.015),
+                (0.0, (y_chest + hy) * 0.52, (tz_chest + hz) * 0.50),
+                (0.0, hy + 0.042, hz - 0.025),
+            ],
+            [
+                (body_r * 0.82, body_r * 0.76),
+                (head_r[0] * 0.92, head_r[2] * 0.88),
+                (head_r[0] * 0.82, head_r[2] * 0.78),
+            ],
             segs=14,
             samples=2,
             ventral=(0, 0, -1),
-            pal="main",
+            pal=lambda t, i: "belly" if (t < 0.50 and core.ring_sym_dist(i, 14) <= 1) else "main",
             cs="main",
             ce="main",
         )
 
-        # Muscular hind haunches & broad shoulder caps
+        # Broad muscular chest/shoulders & heavy hind haunches
         for side in (1, -1):
-            body.sphere((body_r * 0.76 * side, y_rump - body_r * 0.28, tz - 0.025), body_r * 0.54, body_r * 0.64, body_r * 0.58, "main", segs=10, rings=6)
-            body.sphere((body_r * 0.68 * side, y_chest + body_r * 0.20, tz - 0.010), body_r * 0.44, body_r * 0.48, body_r * 0.46, "main", segs=9, rings=5)
+            body.sphere((body_r * 0.78 * side, y_rump - 0.070, tz_rump - 0.015), body_r * 0.54, body_r * 0.64, body_r * 0.58, "main", segs=10, rings=6)
+            body.sphere((body_r * 0.72 * side, y_chest + 0.055, tz_chest - 0.018), body_r * 0.46, body_r * 0.50, body_r * 0.48, "main", segs=10, rings=5)
 
-        # Sculpted smooth swept-back dorsal spine ridges along the arched back
+        # Sculpted notched dorsal spine ridge marching down neck-back-rump
         spine_specs = [
-            ((0.0, y_chest + 0.06, tz + body_r * 0.76), (0.0, y_chest + 0.12, tz + body_r * 1.04), (0.0, y_chest + 0.19, tz + body_r * 1.24), 0.046),
-            ((0.0, y_mid - 0.05, tz + body_r * 0.86), (0.0, y_mid + 0.03, tz + body_r * 1.20), (0.0, y_mid + 0.12, tz + body_r * 1.44), 0.056),
-            ((0.0, y_mid + 0.13, tz + body_r * 0.84), (0.0, y_mid + 0.21, tz + body_r * 1.14), (0.0, y_mid + 0.29, tz + body_r * 1.34), 0.050),
-            ((0.0, y_rump - 0.07, tz + body_r * 0.74), (0.0, y_rump + 0.01, tz + body_r * 1.00), (0.0, y_rump + 0.09, tz + body_r * 1.16), 0.040),
+            ((0.0, y_chest + 0.02, tz_chest + body_r * 0.72), (0.0, y_chest + 0.09, tz_chest + body_r * 1.06), (0.0, y_chest + 0.17, tz_chest + body_r * 1.28), 0.056),
+            ((0.0, y_mid - 0.09, (tz_chest + tz_rump) * 0.5 + body_r * 0.80), (0.0, y_mid, (tz_chest + tz_rump) * 0.5 + body_r * 1.18), (0.0, y_mid + 0.10, (tz_chest + tz_rump) * 0.5 + body_r * 1.44), 0.066),
+            ((0.0, y_mid + 0.11, tz_rump + body_r * 0.88), (0.0, y_mid + 0.20, tz_rump + body_r * 1.24), (0.0, y_mid + 0.29, tz_rump + body_r * 1.46), 0.060),
+            ((0.0, y_rump - 0.08, tz_rump + body_r * 0.76), (0.0, y_rump + 0.01, tz_rump + body_r * 1.06), (0.0, y_rump + 0.10, tz_rump + body_r * 1.24), 0.048),
         ]
         for b, m, t, w in spine_specs:
-            curved_blade(body, V(b), V(m), V(t), w, w * 0.86, w * 0.46, "main", "dark", up_hint=V((1, 0, 0)))
+            curved_blade(body, V(b), V(m), V(t), w, w * 0.88, w * 0.50, "main", "main_dk", up_hint=V((1, 0, 0)))
 
-        # Symmetric darker teal-blue flank & haunch patches seated cleanly on outer surface
+        # Bold darker-teal angular armor spots hugging flanks, shoulders & haunches flush (+0.009m proud)
         for side in (1, -1):
-            body.sphere((body_r * 0.98 * side, y_mid + 0.02, tz + 0.065), 0.026, 0.072, 0.056, "spot", segs=10, rings=5)
-            body.sphere((body_r * 1.18 * side, y_rump - body_r * 0.26, tz + 0.025), 0.030, 0.088, 0.072, "spot", segs=10, rings=5)
-            body.sphere((body_r * 1.00 * side, y_rump + 0.05, tz - 0.028), 0.026, 0.052, 0.042, "spot", segs=8, rings=4)
+            _armor_spot(
+                [
+                    (0.280 * side, y_mid - 0.090, 0.398),
+                    (0.264 * side, y_mid - 0.015, 0.444),
+                    (0.282 * side, y_mid + 0.065, 0.380),
+                    (0.288 * side, y_mid - 0.020, 0.325),
+                ],
+                (-0.062 * side, 0.0, 0.0),
+            )
+            _armor_spot(
+                [
+                    (0.338 * side, y_rump - 0.145, 0.325),
+                    (0.326 * side, y_rump - 0.065, 0.355),
+                    (0.340 * side, y_rump + 0.015, 0.282),
+                    (0.346 * side, y_rump - 0.070, 0.246),
+                ],
+                (-0.068 * side, 0.0, 0.0),
+            )
+            _armor_spot(
+                [
+                    (0.296 * side, y_chest + 0.005, 0.462),
+                    (0.282 * side, y_chest + 0.065, 0.480),
+                    (0.302 * side, y_chest + 0.088, 0.420),
+                    (0.308 * side, y_chest + 0.022, 0.408),
+                ],
+                (-0.060 * side, 0.0, 0.0),
+            )
 
-    # --- Strong muscular quadruped legs & grounded 3-clawed cyan paws
-    ly_f = y_chest + body_r * 0.28
-    ly_r = y_rump - body_r * 0.34
-    lx_sock_f = body_r * 0.76
-    lx_out_f = body_r * 0.96
-    lx_sock_r = body_r * 0.80
-    lx_out_r = body_r * 1.02
-    r_top = 0.078 if is_nidorina else 0.062
-    r_bot = 0.060 if is_nidorina else 0.048
-    top_z = tz - 0.025
+    # --- Muscular wide-set 3-clawed legs
+    ly_f = y_chest + 0.075
+    ly_r = y_rump - 0.085
+    lx_sock_f = 0.195
+    lx_out_f = 0.248
+    lx_sock_r = 0.205
+    lx_out_r = 0.265
+    r_top = 0.086 if is_nidorina else 0.064
+    r_bot = 0.064 if is_nidorina else 0.048
+    top_z_f = tz_chest - 0.030
+    top_z_r = tz_rump - 0.025
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
-        _outward_quad_leg(body, True, side, tag, lx_sock_f, lx_out_f, ly_f, top_z, r_top, r_bot, "main", "main", pal_claw="horn", claw_count=3)
+        _outward_quad_leg(body, True, side, tag, lx_sock_f, lx_out_f, ly_f, top_z_f, r_top, r_bot, "main", "main", pal_claw="horn", claw_count=3)
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
-        _outward_quad_leg(body, False, side, tag, lx_sock_r, lx_out_r, ly_r, top_z, r_top * 1.15, r_bot * 1.02, "main", "main", pal_claw="horn", claw_count=3)
+        _outward_quad_leg(body, False, side, tag, lx_sock_r, lx_out_r, ly_r, top_z_r, r_top * 1.14, r_bot * 1.02, "main", "main", pal_claw="horn", claw_count=3)
 
     body.tag = "tail"
-    tail_len = body_r * 0.92 if is_nidorina else body_r * 0.72
-    body.cone((0.0, y_rump + body_r * 0.02, tz - 0.035), (0.0, y_rump + body_r * 0.20 + tail_len, tz + 0.035), 0.052, "main", segs=8, r_tip=0.010)
+    tail_len = 0.26 if is_nidorina else 0.18
+    with mat_slot(body, "matte"):
+        body.cone((0.0, y_rump + 0.015, tz_rump - 0.035), (0.0, y_rump + 0.065 + tail_len, tz_rump + 0.048), 0.058, "main", segs=8, r_tip=0.010)
 
     bones = [
-        ("Root", None, (0.0, y_mid, 0.12), (0.0, y_mid, tz)),
-        ("Body", "Root", (0.0, y_mid, tz), (0.0, y_chest, tz + 0.02)),
-        ("Head", "Body", (0.0, y_chest, tz + 0.02), (0.0, head_c[1], head_c[2] + head_r[2])),
-        ("Tail", "Body", (0.0, y_rump + body_r * 0.10, tz - 0.03), (0.0, y_rump + body_r * 0.20 + tail_len, tz + 0.035)),
-        ("Arm.L", "Body", (lx_sock_f * 1.05, ly_f, top_z), (lx_out_f, ly_f - 0.02, 0.03)),
-        ("Arm.R", "Body", (-lx_sock_f * 1.05, ly_f, top_z), (-lx_out_f, ly_f - 0.02, 0.03)),
-        ("Leg.L", "Root", (lx_sock_r * 1.05, ly_r, top_z), (lx_out_r, ly_r - 0.02, 0.03)),
-        ("Leg.R", "Root", (-lx_sock_r * 1.05, ly_r, top_z), (-lx_out_r, ly_r - 0.02, 0.03)),
+        ("Root", None, (0.0, y_mid, 0.14), (0.0, y_mid, (tz_rump + tz_chest) * 0.5)),
+        ("Body", "Root", (0.0, y_mid, (tz_rump + tz_chest) * 0.5), (0.0, y_chest, tz_chest + 0.02)),
+        ("Head", "Body", (0.0, y_chest, tz_chest + 0.02), (0.0, head_c[1], head_c[2] + head_r[2])),
+        ("Tail", "Body", (0.0, y_rump + 0.03, tz_rump - 0.03), (0.0, y_rump + 0.065 + tail_len, tz_rump + 0.048)),
+        ("Arm.L", "Body", (lx_sock_f * 1.05, ly_f, top_z_f), (lx_out_f, ly_f - 0.02, 0.03)),
+        ("Arm.R", "Body", (-lx_sock_f * 1.05, ly_f, top_z_f), (-lx_out_f, ly_f - 0.02, 0.03)),
+        ("Leg.L", "Root", (lx_sock_r * 1.05, ly_r, top_z_r), (lx_out_r, ly_r - 0.02, 0.03)),
+        ("Leg.R", "Root", (-lx_sock_r * 1.05, ly_r, top_z_r), (-lx_out_r, ly_r - 0.02, 0.03)),
     ]
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="quad", face_target=head_c)
 
 
 def build_nidoranf_v33(spec: dict):
-    """Dedicated v33 builder for Nidoran♀ (#029): plump crouched powder-blue rabbit-rodent with wide scalloped ears, symmetric teal flank patches, whisker cheeks, tiny front tooth, dorsal spines & white-clawed paws."""
-    body_r = 0.232
-    head_c = (0.0, -0.255, 0.395)
-    head_r = (0.180, 0.168, 0.160)
+    """Adorable, compact, plump pale-sky-blue Gen-1 Nidoran♀ (#029) bunny-rodent with wide cupped leaf ears, twin buck teeth & angular spots."""
+    body_r = 0.220
+    head_c = (0.0, -0.245, 0.370)
+    head_r = (0.172, 0.162, 0.152)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
-        pal_extra={"ear_in": "#2a7f8a", "spot": "#4e76aa", "teeth": "#f7f4e8"},
+        pal_extra={"main_dk": "#4e7ca8", "ear_in": "#246e7d", "spot": "#3e6ca2", "teeth": "#f8f5ea"},
         face_mode="sculpted",
         sculpt_c=head_c,
         sculpt_r=head_r,
@@ -2858,109 +3083,108 @@ def build_nidoranf_v33(spec: dict):
         sculpt_rim=None,
         sculpt_scale=(0.80, 0.76),
         sculpt_segs=16,
-        sculpt_rings=9,
+        sculpt_rings=10,
+        sculpt_protrude=0.007,
     )
 
-    # --- Head: plump cheeks, subtle forehead horn nub, whisker tufts, tiny front tooth, wide cupped scalloped ears
+    def _spot_plate(pts, inset_vec):
+        body.bevel_plate([V(p) for p in pts], V(inset_vec), "spot", "main_dk", "main_dk", bevel=0.22)
+
+    # --- Head: plump bunny cheeks, tiny forehead horn nub, subtle whiskers, twin ivory buck teeth, smooth leaf ears
     body.tag = "head"
+    hx, hy, hz = head_c
     with mat_slot(body, "matte"):
-        # Lower muzzle cushion tucked cleanly below Joe's chin
-        body.sphere((0.0, head_c[1] - head_r[1] * 0.36, head_c[2] - head_r[2] * 0.70), 0.078, 0.058, 0.036, "main", segs=10, rings=5)
+        body.sphere((0.0, hy - head_r[1] * 0.24, hz - head_r[2] * 0.58), 0.084, 0.068, 0.042, "main", segs=10, rings=5)
         for side in (1, -1):
-            # Plump rabbit cheek puffs
-            body.sphere((head_r[0] * 0.74 * side, head_c[1] - 0.020, head_c[2] - 0.030), 0.058, 0.058, 0.052, "main", segs=9, rings=5)
-            # Crisp 2-whisker cheek tufts per side in powder-blue fur tone
-            for dz, dy, len_x in ((0.014, 0.0, 0.255), (-0.018, 0.016, 0.238)):
+            body.sphere((head_r[0] * 0.74 * side, hy - 0.016, hz - 0.026), 0.056, 0.056, 0.050, "main", segs=10, rings=5)
+            # Subtle swept-back bunny cheek whiskers cleanly tucked along plump cheeks
+            for dz, dy, len_x, r_w in ((0.012, 0.012, 0.194, 0.014), (-0.014, 0.022, 0.184, 0.012)):
                 body.cone(
-                    (head_r[0] * 0.78 * side, head_c[1] - 0.032 + dy, head_c[2] - 0.026 + dz),
-                    (len_x * side, head_c[1] + 0.025 + dy, head_c[2] - 0.020 + dz * 1.2),
-                    0.014,
+                    (head_r[0] * 0.64 * side, hy - 0.008 + dy, hz - 0.024 + dz),
+                    (len_x * side, hy + 0.070 + dy, hz - 0.022 + dz * 1.15),
+                    r_w,
                     "main",
-                    segs=5,
-                    r_tip=0.002,
+                    segs=6,
+                    r_tip=0.003,
                 )
-        # Subtle small crown horn nub
+        # Cute small crown horn nub deeply seated
         body.cone(
-            (0.0, head_c[1] - 0.015, head_c[2] + head_r[2] * 0.80),
-            (0.0, head_c[1] - 0.068, head_c[2] + head_r[2] * 1.12),
-            0.030,
+            (0.0, hy - 0.014, hz + head_r[2] * 0.74),
+            (0.0, hy - 0.056, hz + head_r[2] * 1.08),
+            0.026,
             "main",
             segs=6,
-            r_tip=0.006,
+            r_tip=0.005,
         )
 
-    # Cute compact ivory front tooth cleanly tucked under chin (zero face clipping)
+    # Cute tiny twin ivory buck teeth cleanly tucked under Joe's chin (zero face clipping)
     with mat_slot(body, "gloss"):
-        body.cone(
-            (0.0, head_c[1] - head_r[1] * 0.56, head_c[2] - head_r[2] * 0.65),
-            (0.0, head_c[1] - head_r[1] * 0.60, head_c[2] - head_r[2] * 0.90),
-            (0.016, 0.010),
-            "teeth",
-            segs=4,
-            r_tip=0.008,
-        )
-
-    # Wide expressive scalloped rabbit ears: crisp powder-blue outer shell framing a dark-teal inner bowl
-    with mat_slot(body, "matte"):
-        hx, hy, hz = head_c
-        ez0 = hz + head_r[2] * 0.42
         for side in (1, -1):
-            # Seamless scalloped wide rabbit ear leaf deeply seated inside skull
+            body.box(
+                (0.013 * side, hy - head_r[1] * 0.58, hz - head_r[2] * 0.72),
+                0.016,
+                0.014,
+                0.024,
+                "teeth",
+                rot_euler=(0.12, 0.0, 0.0),
+            )
+
+    # Wide smoothly cupped leaf-shaped pale-blue ears with deep-teal inner hollows (smooth curve, zero notch)
+    with mat_slot(body, "matte"):
+        ez0 = hz + head_r[2] * 0.36
+        for side in (1, -1):
             leaf_tube(
                 body,
                 [
-                    V((0.085 * side, hy + 0.015, ez0 - 0.015)),
-                    V((0.155 * side, hy + 0.055, ez0 + 0.085)),
-                    V((0.215 * side, hy + 0.095, ez0 + 0.185)),
-                    V((0.232 * side, hy + 0.108, ez0 + 0.240)),
-                    V((0.248 * side, hy + 0.118, ez0 + 0.285)),
-                    V((0.232 * side, hy + 0.122, ez0 + 0.332)),
+                    V((0.072 * side, hy + 0.015, ez0 - 0.020)),
+                    V((0.165 * side, hy + 0.055, ez0 + 0.100)),
+                    V((0.245 * side, hy + 0.098, ez0 + 0.225)),
+                    V((0.275 * side, hy + 0.125, ez0 + 0.320)),
                 ],
-                [0.052, 0.104, 0.122, 0.082, 0.096, 0.022],
-                [0.032, 0.032, 0.026, 0.022, 0.018, 0.012],
+                [0.056, 0.114, 0.124, 0.030],
+                [0.032, 0.030, 0.024, 0.012],
                 "main",
                 "ear_in",
                 trough=0.018,
-                hint=(0.35 * side, -0.90, 0.24),
-                segs=12,
+                hint=(0.15 * side, -0.94, 0.28),
+                segs=14,
                 samples=3,
             )
 
-    # --- Plump pear-shaped powder-blue rabbit-rodent torso + neck bridge
+    # --- Compact plump pale-sky-blue bunny-rodent torso + neck bridge
     body.tag = "body"
-    tz = 0.250
-    y_chest = -0.175
-    y_mid = 0.085
-    y_rump = 0.340
-    segs_t = 16
+    tz = 0.232
+    y_chest = -0.160
+    y_mid = 0.070
+    y_rump = 0.295
+    segs_t = 18
     with mat_slot(body, "matte"):
         tube(
             body,
             [
-                (0.0, y_rump + 0.055, tz - 0.025),
-                (0.0, y_rump - 0.045, tz + 0.020),
-                (0.0, y_mid, tz + 0.020),
-                (0.0, y_chest + 0.040, tz + 0.015),
-                (0.0, y_chest - 0.045, tz + 0.005),
+                (0.0, y_rump + 0.050, tz - 0.022),
+                (0.0, y_rump - 0.040, tz + 0.016),
+                (0.0, y_mid, tz + 0.018),
+                (0.0, y_chest + 0.036, tz + 0.014),
+                (0.0, y_chest - 0.042, tz + 0.006),
             ],
             [
                 (body_r * 0.56, body_r * 0.50),
-                (body_r * 1.10, body_r * 1.00),
-                (body_r * 1.04, body_r * 0.96),
-                (body_r * 0.88, body_r * 0.84),
+                (body_r * 1.12, body_r * 1.02),
+                (body_r * 1.06, body_r * 0.98),
+                (body_r * 0.90, body_r * 0.85),
                 (body_r * 0.72, body_r * 0.68),
             ],
             segs=segs_t,
             samples=3,
             ventral=(0, 0, -1),
-            pal=lambda t, i: "hi" if (0.42 < t < 0.92 and core.ring_sym_dist(i, segs_t) < 2) else "main",
+            pal=lambda t, i: "hi" if (0.38 < t < 0.92 and core.ring_sym_dist(i, segs_t) < 2) else "main",
             cs="main",
             ce="main",
         )
-        # Smooth neck bridge into skull
         tube(
             body,
-            [(0.0, y_chest - 0.01, tz + 0.02), (0.0, (y_chest + head_c[1]) * 0.5, (tz + head_c[2]) * 0.5), (0.0, head_c[1] + 0.04, head_c[2] - 0.02)],
+            [(0.0, y_chest - 0.01, tz + 0.02), (0.0, (y_chest + hy) * 0.5, (tz + hz) * 0.5), (0.0, hy + 0.04, hz - 0.02)],
             [(body_r * 0.74, body_r * 0.70), (head_r[0] * 0.84, head_r[2] * 0.80), (head_r[0] * 0.76, head_r[2] * 0.72)],
             segs=12,
             samples=2,
@@ -2969,226 +3193,72 @@ def build_nidoranf_v33(spec: dict):
             cs="main",
             ce="main",
         )
-        # Plump rounded hind haunches & front shoulder swells
         for side in (1, -1):
-            body.sphere((0.158 * side, y_rump - 0.065, tz - 0.012), 0.122, 0.142, 0.128, "main", segs=10, rings=6)
-            body.sphere((0.140 * side, y_chest + 0.048, tz - 0.008), 0.094, 0.105, 0.096, "main", segs=9, rings=5)
+            body.sphere((0.150 * side, y_rump - 0.055, tz - 0.010), 0.116, 0.132, 0.120, "main", segs=10, rings=6)
+            body.sphere((0.132 * side, y_chest + 0.045, tz - 0.008), 0.090, 0.100, 0.092, "main", segs=9, rings=5)
 
-            # Symmetric darker teal-blue flank & haunch patches visible cleanly on outer surface
-            body.sphere((0.232 * side, y_mid + 0.01, tz + 0.075), 0.026, 0.056, 0.044, "spot", segs=8, rings=5)
-            body.sphere((0.238 * side, y_rump - 0.09, tz + 0.050), 0.028, 0.064, 0.050, "spot", segs=8, rings=5)
-            body.sphere((0.188 * side, y_rump + 0.04, tz + 0.005), 0.024, 0.040, 0.032, "spot", segs=7, rings=4)
-
-        # Small smooth swept-back dorsal spine ridges along the spine
-        spine_specs = [
-            ((0.0, y_chest + 0.08, tz + body_r * 0.74), (0.0, y_chest + 0.13, tz + body_r * 0.96), (0.0, y_chest + 0.18, tz + body_r * 1.12), 0.036),
-            ((0.0, y_mid + 0.02, tz + body_r * 0.82), (0.0, y_mid + 0.08, tz + body_r * 1.06), (0.0, y_mid + 0.14, tz + body_r * 1.24), 0.042),
-            ((0.0, y_rump - 0.04, tz + body_r * 0.76), (0.0, y_rump + 0.02, tz + body_r * 0.96), (0.0, y_rump + 0.08, tz + body_r * 1.10), 0.034),
-        ]
-        for b, m, t, w in spine_specs:
-            curved_blade(body, V(b), V(m), V(t), w, w * 0.88, w * 0.42, "main", "dark", up_hint=V((1, 0, 0)))
-
-    # --- Sturdy planted powder-blue limbs & crisp white-clawed paws
-    ly_f = y_chest + 0.055
-    ly_r = y_rump - 0.075
-    lx_sock_f = 0.155
-    lx_out_f = 0.188
-    lx_sock_r = 0.165
-    lx_out_r = 0.205
-    r_top = 0.068
-    r_bot = 0.052
-    top_z = tz - 0.025
-    for side, tag in ((1, "arm_l"), (-1, "arm_r")):
-        _outward_quad_leg(body, True, side, tag, lx_sock_f, lx_out_f, ly_f, top_z, r_top, r_bot, "main", "main", pal_claw="horn", claw_count=3)
-    for side, tag in ((1, "leg_l"), (-1, "leg_r")):
-        _outward_quad_leg(body, False, side, tag, lx_sock_r, lx_out_r, ly_r, top_z, r_top * 1.10, r_bot, "main", "main", pal_claw="horn", claw_count=3)
-
-    # Cute stubby rabbit tail
-    body.tag = "tail"
-    body.cone((0.0, y_rump + 0.02, tz - 0.01), (0.0, y_rump + 0.18, tz + 0.06), 0.048, "main", segs=8, r_tip=0.010)
-
-    bones = [
-        ("Root", None, (0.0, y_mid, 0.12), (0.0, y_mid, tz)),
-        ("Body", "Root", (0.0, y_mid, tz), (0.0, y_chest, tz + 0.02)),
-        ("Head", "Body", (0.0, y_chest, tz + 0.02), (0.0, head_c[1], head_c[2] + head_r[2])),
-        ("Tail", "Body", (0.0, y_rump + 0.02, tz - 0.01), (0.0, y_rump + 0.18, tz + 0.06)),
-        ("Arm.L", "Body", (lx_sock_f * 1.05, ly_f, top_z), (lx_out_f, ly_f - 0.02, 0.03)),
-        ("Arm.R", "Body", (-lx_sock_f * 1.05, ly_f, top_z), (-lx_out_f, ly_f - 0.02, 0.03)),
-        ("Leg.L", "Root", (lx_sock_r * 1.05, ly_r, top_z), (lx_out_r, ly_r - 0.02, 0.03)),
-        ("Leg.R", "Root", (-lx_sock_r * 1.05, ly_r, top_z), (-lx_out_r, ly_r - 0.02, 0.03)),
-    ]
-    finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="quad", face_target=head_c)
-
-
-def build_nidoranf_v33(spec: dict):
-    """Dedicated v33 builder for Nidoran♀ (#029): plump crouched powder-blue rabbit-rodent with wide scalloped ears, symmetric teal flank patches, whisker cheeks, tiny front tooth, dorsal spines & white-clawed paws."""
-    body_r = 0.232
-    head_c = (0.0, -0.255, 0.395)
-    head_r = (0.180, 0.168, 0.160)
-    col, mat_pal, body, pal = setup_late_creature(
-        spec,
-        pal_extra={"ear_in": "#2a7f8a", "spot": "#4e76aa", "teeth": "#f7f4e8"},
-        face_mode="sculpted",
-        sculpt_c=head_c,
-        sculpt_r=head_r,
-        sculpt_main="main",
-        sculpt_rim=None,
-        sculpt_scale=(0.80, 0.76),
-        sculpt_segs=16,
-        sculpt_rings=9,
-    )
-
-    # --- Head: plump cheeks, subtle forehead horn nub, whisker tufts, tiny front tooth, wide cupped scalloped ears
-    body.tag = "head"
-    with mat_slot(body, "matte"):
-        # Lower muzzle cushion tucked cleanly below Joe's chin
-        body.sphere((0.0, head_c[1] - head_r[1] * 0.36, head_c[2] - head_r[2] * 0.70), 0.078, 0.058, 0.036, "main", segs=10, rings=5)
-        for side in (1, -1):
-            # Plump rabbit cheek puffs
-            body.sphere((head_r[0] * 0.74 * side, head_c[1] - 0.020, head_c[2] - 0.030), 0.058, 0.058, 0.052, "main", segs=9, rings=5)
-            # Crisp 2-whisker cheek tufts per side in powder-blue fur tone
-            for dz, dy, len_x in ((0.014, 0.0, 0.255), (-0.018, 0.016, 0.238)):
-                body.cone(
-                    (head_r[0] * 0.78 * side, head_c[1] - 0.032 + dy, head_c[2] - 0.026 + dz),
-                    (len_x * side, head_c[1] + 0.025 + dy, head_c[2] - 0.020 + dz * 1.2),
-                    0.014,
-                    "main",
-                    segs=5,
-                    r_tip=0.002,
-                )
-        # Subtle small crown horn nub
-        body.cone(
-            (0.0, head_c[1] - 0.015, head_c[2] + head_r[2] * 0.80),
-            (0.0, head_c[1] - 0.068, head_c[2] + head_r[2] * 1.12),
-            0.030,
-            "main",
-            segs=6,
-            r_tip=0.006,
-        )
-
-    # Cute compact ivory front tooth cleanly tucked under chin (zero face clipping)
-    with mat_slot(body, "gloss"):
-        body.cone(
-            (0.0, head_c[1] - head_r[1] * 0.56, head_c[2] - head_r[2] * 0.65),
-            (0.0, head_c[1] - head_r[1] * 0.60, head_c[2] - head_r[2] * 0.90),
-            (0.016, 0.010),
-            "teeth",
-            segs=4,
-            r_tip=0.008,
-        )
-
-    # Wide expressive scalloped rabbit ears: crisp powder-blue outer shell framing a dark-teal inner bowl
-    with mat_slot(body, "matte"):
-        hx, hy, hz = head_c
-        ez0 = hz + head_r[2] * 0.42
-        for side in (1, -1):
-            # Seamless scalloped wide rabbit ear leaf deeply seated inside skull
-            leaf_tube(
-                body,
+            # Bold darker-blue angular spots hugging flanks & haunches flush (+0.009m proud)
+            _spot_plate(
                 [
-                    V((0.085 * side, hy + 0.015, ez0 - 0.015)),
-                    V((0.155 * side, hy + 0.055, ez0 + 0.085)),
-                    V((0.215 * side, hy + 0.095, ez0 + 0.185)),
-                    V((0.232 * side, hy + 0.108, ez0 + 0.240)),
-                    V((0.248 * side, hy + 0.118, ez0 + 0.285)),
-                    V((0.232 * side, hy + 0.122, ez0 + 0.332)),
+                    (0.232 * side, y_mid - 0.062, tz + 0.056),
+                    (0.218 * side, y_mid + 0.005, tz + 0.094),
+                    (0.234 * side, y_mid + 0.066, tz + 0.042),
+                    (0.240 * side, y_mid - 0.005, tz + 0.002),
                 ],
-                [0.052, 0.104, 0.122, 0.082, 0.096, 0.022],
-                [0.032, 0.032, 0.026, 0.022, 0.018, 0.012],
-                "main",
-                "ear_in",
-                trough=0.018,
-                hint=(0.35 * side, -0.90, 0.24),
-                segs=12,
-                samples=3,
+                (-0.056 * side, 0.0, 0.0),
+            )
+            _spot_plate(
+                [
+                    (0.264 * side, y_rump - 0.115, tz + 0.036),
+                    (0.252 * side, y_rump - 0.048, tz + 0.060),
+                    (0.264 * side, y_rump + 0.016, tz + 0.002),
+                    (0.268 * side, y_rump - 0.056, tz - 0.024),
+                ],
+                (-0.062 * side, 0.0, 0.0),
+            )
+            _spot_plate(
+                [
+                    (0.174 * side, y_rump - 0.012, tz + 0.130),
+                    (0.180 * side, y_rump + 0.046, tz + 0.136),
+                    (0.192 * side, y_rump + 0.068, tz + 0.082),
+                    (0.186 * side, y_rump + 0.012, tz + 0.078),
+                ],
+                (-0.052 * side, 0.0, -0.022),
             )
 
-    # --- Plump pear-shaped powder-blue rabbit-rodent torso + neck bridge
-    body.tag = "body"
-    tz = 0.250
-    y_chest = -0.175
-    y_mid = 0.085
-    y_rump = 0.340
-    segs_t = 16
-    with mat_slot(body, "matte"):
-        tube(
-            body,
-            [
-                (0.0, y_rump + 0.055, tz - 0.025),
-                (0.0, y_rump - 0.045, tz + 0.020),
-                (0.0, y_mid, tz + 0.020),
-                (0.0, y_chest + 0.040, tz + 0.015),
-                (0.0, y_chest - 0.045, tz + 0.005),
-            ],
-            [
-                (body_r * 0.56, body_r * 0.50),
-                (body_r * 1.10, body_r * 1.00),
-                (body_r * 1.04, body_r * 0.96),
-                (body_r * 0.88, body_r * 0.84),
-                (body_r * 0.72, body_r * 0.68),
-            ],
-            segs=segs_t,
-            samples=3,
-            ventral=(0, 0, -1),
-            pal=lambda t, i: "hi" if (0.42 < t < 0.92 and core.ring_sym_dist(i, segs_t) < 2) else "main",
-            cs="main",
-            ce="main",
-        )
-        # Smooth neck bridge into skull
-        tube(
-            body,
-            [(0.0, y_chest - 0.01, tz + 0.02), (0.0, (y_chest + head_c[1]) * 0.5, (tz + head_c[2]) * 0.5), (0.0, head_c[1] + 0.04, head_c[2] - 0.02)],
-            [(body_r * 0.74, body_r * 0.70), (head_r[0] * 0.84, head_r[2] * 0.80), (head_r[0] * 0.76, head_r[2] * 0.72)],
-            segs=12,
-            samples=2,
-            ventral=(0, 0, -1),
-            pal="main",
-            cs="main",
-            ce="main",
-        )
-        # Plump rounded hind haunches & front shoulder swells
-        for side in (1, -1):
-            body.sphere((0.158 * side, y_rump - 0.065, tz - 0.012), 0.122, 0.142, 0.128, "main", segs=10, rings=6)
-            body.sphere((0.140 * side, y_chest + 0.048, tz - 0.008), 0.094, 0.105, 0.096, "main", segs=9, rings=5)
-
-            # Symmetric darker teal-blue flank & haunch patches visible cleanly on outer surface
-            body.sphere((0.232 * side, y_mid + 0.01, tz + 0.075), 0.026, 0.056, 0.044, "spot", segs=8, rings=5)
-            body.sphere((0.238 * side, y_rump - 0.09, tz + 0.050), 0.028, 0.064, 0.050, "spot", segs=8, rings=5)
-            body.sphere((0.188 * side, y_rump + 0.04, tz + 0.005), 0.024, 0.040, 0.032, "spot", segs=7, rings=4)
-
-        # Small smooth swept-back dorsal spine ridges along the spine
+        # Delicate dorsal spine row along the compact back
         spine_specs = [
-            ((0.0, y_chest + 0.08, tz + body_r * 0.74), (0.0, y_chest + 0.13, tz + body_r * 0.96), (0.0, y_chest + 0.18, tz + body_r * 1.12), 0.036),
-            ((0.0, y_mid + 0.02, tz + body_r * 0.82), (0.0, y_mid + 0.08, tz + body_r * 1.06), (0.0, y_mid + 0.14, tz + body_r * 1.24), 0.042),
-            ((0.0, y_rump - 0.04, tz + body_r * 0.76), (0.0, y_rump + 0.02, tz + body_r * 0.96), (0.0, y_rump + 0.08, tz + body_r * 1.10), 0.034),
+            ((0.0, y_chest + 0.07, tz + body_r * 0.72), (0.0, y_chest + 0.11, tz + body_r * 0.94), (0.0, y_chest + 0.15, tz + body_r * 1.08), 0.032),
+            ((0.0, y_mid + 0.01, tz + body_r * 0.82), (0.0, y_mid + 0.06, tz + body_r * 1.04), (0.0, y_mid + 0.11, tz + body_r * 1.20), 0.038),
+            ((0.0, y_rump - 0.04, tz + body_r * 0.76), (0.0, y_rump + 0.01, tz + body_r * 0.95), (0.0, y_rump + 0.06, tz + body_r * 1.08), 0.030),
         ]
         for b, m, t, w in spine_specs:
-            curved_blade(body, V(b), V(m), V(t), w, w * 0.88, w * 0.42, "main", "dark", up_hint=V((1, 0, 0)))
+            curved_blade(body, V(b), V(m), V(t), w, w * 0.86, w * 0.42, "main", "main_dk", up_hint=V((1, 0, 0)))
 
-    # --- Sturdy planted powder-blue limbs & crisp white-clawed paws
-    ly_f = y_chest + 0.055
-    ly_r = y_rump - 0.075
-    lx_sock_f = 0.155
-    lx_out_f = 0.188
-    lx_sock_r = 0.165
-    lx_out_r = 0.205
-    r_top = 0.068
-    r_bot = 0.052
-    top_z = tz - 0.025
+    # --- Compact dainty limbs & 3-clawed paws
+    ly_f = y_chest + 0.052
+    ly_r = y_rump - 0.068
+    lx_sock_f = 0.145
+    lx_out_f = 0.174
+    lx_sock_r = 0.158
+    lx_out_r = 0.190
+    r_top = 0.062
+    r_bot = 0.046
+    top_z = tz - 0.024
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         _outward_quad_leg(body, True, side, tag, lx_sock_f, lx_out_f, ly_f, top_z, r_top, r_bot, "main", "main", pal_claw="horn", claw_count=3)
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         _outward_quad_leg(body, False, side, tag, lx_sock_r, lx_out_r, ly_r, top_z, r_top * 1.10, r_bot, "main", "main", pal_claw="horn", claw_count=3)
 
-    # Cute stubby rabbit tail
     body.tag = "tail"
-    body.cone((0.0, y_rump + 0.02, tz - 0.01), (0.0, y_rump + 0.18, tz + 0.06), 0.048, "main", segs=8, r_tip=0.010)
+    with mat_slot(body, "matte"):
+        body.cone((0.0, y_rump + 0.015, tz - 0.01), (0.0, y_rump + 0.155, tz + 0.052), 0.046, "main", segs=8, r_tip=0.010)
 
     bones = [
         ("Root", None, (0.0, y_mid, 0.12), (0.0, y_mid, tz)),
         ("Body", "Root", (0.0, y_mid, tz), (0.0, y_chest, tz + 0.02)),
         ("Head", "Body", (0.0, y_chest, tz + 0.02), (0.0, head_c[1], head_c[2] + head_r[2])),
-        ("Tail", "Body", (0.0, y_rump + 0.02, tz - 0.01), (0.0, y_rump + 0.18, tz + 0.06)),
+        ("Tail", "Body", (0.0, y_rump + 0.015, tz - 0.01), (0.0, y_rump + 0.155, tz + 0.052)),
         ("Arm.L", "Body", (lx_sock_f * 1.05, ly_f, top_z), (lx_out_f, ly_f - 0.02, 0.03)),
         ("Arm.R", "Body", (-lx_sock_f * 1.05, ly_f, top_z), (-lx_out_f, ly_f - 0.02, 0.03)),
         ("Leg.L", "Root", (lx_sock_r * 1.05, ly_r, top_z), (lx_out_r, ly_r - 0.02, 0.03)),
