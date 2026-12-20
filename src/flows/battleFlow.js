@@ -722,32 +722,46 @@ export function handleBattleEnd(res = {}) {
     runMoveLearnQueue(moveLearnQueue, finishPostModals);
   };
 
+  let releasePostBattleHold = null;
+  const releasePostHold = () => {
+    releasePostBattleHold?.();
+    releasePostBattleHold = null;
+  };
   if ((outcome === 'caught' && caughtCreature) || moveLearnQueue.length > 0) {
+    releasePostBattleHold = gameState.hold(GS.FIELD_SCRIPT, 'postBattleModalLoad', {
+      exclusive: false,
+      freezeWorld: true,
+      watchdogMs: 0,
+    });
     restoreLocation();
   }
 
   if (outcome === 'caught' && caughtCreature) {
-    ensureCatchModalUI().then((ui) =>
-      ui.open({
-        creature: caughtCreature,
-        isNewSpecies: wasNewSpecies,
-        onComplete: () => {
-          const displayName = getDisplayName(caughtCreature);
-          if (caughtPlacement?.location === 'pcBox') {
-            G.hud.setToast(`Party full! ${displayName} sent to Joe-Center PC Box!`);
-          } else {
-            G.hud.setToast(`${displayName} joined your party!`);
-          }
-          saveGame(false);
-          G.hud.render(state);
-          runMovesThenEvolutions();
-        },
+    ensureCatchModalUI()
+      .then((ui) => {
+        ui.open({
+          creature: caughtCreature,
+          isNewSpecies: wasNewSpecies,
+          onComplete: () => {
+            const displayName = getDisplayName(caughtCreature);
+            if (caughtPlacement?.location === 'pcBox') {
+              G.hud.setToast(`Party full! ${displayName} sent to Joe-Center PC Box!`);
+            } else {
+              G.hud.setToast(`${displayName} joined your party!`);
+            }
+            saveGame(false);
+            G.hud.render(state);
+            runMovesThenEvolutions();
+          },
+        });
+        releasePostHold();
       })
-    ).catch(() => {
-      // loadLazy() showed the error; the catch itself is already saved, carry on.
-      runMovesThenEvolutions();
-    });
+      .catch(() => {
+        releasePostHold();
+        // loadLazy() showed the error; the catch itself is already saved, carry on.
+        runMovesThenEvolutions();
+      });
   } else {
-    runMovesThenEvolutions();
+    Promise.resolve(runMovesThenEvolutions()).finally(releasePostHold);
   }
 }

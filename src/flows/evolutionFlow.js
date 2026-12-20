@@ -6,6 +6,7 @@ import * as creaturesMod from '../data/creatures.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
 import { G } from '../game/context.js';
+import { gameState, GS } from '../game/gameState.js';
 import { state } from '../game/state.js';
 import { ensureEvolutionUI, ensureMoveLearnUI } from '../game/lazyUI.js';
 import { saveGame } from './saveFlow.js';
@@ -66,10 +67,19 @@ export async function runMoveLearnQueue(rawPendingOrQueue, onAllDone) {
     return;
   }
   const next = queue.shift();
+  // Hold the field frozen while MoveLearnUI loads so world movement, trainers, warps, and
+  // menu shortcuts cannot run in the async gap before the modal opens.
+  const releaseLoadHold = gameState.hold(GS.FIELD_SCRIPT, 'moveLearnLoad', {
+    exclusive: false,
+    freezeWorld: true,
+    watchdogMs: 0,
+  });
+  input.releaseAll();
   let ui = null;
   try {
     ui = await ensureMoveLearnUI();
   } catch (err) {
+    releaseLoadHold?.();
     // loadLazy() showed the error; skip the move prompts rather than strand the queue (an
     // evolution's moves run in EVOLUTION mode, which only onAllDone leaves).
     console.error('[moveLearn] MoveLearnUI failed to load', err);
@@ -79,6 +89,12 @@ export async function runMoveLearnQueue(rawPendingOrQueue, onAllDone) {
   ui.open({
     creature: next.creature,
     move: next.move,
+    onMoveTaught: () => {
+      // Persist immediately once teachMove() runs so an unexpected reload mid-animation never
+      // leaves the creature leveled up without the move it just learned.
+      saveGame(false);
+      if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') G.hud?.render(state);
+    },
     onComplete: (replacedMoveName) => {
       if (replacedMoveName) {
         G.hud?.setToast(`${getDisplayName(next.creature)} forgot ${replacedMoveName} and learned ${next.move.name}!`);
@@ -90,6 +106,7 @@ export async function runMoveLearnQueue(rawPendingOrQueue, onAllDone) {
       runMoveLearnQueue(queue, onAllDone);
     },
   });
+  releaseLoadHold?.();
 }
 
 export async function runEvolutionQueue(queue, onAllDone) {

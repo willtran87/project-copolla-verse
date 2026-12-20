@@ -4371,12 +4371,12 @@ export const POKERED_GEN1_DATA = {
     "baseExp": 195,
     "startMoves": [
       {
-        "id": "tackle",
-        "name": "Tackle",
+        "id": "thrash",
+        "name": "Thrash",
         "type": "Normal",
-        "power": 35,
-        "accuracy": 95,
-        "maxPp": 35,
+        "power": 90,
+        "accuracy": 100,
+        "maxPp": 20,
         "category": "physical",
         "vfx": "Normal"
       },
@@ -4401,16 +4401,6 @@ export const POKERED_GEN1_DATA = {
         "vfx": "Poison",
         "statusEffect": "poison",
         "statusChance": 0.2
-      },
-      {
-        "id": "thrash",
-        "name": "Thrash",
-        "type": "Normal",
-        "power": 90,
-        "accuracy": 100,
-        "maxPp": 20,
-        "category": "physical",
-        "vfx": "Normal"
       }
     ],
     "learnset": [

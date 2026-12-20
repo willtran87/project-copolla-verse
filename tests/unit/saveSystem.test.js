@@ -452,7 +452,7 @@ describe('saveSystem: legacy migrations', () => {
     expect(back.hp).toBe(back.maxHp);
   });
 
-  // Pre-v5 saves back-fill moves learned exactly at an evolution level (missed by old evolve code).
+  // Evolution-level move corrections belong exclusively to the dev-only CLI script, not runtime save loads.
   const evoCase = (() => {
     for (const pre of Object.values(SPECIES)) {
       const evo = pre.evolvesTo;
@@ -464,14 +464,14 @@ describe('saveSystem: legacy migrations', () => {
     return null;
   })();
 
-  it.runIf(evoCase)('v4 save back-fills a missed evolution-level move; v5 does not', () => {
+  it.runIf(evoCase)('runtime loader does not mutate moves on v4 or v5 saves (backfills are dev-only)', () => {
     const build = () => {
       const c = mon(evoCase.speciesId, evoCase.level);
       c.moves = c.moves.filter((m) => m.id !== evoCase.moveId).slice(0, 2);
       return c;
     };
     putRaw({ version: 4, locationId: 'house_1f', party: [build()] });
-    expect(loadSave().party[0].moves.map((m) => m.id)).toContain(evoCase.moveId);
+    expect(loadSave().party[0].moves.map((m) => m.id)).not.toContain(evoCase.moveId);
 
     putRaw({ version: 5, locationId: 'house_1f', party: [build()] });
     expect(loadSave().party[0].moves.map((m) => m.id)).not.toContain(evoCase.moveId);

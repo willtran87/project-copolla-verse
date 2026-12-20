@@ -743,113 +743,6 @@ export const SAVE_INVARIANTS = Object.freeze([
 // up(raw) mutates the (already cloned) raw JSON object in place.
 // ---------------------------------------------------------------------------
 
-/** @typedef {import('../types.js').Species} Species */
-/** @typedef {{method: string, level: number}} PreEvolutionLink */
-
-/**
- * Species that evolve directly into `targetSpeciesId`, with how.
- * @param {string} targetSpeciesId
- * @returns {{pre: Species, links: PreEvolutionLink[]}[]}
- */
-function collectDirectPreEvolutions(targetSpeciesId) {
-  /** @type {{pre: Species, links: PreEvolutionLink[]}[]} */
-  const pres = [];
-  for (const pre of /** @type {Species[]} */ (Object.values(SPECIES))) {
-    if (!pre || !pre.id) continue;
-    /** @type {PreEvolutionLink[]} */
-    const links = [];
-    if (pre.evolvesTo?.speciesId === targetSpeciesId) {
-      links.push({ method: 'level', level: Number(pre.evolvesTo.level) || 0 });
-    }
-    if (Array.isArray(pre.evolutions)) {
-      for (const ev of pre.evolutions) {
-        if (ev?.speciesId === targetSpeciesId) {
-          links.push({ method: ev.method || (ev.level ? 'level' : 'other'), level: Number(ev.level) || 0 });
-        }
-      }
-    }
-    if (links.length > 0) pres.push({ pre, links });
-  }
-  return pres;
-}
-
-/**
- * Learnset moves at the levels where this species (or a stone/trade pre-evolution chain) evolves.
- * @param {string} speciesId
- * @returns {import('../types.js').LearnsetEntry[]}
- */
-function getEvolutionLevelMovesForSpecies(speciesId) {
-  /** @type {Species|undefined} */
-  const sp = SPECIES[speciesId];
-  if (!sp || !Array.isArray(sp.learnset)) return [];
-  /** @type {Set<number>} */
-  const evoLevels = new Set();
-  const visited = new Set([speciesId]);
-  const queue = [speciesId];
-  while (queue.length > 0) {
-    const curId = /** @type {string} */ (queue.shift());
-    for (const { pre, links } of collectDirectPreEvolutions(curId)) {
-      let followChain = false;
-      for (const link of links) {
-        if (link.level > 0) evoLevels.add(link.level);
-        else if (link.method === 'trade' || link.method === 'stone') followChain = true;
-      }
-      if (followChain && !visited.has(pre.id)) {
-        visited.add(pre.id);
-        queue.push(pre.id);
-      }
-    }
-  }
-  if (evoLevels.size === 0) return [];
-  const seenMoveIds = new Set();
-  /** @type {import('../types.js').LearnsetEntry[]} */
-  const results = [];
-  for (const entry of sp.learnset) {
-    if (!entry?.move || !evoLevels.has(entry.level)) continue;
-    if (seenMoveIds.has(entry.move.id)) continue;
-    seenMoveIds.add(entry.move.id);
-    results.push({ level: entry.level, move: entry.move });
-  }
-  return results;
-}
-
-/**
- * @param {{speciesId?: any, level?: unknown, moves?: unknown}} creature  raw (pre-hydration)
- *        creature object, mutated in place
- * @returns {boolean} true when a move was added
- */
-function backfillMissedEvolutionMoves(creature) {
-  if (!isHydratableCreature(creature) || !Array.isArray(creature.moves)) return false;
-  const evoMoves = getEvolutionLevelMovesForSpecies(creature.speciesId);
-  if (evoMoves.length === 0) return false;
-  const level = Math.max(1, finiteOr(creature.level, 1));
-  let updated = false;
-  for (const { level: evoLevel, move } of evoMoves) {
-    if (level < evoLevel) continue;
-    if (creature.moves.some((m) => m?.id === move.id)) continue;
-    if (creature.moves.length >= 4) break;
-    const maxPp = Number(move.maxPp) || 15;
-    creature.moves.push({ ...move, maxPp, pp: maxPp });
-    updated = true;
-  }
-  return updated;
-}
-
-/**
- * Every creature object in a raw save: party, PC box and daycare (either daycare shape).
- * @param {RawSave} raw
- * @returns {any[]}
- */
-function rawCreatures(raw) {
-  const out = [...toArray(raw.party), ...toArray(raw.pcBox)];
-  const dc = raw.daycare;
-  if (dc && typeof dc === 'object') {
-    if (dc.creature && typeof dc.creature === 'object') out.push(dc.creature);
-    else if (dc.speciesId) out.push(dc);
-  }
-  return out.filter((c) => c && typeof c === 'object');
-}
-
 /** @type {readonly SaveMigration[]} */
 export const MIGRATIONS = Object.freeze([
   {
@@ -879,12 +772,8 @@ export const MIGRATIONS = Object.freeze([
   {
     to: 5,
     description:
-      'v4 -> v5: back-fill moves learned exactly at an evolution level, which the old evolve ' +
-      'code skipped (party, PC box and daycare).',
-    /** @param {RawSave} raw */
-    up(raw) {
-      for (const mon of rawCreatures(raw)) backfillMissedEvolutionMoves(mon);
-    },
+      'v4 -> v5: no-op. Evolution-level move corrections live in the dev-only save tool, not runtime.',
+    up() {},
   },
   {
     to: 6,

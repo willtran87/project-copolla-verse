@@ -46,6 +46,7 @@ export class MoveLearnUI {
     this.creature = null;
     this.move = null;
     this.onComplete = null;
+    this.onMoveTaught = null;
     this.mode = 'replace'; // 'learned' | 'already' | 'replace' | 'forgetting'
     this._timers = [];
     this._seqId = 0;
@@ -64,7 +65,13 @@ export class MoveLearnUI {
       const isUp = ctx.isAny('up', 'left');
       const isDown = ctx.isAny('down', 'right');
       const isEsc = ctx.is('cancel');
-      if (ctx.code === 'Tab') e.preventDefault();
+      if (
+        ctx.code === 'Tab' ||
+        ctx.code === 'Backspace' ||
+        ctx.isAny('menu', 'bag', 'dex', 'bike')
+      ) {
+        e.preventDefault();
+      }
       if (!isConfirm && !isUp && !isDown && !isEsc) return;
       e.preventDefault();
       if (ctx.repeat && !(isUp || isDown)) return;
@@ -112,15 +119,23 @@ export class MoveLearnUI {
     this._timers.push(id);
   }
 
-  open({ creature, move, onComplete = null } = {}) {
+  open({ creature, move, onMoveTaught = null, onComplete = null } = {}) {
     if (!creature || !move) {
       onComplete?.(null);
       return;
     }
     this._clearTimers();
+    try {
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    } catch {
+      // Ignore focus blur errors
+    }
     const normalizedMove = move.move ? move.move : move;
     this.creature = creature;
     this.move = normalizedMove;
+    this.onMoveTaught = typeof onMoveTaught === 'function' ? onMoveTaught : null;
     this.onComplete = onComplete;
     this._replacedName = null;
     this._forgetStage = 0;
@@ -134,7 +149,10 @@ export class MoveLearnUI {
     if (alreadyKnows) {
       this.mode = 'already';
     } else if (creature.moves.length < 4) {
-      teachMove(creature, normalizedMove);
+      const taught = teachMove(creature, normalizedMove);
+      if (taught?.learned) {
+        this.onMoveTaught?.({ creature, move: normalizedMove, replacedMoveName: null });
+      }
       audio.playLevelUp?.() ?? audio.playSelect?.();
       this.mode = 'learned';
       this._canConfirm = false;
@@ -161,6 +179,7 @@ export class MoveLearnUI {
     this._clearTimers();
     this._popLayer?.();
     this._popLayer = null;
+    this.onMoveTaught = null;
     if (!this.isOpen) return;
     this.isOpen = false;
     this.el.classList.add('hidden');
@@ -210,7 +229,10 @@ export class MoveLearnUI {
     if (!c || !m || !Array.isArray(c.moves) || idx < 0 || idx >= c.moves.length) return;
     if (isHmMove(c.moves[idx])) return;
     const replacedName = c.moves[idx]?.name || null;
-    teachMove(c, m, idx);
+    const taught = teachMove(c, m, idx);
+    if (taught?.learned) {
+      this.onMoveTaught?.({ creature: c, move: m, replacedMoveName: replacedName });
+    }
     this._clearTimers();
     const seq = this._seqId;
     this._replacedName = replacedName;
@@ -250,17 +272,18 @@ export class MoveLearnUI {
   }
 
   _renderMoveDetails(m) {
-    const tc = TYPE_COLORS[m.type] || TYPE_COLORS.Normal;
-    const cat = getMoveCategoryMeta(m);
-    const ppCur = m.pp ?? m.maxPp ?? 15;
-    const ppMax = m.maxPp ?? ppCur;
-    const pwr = m.power ? m.power : '—';
-    const acc = m.accuracy ? `${m.accuracy}%` : '—';
+    const move = m && typeof m === 'object' ? m : {};
+    const tc = TYPE_COLORS[move.type] || TYPE_COLORS.Normal;
+    const cat = getMoveCategoryMeta(move);
+    const ppCur = move.pp ?? move.maxPp ?? 15;
+    const ppMax = move.maxPp ?? ppCur;
+    const pwr = move.power ? move.power : '—';
+    const acc = move.accuracy ? `${move.accuracy}%` : '—';
     return `
       <div class="movelearn-head-row">
-        <strong>${escapeHtml(m.name)}</strong>
+        <strong>${escapeHtml(move.name || 'Move')}</strong>
         <div class="type-row">
-          <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(m.type || 'Normal')}</span>
+          <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(move.type || 'Normal')}</span>
           <span class="move-cat-pill ${cat.key}">${cat.icon} ${cat.label}</span>
         </div>
       </div>
@@ -269,7 +292,7 @@ export class MoveLearnUI {
         <span>ACC <b>${acc}</b></span>
         <span>PP <b>${ppCur}/${ppMax}</b></span>
       </div>
-      ${m.desc ? `<div class="muted" style="font-size:12px;line-height:1.35">${escapeHtml(m.desc)}</div>` : ''}
+      ${move.desc ? `<div class="muted" style="font-size:12px;line-height:1.35">${escapeHtml(move.desc)}</div>` : ''}
     `;
   }
 

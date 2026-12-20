@@ -94,11 +94,19 @@ export class EvolutionUI {
 
   _ensureRenderer() {
     if (!this.renderer) {
-      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      this.renderer.setSize(360, 310, false);
+      try {
+        this.canvas?.addEventListener?.('webglcontextlost', (e) => {
+          e.preventDefault();
+        });
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
+        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        this.renderer.setSize(360, 310, false);
+      } catch (err) {
+        console.warn('[EvolutionUI] WebGL renderer unavailable; running without 3D preview:', err);
+        this.renderer = null;
+      }
     }
     return this.renderer;
   }
@@ -308,13 +316,13 @@ export class EvolutionUI {
   }
 
   update(dt) {
-    if (!this.isOpen || !this.renderer) return;
+    if (!this.isOpen) return;
     const stepDt = Math.min(Math.max(0, dt || 0), 0.05);
 
     if (this.phase === 'loading') {
       const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.04;
       this.ringMesh.scale.setScalar(pulse);
-      this.renderer.render(this.scene, this.camera);
+      this.renderer?.render(this.scene, this.camera);
       return;
     }
 
@@ -473,7 +481,7 @@ export class EvolutionUI {
       this.ringMesh.scale.lerp(this._tmpScale, Math.min(1, stepDt * 6));
     }
 
-    this.renderer.render(this.scene, this.camera);
+    this.renderer?.render(this.scene, this.camera);
   }
 
   _renderTypePills(sp) {

@@ -8,6 +8,7 @@ import { BADGES } from '../data/trainers.js';
 import { HM_REQUIREMENTS } from '../data/kantoMapData.js';
 import { audio } from '../engine/audio.js';
 import { G } from '../game/context.js';
+import { gameState, GS } from '../game/gameState.js';
 import { getHmUserName, hasBadge, hasKeyItem, state } from '../game/state.js';
 import { ensureMoveLearnUI } from '../game/lazyUI.js';
 import { saveGame } from './saveFlow.js';
@@ -270,20 +271,35 @@ export function teachTmInOverworld(tmId, partyIdx) {
     return false;
   }
   G.bagUI?.close();
-  ensureMoveLearnUI().then((ui) =>
-    ui.open({
-      creature,
-      move: moveObj,
-      onComplete: (replacedMoveName) => {
-        if (replacedMoveName) {
-          G.hud.setToast(`${getDisplayName(creature)} forgot ${replacedMoveName} and learned ${moveObj.name}!`);
-        } else if (creature.moves?.some((m) => m.id === moveObj.id)) {
-          G.hud.setToast(`${getDisplayName(creature)} learned ${moveObj.name}!`);
-        }
-        saveGame(false);
-        if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') G.hud.render(state);
-      },
+  const releaseTmHold = gameState.hold(GS.FIELD_SCRIPT, 'tmMoveLearnLoad', {
+    exclusive: false,
+    freezeWorld: true,
+    watchdogMs: 0,
+  });
+  ensureMoveLearnUI()
+    .then((ui) => {
+      ui.open({
+        creature,
+        move: moveObj,
+        onMoveTaught: () => {
+          saveGame(false);
+          if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') G.hud.render(state);
+        },
+        onComplete: (replacedMoveName) => {
+          if (replacedMoveName) {
+            G.hud.setToast(`${getDisplayName(creature)} forgot ${replacedMoveName} and learned ${moveObj.name}!`);
+          } else if (creature.moves?.some((m) => m.id === moveObj.id)) {
+            G.hud.setToast(`${getDisplayName(creature)} learned ${moveObj.name}!`);
+          }
+          saveGame(false);
+          if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') G.hud.render(state);
+        },
+      });
+      releaseTmHold?.();
     })
-  );
+    .catch((err) => {
+      releaseTmHold?.();
+      console.error('[teachTm] MoveLearnUI failed to load', err);
+    });
   return true;
 }
