@@ -14,6 +14,10 @@ export const uiRoot = document.getElementById('ui-root');
 
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 
+canvas?.addEventListener?.('webglcontextlost', (e) => {
+  e.preventDefault();
+});
+
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -25,6 +29,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 renderer.shadowMap.enabled = true;
+
+renderer.shadowMap.autoUpdate = false;
+
+renderer.shadowMap.needsUpdate = true;
 
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
@@ -160,6 +168,10 @@ sun.shadow.camera.far = 120;
 
 let currentShadowBound = null;
 
+export function getCurrentShadowBound() {
+  return currentShadowBound ?? 38;
+}
+
 export function setSunShadowBounds(bound) {
   if (currentShadowBound === bound) return;
   currentShadowBound = bound;
@@ -168,6 +180,7 @@ export function setSunShadowBounds(bound) {
   sun.shadow.camera.top = bound;
   sun.shadow.camera.bottom = -bound;
   sun.shadow.camera.updateProjectionMatrix();
+  renderer.shadowMap.needsUpdate = true;
 }
 
 setSunShadowBounds(38);

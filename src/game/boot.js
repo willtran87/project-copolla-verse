@@ -23,7 +23,15 @@ import { createLoadingScreen } from './transitions.js';
 import { onWorldKey } from './overlays.js';
 import { gameState } from './gameState.js';
 import { installUnhandledRejectionHandler, setErrorNotifier } from './lazyLoad.js';
-import { ensureBagUI, ensureJoedexUI, ensureOptionsUI, ensureTownMapUI } from './lazyUI.js';
+import {
+  ensureBagUI,
+  ensureCatchModalUI,
+  ensureEvolutionUI,
+  ensureJoedexUI,
+  ensureMoveLearnUI,
+  ensureOptionsUI,
+  ensureTownMapUI,
+} from './lazyUI.js';
 import { createTradeOfferModal } from '../ui/modals/tradeOfferModal.js';
 import { createChoiceModal } from '../ui/modals/choiceModal.js';
 import { createFossilChoiceModal } from '../ui/modals/fossilChoiceModal.js';
@@ -32,7 +40,7 @@ import { applyOptions, applySaveData, getSaveSummary, saveGame } from '../flows/
 import { enterInterior, enterOpening, enterOverworld, enterProfIntro } from './modes.js';
 import { handleInteract } from '../flows/interactions/index.js';
 import { prepareWorld } from './prepareWorld.js';
-import { installEventsTestHooks, installVfxTestHooks } from './testHooks.js';
+import { IS_TEST_MODE } from '../engine/testMode.js';
 const {
   SPECIES,
 } = creaturesMod;
@@ -369,8 +377,11 @@ export async function boot() {
   await G.openingIntro.init();
 
   G.worldReadyPromise = prepareWorld();
-  installVfxTestHooks();
-  installEventsTestHooks();
+  if (IS_TEST_MODE) {
+    const { installEventsTestHooks, installVfxTestHooks } = await import('./testHooks.js');
+    installVfxTestHooks();
+    installEventsTestHooks();
+  }
 
   const searchParams = new URLSearchParams(window.location.search);
   const inspectSection = searchParams.get('inspect') || searchParams.get('section');
@@ -452,6 +463,9 @@ export async function boot() {
         ensureBagUI().catch(() => {});
         ensureTownMapUI().catch(() => {});
         ensureOptionsUI().catch(() => {});
+        ensureMoveLearnUI().catch(() => {});
+        ensureEvolutionUI().catch(() => {});
+        ensureCatchModalUI().catch(() => {});
       }, 3500);
     })
     .catch(() => {});

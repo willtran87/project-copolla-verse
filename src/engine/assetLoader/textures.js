@@ -201,8 +201,10 @@ function deduplicateModelTextures(root, url = '', embeddedKeys = null) {
       mat.isMeshStandardMaterial &&
       !hasPhysicalFeatures &&
       !isBadgeUrl &&
-      ('metalness' in mat ? (mat.metalness ?? 0) : 0) <= 0.15 &&
+      ('metalness' in mat ? (mat.metalness ?? 0) : 0) < 0.25 &&
+      ('roughness' in mat ? (mat.roughness ?? 1) : 1) >= 0.45 &&
       !mat.normalMap &&
+      !mat.bumpMap &&
       !mat.roughnessMap &&
       !mat.metalnessMap &&
       !mat.envMap
@@ -230,8 +232,6 @@ function deduplicateModelTextures(root, url = '', embeddedKeys = null) {
       lambert.alphaMap = mat.alphaMap || null;
       lambert.lightMap = mat.lightMap || null;
       lambert.lightMapIntensity = mat.lightMapIntensity ?? 1;
-      lambert.bumpMap = mat.bumpMap || null;
-      lambert.bumpScale = mat.bumpScale ?? 1;
       lambert.displacementMap = mat.displacementMap || null;
       lambert.displacementScale = mat.displacementScale ?? 1;
       lambert.displacementBias = mat.displacementBias ?? 0;

@@ -7,13 +7,16 @@ import './style.css';
 import { IS_TEST_MODE } from './engine/testMode.js';
 import { boot } from './game/boot.js';
 import { animate } from './game/loop.js';
-import { installTestApi } from './game/testApi.js';
 
-if (IS_TEST_MODE && typeof window !== 'undefined') {
-  installTestApi();
+async function start() {
+  if (IS_TEST_MODE && typeof window !== 'undefined') {
+    const { installTestApi } = await import('./game/testApi.js');
+    installTestApi();
+  }
+  await boot();
 }
 
-boot().catch((err) => {
+start().catch((err) => {
   console.error('Failed to initialize Copolla-verse:', err);
 });
 

@@ -338,6 +338,15 @@ export default defineConfig({
           if (normalized.includes('/node_modules/three/') || normalized.endsWith('/node_modules/three')) {
             return 'three-vendor';
           }
+          if (
+            normalized.endsWith('/src/game/testApi.js') ||
+            normalized.endsWith('/src/game/testHooks.js')
+          ) {
+            return 'test-harness';
+          }
+          if (normalized.includes('/src/game/')) {
+            return 'game-core';
+          }
           if (normalized.endsWith('/src/ui/joedexUI.js')) {
             return 'joedex-overlay';
           }
@@ -360,7 +369,9 @@ export default defineConfig({
             // Shared by world, interiors, battle and UI chunks; left unassigned it lands in
             // one of them and creates a circular chunk (production TDZ crash at load).
             normalized.endsWith('/src/engine/input.js') ||
-            normalized.endsWith('/src/engine/testMode.js')
+            normalized.endsWith('/src/engine/testMode.js') ||
+            normalized.endsWith('/src/engine/accessibility.js') ||
+            normalized.endsWith('/src/ui/kbCursor.js')
           ) {
             return 'core-engine';
           }
