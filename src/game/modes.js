@@ -29,7 +29,7 @@ import { ensureProfIntro, ensureStarterSelect } from './lazyUI.js';
 import { getSaveSummary, saveGame } from '../flows/saveFlow.js';
 import { recordVisitedLandmark, syncInteriorsState, syncOverworldState } from './worldSync.js';
 import { getInteriorTrack, getOverworldTrack } from './music.js';
-import { syncSafariSession } from '../flows/safari.js';
+import { ensureGameplayFlows, getGameplayFlows } from './lazyFlows.js';
 
 export function enterOpening() {
   // Leaving the session: drop any field-script hold (fishing, HM...) and a save that was
@@ -142,7 +142,9 @@ export function enterInterior(roomId, spawnKeyOrPos = 'default', returnDoorId = 
   G.hud.show(state);
 
   audio.playMusic(getInteriorTrack(targetRoom));
-  syncSafariSession(targetRoom);
+  const flows = getGameplayFlows();
+  if (flows) flows.syncSafariSession(targetRoom);
+  else ensureGameplayFlows().then((f) => f.syncSafariSession(targetRoom));
 
   if (
     targetRoom === 'joe_mart' &&

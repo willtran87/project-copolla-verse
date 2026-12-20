@@ -38,7 +38,7 @@ import { createFossilChoiceModal } from '../ui/modals/fossilChoiceModal.js';
 import { createQuizModal } from '../ui/modals/quizModal.js';
 import { applyOptions, applySaveData, getSaveSummary, saveGame } from '../flows/saveFlow.js';
 import { enterInterior, enterOpening, enterOverworld, enterProfIntro } from './modes.js';
-import { handleInteract } from '../flows/interactions/index.js';
+import { ensureGameplayFlows } from './lazyFlows.js';
 import { prepareWorld } from './prepareWorld.js';
 import { IS_TEST_MODE } from '../engine/testMode.js';
 const {
@@ -283,7 +283,7 @@ export async function boot() {
       if (state.mode === 'INTERIOR') G.interiors?.interact();
       else G.overworld?.interact();
     },
-    onHeal: () => handleInteract({ kind: 'heal' }),
+    onHeal: () => ensureGameplayFlows().then((f) => f.handleInteract({ kind: 'heal' })),
   });
 
   G.dialogueUI = new DialogueUI(uiRoot);

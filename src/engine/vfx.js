@@ -47,6 +47,7 @@ export class VfxManager {
     this.elapsed = 0;
     this.activeEffects = [];
     this._poolActiveCount = { glow: 0, smoke: 0, spark: 0, shard: 0 };
+    this._shaderMatPools = new Map();
 
     this._initSharedAssets();
     this._initGlowPool();
@@ -907,26 +908,176 @@ export class VfxManager {
     }
   }
 
-  _acquireShockwaveMaterial({ c1, c2, opacity = 0.92, thickness = 0.32, hdrBoost = 1.65 } = {}) {
-    const pool = (this._shockwavePool ||= []);
-    const mat = pool.pop();
-    if (!mat) return makeShockwaveMaterial({ c1, c2, opacity, thickness, hdrBoost });
-    // Same uniform shaping as makeShockwaveMaterial.
-    const u = mat.uniforms;
-    if (c1) u.uColorA.value.copy(c1);
-    if (c2) u.uColorB.value.copy(c2);
-    u.uOpacity.value = opacity;
-    u.uThickness.value = Math.max(0.06, Math.min(0.85, thickness));
-    u.uHdrBoost.value = Math.min(1.45, hdrBoost * 0.78);
-    u.uProgress.value = 0;
+  _acquireShaderMaterial(key, factory, resetFn) {
+    const pool = this._shaderMatPools.get(key);
+    let mat = pool?.pop();
+    if (!mat) {
+      mat = factory();
+    }
+    resetFn?.(mat);
     return mat;
   }
 
-  _releaseShockwaveMaterial(mat) {
+  _releaseShaderMaterial(key, mat, maxPool = 12) {
     if (!mat) return;
-    const pool = (this._shockwavePool ||= []);
-    if (pool.length < 12 && !pool.includes(mat)) pool.push(mat);
-    else mat.dispose();
+    let pool = this._shaderMatPools.get(key);
+    if (!pool) {
+      pool = [];
+      this._shaderMatPools.set(key, pool);
+    }
+    if (pool.length < maxPool && !pool.includes(mat)) {
+      pool.push(mat);
+    } else {
+      mat.dispose();
+    }
+  }
+
+  _acquireShockwaveMaterial({ c1, c2, opacity = 0.92, thickness = 0.32, hdrBoost = 1.65 } = {}) {
+    return this._acquireShaderMaterial('shockwave', makeShockwaveMaterial, (mat) => {
+      const u = mat.uniforms;
+      if (c1) u.uColorA.value.copy(c1);
+      else u.uColorA.value.setHex(0xffffff);
+      if (c2) u.uColorB.value.copy(c2);
+      else u.uColorB.value.setHex(0xcbd5e1);
+      u.uOpacity.value = opacity;
+      u.uThickness.value = Math.max(0.06, Math.min(0.85, thickness));
+      u.uHdrBoost.value = Math.min(1.45, hdrBoost * 0.78);
+      u.uProgress.value = 0;
+    });
+  }
+
+  _releaseShockwaveMaterial(mat) {
+    this._releaseShaderMaterial('shockwave', mat);
+  }
+
+  _acquireBeamCoreMaterial({ cCore, hdrBoost = 1.85, pulseSpeed = 14 } = {}) {
+    return this._acquireShaderMaterial('beamCore', makeBeamCoreMaterial, (mat) => {
+      const u = mat.uniforms;
+      u.uTime.value = 0;
+      u.uFade.value = 1;
+      if (cCore) u.uColor.value.copy(cCore);
+      else u.uColor.value.setHex(0xffffff);
+      u.uHdrBoost.value = Math.min(1.42, hdrBoost * 0.72);
+      u.uPulseSpeed.value = pulseSpeed;
+    });
+  }
+
+  _releaseBeamCoreMaterial(mat) {
+    this._releaseShaderMaterial('beamCore', mat);
+  }
+
+  _acquireBeamOuterMaterial({ cMain, cSec, hdrBoost = 1.85, pulseSpeed = 14 } = {}) {
+    return this._acquireShaderMaterial('beamOuter', makeBeamOuterMaterial, (mat) => {
+      const u = mat.uniforms;
+      u.uTime.value = 0;
+      u.uFade.value = 1;
+      if (cMain) u.uColorA.value.copy(cMain);
+      else u.uColorA.value.setHex(0xff551a);
+      if (cSec) u.uColorB.value.copy(cSec);
+      else u.uColorB.value.setHex(0xffb703);
+      u.uHdrBoost.value = Math.min(1.38, hdrBoost * 0.72);
+      u.uPulseSpeed.value = pulseSpeed;
+    });
+  }
+
+  _releaseBeamOuterMaterial(mat) {
+    this._releaseShaderMaterial('beamOuter', mat);
+  }
+
+  _acquireBeamOrbMaterial({ cCore, cMain, hdrBoost = 1.85 } = {}) {
+    return this._acquireShaderMaterial('beamOrb', makeBeamOrbMaterial, (mat) => {
+      const u = mat.uniforms;
+      u.uFade.value = 1;
+      if (cCore) u.uColorA.value.copy(cCore);
+      else u.uColorA.value.setHex(0xffffff);
+      if (cMain) u.uColorB.value.copy(cMain);
+      else u.uColorB.value.setHex(0xff551a);
+      u.uHdrBoost.value = Math.min(1.36, hdrBoost * 0.72);
+    });
+  }
+
+  _releaseBeamOrbMaterial(mat) {
+    this._releaseShaderMaterial('beamOrb', mat);
+  }
+
+  _acquireLightningMaterial({ cOuter, cCore, hdrBoost = 2.1 } = {}) {
+    return this._acquireShaderMaterial('lightning', makeLightningMaterial, (mat) => {
+      const u = mat.uniforms;
+      if (cOuter) u.uColorOuter.value.copy(cOuter);
+      else u.uColorOuter.value.setHex(0xfef08a);
+      if (cCore) u.uColorCore.value.copy(cCore);
+      else u.uColorCore.value.setHex(0xffffff);
+      u.uFade.value = 1;
+      u.uHdrBoost.value = Math.min(1.52, hdrBoost * 0.72);
+    });
+  }
+
+  _releaseLightningMaterial(mat) {
+    this._releaseShaderMaterial('lightning', mat);
+  }
+
+  _acquireSlashMaterial({ cMain, cCore, hdrBoost = 1.8 } = {}) {
+    return this._acquireShaderMaterial('slash', makeSlashMaterial, (mat) => {
+      const u = mat.uniforms;
+      u.uProgress.value = 0;
+      if (cMain) u.uColorMain.value.copy(cMain);
+      else u.uColorMain.value.setHex(0xf8fafc);
+      if (cCore) u.uColorCore.value.copy(cCore);
+      else u.uColorCore.value.setHex(0xffffff);
+      u.uHdrBoost.value = Math.min(1.42, hdrBoost * 0.75);
+    });
+  }
+
+  _releaseSlashMaterial(mat) {
+    this._releaseShaderMaterial('slash', mat);
+  }
+
+  _acquireProjectileOrbMaterial({ cMain, cCore, hdrBoost = 1.75 } = {}) {
+    return this._acquireShaderMaterial('projectileOrb', makeProjectileOrbMaterial, (mat) => {
+      const u = mat.uniforms;
+      if (cMain) u.uColorA.value.copy(cMain);
+      else u.uColorA.value.setHex(0x0ea5e9);
+      if (cCore) u.uColorB.value.copy(cCore);
+      else u.uColorB.value.setHex(0xffffff);
+      u.uHdrBoost.value = Math.min(1.42, hdrBoost * 0.78);
+    });
+  }
+
+  _releaseProjectileOrbMaterial(mat) {
+    this._releaseShaderMaterial('projectileOrb', mat);
+  }
+
+  _acquireDomeMaterial({ cMain, cSec, opacity = 0.85, hexPattern = false, hdrBoost = 1.65 } = {}) {
+    return this._acquireShaderMaterial('dome', makeDomeMaterial, (mat) => {
+      const u = mat.uniforms;
+      u.uProgress.value = 0;
+      if (cMain) u.uColorA.value.copy(cMain);
+      else u.uColorA.value.setHex(0xec4899);
+      if (cSec) u.uColorB.value.copy(cSec);
+      else u.uColorB.value.setHex(0xf472b6);
+      u.uOpacity.value = opacity;
+      u.uHex.value = hexPattern ? 1.0 : 0.0;
+      u.uHdrBoost.value = Math.min(1.35, hdrBoost * 0.72);
+    });
+  }
+
+  _releaseDomeMaterial(mat) {
+    this._releaseShaderMaterial('dome', mat);
+  }
+
+  _acquireGroundCrackMaterial({ cGlow, spikeCount = 8, hdrBoost = 1.4 } = {}) {
+    return this._acquireShaderMaterial('groundCrack', makeGroundCrackMaterial, (mat) => {
+      const u = mat.uniforms;
+      u.uProgress.value = 0;
+      if (cGlow) u.uColor.value.copy(cGlow);
+      else u.uColor.value.setHex(0xfbbf24);
+      u.uSpikes.value = spikeCount;
+      u.uHdrBoost.value = Math.min(1.38, hdrBoost * 0.88);
+    });
+  }
+
+  _releaseGroundCrackMaterial(mat) {
+    this._releaseShaderMaterial('groundCrack', mat);
   }
 
   prewarm(renderer, camera) {
@@ -1031,8 +1182,10 @@ export class VfxManager {
       m?.dispose?.();
     }
     this._anchorMaterials = [];
-    for (const m of this._shockwavePool || []) m.dispose();
-    this._shockwavePool = [];
+    for (const pool of this._shaderMatPools.values()) {
+      for (const m of pool) m?.dispose?.();
+    }
+    this._shaderMatPools.clear();
     for (const geo of Object.values(this._geoCache || {})) {
       geo?.dispose?.();
     }

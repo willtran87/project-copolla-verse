@@ -989,15 +989,13 @@ export function buildPokeredWaterMesh({
     return 0.94 + (f1 * 0.55 + f2 * 0.45) * 0.12;
   };
 
-  const mat = new THREE.MeshPhongMaterial({
+  const mat = new THREE.MeshLambertMaterial({
     vertexColors: true,
-    specular: 0xe0f2fe,
-    shininess: 46,
     flatShading: true,
     transparent: true,
     opacity: 0.94,
   });
-  mat.customProgramCacheKey = () => 'pokered-coastal-water-v2';
+  mat.customProgramCacheKey = () => 'pokered-coastal-water-v3';
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {

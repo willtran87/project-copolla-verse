@@ -35,7 +35,6 @@ function addDecorativeBed(group, x, z, blanketColor = 0xdc2626) {
 
   const footboard = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.48, 0.10), frameMat);
   footboard.position.set(x, 0.24, z + 1.04);
-  footboard.castShadow = true;
   group.add(footboard);
 
   // Corner bedposts
@@ -229,7 +228,6 @@ function addBedroomCornerPlants(group, x, z) {
 
   const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.34, 0.07, 8), rimMat);
   rim.position.set(x, 0.525, fz);
-  rim.castShadow = true;
   group.add(rim);
 
   const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.04, 8), soilMat);
@@ -265,7 +263,6 @@ function addBedroomCornerPlants(group, x, z) {
 
   const smPot = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.16, 0.28, 8), creamPotMat);
   smPot.position.set(sx, 0.18, sz);
-  smPot.castShadow = true;
   smPot.receiveShadow = true;
   group.add(smPot);
 
@@ -281,7 +278,6 @@ function addBedroomCornerPlants(group, x, z) {
   for (const c of fernClusters) {
     const frond = new THREE.Mesh(new THREE.DodecahedronGeometry(c.r, 0), c.mat);
     frond.position.set(sx + c.pos[0], c.pos[1], sz + c.pos[2]);
-    frond.castShadow = true;
     group.add(frond);
   }
 }
@@ -310,7 +306,6 @@ function addTuckedDiningChair(group, x, z, yaw = 0, woodHex = 0x78350f, cushionH
   const mesh = new THREE.Mesh(geo, getStdMat(0xffffff, { roughness: 0.78, flatShading: true, vertexColors: true }));
   mesh.position.set(x, 0, z);
   mesh.rotation.y = yaw;
-  mesh.castShadow = true;
   mesh.receiveShadow = true;
   group.add(mesh);
 }
@@ -444,7 +439,6 @@ function addBedroomDeskAndNotebook(group, spec) {
   const drawX = p2.x - 0.05;
   const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.56, depth - 0.12), deskWood);
   drawer.position.set(drawX, 0.30, cz);
-  drawer.castShadow = true;
   drawer.receiveShadow = true;
   group.add(drawer);
   for (const dy of [0.22, 0.44]) {
@@ -460,7 +454,6 @@ function addBedroomDeskAndNotebook(group, spec) {
   for (const lz of [-0.32, 0.32]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.66, 0.10), legMat);
     leg.position.set(p1.x - 0.46, 0.33, cz + lz);
-    leg.castShadow = true;
     group.add(leg);
   }
 
@@ -553,7 +546,6 @@ function addLabOakDeskWithPokedexes(group, spec) {
     const dp = interiorTileToLocal(spec, tx, 1);
     const dex = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.52), dexBodyMat);
     dex.position.set(dp.x, 0.84, dp.z + 0.04);
-    dex.castShadow = true;
     group.add(dex);
     const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 8), dexLensMat);
     lens.position.set(dp.x - 0.11, 0.89, dp.z - 0.13);
@@ -662,7 +654,6 @@ function addWaitingLoungeSofa(group, cx, cz, { width = 2.25, sofaHex = 0xe11d48,
   group.add(seat);
   const back = new THREE.Mesh(new THREE.BoxGeometry(width, 0.62, 0.20), sofaMat);
   back.position.set(cx, 0.50, sz + 0.30);
-  back.castShadow = true;
   group.add(back);
   for (const side of [-1, 1]) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.44, 0.82), sofaMat);
@@ -677,7 +668,6 @@ function addWaitingLoungeSofa(group, cx, cz, { width = 2.25, sofaHex = 0xe11d48,
   const tz = cz - 0.54;
   const tBase = new THREE.Mesh(new THREE.BoxGeometry(width * 0.76, 0.32, 0.62), tableMat);
   tBase.position.set(cx, 0.16, tz);
-  tBase.castShadow = true;
   group.add(tBase);
   const tTop = new THREE.Mesh(new THREE.BoxGeometry(width * 0.82, 0.05, 0.68), glassMat);
   tTop.position.set(cx, 0.34, tz);
@@ -695,7 +685,6 @@ function addWaitingLoungeSofa(group, cx, cz, { width = 2.25, sofaHex = 0xe11d48,
 function addMartRegister(group, x, z) {
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.36), getStdMat(0x334155, { roughness: 0.55, flatShading: true }));
   base.position.set(x, 1.00, z);
-  base.castShadow = true;
   group.add(base);
   const screen = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.08), getEmissiveMat(0x38bdf8, 0x0284c7, 0.35));
   screen.position.set(x, 1.14, z - 0.08);
@@ -761,7 +750,6 @@ function addSafariVitrine(group, x, z) {
   });
   const m = new THREE.Mesh(geo, getStdMat(0xffffff, { roughness: 0.52, flatShading: true, vertexColors: true }));
   m.position.set(x, 0, z);
-  m.castShadow = true;
   m.receiveShadow = true;
   group.add(m);
 }
@@ -769,7 +757,6 @@ function addSafariVitrine(group, x, z) {
 function addDirectoryKiosk(group, x, z, accentHex = 0x0284c7) {
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.94, 0.42), getStdMat(0x334155, { roughness: 0.55, flatShading: true }));
   base.position.set(x, 0.47, z);
-  base.castShadow = true;
   group.add(base);
   const board = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.68, 0.14), getStdMat(accentHex, { roughness: 0.5, flatShading: true }));
   board.position.set(x, 1.24, z);

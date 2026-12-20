@@ -6,16 +6,6 @@
  */
 import * as THREE from 'three';
 import {
-  makeBeamCoreMaterial,
-  makeBeamOrbMaterial,
-  makeBeamOuterMaterial,
-  makeDomeMaterial,
-  makeGroundCrackMaterial,
-  makeLightningMaterial,
-  makeProjectileOrbMaterial,
-  makeSlashMaterial,
-} from './materials.js';
-import {
   _tmpColor,
   _tmpVecA,
   _tmpVecB,
@@ -26,6 +16,10 @@ import {
   Y_AXIS,
   Z_AXIS,
 } from './shared.js';
+
+const _scratchColorA = new THREE.Color();
+const _scratchColorB = new THREE.Color();
+const _scratchColorC = new THREE.Color();
 
 class VfxSpawnEffectsMethods {
   // ---------------------------------------------------------------------------
@@ -48,8 +42,8 @@ class VfxSpawnEffectsMethods {
     } = opts;
 
     const pal = resolvePalette(style);
-    const c1 = toColor(color ?? pal[0], pal[0], new THREE.Color());
-    const c2 = toColor(secondaryColor ?? pal[1], pal[1], new THREE.Color());
+    const c1 = toColor(color ?? pal[0], pal[0], _scratchColorA);
+    const c2 = toColor(secondaryColor ?? pal[1], pal[1], _scratchColorB);
     const dur = Math.max(0.06, duration);
 
     const geo = this._geoCache.ring;
@@ -113,9 +107,9 @@ class VfxSpawnEffectsMethods {
     else dir.divideScalar(rawLen);
 
     const pal = resolvePalette(style);
-    const cMain = toColor(color ?? pal[0], pal[0], new THREE.Color());
-    const cSec = toColor(pal[1], pal[1], new THREE.Color());
-    const cCore = toColor(coreColor, 0xffffff, new THREE.Color());
+    const cMain = toColor(color ?? pal[0], pal[0], _scratchColorA);
+    const cSec = toColor(pal[1], pal[1], _scratchColorB);
+    const cCore = toColor(coreColor, 0xffffff, _scratchColorC);
     const dur = Math.max(0.08, duration);
 
     const group = new THREE.Group();
@@ -127,18 +121,16 @@ class VfxSpawnEffectsMethods {
     const materials = [];
 
     // 1. Inner white-hot hexagonal prism core
-    const coreMat = makeBeamCoreMaterial({ cCore, hdrBoost, pulseSpeed });
+    const coreMat = this._acquireBeamCoreMaterial({ cCore, hdrBoost, pulseSpeed });
     const coreMesh = new THREE.Mesh(this._geoCache.beamCoreCyl, coreMat);
     coreMesh.scale.set(radius, len, radius);
     group.add(coreMesh);
-    materials.push(coreMat);
 
     // 2. Outer 6-sided hexagonal faceted prism sheath with quantized cel chevrons
-    const outerMat = makeBeamOuterMaterial({ cMain, cSec, hdrBoost, pulseSpeed });
+    const outerMat = this._acquireBeamOuterMaterial({ cMain, cSec, hdrBoost, pulseSpeed });
     const outerMesh = new THREE.Mesh(this._geoCache.beamOuterCyl, outerMat);
     outerMesh.scale.set(radius, len, radius);
     group.add(outerMesh);
-    materials.push(outerMat);
 
     // 3. Angular 4-sided diamond-section helix tubes
     const helixGroup = new THREE.Group();
@@ -160,7 +152,7 @@ class VfxSpawnEffectsMethods {
 
     // 4. Faceted Icosahedron muzzle & impact poly-spheres + rotating wireframe accents
     const orbRad = radius * 1.35;
-    const orbMat = makeBeamOrbMaterial({ cCore, cMain, hdrBoost });
+    const orbMat = this._acquireBeamOrbMaterial({ cCore, cMain, hdrBoost });
     const edgeMat = new THREE.LineBasicMaterial({
       color: _tmpColor.copy(cCore).multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
       transparent: true,
@@ -185,7 +177,7 @@ class VfxSpawnEffectsMethods {
     group.add(impactOrb);
     group.add(muzzleEdges);
     group.add(impactEdges);
-    materials.push(orbMat, edgeMat);
+    materials.push(edgeMat);
 
     this.scene?.add(group);
     this.spawnLightFlash(to, pal[0], { intensity: 6.5, distance: 9.0, duration: dur });
@@ -198,6 +190,11 @@ class VfxSpawnEffectsMethods {
       root: group,
       geometries,
       materials,
+      onDestroy: () => {
+        this._releaseBeamCoreMaterial(coreMat);
+        this._releaseBeamOuterMaterial(outerMat);
+        this._releaseBeamOrbMaterial(orbMat);
+      },
       update: (t, dt, elapsed) => {
         const rampIn = Math.min(1, t / 0.14);
         const rampOut = t > 0.68 ? Math.max(0, 1 - (t - 0.68) / 0.32) : 1;
@@ -273,8 +270,8 @@ class VfxSpawnEffectsMethods {
     const from = toVec3(fromPos, new THREE.Vector3());
     const to = toVec3(toPos, new THREE.Vector3());
     const pal = resolvePalette(style);
-    const cOuter = toColor(color ?? pal[0], 0xfef08a, new THREE.Color());
-    const cCore = toColor(coreColor, 0xffffff, new THREE.Color());
+    const cOuter = toColor(color ?? pal[0], 0xfef08a, _scratchColorA);
+    const cCore = toColor(coreColor, 0xffffff, _scratchColorB);
     const segCount = Math.max(3, Math.round(segments));
     const branchCount = Math.max(0, Math.min(8, Math.round(branches)));
     const branchSegs = Math.max(2, Math.floor(segCount * 0.5));
@@ -403,7 +400,7 @@ class VfxSpawnEffectsMethods {
     geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
 
-    const mat = makeLightningMaterial({ cOuter, cCore, hdrBoost });
+    const mat = this._acquireLightningMaterial({ cOuter, cCore, hdrBoost });
 
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
@@ -419,7 +416,8 @@ class VfxSpawnEffectsMethods {
       maxLife: dur,
       root: mesh,
       geometries: [geo],
-      materials: [mat],
+      materials: [],
+      onDestroy: () => this._releaseLightningMaterial(mat),
       update: (t, dt) => {
         flickerTimer += dt;
         if (flickerTimer >= 0.045) {
@@ -448,8 +446,8 @@ class VfxSpawnEffectsMethods {
     } = opts;
 
     const pal = resolvePalette(style);
-    const cMain = toColor(color ?? pal[0], pal[0], new THREE.Color());
-    const cCore = toColor(coreColor, 0xffffff, new THREE.Color());
+    const cMain = toColor(color ?? pal[0], pal[0], _scratchColorA);
+    const cCore = toColor(coreColor, 0xffffff, _scratchColorB);
     const dur = Math.max(0.08, duration);
     const slashCount = Math.max(1, Math.min(5, Math.round(count)));
 
@@ -462,7 +460,7 @@ class VfxSpawnEffectsMethods {
     const arcs = [];
 
     for (let i = 0; i < slashCount; i++) {
-      const mat = makeSlashMaterial({ cMain, cCore, hdrBoost });
+      const mat = this._acquireSlashMaterial({ cMain, cCore, hdrBoost });
 
       const mesh = new THREE.Mesh(this._geoCache.slashArc, mat);
       const sign = i % 2 === 0 ? 1 : -1;
@@ -474,7 +472,6 @@ class VfxSpawnEffectsMethods {
       );
       mesh.scale.setScalar(radius * 0.88);
       group.add(mesh);
-      materials.push(mat);
       arcs.push({ mesh, mat, delay: i * 0.12 });
     }
 
@@ -504,6 +501,11 @@ class VfxSpawnEffectsMethods {
       root: group,
       geometries,
       materials,
+      onDestroy: () => {
+        for (const arc of arcs) {
+          this._releaseSlashMaterial(arc.mat);
+        }
+      },
       update: (t) => {
         for (const arc of arcs) {
           const localT = Math.max(0, Math.min(1, (t - arc.delay) / Math.max(0.25, 1 - arc.delay)));
@@ -529,8 +531,8 @@ class VfxSpawnEffectsMethods {
     } = opts;
 
     const pal = resolvePalette(style);
-    const cMain = toColor(color ?? pal[0], pal[0], new THREE.Color());
-    const cSec = toColor(secondaryColor ?? pal[1], pal[1], new THREE.Color());
+    const cMain = toColor(color ?? pal[0], pal[0], _scratchColorA);
+    const cSec = toColor(secondaryColor ?? pal[1], pal[1], _scratchColorB);
     const dur = Math.max(0.1, duration);
     const dirSign = direction === 'down' ? -1 : 1;
 
@@ -605,8 +607,8 @@ class VfxSpawnEffectsMethods {
     const from = toVec3(fromPos, _tmpVecA);
     const to = toVec3(toPos, _tmpVecB);
     const pal = resolvePalette(style);
-    const cMain = toColor(color ?? pal[0], pal[0], new THREE.Color());
-    const cCore = toColor(pal[2], 0xffffff, new THREE.Color());
+    const cMain = toColor(color ?? pal[0], pal[0], _scratchColorA);
+    const cCore = toColor(pal[2], 0xffffff, _scratchColorB);
     const projCount = Math.max(1, Math.round(count));
     const dur = Math.max(0.06, duration);
 
@@ -631,6 +633,7 @@ class VfxSpawnEffectsMethods {
       group.renderOrder = 14;
 
       let counterShell = null;
+      let pooledMat = null;
       if (shape === 'boulder') {
         const mat = new THREE.MeshLambertMaterial({
           color: cMain,
@@ -671,7 +674,8 @@ class VfxSpawnEffectsMethods {
         group.add(mesh);
         materials.push(mat);
       } else if (shape === 'bubble') {
-        const mat = makeProjectileOrbMaterial({ cMain, cCore, hdrBoost });
+        const mat = this._acquireProjectileOrbMaterial({ cMain, cCore, hdrBoost });
+        pooledMat = mat;
         const edgeMat = new THREE.LineBasicMaterial({
           color: _tmpColor.copy(cCore).multiplyScalar(Math.min(1.42, hdrBoost * 0.78)),
           transparent: true,
@@ -683,7 +687,7 @@ class VfxSpawnEffectsMethods {
         mesh.scale.setScalar(size);
         mesh.add(new THREE.LineSegments(this._geoCache.icosa0Edges, edgeMat));
         group.add(mesh);
-        materials.push(mat, edgeMat);
+        materials.push(edgeMat);
       } else {
         // 'orb' default: faceted Icosahedron core + counter-rotating Octahedron shell + crisp edges
         const coreMat = new THREE.MeshBasicMaterial({
@@ -727,6 +731,7 @@ class VfxSpawnEffectsMethods {
         root: group,
         geometries,
         materials,
+        onDestroy: pooledMat ? () => this._releaseProjectileOrbMaterial(pooledMat) : undefined,
         update: (_t, dt) => {
           elapsedFlight += dt;
           if (elapsedFlight < delay) {
@@ -812,12 +817,12 @@ class VfxSpawnEffectsMethods {
     } = opts;
 
     const pal = resolvePalette(style);
-    const cMain = toColor(color ?? pal[0], pal[0], new THREE.Color());
-    const cSec = toColor(pal[1], pal[1], new THREE.Color());
+    const cMain = toColor(color ?? pal[0], pal[0], _scratchColorA);
+    const cSec = toColor(pal[1], pal[1], _scratchColorB);
     const dur = Math.max(0.08, duration);
 
     const geo = this._geoCache.icosa1;
-    const mat = makeDomeMaterial({ cMain, cSec, opacity, hexPattern, hdrBoost });
+    const mat = this._acquireDomeMaterial({ cMain, cSec, opacity, hexPattern, hdrBoost });
 
     const edgeGeo = this._geoCache.icosa1Edges;
     const edgeMat = new THREE.LineBasicMaterial({
@@ -846,7 +851,8 @@ class VfxSpawnEffectsMethods {
       maxLife: dur,
       root: group,
       geometries: [],
-      materials: [mat, edgeMat],
+      materials: [edgeMat],
+      onDestroy: () => this._releaseDomeMaterial(mat),
       update: (t) => {
         const ease = endRadius < startRadius ? t * t : 1 - Math.pow(1 - t, 2.5);
         const rad = startRadius + (endRadius - startRadius) * ease;
@@ -870,8 +876,8 @@ class VfxSpawnEffectsMethods {
     } = opts;
 
     const pal = resolvePalette(style);
-    const cGlow = toColor(color ?? pal[1], pal[1], new THREE.Color());
-    const cRock = toColor(pal[0], 0x78716c, new THREE.Color());
+    const cGlow = toColor(color ?? pal[1], pal[1], _scratchColorA);
+    const cRock = toColor(pal[0], 0x78716c, _scratchColorB);
     const dur = Math.max(0.14, duration);
     const spikeCount = Math.max(3, Math.min(16, Math.round(spikes)));
 
@@ -883,12 +889,11 @@ class VfxSpawnEffectsMethods {
     const materials = [];
 
     // Glowing fissure star on ground
-    const crackMat = makeGroundCrackMaterial({ cGlow, spikeCount, hdrBoost });
+    const crackMat = this._acquireGroundCrackMaterial({ cGlow, spikeCount, hdrBoost });
     const crackMesh = new THREE.Mesh(this._geoCache.unitPlane, crackMat);
     crackMesh.scale.set(radius, 1, radius);
     crackMesh.position.y = 0.03;
     group.add(crackMesh);
-    materials.push(crackMat);
 
     // Erupting 3D jagged earth/rock spikes
     const spikeMat = new THREE.MeshLambertMaterial({
@@ -959,6 +964,7 @@ class VfxSpawnEffectsMethods {
       root: group,
       geometries,
       materials,
+      onDestroy: () => this._releaseGroundCrackMaterial(crackMat),
       update: (t) => {
         crackMat.uniforms.uProgress.value = t;
         spikeMat.emissiveIntensity = 0.35 * Math.max(0, 1 - t);

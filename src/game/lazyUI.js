@@ -19,10 +19,7 @@ import { applyOptions, applySaveData, saveGame } from '../flows/saveFlow.js';
 import { healParty, recordVisitedLandmark, syncInteriorsState, syncOverworldState } from './worldSync.js';
 import { getOverworldTrack } from './music.js';
 import { enterInterior, enterOpening, enterOverworld } from './modes.js';
-import { handleUseFieldMove, startFishingWithRod, toggleBicycle } from '../flows/fieldMoves.js';
-import { teachTmInOverworld, useItemInOverworld } from '../flows/overworldItems.js';
-import { handleNameRaterRename } from '../flows/npcEvents.js';
-import { handlePrizeCornerBuyCoins, handlePrizeCornerRedeem, hasCoinCase, MAX_GAME_COINS } from '../flows/gameCorner.js';
+import { ensureGameplayFlows } from './lazyFlows.js';
 const {
   SPECIES,
   createCreatureInstance,
@@ -224,7 +221,10 @@ export const ensureSummaryUI = createLazySingleton(
     G.summaryUI = inst;
   },
   async () => {
-    const { SummaryUI } = await loadLazy('The summary screen', () => import('../ui/summaryUI.js'));
+    const [{ SummaryUI }, flows] = await Promise.all([
+      loadLazy('The summary screen', () => import('../ui/summaryUI.js')),
+      ensureGameplayFlows(),
+    ]);
     return new SummaryUI(uiRoot, {
       onReorderMoves: () => {
         saveGame(false);
@@ -237,7 +237,7 @@ export const ensureSummaryUI = createLazySingleton(
       onClose: () => {
         if (state.mode === 'OVERWORLD' || state.mode === 'INTERIOR') G.hud.render(state);
       },
-      onUseFieldMove: (creature, move) => handleUseFieldMove(creature, move),
+      onUseFieldMove: (creature, move) => flows.handleUseFieldMove(creature, move),
     });
   }
 );
@@ -316,10 +316,13 @@ export const ensureBagUI = createLazySingleton(
     G.bagUI = inst;
   },
   async () => {
-    const { BagUI } = await loadLazy('The Bag', () => import('../ui/bagUI.js'));
+    const [{ BagUI }, flows] = await Promise.all([
+      loadLazy('The Bag', () => import('../ui/bagUI.js')),
+      ensureGameplayFlows(),
+    ]);
     return new BagUI(uiRoot, {
-      onUseItem: (itemId, partyIdx) => useItemInOverworld(itemId, partyIdx),
-      onTeachTm: (tmId, partyIdx) => teachTmInOverworld(tmId, partyIdx),
+      onUseItem: (itemId, partyIdx) => flows.useItemInOverworld(itemId, partyIdx),
+      onTeachTm: (tmId, partyIdx) => flows.teachTmInOverworld(tmId, partyIdx),
       onChange: () => {
         saveGame(false);
         G.hud.render(state);
@@ -351,8 +354,8 @@ export const ensureBagUI = createLazySingleton(
           G.hud.setToast(`Joe-Finder: Ping! Hidden item ~${scan.distance}m ${scan.direction}!`);
         }
       },
-      onToggleBike: () => toggleBicycle(),
-      onUseRod: (rodId) => startFishingWithRod(rodId),
+      onToggleBike: () => flows.toggleBicycle(),
+      onUseRod: (rodId) => flows.startFishingWithRod(rodId),
       onUseEscapeRope: (itemId = 'escape_rope') => {
         if (state.mode !== 'OVERWORLD' && state.mode !== 'INTERIOR') return false;
         if (!gameState.canTransition()) return false;
@@ -421,12 +424,15 @@ export const ensureSlotsUI = createLazySingleton(
     G.slotsUI = inst;
   },
   async () => {
-    const { SlotsUI } = await loadLazy('The slot machine', () => import('../ui/slotsUI.js'));
+    const [{ SlotsUI }, flows] = await Promise.all([
+      loadLazy('The slot machine', () => import('../ui/slotsUI.js')),
+      ensureGameplayFlows(),
+    ]);
     return new SlotsUI(uiRoot, {
-      onBuyCoins: (amount, cost) => handlePrizeCornerBuyCoins(amount, cost),
-      onRedeemPrize: (prize) => handlePrizeCornerRedeem(prize),
-      hasCoinCase: () => hasCoinCase(),
-      maxCoins: MAX_GAME_COINS,
+      onBuyCoins: (amount, cost) => flows.handlePrizeCornerBuyCoins(amount, cost),
+      onRedeemPrize: (prize) => flows.handlePrizeCornerRedeem(prize),
+      hasCoinCase: () => flows.hasCoinCase(),
+      maxCoins: flows.MAX_GAME_COINS,
       onChange: () => {
         syncOverworldState();
         saveGame(false);
@@ -445,9 +451,12 @@ export const ensureNameRaterUI = createLazySingleton(
     G.nameRaterUI = inst;
   },
   async () => {
-    const { NameRaterUI } = await loadLazy('The Name Rater', () => import('../ui/nameRaterUI.js'));
+    const [{ NameRaterUI }, flows] = await Promise.all([
+      loadLazy('The Name Rater', () => import('../ui/nameRaterUI.js')),
+      ensureGameplayFlows(),
+    ]);
     return new NameRaterUI(uiRoot, {
-      onRename: (idx, newName) => handleNameRaterRename(idx, newName),
+      onRename: (idx, newName) => flows.handleNameRaterRename(idx, newName),
       onChange: () => {
         syncOverworldState();
         saveGame(false);
@@ -466,10 +475,13 @@ export const ensurePrizeCornerUI = createLazySingleton(
     G.prizeCornerUI = inst;
   },
   async () => {
-    const { PrizeCornerUI } = await loadLazy('The Prize Corner', () => import('../ui/prizeCornerUI.js'));
+    const [{ PrizeCornerUI }, flows] = await Promise.all([
+      loadLazy('The Prize Corner', () => import('../ui/prizeCornerUI.js')),
+      ensureGameplayFlows(),
+    ]);
     return new PrizeCornerUI(uiRoot, {
-      onBuyCoins: (amount, cost) => handlePrizeCornerBuyCoins(amount, cost),
-      onRedeemPrize: (prize) => handlePrizeCornerRedeem(prize),
+      onBuyCoins: (amount, cost) => flows.handlePrizeCornerBuyCoins(amount, cost),
+      onRedeemPrize: (prize) => flows.handlePrizeCornerRedeem(prize),
       onChange: () => {
         syncOverworldState();
         saveGame(false);

@@ -14,6 +14,7 @@ import { badgeCount, ensureStateSet, hasKeyItem, state } from './state.js';
 import { playRoomFade } from './transitions.js';
 import { gameState } from './gameState.js';
 import { loadLazy } from './lazyLoad.js';
+import { ensureGameplayFlows } from './lazyFlows.js';
 import { ensureBattleUI } from './lazyUI.js';
 import { applyOptions, saveGame } from '../flows/saveFlow.js';
 import {
@@ -25,10 +26,6 @@ import {
 } from './worldSync.js';
 import { getInteriorTrack, getOverworldTrack, getTrainerEncounterTrack } from './music.js';
 import { enterInterior, enterOverworld } from './modes.js';
-import { handleBattleEnd, startTrainerBattle, startWildEncounter } from '../flows/battleFlow.js';
-import { handlePoisonStep } from '../flows/fieldMoves.js';
-import { handleSafariStep } from '../flows/safari.js';
-import { handleInteract, testInteractionCounts } from '../flows/interactions/index.js';
 const {
   awardCreatureXp,
 } = creaturesMod;
@@ -42,6 +39,15 @@ export async function prepareWorld() {
     { MinimapRenderer },
     { BattleScene },
     _battleUIInst,
+    {
+      startWildEncounter,
+      startTrainerBattle,
+      handleBattleEnd,
+      handlePoisonStep,
+      handleSafariStep,
+      handleInteract,
+      testInteractionCounts,
+    },
   ] = await Promise.all([
     preloadAllModels(G.remainingWorldUrls, (loaded, total) => {
       G.loadingScreen.setProgress(loaded, total, 'Loading Copolla Region...');
@@ -51,6 +57,7 @@ export async function prepareWorld() {
     loadLazy('The minimap', () => import('../world/minimap.js')),
     loadLazy('The battle scene', () => import('../battle/battleScene.js')),
     ensureBattleUI(),
+    ensureGameplayFlows(),
   ]);
   G.getDoorExitPosition = realGetDoorExitPosition;
 

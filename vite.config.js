@@ -347,6 +347,12 @@ export default defineConfig({
           if (normalized.includes('/src/game/')) {
             return 'game-core';
           }
+          if (normalized.endsWith('/src/flows/saveFlow.js')) {
+            return 'game-core';
+          }
+          if (normalized.includes('/src/flows/')) {
+            return 'gameplay-flows';
+          }
           if (normalized.endsWith('/src/ui/joedexUI.js')) {
             return 'joedex-overlay';
           }

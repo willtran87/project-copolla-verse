@@ -11,8 +11,8 @@ import { G } from './context.js';
 import { state } from './state.js';
 import { gameState } from './gameState.js';
 import { isReported } from './lazyLoad.js';
+import { ensureGameplayFlows } from './lazyFlows.js';
 import { ensureBagUI, ensureBattleUI, ensureJoedexUI } from './lazyUI.js';
-import { toggleBicycle } from '../flows/fieldMoves.js';
 
 function isCutsceneActive() {
   return Boolean(G.overworld?.cutscene?.isActive || G.interiors?.cutscene?.isActive);
@@ -117,7 +117,7 @@ export function onWorldKey(e, ctx) {
   if (ctx.is('bike')) {
     if (state.mode === 'OVERWORLD') {
       e.preventDefault?.();
-      toggleBicycle();
+      ensureGameplayFlows().then((f) => f.toggleBicycle());
     }
     return;
   }

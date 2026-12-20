@@ -33,7 +33,6 @@ function buildPickupTruckMesh(parentGroup, x, z) {
 
   const hood = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.38, 1.04), bodyMat);
   hood.position.set(-0.74, 0.50, 0);
-  hood.castShadow = true;
   grp.add(hood);
 
   const cab = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.78, 1.02), bodyMat);
@@ -56,7 +55,6 @@ function buildPickupTruckMesh(parentGroup, x, z) {
   // Rear cargo bed walls
   const bedBase = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.34, 1.04), bodyMat);
   bedBase.position.set(0.68, 0.48, 0);
-  bedBase.castShadow = true;
   grp.add(bedBase);
 
   const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 0.88), bedMat);
@@ -176,7 +174,6 @@ function buildSSAnneGangway(parentGroup, spec) {
   deck.position.set(0, 0.06, 0.10);
   deck.rotation.x = -0.10;
   deck.receiveShadow = true;
-  deck.castShadow = true;
   grp.add(deck);
 
   for (const sx of [-1, 1]) {
@@ -188,7 +185,6 @@ function buildSSAnneGangway(parentGroup, spec) {
     for (const pz of [-0.62, 0.12, 0.86]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.72, 0.11), postMat);
       post.position.set(sx * (rampW * 0.5 - 0.04), 0.38, pz);
-      post.castShadow = true;
       grp.add(post);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.08, 0.15), brassMat);
       cap.position.set(sx * (rampW * 0.5 - 0.04), 0.76, pz);
@@ -457,7 +453,6 @@ function buildCopycatBedAndSnes(group, spec) {
 
   const footboard = new THREE.Mesh(new THREE.BoxGeometry(bedW + 0.04, 0.36, 0.08), trimWoodMat);
   footboard.position.set(0, 0.26, bedLen * 0.5 - 0.03);
-  footboard.castShadow = true;
   bed.add(footboard);
 
   for (const px of [-bedW * 0.48, bedW * 0.48]) {
@@ -490,7 +485,6 @@ function buildCopycatBedAndSnes(group, spec) {
 
   const stand = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.48, 0.74), frameMat);
   stand.position.y = 0.24;
-  stand.castShadow = true;
   tv.add(stand);
   const tvCasing = new THREE.Mesh(
     new THREE.BoxGeometry(0.76, 0.54, 0.54),
@@ -535,7 +529,6 @@ function buildCopycatDeskAndPlant(group, spec, pal) {
   const nbW = S * 1.94;
   const nbTop = new THREE.Mesh(new THREE.BoxGeometry(nbW, 0.08, S * 0.84), topMat);
   nbTop.position.y = 0.68;
-  nbTop.castShadow = true;
   nbTop.receiveShadow = true;
   nbTable.add(nbTop);
   const nbApron = new THREE.Mesh(new THREE.BoxGeometry(nbW - 0.18, 0.10, S * 0.70), woodMat);
@@ -602,11 +595,9 @@ function buildCopycatDeskAndPlant(group, spec, pal) {
   // Small companion planter seated directly on south half of (6, 6..7)
   const smPot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.24, 7), getStdMat(0xf8fafc, { roughness: 0.72, flatShading: true }));
   smPot.position.set(0.06, 0.12, 0.52);
-  smPot.castShadow = true;
   cornerPlant.add(smPot);
   const smLeaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.21, 0), getStdMat(0x16a34a, { roughness: 0.78, flatShading: true }));
   smLeaf.position.set(0.06, 0.34, 0.52);
-  smLeaf.castShadow = true;
   cornerPlant.add(smLeaf);
 
   // Cozy ultra-flat woven pink/cream center rug under (3, 6.0)
@@ -725,7 +716,6 @@ function buildViridianSchoolDetails(group, spec, pal) {
   // Supporting backboard legs / cabinet panel
   const backing = new THREE.Mesh(new THREE.BoxGeometry(S * 1.94, 0.88, 0.20), frameMat);
   backing.position.set(0, 0.44, -0.06);
-  backing.castShadow = true;
   grp.add(backing);
 
   // Outer walnut frame
@@ -734,7 +724,6 @@ function buildViridianSchoolDetails(group, spec, pal) {
   const boardY = 1.40;
   const frame = new THREE.Mesh(new THREE.BoxGeometry(boardW, boardH, 0.12), frameMat);
   frame.position.set(0, boardY, 0.02);
-  frame.castShadow = true;
   grp.add(frame);
 
   // Deep green slate face
@@ -761,7 +750,6 @@ function buildViridianSchoolDetails(group, spec, pal) {
   // Full-width wooden chalk tray + chalk sticks + felt eraser
   const tray = new THREE.Mesh(new THREE.BoxGeometry(boardW + 0.04, 0.06, 0.20), trayMat);
   tray.position.set(0, 0.86, 0.14);
-  tray.castShadow = true;
   grp.add(tray);
 
   const stickA = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.028, 0.028), chalkMat);
@@ -1190,7 +1178,6 @@ function buildPortalArchway(parentGroup, spec, style, span) {
     for (const side of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.78, 0.22), postMat);
       post.position.set(side * 0.46, 0.89, archZ);
-      post.castShadow = true;
       grp.add(post);
     }
     const header = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.22, 0.28), postMat);
