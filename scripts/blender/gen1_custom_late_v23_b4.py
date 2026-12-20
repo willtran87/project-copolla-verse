@@ -234,45 +234,159 @@ def _steel_orb_v23(body: core.Part, center: tuple[float, float, float], r: float
 # 1. magnemitejoe (#081)
 # --------------------------------------------------------------------------------------
 def build_magnemite_v23(spec: dict):
-    c = (0.0, -0.02, 0.49)
-    r = 0.22
+    c = (0.0, -0.02, 0.50)
+    r = 0.235
     col, mat_pal, body, _pal = setup_late_creature(
         spec,
-        pal_extra={"steel_dk": "#536982", "main": "#b8d0e4"},
+        pal_extra={
+            "steel_dk": "#4b6078",
+            "steel_lt": "#d2e2f0",
+            "steel_mid": "#9eb8cf",
+            "pole_red": "#dc3842",
+            "pole_blue": "#3672cf",
+        },
         face_mode="flush",
         flush_c=c,
         flush_r=(r, r, r),
-        flush_scale=(0.76, 0.76),
+        flush_scale=(0.74, 0.74),
         flush_tag="body",
         flush_rim="steel_dk",
-        flush_rim_width=0.024,
-        flush_protrude=0.017,
+        flush_rim_width=0.026,
+        flush_protrude=0.016,
     )
     body.tag = "body"
-    _steel_orb_v23(body, c, r)
-    # Bold top Phillips screw + two front-angled lower Phillips screws clear of Joe's face
+    # Crisp 18-seg x 10-ring brushed metallic steel orb with machined trim collars
+    segs = 18
     with mat_slot(body, "metal"):
-        cross_screw(body, (0.0, -0.02, c[2] + r * 0.86), (0.0, -0.02, c[2] + r + 0.082), 0.070, "horn")
-        for sx_s in (-0.125, 0.125):
-            cross_screw(
-                body,
-                (sx_s, -0.118, c[2] - r * 0.66),
-                (sx_s * 1.38, -0.188, c[2] - r - 0.020),
-                0.050,
-                "horn",
+        body.sphere(c, r, r, r, "steel_mid", segs=segs, rings=10)
+        # Machined top, bottom & rear decorative steel trim bands
+        for z_off, rad_mul in ((0.72, 0.72), (-0.72, 0.72), (0.0, 1.005)):
+            zc = c[2] + r * z_off
+            rc = r * rad_mul
+            r_in = rc * (0.97 if z_off == 0.0 else 0.89)
+            rings = [
+                core.ellipse_ring(c[0], c[1], zc - 0.010, r_in, r_in, segs),
+                core.ellipse_ring(c[0], c[1], zc, rc * 1.03, rc * 1.03, segs),
+                core.ellipse_ring(c[0], c[1], zc + 0.010, r_in, r_in, segs),
+            ]
+            body.loft(rings, "steel_dk", closed=True)
+
+        # Detailed stepped Phillips screw helper (threaded collar + beveled dome cap + recessed cross slot)
+        def _detailed_screw(p_base: Vector, p_top: Vector, cap_r: float):
+            axis = p_top - p_base
+            ln = axis.length
+            d = axis.normalized()
+            u, v = core.ortho_frame(d, Vector((0.0, -1.0, 0.0)))
+            # Hexagonal mounting washer + threaded shaft rings + beveled screw head
+            shaft_r = cap_r * 0.44
+            wash_rings = [
+                core.axis_ring(p_base - d * 0.015, u, v, shaft_r * 1.45, shaft_r * 1.45, 6),
+                core.axis_ring(p_base + d * (ln * 0.14), u, v, shaft_r * 1.40, shaft_r * 1.40, 6),
+                core.axis_ring(p_base + d * (ln * 0.18), u, v, shaft_r, shaft_r, 6),
+            ]
+            body.loft(wash_rings, "steel_dk", closed=True, cap_start="steel_dk", cap_end="steel_dk")
+            # Threaded shaft (3 crisp ridges)
+            sh_rings = []
+            for f, rm in ((0.16, 1.0), (0.30, 1.18), (0.42, 0.94), (0.54, 1.18), (0.66, 0.94), (0.76, 1.05)):
+                sh_rings.append(core.axis_ring(p_base + d * (ln * f), u, v, shaft_r * rm, shaft_r * rm, 10))
+            body.loft(sh_rings, "steel_lt", closed=True, cap_start="steel_dk", cap_end="steel_lt")
+            # Beveled dome screw cap
+            cap_rings = [
+                core.axis_ring(p_base + d * (ln * 0.72), u, v, cap_r * 0.88, cap_r * 0.88, 12),
+                core.axis_ring(p_base + d * (ln * 0.82), u, v, cap_r * 1.04, cap_r * 1.04, 12),
+                core.axis_ring(p_base + d * (ln * 0.96), u, v, cap_r * 0.86, cap_r * 0.86, 12),
+                core.axis_ring(p_top, u, v, cap_r * 0.44, cap_r * 0.44, 12),
+            ]
+            body.loft(cap_rings, "steel_lt", closed=True, cap_start="steel_dk", cap_end="steel_lt")
+            # Crisp dark Phillips cross-slot bars atop screw cap
+            for b_dir in (u, v):
+                p_a = p_top + d * 0.004 - b_dir * (cap_r * 0.56)
+                p_b = p_top + d * 0.004 + b_dir * (cap_r * 0.56)
+                body.limb([(p_a, cap_r * 0.13, cap_r * 0.10), (p_b, cap_r * 0.13, cap_r * 0.10)], "steel_dk", segs=6)
+
+        # Bold top Phillips screw + two front-angled lower cheek Phillips screws
+        _detailed_screw(Vector((0.0, -0.02, c[2] + r * 0.84)), Vector((0.0, -0.02, c[2] + r + 0.105)), 0.082)
+        for sx_s in (-0.135, 0.135):
+            _detailed_screw(
+                Vector((sx_s, -0.125, c[2] - r * 0.64)),
+                Vector((sx_s * 1.48, -0.205, c[2] - r - 0.032)),
+                0.056,
             )
 
+    # Chunky sculpted beveled horseshoe magnets seated in flanged side sockets (crisp red & blue poles!)
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
+        body.tag = "body"
+        sock_c = Vector((c[0] + (r - 0.015) * side, c[1], c[2] + 0.015))
+        with mat_slot(body, "metal"):
+            body.sphere(sock_c, 0.056, 0.062, 0.062, "steel_dk", segs=10, rings=6)
+
         body.tag = tag
-        horseshoe_magnet(body, (c[0] + (r + 0.070) * side, c[1], c[2] + 0.02), side, 1.24, "horn", "hi", "dark")
+        # Mounting stem bridging socket cleanly into magnet bend
+        with mat_slot(body, "metal"):
+            stem_a = Vector((c[0] + (r - 0.020) * side, c[1], c[2] + 0.015))
+            stem_b = Vector((c[0] + (r + 0.068) * side, c[1], c[2] + 0.015))
+            body.limb([(stem_a, 0.044, 0.044), (stem_b, 0.040, 0.040)], "steel_dk", segs=8)
+
+            # Iconic beveled U-shaped horseshoe magnet arc (upper red pole, lower blue pole — strictly symmetric!)
+            mx0 = c[0] + (r + 0.065) * side
+            my0 = c[1]
+            mz0 = c[2] + 0.015
+            u_pts = [
+                Vector((mx0 + 0.195 * side, my0, mz0 + 0.140)),
+                Vector((mx0 + 0.120 * side, my0, mz0 + 0.140)),
+                Vector((mx0 + 0.032 * side, my0, mz0 + 0.120)),
+                Vector((mx0, my0, mz0 + 0.050)),
+                Vector((mx0, my0, mz0 - 0.050)),
+                Vector((mx0 + 0.032 * side, my0, mz0 - 0.120)),
+                Vector((mx0 + 0.120 * side, my0, mz0 - 0.140)),
+                Vector((mx0 + 0.195 * side, my0, mz0 - 0.140)),
+            ]
+            u_rads = [(0.046, 0.042)] * len(u_pts)
+
+            def _mag_pal(k, _i, total_k=14):
+                if k <= 2:
+                    return "pole_red"
+                if k >= total_k - 3:
+                    return "pole_blue"
+                return "steel_lt"
+
+            catmull_tube(
+                body,
+                u_pts,
+                u_rads,
+                segs=8,
+                samples=2,
+                pal_fn=_mag_pal,
+                cap_start="pole_red",
+                cap_end="pole_blue",
+                up_hint=Vector((0.0, -1.0, 0.0)),
+            )
+            # Crisp dark seam bands separating steel body from painted red/blue magnet pole tips
+            for pz, p_col in ((mz0 + 0.140, "pole_red"), (mz0 - 0.140, "pole_blue")):
+                body.limb(
+                    [
+                        (Vector((mx0 + 0.118 * side, my0, pz)), 0.049, 0.045),
+                        (Vector((mx0 + 0.136 * side, my0, pz)), 0.049, 0.045),
+                    ],
+                    "steel_dk",
+                    segs=8,
+                )
+                body.limb(
+                    [
+                        (Vector((mx0 + 0.190 * side, my0, pz)), 0.047, 0.043),
+                        (Vector((mx0 + 0.228 * side, my0, pz)), 0.046, 0.042),
+                    ],
+                    p_col,
+                    segs=8,
+                )
 
     bones = [
         ("Root", None, (0.0, -0.02, 0.14), (0.0, -0.02, c[2])),
         ("Body", "Root", (0.0, -0.02, c[2]), (0.0, -0.02, c[2] + 0.24)),
         ("Head", "Body", (0.0, -0.05, c[2]), (0.0, -0.05, c[2] + 0.20)),
         ("Tail", "Body", (0.0, 0.16, c[2]), (0.0, 0.34, c[2])),
-        ("Arm.L", "Body", (r, -0.02, c[2]), (r + 0.22, -0.02, c[2] + 0.04)),
-        ("Arm.R", "Body", (-r, -0.02, c[2]), (-r - 0.22, -0.02, c[2] + 0.04)),
+        ("Arm.L", "Body", (r, -0.02, c[2]), (r + 0.26, -0.02, c[2] + 0.04)),
+        ("Arm.R", "Body", (-r, -0.02, c[2]), (-r - 0.26, -0.02, c[2] + 0.04)),
         ("Leg.L", "Root", (0.12, 0.0, 0.22), (0.12, 0.0, 0.02)),
         ("Leg.R", "Root", (-0.12, 0.0, 0.22), (-0.12, 0.0, 0.02)),
     ]
@@ -491,12 +605,12 @@ def build_farfetchd_v23(spec: dict):
 def build_doduo_family_v23(spec: dict):
     is_dodrio = spec["id"] == "dodriojoe"
     if is_dodrio:
-        hip_z, body_cz, body_r = 0.66, 0.92, 0.340
-        head_c = (0.0, -0.11, 1.70)
-        head_r = (0.178, 0.165, 0.156)
+        hip_z, body_cz, body_r = 0.60, 0.86, 0.365
+        head_c = (0.0, -0.12, 1.56)
+        head_r = (0.194, 0.178, 0.168)
         extras = [
-            ("arm_l", (0.41, -0.14, 1.50), (0.168, 0.156, 0.146), "main", None, (0.88, 0.84)),
-            ("arm_r", (-0.41, -0.14, 1.50), (0.168, 0.156, 0.146), "main", None, (0.88, 0.84)),
+            ("arm_l", (0.41, -0.14, 1.39), (0.184, 0.170, 0.160), "main", None, (0.88, 0.84)),
+            ("arm_r", (-0.41, -0.14, 1.39), (0.184, 0.170, 0.160), "main", None, (0.88, 0.84)),
         ]
     else:
         hip_z, body_cz, body_r = 0.54, 0.78, 0.315
@@ -506,7 +620,7 @@ def build_doduo_family_v23(spec: dict):
 
     col, mat_pal, body, _pal = setup_late_creature(
         spec,
-        pal_extra={"claw": "#e2e8f0", "tail_plume": "#f49ea0"},
+        pal_extra={"claw": "#e2e8f0", "tail_plume": "#f49ea0", "tail_cream": "#f8dec8", "neck_blk": "#221c22"},
         face_mode="sculpted",
         sculpt_c=head_c,
         sculpt_r=head_r,
@@ -519,78 +633,59 @@ def build_doduo_family_v23(spec: dict):
     for h_tag, hc, hr in head_list:
         body.tag = h_tag
         if is_dodrio:
-            # Bold feathered twin V-crest plumes + center tuft on all 3 Dodrio heads
+            # Sleek iconic Gen-1 Dodrio twin V-crest plumes cleanly swept back on each of the 3 heads
             for side_p in (1, -1):
-                p0 = (hc[0] + 0.020 * side_p, hc[1] + 0.01, hc[2] + hr[2] * 0.58)
-                p1 = (hc[0] + 0.125 * side_p, hc[1] + 0.10, hc[2] + hr[2] * 0.82 + 0.18)
-                p2 = (hc[0] + 0.220 * side_p, hc[1] + 0.20, hc[2] + hr[2] * 0.84 + 0.31)
-                curved_blade(body, p0, p1, p2, 0.064, 0.082, 0.028, "dark", "dark")
-            curved_blade(
-                body,
-                (hc[0], hc[1] + 0.01, hc[2] + hr[2] * 0.62),
-                (hc[0], hc[1] + 0.06, hc[2] + hr[2] * 0.88 + 0.14),
-                (hc[0], hc[1] + 0.12, hc[2] + hr[2] * 0.90 + 0.23),
-                0.048,
-                0.062,
-                0.022,
-                "dark",
-                "dark",
-            )
+                p0 = (hc[0] + 0.025 * side_p, hc[1] + 0.02, hc[2] + hr[2] * 0.64)
+                p1 = (hc[0] + 0.105 * side_p, hc[1] + 0.11, hc[2] + hr[2] * 0.90 + 0.14)
+                p2 = (hc[0] + 0.175 * side_p, hc[1] + 0.21, hc[2] + hr[2] * 0.95 + 0.24)
+                curved_blade(body, p0, p1, p2, 0.052, 0.064, 0.024, "neck_blk", "neck_blk")
         with mat_slot(body, "gloss"):
-            sculpt_beak_ridge(body, hc, hr, 0.195 if is_dodrio else 0.175, 0.078 if is_dodrio else 0.072, "horn", drop_z=0.028 if is_dodrio else 0.024, pal_under="hi")
-            sculpt_beak_ridge(body, (hc[0], hc[1] + 0.01, hc[2] - 0.020), hr, 0.142 if is_dodrio else 0.128, 0.056 if is_dodrio else 0.052, "hi", drop_z=0.032 if is_dodrio else 0.028, pal_under="horn")
+            sculpt_beak_ridge(body, hc, hr, 0.225 if is_dodrio else 0.175, 0.084 if is_dodrio else 0.072, "horn", drop_z=0.028 if is_dodrio else 0.024, pal_under="hi")
+            sculpt_beak_ridge(body, (hc[0], hc[1] + 0.01, hc[2] - 0.022), hr, 0.165 if is_dodrio else 0.128, 0.060 if is_dodrio else 0.052, "hi", drop_z=0.032 if is_dodrio else 0.028, pal_under="horn")
 
-    # Fuller plush plumed round globe body (cleaner silhouette, less spiky)
+    # Plump crisp-faceted feathered ostrich globe body
     body.tag = "body"
-    segs_b = 18
+    segs_b = 14 if is_dodrio else 16
     ost_sec = core.Sec(
         [
-            (body_cz - body_r * 0.96, 0.04, body_r * 0.60, body_r * 0.64, body_r * 0.68),
-            (body_cz - body_r * 0.60, 0.02, body_r * 0.96, body_r * 1.02, body_r * 1.06),
-            (body_cz - body_r * 0.14, 0.00, body_r * 1.14, body_r * 1.16, body_r * 1.20),
-            (body_cz + body_r * 0.32, -0.01, body_r * 1.08, body_r * 1.10, body_r * 1.14),
-            (body_cz + body_r * 0.72, -0.03, body_r * 0.76, body_r * 0.80, body_r * 0.82),
-            (body_cz + body_r * 0.96, -0.04, body_r * 0.34, body_r * 0.36, body_r * 0.38),
+            (body_cz - body_r * 0.94, 0.04, body_r * 0.62, body_r * 0.66, body_r * 0.70),
+            (body_cz - body_r * 0.56, 0.02, body_r * 0.98, body_r * 1.04, body_r * 1.08),
+            (body_cz - body_r * 0.10, 0.00, body_r * 1.15, body_r * 1.18, body_r * 1.22),
+            (body_cz + body_r * 0.34, -0.01, body_r * 1.08, body_r * 1.10, body_r * 1.14),
+            (body_cz + body_r * 0.74, -0.03, body_r * 0.78, body_r * 0.82, body_r * 0.84),
+            (body_cz + body_r * 0.96, -0.04, body_r * 0.36, body_r * 0.38, body_r * 0.40),
         ],
         pf=0.94,
         pb=1.0,
     )
     ost_rings = [ost_sec.ring(z, segs_b) for z in ost_sec.z]
     for i, v in enumerate(ost_rings[1]):
-        v.z += 0.022 * (1.0 if i % 2 == 0 else -1.0)
+        v.z += 0.020 * (1.0 if i % 2 == 0 else -1.0)
     with mat_slot(body, "matte"):
-        body.loft(ost_rings, lambda k, _i: ("dark" if (is_dodrio and k == 0) else "main"), cap_start="dark" if is_dodrio else "main", cap_end="main")
-        for i in range(12):
-            ang = -math.pi / 2 + 2.0 * math.pi * i / 12.0
+        body.loft(ost_rings, lambda k, _i: ("neck_blk" if (is_dodrio and k == 0) else "main"), cap_start="neck_blk" if is_dodrio else "main", cap_end="main")
+        n_plumes = 10 if is_dodrio else 12
+        for i in range(n_plumes):
+            ang = -math.pi / 2 + 2.0 * math.pi * i / float(n_plumes)
             body.fur_plume(
-                (math.cos(ang) * body_r * 0.88, 0.01 + math.sin(ang) * body_r * 0.92, body_cz - body_r * 0.12),
-                (math.cos(ang) * body_r * 1.10, 0.01 + math.sin(ang) * body_r * 1.12, body_cz - body_r * 0.34),
+                (math.cos(ang) * body_r * 0.88, 0.01 + math.sin(ang) * body_r * 0.92, body_cz - body_r * 0.14),
+                (math.cos(ang) * body_r * 1.10, 0.01 + math.sin(ang) * body_r * 1.12, body_cz - body_r * 0.36),
                 (math.cos(ang) * body_r * 0.96, 0.01 + math.sin(ang) * body_r * 1.00, body_cz - body_r * 0.58),
-                0.105, 0.062, "main", "dark" if is_dodrio else "main", segs=5,
-            )
-        for i in range(8):
-            ang = -math.pi / 2 + 2.0 * math.pi * (i + 0.5) / 8.0
-            body.fur_plume(
-                (math.cos(ang) * body_r * 0.70, 0.02 + math.sin(ang) * body_r * 0.74, body_cz - body_r * 0.50),
-                (math.cos(ang) * body_r * 0.88, 0.02 + math.sin(ang) * body_r * 0.90, body_cz - body_r * 0.72),
-                (math.cos(ang) * body_r * 0.76, 0.02 + math.sin(ang) * body_r * 0.78, body_cz - body_r * 0.90),
-                0.092, 0.054, "dark" if is_dodrio else "main", "dark" if is_dodrio else "main", segs=5,
+                0.105, 0.060, "main", "neck_blk" if is_dodrio else "main", segs=5,
             )
 
-    # Lush coral-pink fan tail plumes on Dodrio / warm cream tail fan on Doduo
+    # Lush sweeping coral-pink & cream triple tail fan plumes on Dodrio / cream fan on Doduo
     body.tag = "tail"
     with mat_slot(body, "matte"):
         if is_dodrio:
-            for ang, tilt_z, w_b, w_m in (
-                (-0.62, 0.24, 0.165, 0.285),
-                (-0.22, 0.34, 0.175, 0.300),
-                (0.22, 0.34, 0.175, 0.300),
-                (0.62, 0.24, 0.165, 0.285),
+            for ang, tilt_z, w_b, w_m, p_top in (
+                (-0.56, 0.32, 0.155, 0.265, "tail_plume"),
+                (0.00, 0.44, 0.170, 0.285, "tail_cream"),
+                (0.56, 0.32, 0.155, 0.265, "tail_plume"),
             ):
-                p0 = Vector((math.sin(ang) * 0.07, 0.14, body_cz + 0.01))
-                p1 = Vector((math.sin(ang) * 0.30, 0.50, body_cz + tilt_z * 0.58))
-                p2 = Vector((math.sin(ang) * 0.54, 0.78, body_cz + tilt_z))
-                curved_blade(body, p0, p1, p2, w_b, w_m, 0.042, "tail_plume", "tail_plume", up_hint=Vector((0.0, 0.45, 0.88)))
+                p0 = Vector((math.sin(ang) * 0.08, 0.16, body_cz + 0.04))
+                p1 = Vector((math.sin(ang) * 0.30, 0.52, body_cz + tilt_z * 0.58))
+                p2 = Vector((math.sin(ang) * 0.52, 0.80, body_cz + tilt_z))
+                curved_blade(body, p0, p1, p2, w_b, w_m, 0.042, p_top, "tail_plume", up_hint=Vector((0.0, 0.42, 0.90)))
         else:
             for ang, tilt_z in ((-0.48, 0.22), (0.0, 0.32), (0.48, 0.22)):
                 p0 = (math.sin(ang) * 0.05, 0.22, body_cz + 0.02)
@@ -598,22 +693,22 @@ def build_doduo_family_v23(spec: dict):
                 p2 = (math.sin(ang) * 0.34, 0.68, body_cz + tilt_z)
                 curved_blade(body, p0, p1, p2, 0.125, 0.190, 0.036, "hi", "wing", up_hint=Vector((0.0, 0.5, 0.85)))
 
-    # S-curved necks rising from fluffy shoulder sockets
+    # Fuller graceful S-curved black-feathered necks rising cleanly into the 3 large heads
     neck_specs = [("head", head_c)] + [(t, ec) for t, ec, _, _, _, _ in extras]
     top_z = body_cz + body_r * 0.72
-    neck_pal = "dark" if is_dodrio else "wing"
+    neck_pal = "neck_blk" if is_dodrio else "wing"
     for n_tag, hc in neck_specs:
-        bx = 0.105 * (1 if hc[0] > 0.01 else (-1 if hc[0] < -0.01 else 0))
+        bx = 0.125 * (1 if hc[0] > 0.01 else (-1 if hc[0] < -0.01 else 0))
         body.tag = "body"
-        body.sphere((bx, -0.03, top_z - 0.02), 0.125 if is_dodrio else 0.118, 0.118 if is_dodrio else 0.112, 0.098 if is_dodrio else 0.094, "dark" if is_dodrio else "main", segs=10, rings=5)
+        body.sphere((bx, -0.03, top_z - 0.02), 0.135 if is_dodrio else 0.118, 0.126 if is_dodrio else 0.112, 0.105 if is_dodrio else 0.094, "neck_blk" if is_dodrio else "main", segs=10, rings=5)
         body.tag = n_tag
         base_n = (bx, -0.03, top_z - 0.01)
-        c1 = (bx * 1.25 + hc[0] * 0.14, 0.065, top_z + (hc[2] - top_z) * 0.34)
-        c2 = (hc[0] * 0.92, -0.045, top_z + (hc[2] - top_z) * 0.70)
-        top_n = (hc[0], hc[1] + 0.012, hc[2] - (0.075 if is_dodrio else 0.072))
+        c1 = (bx * 1.28 + hc[0] * 0.16, 0.055, top_z + (hc[2] - top_z) * 0.35)
+        c2 = (hc[0] * 0.92, -0.055, top_z + (hc[2] - top_z) * 0.72)
+        top_n = (hc[0], hc[1] + 0.012, hc[2] - (0.088 if is_dodrio else 0.072))
         if is_dodrio:
-            rad_n = [(0.094, 0.094), (0.072, 0.072), (0.066, 0.066), (0.078, 0.078)]
-            body.sphere((hc[0], hc[1] + 0.01, hc[2] - 0.088), 0.096, 0.092, 0.076, "main", segs=10, rings=5)
+            rad_n = [(0.105, 0.105), (0.080, 0.080), (0.074, 0.074), (0.088, 0.088)]
+            body.sphere((hc[0], hc[1] + 0.01, hc[2] - 0.096), 0.106, 0.100, 0.082, "main", segs=10, rings=5)
         else:
             rad_n = [(0.088, 0.088), (0.066, 0.066), (0.060, 0.060), (0.072, 0.072)]
             body.sphere((hc[0], hc[1] + 0.01, hc[2] - 0.076), 0.086, 0.082, 0.066, "main", segs=10, rings=5)
@@ -621,32 +716,32 @@ def build_doduo_family_v23(spec: dict):
             body,
             [base_n, c1, c2, top_n],
             rad_n,
-            segs=10,
-            samples=3,
-            pal_fn=(lambda k, _i: "dark" if (is_dodrio and k <= 2) else neck_pal) if is_dodrio else neck_pal,
-            cap_start="dark" if is_dodrio else neck_pal,
+            segs=8 if is_dodrio else 10,
+            samples=2,
+            pal_fn=neck_pal,
+            cap_start=neck_pal,
             cap_end=neck_pal,
         )
 
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
-        lx = 0.145 * side
-        body.sphere((lx, 0.01, hip_z + 0.05), 0.140, 0.138, 0.145, "dark" if is_dodrio else "main", segs=10, rings=5)
+        lx = 0.155 * side if is_dodrio else 0.145 * side
+        body.sphere((lx, 0.01, hip_z + 0.05), 0.148, 0.144, 0.150, "neck_blk" if is_dodrio else "main", segs=10, rings=5)
         knee = (lx * 1.05, 0.095, hip_z * 0.54)
         ankle = (lx * 1.05, -0.025, 0.044)
         catmull_tube(
             body,
             [(lx, 0.01, hip_z + 0.02), knee, ankle],
-            [(0.092, 0.092), (0.060, 0.060), (0.050, 0.050)],
+            [(0.096, 0.096), (0.064, 0.064), (0.052, 0.052)],
             segs=8,
-            samples=3,
+            samples=2,
             pal_fn="hi",
             cap_start="hi",
             cap_end="hi",
         )
-        body.sphere(knee, 0.068, 0.068, 0.068, "hi", segs=8, rings=4)
-        arched_paw(body, lx * 1.05, -0.090, 0.0, 0.195, 0.260, 0.070, "hi", pal_claw="claw", claw_count=3, claw_len=0.084, claw_r=0.025)
-        body.cone((lx * 1.05, 0.025, 0.036), (lx * 1.05, 0.125, 0.018), 0.025, "hi", segs=6, r_tip=0.008)
+        body.sphere(knee, 0.070, 0.070, 0.070, "hi", segs=8, rings=4)
+        arched_paw(body, lx * 1.05, -0.090, 0.0, 0.205, 0.268, 0.072, "hi", pal_claw="claw", claw_count=3, claw_len=0.086, claw_r=0.025)
+        body.cone((lx * 1.05, 0.025, 0.036), (lx * 1.05, 0.125, 0.018), 0.026, "hi", segs=6, r_tip=0.008)
 
     h_top = head_c[2]
     if is_dodrio:
@@ -654,12 +749,12 @@ def build_doduo_family_v23(spec: dict):
         bones = [
             ("Root", None, (0.0, 0.0, 0.14), (0.0, 0.0, hip_z)),
             ("Body", "Root", (0.0, 0.0, hip_z), (0.0, -0.02, body_cz + 0.20)),
-            ("Head", "Body", (0.0, -0.04, body_cz + 0.20), (0.0, -0.10, h_top + 0.13)),
-            ("Tail", "Body", (0.0, 0.24, body_cz + 0.02), (0.0, 0.54, body_cz + 0.14)),
-            ("Arm.L", "Body", (0.09, -0.04, body_cz + 0.20), (0.34, -0.13, 1.65)),
-            ("Arm.R", "Body", (-0.09, -0.04, body_cz + 0.20), (-0.34, -0.13, 1.65)),
-            ("Leg.L", "Root", (0.12, 0.0, hip_z), (0.12, 0.0, 0.02)),
-            ("Leg.R", "Root", (-0.12, 0.0, hip_z), (-0.12, 0.0, 0.02)),
+            ("Head", "Body", (0.0, -0.04, body_cz + 0.20), (0.0, -0.12, h_top + 0.14)),
+            ("Tail", "Body", (0.0, 0.24, body_cz + 0.02), (0.0, 0.56, body_cz + 0.18)),
+            ("Arm.L", "Body", (0.10, -0.04, body_cz + 0.20), (0.41, -0.14, 1.54)),
+            ("Arm.R", "Body", (-0.10, -0.04, body_cz + 0.20), (-0.41, -0.14, 1.54)),
+            ("Leg.L", "Root", (0.14, 0.0, hip_z), (0.14, 0.0, 0.02)),
+            ("Leg.R", "Root", (-0.14, 0.0, hip_z), (-0.14, 0.0, 0.02)),
         ]
         finish_late_creature(
             spec,
@@ -668,7 +763,7 @@ def build_doduo_family_v23(spec: dict):
             body,
             bones,
             anim_kind="dodo",
-            face_target=(0.0, -0.10, 1.72),
+            face_target=(0.0, -0.12, 1.56),
             weight_overrides={"body": w_body, "tail": w_tail},
         )
         return
@@ -683,7 +778,7 @@ def build_doduo_family_v23(spec: dict):
             ("Leg.L", "Root", (0.12, 0.0, hip_z), (0.12, 0.0, 0.02)),
             ("Leg.R", "Root", (-0.12, 0.0, hip_z), (-0.12, 0.0, 0.02)),
         ]
-    finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="dodo", face_target=(0.0, -0.10, 1.72 if is_dodrio else 1.38))
+    finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="dodo", face_target=(0.0, -0.10, 1.56 if is_dodrio else 1.38))
 
 
 # --------------------------------------------------------------------------------------
@@ -1982,64 +2077,105 @@ def build_crab_v23(spec: dict):
 # --------------------------------------------------------------------------------------
 def build_voltorb_family_v23(spec: dict):
     is_elec = spec["id"] == "electrodejoe"
-    r = 0.34 if is_elec else 0.30
+    r = 0.355 if is_elec else 0.310
     c = (0.0, 0.0, 0.48)
     col, mat_pal, body, _pal = setup_late_creature(
         spec,
+        pal_extra={
+            "seam_dk": "#232833",
+            "seam_rim": "#8e9bb0",
+            "spark_gold": "#facc15",
+            "shell_red": "#e2363e",
+            "shell_wht": "#f4f6fa",
+        },
         face_mode="flush",
         flush_c=c,
         flush_r=(r, r, r),
-        flush_scale=(0.82, 0.82),
+        flush_scale=(0.76, 0.76),
         flush_tag="body",
         flush_rim=None,
         flush_protrude=0.015,
     )
     body.tag = "body"
-    segs = 24
-    top_p, bot_p = ("hi", "main") if is_elec else ("main", "hi")
+    # Rich jewel-like 26-seg x 16-ring flat-shaded pure Pokeball sphere (~1,650-1,800 tris, 100% Gen-1 faithful!)
+    segs = 26
+    top_p, bot_p = ("shell_wht", "shell_red") if is_elec else ("shell_red", "shell_wht")
 
     def _lat_rings(lats):
         out = []
         for phi, rm in lats:
             cp, sp = math.cos(phi), math.sin(phi)
-            r_xy = max(0.015, r * cp * rm)
+            r_xy = max(0.014, r * cp * rm)
             out.append([Vector((r_xy * math.cos(2 * math.pi * i / segs), r_xy * math.sin(2 * math.pi * i / segs), c[2] + r * sp)) for i in range(segs)])
         return out
 
     bot_rings = _lat_rings([
-        (-math.pi * 0.45, 1.0),
-        (-math.pi * 0.34, 1.0),
-        (-math.pi * 0.20, 1.0),
-        (-math.pi * 0.07, 1.0),
-        (-math.pi * 0.028, 1.0),
+        (-math.pi * 0.475, 1.0),
+        (-math.pi * 0.42, 1.0),
+        (-math.pi * 0.35, 1.0),
+        (-math.pi * 0.27, 1.0),
+        (-math.pi * 0.19, 1.0),
+        (-math.pi * 0.11, 1.0),
+        (-math.pi * 0.055, 1.0),
+        (-math.pi * 0.028, 0.994),
     ])
     top_rings = _lat_rings([
-        (math.pi * 0.028, 1.0),
-        (math.pi * 0.07, 1.0),
-        (math.pi * 0.20, 1.0),
-        (math.pi * 0.34, 1.0),
-        (math.pi * 0.45, 1.0),
+        (math.pi * 0.028, 0.994),
+        (math.pi * 0.055, 1.0),
+        (math.pi * 0.11, 1.0),
+        (math.pi * 0.19, 1.0),
+        (math.pi * 0.27, 1.0),
+        (math.pi * 0.35, 1.0),
+        (math.pi * 0.42, 1.0),
+        (math.pi * 0.475, 1.0),
     ])
     with mat_slot(body, "gloss"):
         body.loft(bot_rings, bot_p, cap_start=bot_p, cap_end=None)
         body.loft(top_rings, top_p, cap_start=None, cap_end=top_p)
 
-    # Crisp deeper machined metallic equatorial seam ring
+    # Multi-step machined metallic equatorial Pokeball seam channel with beveled silver rim lips
     seam_rings = _lat_rings([
-        (-math.pi * 0.030, 1.0),
-        (-math.pi * 0.018, 0.955),
-        (math.pi * 0.018, 0.955),
-        (math.pi * 0.030, 1.0),
+        (-math.pi * 0.034, 1.006),
+        (-math.pi * 0.024, 0.985),
+        (-math.pi * 0.016, 0.946),
+        (math.pi * 0.016, 0.946),
+        (math.pi * 0.024, 0.985),
+        (math.pi * 0.034, 1.006),
     ])
     with mat_slot(body, "metal"):
-        body.loft(seam_rings, "dark", closed=False)
+        body.loft(seam_rings, lambda k, _i: "seam_rim" if k in (0, 4) else "seam_dk", closed=True)
 
-    # Subtle symmetric dark brow arcs cleanly above Joe's face window (zero clipping)
+        # Subtle flush rear Pokeball hinge cap seated cleanly along equatorial band
+        a = math.radians(180)
+        sx, sy = math.sin(a) * r * 0.96, -math.cos(a) * r * 0.96
+        nrm = Vector((math.sin(a), -math.cos(a), 0.0))
+        u, v = core.ortho_frame(nrm, Vector((0.0, 0.0, 1.0)))
+        hub_r = 0.068
+        hub_rings = [
+            core.axis_ring(Vector((sx, sy, c[2])) - nrm * 0.010, u, v, hub_r * 1.08, hub_r * 1.08, 12),
+            core.axis_ring(Vector((sx, sy, c[2])) + nrm * 0.014, u, v, hub_r, hub_r, 12),
+            core.axis_ring(Vector((sx, sy, c[2])) + nrm * 0.024, u, v, hub_r * 0.68, hub_r * 0.68, 12),
+        ]
+        body.loft(hub_rings, lambda k, _i: "seam_rim" if k == 1 else "seam_dk", closed=True, cap_start="seam_dk", cap_end="seam_rim")
+
+    # Tight contour-hugging sculpted brow ridges cleanly above Joe's face window (fierce V on Voltorb, smug arches on Electrode)
     for side in (1, -1):
-        p0 = Vector((0.026 * side, -r * 0.87, c[2] + r * 0.44))
-        p1 = Vector((0.078 * side, -r * 0.83, c[2] + r * 0.50 if is_elec else c[2] + r * 0.49))
-        p2 = Vector((0.128 * side, -r * 0.77, c[2] + r * 0.52 if is_elec else c[2] + r * 0.55))
-        catmull_tube(body, [p0, p1, p2], [(0.008, 0.007), (0.011, 0.009), (0.008, 0.007)], segs=6, samples=1, pal_fn="dark", cap_start="dark", cap_end="dark")
+        if is_elec:
+            brow_pts = [
+                Vector((0.038 * side, -r * 0.87, c[2] + r * 0.45)),
+                Vector((0.095 * side, -r * 0.82, c[2] + r * 0.51)),
+                Vector((0.150 * side, -r * 0.76, c[2] + r * 0.47)),
+            ]
+            brow_rads = [(0.012, 0.011), (0.015, 0.012), (0.011, 0.010)]
+        else:
+            brow_pts = [
+                Vector((0.030 * side, -r * 0.89, c[2] + r * 0.42)),
+                Vector((0.092 * side, -r * 0.83, c[2] + r * 0.47)),
+                Vector((0.155 * side, -r * 0.74, c[2] + r * 0.53)),
+            ]
+            brow_rads = [(0.013, 0.011), (0.016, 0.013), (0.012, 0.010)]
+        with mat_slot(body, "matte"):
+            catmull_tube(body, brow_pts, brow_rads, segs=8, samples=2, pal_fn="seam_dk", cap_start="seam_dk", cap_end="seam_dk")
 
     bones = [
         ("Root", None, (0.0, 0.0, 0.10), (0.0, 0.0, c[2])),
@@ -2262,11 +2398,158 @@ def build_exeggutor_v23(spec: dict):
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="plant", face_target=(0.0, -0.06, 0.85))
 
 
+def build_doduo_v23(spec: dict):
+    """Dedicated crisp-faceted Gen-1 Doduo (#084): plump brown kiwi body, twin curved cream-tan necks, two round heads & beaks."""
+    hip_z, body_cz, body_r = 0.50, 0.72, 0.305
+    head_c = (0.215, -0.10, 1.36)
+    head_r = (0.162, 0.152, 0.146)
+    head2_c = (-0.215, -0.15, 1.27)
+    extras = [("arm_l", head2_c, head_r, "main", None, (0.86, 0.82))]
+
+    col, mat_pal, body, _pal = setup_late_creature(
+        spec,
+        pal_extra={
+            "claw": "#e2e8f0",
+            "neck_tan": "#e2c8a4",
+            "plumage_dk": "#7b4c28",
+            "tail_tan": "#e6cfb0",
+        },
+        face_mode="sculpted",
+        sculpt_c=head_c,
+        sculpt_r=head_r,
+        sculpt_main="main",
+        sculpt_rim=None,
+        sculpt_scale=(0.86, 0.82),
+        sculpt_segs=14,
+        sculpt_rings=8,
+        extra_sculpted_heads=extras,
+    )
+
+    # Twin crisp round brown heads with sleek cheek framing & sharp yellow beaks strictly below Joe's chin
+    head_list = [("head", head_c, head_r)] + [(t, ec, er) for t, ec, er, _, _, _ in extras]
+    for h_tag, hc, hr in head_list:
+        body.tag = h_tag
+        with mat_slot(body, "matte"):
+            # Sleek feathered lower-cheek tufts framing neck transition cleanly behind face
+            for c_side in (1, -1):
+                body.sphere(
+                    (hc[0] + hr[0] * 0.62 * c_side, hc[1] + hr[1] * 0.22, hc[2] - hr[2] * 0.38),
+                    0.048,
+                    0.056,
+                    0.042,
+                    "main",
+                    segs=6,
+                    rings=4,
+                )
+            body.sphere((hc[0], hc[1] + 0.015, hc[2] - hr[2] * 0.64), 0.078, 0.074, 0.058, "plumage_dk", segs=8, rings=4)
+        with mat_slot(body, "gloss"):
+            sculpt_beak_ridge(body, hc, hr, 0.175, 0.068, "horn", drop_z=0.024, pal_under="hi")
+            sculpt_beak_ridge(body, (hc[0], hc[1] + 0.012, hc[2] - 0.022), hr, 0.128, 0.048, "hi", drop_z=0.028, pal_under="horn")
+
+    # Plump crisp-faceted warm-brown fuzzy kiwi/ostrich body (no wings, strict L/R color symmetry)
+    body.tag = "body"
+    segs_b = 16
+    kiwi_sec = core.Sec(
+        [
+            (body_cz - body_r * 0.92, 0.04, body_r * 0.56, body_r * 0.58, body_r * 0.64),
+            (body_cz - body_r * 0.66, 0.02, body_r * 0.92, body_r * 0.94, body_r * 1.00),
+            (body_cz - body_r * 0.32, 0.01, body_r * 1.10, body_r * 1.08, body_r * 1.14),
+            (body_cz + body_r * 0.04, -0.01, body_r * 1.14, body_r * 1.12, body_r * 1.18),
+            (body_cz + body_r * 0.42, -0.03, body_r * 0.98, body_r * 0.96, body_r * 1.02),
+            (body_cz + body_r * 0.74, -0.04, body_r * 0.68, body_r * 0.68, body_r * 0.72),
+            (body_cz + body_r * 0.95, -0.05, body_r * 0.32, body_r * 0.32, body_r * 0.34),
+        ],
+        pf=0.94,
+        pb=1.0,
+    )
+    kiwi_rings = [kiwi_sec.ring(z, segs_b) for z in kiwi_sec.z]
+    for i, v in enumerate(kiwi_rings[1]):
+        v.z -= 0.014 * (1.0 if i % 2 == 0 else -1.0)
+    with mat_slot(body, "matte"):
+        body.loft(
+            kiwi_rings,
+            lambda k, _i: "plumage_dk" if k == 0 else "main",
+            cap_start="plumage_dk",
+            cap_end="main",
+        )
+
+    # Small neat brown/tan kiwi tail tuft at rear
+    body.tag = "tail"
+    with mat_slot(body, "matte"):
+        for ang, tilt_z, p_top in ((-0.36, 0.18, "main"), (0.0, 0.26, "tail_tan"), (0.36, 0.18, "main")):
+            p0 = (math.sin(ang) * 0.05, 0.22, body_cz + 0.02)
+            p1 = (math.sin(ang) * 0.17, 0.42, body_cz + tilt_z * 0.55)
+            p2 = (math.sin(ang) * 0.26, 0.58, body_cz + tilt_z)
+            curved_blade(body, p0, p1, p2, 0.105, 0.145, 0.032, p_top, "plumage_dk", up_hint=Vector((0.0, 0.5, 0.85)))
+
+    # Twin gracefully curved long cream-tan necks rising from twin brown neck sockets on front-top of torso
+    neck_specs = [("head", head_c, 1), ("arm_l", head2_c, -1)]
+    top_z = body_cz + body_r * 0.70
+    for n_tag, hc, side_n in neck_specs:
+        bx = 0.125 * side_n
+        by = -0.07
+        body.tag = "body"
+        sock_c = Vector((bx, by, top_z - 0.01))
+        body.sphere(sock_c, 0.106, 0.102, 0.088, "main", segs=10, rings=5)
+        body.sphere(sock_c + Vector((0, 0, 0.025)), 0.086, 0.082, 0.052, "plumage_dk", segs=9, rings=4)
+        body.tag = n_tag
+        p0 = (bx, by, top_z)
+        p1 = (bx * 1.15 + hc[0] * 0.15, by - 0.045, top_z + (hc[2] - top_z) * 0.24)
+        p2 = (hc[0] * 0.84, hc[1] + 0.075, top_z + (hc[2] - top_z) * 0.52)
+        p3 = (hc[0] * 0.94, hc[1] + 0.030, top_z + (hc[2] - top_z) * 0.78)
+        p4 = (hc[0], hc[1] + 0.016, hc[2] - 0.078)
+        catmull_tube(
+            body,
+            [p0, p1, p2, p3, p4],
+            [(0.068, 0.068), (0.056, 0.056), (0.050, 0.050), (0.052, 0.052), (0.062, 0.062)],
+            segs=9,
+            samples=2,
+            pal_fn="neck_tan",
+            cap_start="neck_tan",
+            cap_end="neck_tan",
+        )
+
+    # Sturdy long slender pale-tan ostrich legs with brown feathered thighs & 3-toed feet
+    for side, tag in ((1, "leg_l"), (-1, "leg_r")):
+        body.tag = "body"
+        lx = 0.145 * side
+        body.sphere((lx * 0.90, 0.01, hip_z + 0.04), 0.124, 0.120, 0.122, "main", segs=8, rings=4)
+        body.tag = tag
+        body.sphere((lx, 0.01, hip_z + 0.02), 0.108, 0.106, 0.108, "plumage_dk", segs=8, rings=4)
+        knee = (lx * 1.04, 0.092, hip_z * 0.54)
+        ankle = (lx * 1.04, -0.022, 0.042)
+        catmull_tube(
+            body,
+            [(lx, 0.01, hip_z + 0.01), knee, ankle],
+            [(0.080, 0.080), (0.054, 0.054), (0.046, 0.046)],
+            segs=8,
+            samples=1,
+            pal_fn="hi",
+            cap_start="hi",
+            cap_end="hi",
+        )
+        body.sphere(knee, 0.060, 0.060, 0.060, "hi", segs=7, rings=4)
+        arched_paw(body, lx * 1.04, -0.086, 0.0, 0.190, 0.250, 0.066, "hi", pal_claw="claw", claw_count=3, claw_len=0.080, claw_r=0.022)
+        body.cone((lx * 1.04, 0.024, 0.034), (lx * 1.04, 0.120, 0.016), 0.024, "hi", segs=5, r_tip=0.007)
+
+    bones = [
+        ("Root", None, (0.0, 0.0, 0.14), (0.0, 0.0, hip_z)),
+        ("Body", "Root", (0.0, 0.0, hip_z), (0.0, -0.02, body_cz + 0.18)),
+        ("Head", "Body", (0.12, -0.06, body_cz + 0.18), (head_c[0], head_c[1], head_c[2] + 0.14)),
+        ("Tail", "Body", (0.0, 0.18, body_cz - 0.02), (0.0, 0.44, body_cz + 0.12)),
+        ("Arm.L", "Body", (-0.12, -0.06, body_cz + 0.18), (head2_c[0], head2_c[1], head2_c[2] + 0.14)),
+        ("Arm.R", "Body", (-0.12, 0.0, body_cz - 0.10), (-0.22, 0.0, body_cz - 0.12)),
+        ("Leg.L", "Root", (0.13, 0.0, hip_z), (0.13, 0.0, 0.02)),
+        ("Leg.R", "Root", (-0.13, 0.0, hip_z), (-0.13, 0.0, 0.02)),
+    ]
+    finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="dodo", face_target=(0.0, -0.10, 1.32))
+
+
 V23_B4_BUILDERS = {
     "magnemitejoe": build_magnemite_v23,
     "magnetonjoe": build_magneton_v23,
     "farfetchdjoe": build_farfetchd_v23,
-    "doduojoe": build_doduo_family_v23,
+    "doduojoe": build_doduo_v23,
     "dodriojoe": build_doduo_family_v23,
     "seeljoe": build_seal_v23,
     "dewgongjoe": build_seal_v23,

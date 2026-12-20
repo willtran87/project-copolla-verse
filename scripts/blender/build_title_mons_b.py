@@ -323,23 +323,23 @@ def _add_equine_leg(
 def build_gastlyjoe():
     pal = {
         "skin": joe_face.JOE_SKIN_HEX,
-        "obsidian": "#1c1629",
-        "obsidian_dk": "#100c1a",
-        "obsidian_rim": "#2c2340",
-        "gas_deep": "#4c2f75",
-        "gas_violet": "#6a4599",
-        "gas_orchid": "#8a5eb8",
-        "gas_wisp": "#a87ad4",
+        "obsidian": "#141022",
+        "obsidian_dk": "#0b0815",
+        "obsidian_rim": "#231b38",
+        "gas_deep": "#44266e",
+        "gas_violet": "#663e9c",
+        "gas_orchid": "#8e5ec9",
+        "gas_wisp": "#b488e2",
     }
     tags = ["root", "body", "head", "gas_a", "gas_b", "wisps"]
     orb_c = (0.0, -0.02, 0.62)
-    orb_r = (0.298, 0.298, 0.298)
+    orb_r = (0.305, 0.305, 0.305)
     head_c = (0.0, orb_c[1] - orb_r[1], orb_c[2])
 
     col = core.reset_scene_state(pal, tags)
     mat_pal = core.make_pbr_materials("Mat_Gastlyjoe")
-    mat_gas_inner = _make_translucent_vc_mat("Mat_Gastlyjoe_GasInner", alpha=0.52, roughness=0.84, emit_strength=0.14)
-    mat_gas_outer = _make_translucent_vc_mat("Mat_Gastlyjoe_GasOuter", alpha=0.32, roughness=0.90, emit_strength=0.18)
+    mat_gas_inner = _make_translucent_vc_mat("Mat_Gastlyjoe_GasInner", alpha=0.60, roughness=0.80, emit_strength=0.14)
+    mat_gas_outer = _make_translucent_vc_mat("Mat_Gastlyjoe_GasOuter", alpha=0.36, roughness=0.86, emit_strength=0.18)
     face_img = joe_face.build_face_texture(size=1024)
     mat_face = core.make_face_material(face_img, "Mat_Gastlyjoe_Face")
 
@@ -367,89 +367,91 @@ def build_gastlyjoe():
         base_override="#ffffff",
     )
 
-    # Sleek faceted dark charcoal/obsidian core orb bound rigidly with Head so face never clips during animation
+    # Crisp faceted near-black / deep charcoal-indigo spherical gas core (16 segs x 10 rings)
     body.tag = "head"
-    body.sphere(orb_c, orb_r[0], orb_r[1], orb_r[2], "obsidian", segs=18, rings=10)
-    body.sphere((0.0, 0.03, 0.62), 0.265, 0.245, 0.265, "obsidian_dk", segs=12, rings=6)
-    core.finalize(body, mat_pal, col, seed=202, jitter=0.018, shade_min=0.74)
+    body.sphere(orb_c, orb_r[0], orb_r[1], orb_r[2], "obsidian", segs=16, rings=10)
+    core.finalize(body, mat_pal, col, seed=202, jitter=0.024, shade_min=0.72)
 
-    # Layer 1: Asymmetrical swirling inner purple gas halo behind & curling around the obsidian orb
+    def _add_swirl_plume(part: core.Part, pts_rads, pal_base: str, pal_tip: str, segs_p: int = 8):
+        rings_p = []
+        m = len(pts_rads)
+        for idx, (pt, rx, ry) in enumerate(pts_rads):
+            p = Vector(pt)
+            if idx == 0:
+                tan = (Vector(pts_rads[1][0]) - p).normalized()
+            elif idx == m - 1:
+                tan = (p - Vector(pts_rads[m - 2][0])).normalized()
+            else:
+                tan = (Vector(pts_rads[idx + 1][0]) - Vector(pts_rads[idx - 1][0])).normalized()
+            u_ax, v_ax = core.ortho_frame(tan, Vector((0.0, -1.0, 0.0)))
+            rings_p.append(core.axis_ring(p, u_ax, v_ax, rx, ry, segs_p))
+        part.loft(
+            rings_p,
+            lambda k, _i: pal_tip if k >= m - 2 else pal_base,
+            closed=True,
+            cap_start=pal_base,
+            cap_end=pal_tip,
+        )
+
+    # Layer 1: Sculpted billowing deep-violet & violet gas mass solidly anchored behind the core orb
     gas_in = core.Part("Gastlyjoe_GasInner")
     inner_clouds = [
-        ("gas_a", (0.00, 0.17, 0.64), (0.34, 0.28, 0.34), "gas_deep"),
-        ("gas_a", (0.26, 0.11, 0.82), (0.22, 0.20, 0.21), "gas_violet"),
-        ("gas_b", (-0.23, 0.12, 0.78), (0.20, 0.19, 0.19), "gas_violet"),
-        ("gas_a", (0.34, 0.10, 0.56), (0.21, 0.20, 0.20), "gas_deep"),
-        ("gas_b", (-0.30, 0.11, 0.52), (0.19, 0.19, 0.18), "gas_deep"),
-        ("gas_a", (0.16, 0.13, 0.94), (0.19, 0.18, 0.18), "gas_orchid"),
-        ("gas_b", (-0.12, 0.14, 0.90), (0.17, 0.17, 0.16), "gas_violet"),
-        ("gas_a", (0.20, 0.14, 0.36), (0.19, 0.18, 0.17), "gas_deep"),
-        ("gas_b", (-0.18, 0.14, 0.35), (0.18, 0.18, 0.16), "gas_deep"),
-        ("gas_a", (0.00, 0.30, 0.64), (0.27, 0.25, 0.27), "gas_violet"),
+        ("gas_a", (0.00, 0.16, 0.62), (0.34, 0.24, 0.33), "gas_deep", 12, 6),
+        ("gas_a", (0.24, 0.13, 0.79), (0.24, 0.20, 0.23), "gas_violet", 11, 6),
+        ("gas_b", (-0.23, 0.13, 0.76), (0.23, 0.19, 0.22), "gas_violet", 11, 6),
+        ("gas_a", (0.32, 0.13, 0.54), (0.23, 0.19, 0.21), "gas_deep", 11, 6),
+        ("gas_b", (-0.30, 0.13, 0.52), (0.22, 0.19, 0.20), "gas_deep", 11, 6),
+        ("gas_a", (0.13, 0.15, 0.90), (0.20, 0.18, 0.19), "gas_orchid", 10, 5),
+        ("gas_b", (-0.11, 0.15, 0.88), (0.19, 0.17, 0.18), "gas_violet", 10, 5),
+        ("gas_a", (0.17, 0.15, 0.38), (0.19, 0.17, 0.17), "gas_deep", 10, 5),
+        ("gas_b", (-0.17, 0.15, 0.37), (0.18, 0.17, 0.17), "gas_deep", 10, 5),
+        ("gas_a", (0.00, 0.28, 0.63), (0.27, 0.22, 0.26), "gas_violet", 11, 6),
     ]
-    for tag, ctr, rads, pk in inner_clouds:
+    for tag, ctr, rads, pk, sg, rg in inner_clouds:
         gas_in.tag = tag
-        gas_in.sphere(ctr, rads[0], rads[1], rads[2], pk, segs=11, rings=6)
+        gas_in.sphere(ctr, rads[0], rads[1], rads[2], pk, segs=sg, rings=rg)
 
-    for idx in range(6):
-        ang = 2.0 * math.pi * idx / 6.0 + 0.42
-        gas_in.tag = "gas_a" if idx % 2 == 0 else "gas_b"
-        m_pt = Vector((math.cos(ang + 0.24) * 0.36, 0.18, orb_c[2] + math.sin(ang + 0.24) * 0.35))
-        t_pt = Vector((math.cos(ang + 0.46) * 0.44, 0.26, orb_c[2] + math.sin(ang + 0.46) * 0.42))
-        gas_in.sphere(m_pt, 0.125, 0.118, 0.125, "gas_violet", segs=9, rings=5)
-        gas_in.sphere(t_pt, 0.088, 0.085, 0.088, "gas_orchid", segs=8, rings=5)
+    core.finalize(gas_in, mat_gas_inner, col, seed=203, jitter=0.022, shade_min=0.76)
 
-    core.finalize(gas_in, mat_gas_inner, col, seed=203, jitter=0.022, shade_min=0.78)
-
-    # Layer 2: Outer asymmetrical billowing smoke tendrils & drifting round smoke droplets
+    # Layer 2: Airy billowing lavender & violet swirling smoke puffs solidly anchored into inner gas (0 floating parts)
     gas_out = core.Part("Gastlyjoe_GasOuter")
     outer_clouds = [
-        ("gas_b", (0.39, 0.13, 0.89), (0.20, 0.19, 0.19), "gas_orchid"),
-        ("gas_a", (0.49, 0.15, 0.66), (0.20, 0.19, 0.20), "gas_wisp"),
-        ("gas_b", (0.37, 0.14, 0.38), (0.18, 0.17, 0.17), "gas_orchid"),
-        ("gas_a", (0.08, 0.14, 1.02), (0.19, 0.18, 0.18), "gas_orchid"),
-        ("gas_b", (-0.29, 0.14, 0.91), (0.17, 0.17, 0.16), "gas_violet"),
-        ("gas_a", (-0.42, 0.15, 0.66), (0.18, 0.17, 0.17), "gas_orchid"),
-        ("gas_b", (-0.33, 0.15, 0.40), (0.16, 0.16, 0.15), "gas_violet"),
-        ("gas_a", (0.00, 0.15, 0.26), (0.19, 0.18, 0.14), "gas_deep"),
-        ("gas_b", (0.24, 0.20, 0.99), (0.15, 0.15, 0.15), "gas_wisp"),
-        ("gas_a", (0.53, 0.20, 0.48), (0.15, 0.15, 0.15), "gas_orchid"),
-        ("gas_b", (0.00, 0.34, 0.64), (0.22, 0.22, 0.23), "gas_orchid"),
+        ("gas_b", (0.36, 0.16, 0.84), (0.19, 0.17, 0.18), "gas_orchid", 10, 5),
+        ("gas_a", (0.45, 0.17, 0.63), (0.19, 0.17, 0.19), "gas_wisp", 10, 5),
+        ("gas_b", (0.35, 0.17, 0.42), (0.17, 0.16, 0.16), "gas_orchid", 10, 5),
+        ("gas_b", (-0.28, 0.16, 0.86), (0.18, 0.16, 0.17), "gas_violet", 10, 5),
+        ("gas_a", (-0.39, 0.17, 0.62), (0.18, 0.16, 0.17), "gas_orchid", 10, 5),
+        ("gas_b", (-0.30, 0.17, 0.42), (0.16, 0.15, 0.15), "gas_violet", 10, 5),
+        ("gas_a", (0.04, 0.17, 0.95), (0.19, 0.17, 0.18), "gas_orchid", 10, 5),
+        ("gas_a", (0.00, 0.18, 0.31), (0.19, 0.16, 0.14), "gas_deep", 10, 5),
+        # Sculpted overlapping outer billows & wispy smoke-puff clusters (deeply bridged, zero tentacles)
+        ("wisps", (0.48, 0.17, 0.90), (0.125, 0.115, 0.120), "gas_wisp", 9, 5),
+        ("wisps", (0.55, 0.19, 0.72), (0.115, 0.105, 0.115), "gas_orchid", 9, 5),
+        ("wisps", (0.45, 0.19, 0.44), (0.105, 0.095, 0.100), "gas_orchid", 9, 5),
+        ("wisps", (-0.42, 0.17, 0.88), (0.115, 0.105, 0.110), "gas_orchid", 9, 5),
+        ("wisps", (-0.50, 0.19, 0.66), (0.110, 0.100, 0.108), "gas_wisp", 9, 5),
+        ("wisps", (-0.39, 0.19, 0.39), (0.100, 0.092, 0.095), "gas_violet", 9, 5),
+        ("wisps", (0.16, 0.18, 1.07), (0.120, 0.110, 0.115), "gas_wisp", 9, 5),
+        ("wisps", (-0.14, 0.18, 1.03), (0.110, 0.100, 0.105), "gas_orchid", 9, 5),
+        ("wisps", (0.28, 0.19, 0.28), (0.100, 0.092, 0.090), "gas_violet", 9, 5),
+        ("wisps", (-0.23, 0.19, 0.27), (0.095, 0.088, 0.088), "gas_violet", 9, 5),
     ]
-    for tag, ctr, rads, pk in outer_clouds:
+    for tag, ctr, rads, pk, sg, rg in outer_clouds:
         gas_out.tag = tag
-        gas_out.sphere(ctr, rads[0], rads[1], rads[2], pk, segs=10, rings=6)
+        gas_out.sphere(ctr, rads[0], rads[1], rads[2], pk, segs=sg, rings=rg)
 
-    for idx, (ang, r0, r1, r2) in enumerate(
-        (
-            (0.45, 0.34, 0.47, 0.56),
-            (1.30, 0.34, 0.46, 0.55),
-            (2.35, 0.34, 0.45, 0.53),
-            (3.45, 0.32, 0.43, 0.50),
-            (5.45, 0.34, 0.47, 0.55),
-        )
-    ):
-        gas_out.tag = "gas_b" if idx % 2 == 0 else "gas_a"
-        p1 = Vector((math.cos(ang + 0.22) * r1, 0.18, orb_c[2] + math.sin(ang + 0.22) * r1))
-        p2 = Vector((math.cos(ang + 0.40) * r2, 0.26, orb_c[2] + math.sin(ang + 0.40) * r2))
-        gas_out.sphere(p1, 0.105, 0.102, 0.105, "gas_orchid", segs=9, rings=5)
-        gas_out.sphere(p2, 0.078, 0.076, 0.078, "gas_wisp", segs=8, rings=5)
+    # 4 short plump swirling smoke-curl lobes (wide rounded tips, zero thin crab-leg hooks)
+    swirl_plumes = [
+        ("gas_a", [((0.36, 0.16, 0.84), 0.125, 0.110), ((0.49, 0.18, 0.94), 0.105, 0.092), ((0.56, 0.19, 0.88), 0.072, 0.066)], "gas_orchid", "gas_wisp"),
+        ("gas_b", [((-0.30, 0.16, 0.84), 0.120, 0.105), ((-0.43, 0.18, 0.94), 0.098, 0.086), ((-0.49, 0.19, 0.87), 0.066, 0.060)], "gas_violet", "gas_orchid"),
+        ("wisps", [((0.06, 0.17, 0.94), 0.120, 0.105), ((0.14, 0.19, 1.09), 0.096, 0.086), ((0.06, 0.20, 1.15), 0.068, 0.062)], "gas_orchid", "gas_wisp"),
+        ("wisps", [((0.42, 0.17, 0.62), 0.118, 0.105), ((0.56, 0.19, 0.66), 0.095, 0.086), ((0.59, 0.20, 0.57), 0.066, 0.060)], "gas_orchid", "gas_wisp"),
+    ]
+    for tag, pts_rads, p_base, p_tip in swirl_plumes:
+        gas_out.tag = tag
+        _add_swirl_plume(gas_out, pts_rads, p_base, p_tip, segs_p=8)
 
-    # Detached round floating smoke droplets around the asymmetrical cloud halo
-    gas_out.tag = "wisps"
-    for wx, wy, wz, rx, rz, pk in (
-        (0.55, 0.11, 0.96, 0.060, 0.064, "gas_wisp"),
-        (-0.48, 0.09, 0.95, 0.052, 0.056, "gas_orchid"),
-        (0.62, 0.17, 0.60, 0.058, 0.060, "gas_wisp"),
-        (-0.56, 0.14, 0.48, 0.050, 0.052, "gas_orchid"),
-        (0.14, 0.17, 1.18, 0.054, 0.058, "gas_wisp"),
-        (-0.20, 0.19, 1.12, 0.044, 0.048, "gas_orchid"),
-        (0.42, 0.21, 0.26, 0.052, 0.048, "gas_violet"),
-        (-0.34, 0.21, 0.24, 0.046, 0.044, "gas_violet"),
-    ):
-        gas_out.sphere((wx, wy, wz), rx, rx * 0.94, rz, pk, segs=9, rings=5)
-
-    core.finalize(gas_out, mat_gas_outer, col, seed=204, jitter=0.020, shade_min=0.80)
+    core.finalize(gas_out, mat_gas_outer, col, seed=204, jitter=0.020, shade_min=0.78)
 
     bones = [
         ("Root", None, (0.0, 0.0, 0.20), (0.0, 0.0, 0.42)),
@@ -1482,14 +1484,14 @@ def build_ponytajoe():
         "cream": "#f7f0da",
         "cream_sh": "#dfd2b4",
         "ear_pink": "#e89ca4",
-        "hoof": "#415478",
+        "hoof": "#2b303c",
         "flame_out": "#e44c26",
         "flame_mid": "#f08528",
         "flame_in": "#f8dc48",
     }
     tags = ["root", "body", "head", "tail", "mane_a", "mane_b", "tail_flame", "leg_fl", "leg_fr", "leg_bl", "leg_br"]
     head_c = (0.0, -0.425, 0.960)
-    head_r = (0.156, 0.194, 0.140)
+    head_r = (0.158, 0.180, 0.142)
     col, mat_pal, body = _setup_sculpted_creature(
         "Ponytajoe",
         pal,
@@ -1499,185 +1501,269 @@ def build_ponytajoe():
         seed=241,
         head_pal="cream",
         rim_pal=None,
-        face_scale=(0.84, 0.80),
-        segs=10,
+        face_scale=(0.82, 0.78),
+        segs=12,
         rings=7,
         rim_width=0.008,
         protrude=0.008,
         mat_kind="body",
     )
 
-    # Pointed pink-lined horse ears & clean compact equine muzzle tucked smoothly under face
-    body.tag = "head"
-    body.limb(
-        [
-            ((0.0, -0.435, 0.895), 0.095, 0.038),
-            ((0.0, -0.505, 0.888), 0.072, 0.032),
-            ((0.0, -0.560, 0.880), 0.046, 0.024),
-        ],
-        "cream",
-        segs=8,
-        cap_start="cream",
-        cap_end="cream_sh",
-        smooth_path=True,
-    )
-    for side in (1, -1):
-        body.sphere((0.110 * side, -0.355, 0.942), 0.064, 0.074, 0.058, "cream", segs=8, rings=5)
-        body.cone((0.066 * side, -0.378, 0.978), (0.184 * side, -0.242, 1.215), 0.046, "cream", segs=6, r_tip=0.008)
-        body.cone((0.072 * side, -0.396, 0.988), (0.164 * side, -0.272, 1.180), 0.025, "ear_pink", segs=5, r_tip=0.006)
+    def _flame_ribbon(
+        pts_rads,
+        inner_offset=(0.0, -0.015, 0.012),
+        base_ball: bool = True,
+        segs_f: int = 6,
+        with_inner: bool = True,
+    ):
+        if base_ball:
+            b_pt, brx, bry = pts_rads[0]
+            body.sphere(b_pt, brx * 0.95, bry * 0.95, brx * 0.95, "flame_out", segs=7, rings=4)
+        rings_f = []
+        m = len(pts_rads)
+        for idx, (pt, rx, ry) in enumerate(pts_rads):
+            p = Vector(pt)
+            if idx == 0:
+                tan = (Vector(pts_rads[1][0]) - p).normalized()
+            elif idx == m - 1:
+                tan = (p - Vector(pts_rads[m - 2][0])).normalized()
+            else:
+                tan = (Vector(pts_rads[idx + 1][0]) - Vector(pts_rads[idx - 1][0])).normalized()
+            u_ax, v_ax = core.ortho_frame(tan, Vector((0.0, 0.0, 1.0)))
+            rings_f.append(core.axis_ring(p, u_ax, v_ax, rx, ry, segs_f))
+        body.loft(
+            rings_f,
+            lambda k, _i: "flame_mid" if k >= m - 2 else "flame_out",
+            closed=True,
+            cap_start="flame_out",
+            cap_end="flame_mid",
+        )
+        if with_inner:
+            off_v = Vector(inner_offset)
+            rings_in = []
+            in_pts = pts_rads[:-1] if len(pts_rads) >= 4 else pts_rads
+            mi = len(in_pts)
+            for idx, (pt, rx, ry) in enumerate(in_pts):
+                p = Vector(pt) + off_v * (1.0 - 0.3 * idx / max(1, mi - 1))
+                if idx == 0:
+                    tan = (Vector(in_pts[1][0]) - Vector(in_pts[0][0])).normalized()
+                elif idx == mi - 1:
+                    tan = (Vector(in_pts[mi - 1][0]) - Vector(in_pts[mi - 2][0])).normalized()
+                else:
+                    tan = (Vector(in_pts[idx + 1][0]) - Vector(in_pts[idx - 1][0])).normalized()
+                u_ax, v_ax = core.ortho_frame(tan, Vector((0.0, 0.0, 1.0)))
+                sc = 0.72 if idx < mi - 1 else 0.30
+                rings_in.append(core.axis_ring(p, u_ax, v_ax, rx * sc, ry * sc, 5))
+            body.loft(rings_in, "flame_in", closed=True, cap_start="flame_in", cap_end="flame_in")
 
-    # Sweeping S-curved forehead flame crest curling gracefully up & back into neck mane (deeply rooted inside head)
+    # Horse head with compact rounded equine muzzle/chin & pointed ears cleanly seated into skull
     body.tag = "head"
-    body.sphere((0.0, -0.395, 1.032), 0.084, 0.102, 0.068, "flame_in", segs=8, rings=5)
-    _add_flowing_flame_wave(
-        body,
-        [(0.0, -0.410, 1.015), (0.0, -0.33, 1.23), (0.0, -0.10, 1.32), (0.0, 0.16, 1.44)],
-        0.112,
-        "flame_mid",
-        "flame_out",
-        "flame_in",
-        curl_vec=(0.0, -0.04, 0.06),
-        segs=4,
-        base_pal="flame_in",
+    jaw_rings = [
+        core.ellipse_ring(0.0, -0.415, 0.888, 0.128, 0.056, 8),
+        core.ellipse_ring(0.0, -0.485, 0.876, 0.106, 0.048, 8),
+        core.ellipse_ring(0.0, -0.538, 0.864, 0.084, 0.040, 8),
+        core.ellipse_ring(0.0, -0.572, 0.854, 0.058, 0.030, 8),
+    ]
+    body.loft(jaw_rings, lambda _k, i: "cream_sh" if i in (0, 7) else "cream", closed=True, cap_start="cream", cap_end="cream_sh")
+    for side in (1, -1):
+        body.sphere((0.112 * side, -0.375, 0.935), 0.064, 0.072, 0.056, "cream", segs=8, rings=4)
+        body.cone((0.066 * side, -0.375, 0.975), (0.180 * side, -0.245, 1.210), 0.046, "cream", segs=6, r_tip=0.008)
+        body.cone((0.072 * side, -0.394, 0.985), (0.162 * side, -0.275, 1.175), 0.025, "ear_pink", segs=5, r_tip=0.006)
+
+    # Sculpted S-curved forehead flame crest solidly seated into skull
+    body.tag = "head"
+    body.sphere((0.0, -0.395, 1.022), 0.086, 0.098, 0.068, "flame_out", segs=8, rings=4)
+    _flame_ribbon(
+        [
+            ((0.0, -0.405, 1.022), 0.058, 0.088),
+            ((0.0, -0.355, 1.165), 0.052, 0.098),
+            ((0.0, -0.195, 1.300), 0.038, 0.076),
+            ((0.0, 0.025, 1.365), 0.022, 0.044),
+            ((0.0, 0.210, 1.430), 0.008, 0.012),
+        ],
+        inner_offset=(0.0, -0.022, 0.015),
+        base_ball=False,
+        segs_f=6,
     )
     for side in (1, -1):
-        _add_flowing_flame_wave(
-            body,
-            [(0.018 * side, -0.375, 1.012), (0.056 * side, -0.20, 1.21), (0.032 * side, 0.03, 1.27), (0.008 * side, 0.23, 1.30)],
-            0.096,
-            "flame_out",
-            "flame_mid",
-            "flame_in",
-            curl_vec=(0.032 * side, 0.03, 0.05),
-            segs=4,
-            base_pal="flame_in",
+        _flame_ribbon(
+            [
+                ((0.022 * side, -0.370, 1.015), 0.044, 0.068),
+                ((0.052 * side, -0.240, 1.150), 0.040, 0.072),
+                ((0.038 * side, -0.045, 1.235), 0.026, 0.048),
+                ((0.012 * side, 0.145, 1.285), 0.008, 0.010),
+            ],
+            inner_offset=(0.010 * side, -0.014, 0.012),
+            base_ball=False,
+            segs_f=5,
+            with_inner=False,
         )
 
-    # TRUE HORIZONTAL EQUINE TORSO — sleek athletic equine chest, arched neck & muscular flanks
+    # Sleek warm-cream horizontal equine body & graceful arched neck (crisp 12-seg / 10-seg facets)
     body.tag = "body"
     body.limb(
         [
-            ((0.0, -0.19, 0.52), 0.164, 0.168),
-            ((0.0, -0.27, 0.68), 0.130, 0.142),
-            ((0.0, -0.35, 0.82), 0.112, 0.120),
-            ((0.0, -0.40, 0.93), 0.104, 0.110),
+            ((0.0, -0.19, 0.52), 0.162, 0.166),
+            ((0.0, -0.25, 0.64), 0.138, 0.148),
+            ((0.0, -0.31, 0.76), 0.120, 0.128),
+            ((0.0, -0.37, 0.87), 0.110, 0.116),
+            ((0.0, -0.41, 0.94), 0.104, 0.108),
         ],
         "cream",
-        segs=8,
+        segs=10,
         cap_start="cream",
         cap_end="cream",
-        smooth_path=True,
+        smooth_path=False,
     )
-    # Athletic equine chest & sturdy horizontal barrel tapering to muscular rounded croup (fuller front silhouette)
-    body.sphere((0.0, -0.20, 0.50), 0.214, 0.196, 0.174, "cream", segs=10, rings=6)
+    body.sphere((0.0, -0.20, 0.50), 0.212, 0.194, 0.172, "cream", segs=10, rings=5)
     body.limb(
         [
-            ((0.0, -0.20, 0.50), 0.212, 0.174),
-            ((0.0, -0.05, 0.50), 0.200, 0.168),
-            ((0.0, 0.12, 0.51), 0.198, 0.166),
-            ((0.0, 0.27, 0.53), 0.208, 0.170),
-            ((0.0, 0.36, 0.52), 0.142, 0.116),
+            ((0.0, -0.21, 0.50), 0.208, 0.172),
+            ((0.0, -0.08, 0.50), 0.196, 0.166),
+            ((0.0, 0.06, 0.505), 0.192, 0.162),
+            ((0.0, 0.19, 0.515), 0.202, 0.166),
+            ((0.0, 0.30, 0.525), 0.188, 0.154),
+            ((0.0, 0.37, 0.520), 0.134, 0.112),
         ],
         "cream",
-        segs=8,
+        segs=12,
         cap_start="cream",
         cap_end="cream_sh",
         up_hint=Vector((0, 0, 1)),
-        smooth_path=True,
+        smooth_path=False,
     )
     for sx, sy, sz in ((0.162, -0.19, 0.48), (-0.162, -0.19, 0.48), (0.164, 0.24, 0.50), (-0.164, 0.24, 0.50)):
         body.sphere((sx, sy, sz), 0.084, 0.106, 0.104, "cream", segs=8, rings=4)
+    # Croup flame socket sphere on body so Tail never trips distal clipping
+    body.sphere((0.0, 0.33, 0.53), 0.118, 0.124, 0.112, "flame_out", segs=8, rings=4)
 
-    # Fuller layered multi-tongue blazing flame mane draping continuously down the arched neck & withers
+    # Rich sculpted layered flame mane (orange-red base solidly seated into neck -> golden-yellow tongues)
     body.tag = "body"
     body.limb(
         [
-            ((0.0, -0.37, 0.94), 0.078, 0.088),
-            ((0.0, -0.31, 0.82), 0.082, 0.092),
-            ((0.0, -0.23, 0.69), 0.086, 0.096),
-            ((0.0, -0.10, 0.58), 0.088, 0.096),
-            ((0.0, 0.10, 0.57), 0.088, 0.092),
-            ((0.0, 0.26, 0.58), 0.080, 0.086),
+            ((0.0, -0.37, 0.93), 0.076, 0.084),
+            ((0.0, -0.31, 0.81), 0.080, 0.088),
+            ((0.0, -0.23, 0.68), 0.084, 0.092),
+            ((0.0, -0.08, 0.58), 0.086, 0.092),
+            ((0.0, 0.12, 0.57), 0.082, 0.086),
+            ((0.0, 0.26, 0.57), 0.074, 0.078),
         ],
-        "flame_in",
+        "flame_out",
         segs=7,
-        cap_start="flame_in",
+        cap_start="flame_out",
         cap_end="flame_mid",
-        smooth_path=True,
+        smooth_path=False,
     )
-    mane_billows = [
-        ([(0.0, -0.37, 0.93), (0.04, -0.18, 1.18), (-0.02, 0.04, 1.28), (0.01, 0.24, 1.32)], 0.122, (0.035, 0.04, 0.05)),
-        ([(0.0, -0.28, 0.78), (-0.04, -0.06, 1.01), (0.03, 0.16, 1.12), (0.0, 0.34, 1.14)], 0.114, (-0.032, 0.04, 0.04)),
-        ([(0.0, -0.16, 0.64), (0.04, 0.06, 0.87), (0.03, 0.28, 0.95)], 0.100, (0.028, 0.034, 0.036)),
-        ([(0.0, 0.02, 0.56), (-0.02, 0.22, 0.72), (0.0, 0.39, 0.76)], 0.082, (-0.018, 0.028, 0.028)),
+    mane_waves = [
+        ("mane_a", [((0.0, -0.36, 0.92), 0.068, 0.096), ((0.03, -0.28, 1.12), 0.062, 0.104), ((-0.02, -0.06, 1.25), 0.044, 0.078), ((0.01, 0.18, 1.36), 0.010, 0.014)], (0.01, -0.024, 0.014), True),
+        ("mane_b", [((0.0, -0.27, 0.77), 0.064, 0.090), ((-0.03, -0.18, 0.98), 0.056, 0.096), ((0.03, 0.06, 1.10), 0.040, 0.070), ((0.0, 0.28, 1.19), 0.010, 0.012)], (-0.01, -0.022, 0.014), True),
+        ("mane_a", [((0.0, -0.15, 0.63), 0.058, 0.084), ((0.03, -0.05, 0.84), 0.052, 0.086), ((0.02, 0.18, 0.94), 0.032, 0.052), ((0.0, 0.35, 1.01), 0.008, 0.010)], (0.01, -0.020, 0.012), True),
+        ("mane_b", [((0.0, 0.03, 0.57), 0.052, 0.074), ((-0.02, 0.14, 0.71), 0.044, 0.070), ((0.0, 0.34, 0.78), 0.008, 0.010)], (0.0, -0.016, 0.010), False),
     ]
-    for idx, (pts, rad, curl) in enumerate(mane_billows):
-        body.tag = "mane_a" if idx % 2 == 0 else "mane_b"
-        _add_flowing_flame_wave(
-            body,
-            pts,
-            rad,
-            "flame_out",
-            "flame_mid",
-            "flame_in",
-            curl_vec=curl,
-            segs=4,
-            base_pal="flame_in",
-        )
-
-    # Rich billowing multi-tongue S-curved orange-and-gold flame tail erupting cleanly from croup
-    body.tag = "tail_flame"
-    body.sphere((0.0, 0.33, 0.53), 0.125, 0.130, 0.118, "flame_in", segs=6, rings=3)
-    _add_flowing_flame_wave(
-        body,
-        [(0.0, 0.30, 0.52), (0.03, 0.54, 0.82), (-0.03, 0.78, 1.00), (0.02, 0.96, 1.22)],
-        0.148,
-        "flame_out",
-        "flame_mid",
-        "flame_in",
-        curl_vec=(0.02, 0.05, 0.07),
-        segs=4,
-        base_pal="flame_in",
-    )
-    _add_flowing_flame_wave(
-        body,
-        [(0.0, 0.32, 0.52), (0.09, 0.56, 0.74), (0.14, 0.76, 0.88), (0.11, 0.92, 1.06)],
-        0.110,
-        "flame_out",
-        "flame_mid",
-        "flame_in",
-        curl_vec=(0.03, 0.04, 0.05),
-        segs=4,
-        base_pal="flame_mid",
-    )
-    _add_flowing_flame_wave(
-        body,
-        [(0.0, 0.32, 0.52), (-0.09, 0.56, 0.74), (-0.14, 0.76, 0.88), (-0.11, 0.92, 1.06)],
-        0.110,
-        "flame_out",
-        "flame_mid",
-        "flame_in",
-        curl_vec=(-0.03, 0.04, 0.05),
-        segs=4,
-        base_pal="flame_mid",
-    )
-    _add_flowing_flame_wave(
-        body,
-        [(0.0, 0.34, 0.52), (0.0, 0.64, 0.63), (0.0, 0.86, 0.74), (0.0, 1.02, 0.88)],
-        0.100,
-        "flame_mid",
-        "flame_in",
-        "flame_in",
-        curl_vec=(0.0, 0.04, 0.05),
-        segs=4,
-        base_pal="flame_in",
-    )
-
-    # 4 sleek athletic equine legs with angled dark-blue hooves & multi-tongue fetlock flames at Z=0
-    for tag, lx, ly in (("leg_fl", 0.174, -0.20), ("leg_fr", -0.174, -0.20), ("leg_bl", 0.176, 0.25), ("leg_br", -0.176, 0.25)):
-        _add_equine_leg(body, tag, lx, ly, 0.47, "cream", "cream_sh", "hoof")
+    for tag, pts_r, in_off, w_in in mane_waves:
         body.tag = tag
-        body.sphere((lx, ly - 0.012, 0.072), 0.042, 0.048, 0.034, "flame_in", segs=6, rings=3)
+        _flame_ribbon(pts_r, inner_offset=in_off, base_ball=True, segs_f=6, with_inner=w_in)
+
+    # Rich billowing multi-tongue S-curved flame tail solidly anchored into croup
+    body.tag = "tail"
+    _flame_ribbon(
+        [
+            ((0.0, 0.34, 0.53), 0.074, 0.104),
+            ((0.0, 0.48, 0.67), 0.068, 0.098),
+            ((0.0, 0.62, 0.81), 0.046, 0.068),
+            ((0.0, 0.74, 0.94), 0.012, 0.016),
+        ],
+        inner_offset=(0.0, -0.022, 0.018),
+        base_ball=False,
+        segs_f=6,
+        with_inner=False,
+    )
+    body.tag = "tail_flame"
+    _flame_ribbon(
+        [
+            ((0.0, 0.32, 0.53), 0.082, 0.118),
+            ((0.02, 0.49, 0.75), 0.076, 0.126),
+            ((-0.02, 0.70, 0.96), 0.054, 0.094),
+            ((0.01, 0.91, 1.18), 0.012, 0.018),
+        ],
+        inner_offset=(0.0, -0.028, 0.020),
+        base_ball=False,
+        segs_f=7,
+        with_inner=True,
+    )
+    for side in (1, -1):
+        _flame_ribbon(
+            [
+                ((0.02 * side, 0.33, 0.53), 0.064, 0.092),
+                ((0.09 * side, 0.52, 0.70), 0.056, 0.094),
+                ((0.13 * side, 0.72, 0.87), 0.038, 0.064),
+                ((0.10 * side, 0.89, 1.05), 0.010, 0.014),
+            ],
+            inner_offset=(0.014 * side, -0.020, 0.016),
+            base_ball=False,
+            segs_f=6,
+            with_inner=True,
+        )
+    _flame_ribbon(
+        [
+            ((0.0, 0.34, 0.52), 0.060, 0.086),
+            ((0.0, 0.58, 0.62), 0.052, 0.084),
+            ((0.0, 0.80, 0.73), 0.034, 0.056),
+            ((0.0, 0.97, 0.86), 0.010, 0.014),
+        ],
+        inner_offset=(0.0, -0.018, 0.016),
+        base_ball=False,
+        segs_f=6,
+        with_inner=True,
+    )
+
+    # 4 articulated slender equine legs with dark charcoal hooves grounded at Z=0 & seated fetlock flames
+    for tag, lx, ly in (("leg_fl", 0.172, -0.20), ("leg_fr", -0.172, -0.20), ("leg_bl", 0.174, 0.25), ("leg_br", -0.174, 0.25)):
+        body.tag = tag
+        is_front = ly < 0.05
+        side = 1.0 if lx >= 0.0 else -1.0
+        top_z = 0.47
+        body.sphere((lx * 0.88, ly, top_z), 0.072, 0.078, 0.074, "cream", segs=8, rings=4)
+        if is_front:
+            leg_pts = [
+                ((lx * 0.92, ly, top_z), 0.056, 0.062),
+                ((lx * 0.98, ly + 0.016, top_z * 0.68), 0.042, 0.046),
+                ((lx * 0.99, ly - 0.010, top_z * 0.44), 0.032, 0.036),
+                ((lx * 1.00, ly + 0.004, top_z * 0.20), 0.025, 0.027),
+                ((lx * 1.00, ly - 0.008, 0.062), 0.028, 0.030),
+            ]
+            knee_pt = (lx * 0.99, ly - 0.010, top_z * 0.44)
+        else:
+            leg_pts = [
+                ((lx * 0.92, ly, top_z), 0.070, 0.080),
+                ((lx * 0.99, ly - 0.018, top_z * 0.72), 0.048, 0.056),
+                ((lx * 1.01, ly + 0.058, top_z * 0.48), 0.035, 0.040),
+                ((lx * 1.00, ly + 0.018, top_z * 0.22), 0.025, 0.028),
+                ((lx * 1.00, ly - 0.006, 0.062), 0.028, 0.030),
+            ]
+            knee_pt = (lx * 1.01, ly + 0.058, top_z * 0.48)
+        body.limb(leg_pts, "cream", segs=8, cap_start="cream", cap_end="cream_sh", smooth_path=False)
+        body.sphere(knee_pt, 0.032, 0.034, 0.032, "cream_sh", segs=7, rings=4)
+
+        hx, hy = lx, ly - 0.014
+        r_bot = core.ellipse_ring(hx, hy - 0.010, 0.000, 0.040, 0.050, 8)
+        r_mid = core.ellipse_ring(hx, hy - 0.004, 0.028, 0.037, 0.045, 8)
+        r_top = core.ellipse_ring(hx, hy + 0.004, 0.064, 0.030, 0.034, 8)
+        body.loft([r_bot, r_mid, r_top], "hoof", closed=True, cap_start="hoof", cap_end="hoof")
+
+        # Sculpted curved fetlock flames solidly seated into rear of pastern/ankle (zero floating pieces)
+        _flame_ribbon(
+            [
+                ((hx, hy + 0.012, 0.078), 0.028, 0.036),
+                ((hx + 0.022 * side, hy + 0.076, 0.165), 0.026, 0.040),
+                ((hx + 0.032 * side, hy + 0.125, 0.265), 0.016, 0.026),
+                ((hx + 0.014 * side, hy + 0.166, 0.345), 0.005, 0.008),
+            ],
+            inner_offset=(0.006 * side, -0.012, 0.010),
+            base_ball=True,
+            segs_f=6,
+            with_inner=True,
+        )
 
     core.finalize(body, mat_pal, col, seed=242, jitter=0.022, shade_min=0.74)
 

@@ -1370,53 +1370,155 @@ def build_hitmonchan_overhaul(spec: dict):
 # --------------------------------------------------------------------------------------
 def build_koffing_family_overhaul(spec: dict):
     is_weez = spec["id"] == "weezingjoe"
-    c_main = (-0.12, 0.0, 0.56) if is_weez else (0.0, 0.0, 0.52)
-    r_main = 0.25 if is_weez else 0.27
-    c_sub = (0.25, 0.02, 0.40)
-    r_sub = 0.175
-    extras = [("body", c_sub, (r_sub, r_sub, r_sub), (0.82, 0.82), None, 0.015)] if is_weez else None
+    c_main = (-0.17, -0.01, 0.58) if is_weez else (0.0, 0.0, 0.52)
+    r_main = 0.275 if is_weez else 0.27
+    c_sub = (0.31, 0.02, 0.43)
+    r_sub = 0.200
+    extras = [("body", c_sub, (r_sub * 0.99, r_sub * 0.99, r_sub * 0.99), (0.78, 0.78), None, 0.014)] if is_weez else None
     col, mat_pal, body, pal = L.setup_late_creature(
         spec,
-        pal_extra={"smoke": "#d8d2a8", "crater": "#584478"},
+        pal_extra={
+            "gas_main": "#8f70b8",
+            "gas_dk": "#5c4282",
+            "crater_rim": "#a78ad0",
+            "crater_in": "#2f2146",
+            "smoke": "#dcd69a",
+            "smoke_lt": "#ece8be",
+            "skull": "#f2eed6",
+        },
         face_mode="flush",
         flush_c=c_main,
         flush_r=(r_main * 0.99, r_main * 0.99, r_main * 0.99),
-        flush_scale=(0.82, 0.82),
+        flush_scale=(0.76, 0.76),
         flush_tag="body",
         flush_rim=None,
-        flush_protrude=0.012,
+        flush_protrude=0.014,
         extra_flush_heads=extras,
     )
+
+    def _gas_vent(ctr: tuple[float, float, float], radius: float, dir_v: tuple[float, float, float], vent_r: float, vent_h: float):
+        """Beveled volcanic gas crater nozzle rooted inside the sphere with recessed dark inner vent."""
+        d = Vector(dir_v).normalized()
+        u, v = core.ortho_frame(d, Vector((0.0, 0.0, 1.0)))
+        c_v = Vector(ctr)
+        p0 = c_v + d * (radius * 0.80)
+        p1 = c_v + d * (radius + vent_h * 0.52)
+        p2 = c_v + d * (radius + vent_h)
+        p3 = c_v + d * (radius + vent_h * 0.62)
+        rings = [
+            core.axis_ring(p0, u, v, vent_r * 1.24, vent_r * 1.24, 8),
+            core.axis_ring(p1, u, v, vent_r * 1.12, vent_r * 1.12, 8),
+            core.axis_ring(p2, u, v, vent_r * 0.96, vent_r * 0.96, 8),
+            core.axis_ring(p2 - d * 0.004, u, v, vent_r * 0.62, vent_r * 0.62, 8),
+            core.axis_ring(p3, u, v, vent_r * 0.45, vent_r * 0.45, 8),
+        ]
+        body.loft(
+            rings,
+            lambda k, _i: "crater_in" if k >= 3 else ("crater_rim" if k == 2 else "gas_dk"),
+            closed=True,
+            cap_start="gas_dk",
+            cap_end="crater_in",
+        )
+
     with L.mat_slot(body, "matte"):
         body.tag = "body"
-        body.sphere(c_main, r_main, r_main, r_main, "main", segs=16, rings=12)
-        # Crater vents around main sphere (piercing surface cleanly!)
-        for cx, cy, cz, cr in ((0.21, 0.08, 0.21, 0.058), (-0.23, 0.06, 0.18, 0.055), (0.0, 0.27, -0.08, 0.060), (-0.18, -0.06, -0.23, 0.052)):
-            p = (c_main[0] + cx, c_main[1] + cy, c_main[2] + cz)
-            body.cone(c_main, p, cr, "crater", segs=7)
-        # Skull-and-crossbones emblem below Joe's chin (embedded cleanly into sphere)
-        sk_c = (c_main[0], c_main[1] - r_main * 0.72, c_main[2] - 0.155)
-        body.sphere(sk_c, 0.050, 0.040, 0.040, "hi", segs=8, rings=5)
+        # Primary crisp 16-seg x 10-ring faceted violet gas-mine sphere
+        body.sphere(c_main, r_main, r_main, r_main, "gas_main", segs=16, rings=10)
+        # Sculpted volcanic gas vents across primary sphere (clear of Joe's face window!)
+        for dx, dy, dz, vr, vh in (
+            (0.0, 0.15, 0.98, 0.068, 0.058),
+            (-0.78, 0.12, 0.62, 0.064, 0.056),
+            (-0.92, -0.05, -0.38, 0.058, 0.050),
+            (0.10, 0.96, 0.25, 0.066, 0.054),
+            (-0.42, 0.82, -0.40, 0.060, 0.052),
+            (0.05, -0.20, -0.96, 0.056, 0.048),
+        ):
+            _gas_vent(c_main, r_main, (dx, dy, dz), vr, vh)
+
+        # Crisp pale-cream skull-and-crossbones emblem cleanly seated below primary Joe's chin
+        sk_c = (c_main[0], c_main[1] - r_main * 0.80, c_main[2] - r_main * 0.56)
+        body.sphere(sk_c, 0.048, 0.032, 0.040, "skull", segs=8, rings=5)
         for s in (1, -1):
-            body.limb([((sk_c[0] - 0.055 * s, c_main[1] - 0.14, sk_c[2] - 0.045), 0.022, 0.022), ((sk_c[0] + 0.055 * s, c_main[1] - 0.14, sk_c[2] - 0.005), 0.022, 0.022)], "hi", segs=5)
+            body.limb(
+                [
+                    ((sk_c[0] - 0.058 * s, c_main[1] - r_main * 0.72, sk_c[2] - 0.048), 0.018, 0.018),
+                    ((sk_c[0] + 0.058 * s, c_main[1] - r_main * 0.72, sk_c[2] - 0.012), 0.018, 0.018),
+                ],
+                "skull",
+                segs=5,
+            )
 
         if is_weez:
-            # Thick connecting bridge + secondary sphere + small 3rd bud
-            body.limb([(c_main, 0.115, 0.115), (c_sub, 0.095, 0.095)], "main", segs=8)
-            body.tag = "body"
-            body.sphere(c_sub, r_sub, r_sub, r_sub, "main", segs=12, rings=8)
-            for cx, cy, cz in ((0.12, 0.04, 0.10), (0.06, 0.12, -0.08)):
-                body.cone(c_sub, (c_sub[0] + cx, c_sub[1] + cy, c_sub[2] + cz), 0.042, "crater", segs=6)
-            c_bud = (0.04, 0.24, 0.28)
-            body.limb([(c_main, 0.065, 0.065), (c_bud, 0.055, 0.055)], "main", segs=6)
-            body.sphere(c_bud, 0.088, 0.088, 0.088, "main", segs=8, rings=6)
+            # Thick connecting pipe bridge joining primary & secondary gas spheres (matching purple skin!)
+            L.catmull_tube(
+                body,
+                [Vector(c_main), Vector((0.05, 0.01, 0.52)), Vector(c_sub)],
+                [(0.115, 0.115), (0.098, 0.098), (0.104, 0.104)],
+                segs=10,
+                samples=2,
+                pal_fn="gas_main",
+                cap_start="gas_main",
+                cap_end="gas_main",
+            )
+            # Secondary crisp 14-seg x 9-ring faceted gas-mine sphere + 2nd Joe face
+            body.sphere(c_sub, r_sub, r_sub, r_sub, "gas_main", segs=14, rings=9)
+            for dx, dy, dz, vr, vh in (
+                (0.35, 0.10, 0.93, 0.054, 0.048),
+                (0.92, 0.18, 0.34, 0.052, 0.046),
+                (0.75, 0.25, -0.60, 0.050, 0.044),
+                (0.15, 0.96, -0.20, 0.052, 0.045),
+            ):
+                _gas_vent(c_sub, r_sub, (dx, dy, dz), vr, vh)
+            # Smaller crossed-bone mark below secondary Joe's chin
+            sk2 = (c_sub[0], c_sub[1] - r_sub * 0.78, c_sub[2] - r_sub * 0.56)
+            for s in (1, -1):
+                body.limb(
+                    [
+                        ((sk2[0] - 0.042 * s, c_sub[1] - r_sub * 0.72, sk2[2] - 0.025), 0.014, 0.014),
+                        ((sk2[0] + 0.042 * s, c_sub[1] - r_sub * 0.72, sk2[2] + 0.015), 0.014, 0.014),
+                    ],
+                    "skull",
+                    segs=5,
+                )
 
-        # EXACTLY 2 separated flat-toned matte smoke puffs (non-glowing!)
+            # Iconic 3rd smaller budding tumor sphere nestled below/behind the bridge!
+            c_bud = (0.04, 0.24, 0.26)
+            r_bud = 0.108
+            body.limb([(c_main, 0.068, 0.068), (c_bud, 0.058, 0.058)], "gas_main", segs=8)
+            body.limb([(c_sub, 0.060, 0.060), (c_bud, 0.052, 0.052)], "gas_main", segs=8)
+            body.sphere(c_bud, r_bud, r_bud, r_bud, "gas_main", segs=10, rings=7)
+            _gas_vent(c_bud, r_bud, (0.0, 0.75, -0.65), 0.036, 0.032)
+
+        # Canonical sulfurous matte toxic smog clouds floating cleanly DETACHED from the vents (2 billowing clouds!)
         body.tag = "body"
-        for side in (1, -1):
-            sc = (0.38 * side + (0.08 if is_weez else 0.0), 0.08, 0.72 if side == 1 else 0.34)
-            body.sphere(sc, 0.092, 0.078, 0.085, "smoke", segs=8, rings=6)
-            body.sphere((sc[0] + 0.06 * side, sc[1] + 0.02, sc[2] + 0.05), 0.068, 0.062, 0.064, "smoke", segs=8, rings=5)
+        if is_weez:
+            # Each cloud is a lush 4-lobe intersecting cumulus smog puff separated by ~0.11m clear air gap from the vents
+            weez_clouds = (
+                # Upper-left floating smog cloud drifting off primary sphere's top-left vent (-0.43, 0.03, 0.78)
+                (
+                    ((-0.56, 0.06, 0.94), 0.084, "smoke"),
+                    ((-0.49, 0.08, 1.00), 0.064, "smoke_lt"),
+                    ((-0.63, 0.05, 0.98), 0.058, "smoke_lt"),
+                    ((-0.51, 0.04, 0.89), 0.044, "smoke"),
+                ),
+                # Upper-right floating smog cloud drifting off secondary sphere's top-right vent (0.40, 0.04, 0.66)
+                (
+                    ((0.55, 0.06, 0.82), 0.078, "smoke"),
+                    ((0.49, 0.08, 0.88), 0.060, "smoke_lt"),
+                    ((0.61, 0.05, 0.86), 0.054, "smoke_lt"),
+                    ((0.51, 0.04, 0.77), 0.040, "smoke"),
+                ),
+            )
+            for cloud in weez_clouds:
+                for pt, rad, pcol in cloud:
+                    body.sphere(pt, rad, rad * 0.86, rad * 0.90, pcol, segs=8, rings=5)
+        else:
+            for p_a, r_a, p_b, r_b in (
+                ((0.38, 0.08, 0.72), 0.092, (0.44, 0.10, 0.77), 0.068),
+                ((-0.38, 0.08, 0.34), 0.092, (-0.44, 0.10, 0.39), 0.068),
+            ):
+                body.sphere(p_a, r_a, r_a * 0.86, r_a * 0.92, "smoke", segs=8, rings=6)
+                body.sphere(p_b, r_b, r_b * 0.90, r_b * 0.94, "smoke_lt", segs=8, rings=5)
 
     bones = [
         ("Root", None, (0.0, 0.0, 0.14), (0.0, 0.0, 0.44)),
@@ -1426,7 +1528,7 @@ def build_koffing_family_overhaul(spec: dict):
         ("Arm.L", "Body", (0.14, 0.0, 0.46), c_sub if is_weez else (0.38, 0.08, 0.72)),
         ("Arm.R", "Body", (-0.14, 0.0, 0.46), (-0.38, 0.08, 0.34)),
         ("Leg.L", "Root", (0.14, 0.0, 0.24), (0.14, 0.0, 0.04)),
-        ("Leg.R", "Root", (-0.14, 0.0, 0.24), (-0.38, 0.08, 0.34)),
+        ("Leg.R", "Root", (-0.14, 0.0, 0.24), (-0.14, 0.0, 0.04)),
     ]
     L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="orb", face_target=c_main)
 
@@ -2307,6 +2409,640 @@ def build_starfish_overhaul(spec: dict):
     L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="starfish", face_target=(0.0, -0.14, cz))
 
 
+# --------------------------------------------------------------------------------------
+# 21. #109 Koffing (v31 faceted jewel-sphere + sculpted crater vents + 2x 4-lobe smog)
+# --------------------------------------------------------------------------------------
+def build_koffing_overhaul(spec: dict):
+    c = (0.0, 0.0, 0.50)
+    r = 0.275
+    col, mat_pal, body, pal = L.setup_late_creature(
+        spec,
+        pal_extra={
+            "gas_main": "#8f70b8",
+            "gas_dk": "#5c4282",
+            "crater_rim": "#a78ad0",
+            "crater_in": "#2f2146",
+            "smoke": "#dcd69a",
+            "smoke_lt": "#ece8be",
+            "skull_cream": "#f2eed6",
+        },
+        face_mode="flush",
+        flush_c=c,
+        flush_r=(r * 0.99, r * 0.99, r * 0.99),
+        flush_scale=(0.70, 0.68),
+        flush_tag="body",
+        flush_rim=None,
+        flush_protrude=0.015,
+    )
+
+    def _koffing_vent(dir_v: tuple[float, float, float], vent_r: float, vent_h: float):
+        """Sculpted volcanic gas crater nozzle rooted inside the sphere with recessed dark vent mouth."""
+        d = Vector(dir_v).normalized()
+        u, v = core.ortho_frame(d, Vector((0.0, 0.0, 1.0)))
+        c_v = Vector(c)
+        p0 = c_v + d * (r * 0.80)
+        p1 = c_v + d * (r + vent_h * 0.45)
+        p2 = c_v + d * (r + vent_h)
+        p3 = c_v + d * (r + vent_h * 0.58)
+        rings = [
+            core.axis_ring(p0, u, v, vent_r * 1.32, vent_r * 1.32, 10),
+            core.axis_ring(p1, u, v, vent_r * 1.16, vent_r * 1.16, 10),
+            core.axis_ring(p2, u, v, vent_r * 0.98, vent_r * 0.98, 10),
+            core.axis_ring(p2 - d * 0.004, u, v, vent_r * 0.58, vent_r * 0.58, 10),
+            core.axis_ring(p3, u, v, vent_r * 0.42, vent_r * 0.42, 10),
+        ]
+        body.loft(
+            rings,
+            lambda k, _i: "crater_in" if k >= 3 else ("crater_rim" if k == 2 else "gas_dk"),
+            closed=True,
+            cap_start="gas_dk",
+            cap_end="crater_in",
+        )
+
+    with L.mat_slot(body, "matte"):
+        body.tag = "body"
+        # Crisp faceted 14-seg x 9-ring violet gas-mine body
+        body.sphere(c, r, r, r, "gas_main", segs=14, rings=9)
+
+        # Evenly placed raised volcanic crater vents around the sphere (clear of Joe face & skull)
+        for dx, dy, dz, vr, vh in (
+            (-0.74, 0.08, 0.66, 0.070, 0.062),
+            (0.74, 0.08, 0.66, 0.070, 0.062),
+            (0.00, 0.45, 0.89, 0.064, 0.056),
+            (-0.78, 0.52, -0.22, 0.060, 0.052),
+            (0.78, 0.52, -0.22, 0.060, 0.052),
+            (-0.62, -0.28, -0.73, 0.060, 0.052),
+            (0.62, -0.28, -0.73, 0.060, 0.052),
+            (0.00, 0.72, -0.68, 0.058, 0.050),
+        ):
+            _koffing_vent((dx, dy, dz), vr, vh)
+
+        # Symmetric cream skull-and-crossbones emblem cleanly seated on lower-front belly
+        sk_c = (0.0, -r * 0.76, c[2] - r * 0.62)
+        body.sphere(sk_c, 0.052, 0.032, 0.042, "skull_cream", segs=10, rings=6)
+        body.sphere((0.0, -r * 0.73, c[2] - r * 0.72), 0.029, 0.024, 0.021, "skull_cream", segs=8, rings=5)
+        for s in (1, -1):
+            body.sphere((0.020 * s, -r * 0.86, c[2] - r * 0.61), 0.011, 0.008, 0.011, "crater_in", segs=6, rings=4)
+            p_lo = (-0.068 * s, -r * 0.70, sk_c[2] - 0.052)
+            p_hi = (0.068 * s, -r * 0.70, sk_c[2] - 0.010)
+            body.limb([(p_lo, 0.015, 0.015), (p_hi, 0.015, 0.015)], "skull_cream", segs=8)
+            body.sphere(p_lo, 0.020, 0.016, 0.018, "skull_cream", segs=8, rings=5)
+            body.sphere(p_hi, 0.020, 0.016, 0.018, "skull_cream", segs=8, rings=5)
+
+        # 2 detached floating billowing 4-lobe golden-chartreuse/pale-olive smog clouds (~0.10-0.12m clear)
+        smog_clouds = (
+            (
+                ((-0.40, 0.05, 0.85), 0.082, "smoke"),
+                ((-0.34, 0.07, 0.91), 0.062, "smoke_lt"),
+                ((-0.47, 0.04, 0.89), 0.058, "smoke_lt"),
+                ((-0.37, 0.03, 0.79), 0.046, "smoke"),
+            ),
+            (
+                ((0.41, 0.06, 0.81), 0.078, "smoke"),
+                ((0.36, 0.08, 0.87), 0.058, "smoke_lt"),
+                ((0.48, 0.05, 0.84), 0.054, "smoke_lt"),
+                ((0.38, 0.04, 0.75), 0.044, "smoke"),
+            ),
+        )
+        for cloud in smog_clouds:
+            for pt, rad, pcol in cloud:
+                body.sphere(pt, rad, rad * 0.88, rad * 0.92, pcol, segs=10, rings=6)
+
+    bones = [
+        ("Root", None, (0.0, 0.0, 0.14), (0.0, 0.0, 0.44)),
+        ("Body", "Root", (0.0, 0.0, 0.44), c),
+        ("Head", "Body", c, (0.0, -0.04, c[2] + 0.22)),
+        ("Tail", "Body", (0.0, 0.16, 0.46), (0.0, 0.34, 0.46)),
+        ("Arm.L", "Body", (0.14, 0.0, 0.46), (0.44, 0.05, 0.86)),
+        ("Arm.R", "Body", (-0.14, 0.0, 0.46), (-0.44, 0.05, 0.88)),
+        ("Leg.L", "Root", (0.14, 0.0, 0.24), (0.14, 0.0, 0.04)),
+        ("Leg.R", "Root", (-0.14, 0.0, 0.24), (-0.14, 0.0, 0.04)),
+    ]
+    L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="orb", face_target=c)
+
+
+# --------------------------------------------------------------------------------------
+# 22. #116 Horsea (v31 S-curved seahorse + spiral tail + cheek/dorsal fins + flared snout)
+# --------------------------------------------------------------------------------------
+def build_horsea_overhaul(spec: dict):
+    head_c = (0.0, -0.08, 0.64)
+    head_r = (0.155, 0.148, 0.135)
+    col, mat_pal, body, pal = L.setup_late_creature(
+        spec,
+        pal_extra={
+            "sea_blue": "#4fb4e8",
+            "sea_dk": "#2673a8",
+            "sea_cream": "#f7e3a1",
+            "sea_cream_lt": "#fcf2cf",
+            "sea_cream_rib": "#cbb574",
+        },
+        face_mode="sculpted",
+        sculpt_c=head_c,
+        sculpt_r=head_r,
+        sculpt_main="sea_blue",
+        sculpt_rim=None,
+        sculpt_scale=(0.76, 0.72),
+        sculpt_segs=14,
+        sculpt_rings=9,
+    )
+
+    body.tag = "head"
+    with L.mat_slot(body, "matte"):
+        # Flared cream-tipped trumpet snout cleanly below Joe's chin (zero face clipping)
+        sn0 = Vector((0.0, head_c[1] - head_r[1] * 0.64, head_c[2] - head_r[2] * 0.74))
+        sn1 = Vector((0.0, head_c[1] - head_r[1] * 1.45, head_c[2] - head_r[2] * 0.88))
+        sn2 = Vector((0.0, head_c[1] - head_r[1] * 2.22, head_c[2] - head_r[2] * 1.02))
+        L.catmull_tube(
+            body,
+            [sn0, sn1, sn2],
+            [(0.042, 0.040), (0.025, 0.025), (0.048, 0.046)],
+            segs=12,
+            samples=3,
+            pal_fn=lambda k, _i: "sea_cream" if k >= 4 else "sea_blue",
+            cap_start="sea_blue",
+            cap_end="sea_dk",
+        )
+
+        # Crisp pointed cheek fins on both sides of head (scalloped fan)
+        for side in (1, -1):
+            cf_root = [
+                (0.102 * side, head_c[1] + 0.01, head_c[2] + 0.058),
+                (0.114 * side, head_c[1] + 0.02, head_c[2] + 0.016),
+                (0.112 * side, head_c[1] + 0.02, head_c[2] - 0.026),
+                (0.098 * side, head_c[1] + 0.01, head_c[2] - 0.062),
+            ]
+            cf_tip = [
+                (0.228 * side, head_c[1] + 0.14, head_c[2] + 0.115),
+                (0.252 * side, head_c[1] + 0.18, head_c[2] + 0.036),
+                (0.238 * side, head_c[1] + 0.17, head_c[2] - 0.036),
+                (0.195 * side, head_c[1] + 0.13, head_c[2] - 0.090),
+            ]
+            L.b5b_ribbon_fin(
+                body,
+                cf_root,
+                cf_tip,
+                Vector((0.35 * side, 0.78, 0.52)),
+                0.018,
+                lambda r, _j: "sea_dk" if r == 0 else "sea_blue",
+                "sea_dk",
+                rows=3,
+                wave=0.010,
+                scallop=0.28,
+                rise=0.0,
+            )
+
+        # Delicate dorsal head crest fin
+        hc_root = [(0.0, head_c[1] + 0.01 + 0.032 * i, head_c[2] + head_r[2] * 0.72 - 0.036 * i) for i in range(4)]
+        hc_tip = [(0.0, head_c[1] + 0.12 + 0.036 * i, head_c[2] + head_r[2] * 1.42 - 0.058 * i) for i in range(4)]
+        L.b5b_ribbon_fin(
+            body,
+            hc_root,
+            hc_tip,
+            Vector((1.0, 0.0, 0.0)),
+            0.018,
+            lambda r, _j: "sea_dk" if r == 0 else "sea_blue",
+            "sea_dk",
+            rows=3,
+            wave=0.0,
+            scallop=0.22,
+            rise=0.0,
+        )
+
+    # Graceful S-curved turquoise-blue seahorse body + tightly coiled spiral tail
+    # with flush integrated segmented cream belly facets wrapping the front curve
+    ctrl = [
+        (0.0, -0.06, head_c[2] - 0.09),
+        (0.0, -0.10, 0.46),
+        (0.0, -0.05, 0.30),
+        (0.0, 0.09, 0.16),
+        (0.0, 0.25, 0.12),
+        (0.0, 0.37, 0.20),
+        (0.0, 0.35, 0.31),
+        (0.0, 0.24, 0.32),
+        (0.0, 0.21, 0.23),
+        (0.0, 0.27, 0.19),
+    ]
+    rads = [0.098, 0.148, 0.156, 0.114, 0.080, 0.058, 0.044, 0.032, 0.022, 0.015]
+
+    def _horsea_belly_pal(k: int, i: int, _c_mid, _p_mid) -> str:
+        if 3 <= k <= 15:
+            front_i = {5, 6, 7, 8, 9, 10} if 4 <= k <= 12 else {6, 7, 8, 9}
+            if i in front_i:
+                return "sea_cream_rib" if k in (5, 8, 11, 14) else "sea_cream"
+        return "sea_blue"
+
+    with L.mat_slot(body, "matte"):
+        pts, _ = L.catmull_tube(
+            body,
+            ctrl,
+            rads,
+            segs=16,
+            samples=4,
+            tag_fn=lambda t: "tail" if t > 0.52 else "body",
+            cap_start="sea_blue",
+            cap_end="sea_blue",
+            pal_pos_fn=_horsea_belly_pal,
+            up_hint=Vector((1.0, 0.0, 0.0)),
+        )
+        seam_i = next(i for i in range(len(pts)) if i / max(1, len(pts) - 1) > 0.52)
+        p_seam = tuple(pts[seam_i])
+        w_body, w_tail = L._radial_seam_weight_fns(pts[seam_i], half_w=0.28, b_a="Body", b_b="Tail")
+
+        # Fanned delicate cream-and-blue dorsal wing-fin cleanly seated into back spine
+        body.tag = "body"
+        d_root = [(0.0, -0.01 + 0.028 * i, 0.49 - 0.052 * i) for i in range(5)]
+        d_tip = [(0.0, 0.30 + 0.032 * i, 0.56 - 0.072 * i) for i in range(5)]
+        L.b5b_ribbon_fin(
+            body,
+            d_root,
+            d_tip,
+            Vector((1.0, 0.0, 0.0)),
+            0.020,
+            lambda r, _j: "sea_blue" if r == 0 else "sea_cream_lt",
+            "sea_dk",
+            rows=4,
+            wave=0.014,
+            scallop=0.20,
+            rise=0.0,
+        )
+        for r_pt, t_pt in ((d_root[0], d_tip[0]), (d_root[2], d_tip[2]), (d_root[4], d_tip[4])):
+            end_pt = Vector(r_pt).lerp(Vector(t_pt), 0.92)
+            body.limb([(r_pt, 0.013, 0.013), (end_pt, 0.005, 0.005)], "sea_blue", segs=6)
+
+    bones = [
+        ("Root", None, (0.0, 0.02, 0.12), (0.0, 0.0, 0.32)),
+        ("Body", "Root", (0.0, 0.0, 0.32), (0.0, -0.06, head_c[2] - 0.09)),
+        ("Head", "Body", (0.0, -0.06, head_c[2] - 0.09), (0.0, head_c[1], head_c[2] + head_r[2])),
+        ("Tail", "Body", p_seam, (0.0, 0.35, 0.20)),
+        ("Arm.L", "Body", (0.03, 0.05, 0.42), (0.20, 0.24, 0.44)),
+        ("Arm.R", "Body", (-0.03, 0.05, 0.42), (-0.20, 0.24, 0.44)),
+        ("Leg.L", "Root", (0.10, 0.0, 0.20), (0.10, 0.0, 0.04)),
+        ("Leg.R", "Root", (-0.10, 0.0, 0.20), (-0.10, 0.0, 0.04)),
+    ]
+    L.finish_late_creature(
+        spec,
+        col,
+        mat_pal,
+        body,
+        bones,
+        anim_kind="swim",
+        face_target=head_c,
+        weight_overrides={"body": w_body, "tail": w_tail},
+    )
+
+
+# --------------------------------------------------------------------------------------
+# 23. #117 Seadra (v31 fierce S-curved dragon-seahorse + triple-spined crest/fins + spiked tail)
+# --------------------------------------------------------------------------------------
+def build_seadra_overhaul(spec: dict):
+    head_c = (0.0, -0.09, 0.70)
+    head_r = (0.160, 0.152, 0.136)
+    col, mat_pal, body, pal = L.setup_late_creature(
+        spec,
+        pal_extra={
+            "sea_blue": "#4294d8",
+            "sea_dk": "#245ca0",
+            "sea_cream": "#e6dcb6",
+            "sea_cream_lt": "#f5eed2",
+            "sea_cream_rib": "#bfb38a",
+        },
+        face_mode="sculpted",
+        sculpt_c=head_c,
+        sculpt_r=head_r,
+        sculpt_main="sea_blue",
+        sculpt_rim=None,
+        sculpt_scale=(0.76, 0.72),
+        sculpt_segs=14,
+        sculpt_rings=9,
+    )
+
+    body.tag = "head"
+    with L.mat_slot(body, "matte"):
+        # Flared long trumpet snout cleanly below Joe's chin (zero face clipping)
+        sn0 = Vector((0.0, head_c[1] - head_r[1] * 0.62, head_c[2] - head_r[2] * 0.74))
+        sn1 = Vector((0.0, head_c[1] - head_r[1] * 1.65, head_c[2] - head_r[2] * 0.86))
+        sn2 = Vector((0.0, head_c[1] - head_r[1] * 2.65, head_c[2] - head_r[2] * 0.96))
+        L.catmull_tube(
+            body,
+            [sn0, sn1, sn2],
+            [(0.044, 0.042), (0.026, 0.026), (0.050, 0.048)],
+            segs=12,
+            samples=3,
+            pal_fn=lambda k, _i: "sea_dk" if k >= 4 else "sea_blue",
+            cap_start="sea_blue",
+            cap_end="sea_dk",
+        )
+
+        # Twin sweeping triple-spined cheek fins (webbed coral dragon fins, zero protruding sticks)
+        for side in (1, -1):
+            cf_root = [
+                (0.095 * side, head_c[1] + 0.02, head_c[2] + 0.072),
+                (0.110 * side, head_c[1] + 0.03, head_c[2] + 0.005),
+                (0.100 * side, head_c[1] + 0.02, head_c[2] - 0.062),
+            ]
+            cf_tip = [
+                (0.320 * side, head_c[1] + 0.25, head_c[2] + 0.165),
+                (0.360 * side, head_c[1] + 0.29, head_c[2] + 0.025),
+                (0.290 * side, head_c[1] + 0.23, head_c[2] - 0.110),
+            ]
+            L.b5b_ribbon_fin(
+                body,
+                cf_root,
+                cf_tip,
+                Vector((0.30 * side, 0.72, 0.60)),
+                0.022,
+                lambda r, _j: "sea_dk" if r == 0 else "sea_blue",
+                "sea_dk",
+                rows=4,
+                wave=0.014,
+                scallop=0.22,
+                rise=0.0,
+            )
+            for r_pt, t_pt in zip(cf_root, cf_tip):
+                end_pt = Vector(r_pt).lerp(Vector(t_pt), 0.94)
+                body.limb([(r_pt, 0.020, 0.020), (end_pt, 0.006, 0.006)], "sea_dk", segs=6)
+
+        # Sweeping 3-spined dorsal dragon head crest angled back & outward + side flares
+        for ang_deg, h_s, w_c, y_back in ((-38, 0.22, 0.062, 0.28), (0, 0.21, 0.056, 0.26), (38, 0.22, 0.062, 0.28)):
+            a = math.radians(ang_deg)
+            L.curved_blade(
+                body,
+                (math.sin(a) * 0.048, head_c[1] + 0.02, head_c[2] + head_r[2] * 0.56),
+                (math.sin(a) * 0.125, head_c[1] + 0.02 + y_back * 0.52, head_c[2] + head_r[2] * 0.68 + h_s * 0.58),
+                (math.sin(a) * 0.195, head_c[1] + 0.02 + y_back, head_c[2] + head_r[2] * 0.72 + h_s),
+                w_c,
+                w_c * 1.25,
+                0.028,
+                "sea_blue",
+                "sea_dk",
+                up_hint=Vector((0.0, -1.0, 0.25)),
+            )
+
+    # Fierce S-curved dragon-seahorse torso + tightly coiled spiked spiral tail
+    # with flush integrated segmented cream belly armor facets wrapping the front curve
+    ctrl = [
+        (0.0, -0.07, head_c[2] - 0.09),
+        (0.0, -0.10, 0.48),
+        (0.0, -0.05, 0.31),
+        (0.0, 0.09, 0.16),
+        (0.0, 0.26, 0.12),
+        (0.0, 0.39, 0.20),
+        (0.0, 0.37, 0.32),
+        (0.0, 0.26, 0.34),
+        (0.0, 0.21, 0.24),
+        (0.0, 0.27, 0.19),
+    ]
+    rads = [0.104, 0.158, 0.168, 0.124, 0.086, 0.064, 0.046, 0.034, 0.024, 0.016]
+
+    def _seadra_belly_pal(k: int, i: int, _c_mid, _p_mid) -> str:
+        if 4 <= k <= 19:
+            front_i = {5, 6, 7, 8, 9, 10} if 5 <= k <= 15 else {6, 7, 8, 9}
+            if i in front_i:
+                return "sea_cream_rib" if k in (7, 11, 15, 18) else "sea_cream"
+        return "sea_blue"
+
+    with L.mat_slot(body, "matte"):
+        pts, _ = L.catmull_tube(
+            body,
+            ctrl,
+            rads,
+            segs=16,
+            samples=5,
+            tag_fn=lambda t: "tail" if t > 0.52 else "body",
+            cap_start="sea_blue",
+            cap_end="sea_blue",
+            pal_pos_fn=_seadra_belly_pal,
+            up_hint=Vector((1.0, 0.0, 0.0)),
+        )
+        seam_i = next(i for i in range(len(pts)) if i / max(1, len(pts) - 1) > 0.52)
+        p_seam = tuple(pts[seam_i])
+        w_body, w_tail = L._radial_seam_weight_fns(pts[seam_i], half_w=0.28, b_a="Body", b_b="Tail")
+
+        # Spikes along outer ridge of coiled tail (past seam)
+        body.tag = "tail"
+        for sp_base, sp_tip in (
+            ((0.0, 0.38, 0.17), (0.0, 0.47, 0.15)),
+            ((0.0, 0.39, 0.29), (0.0, 0.47, 0.34)),
+            ((0.0, 0.29, 0.35), (0.0, 0.31, 0.43)),
+        ):
+            body.cone(sp_base, sp_tip, 0.024, "sea_dk", segs=6)
+
+        # Bold swept cream-ribbed spiked dorsal wing-fins seated solidly into back
+        for side, tag in ((1, "arm_l"), (-1, "arm_r")):
+            body.tag = tag
+            f_root = [(0.042 * side, 0.00 + 0.024 * i, 0.54 - 0.056 * i) for i in range(4)]
+            f_tip = [(0.42 * side, 0.34 + 0.04 * i, 0.72 - 0.14 * i) for i in range(4)]
+            L.b5b_ribbon_fin(
+                body,
+                f_root,
+                f_tip,
+                Vector((0.0, 0.82, 0.56)),
+                0.024,
+                lambda r, _j: "sea_cream_lt" if r >= 1 else "sea_blue",
+                "sea_dk",
+                rows=5,
+                wave=0.018,
+                scallop=0.22,
+                rise=0.0,
+            )
+            for r_pt, t_pt in zip(f_root, f_tip):
+                end_pt = Vector(r_pt).lerp(Vector(t_pt), 0.94)
+                body.limb([(r_pt, 0.020, 0.020), (end_pt, 0.006, 0.006)], "sea_dk", segs=6)
+
+    bones = [
+        ("Root", None, (0.0, 0.02, 0.12), (0.0, 0.0, 0.32)),
+        ("Body", "Root", (0.0, 0.0, 0.32), (0.0, -0.06, head_c[2] - 0.09)),
+        ("Head", "Body", (0.0, -0.06, head_c[2] - 0.09), (0.0, head_c[1], head_c[2] + head_r[2])),
+        ("Tail", "Body", p_seam, (0.0, 0.36, 0.21)),
+        ("Arm.L", "Body", (0.04, 0.05, 0.44), (0.34, 0.30, 0.50)),
+        ("Arm.R", "Body", (-0.04, 0.05, 0.44), (-0.34, 0.30, 0.50)),
+        ("Leg.L", "Root", (0.10, 0.0, 0.20), (0.10, 0.0, 0.04)),
+        ("Leg.R", "Root", (-0.10, 0.0, 0.20), (-0.10, 0.0, 0.04)),
+    ]
+    L.finish_late_creature(
+        spec,
+        col,
+        mat_pal,
+        body,
+        bones,
+        anim_kind="swim",
+        face_target=head_c,
+        weight_overrides={"body": w_body, "tail": w_tail},
+    )
+
+
+# --------------------------------------------------------------------------------------
+# 24. #122 Mr. Mime (v31 plump clown torso + oversized ball joints + 5-finger mime gloves)
+# --------------------------------------------------------------------------------------
+def build_mrmime_overhaul(spec: dict):
+    head_c = (0.0, -0.05, 0.84)
+    head_r = (0.154, 0.144, 0.134)
+    col, mat_pal, body, pal = L.setup_late_creature(
+        spec,
+        pal_extra={
+            "mime_skin": "#f7d4df",
+            "mime_white": "#f8f9fc",
+            "mime_magenta": "#e24878",
+            "mime_pink_ball": "#ec5c8a",
+            "mime_blue": "#264882",
+        },
+        face_mode="sculpted",
+        sculpt_c=head_c,
+        sculpt_r=head_r,
+        sculpt_main="mime_skin",
+        sculpt_rim=None,
+        sculpt_scale=(0.76, 0.72),
+        sculpt_segs=12,
+        sculpt_rings=8,
+    )
+
+    # Twin curving cobalt-blue jester hair-horns + pink cheek circles
+    body.tag = "head"
+    with L.mat_slot(body, "matte"):
+        for side in (1, -1):
+            horn_pts = [
+                Vector((0.095 * side, head_c[1] + 0.010, head_c[2] + 0.045)),
+                Vector((0.195 * side, head_c[1] + 0.018, head_c[2] + 0.115)),
+                Vector((0.295 * side, head_c[1] + 0.024, head_c[2] + 0.185)),
+                Vector((0.385 * side, head_c[1] + 0.028, head_c[2] + 0.215)),
+                Vector((0.440 * side, head_c[1] + 0.030, head_c[2] + 0.175)),
+            ]
+            L.catmull_tube(
+                body,
+                horn_pts,
+                [(0.068, 0.062), (0.084, 0.072), (0.076, 0.064), (0.048, 0.042), (0.016, 0.014)],
+                segs=8,
+                samples=2,
+                pal_fn="mime_blue",
+                cap_start="mime_blue",
+                cap_end="mime_blue",
+            )
+            lobe_pts = [
+                Vector((0.145 * side, head_c[1] + 0.012, head_c[2] + 0.055)),
+                Vector((0.250 * side, head_c[1] + 0.018, head_c[2] + 0.082)),
+                Vector((0.330 * side, head_c[1] + 0.022, head_c[2] + 0.058)),
+            ]
+            L.catmull_tube(
+                body,
+                lobe_pts,
+                [(0.052, 0.048), (0.046, 0.042), (0.016, 0.014)],
+                segs=7,
+                samples=2,
+                pal_fn="mime_blue",
+                cap_start="mime_blue",
+                cap_end="mime_blue",
+            )
+            body.sphere((0.120 * side, head_c[1] - 0.074, head_c[2] - 0.022), 0.035, 0.024, 0.035, "mime_pink_ball", segs=8, rings=5)
+
+    # Plump rounded white-cream clown torso (closed=True, 14 segs x 8 rings) + bold magenta belly spot
+    body.tag = "body"
+    hip_z, top_z = 0.32, 0.67
+    segs = 14
+    torso = core.Sec(
+        [
+            (hip_z - 0.03, 0.02, 0.170, 0.160, 0.170),
+            (hip_z + 0.04, 0.00, 0.235, 0.220, 0.225),
+            (hip_z + 0.11, -0.01, 0.272, 0.252, 0.256),
+            (hip_z + 0.18, -0.01, 0.276, 0.256, 0.260),
+            (hip_z + 0.25, -0.02, 0.235, 0.218, 0.224),
+            (hip_z + 0.31, -0.03, 0.162, 0.150, 0.156),
+            (top_z, -0.04, 0.095, 0.090, 0.095),
+        ],
+        pf=0.94,
+        pb=1.0,
+    )
+    with L.mat_slot(body, "matte"):
+        body.loft([torso.ring(z, segs) for z in torso.z], lambda _k, _i: "mime_white", closed=True, cap_start="mime_white", cap_end="mime_white")
+        L.neck_bridge(body, (0.0, -0.04, top_z - 0.02), 0.090, 0.085, head_c, (1, 1, 1), "mime_skin", head_r=head_r)
+
+    with L.mat_slot(body, "gloss"):
+        body.sphere((0.0, -0.238, hip_z + 0.168), 0.102, 0.044, 0.112, "mime_magenta", segs=12, rings=6)
+        for side in (1, -1):
+            body.sphere((0.230 * side, 0.0, 0.60), 0.112, 0.108, 0.108, "mime_pink_ball", segs=12, rings=7)
+            body.sphere((0.158 * side, 0.0, hip_z + 0.01), 0.106, 0.102, 0.102, "mime_pink_ball", segs=10, rings=6)
+
+    # Slender legs + oversized pink knee joints + dark-blue curled-tip elf shoes
+    for side, tag in ((1, "leg_l"), (-1, "leg_r")):
+        body.tag = tag
+        lx = 0.172 * side
+        with L.mat_slot(body, "matte"):
+            body.limb(
+                [
+                    ((0.158 * side, 0.0, hip_z), 0.048, 0.048),
+                    ((lx * 1.10, -0.04, 0.19), 0.042, 0.042),
+                    ((lx, 0.0, 0.052), 0.042, 0.042),
+                ],
+                "mime_skin",
+                segs=8,
+            )
+            body.sphere((lx, -0.056, 0.048), 0.068, 0.112, 0.048, "mime_blue", segs=10, rings=6)
+            curl_pts = [
+                Vector((lx, -0.125, 0.046)),
+                Vector((lx, -0.190, 0.070)),
+                Vector((lx, -0.208, 0.122)),
+                Vector((lx, -0.172, 0.148)),
+            ]
+            L.catmull_tube(
+                body,
+                curl_pts,
+                [(0.042, 0.040), (0.032, 0.030), (0.023, 0.022), (0.016, 0.016)],
+                segs=7,
+                samples=2,
+                pal_fn="mime_blue",
+                cap_start="mime_blue",
+                cap_end="mime_blue",
+            )
+            body.sphere((lx, -0.172, 0.148), 0.022, 0.022, 0.022, "mime_blue", segs=7, rings=4)
+        with L.mat_slot(body, "gloss"):
+            body.sphere((lx * 1.10, -0.046, 0.19), 0.064, 0.064, 0.062, "mime_pink_ball", segs=10, rings=6)
+
+    # Slender arms + large expressive white 5-fingered mime gloves in classic invisible-wall stance
+    for side, tag in ((1, "arm_l"), (-1, "arm_r")):
+        body.tag = tag
+        sh = Vector((0.230 * side, 0.0, 0.60))
+        el = Vector((0.375 * side, -0.06, 0.54))
+        wr = Vector((0.365 * side, -0.25, 0.67))
+        with L.mat_slot(body, "matte"):
+            L.catmull_tube(
+                body,
+                [sh, el, wr],
+                [(0.046, 0.046), (0.042, 0.042), (0.044, 0.044)],
+                segs=8,
+                samples=2,
+                pal_fn="mime_skin",
+                cap_start="mime_skin",
+                cap_end="mime_white",
+            )
+            palm_c = wr + Vector((0.0, -0.022, 0.016))
+            body.sphere(wr, 0.052, 0.046, 0.052, "mime_white", segs=8, rings=5)
+            body.sphere(palm_c, 0.074, 0.036, 0.074, "mime_white", segs=10, rings=6)
+            # Thumb
+            th_p0 = palm_c + Vector((-0.050 * side, -0.004, 0.016))
+            th_p1 = palm_c + Vector((-0.095 * side, -0.012, 0.060))
+            body.limb([(th_p0, 0.022, 0.020), (th_p1, 0.018, 0.018)], "mime_white", segs=6, cap_start="mime_white", cap_end="mime_white")
+            body.sphere(th_p1, 0.021, 0.019, 0.021, "mime_white", segs=6, rings=4)
+            # 4 spread white fingers
+            for f_ang in (-0.50, -0.17, 0.17, 0.50):
+                fx = math.sin(f_ang) * 0.066 + 0.008 * side
+                fz = math.cos(f_ang) * 0.066
+                f_p0 = palm_c + Vector((fx * 0.62, -0.004, fz * 0.62))
+                f_p1 = palm_c + Vector((fx * 1.46, -0.012, fz * 1.46))
+                body.limb([(f_p0, 0.020, 0.018), (f_p1, 0.017, 0.017)], "mime_white", segs=6, cap_start="mime_white", cap_end="mime_white")
+                body.sphere(f_p1, 0.019, 0.017, 0.019, "mime_white", segs=6, rings=4)
+
+    bones = [
+        ("Root", None, (0.0, 0.0, 0.12), (0.0, 0.0, hip_z)),
+        ("Body", "Root", (0.0, 0.0, hip_z), (0.0, -0.04, top_z)),
+        ("Head", "Body", (0.0, -0.04, top_z), (0.0, head_c[1], head_c[2] + head_r[2])),
+        ("Tail", "Body", (0.0, 0.16, 0.38), (0.0, 0.30, 0.38)),
+        ("Arm.L", "Body", (0.230, 0.0, 0.60), (0.365, -0.25, 0.67)),
+        ("Arm.R", "Body", (-0.230, 0.0, 0.60), (-0.365, -0.25, 0.67)),
+        ("Leg.L", "Root", (0.158, 0.0, hip_z), (0.172, -0.04, 0.02)),
+        ("Leg.R", "Root", (-0.158, 0.0, hip_z), (-0.172, -0.04, 0.02)),
+    ]
+    L.finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=head_c)
+
+
 OVERHAUL_A_BUILDERS: dict[str, callable] = {
     "magnemitejoe": build_magnemite_overhaul,
     "farfetchdjoe": build_farfetchd_overhaul,
@@ -2325,10 +3061,15 @@ OVERHAUL_A_BUILDERS: dict[str, callable] = {
     "marowakjoe": build_cubone_family_overhaul,
     "hitmonleejoe": build_hitmonlee_overhaul,
     "hitmonchanjoe": build_hitmonchan_overhaul,
+    "koffingjoe": build_koffing_overhaul,
+    "weezingjoe": build_koffing_family_overhaul,
     "rhyhornjoe": build_rhyhorn_overhaul,
     "chanseyjoe": build_chansey_overhaul,
     "tangelajoe": build_tangela_overhaul,
     "kangaskhanjoe": build_kangaskhan_overhaul,
+    "horseajoe": build_horsea_overhaul,
+    "seadrajoe": build_seadra_overhaul,
     "staryujoe": build_starfish_overhaul,
     "starmiejoe": build_starfish_overhaul,
+    "mrmimejoe": build_mrmime_overhaul,
 }

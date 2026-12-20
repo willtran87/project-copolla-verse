@@ -531,6 +531,216 @@ def build_pitcher_v6(spec: dict):
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="plant", face_target=head_c, hover_z=0.06)
 
 
+def build_victreebel(spec: dict):
+    """Dedicated Gen-1 Victreebel (#071): chunky faceted yellow-green pitcher, coral rim, arched lid & side leaf-wings."""
+    head_c = (0.0, -0.136, 0.422)
+    head_r = (0.198, 0.208, 0.190)
+    hx, hy, hz = head_c
+    pal_extra = {
+        "maw": "#321126",
+        "vein": "#9bd277",
+        "fang": "#f4f1e4",
+        "under": "#3b8a40",
+        "stem": "#4c9e44",
+        "spot": "#8ea82b",
+        "lip": "#eba2b2",
+        "coral_hi": "#f4bcc8",
+        "coral_dk": "#cc7187",
+        "leaf": "#52b850",
+        "wing": "#52b850",
+    }
+    col, mat_pal, body, pal = setup_late_creature(
+        spec,
+        pal_extra=pal_extra,
+        face_mode="sculpted",
+        sculpt_c=head_c,
+        sculpt_r=head_r,
+        sculpt_main="main",
+        sculpt_rim=None,
+        sculpt_scale=(0.78, 0.74),
+        sculpt_segs=14,
+        sculpt_rings=8,
+    )
+
+    def _lean_leaf(ctrl, width, pal_top, pal_vein, pal_under, up_hint=(0, 0, 1), thick=0.020, droop=0.36, w_peak=0.42, n_veins=2, samples=3):
+        pts = core.catmull([V(p) for p in ctrl], samples=samples)
+        m = len(pts)
+        expo = math.log(0.5) / math.log(max(0.05, min(0.95, w_peak)))
+
+        def w_of(t):
+            if t > 0.985:
+                return 0.008
+            base = math.sin(math.pi * (t ** expo)) ** 0.78
+            return max(0.010, width * (0.10 + 0.90 * base))
+
+        frames = []
+        rings = []
+        for i, p in enumerate(pts):
+            t = i / max(1, m - 1)
+            tan = pts[min(i + 1, m - 1)] - pts[max(i - 1, 0)]
+            u, v = core.ortho_frame(tan, V(up_hint))
+            hw = w_of(t) * 0.5
+            frames.append((p, u, v, hw))
+            d = droop * hw
+            rings.append([
+                p + u * (-hw) + v * (-d),
+                p + u * (-0.48 * hw) + v * (-d * 0.30 + thick * 0.55),
+                p + u * (-0.10 * hw) + v * (thick * 1.05),
+                p + u * (0.10 * hw) + v * (thick * 1.05),
+                p + u * (0.48 * hw) + v * (-d * 0.30 + thick * 0.55),
+                p + u * hw + v * (-d),
+                p + u * (0.45 * hw) + v * (-d * 0.38 - thick * 0.50),
+                p + v * (-thick * 0.85),
+                p + u * (-0.45 * hw) + v * (-d * 0.38 - thick * 0.50),
+            ])
+
+        def _pfn(_k, idx):
+            if idx in (2, 3):
+                return pal_vein
+            if idx in (6, 7, 8):
+                return pal_under
+            return pal_top
+
+        body.loft(rings, _pfn, cap_start=pal_top, cap_end=pal_top)
+        if n_veins > 0:
+            def _surf(t, s):
+                idx = max(0, min(m - 1, int(round(t * (m - 1)))))
+                p, u, v, hw = frames[idx]
+                d = droop * hw
+                h = float(np.interp(abs(s), [0.0, 0.10, 0.48, 1.0], [thick * 1.05, thick * 1.05, -d * 0.30 + thick * 0.55, -d]))
+                return p + u * (s * hw) + v * (h + 0.004)
+
+            for j in range(n_veins):
+                t0 = 0.22 + 0.48 * j / max(1, n_veins)
+                t1 = min(0.90, t0 + 0.22)
+                for s_side in (-1.0, 1.0):
+                    pa = _surf(t0, 0.0)
+                    pb = _surf((t0 + t1) * 0.5, s_side * 0.45)
+                    pc = _surf(t1, s_side * 0.82)
+                    catmull_tube(body, [pa, pb, pc], [(0.006, 0.006), (0.005, 0.005), (0.003, 0.003)], segs=4, samples=1, pal_fn=pal_vein, cap_start=pal_vein, cap_end=pal_vein)
+
+    # ---- Chunky plump yellow-green pitcher body (16 segs x 9 rings for crisp low-poly facets)
+    segs = 16
+    keys = [
+        (0.05, 0.04, 0.17, 0.16, 0.17),
+        (0.13, 0.03, 0.34, 0.30, 0.32),
+        (0.23, 0.01, 0.40, 0.34, 0.36),
+        (0.34, -0.02, 0.36, 0.30, 0.32),
+        (0.44, -0.03, 0.30, 0.25, 0.27),
+        (0.54, -0.03, 0.26, 0.22, 0.23),
+        (0.64, -0.02, 0.24, 0.21, 0.22),
+        (0.73, -0.01, 0.25, 0.23, 0.23),
+        (0.78, -0.01, 0.23, 0.21, 0.21),
+    ]
+    sec = core.Sec(keys, pf=1.0, pb=1.0)
+    zs = [k[0] for k in keys]
+    tag_split = 0.29
+
+    def bell_tag(k, _n):
+        return "body" if zs[min(k, len(zs) - 1)] < tag_split else "head"
+
+    with mat_slot(body, "matte"):
+        loft_tagged(body, [sec.ring(z, segs) for z in zs], "main", bell_tag, cap_start="main", cap_end="maw")
+
+    # ---- Thick sculpted rounded pink-coral pitcher rim collar curving cleanly around top opening
+    body.tag = "head"
+    mc = V((0.0, -0.015, 0.770))
+    axis = V((0.0, -0.50, 0.866))
+    a_n = axis.normalized()
+    lrx, lry = 0.310, 0.270
+    prof = [
+        (-0.065, lrx * 0.74, lry * 0.74),
+        (-0.012, lrx * 0.84, lry * 0.84),
+        (0.034, lrx * 0.98, lry * 0.98),
+        (0.075, lrx * 1.09, lry * 1.09),
+        (0.108, lrx * 1.06, lry * 1.06),
+        (0.114, lrx * 0.92, lry * 0.92),
+        (0.092, lrx * 0.78, lry * 0.78),
+        (0.042, lrx * 0.66, lry * 0.66),
+        (-0.025, lrx * 0.56, lry * 0.56),
+    ]
+    band_pal = ["main", "coral_dk", "lip", "coral_hi", "lip", "coral_dk", "maw", "maw"]
+    lathe(body, mc, axis, prof, lambda k, _i: band_pal[k], segs=16, cap_start="main", cap_end="maw")
+    u_ax, v_ax = core.ortho_frame(a_n, V((0, 0, 1)))
+    with mat_slot(body, "matte"):
+        body.sphere(mc + a_n * 0.020 + V((0, 0, -0.01)), lrx * 0.40, lry * 0.24, lry * 0.24, "lip", segs=8, rings=4)
+    for i in (-1, 1):
+        ang = math.pi * (0.5 + 0.24 * i)
+        bp = mc + a_n * 0.078 + u_ax * (lrx * 0.76 * math.cos(ang)) + v_ax * (lry * 0.76 * math.sin(ang))
+        tp = bp + a_n * 0.01 - (u_ax * math.cos(ang) * lrx + v_ax * math.sin(ang) * lry).normalized() * 0.062
+        with mat_slot(body, "gloss"):
+            body.cone(bp, tp, 0.021, "fang", segs=5)
+
+    # ---- Clean flush darker olive-green patches on pitcher sides & back (ang=0 is +Y back; clear of front face)
+    patch_specs = [
+        (-0.85, 0.20, 0.072), (0.85, 0.20, 0.072),
+        (-1.45, 0.26, 0.068), (1.45, 0.26, 0.068),
+        (-2.10, 0.19, 0.064), (2.10, 0.19, 0.064),
+        (-1.30, 0.52, 0.062), (1.30, 0.52, 0.062),
+        (0.0, 0.24, 0.076), (0.0, 0.56, 0.068),
+    ]
+    for ang, zz, rad in patch_specs:
+        cy, rx, ryf, ryb = sec.at(zz)
+        px = rx * math.sin(ang)
+        py = cy + (ryf if math.cos(ang) < 0 else ryb) * math.cos(ang)
+        nrm = V((px, py - cy, 0.0))
+        nrm = nrm.normalized() if nrm.length > 1e-5 else V((0, 1, 0))
+        pos = V((px, py, zz)) - nrm * 0.018
+        body.tag = "body" if zz < tag_split else "head"
+        u_p = V((-nrm.y, nrm.x, 0.0)).normalized()
+        v_p = V((0.0, 0.0, 1.0))
+        ring_a = [pos - nrm * 0.012 + u_p * (rad * math.cos(a)) + v_p * (rad * 0.85 * math.sin(a)) for a in [2.0 * math.pi * k / 8.0 for k in range(8)]]
+        ring_b = [pos + nrm * 0.012 + u_p * (rad * 0.78 * math.cos(a)) + v_p * (rad * 0.68 * math.sin(a)) for a in [2.0 * math.pi * k / 8.0 for k in range(8)]]
+        with mat_slot(body, "matte"):
+            body.loft([ring_a, ring_b], "spot", closed=True, cap_start="spot", cap_end="spot")
+
+    # ---- Sculpted overhanging green leaf-lid arching over mouth
+    body.tag = "head"
+    with mat_slot(body, "matte"):
+        body.sphere((0.0, 0.19, 0.72), 0.058, 0.058, 0.054, "under", segs=8, rings=4)
+        lid_stem = [(0.0, 0.19, 0.72), (0.0, 0.24, 0.90), (0.0, 0.14, 1.04), (0.0, -0.02, 1.06)]
+        catmull_tube(body, lid_stem, [(0.042, 0.042), (0.034, 0.034), (0.028, 0.028), (0.018, 0.018)], segs=7, samples=3, pal_fn="stem", cap_start="stem", cap_end="stem")
+        _lean_leaf(
+            [(0.0, 0.04, 1.03), (0.0, -0.10, 1.11), (0.0, -0.28, 1.06), (0.0, -0.43, 0.94)],
+            0.58, "leaf", "vein", "under", up_hint=(0, -0.35, 1), thick=0.024, droop=0.40, w_peak=0.42, n_veins=3, samples=3,
+        )
+        for sx, sy, sz in ((-0.11, -0.16, 1.09), (0.11, -0.16, 1.09), (0.0, -0.28, 1.06)):
+            body.sphere((sx, sy, sz), 0.034, 0.034, 0.014, "spot", segs=7, rings=3)
+
+    # ---- Gracefully angled pointed green leaf-wings cleanly seated into pitcher sides
+    for side, tag in ((1, "arm_l"), (-1, "arm_r")):
+        body.tag = "body"
+        with mat_slot(body, "matte"):
+            body.sphere((0.31 * side, 0.0, 0.29), 0.064, 0.060, 0.060, "under", segs=8, rings=4)
+        body.tag = tag
+        ctrl = [(0.29 * side, 0.0, 0.29), (0.50 * side, -0.02, 0.36), (0.69 * side, -0.02, 0.48), (0.83 * side, 0.02, 0.60)]
+        with mat_slot(body, "matte"):
+            _lean_leaf(ctrl, 0.35, "leaf", "vein", "under", up_hint=(0.28 * side, -0.92, 0.36), thick=0.019, droop=0.34, w_peak=0.40, n_veins=3, samples=3)
+            catmull_tube(body, ctrl, [(0.022, 0.018), (0.016, 0.014), (0.011, 0.010), (0.005, 0.005)], segs=6, samples=2, pal_fn="vein", cap_start="vein", cap_end="vein")
+
+    # ---- Graceful curling green vine-tail anchored smoothly to back of pitcher
+    body.tag = "tail"
+    with mat_slot(body, "matte"):
+        body.sphere((0.0, 0.25, 0.20), 0.056, 0.056, 0.052, "under", segs=8, rings=4)
+        vine = [(0.0, 0.25, 0.20), (0.0, 0.46, 0.18), (0.0, 0.60, 0.30), (0.0, 0.56, 0.48), (0.0, 0.44, 0.58), (0.0, 0.50, 0.70)]
+        rad = [(0.036, 0.036), (0.030, 0.030), (0.024, 0.024), (0.019, 0.019), (0.015, 0.015), (0.011, 0.011)]
+        catmull_tube(body, vine, rad, segs=8, samples=4, pal_fn="stem", cap_start="stem", cap_end="stem")
+        tip = V(vine[-1])
+        _lean_leaf([tip, tip + V((0.0, -0.02, 0.09)), tip + V((0.0, -0.05, 0.20))], 0.19, "leaf", "vein", "under", up_hint=(0, -1, 0.3), thick=0.014, droop=0.25, n_veins=2, samples=2)
+
+    bones = [
+        ("Root", None, (0.0, 0.0, 0.06), (0.0, 0.0, 0.26)),
+        ("Body", "Root", (0.0, 0.0, 0.26), (0.0, 0.0, hz)),
+        ("Head", "Body", (0.0, hy, hz), (0.0, hy, 0.88)),
+        ("Tail", "Body", (0.0, 0.25, 0.20), (0.0, 0.44, 0.42)),
+        ("Arm.L", "Body", (0.28, 0.0, 0.29), (0.76, 0.0, 0.54)),
+        ("Arm.R", "Body", (-0.28, 0.0, 0.29), (-0.76, 0.0, 0.54)),
+        ("Leg.L", "Root", (0.12, 0.0, 0.14), (0.12, -0.04, 0.05)),
+        ("Leg.R", "Root", (-0.12, 0.0, 0.14), (-0.12, -0.04, 0.05)),
+    ]
+    finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="plant", face_target=head_c, hover_z=0.06)
+
+
 # --------------------------------------------------------------------------------------
 # Tentacool & Tentacruel
 # --------------------------------------------------------------------------------------
@@ -761,110 +971,110 @@ def build_tentacruel_v6(spec: dict):
 # Graveler -- 4 rocky arms, craggy layered rock-plate torso, heavy stone brow, stubby legs
 # --------------------------------------------------------------------------------------
 def build_graveler_v6(spec: dict):
-    flush_c = (0.0, 0.02, 0.46)
-    flush_r = (0.280, 0.280, 0.260)
+    flush_c = (0.0, 0.01, 0.47)
+    flush_r = (0.310, 0.295, 0.285)
     col, mat_pal, body, pal = setup_late_creature(
         spec,
-        pal_extra={"rock_lt": "#b4a386", "rock_dk": "#6e604a"},
+        pal_extra={"rock_mid": "#949087", "rock_lt": "#bcb7ac", "rock_dk": "#5c5953"},
         face_mode="flush",
         flush_c=flush_c,
         flush_r=flush_r,
-        flush_scale=(0.64, 0.56),
+        flush_scale=(0.66, 0.58),
         flush_tag="body",
-        flush_protrude=0.010,
+        flush_protrude=0.012,
     )
     body.tag = "body"
     with mat_slot(body, "matte"):
-        # Crisp angular faceted craggy granite boulder torso
-        body.sphere((0.0, 0.02, 0.46), 0.310, 0.280, 0.290, "main", segs=10, rings=6)
-        # Angular layered granite rock-plates on crown, shoulders, flanks, and back (strictly symmetric)
+        # Chiseled 14-seg x 8-ring craggy cool-granite boulder torso matching bouldajoe & onixjoe craft!
+        body.sphere((0.0, 0.01, 0.47), 0.325, 0.295, 0.305, "rock_mid", segs=14, rings=8)
+        # Layered symmetric beveled granite rock slabs across crown, shoulders, flanks, and back
         for px, py, pz, rx, ry, rz, pk in (
-            (0.0, 0.06, 0.72, 0.21, 0.17, 0.11, "rock_lt"),
-            (0.0, 0.18, 0.62, 0.22, 0.15, 0.13, "rock_lt"),
-            (0.19, 0.11, 0.53, 0.15, 0.14, 0.15, "rock_dk"),
-            (-0.19, 0.11, 0.53, 0.15, 0.14, 0.15, "rock_dk"),
-            (0.16, 0.18, 0.36, 0.16, 0.14, 0.13, "rock_dk"),
-            (-0.16, 0.18, 0.36, 0.16, 0.14, 0.13, "rock_dk"),
-            (0.0, 0.20, 0.32, 0.23, 0.15, 0.12, "main"),
-            (0.24, -0.02, 0.44, 0.10, 0.13, 0.14, "rock_lt"),
-            (-0.24, -0.02, 0.44, 0.10, 0.13, 0.14, "rock_lt"),
+            (0.0, 0.06, 0.74, 0.22, 0.18, 0.115, "rock_lt"),
+            (0.0, 0.19, 0.64, 0.24, 0.16, 0.135, "rock_lt"),
+            (0.21, 0.11, 0.55, 0.16, 0.15, 0.155, "rock_dk"),
+            (-0.21, 0.11, 0.55, 0.16, 0.15, 0.155, "rock_dk"),
+            (0.18, 0.19, 0.37, 0.17, 0.15, 0.135, "rock_dk"),
+            (-0.18, 0.19, 0.37, 0.17, 0.15, 0.135, "rock_dk"),
+            (0.0, 0.22, 0.33, 0.25, 0.16, 0.130, "rock_mid"),
+            (0.26, -0.02, 0.45, 0.11, 0.14, 0.150, "rock_lt"),
+            (-0.26, -0.02, 0.45, 0.11, 0.14, 0.150, "rock_lt"),
         ):
-            body.sphere((px, py, pz), rx, ry, rz, pk, segs=6, rings=3)
+            body.sphere((px, py, pz), rx, ry, rz, pk, segs=8, rings=4)
 
-        # Heavy overhanging craggy stone brow ridge (clear above Joe's eyes)
-        body.sphere((0.0, -0.195, 0.640), 0.105, 0.070, 0.048, "main", segs=6, rings=3)
+        # Heavy overhanging craggy granite brow ridge cleanly above Joe's eyes (zero face clip!)
+        body.sphere((0.0, -0.210, 0.665), 0.115, 0.072, 0.050, "rock_mid", segs=8, rings=4)
         for side in (1, -1):
-            body.sphere((0.092 * side, -0.185, 0.628), 0.088, 0.068, 0.046, "rock_lt", segs=6, rings=3)
-            body.sphere((0.175 * side, -0.135, 0.642), 0.076, 0.058, 0.044, "main", segs=6, rings=3)
-            body.sphere((0.075 * side, -0.125, 0.692), 0.072, 0.058, 0.050, "rock_lt", segs=6, rings=3)
+            body.sphere((0.105 * side, -0.200, 0.655), 0.095, 0.070, 0.048, "rock_lt", segs=8, rings=4)
+            body.sphere((0.195 * side, -0.145, 0.668), 0.082, 0.062, 0.048, "rock_mid", segs=8, rings=4)
+            body.sphere((0.085 * side, -0.130, 0.720), 0.080, 0.062, 0.054, "rock_lt", segs=8, rings=4)
 
-    # 4 rocky arms: 2 thick outward brawling boulder arms + 2 smaller folded rock arms tucked across front chest
+    # 4 muscular granite arms: 2 big outer brawling boulder arms + 2 tucked lower chest rock arms
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
-        # Upper shoulder rock socket collar (tagged body so limb-seating sees deep socket seating)
         body.tag = "body"
-        sh = V((0.24 * side, 0.0, 0.54))
+        sh = V((0.26 * side, 0.0, 0.55))
         with mat_slot(body, "matte"):
-            body.sphere(sh, 0.125, 0.118, 0.112, "rock_dk", segs=6, rings=4)
+            body.sphere(sh, 0.132, 0.124, 0.118, "rock_dk", segs=8, rings=5)
 
         body.tag = tag
-        el = V((0.48 * side, -0.05, 0.45))
-        wr = V((0.46 * side, -0.24, 0.37))
+        el = V((0.52 * side, -0.06, 0.46))
+        wr = V((0.49 * side, -0.27, 0.38))
         with mat_slot(body, "matte"):
-            body.sphere(sh + V((0.02 * side, 0.0, 0.0)), 0.112, 0.108, 0.104, "rock_lt", segs=6, rings=4)
+            body.sphere(sh + V((0.02 * side, 0.0, 0.0)), 0.118, 0.112, 0.108, "rock_lt", segs=8, rings=5)
             catmull_tube(
                 body,
                 [sh, el, wr],
-                [(0.096, 0.092), (0.088, 0.084), (0.080, 0.076)],
-                segs=6,
+                [(0.104, 0.098), (0.094, 0.088), (0.084, 0.078)],
+                segs=8,
                 samples=2,
-                pal_fn="main",
-                cap_start="main",
+                pal_fn="rock_mid",
+                cap_start="rock_mid",
                 cap_end="rock_dk",
             )
-            fist_c = wr + V((0.0, -0.045, 0.0))
-            body.sphere(fist_c, 0.126, 0.126, 0.114, "rock_lt", segs=6, rings=4)
-            # Chunky faceted boulder knuckles
-            for kz, kr in ((-0.045, 0.046), (0.0, 0.050), (0.045, 0.044)):
-                body.sphere(fist_c + V((-0.072 * side, -0.068, kz)), kr, kr * 0.92, kr * 0.88, "rock_dk", segs=5, rings=3)
+            fist_c = wr + V((0.0, -0.050, 0.0))
+            body.sphere(fist_c, 0.134, 0.132, 0.120, "rock_lt", segs=8, rings=5)
+            # Crisp sculpted faceted granite knuckles + opposing thumb
+            for kz, kr in ((-0.048, 0.048), (0.0, 0.052), (0.048, 0.046)):
+                body.sphere(fist_c + V((-0.076 * side, -0.072, kz)), kr, kr * 0.92, kr * 0.88, "rock_dk", segs=6, rings=4)
+            body.sphere(fist_c + V((-0.055 * side, -0.025, 0.082)), 0.046, 0.044, 0.040, "rock_mid", segs=6, rings=4)
 
-        # Lower folded rock arms tucked cleanly across the front chest (4 articulated rocky arms total)
+        # Lower folded rock arms tucked cleanly across front chest (strictly symmetric & seated!)
         body.tag = "body"
-        sh2 = V((0.23 * side, -0.05, 0.34))
-        el2 = V((0.31 * side, -0.19, 0.25))
-        wr2 = V((0.125 * side, -0.285, 0.26))
+        sh2 = V((0.25 * side, -0.05, 0.34))
+        el2 = V((0.34 * side, -0.20, 0.25))
+        wr2 = V((0.145 * side, -0.310, 0.26))
         with mat_slot(body, "matte"):
-            body.sphere(sh2, 0.086, 0.080, 0.076, "rock_dk", segs=6, rings=4)
+            body.sphere(sh2, 0.090, 0.084, 0.080, "rock_dk", segs=8, rings=4)
             catmull_tube(
                 body,
                 [sh2, el2, wr2],
-                [(0.072, 0.068), (0.078, 0.072), (0.070, 0.064)],
-                segs=6,
+                [(0.076, 0.072), (0.082, 0.076), (0.074, 0.068)],
+                segs=8,
                 samples=2,
-                pal_fn="main",
+                pal_fn="rock_mid",
                 cap_start="rock_dk",
                 cap_end="rock_lt",
             )
-            body.sphere(wr2, 0.082, 0.074, 0.068, "rock_lt", segs=6, rings=4)
+            body.sphere(wr2, 0.086, 0.078, 0.072, "rock_lt", segs=8, rings=4)
             for fz in (-0.028, 0.0, 0.028):
-                body.sphere(wr2 + V((-0.046 * side, -0.024, fz)), 0.034, 0.032, 0.026, "rock_dk", segs=5, rings=3)
+                body.sphere(wr2 + V((-0.048 * side, -0.026, fz)), 0.036, 0.034, 0.028, "rock_dk", segs=6, rings=3)
 
-    # Sturdy seated craggy legs with hip rock-socket collars
+    # Sturdy seated craggy granite legs & rock-claw feet
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
         with mat_slot(body, "matte"):
-            body.sphere((0.165 * side, 0.0, 0.23), 0.105, 0.105, 0.092, "rock_dk", segs=6, rings=4)
+            body.sphere((0.175 * side, 0.0, 0.23), 0.112, 0.112, 0.096, "rock_dk", segs=8, rings=5)
         body.tag = tag
-        biped_leg(body, side, tag, 0.165, 0.22, 0.094, 0.068, "rock_dk", "main", pal_claw="rock_lt", claw_count=3, foot_size=(0.122, 0.168, 0.056))
+        biped_leg(body, side, tag, 0.175, 0.22, 0.098, 0.072, "rock_dk", "rock_mid", pal_claw="rock_lt", claw_count=3, foot_size=(0.128, 0.176, 0.058))
 
     bones = [
-        ("Root", None, (0.0, 0.02, 0.18), (0.0, 0.0, 0.30)),
-        ("Body", "Root", (0.0, 0.0, 0.30), (0.0, -0.02, 0.68)),
-        ("Head", "Body", (0.0, -0.02, 0.68), (0.0, -0.04, 0.76)),
-        ("Tail", "Root", (0.0, 0.20, 0.28), (0.0, 0.28, 0.26)),
-        ("Arm.L", "Body", (0.24, 0.0, 0.54), (0.44, -0.24, 0.36)),
-        ("Arm.R", "Body", (-0.24, 0.0, 0.54), (-0.44, -0.24, 0.36)),
-        ("Leg.L", "Root", (0.165, 0.0, 0.22), (0.165, -0.06, 0.02)),
-        ("Leg.R", "Root", (-0.165, 0.0, 0.22), (-0.165, -0.06, 0.02)),
+        ("Root", None, (0.0, 0.01, 0.18), (0.0, 0.0, 0.30)),
+        ("Body", "Root", (0.0, 0.0, 0.30), (0.0, -0.02, 0.70)),
+        ("Head", "Body", (0.0, -0.02, 0.70), (0.0, -0.04, 0.78)),
+        ("Tail", "Root", (0.0, 0.22, 0.28), (0.0, 0.30, 0.26)),
+        ("Arm.L", "Body", (0.26, 0.0, 0.55), (0.48, -0.27, 0.38)),
+        ("Arm.R", "Body", (-0.26, 0.0, 0.55), (-0.48, -0.27, 0.38)),
+        ("Leg.L", "Root", (0.175, 0.0, 0.22), (0.175, -0.06, 0.02)),
+        ("Leg.R", "Root", (-0.175, 0.0, 0.22), (-0.175, -0.06, 0.02)),
     ]
     finish_late_creature(spec, col, mat_pal, body, bones, anim_kind="biped", face_target=flush_c)
 
@@ -1377,7 +1587,7 @@ def build_rapidash_v6(spec: dict):
 CUSTOM_BUILDERS = {
     "bellsproutjoe": build_bellsprout_v6,
     "weepinbelljoe": build_pitcher_v6,
-    "victreebeljoe": build_pitcher_v6,
+    "victreebeljoe": build_victreebel,
     "tentacooljoe": build_tentacool_v6,
     "tentacrueljoe": build_tentacruel_v6,
     "gravelerjoe": build_graveler_v6,

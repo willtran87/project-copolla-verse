@@ -1086,25 +1086,25 @@ def build_clefairyjoe():
         base_override="#ffffff",
     )
 
-    # Plump rosy-pink moon-fairy body (matching v18 Clefable quality with cute Clefairy proportions)
+    # Plump rosy-pink moon-fairy body in crisp flat-shaded low-poly facets (14 segs x 8 rings)
     body.tag = "body"
-    body.sphere(blob_c, blob_r[0], blob_r[1], blob_r[2], "pink", segs=18, rings=10)
+    body.sphere(blob_c, blob_r[0], blob_r[1], blob_r[2], "pink", segs=14, rings=8)
     # Soft pear-belly swell low on the torso (stays behind/below Joe's flush face plate)
-    body.sphere((0.0, 0.030, 0.250), 0.312, 0.268, 0.210, "pink", segs=16, rings=8)
+    body.sphere((0.0, 0.028, 0.255), 0.315, 0.268, 0.205, "pink", segs=14, rings=7)
 
-    # Deeply rooted taller brown-tipped pointed ears angled outward
+    # Deeply rooted pointed pink ears with crisp dark-brown tips angled smoothly outward
     for side in (1, -1):
-        e_base = Vector((0.128 * side, 0.002, 0.575))
-        e_low = Vector((0.222 * side, 0.012, 0.692))
-        e_mid = Vector((0.308 * side, 0.022, 0.800))
-        e_hi = Vector((0.382 * side, 0.034, 0.888))
-        e_tip = Vector((0.438 * side, 0.046, 0.952))
+        e_base = Vector((0.125 * side, 0.002, 0.565))
+        e_low = Vector((0.205 * side, 0.010, 0.675))
+        e_mid = Vector((0.278 * side, 0.018, 0.775))
+        e_hi = Vector((0.335 * side, 0.026, 0.855))
+        e_tip = Vector((0.380 * side, 0.032, 0.910))
         eu, ev = core.ortho_frame(e_tip - e_base, Vector((0.0, -1.0, 0.0)))
         e_rings = [
-            core.axis_ring(e_base, eu, ev, 0.178, 0.108, 8),
-            core.axis_ring(e_low, eu, ev, 0.140, 0.084, 8),
-            core.axis_ring(e_mid, eu, ev, 0.102, 0.062, 8),
-            core.axis_ring(e_hi, eu, ev, 0.056, 0.038, 8),
+            core.axis_ring(e_base, eu, ev, 0.158, 0.096, 8),
+            core.axis_ring(e_low, eu, ev, 0.126, 0.076, 8),
+            core.axis_ring(e_mid, eu, ev, 0.088, 0.056, 8),
+            core.axis_ring(e_hi, eu, ev, 0.048, 0.034, 8),
         ]
 
         def _ear_pal(k, i, eb=e_base, ring0=e_rings[0]):
@@ -1117,22 +1117,22 @@ def build_clefairyjoe():
         e_vr = body.loft(e_rings, _ear_pal, closed=True, cap_start="pink")
         body.fan(e_vr[-1], e_tip, "ear_dark", closed=True, flip=False)
 
-    # Lush swirled pink forelock curl (deeply rooted on brow, clear of Joe's face)
+    # Cute swirled pink forelock curl deeply rooted on crown above Joe's brow
     body.tag = "body"
     curl_pts = []
-    n_c = 13
+    n_c = 10
     for k in range(n_c):
-        a = math.radians(220.0 - 440.0 * k / (n_c - 1))
-        rr = 0.092 - 0.062 * k / (n_c - 1)
+        a = math.radians(220.0 - 420.0 * k / (n_c - 1))
+        rr = 0.086 - 0.056 * k / (n_c - 1)
         curl_pts.append(
             (
-                (rr * math.cos(a) - 0.006, -0.132 - 0.004 * k, 0.768 + rr * math.sin(a)),
-                0.048 - 0.022 * k / (n_c - 1),
-                0.048 - 0.022 * k / (n_c - 1),
+                (rr * math.cos(a) - 0.006, -0.128 - 0.004 * k, 0.758 + rr * math.sin(a)),
+                0.046 - 0.020 * k / (n_c - 1),
+                0.046 - 0.020 * k / (n_c - 1),
             )
         )
     body.limb(
-        [((0.0, -0.075, 0.625), 0.074, 0.074), ((-0.050, -0.120, 0.698), 0.060, 0.060)] + curl_pts,
+        [((0.0, -0.072, 0.620), 0.070, 0.070), ((-0.046, -0.115, 0.692), 0.058, 0.058)] + curl_pts,
         "pink_hi",
         segs=8,
         cap_start="pink_hi",
@@ -1140,34 +1140,34 @@ def build_clefairyjoe():
         smooth_path=True,
     )
 
-    # Cute dark-tipped 3-lobed scalloped fairy wings seated cleanly on its back
+    # Dainty rounded scalloped pink fairy wings tucked cleanly behind the shoulders (NOT spiky side flaps!)
     for side, tag in ((1, "wing_l"), (-1, "wing_r")):
         body.tag = tag
-        w_root = Vector((0.125 * side, 0.195, 0.48))
-        body.sphere(w_root, 0.085, 0.050, 0.110, "pink_dk", segs=8, rings=5)
+        w_root = Vector((0.125 * side, 0.215, 0.465))
+        body.sphere(w_root, 0.076, 0.048, 0.095, "pink_dk", segs=8, rings=5)
         for lx, ly, lz, w_mid, w_tip in (
-            (0.38 * side, 0.255, 0.67, 0.106, 0.056),
-            (0.49 * side, 0.270, 0.51, 0.116, 0.060),
-            (0.37 * side, 0.250, 0.35, 0.098, 0.050),
+            (0.245 * side, 0.305, 0.585, 0.076, 0.048),
+            (0.295 * side, 0.325, 0.475, 0.084, 0.052),
+            (0.235 * side, 0.295, 0.375, 0.070, 0.042),
         ):
-            p_mid = Vector((lx * 0.72, ly - 0.015, lz * 0.96 + 0.02))
+            p_mid = Vector((lx * 0.76, ly - 0.020, lz * 0.98 + 0.01))
             p_hi = Vector((lx, ly, lz))
-            p_tip = Vector((lx * 1.15, ly + 0.014, lz + (lz - 0.48) * 0.18))
+            p_tip = Vector((lx * 1.07, ly + 0.016, lz + (lz - 0.47) * 0.12))
             wu, wv = core.ortho_frame(p_tip - w_root, Vector((0.0, -1.0, 0.0)))
             w_rings = [
-                core.axis_ring(w_root, wu, wv, 0.052, 0.026, 6),
+                core.axis_ring(w_root, wu, wv, 0.048, 0.026, 6),
                 core.axis_ring(p_mid, wu, wv, w_mid, 0.024, 6),
-                core.axis_ring(p_hi, wu, wv, w_tip, 0.018, 6),
+                core.axis_ring(p_hi, wu, wv, w_tip, 0.020, 6),
             ]
             w_vr = body.loft(
                 w_rings,
-                lambda k, i: "ear_brn" if k >= 2 else ("pink_dk" if k == 0 else "pink_hi"),
+                lambda k, _i: "pink_dk" if k >= 2 else ("pink_dk" if k == 0 else "pink_hi"),
                 closed=True,
                 cap_start="pink_dk",
             )
-            body.fan(w_vr[-1], p_tip, "ear_dark", closed=True, flip=False)
+            body.fan(w_vr[-1], p_tip, "pink_dk", closed=True, flip=False)
 
-    # Big curled puffy fairy tail rooted deeply at rear (strictly symmetric in X)
+    # Big curled puffy snail-shell fairy tail rooted deeply at rear (strictly symmetric in X)
     body.tag = "tail"
     body.tail(
         [
@@ -1179,50 +1179,50 @@ def build_clefairyjoe():
             ((0.0, 0.35, 0.43), 0.044, 0.044),
         ],
         "pink",
-        segs=10,
+        segs=8,
         cap_start="pink",
         cap_end="pink_hi",
         smooth_path=True,
     )
 
-    # Shapely seated arms deeply rooted in shoulder sockets, with 3-fingered hands
+    # Plump welcoming arms deeply rooted in shoulder sockets, with soft 3-fingered hands
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = tag
         body.limb(
             [
-                ((0.21 * side, -0.01, 0.44), 0.104, 0.098),
-                ((0.34 * side, -0.05, 0.47), 0.086, 0.082),
-                ((0.42 * side, -0.09, 0.51), 0.072, 0.070),
-                ((0.455 * side, -0.115, 0.555), 0.064, 0.062),
+                ((0.21 * side, -0.01, 0.43), 0.102, 0.096),
+                ((0.33 * side, -0.05, 0.46), 0.084, 0.080),
+                ((0.41 * side, -0.09, 0.50), 0.070, 0.068),
+                ((0.445 * side, -0.115, 0.545), 0.062, 0.060),
             ],
             "pink",
-            segs=10,
+            segs=8,
             cap_start="pink",
             cap_end="pink_hi",
             smooth_path=True,
         )
-        body.sphere((0.462 * side, -0.122, 0.564), 0.070, 0.066, 0.068, "pink_hi", segs=10, rings=6)
-        for fx, fz in ((-0.022, 0.048), (0.014, 0.055), (0.044, 0.025)):
-            body.sphere(((0.462 + fx) * side, -0.128, 0.564 + fz), 0.021, 0.019, 0.021, "nail", segs=6, rings=4)
+        body.sphere((0.452 * side, -0.122, 0.554), 0.068, 0.064, 0.066, "pink_hi", segs=8, rings=5)
+        for fx, fz in ((-0.022, 0.046), (0.014, 0.052), (0.042, 0.024)):
+            body.sphere(((0.452 + fx) * side, -0.128, 0.554 + fz), 0.020, 0.018, 0.020, "nail", segs=5, rings=3)
 
-    # Shapely seated legs and padded 2-toed feet planted at Z >= 0
+    # Plump seated legs and padded 2-toed feet planted at Z >= 0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = tag
-        body.sphere((0.135 * side, -0.01, 0.185), 0.112, 0.106, 0.098, "pink", segs=10, rings=6)
+        body.sphere((0.135 * side, -0.01, 0.185), 0.110, 0.104, 0.096, "pink", segs=8, rings=5)
         body.limb(
             [
-                ((0.135 * side, -0.01, 0.195), 0.104, 0.100),
-                ((0.140 * side, -0.02, 0.105), 0.094, 0.092),
-                ((0.142 * side, -0.03, 0.042), 0.092, 0.096),
+                ((0.135 * side, -0.01, 0.195), 0.102, 0.098),
+                ((0.140 * side, -0.02, 0.105), 0.092, 0.090),
+                ((0.142 * side, -0.03, 0.042), 0.090, 0.094),
             ],
             "pink",
-            segs=10,
+            segs=8,
             cap_start="pink",
             cap_end="pink_dk",
         )
-        body.sphere((0.142 * side, -0.050, 0.040), 0.094, 0.112, 0.040, "pink_dk", segs=10, rings=6)
+        body.sphere((0.142 * side, -0.050, 0.040), 0.092, 0.110, 0.040, "pink_dk", segs=8, rings=5)
         for tx in (-0.028, 0.028):
-            body.sphere((0.142 * side + tx * side, -0.130, 0.032), 0.026, 0.024, 0.022, "nail", segs=6, rings=4)
+            body.sphere((0.142 * side + tx * side, -0.130, 0.032), 0.024, 0.022, 0.020, "nail", segs=5, rings=3)
 
     core.finalize(body, mat_pal, col, seed=1702, jitter=0.016, shade_min=0.78)
 
