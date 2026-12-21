@@ -8,10 +8,11 @@ import { POKERED_MAP_RECTS, POKERED_W, POKERED_H } from '../data/pokeredWorldGri
 import { POKERED_DUNGEON_ORDER } from '../data/pokeredDungeonData.js';
 import { POKERED_INTERIOR_ORDER } from '../data/pokeredInteriorData.js';
 import { POKERED_PARITY_ORDER } from '../data/pokeredParityData.js';
+import { JUICE_DURATIONS } from '../engine/assetLoader.js';
 import './devIndex.css';
 
 const APP_ROOT_PATH = window.location.pathname.replace(
-  /\/dev(?:\/(?:copollamon|models|npcs|items|props|badges|vfx|audio|atlas|interior|world))?(?:\/index\.html)?\/?$/i,
+  /\/dev(?:\/(?:copollamon|models|npcs|items|props|badges|vfx|audio|atlas|interior|world|animations))?(?:\/index\.html)?\/?$/i,
   ''
 );
 
@@ -31,6 +32,8 @@ function escapeHtml(str) {
 const INTERIOR_COUNT =
   POKERED_INTERIOR_ORDER.length + POKERED_DUNGEON_ORDER.length + POKERED_PARITY_ORDER.length;
 const NPC_MODEL_COUNT = 57;
+const ANIMATED_RIG_COUNT = NPC_MODEL_COUNT + SPECIES_LIST.length + 6;
+const JUICE_COUNT = Object.keys(JUICE_DURATIONS).length;
 const TRACK_COUNT = Object.keys(POKERED_MUSIC_DATA).length + 2;
 const townCount = POKERED_MAP_RECTS.filter((m) => !m.id.startsWith('route_')).length;
 const routeCount = POKERED_MAP_RECTS.length - townCount;
@@ -98,6 +101,22 @@ const DEV_TOOLS = [
       { label: 'Sailor Joe', href: 'dev/npcs/?npc=sailor_joe' },
       { label: 'Silph President', href: 'dev/npcs/?npc=silph_president' },
       { label: 'Copycat Joe', href: 'dev/npcs/?npc=copycat_joe' },
+    ],
+  },
+  {
+    route: '/dev/animations',
+    href: 'dev/animations/',
+    title: '3D Animation Studio',
+    count: `${ANIMATED_RIG_COUNT} rigs · ${JUICE_COUNT} juice motions`,
+    desc: `Scrub and inspect every skeletal clip, frame-by-frame timeline, skeleton overlay, procedural battle juice motion, and Joe’s mounted Miracle Cycle, Fishing Rod (cast → wait → bite), and Surfboard rigs across all ${ANIMATED_RIG_COUNT} animated GLBs.`,
+    chips: [
+      { label: 'Joe — Bike Riding', href: 'dev/animations/?preset=joe_bike' },
+      { label: 'Joe — Fishing (Super Rod)', href: 'dev/animations/?preset=joe_fish' },
+      { label: 'Joe — Surfboard', href: 'dev/animations/?preset=joe_surf' },
+      { label: 'Joe — Throw', href: 'dev/animations/?preset=joe_throw' },
+      { label: 'Charijoe Battle Juice', href: 'dev/animations/?category=Copollamon&id=blazojoe' },
+      { label: 'Joeball Wobble', href: 'dev/animations/?category=Items&id=joeball&clip=Wobble' },
+      { label: 'Brock Challenge', href: 'dev/animations/?category=NPCs&id=brock_joe&clip=Challenge' },
     ],
   },
   {

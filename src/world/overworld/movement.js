@@ -14,15 +14,31 @@ import {
   isSolidPokeredTile,
 } from '../../data/pokeredWorldGrid.js';
 import { SEA_Y, getEffectiveGroundHeight, isCutTreeCleared, canWalkAt } from './shared.js';
+import { ROD_VISUAL_PALETTES } from '../../engine/playerProps.js';
+
+export { ROD_VISUAL_PALETTES };
 
 export const movementMethods = {
   setBikeActive(active) {
     this.bikeActive = Boolean(active);
-    if (this.bikeActive && this.surfActive) {
-      this.surfActive = false;
-      this._surfEnteredWater = false;
-      if (this.surfboardMesh) this.surfboardMesh.visible = false;
-      if (this.surfRippleMesh) this.surfRippleMesh.visible = false;
+    if (this.bikeActive) {
+      if (this._fishingState) {
+        this.stopFishingVisual?.();
+      }
+      if (this.surfActive) {
+        this.surfActive = false;
+        this._surfEnteredWater = false;
+        if (this.surfboardMesh) this.surfboardMesh.visible = false;
+        if (this.surfRippleMesh) this.surfRippleMesh.visible = false;
+      }
+    }
+    if (this.bikeMesh) {
+      this.bikeMesh.visible = this.bikeActive && !this.surfActive && !this._fishingState;
+    }
+    if (this.trainer && !this._fishingState) {
+      const idleClip =
+        this.bikeActive && this.trainer.clips?.includes?.('BikeIdle') ? 'BikeIdle' : 'Idle';
+      this.trainer.play(idleClip, { fade: 0.14 });
     }
   },
 
@@ -31,6 +47,7 @@ export const movementMethods = {
     this.surfActive = next;
     if (next) {
       this.bikeActive = false;
+      if (this.bikeMesh) this.bikeMesh.visible = false;
       const curTile = worldToTile(this.trainerPos.x, this.trainerPos.z);
       if (getPokeredTile(curTile.tx, curTile.tz) === TILE_CODES.WATER) {
         this._surfEnteredWater = true;
@@ -69,6 +86,9 @@ export const movementMethods = {
 
     if (this.surfboardMesh) this.surfboardMesh.visible = this.surfActive;
     if (this.surfRippleMesh) this.surfRippleMesh.visible = this.surfActive;
+    if (this.bikeMesh) {
+      this.bikeMesh.visible = this.bikeActive && !this.surfActive && !this._fishingState;
+    }
 
     this.trainerPos.y = getEffectiveGroundHeight(
       this.trainerPos.x,
@@ -81,6 +101,146 @@ export const movementMethods = {
     this._promptKey = '';
     this.currentPrompt = null;
     this._updateInteractionPrompt();
+  },
+
+  _findFishingTarget() {
+    const px = this.trainerPos.x;
+    const pz = this.trainerPos.z;
+    const fx = Math.sin(this.trainerYaw);
+    const fz = Math.cos(this.trainerYaw);
+
+    // 1. Scan straight ahead along Joe's current facing vector
+    for (let dist = 1.6; dist <= 3.6 + 1e-6; dist += 0.4) {
+      const wx = px + fx * dist;
+      const wz = pz + fz * dist;
+      const wt = worldToTile(wx, wz);
+      if (getPokeredTile(wt.tx, wt.tz) === TILE_CODES.WATER) {
+        const targetDist = Math.max(2.2, Math.min(2.8, dist + 0.4));
+        return {
+          x: px + fx * targetDist,
+          z: pz + fz * targetDist,
+          yaw: this.trainerYaw,
+        };
+      }
+    }
+
+    // 2. Scan 8 radial directions for nearest water tile and turn Joe to face it
+    for (let dist = 1.2; dist <= 3.6 + 1e-6; dist += 0.4) {
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const dx = Math.sin(ang);
+        const dz = Math.cos(ang);
+        const wx = px + dx * dist;
+        const wz = pz + dz * dist;
+        const wt = worldToTile(wx, wz);
+        if (getPokeredTile(wt.tx, wt.tz) === TILE_CODES.WATER) {
+          const targetDist = Math.max(2.2, Math.min(2.8, dist + 0.4));
+          return {
+            x: px + dx * targetDist,
+            z: pz + dz * targetDist,
+            yaw: Math.atan2(dx, dz),
+          };
+        }
+      }
+    }
+
+    // 3. Fallback (e.g. surfing or zone-name fallback): cast straight ahead
+    return {
+      x: px + fx * 2.4,
+      z: pz + fz * 2.4,
+      yaw: this.trainerYaw,
+    };
+  },
+
+  startFishingVisual(rodId = 'old_rod') {
+    if (this.bikeActive && !this.surfActive) {
+      this.setBikeActive(false);
+    }
+
+    const palette = ROD_VISUAL_PALETTES[rodId] || ROD_VISUAL_PALETTES.old_rod;
+    if (this._fishingRodPoleMat) this._fishingRodPoleMat.color.setHex(palette.pole);
+    if (this._fishingRodAccentMat) this._fishingRodAccentMat.color.setHex(palette.accent);
+
+    const target = this._findFishingTarget();
+    this.trainerYaw = target.yaw;
+    if (this.trainer?.root) {
+      this.trainer.root.rotation.y = this.trainerYaw;
+    }
+
+    const waterY = SEA_Y + 0.04;
+    this._fishingState = {
+      phase: 'cast',
+      rodId,
+      elapsed: 0,
+      phaseElapsed: 0,
+      bobberTarget: new THREE.Vector3(target.x, waterY, target.z),
+      bobberPos: new THREE.Vector3(target.x, waterY, target.z),
+      splashFired: false,
+      biteSplashAccum: 0,
+    };
+
+    if (this.bikeMesh) this.bikeMesh.visible = false;
+    if (this.fishingRodGroup) this.fishingRodGroup.visible = true;
+    if (this.fishingWaterGroup) this.fishingWaterGroup.visible = true;
+    if (this._fishingRipple) this._fishingRipple.visible = false;
+    if (this._fishingBobber) {
+      this._fishingBobber.visible = true;
+      this._fishingBobber.position.copy(this._fishingState.bobberPos);
+      this._fishingBobber.rotation.set(0, 0, 0);
+    }
+
+    if (this.trainer) {
+      if (this.trainer.clips?.includes?.('FishCast')) {
+        this.trainer.play('FishCast', {
+          loop: THREE.LoopOnce,
+          clampWhenFinished: true,
+          fade: 0.1,
+        });
+      } else {
+        this.trainer.play('Idle');
+      }
+    }
+  },
+
+  setFishingPhase(phase) {
+    const st = this._fishingState;
+    if (!st) return;
+    st.phase = phase;
+    st.phaseElapsed = 0;
+
+    if (phase === 'wait') {
+      if (this.trainer?.clips?.includes?.('FishHold')) {
+        this.trainer.play('FishHold', { fade: 0.16 });
+      }
+      if (this._fishingRipple) this._fishingRipple.visible = true;
+    } else if (phase === 'bite') {
+      st.biteSplashAccum = 0;
+      if (this.trainer?.clips?.includes?.('FishBite')) {
+        this.trainer.play('FishBite', { fade: 0.08 });
+      }
+      if (this._fishingRipple) this._fishingRipple.visible = true;
+      this.vfx?.spawnBurst(
+        new THREE.Vector3(st.bobberTarget.x, st.bobberTarget.y + 0.18, st.bobberTarget.z),
+        'Water',
+        16,
+        3.0,
+        0.5
+      );
+    }
+  },
+
+  stopFishingVisual() {
+    this._fishingState = null;
+    if (this.fishingRodGroup) this.fishingRodGroup.visible = false;
+    if (this.fishingWaterGroup) this.fishingWaterGroup.visible = false;
+    if (this.bikeMesh) {
+      this.bikeMesh.visible = this.bikeActive && !this.surfActive;
+    }
+    if (this.trainer) {
+      const idleClip =
+        this.bikeActive && this.trainer.clips?.includes?.('BikeIdle') ? 'BikeIdle' : 'Idle';
+      this.trainer.play(idleClip, { fade: 0.14 });
+    }
   },
 
   _isOnCyclingRoad(x, z) {

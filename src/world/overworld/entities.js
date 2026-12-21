@@ -2,11 +2,16 @@
  * Overworld: Entity spawning: player, NPCs, trainers, story NPCs, item orbs; entity model state.
  * Methods are installed on Overworld.prototype by ../overworld.js (`this` is the Overworld).
  */
-import * as THREE from 'three';
 import { instantiateModel } from '../../engine/assetLoader.js';
 import { POKERED_MAP_RECTS, tileToWorld } from '../../data/pokeredWorldGrid.js';
 import * as trainersMod from '../../data/trainers.js';
 import { getItemModelUrl } from '../../data/items.js';
+import {
+  buildSurfboardRig,
+  buildMountedBicycle,
+  buildFishingRod,
+  buildFishingWaterRig,
+} from '../../engine/playerProps.js';
 import {
   MAP_ALIGNED,
   CERULEAN_CAVE_DOOR,
@@ -43,44 +48,46 @@ export const entitiesMethods = {
     this.trainer.play('Idle');
 
     // Glowing Surfboard + water-ripple ring attached to player (visible only when surfActive)
-    const boardGrp = new THREE.Group();
-    const boardMat = this._stdMat(0x06b6d4, {
-      roughness: 0.25,
-      metalness: 0.15,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.45,
-    });
-    const stripeMat = this._stdMat(0xf8fafc, {
-      roughness: 0.35,
-      emissive: 0xbae6fd,
-      emissiveIntensity: 0.35,
-    });
-    const boardGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.09, 14);
-    boardGeo.scale(0.95, 1.0, 2.25);
-    const boardMesh = new THREE.Mesh(boardGeo, boardMat);
-    boardMesh.position.y = 0.05;
-    boardGrp.add(boardMesh);
+    const surfRig = buildSurfboardRig((color, opts) => this._stdMat(color, opts));
+    this.surfboardMesh = surfRig.surfboard;
+    this.surfboardMesh.visible = this.surfActive;
+    this.trainer.root.add(this.surfboardMesh);
 
-    const stripeMesh = new THREE.Mesh(this._boxGeo(0.16, 0.1, 1.5), stripeMat);
-    stripeMesh.position.y = 0.06;
-    boardGrp.add(stripeMesh);
-
-    boardGrp.visible = this.surfActive;
-    this.surfboardMesh = boardGrp;
-    this.trainer.root.add(boardGrp);
-
-    const rippleGeo = new THREE.RingGeometry(0.66, 0.94, 24);
-    rippleGeo.rotateX(-Math.PI / 2);
-    const rippleMat = new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.68,
-    });
-    this.surfRippleMesh = new THREE.Mesh(rippleGeo, rippleMat);
-    this.surfRippleMesh.position.y = 0.03;
+    this.surfRippleMesh = surfRig.ripple;
     this.surfRippleMesh.visible = this.surfActive;
     this.trainer.root.add(this.surfRippleMesh);
+
+    // Mounted Miracle Cycle bicycle attached to player (aligned along +Z forward, grounded at y=0)
+    const bikeRig = buildMountedBicycle((color, opts) => this._stdMat(color, opts));
+    this.bikeMesh = bikeRig.bike;
+    this._bikeFrontWheel = bikeRig.frontWheel;
+    this._bikeRearWheel = bikeRig.rearWheel;
+    this._bikeCrank = bikeRig.crank;
+    this.bikeMesh.visible = this.bikeActive && !this.surfActive;
+    this.trainer.root.add(this.bikeMesh);
+
+    // Fishing rod attached to right forearm bone so it swings/sways/yanks with skeletal clips
+    const forearmR =
+      this.trainer.root.getObjectByName('Forearm.R') ||
+      this.trainer.root.getObjectByName('ForearmR') ||
+      null;
+    const rodParent = forearmR || this.trainer.root;
+    const rodRig = buildFishingRod((color, opts) => this._stdMat(color, opts), Boolean(forearmR));
+    this.fishingRodGroup = rodRig.group;
+    this._fishingRodTip = rodRig.tip;
+    this._fishingRodPoleMat = rodRig.poleMat;
+    this._fishingRodAccentMat = rodRig.accentMat;
+    this.fishingRodGroup.visible = false;
+    rodParent.add(this.fishingRodGroup);
+
+    // World-space fishing water rig (bobber, expanding ripple, dynamic cast line)
+    const waterRig = buildFishingWaterRig((color, opts) => this._stdMat(color, opts));
+    this.fishingWaterGroup = waterRig.group;
+    this._fishingBobber = waterRig.bobber;
+    this._fishingRipple = waterRig.ripple;
+    this._fishingLine = waterRig.line;
+    this.fishingWaterGroup.visible = false;
+    this.group.add(this.fishingWaterGroup);
 
     this.group.add(this.trainer.root);
   },

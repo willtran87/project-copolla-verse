@@ -414,6 +414,61 @@ def bake_and_finish(
     core.render_preview_sheet(preview_path, target_z=target_z, ortho_scale=ortho_scale, face_target=face_target, face_ortho=face_ortho)
 
 
+def _curved_belly_rings(
+    sec: core.Sec,
+    z_spans: list[tuple[float, float]],
+    segs: int,
+    half_w: int,
+) -> list[list[Vector]]:
+    """Build L/R-symmetric cross-section rings whose front belly quad count stays fixed while angular span varies smoothly."""
+    assert segs % 2 == 0 and 1 <= half_w < segs // 2
+    rem = segs - 2 * half_w
+    rings: list[list[Vector]] = []
+    for z, span in z_spans:
+        thetas = [0.0] * segs
+        thetas[0] = -math.pi * 0.5
+        for m in range(1, half_w + 1):
+            ang = span * (m / half_w)
+            thetas[m] = -math.pi * 0.5 + ang
+            thetas[segs - m] = -math.pi * 0.5 - ang
+        back_arc = 2.0 * math.pi - 2.0 * span
+        for j in range(1, rem):
+            thetas[half_w + j] = (-math.pi * 0.5 + span) + back_arc * (j / rem)
+        rings.append([sec.pt(th, z) for th in thetas])
+    return rings
+
+
+def _orient_tail_rings(
+    pts_rads: list[tuple[tuple[float, float, float], float, float]],
+    segs: int = 12,
+    smooth_path: bool = True,
+) -> list[list[Vector]]:
+    """Loft-ready tail rings whose vertex 0 always sits symmetrically at the bottom-center underside."""
+    if smooth_path and len(pts_rads) >= 3:
+        raw_pts = [Vector(item[0]) for item in pts_rads]
+        raw_rads = [Vector((float(item[1]), float(item[2]), 0.0)) for item in pts_rads]
+        sm_pts = core.catmull(raw_pts, samples=3)
+        sm_rads = core.catmull(raw_rads, samples=3)
+        pts_rads = [(p, max(1e-4, r.x), max(1e-4, r.y)) for p, r in zip(sm_pts, sm_rads)]
+
+    rings: list[list[Vector]] = []
+    m = len(pts_rads)
+    for idx, (pt, rx, ry) in enumerate(pts_rads):
+        p = Vector(pt)
+        if idx == 0:
+            tan = (Vector(pts_rads[1][0]) - p).normalized()
+        elif idx == m - 1:
+            tan = (p - Vector(pts_rads[m - 2][0])).normalized()
+        else:
+            tan = (Vector(pts_rads[idx + 1][0]) - Vector(pts_rads[idx - 1][0])).normalized()
+        u_ax, v_ax = core.ortho_frame(tan, Vector((0.0, 0.0, 1.0)))
+        if v_ax.z < 0.0:
+            v_ax = -v_ax
+            u_ax = -u_ax
+        rings.append(core.axis_ring(p, u_ax, v_ax, rx, ry, segs, start=-math.pi * 0.5))
+    return rings
+
+
 # ======================================================================================
 # 1. PYROJOE (Fire) — ~1.06 m bipedal flame lizard
 # ======================================================================================
@@ -423,11 +478,11 @@ def build_pyrojoe():
         "orange": "#f27e28",
         "orange_hi": "#fa9e4b",
         "orange_dk": "#c95b14",
-        "cream": "#f8e4b8",
+        "cream": "#fae6b8",
         "cream_sh": "#dfc08a",
-        "flame_out": "#e84418",
-        "flame_mid": "#f58a22",
-        "flame_in": "#ffe048",
+        "flame_out": "#e63b14",
+        "flame_mid": "#f7881e",
+        "flame_in": "#ffe44a",
         "claw": "#f5f1e6",
     }
     tags = ["root", "body", "head", "tail1", "tail2", "flame_a", "flame_b", "arm_l", "arm_r", "leg_l", "leg_r"]
@@ -436,100 +491,95 @@ def build_pyrojoe():
     face_img = joe_face.build_face_texture()
     mat_face = core.make_face_material(face_img, "Mat_Pyrojoe_Face")
 
-    head_c = (0.0, -0.076, 0.742)
-    head_rad = (0.168, 0.174, 0.160)
+    head_c = (0.0, -0.095, 0.692)
+    head_rad = (0.160, 0.172, 0.150)
 
-    def _add_charmander_flame(part: core.Part, base: Vector, height: float, radius: float):
-        """Sleek tapered teardrop flame solidly seated over the tail tip with glowing core & swirling licks."""
+    def _add_charmander_teardrop_flame(part: core.Part, base: Vector, height: float, radius: float):
+        """Vivid multi-layered crimson-amber-gold flame plume seated solidly onto the tail tip."""
         prev_kind = part.mat_kind
         prev_tag = part.tag
         part.mat_kind = "emissive"
         bx, by, bz = base
 
-        # 1) Glowing golden-yellow inner teardrop core rooted inside tail tip
-        part.tag = "flame_a"
-        in_sec = core.Sec(
-            [
-                (bz - height * 0.03, by, radius * 0.24, radius * 0.24, radius * 0.24),
-                (bz + height * 0.18, by - radius * 0.05, radius * 0.56, radius * 0.52, radius * 0.50),
-                (bz + height * 0.44, by - radius * 0.04, radius * 0.46, radius * 0.42, radius * 0.42),
-                (bz + height * 0.70, by, radius * 0.22, radius * 0.20, radius * 0.20),
-            ]
-        )
-        in_rings = [[Vector((p.x + bx, p.y, p.z)) for p in in_sec.ring(z, 10)] for z in in_sec.z]
-        in_vr = part.loft(
-            in_rings,
-            lambda k, _i: "flame_in" if k <= 1 else "flame_mid",
-            closed=True,
-            cap_start="flame_in",
-        )
-        part.fan(in_vr[-1], Vector((bx + radius * 0.02, by + radius * 0.02, bz + height * 0.88)), "flame_in")
-
-        # 2) Tapered outer orange-amber teardrop enveloping the tail tip cleanly (zero flat onion base)
+        # 1) Sculpted crimson-to-amber outer flame mantle with dynamic asymmetric flame-lick wave
         part.tag = "flame_b"
-        outer_sec = core.Sec(
-            [
-                (bz - height * 0.06, by, radius * 0.26, radius * 0.26, radius * 0.26),
-                (bz + height * 0.06, by + radius * 0.01, radius * 0.62, radius * 0.56, radius * 0.58),
-                (bz + height * 0.24, by + radius * 0.03, radius * 0.80, radius * 0.66, radius * 0.74),
-                (bz + height * 0.48, by + radius * 0.04, radius * 0.64, radius * 0.52, radius * 0.60),
-                (bz + height * 0.72, by + radius * 0.04, radius * 0.36, radius * 0.30, radius * 0.36),
-                (bz + height * 0.90, by + radius * 0.03, radius * 0.14, radius * 0.12, radius * 0.14),
-            ]
+        mantle_specs = (
+            (bz - height * 0.06, by, 0.0, radius * 0.34, radius * 0.34, 0.00),
+            (bz + height * 0.12, by + radius * 0.04, 0.010, radius * 0.84, radius * 0.72, 0.16),
+            (bz + height * 0.34, by + radius * 0.08, 0.022, radius * 0.78, radius * 0.66, 0.22),
+            (bz + height * 0.56, by + radius * 0.10, 0.018, radius * 0.54, radius * 0.46, 0.20),
+            (bz + height * 0.78, by + radius * 0.12, 0.008, radius * 0.28, radius * 0.24, 0.14),
+            (bz + height * 0.95, by + radius * 0.13, -0.005, radius * 0.09, radius * 0.09, 0.00),
         )
-        out_rings = []
-        for k, z in enumerate(outer_sec.z):
-            ring = outer_sec.ring(z, 12)
-            adj = []
-            for p in ring:
-                if p.y < by - radius * 0.12 and 1 <= k <= 4:
-                    adj.append(Vector((p.x * 0.72 + bx, by - radius * 0.12, p.z)))
-                else:
-                    adj.append(Vector((p.x + bx, p.y, p.z)))
-            out_rings.append(adj)
-        out_vr = part.loft(
-            out_rings,
-            lambda k, i: "flame_in" if (k in (1, 2) and i in (11, 0)) else ("flame_mid" if k <= 2 else "flame_out"),
+        m_rings = []
+        for k, (mz, my, mx_off, rx, ry, wave) in enumerate(mantle_specs):
+            ring = []
+            for i in range(14):
+                th = -math.pi * 0.5 + 2.0 * math.pi * i / 14
+                mod = 1.0 + wave * math.cos(5.0 * th + k * 0.55)
+                px = bx + mx_off + rx * mod * math.cos(th)
+                py = my + ry * mod * math.sin(th)
+                if math.sin(th) < -0.25 and 1 <= k <= 4:
+                    py = my + ry * 0.50 * math.sin(th)
+                ring.append(Vector((px, py, mz)))
+            m_rings.append(ring)
+        m_vr = part.loft(
+            m_rings,
+            lambda k, _i: "flame_mid" if k <= 1 else ("flame_out" if k >= 3 else "flame_mid"),
             closed=True,
             cap_start="flame_mid",
         )
-        part.fan(out_vr[-1], Vector((bx - radius * 0.03, by + radius * 0.06, bz + height * 1.06)), "flame_out")
+        part.fan(m_vr[-1], Vector((bx - radius * 0.04, by + radius * 0.16, bz + height * 1.12)), "flame_out")
 
-        # 3) Sleek hugging flame tongues swirling upward along the teardrop contour
-        tongue_specs = (
-            (0.0, 1.08, 0.54, 0.22, 0.36, "flame_in", "flame_mid", "flame_a"),
-            (1.15, 0.94, 0.48, 0.30, 0.42, "flame_mid", "flame_out", "flame_b"),
-            (-1.15, 0.92, 0.48, -0.28, 0.42, "flame_mid", "flame_out", "flame_b"),
-            (2.25, 0.82, 0.44, 0.32, 0.42, "flame_out", "flame_mid", "flame_b"),
-            (-2.25, 0.80, 0.44, -0.32, 0.42, "flame_out", "flame_mid", "flame_b"),
-        )
-        for ang, h_mul, w_mul, twist, r_mul, p_top, p_bot, t_tag in tongue_specs:
-            part.tag = t_tag
+        # 2) Three dynamic curling outer flame tongues (crimson-to-amber) wrapping the plume
+        for ang, h_t, twist, r_off in ((0.35, 1.02, 0.26, 0.34), (2.15, 0.86, 0.24, 0.42), (-1.95, 0.82, -0.24, 0.42)):
             sx, cy = math.sin(ang), math.cos(ang)
             sx_m, cy_m = math.sin(ang + twist), math.cos(ang + twist)
-            sx_t, cy_t = math.sin(ang + twist * 0.5), math.cos(ang + twist * 0.5)
-            b_pt = Vector((bx + sx * radius * r_mul, by + cy * radius * r_mul * 0.82, bz + height * 0.04))
-            m_pt = Vector((bx + sx_m * radius * 0.78, by + cy_m * radius * 0.68, bz + height * 0.46 * h_mul))
-            t_pt = Vector((bx + sx_t * radius * 0.16, by + cy_t * radius * 0.14, bz + height * h_mul))
-            rad_out = Vector((-sx_m, -cy_m, 0.22)).normalized()
-            _add_curved_blade(
-                part,
-                b_pt,
-                m_pt,
-                t_pt,
-                radius * w_mul,
-                radius * w_mul * 1.04,
-                radius * 0.24,
-                p_top,
-                p_bot,
-                up_hint=rad_out,
-            )
+            pts = [
+                Vector((bx + sx * radius * r_off, by + cy * radius * r_off, bz + height * 0.06)),
+                Vector((bx + sx_m * radius * 0.82, by + cy_m * radius * 0.72, bz + height * 0.38 * h_t)),
+                Vector((bx + sx_m * radius * 0.54, by + cy_m * radius * 0.48, bz + height * 0.72 * h_t)),
+                Vector((bx + sx * radius * 0.16, by + cy * radius * 0.18, bz + height * h_t)),
+            ]
+            rads = [
+                (radius * 0.32, radius * 0.20),
+                (radius * 0.28, radius * 0.18),
+                (radius * 0.18, radius * 0.12),
+                (radius * 0.05, radius * 0.04),
+            ]
+            rad_out = Vector((sx_m, cy_m, 0.20)).normalized()
+            t_rings = []
+            for idx_p, (cp, (rw, rt)) in enumerate(zip(pts, rads)):
+                tan = (pts[min(idx_p + 1, 3)] - pts[max(idx_p - 1, 0)]).normalized()
+                u_ax, v_ax = core.ortho_frame(tan, rad_out)
+                t_rings.append(core.axis_ring(cp, u_ax, v_ax, rw, rt, 6))
+            part.loft(t_rings, lambda k, _i: "flame_mid" if k == 0 else "flame_out", closed=True, cap_start="flame_mid", cap_end="flame_out")
+
+        # 3) Radiant golden-yellow inner teardrop core glowing inside the amber-crimson mantle
+        part.tag = "flame_a"
+        in_sec = core.Sec(
+            [
+                (bz - height * 0.04, by - radius * 0.03, radius * 0.22, radius * 0.22, radius * 0.22),
+                (bz + height * 0.18, by - radius * 0.12, radius * 0.56, radius * 0.50, radius * 0.52),
+                (bz + height * 0.42, by - radius * 0.08, radius * 0.42, radius * 0.38, radius * 0.40),
+                (bz + height * 0.66, by - radius * 0.02, radius * 0.20, radius * 0.18, radius * 0.20),
+                (bz + height * 0.84, by + radius * 0.03, radius * 0.06, radius * 0.06, radius * 0.06),
+            ]
+        )
+        in_rings = [[Vector((p.x + bx, p.y, p.z)) for p in in_sec.ring(z, 12)] for z in in_sec.z]
+        in_vr = part.loft(
+            in_rings,
+            lambda k, _i: "flame_in" if k <= 2 else "flame_mid",
+            closed=True,
+            cap_start="flame_in",
+        )
+        part.fan(in_vr[-1], Vector((bx + radius * 0.02, by + radius * 0.06, bz + height * 0.96)), "flame_mid")
 
         part.tag = prev_tag
         part.mat_kind = prev_kind
 
     body = core.Part("Pyrojoe_Body")
-    # Expressive rounded reptilian Charmander cranium + flush Joe face cleanly framed
+    # Sleek tapered salamander cranium framing Joe's face cleanly
     head_part, uv_fn = joe_face.build_sculpted_head_with_face(
         body,
         "Pyrojoe_Head",
@@ -539,7 +589,7 @@ def build_pyrojoe():
         pal_rim=None,
         face_scale=(0.76, 0.72),
         tag="head",
-        segs=16,
+        segs=18,
         rings=10,
         protrude=0.007,
         mat_kind="body",
@@ -555,82 +605,82 @@ def build_pyrojoe():
         base_override="#ffffff",
     )
 
-    # Smooth rounded reptilian cranium fullness & lower chin strictly below Joe's face (zero beanie step)
+    # Smoothly integrated tapered baby-salamander chin & cheeks seated cleanly below Joe's face (zero protruding goatee!)
     body.tag = "head"
-    body.sphere((0.0, -0.116, 0.638), 0.084, 0.068, 0.042, "orange", segs=10, rings=5)
+    body.sphere((0.0, -0.098, 0.584), 0.096, 0.082, 0.044, "orange", segs=12, rings=6)
     for side in (1, -1):
-        body.sphere((0.058 * side, -0.100, 0.802), 0.066, 0.072, 0.052, "orange", segs=10, rings=5)
-        body.sphere((0.094 * side, -0.092, 0.676), 0.058, 0.062, 0.048, "orange", segs=10, rings=6)
+        # Smooth cheek cushions bridging skull, jaw, and neck seamlessly
+        body.sphere((0.092 * side, -0.096, 0.634), 0.058, 0.064, 0.048, "orange", segs=10, rings=6)
+        brow_pts = [
+            Vector((0.022 * side, -0.194, 0.778)),
+            Vector((0.078 * side, -0.170, 0.772)),
+            Vector((0.108 * side, -0.122, 0.750)),
+            Vector((0.088 * side, -0.068, 0.804)),
+            Vector((0.024 * side, -0.098, 0.822)),
+        ]
+        body.bevel_plate(
+            brow_pts,
+            Vector((-0.012 * side, 0.036, -0.018)),
+            "orange_hi",
+            "orange",
+            "orange",
+            bevel=0.28,
+        )
 
-    # Smooth forward-angling neck bridge carrying cream throat seamlessly into shoulders
+    # Sleek athletic Gen-1 salamander torso leaning gently forward with strictly L/R-symmetric bright cream belly
     body.tag = "body"
-    neck_sec = core.Sec(
-        [
-            (0.54, -0.024, 0.134, 0.120, 0.138),
-            (0.60, -0.046, 0.120, 0.110, 0.122),
-            (0.67, -0.068, 0.108, 0.098, 0.110),
-        ],
-        pf=0.92,
-        pb=1.0,
-    )
-    neck_front = core.ring_front_set(18, 1)
-    neck_back = core.ring_back_set(18, 2)
-    body.loft(
-        [neck_sec.ring(z, 18) for z in neck_sec.z],
-        lambda k, i: "cream" if (k == 0 and i in neck_front) else ("orange_dk" if i in neck_back else "orange"),
-        closed=True,
-        cap_start="orange",
-        cap_end="orange",
-    )
-
-    # Agile tapered pear salamander torso with smooth L/R symmetric flush pale-cream belly
     torso_sec = core.Sec(
         [
-            (0.16, 0.042, 0.144, 0.132, 0.150),
-            (0.22, 0.032, 0.200, 0.184, 0.202),
-            (0.28, 0.022, 0.224, 0.206, 0.222),
-            (0.35, 0.012, 0.218, 0.200, 0.216),
-            (0.42, 0.000, 0.194, 0.178, 0.194),
-            (0.48, -0.012, 0.162, 0.148, 0.166),
-            (0.54, -0.024, 0.134, 0.120, 0.138),
-            (0.59, -0.034, 0.114, 0.100, 0.118),
+            (0.148, 0.044, 0.146, 0.136, 0.146),
+            (0.215, 0.034, 0.194, 0.180, 0.190),
+            (0.290, 0.018, 0.206, 0.190, 0.202),
+            (0.365, 0.000, 0.192, 0.176, 0.188),
+            (0.435, -0.020, 0.168, 0.154, 0.168),
+            (0.500, -0.042, 0.142, 0.130, 0.144),
+            (0.560, -0.064, 0.120, 0.110, 0.124),
+            (0.612, -0.080, 0.106, 0.098, 0.110),
+            (0.652, -0.090, 0.098, 0.090, 0.102),
         ],
-        pf=0.90,
+        pf=0.88,
         pb=1.0,
     )
-    t_segs = 20
-    rings = [torso_sec.ring(z, t_segs) for z in torso_sec.z]
-    belly_wide = core.ring_front_set(t_segs, 3)
-    belly_mid = core.ring_front_set(t_segs, 2)
-    belly_tip = core.ring_front_set(t_segs, 1)
+    t_segs = 24
+    t_half_w = 5
+    z_spans = [
+        (0.148, 0.42),
+        (0.215, 0.72),
+        (0.290, 0.84),
+        (0.365, 0.80),
+        (0.435, 0.68),
+        (0.500, 0.54),
+        (0.560, 0.42),
+        (0.612, 0.34),
+        (0.652, 0.26),
+    ]
+    rings = _curved_belly_rings(torso_sec, z_spans, t_segs, t_half_w)
+    belly_set = core.ring_front_set(t_segs, t_half_w)
     t_back = core.ring_back_set(t_segs, 3)
 
     def pyro_torso_pal(k: int, i: int) -> str:
-        if k == 0 and i in belly_mid:
-            return "cream_sh"
-        if k in (1, 2) and i in belly_wide:
-            return "cream"
-        if k in (3, 4) and i in belly_mid:
-            return "cream"
-        if k in (5, 6) and i in belly_tip:
-            return "cream"
+        if i in belly_set:
+            return "cream_sh" if k == 0 else "cream"
         return "orange_dk" if i in t_back else "orange"
 
     body.loft(rings, pyro_torso_pal, closed=True, cap_start="orange_dk", cap_end="orange")
 
-    # Muscular tapered thighs -> forward-bent knees -> planted 3-clawed orange feet
+    # Athletic salamander thighs -> bent knees -> sturdy grounded 3-clawed feet
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere((0.132 * side, 0.016, 0.270), 0.116, 0.128, 0.114, "orange", segs=10, rings=6)
+        body.sphere((0.128 * side, 0.014, 0.242), 0.112, 0.120, 0.108, "orange", segs=10, rings=6)
         body.tag = tag
         body.limb(
             [
-                ((0.106 * side, 0.016, 0.272), 0.112, 0.124),
-                ((0.164 * side, -0.056, 0.168), 0.088, 0.100),
-                ((0.162 * side, -0.002, 0.088), 0.064, 0.070),
-                ((0.162 * side, -0.022, 0.038), 0.058, 0.064),
+                ((0.102 * side, 0.012, 0.246), 0.108, 0.118),
+                ((0.168 * side, -0.064, 0.158), 0.086, 0.096),
+                ((0.160 * side, -0.002, 0.082), 0.062, 0.070),
+                ((0.160 * side, -0.020, 0.034), 0.056, 0.062),
             ],
-            lambda k, _i: "orange" if k <= 3 else "orange_dk",
+            lambda k, _i: "orange" if k <= 4 else "orange_dk",
             segs=10,
             cap_start="orange",
             cap_end="orange",
@@ -638,31 +688,31 @@ def build_pyrojoe():
         )
         _add_arched_paw(
             body,
-            0.162 * side,
-            -0.068,
+            0.160 * side,
+            -0.070,
             0.0,
-            0.128,
-            0.172,
-            0.064,
+            0.132,
+            0.178,
+            0.066,
             "orange",
             "claw",
             claw_count=3,
-            claw_len=0.046,
-            claw_r=0.014,
+            claw_len=0.050,
+            claw_r=0.015,
             toe_pal="orange_hi",
         )
 
-    # Sleek forward-reaching 3-clawed arms seated deeply inside shoulder sockets
+    # Lively forward-angled 3-clawed arms seated deeply in sleek athletic shoulders
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = "body"
-        body.sphere((0.118 * side, -0.022, 0.530), 0.064, 0.064, 0.062, "orange", segs=10, rings=6)
+        body.sphere((0.116 * side, -0.038, 0.482), 0.066, 0.066, 0.062, "orange", segs=10, rings=6)
         body.tag = tag
         body.limb(
             [
-                ((0.096 * side, -0.022, 0.528), 0.062, 0.060),
-                ((0.172 * side, -0.066, 0.484), 0.054, 0.052),
-                ((0.200 * side, -0.152, 0.450), 0.046, 0.044),
-                ((0.166 * side, -0.218, 0.436), 0.038, 0.036),
+                ((0.098 * side, -0.038, 0.482), 0.060, 0.058),
+                ((0.194 * side, -0.090, 0.450), 0.050, 0.048),
+                ((0.218 * side, -0.166, 0.448), 0.042, 0.040),
+                ((0.188 * side, -0.218, 0.476), 0.038, 0.036),
             ],
             "orange",
             segs=10,
@@ -671,61 +721,71 @@ def build_pyrojoe():
             smooth_path=True,
         )
         body.sculpted_claw_hand(
-            wrist=(0.166 * side, -0.218, 0.436),
-            forward=(-0.30 * side, -0.92, -0.16),
-            up=(0.14 * side, -0.16, 0.98),
-            side=(0.94 * side, -0.30 * side, 0.0),
-            radius=0.039,
+            wrist=(0.188 * side, -0.218, 0.476),
+            forward=(-0.20 * side, -0.92, 0.34),
+            up=(0.06 * side, 0.34, 0.94),
+            side=(0.94 * side, -0.22 * side, 0.0),
+            radius=0.042,
             pal_hand="orange_hi",
             pal_claw="claw",
             fingers=3,
         )
 
-    # Upward-sweeping orange tail (symmetric cream underside) + dynamic flame seated onto tip
+    # Gracefully curving tapered orange tail sweeping outward/up with bright cream underside & vivid flame plume
+    t_tail_segs = 14
+    tail_under = core.ring_front_set(t_tail_segs, 2)
     body.tag = "tail1"
-    body.tail(
+    t1_rings = _orient_tail_rings(
         [
-            ((0.0, 0.048, 0.256), 0.142, 0.132),
-            ((0.0, 0.190, 0.222), 0.118, 0.112),
-            ((0.0, 0.336, 0.236), 0.092, 0.090),
-            ((0.0, 0.468, 0.312), 0.068, 0.068),
+            ((0.0, 0.056, 0.214), 0.136, 0.128),
+            ((0.036, 0.204, 0.186), 0.114, 0.108),
+            ((0.090, 0.352, 0.208), 0.090, 0.086),
+            ((0.140, 0.476, 0.292), 0.068, 0.066),
         ],
-        lambda k, i: ("cream_sh" if k <= 2 else "cream") if i in (7, 8, 9, 10) else "orange",
-        segs=12,
+        segs=t_tail_segs,
+        smooth_path=True,
+    )
+    body.loft(
+        t1_rings,
+        lambda k, i: ("cream_sh" if k <= 3 else "cream") if i in tail_under else "orange",
+        closed=True,
         cap_start="orange_dk",
         cap_end="orange",
-        smooth_path=True,
     )
     body.tag = "tail2"
-    body.tail(
+    t2_rings = _orient_tail_rings(
         [
-            ((0.0, 0.452, 0.300), 0.068, 0.068),
-            ((0.0, 0.550, 0.402), 0.052, 0.052),
-            ((0.0, 0.606, 0.508), 0.040, 0.040),
-            ((0.0, 0.620, 0.604), 0.030, 0.030),
+            ((0.134, 0.466, 0.282), 0.068, 0.066),
+            ((0.168, 0.556, 0.388), 0.054, 0.052),
+            ((0.182, 0.588, 0.492), 0.044, 0.042),
+            ((0.174, 0.578, 0.588), 0.038, 0.038),
         ],
-        lambda _k, i: "cream" if i in (8, 9) else "orange_hi",
-        segs=12,
-        cap_start="orange",
-        cap_end="flame_mid",
+        segs=t_tail_segs,
         smooth_path=True,
     )
-    _add_charmander_flame(body, Vector((0.0, 0.620, 0.588)), height=0.33, radius=0.125)
+    body.loft(
+        t2_rings,
+        lambda _k, i: "cream" if i in tail_under else "orange_hi",
+        closed=True,
+        cap_start="orange",
+        cap_end="flame_mid",
+    )
+    _add_charmander_teardrop_flame(body, Vector((0.174, 0.578, 0.580)), height=0.35, radius=0.142)
 
     core.finalize(body, mat_pal, col, seed=11, jitter=0.028, shade_min=0.72)
 
     bones = [
-        ("Root", None, (0.0, 0.0, 0.28), (0.0, 0.0, 0.42)),
-        ("Body", "Root", (0.0, 0.0, 0.42), (0.0, -0.038, 0.61)),
-        ("Head", "Body", (0.0, -0.056, 0.62), (0.0, -0.072, 0.89)),
-        ("Tail1", "Body", (0.0, 0.12, 0.28), (0.0, 0.48, 0.320)),
-        ("Tail2", "Tail1", (0.0, 0.48, 0.320), (0.0, 0.62, 0.600)),
-        ("FlameA", "Tail2", (0.0, 0.62, 0.588), (0.0, 0.62, 0.82)),
-        ("FlameB", "Tail2", (0.0, 0.62, 0.588), (0.0, 0.62, 0.82)),
-        ("Arm.L", "Body", (0.140, -0.032, 0.530), (0.188, -0.210, 0.448)),
-        ("Arm.R", "Body", (-0.140, -0.032, 0.530), (-0.188, -0.210, 0.448)),
-        ("Leg.L", "Root", (0.122, 0.016, 0.28), (0.162, -0.026, 0.04)),
-        ("Leg.R", "Root", (-0.122, 0.016, 0.28), (-0.162, -0.026, 0.04)),
+        ("Root", None, (0.0, 0.0, 0.25), (0.0, 0.0, 0.40)),
+        ("Body", "Root", (0.0, 0.0, 0.40), (0.0, -0.065, 0.59)),
+        ("Head", "Body", (0.0, -0.084, 0.60), (0.0, -0.095, 0.84)),
+        ("Tail1", "Body", (0.0, 0.11, 0.23), (0.140, 0.476, 0.292)),
+        ("Tail2", "Tail1", (0.140, 0.476, 0.292), (0.174, 0.578, 0.576)),
+        ("FlameA", "Tail2", (0.174, 0.578, 0.568), (0.174, 0.578, 0.84)),
+        ("FlameB", "Tail2", (0.174, 0.578, 0.568), (0.174, 0.578, 0.84)),
+        ("Arm.L", "Body", (0.118, -0.042, 0.482), (0.188, -0.218, 0.476)),
+        ("Arm.R", "Body", (-0.118, -0.042, 0.482), (-0.188, -0.218, 0.476)),
+        ("Leg.L", "Root", (0.126, 0.014, 0.242), (0.160, -0.026, 0.04)),
+        ("Leg.R", "Root", (-0.126, 0.014, 0.242), (-0.160, -0.026, 0.04)),
     ]
     arm = core.build_armature_from_spec("Pyrojoe", bones, col)
     core.skin_by_tags(
@@ -762,8 +822,8 @@ def build_pyrojoe():
                 "Tail2": [((0, 0, 1), 18 * s2), ((1, 0, 0), 8 * s)],
                 "FlameA": [((0, 1, 0), 11 * w1), ((1, 0, 0), 6 * w3)],
                 "FlameB": [((0, 1, 0), -14 * w2), ((1, 0, 0), -8 * w1)],
-                "Arm.L": [((0, 1, 0), 8 * s), ((1, 0, 0), -4 * c)],
-                "Arm.R": [((0, 1, 0), -8 * s), ((1, 0, 0), -4 * c)],
+                "Arm.L": [((1, 0, 0), -7 * s), ((0, 1, 0), 6 * c)],
+                "Arm.R": [((1, 0, 0), -7 * s), ((0, 1, 0), -6 * c)],
             },
             (0, 0, 0.016 * abs(s)),
             {
@@ -782,12 +842,12 @@ def build_pyrojoe():
         f2 = math.sin(8 * math.pi * t + 0.7)
         return (
             {
-                "Body": [((0, 1, 0), 5 * s), ((1, 0, 0), 8)],
+                "Body": [((0, 1, 0), 5 * s), ((1, 0, 0), 7)],
                 "Head": [((0, 0, 1), -5 * s), ((1, 0, 0), -4)],
                 "Leg.L": [((1, 0, 0), 28 * s)],
                 "Leg.R": [((1, 0, 0), -28 * s)],
-                "Arm.L": [((1, 0, 0), -22 * s), ((0, 0, 1), 6 * c)],
-                "Arm.R": [((1, 0, 0), 22 * s), ((0, 0, 1), 6 * c)],
+                "Arm.L": [((1, 0, 0), -20 * s), ((0, 0, 1), 6 * c)],
+                "Arm.R": [((1, 0, 0), 20 * s), ((0, 0, 1), 6 * c)],
                 "Tail1": [((0, 0, 1), 16 * s)],
                 "Tail2": [((0, 0, 1), -18 * c)],
                 "FlameA": [((1, 0, 0), -14 + 8 * f1), ((0, 1, 0), 11 * f2)],
@@ -811,8 +871,8 @@ def build_pyrojoe():
                 {
                     "Body": [((1, 0, 0), -10 * w)],
                     "Head": [((1, 0, 0), 6 * w)],
-                    "Arm.L": [((1, 0, 0), 18 * w), ((0, 1, 0), -18 * w)],
-                    "Arm.R": [((1, 0, 0), 18 * w), ((0, 1, 0), 18 * w)],
+                    "Arm.L": [((1, 0, 0), 20 * w), ((0, 1, 0), -18 * w)],
+                    "Arm.R": [((1, 0, 0), 20 * w), ((0, 1, 0), 18 * w)],
                     "Tail1": [((0, 0, 1), -22 * w), ((1, 0, 0), 8 * w)],
                     "Tail2": [((0, 0, 1), -18 * w)],
                     "FlameA": [((1, 0, 0), 8 * w)],
@@ -830,10 +890,10 @@ def build_pyrojoe():
         cr = math.sin(6 * math.pi * u)
         return (
             {
-                "Body": [((1, 0, 0), -10 * blend + 24 * p)],
+                "Body": [((1, 0, 0), -10 * blend + 22 * p)],
                 "Head": [((1, 0, 0), 6 * blend - 14 * p)],
-                "Arm.L": [((1, 0, 0), 18 * blend - 48 * p), ((0, 0, 1), 26 * p)],
-                "Arm.R": [((1, 0, 0), 18 * blend - 48 * p), ((0, 0, 1), -26 * p)],
+                "Arm.L": [((1, 0, 0), 20 * blend - 38 * p), ((0, 0, 1), 24 * p)],
+                "Arm.R": [((1, 0, 0), 20 * blend - 38 * p), ((0, 0, 1), -24 * p)],
                 "Tail1": [((0, 0, 1), -22 * blend + 32 * p), ((1, 0, 0), 8 * blend - 22 * p)],
                 "Tail2": [((0, 0, 1), -18 * blend + 38 * p), ((1, 0, 0), -24 * p)],
                 "FlameA": [((1, 0, 0), 8 * blend - 14 * p), ((0, 1, 0), 14 * cr * p)],
@@ -867,8 +927,8 @@ def build_pyrojoe():
             {
                 "Body": [((1, 0, 0), -20 * p)],
                 "Head": [((1, 0, 0), -14 * p), ((0, 0, 1), 14 * sh)],
-                "Arm.L": [((0, 1, 0), -30 * p)],
-                "Arm.R": [((0, 1, 0), 30 * p)],
+                "Arm.L": [((0, 1, 0), -28 * p)],
+                "Arm.R": [((0, 1, 0), 28 * p)],
                 "Tail1": [((1, 0, 0), 22 * p)],
                 "Tail2": [((1, 0, 0), 24 * p)],
                 "FlameA": [((0, 1, 0), 18 * wob)],
@@ -888,7 +948,7 @@ def build_pyrojoe():
         [("Idle", 2.4, idle), ("Walk", 0.8, walk), ("Attack", 0.9, attack), ("Hit", 0.6, hit)],
         "Root",
         target_z=0.52,
-        ortho_scale=1.24,
+        ortho_scale=1.36,
         face_target=(head_c[0], head_c[1] - head_rad[1], head_c[2]),
     )
 
@@ -917,12 +977,38 @@ def build_bulbajoe():
     face_img = joe_face.build_face_texture()
     mat_face = core.make_face_material(face_img, "Mat_Bulbajoe_Face")
 
-    head_c = (0.0, -0.256, 0.356)
-    head_rad = (0.232, 0.184, 0.150)
+    head_c = (0.0, -0.258, 0.348)
+    head_rad = (0.214, 0.178, 0.148)
 
-    def _add_flush_spot(part: core.Part, pts: list[Vector], inward_vec: Vector, pal_spot: str = "spot"):
-        """Seat an angular skin spot flush on the surface with zero raised rim or sunken bevel ring."""
-        part.bevel_plate(pts, inward_vec, pal_spot, "teal_dk", pal_spot, bevel=0.0)
+    def _add_contoured_spot(
+        part: core.Part,
+        front_pts: list[Vector],
+        ctr_pt: Vector,
+        out_nrm: Vector,
+        depth: float = 0.015,
+        pal_spot: str = "spot",
+        pal_rim: str = "teal_dk",
+    ):
+        """Build a closed, surface-hugging contoured spot lens embedded cleanly into curved skin."""
+        n = len(front_pts)
+        if n < 3:
+            return
+        nrm = out_nrm.normalized()
+        avg_cross = Vector((0.0, 0.0, 0.0))
+        for i in range(n):
+            avg_cross += (front_pts[i] - ctr_pt).cross(front_pts[(i + 1) % n] - ctr_pt)
+        pts_f = front_pts[::-1] if avg_cross.dot(nrm) < 0 else list(front_pts)
+        pts_b = [p - nrm * depth for p in pts_f]
+        ctr_b = ctr_pt - nrm * (depth * 1.15)
+        vr_f = [part.vert(p) for p in pts_f]
+        vr_b = [part.vert(p) for p in pts_b]
+        vc_f = part.vert(ctr_pt)
+        vc_b = part.vert(ctr_b)
+        for i in range(n):
+            j = (i + 1) % n
+            part.face((vr_f[i], vr_f[j], vc_f), pal_spot)
+            part.face((vr_b[j], vr_b[i], vr_f[i], vr_f[j]), pal_rim)
+            part.face((vr_b[j], vr_b[i], vc_b), pal_rim)
 
     def _add_garlic_sepal(
         part: core.Part,
@@ -936,39 +1022,43 @@ def build_bulbajoe():
         pal_top: str,
         pal_rib: str,
         twist: float = 0.0,
+        crown_pt: Vector | None = None,
     ):
-        """Build a tightly-wrapped ribbed garlic-clove sepal hugging bulb_sec and tucking into the crown."""
-        s_vals = (0.0, 0.28, 0.56, 0.80, 1.0)
+        """Build a tightly-hugging ribbed garlic-clove sepal embedded at base and tucking into the crown."""
+        s_vals = (0.0, 0.22, 0.48, 0.74, 0.90, 1.0)
         pts = []
         rads_out = []
         for s in s_vals:
             zz = z_start + (z_end - z_start) * s
             cur_ang = ang + twist * s
-            surf_p = bulb_sec.pt(-math.pi / 2 + cur_ang, zz, grow=0.008 + 0.012 * math.sin(math.pi * s))
+            # Embed base deeply (-0.011m) inside bulb surface so zero base step; swell cleanly at belly
+            grow = -0.011 * (1.0 - s) ** 1.3 + 0.011 * math.sin(math.pi * s)
+            surf_p = bulb_sec.pt(-math.pi / 2 + cur_ang, zz, grow=grow)
             cy, _, _, _ = bulb_sec.at(zz)
             rad = Vector((surf_p.x, surf_p.y - cy, 0.0))
             if rad.length < 1e-4:
                 rad = Vector((math.sin(cur_ang), -math.cos(cur_ang), 0.0))
             rad.normalize()
-            if s > 0.85:
-                # Tuck tip cleanly inward toward the closed crown apex
-                surf_p = surf_p.lerp(Vector((0.0, cy, z_end)), 0.45)
+            if s > 0.80 and crown_pt is not None:
+                surf_p = surf_p.lerp(crown_pt, (s - 0.80) / 0.20 * 0.65)
             pts.append(surf_p)
-            rads_out.append((rad + Vector((0.0, 0.0, 0.25 * s))).normalized())
+            rads_out.append((rad + Vector((0.0, 0.0, 0.30 * s))).normalized())
 
         widths = [
             w_base,
-            w_base * 0.42 + w_mid * 0.65,
+            w_base * 0.45 + w_mid * 0.60,
             w_mid,
-            w_mid * 0.58,
+            w_mid * 0.68,
+            w_mid * 0.34,
             max(0.012, w_mid * 0.14),
         ]
         thicks = [
+            thick * 0.85,
             thick,
-            thick * 0.92,
-            thick * 0.78,
-            thick * 0.52,
-            max(0.006, thick * 0.18),
+            thick * 0.88,
+            thick * 0.68,
+            thick * 0.42,
+            max(0.008, thick * 0.20),
         ]
         rings = []
         n_pts = len(pts)
@@ -978,12 +1068,12 @@ def build_bulbajoe():
             hw, ht = widths[i] * 0.5, thicks[i] * 0.5
             rings.append(
                 [
-                    p + u * hw - v * (ht * 0.15),
-                    p + u * (hw * 0.40) + v * (ht * 0.50),
+                    p + u * hw - v * (ht * 0.20),
+                    p + u * (hw * 0.42) + v * (ht * 0.52),
                     p + v * ht,
-                    p - u * (hw * 0.40) + v * (ht * 0.50),
-                    p - u * hw - v * (ht * 0.15),
-                    p - v * (ht * 0.65),
+                    p - u * (hw * 0.42) + v * (ht * 0.52),
+                    p - u * hw - v * (ht * 0.20),
+                    p - v * (ht * 0.72),
                 ]
             )
         vr = part.loft(
@@ -993,7 +1083,7 @@ def build_bulbajoe():
             cap_start=pal_rib,
         )
         tan_end = (pts[-1] - pts[-2]).normalized() if (pts[-1] - pts[-2]).length > 1e-5 else Vector((0, 0, 1))
-        part.fan(vr[-1], pts[-1] + tan_end * 0.010, "bulb_tip")
+        part.fan(vr[-1], pts[-1] + tan_end * 0.014, "bulb_tip")
 
     body = core.Part("Bulbajoe_Body")
     # Broad sculpted toad cranium + cleanly framed flush Joe face
@@ -1017,37 +1107,48 @@ def build_bulbajoe():
         col,
         seed=2,
         uv_fn=uv_fn,
-        jitter=0.015,
-        shade_min=0.84,
+        jitter=0.014,
+        shade_min=0.85,
         base_override="#ffffff",
     )
 
-    # Broad sculpted toad cheeks, gentle brow ridges & crisp triangular ears deeply seated inside skull
+    # Cohesive sculpted toad jaw, subtle cheek fullness & wide triangular cat-toad ears deeply seated in skull
     body.tag = "head"
-    body.sphere((0.0, -0.252, 0.285), 0.165, 0.125, 0.068, "teal", segs=12, rings=6)
+    body.sphere((0.0, -0.256, 0.278), 0.162, 0.124, 0.056, "teal", segs=12, rings=6)
     for side in (1, -1):
-        body.sphere((0.174 * side, -0.244, 0.312), 0.092, 0.090, 0.072, "teal", segs=10, rings=6)
-        body.sphere((0.096 * side, -0.278, 0.432), 0.074, 0.066, 0.048, "teal_hi", segs=10, rings=5)
-        # Crisp triangular toad ear deeply seated inside skull (root r^2 ~ 0.33 << 1.0 -> base_out = 0.0)
-        e_root = Vector((0.112 * side, -0.214, 0.388))
-        e_mid = Vector((0.166 * side, -0.204, 0.490))
-        e_tip = Vector((0.188 * side, -0.192, 0.548))
+        # Smooth cheek bolster tucked inside cranium silhouette (zero protruding cheek lumps)
+        body.sphere((0.146 * side, -0.244, 0.308), 0.082, 0.086, 0.064, "teal", segs=10, rings=6)
+        # Subtle chiseled brow ridge curving smoothly above Joe's eyes into ear root
+        brow_pts = [
+            Vector((0.022 * side, -0.398, 0.416)),
+            Vector((0.104 * side, -0.368, 0.422)),
+            Vector((0.168 * side, -0.296, 0.408)),
+            Vector((0.146 * side, -0.236, 0.450)),
+            Vector((0.072 * side, -0.288, 0.458)),
+            Vector((0.018 * side, -0.342, 0.450)),
+        ]
+        body.bevel_plate(brow_pts, Vector((0.0, 0.046, -0.018)), "teal_hi", "teal", "teal", bevel=0.25)
+
+        # Wider, cleaner triangular cat-toad ear deeply seated in skull with crisp dark inner ear hollow
+        e_root = Vector((0.106 * side, -0.214, 0.388))
+        e_mid = Vector((0.168 * side, -0.204, 0.486))
+        e_tip = Vector((0.204 * side, -0.192, 0.548))
         e_pts = [e_root, e_mid, e_tip]
-        e_rads = [(0.084, 0.072), (0.048, 0.042), (0.008, 0.008)]
+        e_rads = [(0.096, 0.074), (0.056, 0.044), (0.008, 0.008)]
         e_rings = []
         for idx_e, (ep, (erx, ery)) in enumerate(zip(e_pts, e_rads)):
             tan_e = e_pts[min(idx_e + 1, 2)] - e_pts[max(idx_e - 1, 0)]
             eu, ev = core.ortho_frame(tan_e, Vector((0.0, -1.0, 0.0)))
-            e_rings.append(core.axis_ring(ep, eu, ev, erx, ery, 6))
-        body.loft(
+            e_rings.append(core.axis_ring(ep, eu, ev, erx, ery, 8))
+        vr_e = body.loft(
             e_rings,
-            lambda k, i: "teal_dk" if (k >= 1 and i in (1, 2)) else "teal",
+            lambda k, i: "teal_dk" if (k >= 1 and i in (1, 2, 3)) else "teal",
             closed=True,
             cap_start="teal",
-            cap_end="teal_dk",
         )
+        body.fan(vr_e[-1], e_tip + (e_tip - e_mid).normalized() * 0.014, "teal")
 
-    def _toad_pt(u_deg: float, v_deg: float, grow: float = 0.006) -> Vector:
+    def _toad_pt(u_deg: float, v_deg: float, grow: float = 0.0020) -> Vector:
         u, v = math.radians(u_deg), math.radians(v_deg)
         return Vector(
             (
@@ -1057,41 +1158,46 @@ def build_bulbajoe():
             )
         )
 
-    for s_pts, in_v in (
-        # Flush angular forehead spots (extruded inward into cranium so zero coaster step)
-        (
-            [_toad_pt(-17, 42), _toad_pt(7, 41), _toad_pt(13, 57), _toad_pt(-4, 68), _toad_pt(-21, 56)],
-            Vector((0.0, 0.006, -0.018)),
-        ),
-        (
-            [_toad_pt(17, 37), _toad_pt(31, 39), _toad_pt(25, 50)],
-            Vector((-0.006, 0.006, -0.014)),
-        ),
-        (
-            [_toad_pt(-42, 39), _toad_pt(-25, 38), _toad_pt(-27, 54), _toad_pt(-46, 52)],
-            Vector((0.008, 0.005, -0.014)),
-        ),
-    ):
-        _add_flush_spot(body, s_pts, in_v, "spot")
+    # Flush contoured dark-emerald forehead spots (8-pt perimeter + projected center, zero coaster edges)
+    forehead_spots = [
+        (-7.0, 56.0, 17.5, 13.5),
+        (25.0, 48.0, 10.5, 8.8),
+        (-36.0, 50.0, 11.5, 9.2),
+    ]
+    for uc, vc, ru, rv in forehead_spots:
+        ctr_p = _toad_pt(uc, vc, grow=0.0028)
+        perim = []
+        for k in range(8):
+            a = 2.0 * math.pi * k / 8.0 + 0.35
+            wob = 1.0 + 0.16 * math.sin(a * 3.0 + uc)
+            perim.append(_toad_pt(uc + math.cos(a) * ru * wob, vc + math.sin(a) * rv * wob, grow=0.0018))
+        out_n = Vector(
+            (
+                (ctr_p.x - head_c[0]) / head_rad[0],
+                (ctr_p.y - head_c[1]) / head_rad[1],
+                (ctr_p.z - head_c[2]) / head_rad[2],
+            )
+        ).normalized()
+        _add_contoured_spot(body, perim, ctr_p, out_n, depth=0.016, pal_spot="spot", pal_rim="teal_dk")
 
-    # Plush squat wide-stanced toad body (18-seg smooth low-poly facets)
+    # Compact, muscular forward-pitched frog-toad quadruped body (20-seg smooth low-poly facets)
     body.tag = "body"
     torso_sec = core.Sec(
         [
-            (0.13, 0.10, 0.218, 0.185, 0.242),
-            (0.19, 0.11, 0.288, 0.240, 0.312),
-            (0.26, 0.11, 0.316, 0.270, 0.344),
-            (0.32, 0.11, 0.316, 0.270, 0.344),
-            (0.38, 0.11, 0.282, 0.246, 0.310),
-            (0.44, 0.11, 0.234, 0.204, 0.258),
-            (0.48, 0.11, 0.178, 0.156, 0.200),
-            (0.51, 0.11, 0.126, 0.114, 0.148),
+            (0.13, 0.08, 0.188, 0.168, 0.214),
+            (0.18, 0.09, 0.254, 0.220, 0.278),
+            (0.24, 0.09, 0.284, 0.252, 0.312),
+            (0.30, 0.08, 0.282, 0.256, 0.312),
+            (0.36, 0.08, 0.256, 0.236, 0.286),
+            (0.42, 0.09, 0.216, 0.198, 0.246),
+            (0.47, 0.10, 0.168, 0.152, 0.194),
+            (0.51, 0.11, 0.118, 0.108, 0.142),
         ],
-        pf=0.92,
-        pb=0.96,
+        pf=0.94,
+        pb=0.97,
     )
-    t_segs = 18
-    front_hi = core.ring_front_set(t_segs, 2)
+    t_segs = 20
+    front_hi = core.ring_front_set(t_segs, 3)
     back_dk = core.ring_back_set(t_segs, 2)
     rings = [torso_sec.ring(z, t_segs) for z in torso_sec.z]
     body.loft(
@@ -1101,52 +1207,71 @@ def build_bulbajoe():
         cap_start="teal_dk",
         cap_end="teal",
     )
+    # Smooth muscular chest/neck bridge connecting torso cleanly to skull
+    body.sphere((0.0, -0.142, 0.316), 0.168, 0.148, 0.112, "teal", segs=12, rings=6)
 
-    # Flush angular dark-teal spots on torso flanks & haunches
+    # Flush contoured dark-emerald spots hugging curved torso flanks & haunches
     spot_specs = [
-        (math.radians(18), 0.29, 0.056, 0.044, (-0.014, -0.002, -0.002)),
-        (math.radians(162), 0.29, 0.058, 0.044, (0.014, -0.002, -0.002)),
-        (math.radians(48), 0.30, 0.054, 0.038, (-0.012, -0.010, -0.002)),
-        (math.radians(132), 0.30, 0.054, 0.038, (0.012, -0.010, -0.002)),
-        (math.radians(-16), 0.29, 0.044, 0.034, (-0.012, 0.006, -0.002)),
-        (math.radians(-164), 0.29, 0.044, 0.034, (0.012, 0.006, -0.002)),
+        (math.radians(16), 0.28, 0.062, 0.048),
+        (math.radians(164), 0.28, 0.062, 0.048),
+        (math.radians(44), 0.29, 0.056, 0.042),
+        (math.radians(136), 0.29, 0.056, 0.042),
+        (math.radians(-18), 0.27, 0.046, 0.036),
+        (math.radians(-162), 0.27, 0.046, 0.036),
     ]
-    for th_c, z_c, r_th, r_z, in_v in spot_specs:
+    for th_c, z_c, r_th, r_z in spot_specs:
+        ctr_p = torso_sec.pt(th_c, z_c, grow=0.0028)
         spot_pts = []
-        for k in range(7):
-            a = 2.0 * math.pi * k / 7.0
+        for k in range(8):
+            a = 2.0 * math.pi * k / 8.0
             wob = 1.0 + 0.14 * math.sin(a * 2.0 + th_c)
-            th = th_c + math.cos(a) * r_th * wob * 3.6
+            th = th_c + math.cos(a) * r_th * wob * 3.8
             zz = z_c + math.sin(a) * r_z * wob
-            spot_pts.append(torso_sec.pt(th, zz, grow=0.002))
-        _add_flush_spot(body, spot_pts, Vector(in_v), "spot")
+            spot_pts.append(torso_sec.pt(th, zz, grow=0.0018))
+        out_n = torso_sec.normal(th_c, z_c)
+        if out_n.dot(Vector((math.cos(th_c), math.sin(th_c), 0.0))) < 0:
+            out_n = -out_n
+        _add_contoured_spot(body, spot_pts, ctr_p, out_n, depth=0.016, pal_spot="spot", pal_rim="teal_dk")
 
-    # Grand, plump, tightly wrapped garlic-like emerald-green layered bulb crowning the back
+    # Lush multi-lobed faceted garlic-bulb seed with tightly hugging overlapping sepals & pointed ribbed crown
     body.tag = "bulb"
     bulb_sec = core.Sec(
         [
-            (0.35, 0.11, 0.256, 0.246, 0.248),
-            (0.45, 0.14, 0.312, 0.300, 0.304),
-            (0.55, 0.18, 0.298, 0.288, 0.294),
-            (0.64, 0.22, 0.236, 0.228, 0.236),
-            (0.72, 0.26, 0.146, 0.140, 0.148),
-            (0.78, 0.28, 0.070, 0.068, 0.072),
-            (0.83, 0.30, 0.022, 0.022, 0.022),
+            (0.34, 0.09, 0.242, 0.236, 0.242),
+            (0.43, 0.12, 0.298, 0.290, 0.296),
+            (0.52, 0.16, 0.296, 0.288, 0.294),
+            (0.61, 0.20, 0.244, 0.236, 0.244),
+            (0.70, 0.24, 0.158, 0.152, 0.158),
+            (0.77, 0.27, 0.082, 0.078, 0.082),
+            (0.83, 0.29, 0.028, 0.028, 0.028),
         ],
         pf=0.96,
         pb=0.96,
     )
-    b_segs = 18
-    bulb_rings = [bulb_sec.ring(z, b_segs) for z in bulb_sec.z]
+    b_segs = 24
+    bulb_rings = []
+    for k_z, z_b in enumerate(bulb_sec.z):
+        ring_b = []
+        cy_b = bulb_sec.col(z_b, 0)
+        lobe_amp = 0.055 * math.sin(math.pi * min(1.0, k_z / 6.0))
+        for i in range(b_segs):
+            th = -math.pi / 2 + 2.0 * math.pi * i / b_segs
+            # 6 plump garlic-clove lobes with crisp rib valleys every 60 degrees
+            lobe_s = 1.0 + lobe_amp * abs(math.cos(3.0 * th))
+            p_b = bulb_sec.pt(th, z_b)
+            ring_b.append(Vector((p_b.x * lobe_s, cy_b + (p_b.y - cy_b) * lobe_s, p_b.z)))
+        bulb_rings.append(ring_b)
+
     bulb_vr = body.loft(
         bulb_rings,
-        lambda k, i: "bulb_tip" if k >= 4 else ("bulb_rib" if i % 3 == 0 else ("bulb_hi" if i % 3 == 1 else "bulb")),
+        lambda k, i: "bulb_tip" if k >= 5 else ("bulb_rib" if i % 4 == 0 else ("bulb_hi" if i % 4 == 2 else "bulb")),
         closed=True,
         cap_start="bulb",
     )
-    body.fan(bulb_vr[-1], Vector((0.0, 0.31, 0.86)), "bulb_tip")
+    crown_apex = Vector((0.0, 0.305, 0.875))
+    body.fan(bulb_vr[-1], crown_apex, "bulb_tip")
 
-    # 6 overlapping ribbed garlic-clove sepals wrapping tightly around the bulb and tucking cleanly at the crown
+    # Two staggered tiers of tightly-hugging overlapping faceted garlic sepals converging into pointed crown
     for idx_s in range(6):
         ang = math.radians(idx_s * 60.0 + 30.0)
         pal_s = "bulb_hi" if idx_s % 2 == 0 else "bulb"
@@ -1154,14 +1279,31 @@ def build_bulbajoe():
             body,
             bulb_sec,
             ang=ang,
-            z_start=0.37,
-            z_end=0.83,
-            w_base=0.255,
-            w_mid=0.275,
-            thick=0.042,
+            z_start=0.36,
+            z_end=0.81,
+            w_base=0.220,
+            w_mid=0.245,
+            thick=0.036,
             pal_top=pal_s,
             pal_rib="bulb_rib",
-            twist=0.14 if idx_s % 2 == 0 else -0.14,
+            twist=0.12 if idx_s % 2 == 0 else -0.12,
+            crown_pt=crown_apex,
+        )
+    for idx_s in range(6):
+        ang = math.radians(idx_s * 60.0)
+        _add_garlic_sepal(
+            body,
+            bulb_sec,
+            ang=ang,
+            z_start=0.50,
+            z_end=0.85,
+            w_base=0.155,
+            w_mid=0.165,
+            thick=0.030,
+            pal_top="bulb_hi",
+            pal_rib="bulb",
+            twist=-0.10 if idx_s % 2 == 0 else 0.10,
+            crown_pt=crown_apex,
         )
 
     # Compact curled vine tendrils nestled snugly beside the bulb base (animated in Attack Vine Whip!)
@@ -1169,22 +1311,22 @@ def build_bulbajoe():
         body.tag = tag
         body.limb(
             [
-                ((0.185 * side, 0.08, 0.39), 0.022, 0.022),
-                ((0.236 * side, 0.06, 0.45), 0.018, 0.018),
-                ((0.230 * side, 0.14, 0.51), 0.015, 0.015),
-                ((0.192 * side, 0.20, 0.53), 0.012, 0.012),
+                ((0.180 * side, 0.08, 0.38), 0.022, 0.022),
+                ((0.232 * side, 0.06, 0.44), 0.018, 0.018),
+                ((0.226 * side, 0.14, 0.50), 0.015, 0.015),
+                ((0.190 * side, 0.20, 0.52), 0.012, 0.012),
             ],
             "vine",
             segs=8,
             cap_start="bulb",
             cap_end="bulb_hi",
         )
-        body.sphere((0.188 * side, 0.205, 0.532), 0.018, 0.022, 0.018, "bud", segs=6, rings=4)
+        body.sphere((0.186 * side, 0.205, 0.522), 0.018, 0.022, 0.018, "bud", segs=6, rings=4)
         _add_curved_blade(
             body,
-            Vector((0.192 * side, 0.20, 0.53)),
-            Vector((0.210 * side, 0.23, 0.57)),
-            Vector((0.192 * side, 0.26, 0.60)),
+            Vector((0.190 * side, 0.20, 0.52)),
+            Vector((0.208 * side, 0.23, 0.56)),
+            Vector((0.190 * side, 0.26, 0.59)),
             0.034,
             0.040,
             0.014,
@@ -1192,74 +1334,77 @@ def build_bulbajoe():
             "bulb_hi",
         )
 
-    # Thick muscular 3-clawed planted pillar legs (wide squat toad stance)
+    # Thick muscular 3-clawed planted legs cleanly seated into body sockets
     quad_specs = [
-        ("leg_fl", 1, True, 0.236, -0.13),
-        ("leg_fr", -1, True, 0.236, -0.13),
-        ("leg_bl", 1, False, 0.244, 0.24),
-        ("leg_br", -1, False, 0.244, 0.24),
+        ("leg_fl", 1, True, 0.214, -0.135),
+        ("leg_fr", -1, True, 0.214, -0.135),
+        ("leg_bl", 1, False, 0.226, 0.235),
+        ("leg_br", -1, False, 0.226, 0.235),
     ]
     for tag, side, is_front, lx_abs, ly in quad_specs:
         body.tag = "body"
-        body.sphere((lx_abs * 0.78 * side, ly, 0.246), 0.114, 0.116, 0.104, "teal", segs=10, rings=6)
+        body.sphere((lx_abs * 0.74 * side, ly, 0.244), 0.114, 0.118, 0.106, "teal", segs=10, rings=6)
         body.tag = tag
-        x0 = lx_abs * 0.76 * side
+        x0 = lx_abs * 0.72 * side
         x1 = lx_abs * side
         if is_front:
             pts = [
-                ((x0, ly, 0.246), 0.110, 0.116),
-                ((x1 * 1.02, ly + 0.014, 0.146), 0.096, 0.102),
-                ((x1, ly - 0.008, 0.046), 0.084, 0.088),
+                ((x0, ly, 0.244), 0.108, 0.114),
+                ((x1 * 1.01, ly + 0.012, 0.146), 0.092, 0.098),
+                ((x1, ly - 0.010, 0.044), 0.078, 0.084),
             ]
         else:
             pts = [
-                ((x0, ly, 0.254), 0.122, 0.126),
-                ((x1 * 1.04, ly - 0.024, 0.164), 0.102, 0.108),
-                ((x1 * 1.02, ly + 0.018, 0.092), 0.086, 0.092),
-                ((x1, ly - 0.010, 0.044), 0.080, 0.086),
+                ((x0, ly, 0.252), 0.122, 0.128),
+                ((x1 * 1.04, ly - 0.024, 0.162), 0.102, 0.110),
+                ((x1 * 1.01, ly + 0.016, 0.090), 0.084, 0.090),
+                ((x1, ly - 0.012, 0.042), 0.076, 0.082),
             ]
         body.limb(pts, "teal", segs=12, cap_start="teal", cap_end="teal", smooth_path=True)
         _add_arched_paw(
             body,
             x1,
-            ly - 0.042,
+            ly - 0.044,
             0.0,
-            0.150,
-            0.164,
-            0.068,
+            0.142,
+            0.156,
+            0.064,
             "teal",
             "claw",
             claw_count=3,
-            claw_len=0.052,
-            claw_r=0.016,
+            claw_len=0.050,
+            claw_r=0.015,
             toe_pal="teal_hi",
         )
-        # Flush dark-teal spots on outer thighs & forelegs
-        sx_s = x1 + (0.078 if is_front else 0.086) * side
-        sy_s = ly - (0.018 if is_front else 0.014)
-        sz_s = 0.145 if is_front else 0.165
-        leg_spot = [
-            Vector((sx_s, sy_s - 0.028, sz_s + 0.022)),
-            Vector((sx_s + 0.006 * side, sy_s - 0.004, sz_s + 0.036)),
-            Vector((sx_s + 0.004 * side, sy_s + 0.026, sz_s + 0.012)),
-            Vector((sx_s - 0.002 * side, sy_s + 0.016, sz_s - 0.028)),
-            Vector((sx_s - 0.004 * side, sy_s - 0.022, sz_s - 0.018)),
-        ]
-        _add_flush_spot(body, leg_spot, Vector((-0.020 * side, 0.0, 0.0)), "spot")
+        # Flush contoured dark-emerald spots on outer thighs & forelegs
+        sx_c = x1 + (0.076 if is_front else 0.084) * side
+        sy_c = ly - (0.008 if is_front else 0.010)
+        sz_c = 0.146 if is_front else 0.162
+        ctr_l = Vector((sx_c + 0.014 * side, sy_c, sz_c))
+        leg_spot = []
+        for k in range(8):
+            a = 2.0 * math.pi * k / 8.0
+            wob = 1.0 + 0.14 * math.sin(a * 2.0)
+            dy = math.cos(a) * 0.032 * wob
+            dz = math.sin(a) * 0.028 * wob
+            # Curve slightly inward along cylinder radius
+            dx = -0.006 * (dy * dy + dz * dz) / 0.001
+            leg_spot.append(Vector((ctr_l.x + dx * side, ctr_l.y + dy, ctr_l.z + dz)))
+        _add_contoured_spot(body, leg_spot, ctr_l, Vector((side, 0.0, 0.0)), depth=0.016, pal_spot="spot", pal_rim="teal_dk")
 
-    core.finalize(body, mat_pal, col, seed=22, jitter=0.028, shade_min=0.72)
+    core.finalize(body, mat_pal, col, seed=22, jitter=0.026, shade_min=0.74)
 
     bones = [
         ("Root", None, (0.0, 0.08, 0.25), (0.0, 0.08, 0.40)),
         ("Body", "Root", (0.0, 0.08, 0.32), (0.0, -0.13, 0.36)),
         ("Head", "Body", (0.0, -0.16, 0.34), (0.0, -0.255, 0.50)),
         ("Bulb", "Body", (0.0, 0.12, 0.39), (0.0, 0.28, 0.82)),
-        ("Vine.L", "Bulb", (0.185, 0.08, 0.40), (0.192, 0.20, 0.53)),
-        ("Vine.R", "Bulb", (-0.185, 0.08, 0.40), (-0.192, 0.20, 0.53)),
-        ("LegFL", "Root", (0.218, -0.13, 0.24), (0.236, -0.13, 0.02)),
-        ("LegFR", "Root", (-0.218, -0.13, 0.24), (-0.236, -0.13, 0.02)),
-        ("LegBL", "Root", (0.226, 0.24, 0.25), (0.244, 0.24, 0.02)),
-        ("LegBR", "Root", (-0.226, 0.24, 0.25), (-0.244, 0.24, 0.02)),
+        ("Vine.L", "Bulb", (0.180, 0.08, 0.39), (0.190, 0.20, 0.52)),
+        ("Vine.R", "Bulb", (-0.180, 0.08, 0.39), (-0.190, 0.20, 0.52)),
+        ("LegFL", "Root", (0.198, -0.135, 0.24), (0.214, -0.135, 0.02)),
+        ("LegFR", "Root", (-0.198, -0.135, 0.24), (-0.214, -0.135, 0.02)),
+        ("LegBL", "Root", (0.210, 0.235, 0.25), (0.226, 0.235, 0.02)),
+        ("LegBR", "Root", (-0.210, 0.235, 0.25), (-0.226, 0.235, 0.02)),
     ]
     arm = core.build_armature_from_spec("Bulbajoe", bones, col)
     core.skin_by_tags(
@@ -1373,16 +1518,18 @@ def build_aquajoe():
     pal = {
         "skin": joe_face.JOE_SKIN_HEX,
         "aqua": "#5eb8e8",
-        "aqua_hi": "#82cff4",
+        "aqua_hi": "#84d2f6",
         "aqua_dk": "#3286bc",
-        "shell": "#8f4924",
-        "shell_hi": "#b56235",
-        "shell_dk": "#683114",
-        "rim": "#f4efe6",
-        "plastron": "#f4e2a8",
-        "plastron_dk": "#d4ba78",
+        "shell": "#944c26",
+        "shell_hi": "#ba6638",
+        "shell_dk": "#642c10",
+        "rim": "#f5f7fa",
+        "rim_sh": "#dce3ec",
+        "plastron": "#f6e6b2",
+        "plastron_hi": "#fbf0ca",
+        "plastron_dk": "#d8bc78",
         "foam": "#ffffff",
-        "splash": "#dbf3ff",
+        "splash": "#bfe8fc",
         "claw": "#f5f1e6",
     }
     tags = ["root", "body", "head", "tail", "arm_l", "arm_r", "leg_l", "leg_r"]
@@ -1391,84 +1538,107 @@ def build_aquajoe():
     face_img = joe_face.build_face_texture()
     mat_face = core.make_face_material(face_img, "Mat_Aquajoe_Face")
 
-    head_c = (0.0, -0.052, 0.686)
-    head_rad = (0.172, 0.166, 0.152)
+    head_c = (0.0, -0.056, 0.684)
+    head_rad = (0.174, 0.168, 0.152)
 
     def _build_squirtle_shell(part: core.Part):
-        """Build a faceted mahogany-brown carapace dome + smooth continuous white rim torus."""
-        shell_c = Vector((0.0, 0.038, 0.392))
-        tilt = Euler((math.radians(-5.0), 0.0, 0.0), "XYZ").to_matrix()
-        rx, rz, depth = 0.250, 0.244, 0.254
-        n_seg = 16
+        """Glossy warm chestnut carapace with dome-conformed hex scutes + crisp raised snowy-white rim collar."""
+        shell_c = Vector((0.0, 0.032, 0.382))
+        tilt = Euler((math.radians(-6.0), 0.0, 0.0), "XYZ").to_matrix()
+        s_rx, s_ry, s_rz = 0.252, 0.218, 0.244
+        s_dy0 = 0.016
 
-        # 1) Domed faceted mahogany-brown back shell (embedded front collar into torso)
-        dome_levels = [
-            (0.84, -0.030),  # tucked inside torso behind rim
-            (1.00, 0.018),
-            (0.92, 0.092),
-            (0.76, 0.168),
-            (0.52, 0.224),
-            (0.24, 0.252),
-        ]
+        def _dome_surf(xl: float, zl: float, out: float = 0.0) -> Vector:
+            q = min(0.98, (xl / s_rx) ** 2 + (zl / s_rz) ** 2)
+            yl = math.sqrt(max(0.0, 1.0 - q)) * s_ry
+            p_loc = Vector((xl, s_dy0 + yl, zl))
+            if out == 0.0:
+                return shell_c + tilt @ p_loc
+            n_loc = Vector((xl / (s_rx * s_rx), max(0.05, yl) / (s_ry * s_ry), zl / (s_rz * s_rz))).normalized()
+            return shell_c + tilt @ (p_loc + n_loc * out)
+
+        prev_kind = part.mat_kind
+        part.mat_kind = "gloss"
+
+        # 1) Glossy faceted warm chestnut dome carapace
+        n_sh_seg = 20
         dome_rings = []
-        for sc, dy in dome_levels:
+        for phi_deg in (-10.0, 4.0, 22.0, 40.0, 58.0, 74.0):
+            ph = math.radians(phi_deg)
+            sc = math.cos(ph)
+            dy = s_dy0 + s_ry * math.sin(ph)
             ring = []
-            for i in range(n_seg):
-                a = 2.0 * math.pi * i / n_seg
-                ring.append(shell_c + tilt @ Vector((rx * sc * math.cos(a), dy, rz * sc * math.sin(a))))
+            for i in range(n_sh_seg):
+                a = 2.0 * math.pi * i / n_sh_seg
+                ring.append(shell_c + tilt @ Vector((s_rx * sc * math.cos(a), dy, s_rz * sc * math.sin(a))))
             dome_rings.append(ring)
 
-        def _carapace_pal(k: int, i: int) -> str:
-            if k == 0:
-                return "shell_dk"
-            if k in (1, 2):
-                return "shell_hi" if i % 2 == 0 else "shell"
-            return "shell_hi" if (k + i) % 2 == 0 else "shell"
+        vr_dome = part.loft(
+            dome_rings,
+            lambda k, i: "shell_dk" if k == 0 else ("shell_hi" if k >= 3 and (k + i) % 2 == 0 else "shell"),
+            closed=True,
+        )
+        part.fan(vr_dome[-1], _dome_surf(0.0, 0.0, 0.008), "shell_hi")
 
-        vr_dome = part.loft(dome_rings, _carapace_pal, closed=True)
-        part.fan(vr_dome[-1], shell_c + tilt @ Vector((0.0, depth, 0.0)), "shell_hi")
+        # 2) Dome-conformed hexagonal scute plates seated solidly into the curved chestnut dome
+        def _add_hex_scute(cx_l: float, cz_l: float, hrx: float, hrz: float, out_h: float, pk_top: str):
+            ang_offs = [math.pi / 6 + k * math.pi / 3 for k in range(6)]
+            ring_base = [_dome_surf(cx_l + hrx * math.cos(a), cz_l + hrz * math.sin(a), -0.012) for a in ang_offs]
+            ring_rim = [_dome_surf(cx_l + hrx * math.cos(a), cz_l + hrz * math.sin(a), out_h * 0.45) for a in ang_offs]
+            ring_top = [_dome_surf(cx_l + hrx * 0.74 * math.cos(a), cz_l + hrz * 0.74 * math.sin(a), out_h) for a in ang_offs]
+            vb = [part.vert(p) for p in ring_base]
+            vr = [part.vert(p) for p in ring_rim]
+            vt = [part.vert(p) for p in ring_top]
+            vc = part.vert(_dome_surf(cx_l, cz_l, out_h + 0.003))
+            vbot = part.vert(_dome_surf(cx_l, cz_l, -0.012))
+            for k in range(6):
+                kn = (k + 1) % 6
+                part.face((vb[k], vb[kn], vbot), "shell_dk")
+                part.face((vb[k], vb[kn], vr[kn], vr[k]), "shell_dk")
+                part.face((vr[k], vr[kn], vt[kn], vt[k]), "shell_dk")
+                part.face((vt[kn], vt[k], vc), pk_top)
 
-        # 2) Flush sculpted central hexagonal scute facets along the dome (extruded inward)
-        scute_specs = [
-            ((0.0, 0.232, 0.512), 0.068, 0.056, (-0.42, 0.0, 0.0), "shell_hi"),
-            ((0.0, 0.284, 0.394), 0.084, 0.070, (0.0, 0.0, 0.0), "shell_hi"),
-            ((0.0, 0.238, 0.274), 0.068, 0.056, (0.42, 0.0, 0.0), "shell_hi"),
+        _add_hex_scute(0.0, 0.130, 0.076, 0.062, 0.010, "shell_hi")
+        _add_hex_scute(0.0, 0.000, 0.088, 0.074, 0.011, "shell_hi")
+        _add_hex_scute(0.0, -0.128, 0.076, 0.062, 0.010, "shell_hi")
+        for side in (1, -1):
+            _add_hex_scute(0.128 * side, 0.070, 0.068, 0.060, 0.009, "shell")
+            _add_hex_scute(0.128 * side, -0.070, 0.068, 0.060, 0.009, "shell")
+
+        # 3) Crisp raised beveled snowy-white shell rim collar framing carapace & plastron cleanly
+        rim_c = Vector((0.0, 0.022, 0.382))
+        rim_rx, rim_rz = 0.232, 0.228
+        rw, rd = 0.026, 0.030
+        rim_prof = [
+            (rw * 0.55, -rd),
+            (rw, -rd * 0.32),
+            (rw, rd * 0.44),
+            (rw * 0.45, rd),
+            (-rw * 1.40, rd * 0.72),
+            (-rw * 1.45, -rd * 0.58),
         ]
-        for c_pt, srx, srz, rot_e, pk in scute_specs:
-            c_vec = Vector(c_pt)
-            rot_m = Euler(rot_e, "XYZ").to_matrix()
-            hex_outer = [
-                c_vec + rot_m @ Vector((srx * math.cos(a), 0.0, srz * math.sin(a)))
-                for a in (math.pi / 6 + k * math.pi / 3 for k in range(6))
-            ]
-            part.bevel_plate(hex_outer, rot_m @ Vector((0.0, -0.016, 0.0)), pk, "shell_dk", "shell", bevel=0.0)
-
-        # 3) Smooth continuous white/cream shell rim torus bridging carapace & sky-blue torso
-        rim_c = Vector((0.0, 0.024, 0.392))
-        rim_rx, rim_rz = 0.246, 0.240
-        tube_r = 0.024
-        n_cross = 8
+        n_rim_seg = 24
         rim_rings = []
-        for i in range(n_seg):
-            a = 2.0 * math.pi * i / n_seg
+        for i in range(n_rim_seg):
+            a = 2.0 * math.pi * i / n_rim_seg
             p_local = Vector((rim_rx * math.cos(a), 0.0, rim_rz * math.sin(a)))
             out_local = Vector((math.cos(a) / rim_rx, 0.0, math.sin(a) / rim_rz)).normalized()
-            y_local = Vector((0.0, 1.0, 0.0))
             p_world = rim_c + tilt @ p_local
             u_w = (tilt @ out_local).normalized()
-            v_w = (tilt @ y_local).normalized()
-            rim_rings.append(core.axis_ring(p_world, u_w, v_w, tube_r * 0.90, tube_r * 1.12, n_cross))
-        # Close loop along rim perimeter
+            v_w = (tilt @ Vector((0.0, 1.0, 0.0))).normalized()
+            rim_rings.append([p_world + u_w * pu + v_w * pv for pu, pv in rim_prof])
         vr_rim = [[part.vert(p) for p in r] for r in rim_rings]
-        for i in range(n_seg):
-            ni = (i + 1) % n_seg
+        n_cross = len(rim_prof)
+        for i in range(n_rim_seg):
+            ni = (i + 1) % n_rim_seg
             ra, rb = vr_rim[i], vr_rim[ni]
             for j in range(n_cross):
                 nj = (j + 1) % n_cross
-                part.face((ra[j], rb[j], rb[nj], ra[nj]), "rim")
+                part.face((ra[j], rb[j], rb[nj], ra[nj]), "rim_sh" if j in (4, 5) else "rim")
+        part.mat_kind = prev_kind
 
     body = core.Part("Aquajoe_Body")
-    # Cute compact rounded sky-blue dome head cleanly framing Joe's face
+    # Smooth rounded sky-blue dome head cleanly framing Joe's face
     head_part, uv_fn = joe_face.build_sculpted_head_with_face(
         body,
         "Aquajoe_Head",
@@ -1478,7 +1648,7 @@ def build_aquajoe():
         pal_rim=None,
         face_scale=(0.76, 0.72),
         tag="head",
-        segs=16,
+        segs=18,
         rings=10,
         protrude=0.007,
         mat_kind="body",
@@ -1494,182 +1664,218 @@ def build_aquajoe():
         base_override="#ffffff",
     )
 
-    # Plump baby-turtle cheeks & rounded lower jaw strictly below Joe's chin
+    # Plump baby-turtle cheeks & cleanly blended rounded chin (harmonized with Wartortle — no protruding chin shelf)
     body.tag = "head"
-    body.sphere((0.0, -0.094, 0.598), 0.092, 0.074, 0.044, "aqua", segs=10, rings=5)
+    body.sphere((0.0, -0.100, 0.588), 0.098, 0.080, 0.042, "aqua", segs=12, rings=6)
     for side in (1, -1):
-        body.sphere((0.096 * side, -0.072, 0.638), 0.058, 0.062, 0.048, "aqua", segs=10, rings=6)
+        body.sphere((0.100 * side, -0.076, 0.634), 0.062, 0.066, 0.048, "aqua", segs=10, rings=6)
 
     # Smooth curved neck collar sealing turtle head cleanly into plastron & shell rim
     body.tag = "body"
     neck_sec = core.Sec(
         [
-            (0.54, -0.020, 0.132, 0.118, 0.132),
-            (0.59, -0.032, 0.120, 0.106, 0.122),
-            (0.64, -0.044, 0.108, 0.096, 0.112),
+            (0.525, -0.022, 0.142, 0.128, 0.136),
+            (0.582, -0.036, 0.124, 0.112, 0.124),
+            (0.642, -0.048, 0.110, 0.098, 0.112),
         ],
         pf=0.92,
         pb=0.98,
     )
-    neck_front = core.ring_front_set(18, 2)
     neck_back = core.ring_back_set(18, 3)
     body.loft(
         [neck_sec.ring(z, 18) for z in neck_sec.z],
-        lambda _k, i: "aqua" if i in neck_front else ("aqua_dk" if i in neck_back else "aqua"),
+        lambda _k, i: "aqua_dk" if i in neck_back else "aqua",
         closed=True,
         cap_start="aqua",
         cap_end="aqua",
     )
 
-    # Compact rounded torso with flush segmented pale-yellow plastron (100% L/R symmetric)
+    # Plump sculpted sky-blue baby-turtle torso with 6 strictly L/R-symmetric beveled cream-yellow plastron scute panels
     plas_sec = core.Sec(
         [
-            (0.18, -0.018, 0.148, 0.136, 0.124),
-            (0.24, -0.028, 0.188, 0.174, 0.146),
-            (0.30, -0.036, 0.204, 0.188, 0.156),
-            (0.36, -0.038, 0.208, 0.192, 0.158),
-            (0.41, -0.038, 0.204, 0.186, 0.154),
-            (0.46, -0.034, 0.192, 0.176, 0.148),
-            (0.51, -0.028, 0.168, 0.154, 0.136),
-            (0.55, -0.024, 0.144, 0.132, 0.126),
-            (0.58, -0.022, 0.128, 0.118, 0.118),
+            (0.175, -0.012, 0.152, 0.140, 0.128),
+            (0.235, -0.022, 0.190, 0.176, 0.150),
+            (0.300, -0.030, 0.208, 0.192, 0.160),
+            (0.365, -0.034, 0.212, 0.196, 0.164),
+            (0.425, -0.032, 0.204, 0.188, 0.160),
+            (0.480, -0.028, 0.186, 0.170, 0.150),
+            (0.530, -0.024, 0.156, 0.142, 0.136),
+            (0.575, -0.022, 0.132, 0.120, 0.122),
         ],
-        pf=0.92,
-        pb=0.96,
+        pf=0.86,
+        pb=0.98,
     )
     t_segs = 22
-    plas_wide = core.ring_front_set(t_segs, 4)
-    plas_mid = core.ring_front_set(t_segs, 3)
-    plas_tip = core.ring_front_set(t_segs, 2)
+    t_half_w = 5
+    plas_spans = [
+        (0.175, 0.52),
+        (0.235, 0.80),
+        (0.300, 0.92),
+        (0.365, 0.94),
+        (0.425, 0.90),
+        (0.480, 0.78),
+        (0.530, 0.60),
+        (0.575, 0.40),
+    ]
+    plas_rings = _curved_belly_rings(plas_sec, plas_spans, t_segs, t_half_w)
+    plas_set = core.ring_front_set(t_segs, t_half_w)
     plas_back = core.ring_back_set(t_segs, 4)
 
     def aqua_torso_pal(k: int, i: int) -> str:
-        # Smooth flush oval pale-yellow plastron with clean horizontal segment crease bands
-        if k == 0 and i in plas_tip:
-            return "plastron_dk"
-        if k in (1, 3, 5):
-            if i in (plas_wide if k in (1, 3) else plas_mid):
-                return "plastron_dk"
-        if k in (2, 4):
-            if i in plas_wide:
-                return "plastron"
-        if k == 6 and i in plas_mid:
-            return "plastron"
-        if k == 7 and i in plas_tip:
+        if i in plas_set:
             return "plastron_dk"
         return "aqua_dk" if i in plas_back else "aqua"
 
-    body.loft(
-        [plas_sec.ring(z, t_segs) for z in plas_sec.z],
-        aqua_torso_pal,
-        closed=True,
-        cap_start="aqua_dk",
-        cap_end="aqua",
-    )
+    body.loft(plas_rings, aqua_torso_pal, closed=True, cap_start="aqua_dk", cap_end="aqua")
 
-    # Domed rich mahogany-brown faceted back shell + clean sculpted white rim
+    # 6 strictly L/R-symmetric beveled cream-yellow plastron scute panels (harmonized with Wartortle)
+    def _curved_scute_plate(th_a: float, th_b: float, z_bot: float, z_top: float, pal_top: str, pal_rim: str):
+        n_u, n_v = 4, 3
+        th_mid = 0.5 * (th_a + th_b)
+        z_mid = 0.5 * (z_bot + z_top)
+
+        def _grid_pts(grow_val: float, inset_frac: float):
+            a0 = th_a + (th_mid - th_a) * inset_frac
+            a1 = th_b + (th_mid - th_b) * inset_frac
+            zb = z_bot + (z_mid - z_bot) * inset_frac
+            zt = z_top + (z_mid - z_top) * inset_frac
+            perim = []
+            for iu in range(n_u):
+                perim.append((a0 + (a1 - a0) * (iu / n_u), zb))
+            for iv in range(n_v):
+                perim.append((a1, zb + (zt - zb) * (iv / n_v)))
+            for iu in range(n_u):
+                perim.append((a1 + (a0 - a1) * (iu / n_u), zt))
+            for iv in range(n_v):
+                perim.append((a0, zt + (zb - zt) * (iv / n_v)))
+            return [plas_sec.pt(th, z, grow=grow_val) for th, z in perim]
+
+        base_ring = _grid_pts(-0.008, 0.0)
+        bevel_ring = _grid_pts(0.011, 0.14)
+        vr_base = [body.vert(p) for p in base_ring]
+        vr_bev = [body.vert(p) for p in bevel_ring]
+        n_p = len(base_ring)
+        for idx_p in range(n_p):
+            nxt_p = (idx_p + 1) % n_p
+            body.face((vr_base[idx_p], vr_base[nxt_p], vr_bev[nxt_p], vr_bev[idx_p]), pal_rim)
+        ctr_pt = plas_sec.pt(th_mid, z_mid, grow=0.013)
+        body.fan(vr_bev, ctr_pt, pal_top, closed=True, flip=False)
+
+    scute_tiers = [
+        (0.438, 0.526, 0.045, 0.60),   # upper pectoral scutes
+        (0.328, 0.428, 0.045, 0.76),   # mid abdominal scutes
+        (0.222, 0.318, 0.045, 0.64),   # lower pelvic scutes
+    ]
+    for zb, zt, dth_in, dth_out in scute_tiers:
+        _curved_scute_plate(-math.pi * 0.5 + dth_in, -math.pi * 0.5 + dth_out, zb, zt, "plastron", "plastron_dk")
+        _curved_scute_plate(-math.pi * 0.5 - dth_out, -math.pi * 0.5 - dth_in, zb, zt, "plastron", "plastron_dk")
+
+    # Glossy warm chestnut carapace + crisp snowy-white shell rim
     _build_squirtle_shell(body)
 
-    # Expressive 3-fingered sky-blue arms seated cleanly in shoulder sockets
+    # Lively forward-raised articulated baby-turtle arms with cute 3-clawed hands
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = "body"
-        body.sphere((0.146 * side, -0.018, 0.496), 0.074, 0.072, 0.068, "aqua", segs=10, rings=6)
+        body.sphere((0.138 * side, -0.020, 0.482), 0.070, 0.068, 0.066, "aqua", segs=10, rings=6)
         body.tag = tag
+        w_pos = Vector((0.194 * side, -0.214, 0.496))
         body.limb(
             [
-                ((0.118 * side, -0.018, 0.496), 0.068, 0.064),
-                ((0.194 * side, -0.056, 0.448), 0.062, 0.056),
-                ((0.236 * side, -0.106, 0.412), 0.052, 0.046),
-                ((0.208 * side, -0.178, 0.396), 0.042, 0.036),
+                ((0.116 * side, -0.020, 0.482), 0.066, 0.064),
+                ((0.212 * side, -0.054, 0.448), 0.056, 0.054),
+                ((0.228 * side, -0.140, 0.464), 0.048, 0.046),
+                (w_pos, 0.042, 0.038),
             ],
             "aqua",
-            segs=10,
+            segs=12,
             cap_start="aqua",
             cap_end="aqua_hi",
             smooth_path=True,
         )
-        w_pos = Vector((0.208 * side, -0.178, 0.396))
-        fwd_h = Vector((-0.26 * side, -0.92, -0.18)).normalized()
-        up_h = Vector((0.10 * side, -0.18, 0.97)).normalized()
-        side_h = Vector((0.94 * side, -0.26 * side, 0.0)).normalized()
+        fwd_h = Vector((-0.28 * side, -0.84, 0.46)).normalized()
+        up_h = Vector((0.18 * side, 0.40, 0.90)).normalized()
+        side_h = Vector((0.94 * side, -0.32 * side, 0.06)).normalized()
         body.sculpted_claw_hand(
             wrist=w_pos,
             forward=fwd_h,
             up=up_h,
             side=side_h,
-            radius=0.034,
+            radius=0.040,
             pal_hand="aqua_hi",
-            pal_claw="aqua_hi",
+            pal_claw="claw",
             fingers=3,
         )
 
-    # Planted 3-toed legs seated cleanly under lower hips and grounded at Z=0
+    # Sturdy stomping 3-toed legs seated cleanly under lower hips and grounded at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere((0.116 * side, -0.008, 0.242), 0.090, 0.094, 0.088, "aqua_dk", segs=10, rings=5)
+        body.sphere((0.118 * side, -0.008, 0.238), 0.094, 0.098, 0.090, "aqua_dk", segs=10, rings=5)
         body.tag = tag
         body.limb(
             [
-                ((0.098 * side, -0.010, 0.240), 0.088, 0.090),
-                ((0.138 * side, -0.044, 0.140), 0.072, 0.076),
-                ((0.138 * side, 0.004, 0.080), 0.062, 0.068),
-                ((0.138 * side, -0.018, 0.034), 0.060, 0.068),
+                ((0.100 * side, -0.010, 0.238), 0.090, 0.092),
+                ((0.140 * side, -0.044, 0.140), 0.074, 0.078),
+                ((0.140 * side, 0.004, 0.080), 0.064, 0.070),
+                ((0.140 * side, -0.018, 0.034), 0.062, 0.070),
             ],
             lambda k, _i: "aqua" if k <= 4 else "aqua_dk",
-            segs=10,
+            segs=12,
             cap_start="aqua_dk",
             cap_end="aqua",
             smooth_path=True,
         )
         _add_arched_paw(
             body,
-            0.138 * side,
+            0.140 * side,
             -0.056,
             0.0,
-            0.130,
-            0.166,
-            0.064,
+            0.136,
+            0.172,
+            0.066,
             "aqua",
             "claw",
             claw_count=3,
-            claw_len=0.036,
-            claw_r=0.013,
+            claw_len=0.038,
+            claw_r=0.014,
             toe_pal="aqua_hi",
         )
 
-    # Big iconic fluffy curled sky-blue squirrel-wave tail sweeping prominently upward behind shell
+    # Plump tightly-curled sky-blue squirrel tail clearly visible in 3/4 view (parented to Body)
+    body.tag = "body"
+    body.sphere((0.0, 0.09, 0.22), 0.086, 0.086, 0.082, "aqua_dk", segs=10, rings=5)
     body.tag = "tail"
     body.limb(
         [
-            ((0.0, 0.09, 0.21), 0.086, 0.084),
-            ((0.0, 0.25, 0.19), 0.116, 0.114),
-            ((0.0, 0.44, 0.27), 0.138, 0.134),
-            ((0.0, 0.56, 0.44), 0.136, 0.130),
-            ((0.0, 0.49, 0.60), 0.112, 0.106),
-            ((0.0, 0.34, 0.61), 0.084, 0.080),
-            ((0.0, 0.27, 0.50), 0.056, 0.054),
-            ((0.0, 0.33, 0.41), 0.034, 0.032),
-            ((0.0, 0.39, 0.45), 0.018, 0.018),
+            ((0.0, 0.07, 0.22), 0.088, 0.086),
+            ((0.0, 0.22, 0.20), 0.118, 0.114),
+            ((0.0, 0.39, 0.29), 0.142, 0.138),
+            ((0.0, 0.48, 0.44), 0.142, 0.136),
+            ((0.0, 0.44, 0.56), 0.118, 0.112),
+            ((0.0, 0.34, 0.57), 0.090, 0.086),
+            ((0.0, 0.28, 0.47), 0.064, 0.062),
+            ((0.0, 0.33, 0.40), 0.044, 0.042),
+            ((0.0, 0.39, 0.42), 0.024, 0.024),
         ],
-        lambda k, i: "foam" if (k >= 17 and i in (2, 3, 4)) else ("splash" if (k >= 11 and i in (2, 3, 4)) else ("aqua_dk" if i in (8, 9, 10) else ("aqua_hi" if i in (2, 3, 4) else "aqua"))),
-        segs=12,
+        lambda _k, i: "aqua_dk" if i in (10, 11, 12) else ("aqua_hi" if i in (2, 3, 4, 5, 6) else "aqua"),
+        segs=16,
         cap_start="aqua_dk",
-        cap_end="splash",
+        cap_end="aqua_hi",
         up_hint=Vector((1.0, 0.0, 0.0)),
         smooth_path=True,
     )
+    body.sphere((0.0, 0.39, 0.42), 0.026, 0.026, 0.026, "aqua_hi", segs=8, rings=5)
 
     core.finalize(body, mat_pal, col, seed=33, jitter=0.028, shade_min=0.72)
 
     bones = [
         ("Root", None, (0.0, 0.0, 0.24), (0.0, 0.0, 0.40)),
         ("Body", "Root", (0.0, 0.0, 0.40), (0.0, -0.02, 0.58)),
-        ("Head", "Body", (0.0, -0.035, 0.59), (0.0, -0.052, 0.84)),
-        ("Tail", "Body", (0.0, 0.12, 0.22), (0.0, 0.46, 0.42)),
-        ("Arm.L", "Body", (0.165, -0.02, 0.496), (0.208, -0.178, 0.396)),
-        ("Arm.R", "Body", (-0.165, -0.02, 0.496), (-0.208, -0.178, 0.396)),
-        ("Leg.L", "Root", (0.12, -0.01, 0.24), (0.138, -0.04, 0.02)),
-        ("Leg.R", "Root", (-0.12, -0.01, 0.24), (-0.138, -0.04, 0.02)),
+        ("Head", "Body", (0.0, -0.038, 0.59), (0.0, -0.056, 0.84)),
+        ("Tail", "Body", (0.0, 0.11, 0.22), (0.0, 0.42, 0.42)),
+        ("Arm.L", "Body", (0.138, -0.020, 0.482), (0.194, -0.214, 0.496)),
+        ("Arm.R", "Body", (-0.138, -0.020, 0.482), (-0.194, -0.214, 0.496)),
+        ("Leg.L", "Root", (0.12, -0.01, 0.24), (0.140, -0.04, 0.02)),
+        ("Leg.R", "Root", (-0.12, -0.01, 0.24), (-0.140, -0.04, 0.02)),
     ]
     arm = core.build_armature_from_spec("Aquajoe", bones, col)
     core.skin_by_tags(
@@ -1695,9 +1901,9 @@ def build_aquajoe():
             {
                 "Body": [((1, 0, 0), 4.5 * s)],
                 "Head": [((0, 0, 1), 7 * c), ((1, 0, 0), -3 * s)],
-                "Tail": [((0, 0, 1), 18 * s), ((1, 0, 0), 7 * c)],
-                "Arm.L": [((0, 1, 0), 15 * s)],
-                "Arm.R": [((0, 1, 0), -15 * s)],
+                "Tail": [((0, 0, 1), 16 * s), ((1, 0, 0), 6 * c)],
+                "Arm.L": [((0, 1, 0), -12 * s), ((1, 0, 0), -6 * c)],
+                "Arm.R": [((0, 1, 0), 12 * s), ((1, 0, 0), -6 * c)],
             },
             (0, 0, 0.018 * abs(s)),
         )
@@ -1711,8 +1917,8 @@ def build_aquajoe():
                 "Head": [((0, 0, 1), -4 * s)],
                 "Leg.L": [((1, 0, 0), 26 * s)],
                 "Leg.R": [((1, 0, 0), -26 * s)],
-                "Arm.L": [((1, 0, 0), -20 * s), ((0, 1, 0), 8 * c)],
-                "Arm.R": [((1, 0, 0), 20 * s), ((0, 1, 0), -8 * c)],
+                "Arm.L": [((1, 0, 0), -18 * s), ((0, 1, 0), 10 * c)],
+                "Arm.R": [((1, 0, 0), 18 * s), ((0, 1, 0), -10 * c)],
                 "Tail": [((0, 0, 1), 18 * s)],
             },
             (0, 0, 0.026 * abs(s)),
@@ -1726,8 +1932,8 @@ def build_aquajoe():
                 {
                     "Body": [((1, 0, 0), -16 * w)],
                     "Head": [((1, 0, 0), 10 * w)],
-                    "Arm.L": [((0, 1, 0), -26 * w)],
-                    "Arm.R": [((0, 1, 0), 26 * w)],
+                    "Arm.L": [((0, 1, 0), -18 * w)],
+                    "Arm.R": [((0, 1, 0), 18 * w)],
                     "Tail": [((1, 0, 0), -14 * w)],
                 },
                 (0, 0.06 * w, -0.03 * w),
@@ -1739,8 +1945,8 @@ def build_aquajoe():
             {
                 "Body": [((1, 0, 0), -16 * blend + 26 * p)],
                 "Head": [((1, 0, 0), 10 * blend - 18 * p)],
-                "Arm.L": [((0, 1, 0), -26 * blend), ((1, 0, 0), -42 * p)],
-                "Arm.R": [((0, 1, 0), 26 * blend), ((1, 0, 0), -42 * p)],
+                "Arm.L": [((0, 1, 0), -18 * blend + 22 * p), ((1, 0, 0), -36 * p)],
+                "Arm.R": [((0, 1, 0), 18 * blend - 22 * p), ((1, 0, 0), -36 * p)],
                 "Tail": [((1, 0, 0), -14 * blend + 32 * p)],
             },
             (0, -0.20 * p + 0.06 * blend, 0.07 * p - 0.03 * blend),
@@ -1753,8 +1959,8 @@ def build_aquajoe():
             {
                 "Body": [((1, 0, 0), -24 * p)],
                 "Head": [((1, 0, 0), -12 * p), ((0, 0, 1), 10 * sh)],
-                "Arm.L": [((0, 1, 0), -28 * p)],
-                "Arm.R": [((0, 1, 0), 28 * p)],
+                "Arm.L": [((0, 1, 0), -22 * p)],
+                "Arm.R": [((0, 1, 0), 22 * p)],
                 "Tail": [((1, 0, 0), 16 * p)],
             },
             (0, 0.14 * p, 0.02 * p),
@@ -1767,7 +1973,7 @@ def build_aquajoe():
         [("Idle", 2.4, idle), ("Walk", 0.8, walk), ("Attack", 0.9, attack), ("Hit", 0.6, hit)],
         "Root",
         target_z=0.47,
-        ortho_scale=1.20,
+        ortho_scale=1.34,
         face_target=(head_c[0], head_c[1] - head_rad[1], head_c[2]),
     )
 
@@ -1778,14 +1984,15 @@ def build_aquajoe():
 def build_voltajoe():
     pal = {
         "skin": joe_face.JOE_SKIN_HEX,
-        "yellow": "#f6c927",
-        "yellow_hi": "#ffe35c",
-        "yellow_dk": "#d89e14",
-        "cream": "#fff1ba",
-        "cheek": "#e02b24",
-        "brown": "#6c3f1d",
-        "tip": "#1c1a1e",
-        "bolt_glow": "#fff078",
+        "yellow": "#f7cb24",
+        "yellow_hi": "#ffe668",
+        "yellow_dk": "#d49812",
+        "cream": "#fff3be",
+        "cheek": "#e62c24",
+        "brown": "#6b3d1b",
+        "brown_dk": "#4a2810",
+        "tip": "#1b191e",
+        "bolt_glow": "#fff27a",
         "claw": "#f5f1e6",
     }
     tags = ["root", "body", "head", "ear_l", "ear_r", "tail", "bolt_fx", "arm_l", "arm_r", "leg_l", "leg_r"]
@@ -1794,67 +2001,92 @@ def build_voltajoe():
     face_img = joe_face.build_face_texture()
     mat_face = core.make_face_material(face_img, "Mat_Voltajoe_Face")
 
-    head_c = (0.0, -0.044, 0.620)
-    head_rad = (0.186, 0.166, 0.150)
+    head_c = (0.0, -0.042, 0.618)
+    head_rad = (0.194, 0.174, 0.156)
 
-    def _add_five_finger_paw(part: core.Part, wrist: Vector, side: int):
-        """Cute forward-held Pikachu paw with plump rounded palm and 5 distinct rounded yellow fingers."""
-        palm_c = wrist + Vector((-0.008 * side, -0.018, -0.004))
-        part.sphere(palm_c, 0.030, 0.032, 0.026, "yellow_hi", segs=8, rings=5)
+    def _add_cute_pikachu_paw(part: core.Part, wrist: Vector, side: int):
+        """Adorable rounded waving Pikachu paw with plump palm and 5 neat stubby digits."""
+        palm_c = wrist + Vector((-0.008 * side, -0.014, 0.010))
+        part.sphere(palm_c, 0.028, 0.028, 0.025, "yellow_hi", segs=10, rings=6)
         for fi in range(5):
-            frac = (fi - 2.0) / 2.0  # -1.0 .. +1.0
-            f_dir = Vector(((-0.24 + frac * 0.48) * side, -0.86, -0.08 + (1.0 - abs(frac)) * 0.22)).normalized()
-            f_base = palm_c + f_dir * 0.018 + Vector((frac * 0.015 * side, 0.0, -abs(frac) * 0.004))
-            f_tip = f_base + f_dir * (0.022 if fi in (1, 2, 3) else 0.017)
+            frac = (fi - 2.0) / 2.0
+            f_dir = Vector(((-0.14 + frac * 0.44) * side, -0.74, 0.42 + (1.0 - abs(frac)) * 0.16)).normalized()
+            f_base = palm_c + f_dir * 0.016 + Vector((frac * 0.010 * side, 0.0, -abs(frac) * 0.004))
+            f_tip = f_base + f_dir * (0.016 if fi in (1, 2, 3) else 0.012)
             part.limb(
-                [(f_base, 0.009, 0.009), (f_tip, 0.005, 0.005)],
+                [(f_base, 0.008, 0.008), (f_tip, 0.0045, 0.0045)],
                 "yellow_hi",
                 segs=6,
                 cap_start="yellow_hi",
                 cap_end="yellow_hi",
             )
 
-    def _add_rodent_foot(part: core.Part, x_c: float, y_c: float, side: int):
-        """Forward-pointing 3-toed Pikachu rodent foot grounded cleanly at Z=0."""
-        rx, ry, h = 0.048, 0.090, 0.050
-        r0 = core.ellipse_ring(x_c, y_c, 0.0, rx * 0.88, ry * 0.92, 10)
-        r1 = core.ellipse_ring(x_c, y_c - 0.004, h * 0.42, rx * 1.02, ry * 1.02, 10)
-        r2 = core.ellipse_ring(x_c, y_c + 0.006, h * 0.82, rx * 0.82, ry * 0.78, 10)
-        r3 = core.ellipse_ring(x_c, y_c + 0.018, h, rx * 0.56, ry * 0.50, 10)
-        part.loft([r0, r1, r2, r3], "yellow", closed=True, cap_start="yellow", cap_end="yellow")
+    def _add_rabbit_foot(part: core.Part, x_c: float, side: int):
+        """Long neat tapered Pikachu rabbit foot grounded cleanly at Z=0 with subtle 3-toe sculpt."""
+        foot_stations = [
+            ((x_c, 0.036, 0.028), 0.044, 0.028),
+            ((x_c, -0.028, 0.028), 0.048, 0.028),
+            ((x_c, -0.108, 0.024), 0.044, 0.024),
+            ((x_c, -0.168, 0.019), 0.032, 0.019),
+            ((x_c, -0.198, 0.013), 0.018, 0.013),
+        ]
+        f_rings = []
+        for f_pos, f_rx, f_rz in foot_stations:
+            pv = Vector(f_pos)
+            ring = []
+            for i in range(12):
+                th = -math.pi * 0.5 + 2.0 * math.pi * i / 12
+                rz_pt = max(0.0, pv.z + f_rz * math.sin(th))
+                ring.append(Vector((pv.x + f_rx * math.cos(th), pv.y, rz_pt)))
+            f_rings.append(ring)
+        part.loft(
+            f_rings,
+            lambda _k, i: "yellow_dk" if i in (0, 1, 11) else ("yellow_hi" if i in (5, 6, 7) else "yellow"),
+            closed=True,
+            cap_start="yellow_dk",
+            cap_end="yellow_hi",
+        )
         for ti in (-1, 0, 1):
-            dx = ti * 0.025 * side
-            ty = y_c - ry * 0.80 + abs(ti) * 0.014
-            t_base = Vector((x_c + dx * 0.75, ty + 0.012, 0.018))
-            t_tip = Vector((x_c + dx * 1.10, ty - 0.032, 0.012))
+            dx = ti * 0.017 * side
+            ty = -0.168 + abs(ti) * 0.014
+            t_base = Vector((x_c + dx * 0.72, ty + 0.010, 0.015))
+            t_tip = Vector((x_c + dx * 1.04, ty - 0.036, 0.010))
             part.limb(
-                [(t_base, 0.015, 0.014), ((t_base + t_tip) * 0.5, 0.013, 0.012), (t_tip, 0.006, 0.006)],
+                [(t_base, 0.012, 0.011), ((t_base + t_tip) * 0.5, 0.010, 0.009), (t_tip, 0.005, 0.005)],
                 "yellow_hi",
-                segs=6,
+                segs=7,
                 cap_start="yellow",
                 cap_end="yellow_hi",
             )
 
-    def _add_sharp_bolt_seg(part: core.Part, a: Vector, b: Vector, w_a: float, w_b: float, thick: float, pal_face: str, pal_edge: str):
-        """Sharp flat-sided beveled zigzag lightning segment with chamfered crisp facets."""
+    def _add_sharp_bolt_seg(
+        part: core.Part,
+        a: Vector,
+        b: Vector,
+        w_a: float,
+        w_b: float,
+        thick: float,
+        pal_face: str,
+        pal_edge: str,
+    ):
+        """Sharp flat-sided beveled zigzag lightning segment clearly visible from front and 3/4 views."""
         tan = b - a
         tan_n = tan.normalized() if tan.length > 1e-6 else Vector((0, 0, 1))
-        # Keep flat face normal pointing roughly forward/sideways (-Y, +X)
-        flat_n = Vector((0.35, -0.94, 0.0)).normalized()
+        flat_n = Vector((0.24, -0.97, 0.0)).normalized()
         u = flat_n.cross(tan_n).normalized()
         v = tan_n.cross(u).normalized()
-        ext = tan_n * (thick * 0.35)
+        ext = tan_n * (thick * 0.34)
         va, vb = a - ext, b + ext
 
         def _ring(pt: Vector, w: float, th: float):
             hw, ht = w * 0.5, th * 0.5
             pts_r = [
                 pt + u * hw,
-                pt + u * (hw * 0.72) + v * ht,
-                pt - u * (hw * 0.72) + v * ht,
+                pt + u * (hw * 0.74) + v * ht,
+                pt - u * (hw * 0.74) + v * ht,
                 pt - u * hw,
-                pt - u * (hw * 0.72) - v * ht,
-                pt + u * (hw * 0.72) - v * ht,
+                pt - u * (hw * 0.74) - v * ht,
+                pt + u * (hw * 0.74) - v * ht,
             ]
             return [part.vert(p) for p in pts_r]
 
@@ -1867,6 +2099,36 @@ def build_voltajoe():
             pk = pal_edge if idx in (0, 2, 3, 5) else pal_face
             part.face((ra[idx], ra[nxt], rb[nxt], rb[idx]), pk)
 
+    def _add_cheek_pouch(part: core.Part, center: Vector, side: int):
+        """Crisp rosy faceted red electric cheek disc contoured flush on Pikachu's chubby cheek."""
+        prev_mk = part.mat_kind
+        part.mat_kind = "body"
+        rot = Euler((0.06, 0.0, -0.56 * side), "XYZ").to_matrix()
+        rx, ry, rz = 0.038, 0.017, 0.038
+        segs, rings = 12, 6
+        bot = part.vert(center + rot @ Vector((0.0, 0.0, -rz)))
+        top = part.vert(center + rot @ Vector((0.0, 0.0, rz)))
+        ring_vs = []
+        for r in range(1, rings):
+            phi = -math.pi * 0.5 + math.pi * r / rings
+            cp, sp = math.cos(phi), math.sin(phi)
+            row = []
+            for s in range(segs):
+                th = 2.0 * math.pi * s / segs
+                p = center + rot @ Vector((rx * cp * math.cos(th), ry * cp * math.sin(th), rz * sp))
+                row.append(part.vert(p))
+            ring_vs.append(row)
+        for s in range(segs):
+            sn = (s + 1) % segs
+            part.face((bot, ring_vs[0][sn], ring_vs[0][s]), "cheek")
+            part.face((ring_vs[-1][s], ring_vs[-1][sn], top), "cheek")
+        for r in range(len(ring_vs) - 1):
+            a, b = ring_vs[r], ring_vs[r + 1]
+            for s in range(segs):
+                sn = (s + 1) % segs
+                part.face((a[s], a[sn], b[sn], b[s]), "cheek")
+        part.mat_kind = prev_mk
+
     body = core.Part("Voltajoe_Body")
     # Rounded chubby-cheeked Pikachu cranium + cleanly framed flush Joe face
     head_part, uv_fn = joe_face.build_sculpted_head_with_face(
@@ -1876,10 +2138,10 @@ def build_voltajoe():
         radii_xyz=head_rad,
         pal_main="yellow",
         pal_rim=None,
-        face_scale=(0.74, 0.70),
+        face_scale=(0.76, 0.72),
         tag="head",
-        segs=16,
-        rings=10,
+        segs=20,
+        rings=12,
         protrude=0.007,
         mat_kind="body",
     )
@@ -1894,125 +2156,120 @@ def build_voltajoe():
         base_override="#ffffff",
     )
 
-    # Smooth chubby Pikachu cheeks + soft mouse chin + bold glossy crimson-red cheek pouches
+    # Plump mouse cheeks & soft chin + rosy crimson electric cheek pads cleanly flanking Joe's smile
     body.tag = "head"
-    body.sphere((0.0, -0.082, 0.526), 0.114, 0.088, 0.044, "yellow", segs=12, rings=6)
+    body.sphere((0.0, -0.094, 0.522), 0.114, 0.088, 0.044, "yellow", segs=14, rings=7)
     for side in (1, -1):
-        body.sphere((0.118 * side, -0.064, 0.576), 0.072, 0.072, 0.056, "yellow", segs=10, rings=6)
-        prev_mk = body.mat_kind
-        body.mat_kind = "gloss"
-        body.sphere((0.132 * side, -0.132, 0.576), 0.046, 0.038, 0.045, "cheek", segs=10, rings=6)
-        body.mat_kind = prev_mk
+        body.sphere((0.122 * side, -0.084, 0.566), 0.078, 0.074, 0.060, "yellow", segs=12, rings=7)
+        _add_cheek_pouch(body, Vector((0.142 * side, -0.142, 0.566)), side)
 
-    # Slender long yellow ears with crisp jet-black tips deeply seated into skull sockets (base_out = 0.0)
+    # Sleek long black-tipped rabbit ears angled cheerfully outward (deeply seated in skull, zero pinched neck)
     for side, tag in ((1, "ear_l"), (-1, "ear_r")):
         body.tag = tag
-        # Root starts deep inside skull (r^2 ~ 0.53 << 1.0) so zero earmuff bulge & base_out = 0.0
+        body.sphere((0.086 * side, -0.004, 0.692), 0.042, 0.036, 0.040, "yellow", segs=10, rings=5)
         body.limb(
             [
-                ((0.088 * side, -0.004, 0.695), 0.036, 0.024),
-                ((0.132 * side, 0.008, 0.764), 0.048, 0.028),
-                ((0.194 * side, 0.024, 0.844), 0.052, 0.028),
-                ((0.256 * side, 0.042, 0.918), 0.046, 0.024),
-                ((0.296 * side, 0.056, 0.964), 0.036, 0.019),
+                ((0.076 * side, -0.008, 0.680), 0.038, 0.030),
+                ((0.130 * side, 0.004, 0.756), 0.052, 0.034),
+                ((0.194 * side, 0.020, 0.838), 0.056, 0.034),
+                ((0.258 * side, 0.038, 0.918), 0.048, 0.028),
+                ((0.296 * side, 0.052, 0.964), 0.037, 0.022),
             ],
-            "yellow",
-            segs=10,
+            lambda _k, i: "yellow_hi" if i in (8, 9, 10) else ("yellow_dk" if i in (2, 3, 4) else "yellow"),
+            segs=12,
             cap_start="yellow_dk",
             cap_end="yellow",
             up_hint=Vector((0.0, -1.0, 0.0)),
+            smooth_path=True,
         )
         body.limb(
             [
-                ((0.296 * side, 0.056, 0.964), 0.036, 0.019),
-                ((0.338 * side, 0.072, 1.016), 0.021, 0.012),
-                ((0.376 * side, 0.088, 1.064), 0.003, 0.002),
+                ((0.296 * side, 0.052, 0.964), 0.037, 0.022),
+                ((0.340 * side, 0.068, 1.018), 0.023, 0.014),
+                ((0.382 * side, 0.084, 1.068), 0.005, 0.004),
             ],
             "tip",
-            segs=10,
+            segs=12,
             cap_start="tip",
             cap_end="tip",
             up_hint=Vector((0.0, -1.0, 0.0)),
+            smooth_path=True,
         )
 
-    # Smooth anatomical neck collar sealing mouse cranium seamlessly into plush pear body
+    # Irresistibly plump golden-yellow pear-shaped Pikachu torso with sunlit front belly oval
     body.tag = "body"
-    neck_sec = core.Sec(
-        [
-            (0.49, -0.016, 0.132, 0.118, 0.128),
-            (0.53, -0.026, 0.118, 0.106, 0.116),
-            (0.57, -0.036, 0.108, 0.096, 0.108),
-        ],
-        pf=0.92,
-        pb=0.98,
-    )
-    n_front = core.ring_front_set(18, 2)
-    body.loft(
-        [neck_sec.ring(z, 18) for z in neck_sec.z],
-        lambda _k, i: "yellow_hi" if i in n_front else "yellow",
-        closed=True,
-        cap_start="yellow",
-        cap_end="yellow",
-    )
-
-    # Adorable plump pear-shaped vibrant-yellow Pikachu torso (20-seg smooth facets)
     torso_sec = core.Sec(
         [
-            (0.13, 0.024, 0.182, 0.170, 0.182),
-            (0.19, 0.020, 0.234, 0.214, 0.226),
-            (0.26, 0.016, 0.244, 0.222, 0.234),
-            (0.33, 0.012, 0.224, 0.202, 0.216),
-            (0.40, 0.004, 0.188, 0.168, 0.182),
-            (0.47, -0.006, 0.148, 0.132, 0.144),
-            (0.52, -0.016, 0.118, 0.104, 0.118),
+            (0.115, 0.024, 0.172, 0.162, 0.174),
+            (0.175, 0.018, 0.232, 0.218, 0.224),
+            (0.245, 0.014, 0.248, 0.232, 0.236),
+            (0.315, 0.008, 0.226, 0.212, 0.218),
+            (0.385, -0.002, 0.194, 0.180, 0.186),
+            (0.450, -0.012, 0.162, 0.148, 0.156),
+            (0.510, -0.024, 0.136, 0.124, 0.134),
+            (0.562, -0.036, 0.118, 0.106, 0.118),
         ],
-        pf=0.92,
+        pf=0.90,
         pb=0.98,
     )
-    t_segs = 20
-    t_front = core.ring_front_set(t_segs, 3)
-    t_back = core.ring_back_set(t_segs, 3)
+    t_segs = 26
+    t_half_w = 5
+    z_spans = [
+        (0.115, 0.28),
+        (0.175, 0.54),
+        (0.245, 0.72),
+        (0.315, 0.74),
+        (0.385, 0.68),
+        (0.450, 0.56),
+        (0.510, 0.42),
+        (0.562, 0.26),
+    ]
+    torso_rings = _curved_belly_rings(torso_sec, z_spans, t_segs, t_half_w)
+    t_front = core.ring_front_set(t_segs, t_half_w)
+    t_back = core.ring_back_set(t_segs, 4)
+
+    def _pika_torso_pal(k: int, i: int) -> str:
+        if i in t_front and 1 <= k <= 5:
+            return "yellow_hi"
+        if i in t_back:
+            return "yellow_dk"
+        return "yellow"
+
     body.loft(
-        [torso_sec.ring(z, t_segs) for z in torso_sec.z],
-        lambda k, i: "yellow_hi" if (k >= 1 and i in t_front) else ("yellow_dk" if i in t_back else "yellow"),
+        torso_rings,
+        _pika_torso_pal,
         closed=True,
         cap_start="yellow_dk",
         cap_end="yellow",
     )
 
-    # Two crisp rich-brown dorsal stripes seated flush across the lower back
-    for z0, z1, span_deg in ((0.236, 0.292, 48), (0.338, 0.392, 42)):
-        fracs = (-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0)
-        a_pts = [math.pi * 0.5 + math.radians(span_deg * f) for f in fracs]
-        pts_st = []
-        for f, a in zip(fracs, a_pts):
-            taper = 1.0 - abs(f) ** 2
-            zz = (z0 + z1) * 0.5 - (z1 - z0) * 0.5 * (0.48 + 0.52 * taper)
-            pts_st.append(torso_sec.pt(a, zz, grow=0.005))
-        for f, a in zip(reversed(fracs), reversed(a_pts)):
-            taper = 1.0 - abs(f) ** 2
-            zz = (z0 + z1) * 0.5 + (z1 - z0) * 0.5 * (0.48 + 0.52 * taper)
-            pts_st.append(torso_sec.pt(a, zz, grow=0.005))
-        body.bevel_plate(
-            pts_st,
-            lambda p: Vector((-p.x * 0.06, -(p.y + 0.01) * 0.06, 0.0)),
-            "brown",
-            "brown",
-            "brown",
-            bevel=0.0,
-        )
+    # Crisp dark-brown horizontal dorsal stripes hugging the curved back smoothly (zero jaggy edges)
+    for stripe_z, span_deg in ((0.245, 44.0), (0.352, 40.0)):
+        s_rings = []
+        for dz in (-0.019, 0.019):
+            z_cur = stripe_z + dz
+            ring = []
+            for idx in range(7):
+                a = math.pi * 0.5 + math.radians(-span_deg + 2.0 * span_deg * idx / 6.0)
+                ring.append(torso_sec.pt(a, z_cur, grow=0.005))
+            for idx in range(6, -1, -1):
+                a = math.pi * 0.5 + math.radians(-span_deg + 2.0 * span_deg * idx / 6.0)
+                ring.append(torso_sec.pt(a, z_cur, grow=-0.016))
+            s_rings.append(ring)
+        body.loft(s_rings, "brown", closed=True, cap_start="brown", cap_end="brown")
 
-    # Cute forward-held 5-fingered yellow paws curving seamlessly from pear shoulders
+    # Cute waving little yellow arms & 5-fingered paws curving warmly from pear shoulders
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         body.tag = "body"
-        body.sphere((0.122 * side, -0.020, 0.422), 0.056, 0.056, 0.054, "yellow", segs=10, rings=5)
+        body.sphere((0.132 * side, -0.018, 0.440), 0.056, 0.056, 0.054, "yellow", segs=10, rings=6)
         body.tag = tag
+        w_pos = Vector((0.214 * side, -0.136, 0.426))
         body.limb(
             [
-                ((0.106 * side, -0.020, 0.422), 0.054, 0.052),
-                ((0.172 * side, -0.068, 0.376), 0.046, 0.044),
-                ((0.152 * side, -0.146, 0.348), 0.038, 0.036),
-                ((0.114 * side, -0.188, 0.342), 0.028, 0.026),
+                ((0.122 * side, -0.018, 0.440), 0.052, 0.050),
+                ((0.204 * side, -0.056, 0.416), 0.044, 0.042),
+                ((0.220 * side, -0.102, 0.418), 0.036, 0.035),
+                (w_pos, 0.028, 0.026),
             ],
             "yellow",
             segs=10,
@@ -2020,19 +2277,19 @@ def build_voltajoe():
             cap_end="yellow_hi",
             smooth_path=True,
         )
-        _add_five_finger_paw(body, Vector((0.114 * side, -0.188, 0.342)), side)
+        _add_cute_pikachu_paw(body, w_pos, side)
 
-    # Sturdy hind haunches + forward-pointing 3-toed yellow feet grounded at Z=0
+    # Sturdy plump hind haunches + long neat rabbit feet grounded cleanly at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere((0.124 * side, 0.010, 0.215), 0.100, 0.108, 0.096, "yellow", segs=10, rings=5)
+        body.sphere((0.130 * side, 0.012, 0.205), 0.102, 0.110, 0.096, "yellow", segs=12, rings=6)
         body.tag = tag
         body.limb(
             [
-                ((0.102 * side, 0.010, 0.212), 0.092, 0.098),
-                ((0.132 * side, -0.036, 0.120), 0.068, 0.074),
-                ((0.130 * side, 0.008, 0.066), 0.050, 0.056),
-                ((0.130 * side, -0.010, 0.030), 0.046, 0.052),
+                ((0.108 * side, 0.012, 0.204), 0.092, 0.098),
+                ((0.136 * side, -0.014, 0.118), 0.068, 0.074),
+                ((0.136 * side, 0.016, 0.064), 0.050, 0.056),
+                ((0.136 * side, -0.002, 0.028), 0.044, 0.048),
             ],
             lambda k, _i: "yellow" if k <= 3 else "yellow_dk",
             segs=10,
@@ -2040,28 +2297,30 @@ def build_voltajoe():
             cap_end="yellow",
             smooth_path=True,
         )
-        _add_rodent_foot(body, 0.130 * side, -0.064, side)
+        _add_rabbit_foot(body, 0.136 * side, side)
 
-    # Sharp beveled golden-yellow zigzag lightning-bolt tail with dark-brown base solidly seated in rump
+    # Bold sweeping jagged golden lightning-bolt tail with chunky brown base clearly visible in BOTH front & 3/4 views
+    body.tag = "body"
+    body.sphere((0.0, 0.230, 0.220), 0.044, 0.044, 0.038, "brown", segs=10, rings=5)
     body.tag = "tail"
-    _add_sharp_bolt_seg(body, Vector((0.0, 0.085, 0.222)), Vector((0.0, 0.195, 0.252)), 0.042, 0.048, 0.036, "brown", "brown")
-    _add_sharp_bolt_seg(body, Vector((0.0, 0.195, 0.252)), Vector((0.076, 0.272, 0.308)), 0.048, 0.058, 0.036, "brown", "brown")
+    _add_sharp_bolt_seg(body, Vector((0.0, 0.195, 0.214)), Vector((0.145, 0.242, 0.244)), 0.054, 0.064, 0.038, "brown", "brown_dk")
+    _add_sharp_bolt_seg(body, Vector((0.145, 0.242, 0.244)), Vector((0.258, 0.256, 0.298)), 0.064, 0.076, 0.038, "brown", "brown_dk")
     body.tag = "bolt_fx"
-    _add_sharp_bolt_seg(body, Vector((0.076, 0.272, 0.308)), Vector((0.022, 0.232, 0.386)), 0.056, 0.074, 0.036, "yellow", "yellow_hi")
-    _add_sharp_bolt_seg(body, Vector((0.022, 0.232, 0.382)), Vector((0.140, 0.322, 0.478)), 0.074, 0.098, 0.036, "yellow", "yellow_hi")
-    _add_sharp_bolt_seg(body, Vector((0.140, 0.322, 0.478)), Vector((0.082, 0.264, 0.556)), 0.096, 0.118, 0.036, "yellow", "bolt_glow")
+    _add_sharp_bolt_seg(body, Vector((0.258, 0.256, 0.298)), Vector((0.208, 0.234, 0.386)), 0.074, 0.096, 0.038, "yellow", "yellow_hi")
+    _add_sharp_bolt_seg(body, Vector((0.208, 0.234, 0.386)), Vector((0.354, 0.266, 0.488)), 0.096, 0.124, 0.038, "yellow", "yellow_hi")
+    _add_sharp_bolt_seg(body, Vector((0.354, 0.266, 0.488)), Vector((0.296, 0.244, 0.578)), 0.122, 0.148, 0.038, "yellow", "bolt_glow")
 
-    # Iconic sharp beveled lightning paddle tip sweeping upward-and-outward
-    paddle_n = Vector((0.46, -0.89, 0.0)).normalized()
+    # Bold sharp beveled lightning-bolt paddle tip sweeping dynamically outward & upward behind left shoulder
+    paddle_n = Vector((0.24, -0.97, 0.0)).normalized()
     paddle_pts = [
-        Vector((0.058, 0.244, 0.542)),
-        Vector((0.132, 0.304, 0.520)),
-        Vector((0.365, 0.512, 0.858)),
-        Vector((0.184, 0.354, 0.818)),
+        Vector((0.244, 0.228, 0.558)),
+        Vector((0.360, 0.258, 0.516)),
+        Vector((0.594, 0.334, 0.898)),
+        Vector((0.378, 0.262, 0.844)),
     ]
     prev_mk = body.mat_kind
     body.mat_kind = "gloss"
-    body.bevel_plate(paddle_pts, paddle_n * 0.034, "yellow_hi", "yellow", "bolt_glow", bevel=0.30)
+    body.bevel_plate(paddle_pts, paddle_n * 0.038, "yellow_hi", "yellow", "bolt_glow", bevel=0.30)
     body.mat_kind = prev_mk
 
     core.finalize(body, mat_pal, col, seed=44, jitter=0.028, shade_min=0.72)
@@ -2069,15 +2328,15 @@ def build_voltajoe():
     bones = [
         ("Root", None, (0.0, 0.0, 0.22), (0.0, 0.0, 0.37)),
         ("Body", "Root", (0.0, 0.0, 0.37), (0.0, -0.02, 0.52)),
-        ("Head", "Body", (0.0, -0.03, 0.52), (0.0, -0.042, 0.76)),
-        ("Ear.L", "Head", (0.098, 0.002, 0.720), (0.315, 0.085, 1.050)),
-        ("Ear.R", "Head", (-0.098, 0.002, 0.720), (-0.315, 0.085, 1.050)),
-        ("Tail", "Body", (0.0, 0.14, 0.22), (0.076, 0.272, 0.302)),
-        ("BoltFx", "Tail", (0.076, 0.272, 0.302), (0.280, 0.430, 0.820)),
-        ("Arm.L", "Body", (0.144, -0.022, 0.432), (0.120, -0.186, 0.342)),
-        ("Arm.R", "Body", (-0.144, -0.022, 0.432), (-0.120, -0.186, 0.342)),
-        ("Leg.L", "Root", (0.108, 0.0, 0.18), (0.130, -0.04, 0.02)),
-        ("Leg.R", "Root", (-0.108, 0.0, 0.18), (-0.130, -0.04, 0.02)),
+        ("Head", "Body", (0.0, -0.03, 0.52), (0.0, -0.042, 0.77)),
+        ("Ear.L", "Head", (0.092, 0.000, 0.715), (0.315, 0.080, 1.060)),
+        ("Ear.R", "Head", (-0.092, 0.000, 0.715), (-0.315, 0.080, 1.060)),
+        ("Tail", "Body", (0.0, 0.230, 0.220), (0.258, 0.256, 0.298)),
+        ("BoltFx", "Tail", (0.258, 0.256, 0.298), (0.480, 0.295, 0.850)),
+        ("Arm.L", "Body", (0.132, -0.018, 0.440), (0.214, -0.136, 0.426)),
+        ("Arm.R", "Body", (-0.132, -0.018, 0.440), (-0.214, -0.136, 0.426)),
+        ("Leg.L", "Root", (0.108, 0.0, 0.18), (0.136, -0.06, 0.02)),
+        ("Leg.R", "Root", (-0.108, 0.0, 0.18), (-0.136, -0.06, 0.02)),
     ]
     arm = core.build_armature_from_spec("Voltajoe", bones, col)
     core.skin_by_tags(
@@ -2111,8 +2370,8 @@ def build_voltajoe():
                 "Head": [((0, 0, 1), 6 * c), ((1, 0, 0), -2 * s)],
                 "Ear.L": [((0, 1, 0), 10 * s + 6 * twitch)],
                 "Ear.R": [((0, 1, 0), -10 * s)],
-                "Arm.L": [((1, 0, 0), 6 * s)],
-                "Arm.R": [((1, 0, 0), -6 * s)],
+                "Arm.L": [((1, 0, 0), -7 * s)],
+                "Arm.R": [((1, 0, 0), 7 * s)],
                 "Tail": [((0, 1, 0), 15 * s), ((0, 0, 1), 8 * c)],
                 "BoltFx": [((0, 0, 1), 6 * cr), ((1, 0, 0), 4 * cr2)],
             },
@@ -2175,8 +2434,8 @@ def build_voltajoe():
                 "Head": [((1, 0, 0), 10 * blend - 14 * p)],
                 "Ear.L": [((1, 0, 0), 18 * blend - 30 * p)],
                 "Ear.R": [((1, 0, 0), 18 * blend - 30 * p)],
-                "Arm.L": [((1, 0, 0), -34 * p)],
-                "Arm.R": [((1, 0, 0), -34 * p)],
+                "Arm.L": [((1, 0, 0), -30 * p)],
+                "Arm.R": [((1, 0, 0), -30 * p)],
                 "Tail": [((0, 0, 1), -24 * blend + 36 * math.sin(4 * math.pi * u))],
                 "BoltFx": [((0, 0, 1), 16 * cr * p), ((0, 1, 0), 12 * cr * p)],
             },
@@ -2218,24 +2477,134 @@ def build_voltajoe():
         [("Idle", 2.0, idle), ("Walk", 0.7, walk), ("Attack", 0.85, attack), ("Hit", 0.6, hit)],
         "Root",
         target_z=0.50,
-        ortho_scale=1.22,
+        ortho_scale=1.28,
         face_target=(head_c[0], head_c[1] - head_rad[1], head_c[2]),
     )
 
 
 # ======================================================================================
-# 5. BOULDAJOE (Rock) — ~0.74 m chiseled warm-granite Geodude boulder with huge flexing rock arms
+# 5. BOULDAJOE (Rock) — ~0.74 m monolithic planar-cleaved granite boulder golem with muscular stone fists
 # ======================================================================================
+def _add_monolith_boulder(
+    part: core.Part,
+    center: tuple[float, float, float],
+    radii: tuple[float, float, float],
+    rot_euler: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    seed_phase: float = 0.0,
+    keep_front_flush: bool = False,
+    subdiv: int = 2,
+    symmetric_x: bool = False,
+    squash_p: float = 2.6,
+    pal_hi: str = "stone_hi",
+    pal_mid: str = "stone",
+    pal_dk: str = "stone_dk",
+    pal_deep: str = "stone_deep",
+):
+    """Construct ONE bold monolithic chiseled granite boulder via planar cleavage (no bumpy cobbles)."""
+    c = Vector(center)
+    rx, ry, rz = radii
+    rot = Euler(rot_euler, "XYZ").to_matrix()
+
+    phi = (1.0 + math.sqrt(5.0)) * 0.5
+    raw_v = [
+        (-1, phi, 0), (1, phi, 0), (-1, -phi, 0), (1, -phi, 0),
+        (0, -1, phi), (0, 1, phi), (0, -1, -phi), (0, 1, -phi),
+        (phi, 0, -1), (phi, 0, 1), (-phi, 0, -1), (-phi, 0, 1),
+    ]
+    verts = [Vector(v).normalized() for v in raw_v]
+    faces = [
+        (0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11),
+        (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
+        (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9),
+        (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1),
+    ]
+    for _ in range(subdiv):
+        edge_mid: dict[tuple[int, int], int] = {}
+
+        def _mid(a: int, b: int) -> int:
+            key = (a, b) if a < b else (b, a)
+            if key not in edge_mid:
+                edge_mid[key] = len(verts)
+                verts.append((verts[a] + verts[b]).normalized())
+            return edge_mid[key]
+
+        next_f = []
+        for a, b, c_i in faces:
+            mab = _mid(a, b)
+            mbc = _mid(b, c_i)
+            mca = _mid(c_i, a)
+            next_f.extend([(a, mab, mca), (mab, b, mbc), (mca, mbc, c_i), (mab, mbc, mca)])
+        faces = next_f
+
+    if symmetric_x:
+        cleave_planes = [
+            (Vector((0.72, 0.36, 0.58)).normalized(), 0.65),
+            (Vector((-0.72, 0.36, 0.58)).normalized(), 0.65),
+            (Vector((0.76, -0.28, -0.50)).normalized(), 0.66),
+            (Vector((-0.76, -0.28, -0.50)).normalized(), 0.66),
+            (Vector((0.68, 0.58, -0.44)).normalized(), 0.67),
+            (Vector((-0.68, 0.58, -0.44)).normalized(), 0.67),
+            (Vector((0.0, 0.78, 0.62)).normalized(), 0.68),
+            (Vector((0.0, -0.24, 0.96)).normalized(), 0.68),
+            (Vector((0.0, 0.16, -0.98)).normalized(), 0.68),
+            (Vector((0.88, -0.34, 0.22)).normalized(), 0.70),
+            (Vector((-0.88, -0.34, 0.22)).normalized(), 0.70),
+        ]
+    else:
+        cleave_planes = [
+            (Vector((math.cos(seed_phase), math.sin(seed_phase), 0.62)).normalized(), 0.65),
+            (Vector((math.cos(seed_phase + 1.9), math.sin(seed_phase + 1.9), -0.52)).normalized(), 0.67),
+            (Vector((math.cos(seed_phase + 3.8), math.sin(seed_phase + 3.8), 0.34)).normalized(), 0.66),
+            (Vector((math.cos(seed_phase + 5.1), math.sin(seed_phase + 5.1), -0.28)).normalized(), 0.68),
+            (Vector((math.sin(seed_phase * 0.8), -math.cos(seed_phase * 0.8), 0.82)).normalized(), 0.69),
+            (Vector((-math.sin(seed_phase * 1.1), math.cos(seed_phase * 1.1), -0.78)).normalized(), 0.70),
+            (Vector((math.cos(seed_phase + 0.9), -math.sin(seed_phase + 0.9), 0.08)).normalized(), 0.71),
+            (Vector((-math.cos(seed_phase + 2.6), math.sin(seed_phase + 2.6), -0.10)).normalized(), 0.72),
+        ]
+
+    def _cleave_pt(u: Vector) -> Vector:
+        p = u.copy()
+        for pn, dc in cleave_planes:
+            d = p.dot(pn)
+            if d > dc:
+                p -= pn * ((d - dc) * 0.96)
+        norm_p = max(1e-5, (abs(p.x) ** squash_p + abs(p.y) ** squash_p + abs(p.z) ** squash_p) ** (1.0 / squash_p))
+        p = p.lerp(p / norm_p, 0.34)
+        w = rot @ p
+        if keep_front_flush:
+            w_u = rot @ u
+            if w_u.y < -0.30:
+                fw = min(1.0, (-w_u.y - 0.30) / 0.45)
+                w = w.lerp(w_u * 0.97, fw * 0.95)
+        return c + Vector((w.x * rx, w.y * ry, w.z * rz))
+
+    world_pts = [_cleave_pt(v) for v in verts]
+    b_verts = [part.vert(p) for p in world_pts]
+    for a, b, c_i in faces:
+        pa, pb, pc = world_pts[a], world_pts[b], world_pts[c_i]
+        nrm = (pb - pa).cross(pc - pa)
+        pk = pal_mid
+        if nrm.length > 1e-6:
+            nrm.normalize()
+            lit = nrm.dot(core.LIGHT)
+            if lit > 0.46:
+                pk = pal_hi
+            elif lit < -0.28:
+                pk = pal_deep
+            elif lit < 0.05:
+                pk = pal_dk
+        part.face((b_verts[a], b_verts[b], b_verts[c_i]), pk)
+
+
 def build_bouldajoe():
     pal = {
         "skin": joe_face.JOE_SKIN_HEX,
-        "stone": "#aba08f",
-        "stone_hi": "#c8beac",
-        "stone_dk": "#847a6b",
-        "stone_deep": "#696054",
-        "granite_ridge": "#b9af9d",
-        "fissure": "#4c453c",
-        "quartz": "#dcd4c4",
+        "stone": "#9c9a92",
+        "stone_hi": "#c6c3b8",
+        "stone_dk": "#75736c",
+        "stone_deep": "#52504b",
+        "granite_ridge": "#b2afa5",
+        "fissure": "#3e3d38",
     }
     tags = ["root", "body", "head", "arm_l", "arm_r"]
     col = core.reset_scene_state(pal, tags)
@@ -2245,20 +2614,20 @@ def build_bouldajoe():
 
     rock = core.Part("Bouldajoe_Rock")
     rock.tag = "body"
-    boulder_c = (0.0, 0.02, 0.42)
-    boulder_r = (0.312, 0.272, 0.292)
+    boulder_c = (0.0, 0.02, 0.45)
+    boulder_r = (0.355, 0.295, 0.320)
     head_c = (0.0, boulder_c[1] - boulder_r[1], boulder_c[2])
 
-    # Embed Joe's face FLUSH directly into Geodude's chiseled polygonal granite boulder
+    # Embed Joe's face FLUSH directly into Geodude's monolithic planar-cleaved granite boulder
     head_part, uv_fn = joe_face.build_flush_face_plate(
         "Bouldajoe_Face",
         center=boulder_c,
         radius_xyz=boulder_r,
-        face_scale=(0.74, 0.70),
+        face_scale=(0.66, 0.62),
         bone_tag="body",
         rim_part=None,
         rim_pal=None,
-        protrude=0.015,
+        protrude=0.018,
     )
     core.finalize(
         head_part,
@@ -2271,200 +2640,252 @@ def build_bouldajoe():
         base_override="#ffffff",
     )
 
-    # Compact, rugged 14-seg polygonal warm-granite boulder torso with crisp chiseled facets
-    boulder_sec = core.Sec(
-        [
-            (0.12, 0.02, 0.165, 0.155, 0.155),
-            (0.19, 0.02, 0.255, 0.220, 0.225),
-            (0.28, 0.02, 0.305, 0.250, 0.255),
-            (0.42, 0.02, 0.316, 0.272, 0.276),
-            (0.55, 0.02, 0.278, 0.244, 0.248),
-            (0.64, 0.03, 0.205, 0.178, 0.190),
-            (0.71, 0.03, 0.115, 0.100, 0.110),
-        ],
-        pf=1.0,
-        pb=0.90,
+    # 1) Broad monolithic planar-cleaved granite boulder torso (Onix-style crisp flat angular slabs)
+    _add_monolith_boulder(
+        rock,
+        boulder_c,
+        boulder_r,
+        rot_euler=(0.0, 0.0, 0.0),
+        seed_phase=0.45,
+        keep_front_flush=True,
+        subdiv=2,
+        symmetric_x=True,
+        squash_p=2.3,
     )
-    rings = []
-    b_segs = 14
-    for k, z in enumerate(boulder_sec.z):
-        ring = boulder_sec.ring(z, b_segs)
-        lumpy = []
-        for i, p in enumerate(ring):
-            # Keep Joe face front window smooth and clean (zero clipping!)
-            if p.y < -0.06 and abs(p.x) < 0.24 and 0.24 < z < 0.57:
-                lumpy.append(p)
-                continue
-            ang = -math.pi / 2 + 2.0 * math.pi * i / b_segs
-            sym = abs(math.cos(ang))
-            bump = (
-                1.0
-                + 0.095 * math.cos(sym * 5.0 + k * 1.4)
-                + 0.048 * math.sin(sym * 8.0 - k * 1.1)
-                + (0.040 if (k % 2 == 0 and sym > 0.35) else -0.020)
-            )
-            dz = 0.016 * math.cos(sym * 4.5 + k * 1.2)
-            lumpy.append(Vector((p.x * bump, 0.02 + (p.y - 0.02) * bump, p.z + dz)))
-        rings.append(lumpy)
-
-    rock.loft(
-        rings,
-        lambda k, i: ("stone_hi" if (k + i) % 3 == 0 else ("stone_dk" if (k + i) % 3 == 1 else "stone")) if k >= 1 else "stone_dk",
-        cap_start="stone_deep",
-        cap_end="granite_ridge",
+    # Interlocking upper crown & lower keel granite slabs giving bold chunky Gen-1 boulder silhouette
+    _add_monolith_boulder(
+        rock,
+        (0.0, 0.06, 0.58),
+        (0.295, 0.240, 0.215),
+        rot_euler=(-0.12, 0.0, 0.0),
+        seed_phase=1.35,
+        keep_front_flush=True,
+        subdiv=2,
+        symmetric_x=True,
+        squash_p=2.4,
+        pal_hi="granite_ridge",
+    )
+    _add_monolith_boulder(
+        rock,
+        (0.0, 0.04, 0.29),
+        (0.275, 0.228, 0.165),
+        rot_euler=(0.14, 0.0, 0.0),
+        seed_phase=2.45,
+        keep_front_flush=True,
+        subdiv=2,
+        symmetric_x=True,
+        squash_p=2.4,
+        pal_hi="stone",
+        pal_mid="stone_dk",
     )
 
-    # Angular chiseled rocky V-brow ridges, cheek planes & layered granite slabs framing Joe's face cleanly
+    # Heavy overhanging V-angled faceted granite brow plates cleanly framing above Joe's face (zero clipping!)
     rock.tag = "body"
     glab_pts = [
-        Vector((-0.026, -0.242, 0.538)),
-        Vector((0.0, -0.252, 0.526)),
-        Vector((0.026, -0.242, 0.538)),
-        Vector((0.022, -0.212, 0.592)),
-        Vector((-0.022, -0.212, 0.592)),
+        Vector((-0.044, -0.258, 0.608)),
+        Vector((0.0, -0.278, 0.594)),
+        Vector((0.044, -0.258, 0.608)),
+        Vector((0.040, -0.195, 0.688)),
+        Vector((-0.040, -0.195, 0.688)),
     ]
-    rock.bevel_plate(glab_pts, Vector((0.0, 0.052, 0.014)), "granite_ridge", "stone_dk", "stone_hi", bevel=0.26)
+    rock.bevel_plate(glab_pts, Vector((0.0, 0.088, 0.016)), "granite_ridge", "stone_dk", "stone_hi", bevel=0.28)
     for side in (1, -1):
         brow_pts = [
-            Vector((0.000 * side, -0.248, 0.526)),
-            Vector((0.116 * side, -0.214, 0.576)),
-            Vector((0.204 * side, -0.138, 0.582)),
-            Vector((0.192 * side, -0.095, 0.636)),
-            Vector((0.104 * side, -0.160, 0.636)),
-            Vector((0.000 * side, -0.210, 0.580)),
+            Vector((0.018 * side, -0.268, 0.598)),
+            Vector((0.128 * side, -0.240, 0.625)),
+            Vector((0.222 * side, -0.175, 0.642)),
+            Vector((0.212 * side, -0.115, 0.706)),
+            Vector((0.110 * side, -0.155, 0.702)),
+            Vector((0.018 * side, -0.198, 0.674)),
         ]
         rock.bevel_plate(
             brow_pts,
-            Vector((0.012 * side, 0.050, 0.016)),
+            Vector((0.008 * side, 0.090, 0.018)),
             "granite_ridge",
             "stone_dk",
             "stone_hi",
-            bevel=0.26,
+            bevel=0.28,
         )
-        # Cleaved craggy cheek/jaw granite plates framing the lower sides of Joe's face
+        # Integrated cleaved cheek/temple granite slabs hugging the sides of Joe's face
         cheek_pts = [
-            Vector((0.170 * side, -0.192, 0.448)),
-            Vector((0.248 * side, -0.130, 0.444)),
-            Vector((0.252 * side, -0.116, 0.340)),
-            Vector((0.178 * side, -0.184, 0.330)),
+            Vector((0.215 * side, -0.205, 0.505)),
+            Vector((0.312 * side, -0.118, 0.500)),
+            Vector((0.318 * side, -0.098, 0.355)),
+            Vector((0.218 * side, -0.195, 0.340)),
         ]
         rock.bevel_plate(
             cheek_pts,
-            Vector((-0.024 * side, 0.044, 0.0)),
+            Vector((-0.050 * side, 0.085, 0.0)),
             "stone_hi",
             "stone_dk",
             "stone",
             bevel=0.28,
         )
-
-    # Polygonal granite dome & lower-flank facets breaking up the boulder silhouette
-    for pos, rx, ry, rz, pk in (
-        ((0.0, 0.02, 0.662), 0.190, 0.165, 0.078, "stone_hi"),
-        ((0.125, 0.00, 0.625), 0.148, 0.135, 0.072, "granite_ridge"),
-        ((-0.125, 0.00, 0.625), 0.148, 0.135, 0.072, "stone_hi"),
-        ((0.205, -0.04, 0.285), 0.105, 0.098, 0.092, "stone_dk"),
-        ((-0.205, -0.04, 0.285), 0.105, 0.098, 0.092, "granite_ridge"),
-    ):
-        rock.octa(pos, rx, ry, rz, pk)
-
-    # Solidly anchored boulder shoulder mounds bridging torso into huge muscular flexing arms
-    for side in (1, -1):
-        rock.sphere((0.245 * side, 0.01, 0.415), 0.130, 0.124, 0.124, "stone", segs=9, rings=5)
-        rock.octa((0.262 * side, 0.015, 0.442), 0.114, 0.106, 0.106, "granite_ridge")
-        sh_pts = [
-            Vector((0.215 * side, -0.068, 0.465)),
-            Vector((0.278 * side, -0.046, 0.498)),
-            Vector((0.290 * side, 0.064, 0.484)),
-            Vector((0.228 * side, 0.084, 0.422)),
+        # Lower flank granite bevels
+        flank_pts = [
+            Vector((0.205 * side, -0.095, 0.318)),
+            Vector((0.310 * side, -0.010, 0.308)),
+            Vector((0.292 * side, 0.125, 0.232)),
+            Vector((0.182 * side, 0.068, 0.192)),
         ]
-        rock.bevel_plate(sh_pts, Vector((-0.032 * side, 0.0, -0.018)), "stone_hi", "stone_dk", "stone", bevel=0.28)
+        rock.bevel_plate(flank_pts, Vector((-0.055 * side, 0.020, 0.036)), "stone_dk", "stone_deep", "stone", bevel=0.28)
 
-    # Stratified granite back/flank rock ridges & mineral fissures
-    for pos, rx, ry, rz, pk in (
-        ((0.0, 0.23, 0.43), 0.185, 0.125, 0.165, "stone_dk"),
-        ((0.185, 0.17, 0.37), 0.115, 0.120, 0.120, "granite_ridge"),
-        ((-0.185, 0.17, 0.37), 0.115, 0.120, 0.120, "stone_dk"),
-    ):
-        rock.octa(pos, rx, ry, rz, pk)
-    for f_pts in (
-        [Vector((-0.16, 0.21, 0.50)), Vector((0.02, 0.27, 0.44)), Vector((0.17, 0.20, 0.38))],
-        [Vector((-0.21, 0.12, 0.33)), Vector((-0.04, 0.25, 0.28)), Vector((0.13, 0.23, 0.24))],
-    ):
-        rock.limb([(p, 0.012, 0.010) for p in f_pts], "fissure", segs=5, cap_start="fissure", cap_end="fissure", smooth_path=False)
+    # Integrated angled granite jaw/chin facets sloping smoothly into underbelly (no rectangular brick!)
+    chin_rock_pts = [
+        Vector((-0.115, -0.238, 0.276)),
+        Vector((0.0, -0.252, 0.266)),
+        Vector((0.115, -0.238, 0.276)),
+        Vector((0.155, -0.145, 0.188)),
+        Vector((0.0, -0.138, 0.174)),
+        Vector((-0.155, -0.145, 0.188)),
+    ]
+    rock.bevel_plate(chin_rock_pts, Vector((0.0, 0.092, 0.032)), "stone", "stone_dk", "stone_hi", bevel=0.34)
 
-    core.finalize(rock, mat_pal, col, seed=55, jitter=0.040, shade_min=0.72)
+    back_pts = [
+        Vector((-0.165, 0.240, 0.565)),
+        Vector((0.165, 0.240, 0.565)),
+        Vector((0.220, 0.270, 0.395)),
+        Vector((0.0, 0.280, 0.265)),
+        Vector((-0.220, 0.270, 0.395)),
+    ]
+    rock.bevel_plate(back_pts, Vector((0.0, -0.080, 0.0)), "stone_dk", "stone_deep", "stone", bevel=0.28)
 
-    # 2) Two HUGE powerful muscular segmented faceted granite arms flexing dynamically forward!
+    # Heavy granite shoulder sockets anchoring torso deeply into arms
+    for side in (1, -1):
+        _add_monolith_boulder(
+            rock,
+            (0.268 * side, 0.015, 0.448),
+            (0.138, 0.132, 0.132),
+            rot_euler=(0.0, 0.15 * side, 0.0),
+            seed_phase=3.1,
+            subdiv=1,
+            symmetric_x=True,
+        )
+
+    core.finalize(rock, mat_pal, col, seed=55, jitter=0.032, shade_min=0.72)
+
+    # 2) Massive muscular segmented granite arms: sculpted rocky deltoids, thick faceted forearms, chiseled 5-finger fists!
     arms = core.Part("Bouldajoe_Arms")
     for side, tag in ((1, "arm_l"), (-1, "arm_r")):
         arms.tag = tag
-        # Broad chiseled rock deltoid cap seating deeply into torso shoulder socket
-        arms.sphere((0.268 * side, 0.008, 0.415), 0.136, 0.130, 0.132, "stone", segs=10, rings=6)
-        arms.octa((0.295 * side, 0.005, 0.438), 0.122, 0.114, 0.118, "granite_ridge")
-
-        # Chunky angular faceted granite bicep sweeping outward, forward & downward to strong elbow
-        arms.limb(
-            [
-                ((0.272 * side, 0.008, 0.415), 0.104, 0.104),
-                ((0.365 * side, -0.028, 0.362), 0.138, 0.130),
-                ((0.438 * side, -0.062, 0.312), 0.154, 0.140),
-                ((0.495 * side, -0.095, 0.268), 0.114, 0.110),
-            ],
-            lambda k, i: "granite_ridge" if (k in (1, 2) and i in (1, 2, 3)) else ("stone_dk" if i in (5, 6, 7) else "stone"),
-            segs=9,
-            cap_start="stone_dk",
-            cap_end="stone_hi",
+        # Sculpted rocky deltoid monolith deeply seated inside torso shoulder socket
+        _add_monolith_boulder(
+            arms,
+            (0.288 * side, 0.014, 0.445),
+            (0.148, 0.138, 0.142),
+            rot_euler=(0.10, -0.18 * side, 0.22 * side),
+            seed_phase=1.1,
+            subdiv=2,
+            squash_p=2.7,
+            pal_hi="granite_ridge",
         )
-        # Sculpted faceted bicep peak & angular elbow rock spur
-        arms.octa((0.415 * side, -0.055, 0.375), 0.112, 0.096, 0.092, "stone_hi")
-        arms.octa((0.520 * side, -0.065, 0.238), 0.118, 0.112, 0.112, "stone_dk")
 
-        # Massive thick faceted granite forearm flexing powerfully forward & upward!
+        # Muscular planar-cleaved granite upper arm / bicep sweeping outward to strong faceted elbow
+        _add_monolith_boulder(
+            arms,
+            (0.455 * side, 0.025, 0.365),
+            (0.165, 0.128, 0.126),
+            rot_euler=(0.18, 0.32 * side, 0.08 * side),
+            seed_phase=2.2,
+            subdiv=2,
+            squash_p=2.8,
+        )
+        # Heavy faceted elbow boulder block
+        _add_monolith_boulder(
+            arms,
+            (0.605 * side, 0.022, 0.315),
+            (0.134, 0.126, 0.122),
+            rot_euler=(-0.15, 0.10 * side, -0.25 * side),
+            seed_phase=3.4,
+            subdiv=2,
+            squash_p=2.8,
+            pal_hi="stone",
+            pal_mid="stone_dk",
+        )
+        # Bridging faceted stone bicep-to-elbow strut so joints remain 100% solid under animation
         arms.limb(
             [
-                ((0.495 * side, -0.098, 0.275), 0.106, 0.104),
-                ((0.512 * side, -0.182, 0.322), 0.154, 0.140),
-                ((0.498 * side, -0.265, 0.372), 0.148, 0.134),
-                ((0.456 * side, -0.342, 0.418), 0.118, 0.112),
+                ((0.268 * side, 0.014, 0.442), 0.108, 0.106),
+                ((0.445 * side, 0.024, 0.368), 0.118, 0.114),
+                ((0.605 * side, 0.022, 0.315), 0.108, 0.106),
             ],
-            lambda k, i: "stone_hi" if (k == 1 and i in (0, 1, 8)) else ("stone_dk" if i in (3, 4, 5) else "stone"),
-            segs=9,
+            "stone",
+            segs=8,
+            cap_start="stone_dk",
+            cap_end="stone",
+        )
+
+        # Thick faceted muscular granite forearm flexing boldly forward & upward!
+        _add_monolith_boulder(
+            arms,
+            (0.660 * side, -0.138, 0.415),
+            (0.146, 0.175, 0.140),
+            rot_euler=(-0.48, 0.20 * side, 0.28 * side),
+            seed_phase=4.2,
+            subdiv=2,
+            squash_p=2.9,
+            pal_hi="granite_ridge",
+        )
+        arms.limb(
+            [
+                ((0.605 * side, 0.022, 0.315), 0.108, 0.106),
+                ((0.672 * side, -0.125, 0.405), 0.130, 0.126),
+                ((0.608 * side, -0.285, 0.485), 0.112, 0.108),
+            ],
+            "stone",
+            segs=8,
             cap_start="stone",
             cap_end="stone",
         )
-        arms.octa((0.538 * side, -0.222, 0.340), 0.094, 0.102, 0.094, "granite_ridge")
+        # Broad chiseled forearm dorsal granite ridge slab
+        fore_pts = [
+            Vector((0.630 * side, -0.068, 0.438)),
+            Vector((0.725 * side, -0.135, 0.478)),
+            Vector((0.718 * side, -0.238, 0.425)),
+            Vector((0.625 * side, -0.168, 0.362)),
+        ]
+        arms.bevel_plate(fore_pts, Vector((-0.090 * side, 0.028, 0.0)), "granite_ridge", "stone", "stone_hi", bevel=0.26)
 
-        # Massive 5-knuckle clenched granite fist angled dynamically forward-inward
-        fx, fy, fz = 0.432 * side, -0.376, 0.442
-        fist_eul = (-0.18, 0.14 * side, 0.72 * side)
+        # Chiseled 5-fingered rocky fist held ready to punch!
+        fx, fy, fz = 0.576 * side, -0.332, 0.512
+        fist_eul = (-0.14, 0.16 * side, 0.62 * side)
         fist_rot = Euler(fist_eul, "XYZ").to_matrix()
-        arms.sphere((fx, fy, fz), 0.138, 0.124, 0.114, "stone", segs=10, rings=6)
-        knuckle_bar = Vector((fx, fy, fz)) + fist_rot @ Vector((0.0, -0.044, 0.060))
-        arms.sphere(knuckle_bar, 0.128, 0.084, 0.052, "granite_ridge", segs=9, rings=5)
+        _add_monolith_boulder(
+            arms,
+            (fx, fy, fz),
+            (0.144, 0.128, 0.122),
+            rot_euler=fist_eul,
+            seed_phase=5.0,
+            subdiv=1,
+            squash_p=3.0,
+        )
+        # Chiseled faceted knuckle ridge bar
+        knuckle_bar = Vector((fx, fy, fz)) + fist_rot @ Vector((0.0, -0.052, 0.064))
+        arms.sphere(knuckle_bar, 0.132, 0.082, 0.054, "granite_ridge", segs=8, rings=4)
 
-        # 4 tightly-packed curled multi-joint faceted stone fingers with boulder knuckle bosses
-        for i, (lat_off, len_mul) in enumerate(((-0.070, 0.98), (-0.024, 1.08), (0.024, 1.02), (0.070, 0.88))):
+        # 4 distinct curled multi-joint faceted stone fingers with chiseled knuckle bosses
+        for i, (lat_off, len_mul) in enumerate(((-0.074, 0.98), (-0.025, 1.08), (0.025, 1.02), (0.074, 0.88))):
             f_pal = "stone_hi" if i in (0, 1) else ("stone" if i == 2 else "stone_dk")
-            k_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.084, 0.056))
-            f1_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.104, 0.002))
-            f2_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.088, -0.050))
-            arms.sphere(k_pos, 0.040, 0.040, 0.036, "granite_ridge", segs=7, rings=4)
-            arms.limb([(k_pos, 0.033, 0.033), (f1_pos, 0.035 * len_mul, 0.033), (f2_pos, 0.028, 0.026)], f_pal, segs=7, cap_start=f_pal, cap_end="stone_dk")
+            k_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.088, 0.058))
+            f1_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.112, 0.002))
+            f2_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-lat_off * side, -0.094, -0.054))
+            arms.sphere(k_pos, 0.042, 0.042, 0.038, "granite_ridge", segs=6, rings=4)
+            arms.limb([(k_pos, 0.036, 0.035), (f1_pos, 0.038 * len_mul, 0.036), (f2_pos, 0.030, 0.028)], f_pal, segs=6, cap_start=f_pal, cap_end="stone_dk")
 
         # Chunky opposable faceted stone thumb wrapping tightly across inner fist
-        th0_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.104 * side, -0.016, 0.026))
-        th1_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.100 * side, -0.056, 0.010))
-        th2_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.054 * side, -0.104, -0.016))
-        arms.limb([(th0_pos, 0.038, 0.036), (th1_pos, 0.042, 0.038), (th2_pos, 0.033, 0.030)], "granite_ridge", segs=7, cap_start="stone", cap_end="stone_hi")
+        th0_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.110 * side, -0.018, 0.028))
+        th1_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.106 * side, -0.062, 0.012))
+        th2_pos = Vector((fx, fy, fz)) + fist_rot @ Vector((-0.056 * side, -0.112, -0.016))
+        arms.limb([(th0_pos, 0.042, 0.040), (th1_pos, 0.046, 0.042), (th2_pos, 0.036, 0.032)], "granite_ridge", segs=6, cap_start="stone", cap_end="stone_hi")
 
-    core.finalize(arms, mat_pal, col, seed=56, jitter=0.036, shade_min=0.72)
+    core.finalize(arms, mat_pal, col, seed=56, jitter=0.032, shade_min=0.72)
 
     bones = [
-        ("Root", None, (0.0, 0.0, 0.08), (0.0, 0.0, 0.28)),
-        ("Body", "Root", (0.0, 0.03, 0.28), (0.0, 0.03, 0.66)),
-        ("Head", "Body", (0.0, -0.14, 0.34), (0.0, -0.14, 0.56)),
-        ("Arm.L", "Body", (0.265, 0.01, 0.415), (0.432, -0.376, 0.442)),
-        ("Arm.R", "Body", (-0.265, 0.01, 0.415), (-0.432, -0.376, 0.442)),
+        ("Root", None, (0.0, 0.0, 0.10), (0.0, 0.0, 0.30)),
+        ("Body", "Root", (0.0, 0.03, 0.30), (0.0, 0.03, 0.68)),
+        ("Head", "Body", (0.0, -0.14, 0.36), (0.0, -0.14, 0.58)),
+        ("Arm.L", "Body", (0.288, 0.014, 0.445), (0.576, -0.332, 0.512)),
+        ("Arm.R", "Body", (-0.288, 0.014, 0.445), (-0.576, -0.332, 0.512)),
     ]
     arm = core.build_armature_from_spec("Bouldajoe", bones, col)
     core.skin_by_tags(
@@ -2478,12 +2899,12 @@ def build_bouldajoe():
         s2 = math.sin(4 * math.pi * t)
         return (
             {
-                "Body": [((0, 0, 1), 7 * c), ((1, 0, 0), 4.5 * s)],
-                "Head": [((1, 0, 0), -5 * s), ((0, 0, 1), 7 * c)],
-                "Arm.L": [((1, 0, 0), 18 * s), ((0, 1, 0), 10 * c), ((0, 0, 1), 6 * s2)],
-                "Arm.R": [((1, 0, 0), -18 * s), ((0, 1, 0), -10 * c), ((0, 0, 1), -6 * s2)],
+                "Body": [((0, 0, 1), 6 * c), ((1, 0, 0), 4.5 * s)],
+                "Head": [((1, 0, 0), -5 * s), ((0, 0, 1), 6 * c)],
+                "Arm.L": [((1, 0, 0), 14 * s), ((0, 1, 0), 8 * c), ((0, 0, 1), 6 * s2)],
+                "Arm.R": [((1, 0, 0), -14 * s), ((0, 1, 0), -8 * c), ((0, 0, 1), -6 * s2)],
             },
-            (0, 0, 0.058 * s + 0.058),
+            (0, 0, 0.052 * s + 0.052),
         )
 
     def walk(t):
@@ -2493,10 +2914,10 @@ def build_bouldajoe():
             {
                 "Body": [((1, 0, 0), 12), ((0, 1, 0), 7 * s)],
                 "Head": [((1, 0, 0), -5)],
-                "Arm.L": [((1, 0, 0), -26 * s), ((0, 0, 1), 10 * c)],
-                "Arm.R": [((1, 0, 0), 26 * s), ((0, 0, 1), -10 * c)],
+                "Arm.L": [((1, 0, 0), -22 * s), ((0, 0, 1), 10 * c)],
+                "Arm.R": [((1, 0, 0), 22 * s), ((0, 0, 1), -10 * c)],
             },
-            (0, 0, 0.065 * abs(s) + 0.035),
+            (0, 0, 0.060 * abs(s) + 0.035),
         )
 
     def attack(t):
@@ -2507,8 +2928,8 @@ def build_bouldajoe():
                 {
                     "Body": [((1, 0, 0), -18 * w)],
                     "Head": [((1, 0, 0), 10 * w)],
-                    "Arm.L": [((1, 0, 0), 30 * w), ((0, 1, 0), -26 * w)],
-                    "Arm.R": [((1, 0, 0), 30 * w), ((0, 1, 0), 26 * w)],
+                    "Arm.L": [((1, 0, 0), 26 * w), ((0, 1, 0), -22 * w)],
+                    "Arm.R": [((1, 0, 0), 26 * w), ((0, 1, 0), 22 * w)],
                 },
                 (0, 0.09 * w, 0.07 * w),
             )
@@ -2519,10 +2940,10 @@ def build_bouldajoe():
             {
                 "Body": [((1, 0, 0), -18 * blend + 28 * p)],
                 "Head": [((1, 0, 0), 10 * blend - 16 * p)],
-                "Arm.L": [((1, 0, 0), 30 * blend - 82 * p), ((0, 1, 0), -26 * blend), ((0, 0, 1), 28 * p)],
-                "Arm.R": [((1, 0, 0), 30 * blend - 82 * p), ((0, 1, 0), 26 * blend), ((0, 0, 1), -28 * p)],
+                "Arm.L": [((1, 0, 0), 26 * blend - 72 * p), ((0, 1, 0), -22 * blend), ((0, 0, 1), 24 * p)],
+                "Arm.R": [((1, 0, 0), 26 * blend - 72 * p), ((0, 1, 0), 22 * blend), ((0, 0, 1), -24 * p)],
             },
-            (0, -0.24 * p + 0.09 * blend, 0.14 * p + 0.07 * blend),
+            (0, -0.22 * p + 0.09 * blend, 0.14 * p + 0.07 * blend),
         )
 
     def hit(t):
@@ -2530,10 +2951,10 @@ def build_bouldajoe():
         sh = math.sin(3 * math.pi * t) * (1.0 - t)
         return (
             {
-                "Body": [((1, 0, 0), -26 * p), ((0, 0, 1), 14 * sh)],
+                "Body": [((1, 0, 0), -24 * p), ((0, 0, 1), 14 * sh)],
                 "Head": [((1, 0, 0), -14 * p), ((0, 0, 1), -12 * sh)],
-                "Arm.L": [((0, 1, 0), -34 * p), ((1, 0, 0), 18 * p)],
-                "Arm.R": [((0, 1, 0), 34 * p), ((1, 0, 0), 18 * p)],
+                "Arm.L": [((0, 1, 0), -28 * p), ((1, 0, 0), 16 * p)],
+                "Arm.R": [((0, 1, 0), 28 * p), ((1, 0, 0), 16 * p)],
             },
             (0, 0.16 * p, 0.06 * p),
         )
@@ -2544,16 +2965,13 @@ def build_bouldajoe():
         arm,
         [("Idle", 2.4, idle), ("Walk", 0.9, walk), ("Attack", 0.95, attack), ("Hit", 0.65, hit)],
         "Root",
-        target_z=0.42,
-        ortho_scale=1.64,
+        target_z=0.44,
+        ortho_scale=1.74,
         face_target=head_c,
         face_ortho=0.58,
     )
 
 
-# ======================================================================================
-# 6. AEROJOE (Flying) — ~1.12 m Pidgey-style plump songbird with 3-feather crest
-# ======================================================================================
 def _add_rounded_feather(
     part: core.Part,
     base: Vector,
@@ -2610,17 +3028,23 @@ def _add_rounded_feather(
 def build_aerojoe():
     pal = {
         "skin": joe_face.JOE_SKIN_HEX,
-        "brown": "#b37e4a",
-        "brown_hi": "#c9945d",
-        "choc": "#6b4728",
-        "feather_band": "#8f5f36",
-        "cream": "#f7eed6",
-        "cream_sh": "#e2d3b3",
-        "mask": "#1c1d24",
-        "beak": "#e5ae52",
-        "beak_dk": "#bd842d",
-        "foot": "#dba56e",
-        "talon_claw": "#3b2c22",
+        "brown": "#a86f3e",
+        "brown_hi": "#c98b52",
+        "choc": "#663f1e",
+        "feather_band": "#8c5930",
+        "cream": "#f7edd2",
+        "cream_sh": "#dfd0ac",
+        "wing_cream": "#f4e6bf",
+        "crest_gold": "#f7e6ab",
+        "crest_gold_dk": "#dbc076",
+        "mask": "#1b1c24",
+        "beak": "#ebb55c",
+        "beak_hi": "#f7cf7e",
+        "beak_dk": "#b87f2e",
+        "foot": "#e39d8c",
+        "foot_hi": "#f2b6a6",
+        "foot_dk": "#b87364",
+        "talon_claw": "#f4ede0",
     }
     tags = ["root", "body", "head", "wing_l", "wing_r", "tail", "leg_l", "leg_r"]
     col = core.reset_scene_state(pal, tags)
@@ -2628,11 +3052,11 @@ def build_aerojoe():
     face_img = joe_face.build_face_texture()
     mat_face = core.make_face_material(face_img, "Mat_Aerojoe_Face")
 
-    head_c = (0.0, -0.132, 0.628)
-    head_rad = (0.174, 0.170, 0.156)
+    head_c = (0.0, -0.115, 0.665)
+    head_rad = (0.194, 0.186, 0.178)
 
     body = core.Part("Aerojoe_Body")
-    # Rounded avian head with flush Joe face (richer faceted cranium)
+    # Generous plump avian head with flush Joe face
     head_part, uv_fn = joe_face.build_sculpted_head_with_face(
         body,
         "Aerojoe_Head",
@@ -2640,11 +3064,11 @@ def build_aerojoe():
         radii_xyz=head_rad,
         pal_main="brown",
         pal_rim=None,
-        face_scale=(0.82, 0.78),
+        face_scale=(0.76, 0.72),
         tag="head",
-        segs=16,
-        rings=9,
-        protrude=0.007,
+        segs=18,
+        rings=10,
+        protrude=0.008,
         mat_kind="body",
     )
     core.finalize(
@@ -2653,400 +3077,350 @@ def build_aerojoe():
         col,
         seed=6,
         uv_fn=uv_fn,
-        jitter=0.015,
+        jitter=0.014,
         shade_min=0.84,
         base_override="#ffffff",
     )
 
-    def _pidgey_beak_ridge(base: Vector, mid: Vector, tip: Vector, w_base: float, w_mid: float, h_base: float, pal_up: str, pal_lo: str):
-        pts = core.catmull([base, mid, tip], samples=3)
+    # Cream chin/throat cushion & sharp hooked tan-yellow beak cleanly seated directly below Joe's face
+    # Face bottom z ~ 0.665 - 0.178 * sin(35.2 deg) = 0.562; beak sits cleanly at z in [0.518, 0.562].
+    body.tag = "head"
+    body.sphere((0.0, -0.168, 0.556), 0.118, 0.108, 0.056, "cream", segs=14, rings=7)
+
+    def _add_pidgey_beak():
+        upper_pts = [
+            Vector((0.0, -0.228, 0.562)),
+            Vector((0.0, -0.302, 0.560)),
+            Vector((0.0, -0.358, 0.544)),
+            Vector((0.0, -0.390, 0.512)),
+        ]
+        u_w = (0.060, 0.044, 0.022, 0.004)
+        u_h = (0.032, 0.025, 0.016, 0.004)
+        rings = []
+        for i, (p, hw, hh) in enumerate(zip(upper_pts, u_w, u_h)):
+            tan = upper_pts[min(i + 1, 3)] - upper_pts[max(i - 1, 0)]
+            u, v = core.ortho_frame(tan, Vector((0, 0, 1)))
+            if u.x < 0:
+                u = -u
+            rings.append([
+                p + v * hh,
+                p + u * hw - v * (hh * 0.25),
+                p - v * (hh * 0.45),
+                p - u * hw - v * (hh * 0.25),
+            ])
+        vr = body.loft(rings, lambda _k, idx: "beak_hi" if idx in (0, 3) else "beak", closed=True, cap_start="beak_dk")
+        body.fan(vr[-1], upper_pts[-1] + Vector((0.0, -0.008, -0.012)), "beak_dk")
+
+        lower_pts = [
+            Vector((0.0, -0.228, 0.536)),
+            Vector((0.0, -0.292, 0.532)),
+            Vector((0.0, -0.340, 0.526)),
+        ]
+        l_w = (0.040, 0.026, 0.008)
+        l_h = (0.016, 0.012, 0.004)
+        l_rings = []
+        for i, (p, hw, hh) in enumerate(zip(lower_pts, l_w, l_h)):
+            tan = lower_pts[min(i + 1, 2)] - lower_pts[max(i - 1, 0)]
+            u, v = core.ortho_frame(tan, Vector((0, 0, 1)))
+            if u.x < 0:
+                u = -u
+            l_rings.append([p + v * (hh * 0.3), p + u * hw, p - v * hh, p - u * hw])
+        body.loft(l_rings, "beak_dk", closed=True, cap_start="beak_dk", cap_end="beak_dk")
+
+    prev_mk = body.mat_kind
+    body.mat_kind = "gloss"
+    _add_pidgey_beak()
+    body.mat_kind = prev_mk
+
+    # Plump cream cheek puffs & crisp solid dark eye-streak accents hugging the outer skull cleanly
+    for side in (1, -1):
+        body.sphere((0.120 * side, -0.145, 0.592), 0.072, 0.078, 0.056, "cream", segs=12, rings=6)
+        # Compute points along the outer skull ellipsoid (1.05x radius) so the streak never dips into skull facets
+        hc = Vector(head_c)
+        hr = Vector(head_rad)
+        streak_dirs = [
+            Vector((0.68 * side, -0.73, 0.14)).normalized(),
+            Vector((0.86 * side, -0.48, 0.10)).normalized(),
+            Vector((0.96 * side, -0.20, 0.02)).normalized(),
+            Vector((0.95 * side, 0.10, -0.12)).normalized(),
+        ]
+        st_rings = []
+        rads_s = ((0.016, 0.012), (0.022, 0.014), (0.018, 0.012), (0.008, 0.006))
+        for idx_s, (dvec, (rw, rh)) in enumerate(zip(streak_dirs, rads_s)):
+            pt_s = hc + Vector((dvec.x * hr.x * 1.015, dvec.y * hr.y * 1.015, dvec.z * hr.z * 1.015))
+            tan_s = (
+                streak_dirs[min(idx_s + 1, len(streak_dirs) - 1)]
+                - streak_dirs[max(idx_s - 1, 0)]
+            ).normalized()
+            u_s, v_s = core.ortho_frame(tan_s, Vector((side, 0.0, 0.0)))
+            st_rings.append(core.axis_ring(pt_s, u_s, v_s, rw, rh, 6))
+        body.loft(st_rings, "mask", closed=True, cap_start="mask", cap_end="mask")
+
+    # Lush swept 3-plume cream-and-chestnut forehead crest (compact, cohesive, deeply seated!)
+    def _add_volumetric_crest_plume(pts_raw, w_vals, h_vals, p_top, p_bot):
+        pts = core.catmull([Vector(p) for p in pts_raw], samples=3)
+        ws = core.catmull([Vector((w, 0.0, 0.0)) for w in w_vals], samples=3)
+        hs = core.catmull([Vector((h, 0.0, 0.0)) for h in h_vals], samples=3)
         m = len(pts)
         rings = []
         for i, p in enumerate(pts):
-            t = i / max(1, m - 1)
-            w = max(0.004, (w_base * (1.0 - t) + w_mid * math.sin(math.pi * min(1.0, t * 0.9))) * (1.0 - 0.85 * (t ** 2.2)))
-            h = max(0.004, h_base * (1.0 - 0.78 * (t ** 1.4)))
-            hw, hh = w * 0.5, h * 0.5
-            rings.append([
-                p + Vector((hw, 0.0, 0.0)),
-                p + Vector((hw * 0.35, 0.0, hh * 0.80)),
-                p + Vector((0.0, 0.0, hh)),
-                p + Vector((-hw * 0.35, 0.0, hh * 0.80)),
-                p + Vector((-hw, 0.0, 0.0)),
-                p + Vector((0.0, 0.0, -hh * 0.65)),
-            ])
-        vr = body.loft(rings, lambda _k, idx: pal_up if idx in (0, 1, 2, 3) else pal_lo, cap_start=pal_lo)
-        tan_end = (pts[-1] - pts[-2]).normalized()
-        body.fan(vr[-1], tip + tan_end * 0.010, pal_up)
+            tan = pts[min(i + 1, m - 1)] - pts[max(i - 1, 0)]
+            u, v = core.ortho_frame(tan, Vector((0, 0, 1)))
+            if u.x < 0:
+                u = -u
+            hw = max(0.006, ws[i].x * 0.5)
+            ht = max(0.005, hs[i].x * 0.5)
+            rings.append(
+                [
+                    p + u * hw - v * (ht * 0.12),
+                    p + u * (hw * 0.52) + v * (ht * 0.72),
+                    p + v * ht,
+                    p - u * (hw * 0.52) + v * (ht * 0.72),
+                    p - u * hw - v * (ht * 0.12),
+                    p - u * (hw * 0.45) - v * (ht * 0.76),
+                    p + u * (hw * 0.45) - v * (ht * 0.76),
+                ]
+            )
+        vr = body.loft(rings, lambda _k, idx: p_top if idx in (0, 1, 2, 3) else p_bot, cap_start=p_bot)
+        tan_end = (pts[-1] - pts[-2]).normalized() if (pts[-1] - pts[-2]).length > 1e-5 else Vector((0, 1, -0.3))
+        body.fan(vr[-1], pts[-1] + tan_end * 0.022, p_top)
 
-    # Sleek golden-tan bird beak cleanly tucked below Joe's chin (zero face clipping)
-    body.tag = "head"
-    body.sphere((0.0, -0.180, 0.522), 0.104, 0.094, 0.048, "cream", segs=12, rings=6)
-    prev_mk = body.mat_kind
-    body.mat_kind = "gloss"
-    _pidgey_beak_ridge(
-        Vector((0.0, -0.228, 0.526)),
-        Vector((0.0, -0.312, 0.518)),
-        Vector((0.0, -0.366, 0.498)),
-        0.078,
-        0.062,
-        0.056,
-        "beak",
-        "beak_dk",
+    # Chestnut crown crest base sweeping smoothly into nape
+    _add_volumetric_crest_plume(
+        [(0.0, -0.140, 0.765), (0.0, -0.010, 0.858), (0.0, 0.155, 0.865), (0.0, 0.295, 0.785)],
+        [0.146, 0.168, 0.125, 0.022],
+        [0.105, 0.118, 0.088, 0.016],
+        "brown_hi",
+        "brown",
     )
-    _pidgey_beak_ridge(
-        Vector((0.0, -0.228, 0.504)),
-        Vector((0.0, -0.290, 0.498)),
-        Vector((0.0, -0.335, 0.495)),
-        0.058,
-        0.044,
-        0.030,
-        "beak_dk",
-        "beak_dk",
+    # 1) Center tall swept cream-gold forehead plume
+    _add_volumetric_crest_plume(
+        [(0.0, -0.158, 0.782), (0.0, -0.032, 0.902), (0.0, 0.150, 0.936), (0.0, 0.325, 0.855)],
+        [0.106, 0.130, 0.102, 0.018],
+        [0.072, 0.088, 0.064, 0.012],
+        "crest_gold",
+        "crest_gold_dk",
     )
-    body.mat_kind = prev_mk
-
-    # Plump cream cheek cushions & crisp black cheek-mask accents beside Joe's face
+    # 2 & 3) Flanking swept cream-and-chestnut crest plumes
     for side in (1, -1):
-        body.sphere((0.118 * side, -0.145, 0.556), 0.058, 0.056, 0.048, "cream", segs=10, rings=5)
-        _add_rounded_feather(
-            body,
-            Vector((0.112 * side, -0.150, 0.562)),
-            Vector((0.156 * side, -0.095, 0.586)),
-            Vector((0.160 * side, -0.020, 0.610)),
-            0.068,
-            0.076,
-            0.024,
-            "cream",
-            "cream_sh",
-            up_hint=Vector((side, -0.2, 0.3)).normalized(),
-        )
-        # Sleek black Pidgey cheek-mask stripe hugging the temple/cheek beside Joe's face
-        _add_curved_blade(
-            body,
-            Vector((0.118 * side, -0.242, 0.635)),
-            Vector((0.168 * side, -0.155, 0.608)),
-            Vector((0.158 * side, -0.042, 0.576)),
-            0.052,
-            0.062,
-            0.022,
-            "mask",
-            "mask",
-            up_hint=Vector((side * 0.80, -0.55, 0.22)).normalized(),
-        )
-        _add_curved_blade(
-            body,
-            Vector((0.118 * side, -0.218, 0.602)),
-            Vector((0.164 * side, -0.128, 0.578)),
-            Vector((0.150 * side, -0.032, 0.552)),
-            0.038,
-            0.044,
-            0.018,
-            "mask",
-            "choc",
-            up_hint=Vector((side * 0.80, -0.55, 0.18)).normalized(),
+        _add_volumetric_crest_plume(
+            [(0.058 * side, -0.145, 0.770), (0.088 * side, -0.025, 0.868), (0.116 * side, 0.132, 0.880), (0.140 * side, 0.285, 0.790)],
+            [0.090, 0.112, 0.086, 0.015],
+            [0.062, 0.076, 0.054, 0.010],
+            "crest_gold",
+            "brown_hi",
         )
 
-    # Bold 3-plume swept cream-and-brown head crest deeply seated in skull
-    for ox, oy, oz, mx, my, mz, tx, ty, tz, wb, wm, th, pk_top, pk_bot in (
-        (0.0, -0.148, 0.725, 0.0, -0.055, 0.880, 0.0, 0.195, 0.922, 0.128, 0.148, 0.050, "cream", "brown"),
-        (0.046, -0.142, 0.715, 0.072, -0.030, 0.840, 0.092, 0.155, 0.862, 0.096, 0.110, 0.038, "brown_hi", "choc"),
-        (-0.046, -0.142, 0.715, -0.072, -0.030, 0.840, -0.092, 0.155, 0.862, 0.096, 0.110, 0.038, "brown_hi", "choc"),
-        # Cream forehead cheek-crest base accents hugging crown seamlessly
-        (0.030, -0.195, 0.722, 0.050, -0.115, 0.798, 0.062, 0.015, 0.822, 0.056, 0.064, 0.024, "cream", "cream_sh"),
-        (-0.030, -0.195, 0.722, -0.050, -0.115, 0.798, -0.062, 0.015, 0.822, 0.056, 0.064, 0.024, "cream", "cream_sh"),
-    ):
-        _add_rounded_feather(
-            body,
-            Vector((ox, oy, oz)),
-            Vector((mx, my, mz)),
-            Vector((tx, ty, tz)),
-            wb,
-            wm,
-            th,
-            pk_top,
-            pk_bot,
-            up_hint=Vector((0, -1, 0)),
-        )
-
-    # Smooth feathered neck plumage collar sealing head cleanly into plump cream breast
+    # Plump, proud, compact songbird torso & generous warm-cream chest/belly (18 segs x 7 stations, strict L/R symmetry)
     body.tag = "body"
-    neck_sec = core.Sec(
-        [
-            (0.45, -0.088, 0.188, 0.172, 0.180),
-            (0.51, -0.104, 0.162, 0.148, 0.156),
-            (0.57, -0.120, 0.136, 0.124, 0.134),
-        ],
-        pf=0.90,
-        pb=1.0,
-    )
-    segs_n = 14
-    body.loft(
-        [neck_sec.ring(z, segs_n) for z in neck_sec.z],
-        lambda _k, i: "cream" if i in core.ring_front_set(segs_n, 2) else "brown",
-        closed=True,
-        cap_start="brown",
-        cap_end="brown",
-    )
-
-    # Plump proud songbird torso with smooth contoured flush cream breast/belly (strictly L/R symmetric)
     torso_sec = core.Sec(
         [
-            (0.18, 0.158, 0.122, 0.122, 0.136),
-            (0.22, 0.092, 0.198, 0.200, 0.200),
-            (0.27, 0.028, 0.246, 0.248, 0.236),
-            (0.33, -0.020, 0.260, 0.258, 0.242),
-            (0.39, -0.054, 0.244, 0.240, 0.224),
-            (0.45, -0.080, 0.208, 0.202, 0.192),
-            (0.51, -0.102, 0.168, 0.158, 0.158),
+            (0.16, 0.085, 0.132, 0.130, 0.134),
+            (0.22, 0.035, 0.204, 0.204, 0.194),
+            (0.30, -0.015, 0.252, 0.250, 0.224),
+            (0.39, -0.048, 0.262, 0.258, 0.226),
+            (0.47, -0.074, 0.232, 0.224, 0.204),
+            (0.54, -0.095, 0.186, 0.174, 0.170),
+            (0.60, -0.108, 0.150, 0.136, 0.142),
         ],
         pf=0.90,
         pb=1.0,
     )
-    segs_t = 18
-    rings = [torso_sec.ring(z, segs_t) for z in torso_sec.z]
-    front_3 = core.ring_front_set(segs_t, 3)
-    front_2 = core.ring_front_set(segs_t, 2)
-    back_2 = core.ring_back_set(segs_t, 2)
 
-    def pidgey_torso_pal(k: int, i: int) -> str:
-        if (k <= 4 and i in front_3) or (k > 4 and i in front_2):
-            return "cream_sh" if k == 0 else "cream"
-        if i in back_2 and k >= 1:
+    def _pidgey_torso_pal(k: int, i: int) -> str:
+        d = min(i, 18 - 1 - i)
+        if k <= 3 and d <= 3:
+            return "cream_sh" if (k == 0 or d == 3) else "cream"
+        if k >= 4 and d <= 2:
+            return "cream_sh" if d == 2 else "cream"
+        if d >= 7:
             return "choc"
+        if d == 6 and k >= 3:
+            return "brown_hi"
         return "brown"
 
-    body.loft(rings, pidgey_torso_pal, closed=True, cap_start="cream_sh", cap_end="brown")
+    body.loft(
+        [torso_sec.ring(z, 18) for z in torso_sec.z],
+        _pidgey_torso_pal,
+        cap_start="cream_sh",
+        cap_end="cream",
+    )
 
-    # Sculpted multi-layered brown & cream feathered wings with distinct primary feathers
+    # Broad layered chestnut mantle wings with overlapping cream primary feather tips (proud spars, zero membrane clipping!)
     for side, tag in ((1, "wing_l"), (-1, "wing_r")):
         body.tag = "body"
-        sh = Vector((0.188 * side, -0.032, 0.422))
-        body.sphere(sh, 0.092, 0.102, 0.086, "brown", segs=10, rings=6)
+        body.sphere((0.175 * side, -0.020, 0.468), 0.088, 0.088, 0.082, "brown", segs=10, rings=6)
         body.tag = tag
-        el = Vector((0.285 * side, 0.032, 0.426))
-        wr = Vector((0.335 * side, 0.150, 0.390))
-        tp = Vector((0.305 * side, 0.315, 0.330))
-        body.sphere(sh, 0.072, 0.076, 0.068, "brown_hi", segs=10, rings=5)
+        s_w = Vector((0.175 * side, -0.020, 0.468))
+        e_w = Vector((0.305 * side, 0.015, 0.518))
+        w_w = Vector((0.445 * side, 0.048, 0.562))
+        t_w = Vector((0.595 * side, 0.105, 0.592))
+        body.sphere(s_w, 0.086, 0.086, 0.080, "brown", segs=10, rings=6)
+        # Proud solid leading wing spar
         body.limb(
-            [(sh, 0.056, 0.050), (el, 0.048, 0.044), (wr, 0.034, 0.032), (tp, 0.014, 0.014)],
-            "brown",
-            segs=8,
+            [(s_w, 0.072, 0.060), (e_w, 0.060, 0.050), (w_w, 0.046, 0.036), (t_w, 0.020, 0.016)],
+            "brown_hi",
+            segs=10,
             cap_start="brown",
             cap_end="choc",
             smooth_path=True,
         )
-        # Compact upper-covert bolster strictly tucked inside the feather roots
-        w_out = [
-            [sh + Vector((0, 0, 0.012)), el + Vector((0, 0, 0.012)), wr + Vector((0, 0, 0.008)), tp],
-            [Vector((0.195 * side, 0.095, 0.355)), Vector((0.265 * side, 0.145, 0.352)), Vector((0.295 * side, 0.225, 0.330)), tp + Vector((-0.02 * side, 0.04, -0.01))],
-        ]
-        w_in = [[p + Vector((-0.014 * side, 0.008, -0.014)) for p in row] for row in w_out]
-        body.shell(w_out, w_in, "brown", "choc", pal_rim="choc")
 
-        spar = core.catmull([sh, el, wr, tp], samples=4)
-        ns = len(spar)
-
-        # Tier 1: Distinct fanned primary flight feathers (sweeping proudly back & slightly out)
+        # Tier 3 (rear shingle deck): 6 broad overlapping cream primary flight feathers (cleanly behind coverts)
         for idx in range(6):
-            u = 0.45 + 0.52 * (idx / 5.0)
-            s_pt = spar[min(ns - 1, int(round(u * (ns - 1))))]
-            f = idx / 5.0
-            tip_pt = s_pt + Vector(((-0.02 - 0.10 * f) * side, 0.23 + 0.10 * f, -0.08 - 0.02 * f))
-            mid_pt = s_pt.lerp(tip_pt, 0.52) + Vector((0.020 * side, -0.008, 0.018))
+            u = idx / 5.0
+            base_p = w_w.lerp(t_w, u * 0.88) + Vector((0.0, 0.036 + idx * 0.004, -0.026))
+            ang_out = 0.18 + (1.0 - u) * 0.42
+            f_len = 0.25 - abs(u - 0.35) * 0.06
+            tip_p = base_p + Vector((math.cos(ang_out) * f_len * side, 0.095 + idx * 0.004, math.sin(ang_out) * f_len * 0.45 - u * 0.13))
+            mid_p = base_p.lerp(tip_p, 0.52) + Vector((0.0, 0.002, 0.010))
             _add_rounded_feather(
                 body,
-                s_pt + Vector((0.0, 0.008, -0.008)),
-                mid_pt,
-                tip_pt,
-                0.086,
-                0.096 * (1.0 - 0.14 * f),
-                0.024,
-                "cream" if idx >= 3 else "brown",
+                base_p,
+                mid_p,
+                tip_p,
+                0.098,
+                0.114,
+                0.020,
+                "wing_cream",
                 "cream_sh",
-                up_hint=Vector((side * 0.78, 0.15, 0.60)).normalized(),
+                up_hint=Vector((0, -1, 0)),
             )
 
-        # Tier 2: Broad secondary flight feathers (brown/feather_band with cream undersides)
+        # Tier 2 (middle shingle deck): 5 broad overlapping warm-cream secondary flight feathers (parallel plane behind Tier 1)
         for idx in range(5):
-            u = 0.12 + 0.38 * (idx / 4.0)
-            s_pt = spar[min(ns - 1, int(round(u * (ns - 1))))]
-            tip_pt = s_pt + Vector((0.02 * side, 0.21 + 0.02 * idx, -0.10 + 0.01 * idx))
-            mid_pt = s_pt.lerp(tip_pt, 0.52) + Vector((0.020 * side, -0.006, 0.016))
+            u = idx / 4.0
+            base_p = s_w.lerp(w_w, 0.08 + u * 0.88) + Vector((0.0, 0.030 + idx * 0.004, -0.032))
+            tip_p = base_p + Vector((0.082 * side, 0.092 + idx * 0.004, -0.205 + u * 0.035))
+            mid_p = base_p.lerp(tip_p, 0.52) + Vector((0.0, 0.002, 0.010))
             _add_rounded_feather(
                 body,
-                s_pt + Vector((0.0, 0.006, -0.004)),
-                mid_pt,
-                tip_pt,
-                0.090,
-                0.100,
-                0.024,
-                "feather_band" if idx % 2 == 1 else "brown",
+                base_p,
+                mid_p,
+                tip_p,
+                0.114,
+                0.128,
+                0.020,
+                "wing_cream",
                 "cream_sh",
-                up_hint=Vector((side * 0.80, 0.12, 0.58)).normalized(),
+                up_hint=Vector((0, -1, 0)),
             )
 
-        # Tier 3: Rich scalloped brown & chocolate upper covert feathers along shoulder & leading wing
-        for idx in range(6):
-            u = 0.08 + 0.70 * (idx / 5.0)
-            s_pt = spar[min(ns - 1, int(round(u * (ns - 1))))]
-            f = idx / 5.0
-            tip_pt = s_pt + Vector((0.02 * side, 0.13 + 0.02 * idx, -0.07 * (1.0 - 0.3 * f)))
-            mid_pt = s_pt.lerp(tip_pt, 0.52) + Vector((0.018 * side, -0.006, 0.016))
+        # Tier 1 (front upper mantle deck): 7 broad overlapping chestnut-brown covert feathers cleanly in front/above Tier 2
+        for idx in range(7):
+            u = idx / 6.0
+            base_p = s_w.lerp(t_w, u * 0.90) + Vector((0.0, -0.012 + idx * 0.003, 0.002))
+            tip_p = base_p + Vector((0.070 * side, 0.076 + idx * 0.003, -0.145 + u * 0.035))
+            mid_p = base_p.lerp(tip_p, 0.52) + Vector((0.0, -0.014, 0.014))
             _add_rounded_feather(
                 body,
-                s_pt + Vector((0.0, -0.006, 0.012)),
-                mid_pt,
-                tip_pt,
-                0.086,
-                0.094 * (1.0 - 0.16 * f),
-                0.022,
-                "brown_hi" if idx % 2 == 0 else "choc",
-                "brown",
-                up_hint=Vector((side * 0.82, 0.08, 0.56)).normalized(),
+                base_p,
+                mid_p,
+                tip_p,
+                0.108,
+                0.122,
+                0.026,
+                "brown_hi" if idx % 2 == 0 else "brown",
+                "choc",
+                up_hint=Vector((0, -1, 0)),
             )
 
-    # Broad fanned chestnut-brown & chocolate tail feathers deeply rooted in rump
+    # Crisp layered 7-feather chestnut & cream-underside tail fan (strictly L/R symmetric)
     body.tag = "tail"
-    for idx, (p_top, p_bot) in enumerate(
-        (
-            ("brown", "feather_band"),
-            ("feather_band", "brown"),
-            ("brown", "feather_band"),
-            ("feather_band", "brown"),
-            ("brown", "feather_band"),
-            ("feather_band", "brown"),
-            ("brown", "feather_band"),
-        )
-    ):
-        ang = (idx - 3) * 0.25
-        tx = math.sin(ang) * 0.38
-        ty = 0.58 + math.cos(ang) * 0.085
-        tz = 0.355 - abs(idx - 3) * 0.014
-        roll_u = Vector((0.42 * math.sin(ang), 0.0, 0.90)).normalized()
+    body.sphere((0.0, 0.165, 0.225), 0.084, 0.078, 0.064, "choc", segs=10, rings=5)
+    tail_specs = [
+        (-0.120, -0.315, -0.030, 0.016, "brown", "choc"),
+        (-0.080, -0.210, -0.042, 0.010, "feather_band", "cream_sh"),
+        (-0.040, -0.105, -0.050, 0.004, "brown_hi", "choc"),
+        (0.000, 0.000, -0.055, 0.000, "feather_band", "cream_sh"),
+        (0.040, 0.105, -0.050, 0.004, "brown_hi", "choc"),
+        (0.080, 0.210, -0.042, 0.010, "feather_band", "cream_sh"),
+        (0.120, 0.315, -0.030, 0.016, "brown", "choc"),
+    ]
+    for bx, tx, dz, y_stag, p_top, p_bot in tail_specs:
         _add_rounded_feather(
             body,
-            Vector((tx * 0.16, 0.175, 0.232)),
-            Vector((tx * 0.58, 0.395, 0.302)),
-            Vector((tx, ty, tz)),
-            0.120,
-            0.158,
-            0.038,
+            Vector((bx * 0.58, 0.155 + y_stag, 0.225)),
+            Vector((tx * 0.60, 0.335 + y_stag, 0.250 + dz * 0.40)),
+            Vector((tx, 0.525 + y_stag, 0.305 + dz)),
+            0.098,
+            0.124,
+            0.022,
             p_top,
             p_bot,
-            up_hint=roll_u,
-        )
-    for idx, (p_top, p_bot) in enumerate(
-        (
-            ("choc", "brown"),
-            ("brown_hi", "feather_band"),
-            ("choc", "brown"),
-            ("brown_hi", "feather_band"),
-            ("choc", "brown"),
-        )
-    ):
-        ang = (idx - 2) * 0.24
-        tx = math.sin(ang) * 0.30
-        ty = 0.49 + math.cos(ang) * 0.068
-        tz = 0.386 - abs(idx - 2) * 0.012
-        roll_u = Vector((0.38 * math.sin(ang), 0.0, 0.92)).normalized()
-        _add_rounded_feather(
-            body,
-            Vector((tx * 0.18, 0.175, 0.262)),
-            Vector((tx * 0.60, 0.355, 0.336)),
-            Vector((tx, ty, tz)),
-            0.108,
-            0.136,
-            0.034,
-            p_top,
-            p_bot,
-            up_hint=roll_u,
+            up_hint=Vector((0, -1, 0)),
         )
 
-    # Plump feathered thigh puffs seated in lower torso & sturdy 3-toed tan bird talons at Z=0
+    # Plump feathered cream thigh breeches & sturdy pink 3-toed talons grounded cleanly at Z=0
     for side, tag in ((1, "leg_l"), (-1, "leg_r")):
         body.tag = "body"
-        body.sphere((0.108 * side, 0.008, 0.214), 0.088, 0.090, 0.086, "cream_sh", segs=10, rings=5)
+        body.sphere((0.118 * side, 0.010, 0.225), 0.078, 0.080, 0.072, "cream", segs=10, rings=5)
         body.tag = tag
+        thigh_pts = [
+            Vector((0.120 * side, 0.010, 0.245)),
+            Vector((0.124 * side, 0.008, 0.200)),
+            Vector((0.124 * side, 0.006, 0.160)),
+            Vector((0.124 * side, 0.004, 0.136)),
+        ]
+        thigh_r = ((0.088, 0.092), (0.090, 0.094), (0.062, 0.064), (0.036, 0.038))
+        t_rings = [core.ellipse_ring(p.x, p.y, p.z, rx, ry, 12) for p, (rx, ry) in zip(thigh_pts, thigh_r)]
+        body.loft(t_rings, lambda k, _i: "cream_sh" if k >= 2 else "cream", closed=True, cap_start="cream", cap_end="cream_sh")
+
         body.limb(
             [
-                ((0.108 * side, 0.008, 0.242), 0.070, 0.074),
-                ((0.112 * side, 0.018, 0.136), 0.050, 0.052),
+                ((0.124 * side, 0.006, 0.172), 0.044, 0.044),
+                ((0.124 * side, 0.004, 0.102), 0.034, 0.036),
+                ((0.124 * side, -0.022, 0.028), 0.032, 0.038),
             ],
-            "brown",
+            "foot",
             segs=8,
             cap_start="cream_sh",
-            cap_end="brown",
+            cap_end="foot_dk",
         )
-        body.limb(
-            [
-                ((0.112 * side, 0.018, 0.146), 0.034, 0.034),
-                ((0.112 * side, 0.028, 0.082), 0.028, 0.030),
-                ((0.112 * side, -0.010, 0.022), 0.024, 0.028),
-            ],
-            "foot",
-            segs=8,
-            cap_start="foot",
-            cap_end="foot",
-        )
-        prev_mk = body.mat_kind
-        for ang in (-0.42, 0.0, 0.42):
-            dx = math.sin(ang) * 0.068
-            dy = -0.078 * math.cos(ang)
-            mid_pt = Vector((0.112 * side + dx * 0.56, -0.014 + dy * 0.56, 0.022))
-            tip_pt = Vector((0.112 * side + dx, -0.014 + dy, 0.014))
+        body.sphere((0.124 * side, -0.024, 0.026), 0.036, 0.040, 0.024, "foot", segs=8, rings=5)
+        for dx, yaw in ((-0.038, -0.34), (0.0, 0.0), (0.038, 0.34)):
+            toe_base = Vector((0.124 * side + dx * 0.55, -0.038, 0.024))
+            toe_mid = Vector((0.124 * side + dx + math.sin(yaw) * 0.018, -0.088, 0.020))
+            toe_tip = Vector((0.124 * side + dx + math.sin(yaw) * 0.026, -0.110, 0.016))
             body.limb(
-                [((0.112 * side, -0.014, 0.020), 0.016, 0.016), (mid_pt, 0.013, 0.013), (tip_pt, 0.011, 0.011)],
-                "foot",
+                [(toe_base, 0.018, 0.017), (toe_mid, 0.015, 0.014), (toe_tip, 0.011, 0.011)],
+                "foot_hi",
                 segs=6,
-                cap_end="foot",
+                cap_start="foot",
+                cap_end="foot_dk",
             )
             body.mat_kind = "gloss"
-            hook_mid = Vector((0.112 * side + dx * 1.15, -0.014 + dy * 1.18, 0.012))
-            hook_tip = Vector((0.112 * side + dx * 1.30, -0.014 + dy * 1.34, 0.002))
-            body.limb(
-                [(tip_pt, 0.010, 0.010), (hook_mid, 0.006, 0.006), (hook_tip, 0.002, 0.002)],
+            body.cone(
+                toe_tip,
+                toe_tip + Vector((math.sin(yaw) * 0.014, -0.044, -0.012)),
+                0.013,
                 "talon_claw",
-                segs=5,
-                cap_start="talon_claw",
-                cap_end="talon_claw",
-                smooth_path=False,
+                segs=6,
             )
             body.mat_kind = prev_mk
-        rear_mid = Vector((0.112 * side, 0.028, 0.020))
-        rear_tip = Vector((0.112 * side, 0.062, 0.013))
+        rear_tip = Vector((0.124 * side, 0.046, 0.016))
         body.limb(
-            [((0.112 * side, 0.004, 0.020), 0.015, 0.015), (rear_mid, 0.012, 0.012), (rear_tip, 0.010, 0.010)],
-            "foot",
+            [((0.124 * side, -0.004, 0.022), 0.016, 0.014), (rear_tip, 0.011, 0.010)],
+            "foot_dk",
             segs=6,
-            cap_end="foot",
+            cap_start="foot",
+            cap_end="foot_dk",
         )
         body.mat_kind = "gloss"
-        body.limb(
-            [
-                (rear_tip, 0.009, 0.009),
-                ((0.112 * side, 0.076, 0.010), 0.005, 0.005),
-                ((0.112 * side, 0.086, 0.002), 0.002, 0.002),
-            ],
-            "talon_claw",
-            segs=5,
-            cap_start="talon_claw",
-            cap_end="talon_claw",
-            smooth_path=False,
-        )
+        body.cone(rear_tip, Vector((0.124 * side, 0.082, 0.004)), 0.012, "talon_claw", segs=6)
         body.mat_kind = prev_mk
 
-    core.finalize(body, mat_pal, col, seed=66, jitter=0.030, shade_min=0.74)
+    core.finalize(body, mat_pal, col, seed=66, jitter=0.028, shade_min=0.72)
 
     bones = [
-        ("Root", None, (0.0, 0.02, 0.22), (0.0, 0.0, 0.36)),
-        ("Body", "Root", (0.0, 0.0, 0.35), (0.0, -0.088, 0.51)),
-        ("Head", "Body", (0.0, -0.108, 0.52), (0.0, -0.132, 0.76)),
-        ("Wing.L", "Body", (0.188, -0.032, 0.415), (0.44, 0.20, 0.32)),
-        ("Wing.R", "Body", (-0.188, -0.032, 0.415), (-0.44, 0.20, 0.32)),
-        ("Tail", "Body", (0.0, 0.175, 0.242), (0.0, 0.48, 0.34)),
-        ("Leg.L", "Root", (0.108, 0.008, 0.242), (0.112, -0.010, 0.022)),
-        ("Leg.R", "Root", (-0.108, 0.008, 0.242), (-0.112, -0.010, 0.022)),
+        ("Root", None, (0.0, 0.01, 0.24), (0.0, 0.0, 0.38)),
+        ("Body", "Root", (0.0, 0.0, 0.37), (0.0, -0.09, 0.56)),
+        ("Head", "Body", (0.0, -0.10, 0.58), (0.0, -0.115, 0.82)),
+        ("Wing.L", "Body", (0.175, -0.020, 0.468), (0.595, 0.105, 0.592)),
+        ("Wing.R", "Body", (-0.175, -0.020, 0.468), (-0.595, 0.105, 0.592)),
+        ("Tail", "Body", (0.0, 0.165, 0.225), (0.0, 0.48, 0.28)),
+        ("Leg.L", "Root", (0.118, 0.010, 0.225), (0.124, -0.022, 0.024)),
+        ("Leg.R", "Root", (-0.118, 0.010, 0.225), (-0.124, -0.022, 0.024)),
     ]
     arm = core.build_armature_from_spec("Aerojoe", bones, col)
     core.skin_by_tags(
@@ -3145,8 +3519,8 @@ def build_aerojoe():
         arm,
         [("Idle", 2.2, idle), ("Walk", 0.75, walk), ("Attack", 0.9, attack), ("Hit", 0.6, hit)],
         "Root",
-        target_z=0.52,
-        ortho_scale=1.38,
+        target_z=0.49,
+        ortho_scale=1.90,
         face_target=(head_c[0], head_c[1] - head_rad[1], head_c[2]),
     )
 

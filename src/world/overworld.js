@@ -87,6 +87,19 @@ export class Overworld {
     this._facingWater = false;
     this.surfboardMesh = null;
     this.surfRippleMesh = null;
+    this.bikeMesh = null;
+    this._bikeFrontWheel = null;
+    this._bikeRearWheel = null;
+    this._bikeCrank = null;
+    this.fishingRodGroup = null;
+    this._fishingRodTip = null;
+    this._fishingRodPoleMat = null;
+    this._fishingRodAccentMat = null;
+    this.fishingWaterGroup = null;
+    this._fishingBobber = null;
+    this._fishingRipple = null;
+    this._fishingLine = null;
+    this._fishingState = null;
     this.doors = ACTIVE_DOORS.map((d) => ({ ...d }));
     this.landmarks = ACTIVE_LANDMARKS.map((l) => ({ ...l }));
     this.legendaryEntity = null;
@@ -320,6 +333,7 @@ export class Overworld {
         this._ledgeJump = null;
       }
       this._clearTrainerApproach();
+      this.stopFishingVisual?.();
       this.cutscene?.cancel?.();
     } else if (this.trainer) {
       this._restoreApproachedTrainers();

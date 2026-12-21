@@ -975,6 +975,206 @@ def build_trainer():
             (0.0, -0.085 * whip + 0.025 * wind, 0.014 * wind - 0.026 * whip),
         )
 
+    def bike_idle(t):
+        # Seated on the Miracle Cycle saddle: left foot resting on upper pedal, right foot steadying.
+        s = math.sin(2 * math.pi * t)
+        c = math.cos(2 * math.pi * t)
+        th_l = -52.0
+        kn_l = 62.0
+        th_r = -18.0
+        kn_r = 24.0
+        return (
+            {
+                "Hips": [((0, 1, 0), 2.5 + 0.8 * s), ((0, 0, 1), 1.0 * c)],
+                "Spine": [((1, 0, 0), 8.0 + 1.2 * s), ((0, 1, 0), -1.5)],
+                "Chest": [((1, 0, 0), 14.0 + 1.8 * s), ((0, 0, 1), -1.0 * c)],
+                "Head": [((1, 0, 0), -12.0 - 1.5 * s), ((0, 0, 1), 2.2 * c)],
+                "Arm.L": [((1, 0, 0), -58.0 + 1.2 * s), ((0, 1, 0), -8.0)],
+                "Forearm.L": [((1, 0, 0), -24.0 - 1.5 * s)],
+                "Arm.R": [((1, 0, 0), -58.0 + 1.2 * s), ((0, 1, 0), 8.0)],
+                "Forearm.R": [((1, 0, 0), -24.0 - 1.5 * s)],
+                "Leg.L": [((1, 0, 0), th_l), ((0, 1, 0), -6.0)],
+                "Shin.L": [((1, 0, 0), kn_l)],
+                "Foot.L": [((1, 0, 0), -(th_l + kn_l))],
+                "Leg.R": [((1, 0, 0), th_r), ((0, 1, 0), 8.0)],
+                "Shin.R": [((1, 0, 0), kn_r)],
+                "Foot.R": [((1, 0, 0), -(th_r + kn_r))],
+            },
+            (0.0, 0.06, -0.105 + 0.004 * s),
+        )
+
+    def _bike_leg(p: float) -> tuple[float, float, float]:
+        thigh = -46.0 - 24.0 * math.cos(2 * math.pi * p)
+        knee = 58.0 + 30.0 * math.cos(2 * math.pi * p - 0.55)
+        foot = -(thigh + knee) + 8.0 * math.sin(2 * math.pi * p)
+        return thigh, knee, foot
+
+    def bike_ride(t):
+        s = math.sin(2 * math.pi * t)
+        c2 = math.cos(4 * math.pi * t)
+        th_l, kn_l, ft_l = _bike_leg(t)
+        th_r, kn_r, ft_r = _bike_leg((t + 0.5) % 1.0)
+        return (
+            {
+                "Hips": [((0, 0, 1), 3.5 * s), ((0, 1, 0), 3.0 * s)],
+                "Spine": [((1, 0, 0), 10.0), ((0, 0, 1), -3.0 * s), ((0, 1, 0), -2.5 * s)],
+                "Chest": [((1, 0, 0), 14.0), ((0, 0, 1), -3.0 * s)],
+                "Head": [((1, 0, 0), -18.0), ((0, 0, 1), 2.5 * s)],
+                "Arm.L": [((1, 0, 0), -62.0), ((0, 1, 0), -8.0), ((0, 0, 1), -2.0 * s)],
+                "Forearm.L": [((1, 0, 0), -22.0 + 1.5 * s)],
+                "Arm.R": [((1, 0, 0), -62.0), ((0, 1, 0), 8.0), ((0, 0, 1), -2.0 * s)],
+                "Forearm.R": [((1, 0, 0), -22.0 - 1.5 * s)],
+                "Leg.L": [((1, 0, 0), th_l), ((0, 1, 0), -5.0)],
+                "Shin.L": [((1, 0, 0), kn_l)],
+                "Foot.L": [((1, 0, 0), ft_l)],
+                "Leg.R": [((1, 0, 0), th_r), ((0, 1, 0), 5.0)],
+                "Shin.R": [((1, 0, 0), kn_r)],
+                "Foot.R": [((1, 0, 0), ft_r)],
+            },
+            (0.008 * s, 0.055, -0.102 + 0.008 * c2),
+        )
+
+    def _lerp(a: float, b: float, u: float) -> float:
+        return a + (b - a) * u
+
+    def _smoothstep01(u: float) -> float:
+        u = max(0.0, min(1.0, u))
+        return u * u * (3.0 - 2.0 * u)
+
+    def fish_cast(t):
+        # t=0..0.38: wind back behind shoulder; 0.38..0.75: whip cast forward; 0.75..1.0: settle into FishHold neutral.
+        if t < 0.38:
+            u = _smoothstep01(t / 0.38)
+            hips_z = _lerp(0.0, 16.0, u)
+            spine_x = _lerp(2.0, -10.0, u)
+            spine_z = _lerp(0.0, 14.0, u)
+            chest_x = _lerp(2.0, -10.0, u)
+            chest_z = _lerp(0.0, 18.0, u)
+            head_x = _lerp(-2.0, 4.0, u)
+            head_z = _lerp(0.0, -18.0, u)
+            arm_r_x = _lerp(-10.0, -138.0, u)
+            arm_r_y = _lerp(4.0, 22.0, u)
+            arm_r_z = _lerp(0.0, -14.0, u)
+            fore_r_x = _lerp(-14.0, -58.0, u)
+            arm_l_x = _lerp(-10.0, -28.0, u)
+            arm_l_y = _lerp(-4.0, -10.0, u)
+            fore_l_x = _lerp(-18.0, -30.0, u)
+            leg_x = _lerp(-4.0, -12.0, u)
+            shin_x = _lerp(6.0, 18.0, u)
+            hips_y = _lerp(0.0, 0.03, u)
+            hips_dz = _lerp(0.0, -0.015, u)
+        elif t < 0.75:
+            u = _smoothstep01((t - 0.38) / 0.37)
+            hips_z = _lerp(16.0, -10.0, u)
+            spine_x = _lerp(-10.0, 10.0, u)
+            spine_z = _lerp(14.0, -10.0, u)
+            chest_x = _lerp(-10.0, 12.0, u)
+            chest_z = _lerp(18.0, -14.0, u)
+            head_x = _lerp(4.0, -8.0, u)
+            head_z = _lerp(-18.0, 10.0, u)
+            arm_r_x = _lerp(-138.0, -36.0, u)
+            arm_r_y = _lerp(22.0, 4.0, u)
+            arm_r_z = _lerp(-14.0, 6.0, u)
+            fore_r_x = _lerp(-58.0, -18.0, u)
+            arm_l_x = _lerp(-28.0, -38.0, u)
+            arm_l_y = _lerp(-10.0, -16.0, u)
+            fore_l_x = _lerp(-30.0, -52.0, u)
+            leg_x = _lerp(-12.0, -14.0, u)
+            shin_x = _lerp(18.0, 20.0, u)
+            hips_y = _lerp(0.03, -0.035, u)
+            hips_dz = _lerp(-0.015, -0.022, u)
+        else:
+            u = _smoothstep01((t - 0.75) / 0.25)
+            hips_z = _lerp(-10.0, 0.0, u)
+            spine_x = _lerp(10.0, 4.0, u)
+            spine_z = _lerp(-10.0, 0.0, u)
+            chest_x = _lerp(12.0, 5.0, u)
+            chest_z = _lerp(-14.0, 0.0, u)
+            head_x = _lerp(-8.0, -4.0, u)
+            head_z = _lerp(10.0, 0.0, u)
+            arm_r_x = _lerp(-36.0, -48.0, u)
+            arm_r_y = _lerp(4.0, 6.0, u)
+            arm_r_z = _lerp(6.0, 0.0, u)
+            fore_r_x = _lerp(-18.0, -26.0, u)
+            arm_l_x = _lerp(-38.0, -34.0, u)
+            arm_l_y = _lerp(-16.0, -14.0, u)
+            fore_l_x = _lerp(-52.0, -48.0, u)
+            leg_x = _lerp(-14.0, -10.0, u)
+            shin_x = _lerp(20.0, 14.0, u)
+            hips_y = _lerp(-0.035, 0.0, u)
+            hips_dz = _lerp(-0.022, -0.010, u)
+        return (
+            {
+                "Hips": [((0, 0, 1), hips_z)],
+                "Spine": [((1, 0, 0), spine_x), ((0, 0, 1), spine_z)],
+                "Chest": [((1, 0, 0), chest_x), ((0, 0, 1), chest_z)],
+                "Head": [((1, 0, 0), head_x), ((0, 0, 1), head_z)],
+                "Arm.R": [((1, 0, 0), arm_r_x), ((0, 1, 0), arm_r_y), ((0, 0, 1), arm_r_z)],
+                "Forearm.R": [((1, 0, 0), fore_r_x)],
+                "Arm.L": [((1, 0, 0), arm_l_x), ((0, 1, 0), arm_l_y)],
+                "Forearm.L": [((1, 0, 0), fore_l_x)],
+                "Leg.L": [((1, 0, 0), leg_x)],
+                "Shin.L": [((1, 0, 0), shin_x)],
+                "Foot.L": [((1, 0, 0), -(leg_x + shin_x))],
+                "Leg.R": [((1, 0, 0), leg_x)],
+                "Shin.R": [((1, 0, 0), shin_x)],
+                "Foot.R": [((1, 0, 0), -(leg_x + shin_x))],
+            },
+            (0.0, hips_y, hips_dz),
+        )
+
+    def fish_hold(t):
+        s = math.sin(2 * math.pi * t)
+        c = math.cos(2 * math.pi * t)
+        leg_x = -10.0
+        shin_x = 14.0
+        return (
+            {
+                "Hips": [((0, 0, 1), 1.4 * s), ((0, 1, 0), 1.0 * c)],
+                "Spine": [((1, 0, 0), 4.0 + 1.0 * s), ((0, 0, 1), -1.0 * s)],
+                "Chest": [((1, 0, 0), 5.0 + 1.5 * s), ((0, 0, 1), -0.8 * s)],
+                "Head": [((1, 0, 0), -4.0 - 1.2 * s), ((0, 0, 1), 2.0 * c)],
+                "Arm.R": [((1, 0, 0), -48.0 + 3.5 * s), ((0, 1, 0), 6.0)],
+                "Forearm.R": [((1, 0, 0), -26.0 + 2.5 * c)],
+                "Arm.L": [((1, 0, 0), -34.0 + 1.5 * c), ((0, 1, 0), -14.0)],
+                "Forearm.L": [((1, 0, 0), -48.0 + 3.0 * s)],
+                "Leg.L": [((1, 0, 0), leg_x)],
+                "Shin.L": [((1, 0, 0), shin_x)],
+                "Foot.L": [((1, 0, 0), -(leg_x + shin_x))],
+                "Leg.R": [((1, 0, 0), leg_x)],
+                "Shin.R": [((1, 0, 0), shin_x)],
+                "Foot.R": [((1, 0, 0), -(leg_x + shin_x))],
+            },
+            (0.004 * c, 0.0, -0.010 + 0.003 * s),
+        )
+
+    def fish_bite(t):
+        # Energetic hook-set yank & rapid reel cranking
+        s = math.sin(2 * math.pi * t)
+        c = math.cos(2 * math.pi * t)
+        s2 = math.sin(4 * math.pi * t)
+        leg_x = -18.0
+        shin_x = 28.0
+        return (
+            {
+                "Hips": [((0, 0, 1), 5.0 * s), ((0, 1, 0), 2.0 * c)],
+                "Spine": [((1, 0, 0), -10.0 - 6.0 * s), ((0, 0, 1), 4.0 * s)],
+                "Chest": [((1, 0, 0), -8.0 - 8.0 * s), ((0, 0, 1), 4.5 * s)],
+                "Head": [((1, 0, 0), 8.0 + 4.0 * s), ((0, 0, 1), -3.5 * s)],
+                "Arm.R": [((1, 0, 0), -86.0 - 22.0 * s), ((0, 1, 0), 8.0 + 4.0 * c)],
+                "Forearm.R": [((1, 0, 0), -44.0 - 14.0 * s)],
+                "Arm.L": [((1, 0, 0), -42.0 + 10.0 * s), ((0, 1, 0), -16.0)],
+                "Forearm.L": [((1, 0, 0), -58.0 + 14.0 * c)],
+                "Leg.L": [((1, 0, 0), leg_x)],
+                "Shin.L": [((1, 0, 0), shin_x)],
+                "Foot.L": [((1, 0, 0), -(leg_x + shin_x))],
+                "Leg.R": [((1, 0, 0), leg_x)],
+                "Shin.R": [((1, 0, 0), shin_x)],
+                "Foot.R": [((1, 0, 0), -(leg_x + shin_x))],
+            },
+            (0.008 * s, 0.025 + 0.015 * s, -0.028 + 0.008 * s2),
+        )
+
     bpy.context.view_layer.update()
     total = sum(len(ob.data.polygons) for ob in core.OBJECTS)
     print(f"[trainer] {total} tris | {len(arm.data.bones)} bones")
@@ -982,7 +1182,17 @@ def build_trainer():
     scene = bpy.context.scene
     scene.render.fps = core.FPS
     clips = []
-    for cname, secs, fn in [("Idle", 2.4, idle), ("Walk", 0.80, walk), ("Run", 0.56, run), ("Throw", 0.85, throw_clip)]:
+    for cname, secs, fn in [
+        ("Idle", 2.4, idle),
+        ("Walk", 0.80, walk),
+        ("Run", 0.56, run),
+        ("Throw", 0.85, throw_clip),
+        ("BikeIdle", 2.0, bike_idle),
+        ("Bike", 0.64, bike_ride),
+        ("FishCast", 0.68, fish_cast),
+        ("FishHold", 2.0, fish_hold),
+        ("FishBite", 0.52, fish_bite),
+    ]:
         act, frames = core.bake_clip(arm, cname, secs, fn, root_bone="Hips")
         clips.append((cname, act, frames))
 

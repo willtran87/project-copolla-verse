@@ -75,6 +75,11 @@ export function startFishingWithRod(rodId = 'old_rod') {
   if (!release) return false;
   G.bagUI?.close?.();
   input.releaseAll();
+  if (state.bikeActive && !state.surfActive) {
+    state.bikeActive = false;
+    G.overworld?.setBikeActive?.(false);
+  }
+  G.overworld?.startFishingVisual?.(rodId);
   audio.playSplash?.();
   G.hud.setToast(`Casting the ${rodName}...`);
   G.hud.render(state);
@@ -88,25 +93,42 @@ export function startFishingWithRod(rodId = 'old_rod') {
       if (!enc || !enc.speciesId) {
         G.hud.setToast('Not even a nibble...');
         G.hud.render(state);
+        handedToDialogue = true;
         G.dialogueUI.show({
           speaker: rodName,
           lines: ['Not even a nibble...'],
+          onComplete: () => {
+            G.overworld?.stopFishingVisual?.();
+            release();
+          },
+          onCancel: () => {
+            G.overworld?.stopFishingVisual?.();
+            release();
+          },
         });
         return;
       }
       audio.playExclamation?.() ?? audio.playAlert?.();
+      G.overworld?.setFishingPhase?.('bite');
       handedToDialogue = true;
       G.dialogueUI.show({
         speaker: rodName,
         lines: ['Oh! A bite!'],
         onComplete: () => {
+          G.overworld?.stopFishingVisual?.();
           release();
           startWildEncounter(enc.speciesId, enc.level, null, { mode: 'wild', biome: 'water' });
         },
-        onCancel: release,
+        onCancel: () => {
+          G.overworld?.stopFishingVisual?.();
+          release();
+        },
       });
     } finally {
-      if (!handedToDialogue) release();
+      if (!handedToDialogue) {
+        G.overworld?.stopFishingVisual?.();
+        release();
+      }
     }
   })().catch((err) => console.error('[fishing] cast failed', err));
   return true;

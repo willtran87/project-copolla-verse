@@ -58,6 +58,10 @@ const DEV_ROUTES = [
     pattern: /^\/dev\/world\/?$/,
     htmlPath: path.resolve(__dirname, 'dev/world/index.html'),
   },
+  {
+    pattern: /^\/dev\/animations\/?$/,
+    htmlPath: path.resolve(__dirname, 'dev/animations/index.html'),
+  },
 ];
 
 async function copyFilesMatching(srcDir, dstDir, filterFn) {
@@ -319,6 +323,7 @@ export default defineConfig({
         devAtlas: path.resolve(__dirname, 'dev/atlas/index.html'),
         devInterior: path.resolve(__dirname, 'dev/interior/index.html'),
         devWorld: path.resolve(__dirname, 'dev/world/index.html'),
+        devAnimations: path.resolve(__dirname, 'dev/animations/index.html'),
       },
       output: {
         manualChunks(id) {

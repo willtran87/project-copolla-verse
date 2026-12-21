@@ -14,6 +14,7 @@ import {
 } from '../../data/pokeredWorldGrid.js';
 import { audio } from '../../engine/audio.js';
 import { input } from '../../engine/input.js';
+import { updateFishingLineGeometry } from '../../engine/playerProps.js';
 import {
   getEncounterZoneById,
   getEncounterZoneByMapKey,
@@ -102,7 +103,9 @@ export const updateMethods = {
       if (j.t >= 1) {
         this.trainerPos.set(j.endX, j.endY, j.endZ);
         this._ledgeJump = null;
-        this.trainer.play('Idle');
+        this.trainer.play(
+          this.bikeActive && this.trainer.clips?.includes?.('BikeIdle') ? 'BikeIdle' : 'Idle'
+        );
         this.vfx?.spawnBurst(
           this._scratchVec3.copy(this.trainerPos).setY(this.trainerPos.y + 0.25),
           'Normal',
@@ -115,7 +118,10 @@ export const updateMethods = {
         this.trainerPos.z = THREE.MathUtils.lerp(j.startZ, j.endZ, j.t);
         this.trainerPos.y =
           THREE.MathUtils.lerp(j.startY, j.endY, j.t) + Math.sin(j.t * Math.PI) * 1.15;
-        this.trainer.play('Run', { timeScale: 1.1 });
+        this.trainer.play(
+          this.bikeActive && this.trainer.clips?.includes?.('Bike') ? 'Bike' : 'Run',
+          { timeScale: 1.1 }
+        );
       }
     } else if (!this._trainerAlertPending) {
       let forward = 0;
@@ -207,7 +213,10 @@ export const updateMethods = {
             duration: 0.52,
           };
           this.trainerYaw = Math.atan2(fx, fz);
-          this.trainer.play('Run', { timeScale: 1.15 });
+          this.trainer.play(
+            this.bikeActive && this.trainer.clips?.includes?.('Bike') ? 'Bike' : 'Run',
+            { timeScale: 1.15 }
+          );
           audio.playLedgeHop?.();
         } else {
           let targetX = nx;
@@ -243,7 +252,9 @@ export const updateMethods = {
               input.releaseAll();
               this.trainer.root.position.copy(this.trainerPos);
               this.trainer.root.rotation.y = this.trainerYaw;
-              this.trainer.play('Idle');
+              this.trainer.play(
+                this.bikeActive && this.trainer.clips?.includes?.('BikeIdle') ? 'BikeIdle' : 'Idle'
+              );
               this.callbacks.onPewterGuideBlocked?.();
               return;
             }
@@ -327,9 +338,20 @@ export const updateMethods = {
             this.trainerYaw += diff * Math.min(1, dt * 20);
           }
 
-          this.trainer.play(this.bikeActive || sprinting ? 'Run' : 'Walk', {
-            timeScale: this.bikeActive ? 1.25 : sprinting ? 1.15 : 1.0,
-          });
+          if (this.bikeActive && this.trainer.clips?.includes?.('Bike')) {
+            this.trainer.play('Bike', { timeScale: 1.15 });
+          } else {
+            this.trainer.play(this.bikeActive || sprinting ? 'Run' : 'Walk', {
+              timeScale: this.bikeActive ? 1.25 : sprinting ? 1.15 : 1.0,
+            });
+          }
+
+          if (this.bikeActive && movedDist > 0) {
+            const wheelAngle = movedDist / 0.25;
+            if (this._bikeFrontWheel) this._bikeFrontWheel.rotation.x += wheelAngle;
+            if (this._bikeRearWheel) this._bikeRearWheel.rotation.x += wheelAngle;
+            if (this._bikeCrank) this._bikeCrank.rotation.x += wheelAngle * 0.85;
+          }
 
           if (guardTriggered) {
             input.releaseAll();
@@ -337,7 +359,9 @@ export const updateMethods = {
               this._guardCooldown = 1.6;
               this.trainer.root.position.copy(this.trainerPos);
               this.trainer.root.rotation.y = this.trainerYaw;
-              this.trainer.play('Idle');
+              this.trainer.play(
+                this.bikeActive && this.trainer.clips?.includes?.('BikeIdle') ? 'BikeIdle' : 'Idle'
+              );
               this.callbacks.onNoStarterBlocked?.();
               return;
             }
@@ -422,16 +446,28 @@ export const updateMethods = {
             this.grassStepAccum = Math.max(0, this.grassStepAccum - dt * 1.5);
           }
         }
-      } else {
-        this.trainer.play('Idle');
+      } else if (!this._fishingState) {
+        this.trainer.play(
+          this.bikeActive && this.trainer.clips?.includes?.('BikeIdle') ? 'BikeIdle' : 'Idle'
+        );
       }
-    } else {
-      this.trainer.play('Idle');
+    } else if (!this._fishingState) {
+      this.trainer.play(
+        this.bikeActive && this.trainer.clips?.includes?.('BikeIdle') ? 'BikeIdle' : 'Idle'
+      );
     }
 
     this.trainer.root.position.copy(this.trainerPos);
     this.trainer.root.rotation.y = this.trainerYaw;
     this.trainer.update(dt);
+
+    if (this.bikeMesh) {
+      this.bikeMesh.visible = this.bikeActive && !this.surfActive && !this._fishingState;
+    }
+
+    if (this._fishingState) {
+      this._updateFishingVisual(dt);
+    }
 
     if (this.surfActive) {
       if (this.surfboardMesh) {
@@ -799,5 +835,111 @@ export const updateMethods = {
       this.trainerPos.y + 1.15,
       pz
     );
+  },
+
+  _updateFishingVisual(dt) {
+    const st = this._fishingState;
+    if (!st || !this.fishingWaterGroup || !this._fishingBobber || !this._fishingLine) return;
+
+    st.elapsed += dt;
+    st.phaseElapsed += dt;
+
+    if (!this._fishingTipWorld) this._fishingTipWorld = new THREE.Vector3();
+    if (this.trainer?.root && this._fishingRodTip) {
+      this.trainer.root.updateMatrixWorld(true);
+      this._fishingRodTip.getWorldPosition(this._fishingTipWorld);
+    } else {
+      this._fishingTipWorld.copy(this.trainerPos).add(new THREE.Vector3(0, 1.35, 0));
+    }
+
+    const tipPos = this._fishingTipWorld;
+    let lineSag = 0.06;
+
+    if (st.phase === 'cast') {
+      if (st.phaseElapsed < 0.32) {
+        st.bobberPos.set(tipPos.x, tipPos.y - 0.18, tipPos.z);
+        this._fishingBobber.rotation.set(0, 0, 0);
+        if (this._fishingRipple) this._fishingRipple.visible = false;
+        lineSag = 0.02;
+      } else if (st.phaseElapsed < 0.68) {
+        const u = Math.min(1, (st.phaseElapsed - 0.32) / 0.36);
+        const ease = 1 - (1 - u) * (1 - u);
+        st.bobberPos.lerpVectors(tipPos, st.bobberTarget, ease);
+        st.bobberPos.y += Math.sin(Math.PI * u) * 0.95;
+        this._fishingBobber.rotation.set(0.35 * (1 - u), 0, 0);
+        if (this._fishingRipple) this._fishingRipple.visible = false;
+        lineSag = 0.08 * (1 - u);
+      } else {
+        st.bobberPos.copy(st.bobberTarget);
+        if (!st.splashFired) {
+          st.splashFired = true;
+          this.vfx?.spawnBurst(
+            new THREE.Vector3(st.bobberTarget.x, st.bobberTarget.y + 0.14, st.bobberTarget.z),
+            'Water',
+            12,
+            2.4,
+            0.45
+          );
+        }
+        this.setFishingPhase('wait');
+        lineSag = 0.18;
+      }
+    } else if (st.phase === 'wait') {
+      const bob = Math.sin(st.elapsed * 3.8) * 0.032;
+      st.bobberPos.set(st.bobberTarget.x, st.bobberTarget.y + bob, st.bobberTarget.z);
+      this._fishingBobber.rotation.set(
+        Math.sin(st.elapsed * 2.1) * 0.1,
+        0,
+        Math.sin(st.elapsed * 2.6) * 0.14
+      );
+      if (this._fishingRipple) {
+        this._fishingRipple.visible = true;
+        const p = (st.elapsed * 0.75) % 1.0;
+        const sc = 0.6 + p * 2.2;
+        this._fishingRipple.position.set(
+          st.bobberTarget.x,
+          st.bobberTarget.y - 0.01,
+          st.bobberTarget.z
+        );
+        this._fishingRipple.scale.set(sc, sc, 1);
+        this._fishingRipple.material.opacity = (1 - p) * 0.65;
+      }
+      lineSag = 0.18;
+    } else if (st.phase === 'bite') {
+      const plunge = -0.09 + Math.sin(st.phaseElapsed * 28.0) * 0.06;
+      st.bobberPos.set(st.bobberTarget.x, st.bobberTarget.y + plunge, st.bobberTarget.z);
+      this._fishingBobber.rotation.set(
+        Math.sin(st.phaseElapsed * 24.0) * 0.35,
+        0,
+        Math.cos(st.phaseElapsed * 30.0) * 0.42
+      );
+      if (this._fishingRipple) {
+        this._fishingRipple.visible = true;
+        const p = (st.phaseElapsed * 2.2) % 1.0;
+        const sc = 0.8 + p * 3.2;
+        this._fishingRipple.position.set(
+          st.bobberTarget.x,
+          st.bobberTarget.y - 0.01,
+          st.bobberTarget.z
+        );
+        this._fishingRipple.scale.set(sc, sc, 1);
+        this._fishingRipple.material.opacity = (1 - p) * 0.85;
+      }
+      st.biteSplashAccum += dt;
+      if (st.biteSplashAccum >= 0.28) {
+        st.biteSplashAccum -= 0.28;
+        this.vfx?.spawnBurst(
+          new THREE.Vector3(st.bobberTarget.x, st.bobberTarget.y + 0.16, st.bobberTarget.z),
+          'Water',
+          8,
+          2.6,
+          0.38
+        );
+      }
+      lineSag = 0.02;
+    }
+
+    this._fishingBobber.position.copy(st.bobberPos);
+    updateFishingLineGeometry(this._fishingLine, tipPos, st.bobberPos, lineSag);
   },
 };
