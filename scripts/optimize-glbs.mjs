@@ -683,6 +683,26 @@ function optimizeAnimations(json, bvEntries, allocBufferView, stats) {
         stats.durationAnchors++;
       }
     }
+    // Collapse non-anchor constant multi-keyframe tracks down to 1 keyframe while preserving exact clip end time.
+    let maxEnd = 0;
+    for (const c of keep) {
+      const end = c.times.length ? c.times[c.times.length - 1] : 0;
+      if (end > maxEnd) maxEnd = end;
+    }
+    let endHolders = 0;
+    for (const c of keep) {
+      if (c.times.length && c.times[c.times.length - 1] === maxEnd) endHolders++;
+    }
+    for (const c of keep) {
+      if (c.interp === 'CUBICSPLINE' || c.times.length < 2) continue;
+      if (!isConstantKeys(c.vals, c.n, c.times.length)) continue;
+      const endsClip = c.times[c.times.length - 1] === maxEnd;
+      if (endsClip && endHolders <= 1) continue;
+      const r = subsetKeys(c.times, c.vals, c.n, [0]);
+      c.times = r.times;
+      c.vals = r.vals;
+      if (endsClip) endHolders--;
+    }
     stats.channelsDropped += dropped.length;
     for (const c of dropped) stats.keyframesInDroppedChannels += c.keysBefore;
     for (const c of keep) {

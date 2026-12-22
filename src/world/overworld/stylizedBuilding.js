@@ -138,7 +138,6 @@ export const stylizedBuildingMethods = {
           frontFaceSign * (frontZ + (si + 0.5) * runStep)
         );
         tread.receiveShadow = true;
-        tread.castShadow = true;
         grp.add(tread);
       }
       for (const side of [-1, 1]) {
@@ -151,7 +150,6 @@ export const stylizedBuildingMethods = {
           0.17,
           frontFaceSign * (frontZ + frontStairsDepth * 0.5)
         );
-        cheek.castShadow = true;
         cheek.receiveShadow = true;
         grp.add(cheek);
       }
@@ -616,7 +614,6 @@ export const stylizedBuildingMethods = {
       // Wide hipped emerald-slate overhanging roof + heavy cedar timber eaves + ridge cupola (NO chimney!)
       const eaveFacia = new THREE.Mesh(this._boxGeo(width + 0.56, 0.14, depth + 0.56), trimMat);
       eaveFacia.position.y = roofY + 0.01;
-      eaveFacia.castShadow = true;
       grp.add(eaveFacia);
 
       const hipRoof = new THREE.Mesh(this._getHippedRoofGeo(0.28, 0.05), roofMat);
@@ -759,7 +756,6 @@ export const stylizedBuildingMethods = {
       // Layered parapet roof + corner parapet piers + tapered clerestory + skylight dome
       const cornice = new THREE.Mesh(this._boxGeo(width + 0.46, 0.14, depth + 0.46), trimMat);
       cornice.position.y = roofY + 0.04;
-      cornice.castShadow = true;
       grp.add(cornice);
 
       const copingBand = new THREE.Mesh(this._boxGeo(width + 0.38, 0.12, depth + 0.38), roofMat);
@@ -883,7 +879,6 @@ export const stylizedBuildingMethods = {
         const slat = new THREE.Mesh(this._boxGeo(stripeW - 0.01, 0.07, 0.72), sm);
         slat.position.set(sx, awningY, awningZ);
         slat.rotation.x = awningTilt;
-        slat.castShadow = true;
         grp.add(slat);
         const valance = new THREE.Mesh(this._boxGeo(stripeW - 0.01, 0.15, 0.05), sm);
         valance.position.set(sx, awningY - 0.14, frontFaceSign * (frontZ + 0.7));

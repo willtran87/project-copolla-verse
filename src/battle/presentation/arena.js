@@ -3,6 +3,7 @@
 // Installed on BattleScene.prototype.
 import * as THREE from 'three';
 import { audio } from '../../engine/audio.js';
+import { warmupSceneGpu, yieldFrame } from '../../engine/gpuWarmup.js';
 import { BattleVfxController } from '../battleVfx.js';
 import { BattleArenaEnvironment } from '../battleArenaEnv.js';
 import { ARENA_ORIGIN, PLAYER_POS, WILD_POS, BIOME_ARENA_COLORS } from './arenaConstants.js';
@@ -244,6 +245,52 @@ export const arenaMethods = {
         if (!this._sceneHemi && obj.isHemisphereLight) this._sceneHemi = obj;
         if (!this._sceneSun && obj.isDirectionalLight) this._sceneSun = obj;
       });
+    }
+  },
+
+  async prewarmAsync(renderer, camera) {
+    if (!renderer || !camera || !this.scene) return;
+    const biomes = ['lab', 'meadow', 'forest', 'cave', 'gym', 'water', 'ember', 'frost', 'summit'];
+    let sliceStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    for (let i = 0; i < biomes.length; i++) {
+      this.arenaEnv?.getGroundTexture?.(biomes[i]);
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (i + 1 < biomes.length && now - sliceStart >= 6) {
+        await yieldFrame();
+        sliceStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      }
+    }
+    this.battleVfx?.prewarm?.();
+    const prevVis = this.group.visible;
+    const prevTheme = this.arenaEnv?.activeBiome || 'meadow';
+    this._applyBiomeTheme('meadow');
+    this.group.visible = true;
+    this.battleVfx?.setPrewarmVisible?.(true);
+    try {
+      await warmupSceneGpu(renderer, this.scene, camera, this.group);
+    } finally {
+      this.battleVfx?.setPrewarmVisible?.(false);
+      this.group.visible = prevVis;
+      this._applyBiomeTheme(prevTheme);
+      if (!this.active) {
+        if (this._savedLights) {
+          if (this._sceneHemi) {
+            this._sceneHemi.color.setHex(this._savedLights.hemiSky);
+            this._sceneHemi.groundColor.setHex(this._savedLights.hemiGround);
+            this._sceneHemi.intensity = this._savedLights.hemiInt;
+          }
+          if (this._sceneSun) {
+            this._sceneSun.color.setHex(this._savedLights.sunColor);
+            this._sceneSun.intensity = this._savedLights.sunInt;
+          }
+          this._savedLights = null;
+        }
+        if (this.scene?.fog && this._savedFog) {
+          this.scene.fog.color.setHex(this._savedFog.color);
+          if ('density' in this.scene.fog) this.scene.fog.density = this._savedFog.density;
+          this._savedFog = null;
+        }
+      }
     }
   },
 

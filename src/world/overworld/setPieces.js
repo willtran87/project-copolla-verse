@@ -171,7 +171,6 @@ export const setPiecesMethods = {
       const sideBoulder = new THREE.Mesh(peakGeo, rockCapMat);
       sideBoulder.position.set(sx * 1.48, 0.55, 0.34);
       sideBoulder.scale.set(0.62, 0.52, 0.62);
-      sideBoulder.castShadow = true;
       grp.add(sideBoulder);
     }
 
@@ -227,7 +226,6 @@ export const setPiecesMethods = {
         moonNode.position.set(sx * 1.28, 1.18, 0.46);
         moonNode.scale.set(0.42, 0.38, 0.42);
         moonNode.rotation.set(0.3, sx * 0.6, 0.2);
-        moonNode.castShadow = true;
         grp.add(moonNode);
       }
     } else if (biome.style === 'victory') {
@@ -243,7 +241,6 @@ export const setPiecesMethods = {
 
         const coping = new THREE.Mesh(this._boxGeo(wallW + 0.16, 0.22, 1.72), rockCapMat);
         coping.position.set(wallOffX, 2.22, -0.14);
-        coping.castShadow = true;
         grp.add(coping);
 
         const band = new THREE.Mesh(this._boxGeo(wallW + 0.1, 0.16, 1.66), rockMidMat);
@@ -258,7 +255,6 @@ export const setPiecesMethods = {
         const bz = 0.98;
         const ped = new THREE.Mesh(brazierPedGeo, rockMidMat);
         ped.position.set(bx, 0.34, bz);
-        ped.castShadow = true;
         grp.add(ped);
         const bowl = new THREE.Mesh(brazierBowlGeo, ironMat);
         bowl.position.set(bx, 0.74, bz);
@@ -371,7 +367,6 @@ export const setPiecesMethods = {
     // 2. Warm brick lower wainscot + stucco upper walls + corner pilasters
     const wainscot = new THREE.Mesh(this._boxGeo(width + 0.04, 0.54, depth + 0.04), brickMat);
     wainscot.position.y = plinthH + 0.27;
-    wainscot.castShadow = true;
     wainscot.receiveShadow = true;
     grp.add(wainscot);
 

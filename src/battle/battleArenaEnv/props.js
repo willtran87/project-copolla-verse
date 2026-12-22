@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { makeMat, makeFlatMat, createStadiumBannerTexture } from './helpers.js';
+import { mergeStaticGroupMeshes } from '../../engine/mergeStaticMeshes.js';
+import { createStadiumBannerTexture } from './helpers.js';
 
 // BattleArenaEnvironment: reusable scenery props (trees, clouds, boulders, tufts, banners).
 // Installed onto BattleArenaEnvironment.prototype by ../battleArenaEnv.js (non-enumerable).
@@ -13,7 +14,7 @@ export const propMethods = {
     group.scale.setScalar(scale);
 
     const trunkGeo = this._getGeo('tree_trunk', () => new THREE.CylinderGeometry(0.22, 0.32, 1.5, 7));
-    const trunkMat = this._trackMat(makeFlatMat({ color: 0x6b4423 }));
+    const trunkMat = this._getFlatMat({ color: 0x6b4423 });
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);
     trunk.position.y = 0.75;
     group.add(trunk);
@@ -26,14 +27,14 @@ export const propMethods = {
           `tree_pine_cone_${i}`,
           () => new THREE.ConeGeometry(1.25 - i * 0.28, 1.45 - i * 0.15, 7)
         );
-        const coneMat = this._trackMat(makeFlatMat({ color: i === 2 && snow ? leafColorTop : leafColor }));
+        const coneMat = this._getFlatMat({ color: i === 2 && snow ? leafColorTop : leafColor });
         const cone = new THREE.Mesh(coneGeo, coneMat);
         cone.position.y = 1.65 + i * 0.88;
         group.add(cone);
       }
     } else {
       const crownGeo = this._getGeo('tree_oak_crown', () => new THREE.DodecahedronGeometry(1.15, 0));
-      const crownMat = this._trackMat(makeFlatMat({ color: snow ? 0x8fb5a8 : 0x3b8c3f }));
+      const crownMat = this._getFlatMat({ color: snow ? 0x8fb5a8 : 0x3b8c3f });
       const crown = new THREE.Mesh(crownGeo, crownMat);
       crown.position.y = 2.25;
       crown.scale.set(1.15, 0.92, 1.15);
@@ -45,7 +46,7 @@ export const propMethods = {
   },
 
   _addClouds(parent, color = 0xdbe6f0, count = 6, height = 8.2) {
-    const cloudMat = this._trackMat(makeFlatMat({ color, roughness: 0.95 }));
+    const cloudMat = this._getFlatMat({ color, roughness: 0.95 });
     const puffGeo = this._getGeo('cloud_puff', () => new THREE.DodecahedronGeometry(0.95, 0));
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2 + 0.3;
@@ -62,6 +63,7 @@ export const propMethods = {
         m.scale.set(s * 1.2, s * 0.72, s);
         cloud.add(m);
       }
+      mergeStaticGroupMeshes(cloud, { freezeStatic: true });
       cloud.position.set(
         this.origin.x + Math.cos(angle) * radius,
         this.origin.y + height + (i % 2) * 1.4,
@@ -82,7 +84,7 @@ export const propMethods = {
 
   _addBoulder(parent, x, z, sx = 1.0, sy = 0.8, sz = 1.0, color = 0x7c746b) {
     const geo = this._getGeo('boulder', () => new THREE.DodecahedronGeometry(0.85, 0));
-    const mat = this._trackMat(makeFlatMat({ color, roughness: 0.92 }));
+    const mat = this._getFlatMat({ color, roughness: 0.92 });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(this.origin.x + x, this.origin.y + sy * 0.35, this.origin.z + z);
     mesh.scale.set(sx, sy, sz);
@@ -93,7 +95,7 @@ export const propMethods = {
 
   _addGrassTuft(parent, x, z, color = 0x4ca64a, scale = 1) {
     const bladeGeo = this._getGeo('grass_blade', () => new THREE.ConeGeometry(0.11, 0.55, 4));
-    const mat = this._trackMat(makeFlatMat({ color }));
+    const mat = this._getFlatMat({ color });
     const g = new THREE.Group();
     g.position.set(this.origin.x + x, this.origin.y, this.origin.z + z);
     g.scale.setScalar(scale);
@@ -118,7 +120,7 @@ export const propMethods = {
       geo.rotateZ(Math.PI / 2);
       return geo;
     });
-    const rodMat = this._trackMat(makeMat({ color: trimHex, metalness: 0.5, roughness: 0.35 }));
+    const rodMat = this._getMat({ color: trimHex, metalness: 0.5, roughness: 0.35 });
     const rod = new THREE.Mesh(rodGeo, rodMat);
     g.add(rod);
 
@@ -127,7 +129,7 @@ export const propMethods = {
       geo.translate(0, -1.12, 0);
       return geo;
     });
-    const clothMat = this._trackMat(makeMat({ color: colorHex, roughness: 0.78 }));
+    const clothMat = this._getMat({ color: colorHex, roughness: 0.78 });
     const cloth = new THREE.Mesh(clothGeo, clothMat);
     g.add(cloth);
 
@@ -171,13 +173,13 @@ export const propMethods = {
     }
     let faceMat = this._bannerMatCache.get(texKey);
     if (!faceMat) {
-      faceMat = this._trackMat(makeMat({ map: tex, roughness: 0.72 }));
+      faceMat = this._getMat({ map: tex, roughness: 0.72 });
       this._bannerMatCache.set(texKey, faceMat);
     }
     const frameKey = `banner_frame_${frameHex}`;
     let frameMat = this._bannerMatCache.get(frameKey);
     if (!frameMat) {
-      frameMat = this._trackMat(makeMat({ color: frameHex, roughness: 0.42 }));
+      frameMat = this._getMat({ color: frameHex, roughness: 0.42 });
       this._bannerMatCache.set(frameKey, frameMat);
     }
 

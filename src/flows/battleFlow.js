@@ -7,6 +7,7 @@ import { ITEMS } from '../data/items.js';
 import { BADGES, formatDialogueLines, formatTrainerName, getCounterStarter, TRAINERS } from '../data/trainers.js';
 import { getDungeonEncounterZone } from '../data/kantoEncounters.js';
 import { preloadModel } from '../engine/assetLoader.js';
+import { warmupSceneGpu } from '../engine/gpuWarmup.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
 import { addCreatureToCollection } from '../engine/saveSystem.js';
@@ -176,7 +177,7 @@ async function runWildBattleStart(speciesId, level, wildRef, { mode, staticId, b
       else showBattleUIWhenReady(bState);
     },
   });
-  renderer.compile(scene, camera);
+  await warmupSceneGpu(renderer, scene, camera, G.battle?.group || scene);
   renderer.render(scene, camera);
   await new Promise((r) => requestAnimationFrame(r));
 }
@@ -305,7 +306,7 @@ async function runTrainerBattleStart(trainer) {
       else showBattleUIWhenReady(bState);
     },
   });
-  renderer.compile(scene, camera);
+  await warmupSceneGpu(renderer, scene, camera, G.battle?.group || scene);
   renderer.render(scene, camera);
   await new Promise((r) => requestAnimationFrame(r));
 }

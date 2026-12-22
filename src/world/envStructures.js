@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { mergeStaticGroupMeshes } from '../engine/mergeStaticMeshes.js';
+import { ensureIndexedGeometry, mergeStaticGroupMeshes } from '../engine/mergeStaticMeshes.js';
 export { buildJoeStatues, buildMtRushJoeAndTotems, buildJoeVendingMachines, createJoePennant, buildJoeSkyCloud } from './envStructures/joeMonuments.js';
 
 function defaultMergeGeoParts(parts) {
-  const normalized = parts.map((g) => (g.index ? g.toNonIndexed() : g));
+  const normalized = parts.map((g) => ensureIndexedGeometry(g));
   const merged = mergeGeometries(normalized, false);
   for (let i = 0; i < parts.length; i++) {
-    if (normalized[i] !== parts[i]) normalized[i].dispose();
+    normalized[i].dispose();
     parts[i].dispose();
   }
   return merged;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { warmupSceneGpu } from './gpuWarmup.js';
 import {
   createCrescentSlashGeometry,
   createCrossedSparkGeometry,
@@ -1078,6 +1079,32 @@ export class VfxManager {
 
   _releaseGroundCrackMaterial(mat) {
     this._releaseShaderMaterial('groundCrack', mat);
+  }
+
+  async prewarmAsync(renderer, camera) {
+    if (!renderer || !camera || !this.scene || !this._shaderAnchorGroup) return;
+    const prevVis = this._shaderAnchorGroup.visible;
+    this._shaderAnchorGroup.visible = true;
+    const poolPairs = [
+      ['glow', this.glowMesh],
+      ['smoke', this.smokeMesh],
+      ['spark', this.sparkMesh],
+      ['shard', this.shardMesh],
+    ];
+    for (const [, m] of poolPairs) {
+      if (m) m.visible = true;
+    }
+    try {
+      await warmupSceneGpu(renderer, this.scene, camera, this._shaderAnchorGroup);
+      for (const [, m] of poolPairs) {
+        if (m) await warmupSceneGpu(renderer, this.scene, camera, m);
+      }
+    } finally {
+      for (const [layer, m] of poolPairs) {
+        if (m) m.visible = this._poolActiveCount[layer] > 0;
+      }
+      this._shaderAnchorGroup.visible = prevVis;
+    }
   }
 
   prewarm(renderer, camera) {

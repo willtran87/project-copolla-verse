@@ -8,8 +8,8 @@ export const biomeMethods = {
     const g = this._newBiomeGroup('meadow');
 
     // Distant rolling horizon hills
-    const hillMat = this._trackMat(makeFlatMat({ color: 0x5d9c52, roughness: 0.92 }));
-    const hillMatFar = this._trackMat(makeFlatMat({ color: 0x4c8a4a, roughness: 0.95 }));
+    const hillMat = this._getFlatMat({ color: 0x5d9c52, roughness: 0.92 });
+    const hillMatFar = this._getFlatMat({ color: 0x4c8a4a, roughness: 0.95 });
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       const r = 19.5 + (i % 2) * 3.5;
@@ -27,7 +27,7 @@ export const biomeMethods = {
     // Classic wooden Route fences framing the back & flanks
     const postGeo = this._trackGeo(new THREE.BoxGeometry(0.18, 0.85, 0.18));
     const railGeo = this._trackGeo(new THREE.BoxGeometry(1.9, 0.11, 0.09));
-    const woodMat = this._trackMat(makeFlatMat({ color: 0x8d5b32 }));
+    const woodMat = this._getFlatMat({ color: 0x8d5b32 });
     const fenceAngles = [-2.55, -2.18, -1.8, -1.42, -0.58, -0.2, 0.18, 0.56];
     for (const ang of fenceAngles) {
       const r = 9.2;
@@ -57,7 +57,7 @@ export const biomeMethods = {
     signPost.position.y = 0.57;
     const signBoard = new THREE.Mesh(
       this._trackGeo(new THREE.BoxGeometry(1.15, 0.68, 0.12)),
-      this._trackMat(makeFlatMat({ color: 0xb67b45 }))
+      this._getFlatMat({ color: 0xb67b45 })
     );
     signBoard.position.y = 1.05;
     signGroup.add(signPost, signBoard);
@@ -92,7 +92,7 @@ export const biomeMethods = {
       if (!isClearSightline(px, pz, this.origin)) continue;
       this._addGrassTuft(g, px - this.origin.x, pz - this.origin.z, i % 2 === 0 ? 0x4ca64a : 0x62b850, 0.9 + rand() * 0.45);
       if (i % 3 === 0) {
-        const fMat = this._trackMat(makeFlatMat({ color: flowerColors[i % flowerColors.length] }));
+        const fMat = this._getFlatMat({ color: flowerColors[i % flowerColors.length] });
         const fl = new THREE.Mesh(petalGeo, fMat);
         fl.position.set(px + 0.16, this.origin.y + 0.24, pz - 0.1);
         g.add(fl);
@@ -119,8 +119,8 @@ export const biomeMethods = {
     }
 
     // Mossy fallen log & boulders
-    const logMat = this._trackMat(makeFlatMat({ color: 0x563922 }));
-    const mossMat = this._trackMat(makeFlatMat({ color: 0x457d3b }));
+    const logMat = this._getFlatMat({ color: 0x563922 });
+    const mossMat = this._getFlatMat({ color: 0x457d3b });
     const logGeo = this._trackGeo(new THREE.CylinderGeometry(0.38, 0.42, 3.2, 8));
     logGeo.rotateZ(Math.PI / 2);
     const log = new THREE.Mesh(logGeo, logMat);
@@ -136,7 +136,7 @@ export const biomeMethods = {
 
     // Forest grass tufts & mushrooms
     const capGeo = this._trackGeo(new THREE.ConeGeometry(0.22, 0.16, 7));
-    const capMat = this._trackMat(makeFlatMat({ color: 0xd14d42 }));
+    const capMat = this._getFlatMat({ color: 0xd14d42 });
     for (let i = 0; i < 34; i++) {
       const a = rand() * Math.PI * 2;
       const r = 7.4 + rand() * 4.5;
@@ -157,11 +157,11 @@ export const biomeMethods = {
   _buildLabBiome() {
     const g = this._newBiomeGroup('lab');
 
-    const wallMat = this._trackMat(makeMat({ color: 0xcbd5df, roughness: 0.82 }));
-    const wainscotMat = this._trackMat(makeMat({ color: 0x52738c, roughness: 0.72 }));
-    const trimMat = this._trackMat(makeMat({ color: 0x7c5738, roughness: 0.75 }));
-    const woodMat = this._trackMat(makeMat({ color: 0x8b5a34, roughness: 0.72 }));
-    const darkMetalMat = this._trackMat(makeMat({ color: 0x3b4754, roughness: 0.45, metalness: 0.45 }));
+    const wallMat = this._getMat({ color: 0xcbd5df, roughness: 0.82 });
+    const wainscotMat = this._getMat({ color: 0x52738c, roughness: 0.72 });
+    const trimMat = this._getMat({ color: 0x7c5738, roughness: 0.75 });
+    const woodMat = this._getMat({ color: 0x8b5a34, roughness: 0.72 });
+    const darkMetalMat = this._getMat({ color: 0x3b4754, roughness: 0.45, metalness: 0.45 });
 
     // U-shaped Lab walls framing back and sides (kept well open toward SW camera)
     const backWall = new THREE.Mesh(this._trackGeo(new THREE.BoxGeometry(20.5, 6.2, 0.4)), wallMat);
@@ -227,7 +227,7 @@ export const biomeMethods = {
     tableGroup.add(tableTop);
     const tableCloth = new THREE.Mesh(
       this._trackGeo(new THREE.BoxGeometry(2.8, 0.04, 0.95)),
-      this._trackMat(makeMat({ color: 0x2c6e78 }))
+      this._getMat({ color: 0x2c6e78 })
     );
     tableCloth.position.y = 1.05;
     tableGroup.add(tableCloth);
@@ -244,8 +244,8 @@ export const biomeMethods = {
     const botHemGeo = this._trackGeo(
       new THREE.SphereGeometry(0.17, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)
     );
-    const redMat = this._trackMat(makeMat({ color: 0xc92a2a, roughness: 0.35 }));
-    const whiteBallMat = this._trackMat(makeMat({ color: 0xd0d7de, roughness: 0.4 }));
+    const redMat = this._getMat({ color: 0xc92a2a, roughness: 0.35 });
+    const whiteBallMat = this._getMat({ color: 0xd0d7de, roughness: 0.4 });
     for (const bx of [-0.85, 0, 0.85]) {
       const top = new THREE.Mesh(topHemGeo, redMat);
       top.position.set(bx, 1.22, 0);
@@ -273,7 +273,7 @@ export const biomeMethods = {
         for (let b = 0; b < 6; b++) {
           const book = new THREE.Mesh(
             this._getGeo(`lab_book_${b % 2}`, () => new THREE.BoxGeometry(0.28, 0.52 + (b % 2) * 0.1, 0.5)),
-            this._trackMat(makeMat({ color: shelfBookColors[(row * 6 + b) % shelfBookColors.length] }))
+            this._getMat({ color: shelfBookColors[(row * 6 + b) % shelfBookColors.length] })
           );
           book.position.set(-0.82 + b * 0.33, 0.82 + row * 0.95, 0.18);
           shelf.add(book);
@@ -341,10 +341,10 @@ export const biomeMethods = {
   _buildGymBiome() {
     const g = this._newBiomeGroup('gym');
 
-    const stoneMat = this._trackMat(makeMat({ color: 0x475569, roughness: 0.85 }));
-    const seatMat = this._trackMat(makeMat({ color: 0x334155, roughness: 0.82 }));
-    const colMat = this._trackMat(makeMat({ color: 0x94a3b8, roughness: 0.72 }));
-    const steelMat = this._trackMat(makeMat({ color: 0x3b4454, metalness: 0.5, roughness: 0.45 }));
+    const stoneMat = this._getMat({ color: 0x475569, roughness: 0.85 });
+    const seatMat = this._getMat({ color: 0x334155, roughness: 0.82 });
+    const colMat = this._getMat({ color: 0x94a3b8, roughness: 0.72 });
+    const steelMat = this._getMat({ color: 0x3b4454, metalness: 0.5, roughness: 0.45 });
 
     // Curved spectator bleachers along the back & sides
     const stepGeo = this._getGeo('gym_bleacher_step', () => new THREE.BoxGeometry(3.2, 0.75, 1.35));
@@ -373,9 +373,7 @@ export const biomeMethods = {
     }
 
     // Overhead steel floodlight rig & corner pylons
-    const lampMat = this._trackMat(
-      makeMat({ color: 0xdbeafe, emissive: 0x60a5fa, emissiveIntensity: 0.72, roughness: 0.3 })
-    );
+    const lampMat = this._getMat({ color: 0xdbeafe, emissive: 0x60a5fa, emissiveIntensity: 0.72, roughness: 0.3 });
     const truss = new THREE.Mesh(this._trackGeo(new THREE.TorusGeometry(9.4, 0.14, 8, 40, Math.PI * 1.15)), steelMat);
     truss.rotation.x = Math.PI / 2;
     truss.rotation.z = -Math.PI * 0.95;
@@ -430,8 +428,8 @@ export const biomeMethods = {
 
   _buildCaveBiome() {
     const g = this._newBiomeGroup('cave');
-    const rockMat = this._trackMat(makeFlatMat({ color: 0x45413e, roughness: 0.94 }));
-    const spireMat = this._trackMat(makeFlatMat({ color: 0x57534e, roughness: 0.9 }));
+    const rockMat = this._getFlatMat({ color: 0x45413e, roughness: 0.94 });
+    const spireMat = this._getFlatMat({ color: 0x57534e, roughness: 0.9 });
 
     // Jagged cavern walls & stalagmites
     for (let i = 0; i < 20; i++) {
@@ -484,8 +482,8 @@ export const biomeMethods = {
 
   _buildRockBiome() {
     const g = this._newBiomeGroup('rock');
-    const mesaMat = this._trackMat(makeFlatMat({ color: 0x9c7b59, roughness: 0.92 }));
-    const spireMat = this._trackMat(makeFlatMat({ color: 0xb58f67, roughness: 0.9 }));
+    const mesaMat = this._getFlatMat({ color: 0x9c7b59, roughness: 0.92 });
+    const spireMat = this._getFlatMat({ color: 0xb58f67, roughness: 0.9 });
 
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2;
@@ -519,7 +517,7 @@ export const biomeMethods = {
 
   _buildEmberBiome() {
     const g = this._newBiomeGroup('ember');
-    const basaltMat = this._trackMat(makeFlatMat({ color: 0x2c2220, roughness: 0.94 }));
+    const basaltMat = this._getFlatMat({ color: 0x2c2220, roughness: 0.94 });
     const magmaMat = this._trackMat(
       makeMat({ color: 0xea580c, emissive: 0xf97316, emissiveIntensity: 0.92, roughness: 0.38 })
     );
@@ -559,8 +557,8 @@ export const biomeMethods = {
 
   _buildWaterBiome() {
     const g = this._newBiomeGroup('water');
-    const rockMat = this._trackMat(makeFlatMat({ color: 0x5c6873, roughness: 0.9 }));
-    const woodMat = this._trackMat(makeFlatMat({ color: 0x735238, roughness: 0.88 }));
+    const rockMat = this._getFlatMat({ color: 0x5c6873, roughness: 0.9 });
+    const woodMat = this._getFlatMat({ color: 0x735238, roughness: 0.88 });
 
     // Coastal sea stacks / reef rocks
     for (const [rx, rz, sx, sy] of [
@@ -605,7 +603,7 @@ export const biomeMethods = {
       ring.scale.set(1.22, 1, 0.86);
       ring.rotation.y = -Math.PI / 4;
       g.add(ring);
-      this._waterRings.push({ ring, mat: foamMat, phase: idx * Math.PI });
+      this._waterRings.push({ ring, mat: foamMat, parent: g, phase: idx * Math.PI });
     }
 
     this._addClouds(g, 0xd8eaf8, 6, 8.2);
@@ -613,10 +611,8 @@ export const biomeMethods = {
 
   _buildFrostBiome() {
     const g = this._newBiomeGroup('frost');
-    const iceMat = this._trackMat(
-      makeFlatMat({ color: 0x99d6f2, emissive: 0x2278a8, emissiveIntensity: 0.25, roughness: 0.25 })
-    );
-    const snowMat = this._trackMat(makeFlatMat({ color: 0xc2d5e5, roughness: 0.92 }));
+    const iceMat = this._getFlatMat({ color: 0x99d6f2, emissive: 0x2278a8, emissiveIntensity: 0.25, roughness: 0.25 });
+    const snowMat = this._getFlatMat({ color: 0xc2d5e5, roughness: 0.92 });
 
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2;
@@ -657,9 +653,9 @@ export const biomeMethods = {
 
   _buildSummitBiome() {
     const g = this._newBiomeGroup('summit');
-    const marbleMat = this._trackMat(makeMat({ color: 0xbec0d6, roughness: 0.68 }));
-    const goldMat = this._trackMat(makeMat({ color: 0xc99c2e, metalness: 0.58, roughness: 0.34 }));
-    const pedestalMat = this._trackMat(makeMat({ color: 0x4c3c72, roughness: 0.78 }));
+    const marbleMat = this._getMat({ color: 0xbec0d6, roughness: 0.68 });
+    const goldMat = this._getMat({ color: 0xc99c2e, metalness: 0.58, roughness: 0.34 });
+    const pedestalMat = this._getMat({ color: 0x4c3c72, roughness: 0.78 });
 
     // Grand marble colonnade & royal banners
     const colGeo = this._trackGeo(new THREE.CylinderGeometry(0.42, 0.52, 6.6, 12));
@@ -683,9 +679,7 @@ export const biomeMethods = {
     const bowlGeo = this._trackGeo(new THREE.CylinderGeometry(0.55, 0.28, 0.45, 8));
     const pedGeo = this._trackGeo(new THREE.CylinderGeometry(0.3, 0.42, 0.9, 8));
     const flameGeo = this._trackGeo(new THREE.ConeGeometry(0.32, 0.82, 6));
-    const flameMat = this._trackMat(
-      makeMat({ color: 0xfbbf24, emissive: 0xf97316, emissiveIntensity: 1.05, roughness: 0.2 })
-    );
+    const flameMat = this._getMat({ color: 0xfbbf24, emissive: 0xf97316, emissiveIntensity: 1.05, roughness: 0.2 });
     for (const [idx, [bx, bz]] of [
       [-3.8, -6.9],
       [6.4, -5.2],
@@ -697,7 +691,7 @@ export const biomeMethods = {
       const flame = new THREE.Mesh(flameGeo, flameMat);
       flame.position.set(this.origin.x + bx, this.origin.y + 1.55, this.origin.z + bz);
       g.add(ped, bowl, flame);
-      this._brazierFlames.push({ mesh: flame, baseY: this.origin.y + 1.55, phase: idx * 1.7 });
+      this._brazierFlames.push({ mesh: flame, parent: g, baseY: this.origin.y + 1.55, phase: idx * 1.7 });
     }
 
     // Golden Champion ceiling crown ring

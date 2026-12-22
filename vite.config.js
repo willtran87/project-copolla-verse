@@ -375,6 +375,7 @@ export default defineConfig({
             normalized.endsWith('/src/engine/audio.js') ||
             normalized.endsWith('/src/engine/assetLoader.js') ||
             normalized.endsWith('/src/engine/mergeStaticMeshes.js') ||
+            normalized.endsWith('/src/engine/gpuWarmup.js') ||
             normalized.endsWith('/src/engine/vfx.js') ||
             normalized.endsWith('/src/battle/battlePacing.js') ||
             // Shared by world, interiors, battle and UI chunks; left unassigned it lands in

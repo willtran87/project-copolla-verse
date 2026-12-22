@@ -7,6 +7,7 @@ import * as creaturesMod from '../data/creatures.js';
 import { ITEMS } from '../data/items.js';
 import { formatDialogueLines, STORY_NPCS } from '../data/trainers.js';
 import { preloadModel } from '../engine/assetLoader.js';
+import { warmupSceneGpu } from '../engine/gpuWarmup.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
 import { addCreatureToCollection } from '../engine/saveSystem.js';
@@ -176,7 +177,7 @@ async function runOldManDemoBattleStart(speaker) {
       else showBattleUIWhenReady(bState);
     },
   });
-  renderer.compile(scene, camera);
+  await warmupSceneGpu(renderer, scene, camera, G.battle?.group || scene);
   renderer.render(scene, camera);
   await new Promise((r) => requestAnimationFrame(r));
 }

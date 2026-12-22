@@ -6,6 +6,7 @@ import * as creaturesMod from '../data/creatures.js';
 import { TRAINERS } from '../data/trainers.js';
 import { getDungeonEncounterZone } from '../data/kantoEncounters.js';
 import { preloadAllModels } from '../engine/assetLoader.js';
+import { warmupSceneGpu } from '../engine/gpuWarmup.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
 import { G } from './context.js';
@@ -487,7 +488,7 @@ G.interiors = new InteriorManager(scene, camera, vfx, {
   try {
     G.overworld.group.visible = true;
     try {
-      renderer.compile(scene, camera);
+      await warmupSceneGpu(renderer, scene, camera, G.overworld.group);
     } finally {
       if (state.mode !== 'OVERWORLD') {
         G.overworld.group.visible = false;
@@ -504,7 +505,7 @@ G.interiors = new InteriorManager(scene, camera, vfx, {
           rm.group.visible = true;
         }
       }
-      renderer.compile(scene, camera);
+      await warmupSceneGpu(renderer, scene, camera, G.interiors.group);
     } finally {
       for (const [grp, wasVis] of prevRoomVis) grp.visible = wasVis;
       if (state.mode !== 'INTERIOR') {
@@ -512,8 +513,16 @@ G.interiors = new InteriorManager(scene, camera, vfx, {
       }
     }
 
-    vfx?.prewarm?.(renderer, camera);
-    G.battle?.prewarm?.(renderer, camera);
+    if (typeof vfx?.prewarmAsync === 'function') {
+      await vfx.prewarmAsync(renderer, camera);
+    } else {
+      vfx?.prewarm?.(renderer, camera);
+    }
+    if (typeof G.battle?.prewarmAsync === 'function') {
+      await G.battle.prewarmAsync(renderer, camera);
+    } else {
+      G.battle?.prewarm?.(renderer, camera);
+    }
   } catch (err) {
     console.warn('Prewarm skipped:', err);
   } finally {

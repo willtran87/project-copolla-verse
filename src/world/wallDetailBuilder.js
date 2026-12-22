@@ -100,6 +100,7 @@ function makeBuilder() {
   const pos = [];
   const nor = [];
   const col = [];
+  const idx = [];
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const e = new THREE.Euler();
@@ -107,20 +108,27 @@ function makeBuilder() {
   const one = new THREE.Vector3(1, 1, 1);
 
   function push(geo, x, y, z, color, rx = 0, ry = 0, rz = 0) {
-    const g = geo.index ? geo.toNonIndexed() : geo;
+    const g = geo;
     e.set(rx, ry, rz);
     q.setFromEuler(e);
     m.compose(v.set(x, y, z), q, one);
     g.applyMatrix4(m);
     if (!g.attributes.normal) g.computeVertexNormals();
+    const baseVertex = pos.length / 3;
     const p = g.attributes.position.array;
     const n = g.attributes.normal.array;
+    const vCount = p.length / 3;
     for (let i = 0; i < p.length; i++) {
       pos.push(p[i]);
       nor.push(n[i]);
     }
-    for (let i = 0; i < p.length / 3; i++) col.push(color.r, color.g, color.b);
-    if (g !== geo) geo.dispose();
+    for (let i = 0; i < vCount; i++) col.push(color.r, color.g, color.b);
+    if (g.index) {
+      const ix = g.index.array;
+      for (let i = 0; i < ix.length; i++) idx.push(baseVertex + ix[i]);
+    } else {
+      for (let i = 0; i < vCount; i++) idx.push(baseVertex + i);
+    }
     g.dispose();
   }
 
@@ -168,6 +176,7 @@ function makeBuilder() {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setIndex(idx);
       g.computeBoundingSphere();
       g.computeBoundingBox();
       g.userData.sharedWallDetail = true;
@@ -854,7 +863,7 @@ function matteMaterial() {
 function unitBoxGeo(color) {
   const key = `plate|${color.getHexString()}`;
   return cachedGeo(key, () => {
-    const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+    const g = new THREE.BoxGeometry(1, 1, 1);
     const n = g.attributes.position.count;
     const arr = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {

@@ -9,6 +9,7 @@ import { G } from './context.js';
 import { aq, camera, getCurrentShadowBound, renderer, scene, sun, vfx } from './scene.js';
 import { state } from './state.js';
 import { gameState, GS } from './gameState.js';
+import { shouldUpdateShadowMap } from './shadowPolicy.js';
 import './overlays.js'; // wires the machine's overlay / cutscene probes
 
 export const clock = new THREE.Clock();
@@ -195,21 +196,30 @@ function renderFrame(nowMs = 0, overlayPaused = false) {
       state.mode === 'BATTLE' ||
       Boolean(G.overworld?.cutscene?.isActive || G.interiors?.cutscene?.isActive);
 
-    const dynamicTick =
-      !overlayPaused &&
-      (isAnimatedScene ||
-        trainerMoved ||
-        nowMs - lastDynamicShadowMs >= DYNAMIC_SHADOW_INTERVAL_MS);
+    const hasMovingShadowCasters =
+      state.mode === 'INTERIOR'
+        ? Boolean(G.interiors?._trainerApproach)
+        : state.mode === 'OVERWORLD'
+          ? Boolean(G.overworld?._nearbyTrainers?.some?.((t) => t?.isMoving || t?.walking))
+          : false;
 
     if (
-      forceNextShadowUpdate ||
-      IS_FIXED_STEP ||
-      state.mode !== lastShadowMode ||
-      roomId !== lastShadowRoomId ||
-      bound !== lastShadowBound ||
-      mapSize !== lastShadowMapSize ||
-      sunMoved ||
-      dynamicTick
+      shouldUpdateShadowMap({
+        forceUpdate: forceNextShadowUpdate,
+        isFixedStep: IS_FIXED_STEP,
+        modeChanged: state.mode !== lastShadowMode,
+        roomChanged: roomId !== lastShadowRoomId,
+        boundChanged: bound !== lastShadowBound,
+        mapSizeChanged: mapSize !== lastShadowMapSize,
+        sunMoved,
+        trainerMoved,
+        isAnimatedScene,
+        hasMovingShadowCasters,
+        overlayPaused,
+        nowMs,
+        lastDynamicShadowMs,
+        dynamicIntervalMs: DYNAMIC_SHADOW_INTERVAL_MS,
+      })
     ) {
       renderer.shadowMap.needsUpdate = true;
       forceNextShadowUpdate = false;

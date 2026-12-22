@@ -2,7 +2,28 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
- * Merges eligible static child meshes under `root` into one mesh per
+ * Returns an indexed clone of `geo`. Preserves existing index buffers verbatim
+ * so `mergeGeometries` never inflates solid meshes to 3× non-indexed vertices.
+ * For non-indexed inputs, synthesizes a sequential Uint16/Uint32 index buffer.
+ *
+ * @param {THREE.BufferGeometry} geo
+ * @returns {THREE.BufferGeometry}
+ */
+export function ensureIndexedGeometry(geo) {
+  const g = geo.clone();
+  if (!g.index) {
+    const pos = g.attributes?.position;
+    const count = pos ? pos.count : 0;
+    const IndexArray = count > 65535 ? Uint32Array : Uint16Array;
+    const indices = new IndexArray(count);
+    for (let i = 0; i < count; i++) indices[i] = i;
+    g.setIndex(new THREE.BufferAttribute(indices, 1));
+  }
+  return g;
+}
+
+/**
+ * Merges eligible static child meshes under `root` into one indexed mesh per
  * `(material, castShadow, receiveShadow, renderOrder, hasColorAttr, hasUvAttr)`
  * bucket (for buckets with >= 2 meshes).
  *
@@ -10,10 +31,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * meshes, and negative-determinant (mirrored) transforms are left untouched.
  *
  * @param {THREE.Object3D} root
- * @param {{ exclude?: Set<THREE.Object3D> | null }} [options]
+ * @param {{ exclude?: Set<THREE.Object3D> | null, freezeStatic?: boolean }} [options]
  * @returns {{ mergedGroups: number, beforeMeshes: number, afterMeshes: number }}
  */
-export function mergeStaticGroupMeshes(root, { exclude = null } = {}) {
+export function mergeStaticGroupMeshes(root, { exclude = null, freezeStatic = false } = {}) {
   if (!root) {
     return { mergedGroups: 0, beforeMeshes: 0, afterMeshes: 0 };
   }
@@ -106,7 +127,7 @@ export function mergeStaticGroupMeshes(root, { exclude = null } = {}) {
         for (let i = 0; i < items.length; i++) {
           const { mesh, localMat } = items[i];
           const srcGeo = mesh.geometry;
-          const g = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
+          const g = ensureIndexedGeometry(srcGeo);
           g.morphAttributes = {};
           g.morphTargetsRelative = false;
 
@@ -170,6 +191,22 @@ export function mergeStaticGroupMeshes(root, { exclude = null } = {}) {
       mergedGroups++;
       replacedMeshes += items.length;
     }
+  }
+
+  if (freezeStatic) {
+    const freezeWalk = (obj, parentExcluded) => {
+      const isExcluded = obj !== root && Boolean(exclude && exclude.has(obj));
+      const excluded = parentExcluded || isExcluded;
+      if (obj !== root && !excluded && !obj.isSkinnedMesh) {
+        obj.updateMatrix();
+        obj.matrixAutoUpdate = false;
+      }
+      const children = obj.children;
+      for (let i = 0; i < children.length; i++) {
+        freezeWalk(children[i], excluded);
+      }
+    };
+    freezeWalk(root, false);
   }
 
   return {

@@ -1,5 +1,6 @@
 /** Dungeon material/texture/geometry caches, canvas helpers and geometry merge utilities (split from ../dungeonStyles.js) */
 import * as THREE from 'three';
+import { ensureIndexedGeometry } from '../../engine/mergeStaticMeshes.js';
 
 const _stdMatCache = new Map();
 const _texCache = new Map();
@@ -164,15 +165,16 @@ export function sharedDungeonGeo(key, factory) {
 }
 
 /**
- * Merges static non-indexed sub-parts into one BufferGeometry with optional per-part vertex colors.
+ * Merges static sub-parts into one indexed BufferGeometry with optional per-part vertex colors.
  */
 export function mergePartGeometries(parts) {
   const prepared = [];
   let totalVerts = 0;
+  let totalIndices = 0;
   let hasColors = false;
 
   for (const part of parts) {
-    const src = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
+    const src = ensureIndexedGeometry(part.geo);
     const m = new THREE.Matrix4();
     const p = new THREE.Vector3(...(part.pos || [0, 0, 0]));
     const e = new THREE.Euler(...(part.rot || [0, 0, 0]));
@@ -182,24 +184,30 @@ export function mergePartGeometries(parts) {
     src.applyMatrix4(m);
     if (!src.attributes.normal) src.computeVertexNormals();
     const count = src.attributes.position.count;
+    const idxCount = src.index ? src.index.count : count;
     totalVerts += count;
+    totalIndices += idxCount;
     if (part.color !== undefined || part.topColor !== undefined) hasColors = true;
-    prepared.push({ src, count, color: part.color, topColor: part.topColor });
+    prepared.push({ src, count, idxCount, color: part.color, topColor: part.topColor });
   }
 
   const posArr = new Float32Array(totalVerts * 3);
   const nrmArr = new Float32Array(totalVerts * 3);
   const uvArr = new Float32Array(totalVerts * 2);
   const colArr = hasColors ? new Float32Array(totalVerts * 3) : null;
+  const IndexArray = totalVerts > 65535 ? Uint32Array : Uint16Array;
+  const idxArr = new IndexArray(totalIndices);
   const cBase = new THREE.Color();
   const cTop = new THREE.Color();
   const cMix = new THREE.Color();
 
   let off = 0;
-  for (const { src, count, color, topColor } of prepared) {
+  let idxOff = 0;
+  for (const { src, count, idxCount, color, topColor } of prepared) {
     const pAttr = src.attributes.position;
     const nAttr = src.attributes.normal;
     const uAttr = src.attributes.uv;
+    const sIdx = src.index;
 
     let minY = Infinity;
     let maxY = -Infinity;
@@ -240,7 +248,17 @@ export function mergePartGeometries(parts) {
         }
       }
     }
+    if (sIdx) {
+      for (let i = 0; i < idxCount; i++) {
+        idxArr[idxOff + i] = off + sIdx.getX(i);
+      }
+    } else {
+      for (let i = 0; i < idxCount; i++) {
+        idxArr[idxOff + i] = off + i;
+      }
+    }
     off += count;
+    idxOff += idxCount;
     src.dispose();
   }
 
@@ -249,6 +267,7 @@ export function mergePartGeometries(parts) {
   out.setAttribute('normal', new THREE.BufferAttribute(nrmArr, 3));
   out.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
   if (colArr) out.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  out.setIndex(new THREE.BufferAttribute(idxArr, 1));
   out.computeBoundingBox();
   out.computeBoundingSphere();
   return out;
