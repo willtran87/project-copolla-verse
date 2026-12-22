@@ -1,4 +1,4 @@
-// @perf frame-time budget (grade-a-roadmap §6): overworld, a dense interior and a heavy battle
+// @perf frame-time budget: overworld, a dense interior and a heavy battle
 // effect, each measured unthrottled and under 4x CPU throttling (CDP
 // Emulation.setCPUThrottlingRate) from real requestAnimationFrame timings.
 //
