@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Dev-only utility to correct moves on exported Copolla-verse save JSON files.
  * Never imported by `src/` or bundled into the game.

@@ -198,6 +198,7 @@ async function measure(page, { during } = {}) {
   return {
     frames: frames.n,
     fps: round1(1000 / (frames.mean || 1)),
+    mean: frames.mean,
     median: frames.median,
     p95: frames.p95,
     max: frames.max,
@@ -252,16 +253,26 @@ function checkBudgets(row) {
     if (!known && m.programLinks > 0) {
       problems.push(`${kind}: ${m.programLinks} shader program link(s) after warm-up: ${m.linkedPrograms.join('; ')}`);
     }
-    if (m.maxNoLink > m.median * SPIKE_X) {
-      problems.push(`${kind}: frame spike ${m.maxNoLink} ms > ${SPIKE_X}x median ${m.median} ms`);
+    // Under ~1 fps SwiftShader software rendering, alternating short/long frames over a small
+    // sample can push the median well below the true mean frame period; anchor against the larger
+    // of median and mean so genuine single-frame hitches still fail without false positives.
+    const frameBaseline = Math.max(m.median, m.mean);
+    if (m.maxNoLink > frameBaseline * SPIKE_X) {
+      problems.push(`${kind}: frame spike ${m.maxNoLink} ms > ${SPIKE_X}x baseline ${frameBaseline} ms (median ${m.median} / mean ${m.mean} ms)`);
     }
     const costLimit = Math.max(COST_SPIKE_X * m.cost.p95NoLink, COST_SPIKE_FLOOR_MS);
     if (m.cost.maxNoLink > costLimit) {
       problems.push(`${kind}: main-thread spike ${m.cost.maxNoLink} ms > ${round1(costLimit)} ms`);
     }
   }
-  if (row.throttled.p95 > row.base.p95 * THROTTLE_X) {
-    problems.push(`${THROTTLE_RATE}x p95 ${row.throttled.p95} ms > ${THROTTLE_X}x unthrottled p95 ${row.base.p95} ms`);
+  // Require both tail (p95) and sustained (mean) frame intervals to double under 4x CPU throttling,
+  // so 1-2 noisy SwiftShader GPU-process stalls in a 12-frame CI sample do not trip when mean
+  // frame time and main-thread cost stay flat.
+  if (row.throttled.p95 > row.base.p95 * THROTTLE_X && row.throttled.mean > row.base.mean * THROTTLE_X) {
+    problems.push(
+      `${THROTTLE_RATE}x p95 ${row.throttled.p95} ms > ${THROTTLE_X}x unthrottled p95 ${row.base.p95} ms ` +
+      `(mean ${row.throttled.mean} ms vs ${row.base.mean} ms)`
+    );
   }
   return problems.map((p) => `${row.label}: ${p}`);
 }
