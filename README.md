@@ -5,6 +5,13 @@ A 3D Three.js + Blender game (**Copollamon: All-Joe Version**) featuring the Cop
 - **Play Live**: [https://willtran87.github.io/project-copolla-verse/](https://willtran87.github.io/project-copolla-verse/)
 - **Dev Studio Hub**: [https://willtran87.github.io/project-copolla-verse/dev/](https://willtran87.github.io/project-copolla-verse/dev/)
 
+![COPOLLAMON: All-Joe Version 3D title screen featuring Pidgeojoe and Trainer Joe](docs/screenshots/title.jpg)
+
+| 3D Copolla Overworld (Pallet Town) | Gen-1-Style 3D Turn-Based Combat |
+| :---: | :---: |
+| ![3D Pallet Town overworld with Trainer Joe, Prof. Joe's Lab, and live Copolla Map radar](docs/screenshots/overworld.jpg) | ![Squirtjoe battling Rival Evil Joe's Bulbajoe inside Prof. Joe's Lab 3D battle arena](docs/screenshots/battle.jpg) |
+| *Explore 36 towns and routes with low-poly 3D terrain, interiors, and the live Copolla Map radar.* | *Command 151 Joe-faced Copollamon species in 3D biome arenas with Gen-1 rules and bespoke VFX.* |
+
 ### Documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Module layout, boot/frame loop, state machine, input router, save schema, type checking, and CI checks
