@@ -26,6 +26,7 @@ import {
   computeStats as computeStatsUntyped,
   ensureCreatureFields,
 } from '../data/creatures.js';
+import { sanitizeDisplayText } from '../data/textSafety.js';
 
 /** @typedef {import('../types.js').SaveState} SaveState */
 /** @typedef {import('../types.js').RawSave} RawSave */
@@ -208,6 +209,18 @@ function toArray(val) {
   if (val instanceof Set) return Array.from(val);
   if (Array.isArray(val)) return val;
   return [];
+}
+
+/**
+ * Sanitize a player-entered trainer/rival name on load/save: strip control chars & HTML angle brackets.
+ * @param {unknown} val
+ * @param {string} fallback
+ * @param {number} [maxLen=20]
+ * @returns {string}
+ */
+function sanitizedNameOr(val, fallback, maxLen = 20) {
+  const cleaned = sanitizeDisplayText(val, maxLen);
+  return cleaned || fallback;
 }
 
 /**
@@ -507,8 +520,18 @@ export const SAVE_FIELDS = Object.freeze([
     default: () => CURRENT_SAVE_VERSION,
     load: () => CURRENT_SAVE_VERSION,
   },
-  str('playerName', 'JOE'),
-  str('rivalName', 'EVIL JOE'),
+  {
+    key: 'playerName',
+    type: 'string',
+    default: () => 'JOE',
+    load: (v) => sanitizedNameOr(v, 'JOE', 20),
+  },
+  {
+    key: 'rivalName',
+    type: 'string',
+    default: () => 'EVIL JOE',
+    load: (v) => sanitizedNameOr(v, 'EVIL JOE', 20),
+  },
   {
     key: 'trainerId',
     type: 'number',

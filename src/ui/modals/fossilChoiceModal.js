@@ -3,6 +3,7 @@
  * (Split out of main.js; shared mutable references live on G in src/game/context.js.)
  */
 import { audio } from '../../engine/audio.js';
+import { escapeHtml } from '../escapeHtml.js';
 import { attachModalKeyNav } from './modalKeyNav.js';
 
 export function createFossilChoiceModal(rootEl) {
@@ -24,15 +25,15 @@ export function createFossilChoiceModal(rootEl) {
       const btnsHtml = options
         .map((opt, idx) => {
           const icon = opt.choice === 'helix' ? '🐚' : opt.choice === 'amber' ? '🟠' : '🦀';
-          return `<button type="button" class="action-btn primary-cta" data-fossil-idx="${idx}">${icon} ${opt.label}</button>`;
+          return `<button type="button" class="action-btn primary-cta" data-fossil-idx="${idx}">${icon} ${escapeHtml(opt.label)}</button>`;
         })
         .join('');
       el.innerHTML = `
-        <div class="modal-card trade-card" role="dialog" aria-modal="true" aria-label="${npc?.name || 'Fossils'}">
+        <div class="modal-card trade-card" role="dialog" aria-modal="true" aria-label="${escapeHtml(npc?.name || 'Fossils')}">
           <div class="modal-header">
             <div>
-              <h2>${npc?.name || 'Mt. Moon Fossils'}</h2>
-              <div class="muted">${desc}</div>
+              <h2>${escapeHtml(npc?.name || 'Mt. Moon Fossils')}</h2>
+              <div class="muted">${escapeHtml(desc)}</div>
             </div>
             <button type="button" class="hud-btn close" id="btn-close-fossil">Cancel (Esc)</button>
           </div>

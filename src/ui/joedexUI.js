@@ -62,30 +62,20 @@ const HABITAT_KIND_STYLE = {
   trade: ['🔁', '#6a1b9a'],
 };
 
-function escapeHabitatLabel(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-function renderHabitatSection(speciesId) {
-  const list = getSpeciesHabitats().get(speciesId) || [];
-  const pill = (icon, color, text) =>
-    `<span class="habitat-pill" style="display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid ${color};color:${color};background:rgba(255,255,255,0.06);font-size:10px;line-height:1.4;">${icon} ${escapeHabitatLabel(text)}</span>`;
-  const pills = list.length
-    ? list.map((h) => { const [icon, color] = HABITAT_KIND_STYLE[h.kind] || ['📍', '#888']; return pill(icon, color, h.label); }).join('')
-    : pill('🎁', '#9e9e9e', 'Special / Gift / Evolution Only');
-  return `<div class="dex-meta dex-habitat-map"><strong>Habitat / Area:</strong><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;max-height:84px;overflow-y:auto;">${pills}</div></div>`;
-}
 import { instantiateModel } from '../engine/assetLoader.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
 import { KbCursor } from './kbCursor.js';
+import { escapeHtml } from './escapeHtml.js';
 
-// Player-entered names (nicknames, player/rival names) must never be parsed as markup.
-function escapeHtml(value) {
-  return String(value ?? '').replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
-  );
+function renderHabitatSection(speciesId) {
+  const list = getSpeciesHabitats().get(speciesId) || [];
+  const pill = (icon, color, text) =>
+    `<span class="habitat-pill" style="display:inline-block;padding:2px 8px;border-radius:999px;border:1px solid ${color};color:${color};background:rgba(255,255,255,0.06);font-size:10px;line-height:1.4;">${icon} ${escapeHtml(text)}</span>`;
+  const pills = list.length
+    ? list.map((h) => { const [icon, color] = HABITAT_KIND_STYLE[h.kind] || ['📍', '#888']; return pill(icon, color, h.label); }).join('')
+    : pill('🎁', '#9e9e9e', 'Special / Gift / Evolution Only');
+  return `<div class="dex-meta dex-habitat-map"><strong>Habitat / Area:</strong><div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;max-height:84px;overflow-y:auto;">${pills}</div></div>`;
 }
 
 export class JoedexUI {
@@ -406,7 +396,7 @@ export class JoedexUI {
     return types
       .map((t) => {
         const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;
-        return `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${t}</span>`;
+        return `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(t)}</span>`;
       })
       .join('');
   }
@@ -564,9 +554,9 @@ export class JoedexUI {
             const ppMax = m.maxPp ?? 15;
             return `
               <div class="party-move-chip">
-                <span class="type-pill" style="background:${mc.bg};color:${mc.text}">${m.type}</span>
+                <span class="type-pill" style="background:${mc.bg};color:${mc.text}">${escapeHtml(m.type)}</span>
                 <strong>${escapeHtml(m.name)}</strong>
-                <span class="muted">${m.power ? `PWR ${m.power}` : 'Status'} • PP ${ppCur}/${ppMax}</span>
+                <span class="muted">${m.power ? `PWR ${escapeHtml(m.power)}` : 'Status'} • PP ${escapeHtml(ppCur)}/${escapeHtml(ppMax)}</span>
               </div>
             `;
           })
@@ -576,15 +566,15 @@ export class JoedexUI {
           <div class="party-manage-card">
             <div class="party-manage-head">
               <div>
-                <strong>${displayName}</strong>${hasNick ? ` <span class="muted">(${c.name})</span>` : ''}
+                <strong>${displayName}</strong>${hasNick ? ` <span class="muted">(${escapeHtml(c.name)})</span>` : ''}
                 ${this._renderTypePills(c)}
-                ${si ? `<span class="status-pill" style="background:${si.color}">${si.shortCode}</span>` : ''}
+                ${si ? `<span class="status-pill" style="background:${si.color}">${escapeHtml(si.shortCode)}</span>` : ''}
               </div>
-              <span class="lvl">Lv.${c.level}</span>
+              <span class="lvl">Lv.${escapeHtml(c.level)}</span>
             </div>
             <div class="hp-track"><div class="hp-fill" style="width:${pct}%"></div></div>
             <div class="party-manage-row">
-              <span>HP ${c.hp}/${c.maxHp} • ATK ${c.atk} • DEF ${c.def} • SPD ${c.spd}</span>
+              <span>HP ${escapeHtml(c.hp)}/${escapeHtml(c.maxHp)} • ATK ${escapeHtml(c.atk)} • DEF ${escapeHtml(c.def)} • SPD ${escapeHtml(c.spd)}</span>
               <div class="party-manage-actions">
                 <button class="action-btn secondary" data-summary="${idx}">📋 Summary</button>
                 ${
@@ -595,7 +585,7 @@ export class JoedexUI {
               </div>
             </div>
             <div class="xp-mini-row">
-              <span class="muted">XP ${c.xp}/${c.nextXp}</span>
+              <span class="muted">XP ${escapeHtml(c.xp)}/${escapeHtml(c.nextXp)}</span>
               <div class="xp-mini-track"><div class="xp-mini-fill" style="width:${xpPct}%"></div></div>
             </div>
             <div class="party-moves-list">${movesHtml}</div>
@@ -677,7 +667,7 @@ export class JoedexUI {
         <div class="joedex-body">
           <div>
             <div class="dex-controls">
-              <input type="search" id="dex-search-input" class="dex-search-input" value="${this.searchQuery.replace(/"/g, '&quot;')}" placeholder="Search name, # or type..." aria-label="Search Joedex" />
+              <input type="search" id="dex-search-input" class="dex-search-input" value="${escapeHtml(this.searchQuery)}" placeholder="Search name, # or type..." aria-label="Search Joedex" />
               <div class="dex-filter-row">
                 <button type="button" class="dex-filter-btn ${this.filterMode === 'all' ? 'active' : ''}" data-dex-filter="all">ALL (${totalSpecies})</button>
                 <button type="button" class="dex-filter-btn ${this.filterMode === 'caught' ? 'active' : ''}" data-dex-filter="caught">CAUGHT (${joedexCaught.size})</button>

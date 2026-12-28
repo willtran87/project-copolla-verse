@@ -3,14 +3,7 @@ import { TYPE_COLORS } from '../data/types.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
 import { KbCursor } from './kbCursor.js';
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml, sanitizeDisplayText } from './escapeHtml.js';
 
 function ensureNameRaterStyles() {
   if (typeof document === 'undefined' || document.getElementById('copolla-name-rater-styles')) return;
@@ -318,7 +311,7 @@ export class NameRaterUI {
     const speciesName = this._getSpeciesName(mon);
     const inputEl = this.el.querySelector('#nr-nickname-input');
     const raw = inputEl ? inputEl.value : this.draftName;
-    const trimmed = String(raw ?? '').trim().slice(0, 12);
+    const trimmed = sanitizeDisplayText(raw, 12);
 
     const isReset =
       this._pendingReset ||
@@ -490,7 +483,8 @@ export class NameRaterUI {
     const inputEl = this.el.querySelector('#nr-nickname-input');
     inputEl?.addEventListener('input', () => {
       this._pendingReset = false;
-      this.draftName = inputEl.value.slice(0, 12);
+      // eslint-disable-next-line no-control-regex
+      this.draftName = String(inputEl.value ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, 12);
       if (inputEl.value !== this.draftName) inputEl.value = this.draftName;
       const counter = this.el.querySelector('#nr-char-count');
       if (counter) counter.textContent = `${this.draftName.length} / 12`;

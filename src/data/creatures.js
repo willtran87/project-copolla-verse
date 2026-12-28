@@ -1,5 +1,78 @@
 import { GEN1_EXTRA_SPECIES } from './gen1DexExtra.js';
 import { POKERED_GEN1_DATA } from './pokeredGen1Data.js';
+import { TYPE_COLORS } from './types.js';
+import { sanitizeDisplayText } from './textSafety.js';
+
+const VALID_STATUSES = new Set(['burn', 'paralyze', 'poison', 'toxic', 'freeze', 'sleep']);
+let _canonicalMovesById = null;
+
+function getCanonicalMovesById() {
+  if (_canonicalMovesById) return _canonicalMovesById;
+  const map = new Map();
+  for (const tm of Object.values(TM_MOVES)) {
+    if (tm?.move?.id && !map.has(tm.move.id)) map.set(tm.move.id, tm.move);
+  }
+  for (const sp of Object.values(SPECIES)) {
+    for (const m of [...(sp?.startMoves || []), ...(sp?.moves || [])]) {
+      if (m?.id && !map.has(m.id)) map.set(m.id, m);
+    }
+    for (const entry of sp?.learnset || []) {
+      if (entry?.move?.id && !map.has(entry.move.id)) map.set(entry.move.id, entry.move);
+    }
+  }
+  _canonicalMovesById = map;
+  return map;
+}
+
+function finitePosStat(val, fallback) {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
+}
+
+function clampStage(val) {
+  const n = Number(val);
+  return Number.isFinite(n) ? Math.max(-6, Math.min(6, Math.trunc(n))) : 0;
+}
+
+function sanitizeCreatureMove(m, sp, fallbackIdx) {
+  const moveId = typeof m.id === 'string' ? m.id : null;
+  const tmMatch = moveId ? Object.values(TM_MOVES).find((tm) => tm.move.id === moveId)?.move : null;
+  const learnMatch = moveId ? sp?.learnset?.find((e) => e.move?.id === moveId)?.move : null;
+  const template =
+    (moveId && sp?.startMoves?.find((sm) => sm.id === moveId)) ||
+    (moveId && sp?.moves?.find((sm) => sm.id === moveId)) ||
+    learnMatch ||
+    tmMatch ||
+    (moveId ? getCanonicalMovesById().get(moveId) : null) ||
+    (!moveId ? sp?.moves?.[fallbackIdx] : null) ||
+    null;
+
+  if (template) {
+    const tplMaxPp = finitePosStat(template.maxPp, 15);
+    const rawMaxPp = Number(m.maxPp);
+    const maxPp = Number.isFinite(rawMaxPp) && rawMaxPp >= 1 ? Math.min(64, Math.floor(rawMaxPp)) : tplMaxPp;
+    const rawPp = m.pp === undefined || m.pp === null ? maxPp : Number(m.pp);
+    const pp = Number.isFinite(rawPp) ? Math.min(maxPp, Math.max(0, Math.floor(rawPp))) : maxPp;
+    // Derive canonical move metadata (name, type, power, accuracy, desc) strictly from the template.
+    return normalizeMoveCategory({ ...template, maxPp, pp }, sp);
+  }
+
+  const rawMaxPp = Number(m.maxPp);
+  const maxPp = Number.isFinite(rawMaxPp) && rawMaxPp >= 1 ? Math.min(64, Math.floor(rawMaxPp)) : 15;
+  const rawPp = m.pp === undefined || m.pp === null ? maxPp : Number(m.pp);
+  const pp = Number.isFinite(rawPp) ? Math.min(maxPp, Math.max(0, Math.floor(rawPp))) : maxPp;
+  const sanitized = { ...m, maxPp, pp };
+  if (typeof sanitized.name === 'string') {
+    sanitized.name = sanitizeDisplayText(sanitized.name, 24) || 'Tackle';
+  }
+  if (sanitized.type !== undefined) {
+    sanitized.type = typeof sanitized.type === 'string' && TYPE_COLORS[sanitized.type] ? sanitized.type : 'Normal';
+  }
+  if (typeof sanitized.desc === 'string') {
+    sanitized.desc = sanitizeDisplayText(sanitized.desc, 160);
+  }
+  return normalizeMoveCategory(sanitized, sp);
+}
 
 export const NATURES = {
   adamant: { id: 'adamant', name: 'Adamant', up: 'atk', down: 'spAtk' },
@@ -2281,73 +2354,63 @@ function normalizeMoveCategory(move, sp) {
 export function ensureCreatureFields(c) {
   if (!c || typeof c !== 'object') return c;
   const sp = SPECIES[c.speciesId];
-  const level = Math.max(1, Number(c.level) || 5);
+  const rawLevel = c.level === null || c.level === undefined || c.level === '' ? NaN : Number(c.level);
+  const level = Number.isFinite(rawLevel) ? Math.max(1, Math.min(100, Math.floor(rawLevel))) : 5;
   const nat = resolveNature(c.nature);
   c.nature = nat.id;
-  if (c.nickname === undefined) {
+  if (c.nickname === undefined || c.nickname === null) {
     c.nickname = null;
   } else if (typeof c.nickname === 'string') {
-    const trimmed = c.nickname.trim();
-    c.nickname = trimmed ? trimmed.slice(0, 12) : null;
+    const trimmed = sanitizeDisplayText(c.nickname, 12);
+    c.nickname = trimmed || null;
+  } else {
+    c.nickname = null;
   }
 
   if (sp) {
     const stats = computeStats(sp.id, level, c.nature, c.vitaminUses);
-    c.uid = c.uid || `${sp.id}_${Math.random().toString(36).slice(2, 10)}`;
+    c.uid = typeof c.uid === 'string' && c.uid.trim() ? c.uid : `${sp.id}_${Math.random().toString(36).slice(2, 10)}`;
     c.name = sp.name;
     c.type = sp.type;
     c.types = [...sp.types];
     c.level = level;
-    c.xp = Math.max(0, Number(c.xp) || 0);
+    const rawXp = Number(c.xp);
+    c.xp = Number.isFinite(rawXp) && rawXp > 0 ? Math.floor(rawXp) : 0;
     c.nextXp = xpForNextLevel(level);
-    c.maxHp = Number(c.maxHp) || stats.maxHp;
-    c.hp = Math.min(c.maxHp, Math.max(0, Number(c.hp ?? c.maxHp)));
-    c.atk = Number(c.atk) || stats.atk;
-    c.def = Number(c.def) || stats.def;
-    c.spAtk = Number(c.spAtk) || stats.spAtk;
-    c.spDef = Number(c.spDef) || stats.spDef;
-    c.spd = Number(c.spd) || stats.spd;
-    c.status = c.status ?? null;
-    c.statusTurns = Number(c.statusTurns) || 0;
-    c.atkStage = Number(c.atkStage) || 0;
-    c.defStage = Number(c.defStage) || 0;
-    c.spAtkStage = Number(c.spAtkStage) || 0;
-    c.spDefStage = Number(c.spDefStage) || 0;
-    c.spdStage = Number(c.spdStage) || 0;
-    c.accStage = Number(c.accStage) || 0;
-    c.evaStage = Number(c.evaStage) || 0;
+    c.maxHp = finitePosStat(c.maxHp, stats.maxHp);
+    const rawHp = c.hp === undefined || c.hp === null ? c.maxHp : Number(c.hp);
+    c.hp = Number.isFinite(rawHp) ? Math.min(c.maxHp, Math.max(0, Math.floor(rawHp))) : c.maxHp;
+    c.atk = finitePosStat(c.atk, stats.atk);
+    c.def = finitePosStat(c.def, stats.def);
+    c.spAtk = finitePosStat(c.spAtk, stats.spAtk);
+    c.spDef = finitePosStat(c.spDef, stats.spDef);
+    c.spd = finitePosStat(c.spd, stats.spd);
+    c.status = typeof c.status === 'string' && VALID_STATUSES.has(c.status) ? c.status : null;
+    const rawStatusTurns = Number(c.statusTurns);
+    c.statusTurns = Number.isFinite(rawStatusTurns) && rawStatusTurns > 0 ? Math.floor(rawStatusTurns) : 0;
+    c.atkStage = clampStage(c.atkStage);
+    c.defStage = clampStage(c.defStage);
+    c.spAtkStage = clampStage(c.spAtkStage);
+    c.spDefStage = clampStage(c.spDefStage);
+    c.spdStage = clampStage(c.spdStage);
+    c.accStage = clampStage(c.accStage);
+    c.evaStage = clampStage(c.evaStage);
     c.isTraded = Boolean(c.isTraded);
-    if (Array.isArray(c.moves) && c.moves.length > 0) {
-      c.moves = c.moves.map((m, i) => {
-        const tmMatch = Object.values(TM_MOVES).find((tm) => tm.move.id === m.id)?.move;
-        const learnMatch = sp.learnset?.find((e) => e.move?.id === m.id)?.move;
-        const template =
-          sp.startMoves?.find((sm) => sm.id === m.id) ||
-          sp.moves.find((sm) => sm.id === m.id) ||
-          learnMatch ||
-          tmMatch ||
-          (!m.id ? sp.moves[i] : null) ||
-          m;
-        const maxPp = Number(m.maxPp ?? template?.maxPp ?? 15);
-        return normalizeMoveCategory(
-          {
-            ...template,
-            ...m,
-            maxPp,
-            pp: Math.min(maxPp, Math.max(0, Number(m.pp ?? maxPp))),
-          },
-          sp
-        );
-      });
+    const validMoves = Array.isArray(c.moves) ? c.moves.filter((m) => m && typeof m === 'object') : [];
+    if (validMoves.length > 0) {
+      c.moves = validMoves.map((m, i) => sanitizeCreatureMove(m, sp, i));
     } else {
       c.moves = buildMovesForLevel(sp.id, level);
     }
   } else {
     c.isTraded = Boolean(c.isTraded);
-    c.spAtk = Number(c.spAtk) || Number(c.atk) || 10;
-    c.spDef = Number(c.spDef) || Number(c.def) || 10;
+    c.status = typeof c.status === 'string' && VALID_STATUSES.has(c.status) ? c.status : null;
+    c.spAtk = finitePosStat(c.spAtk, finitePosStat(c.atk, 10));
+    c.spDef = finitePosStat(c.spDef, finitePosStat(c.def, 10));
     if (Array.isArray(c.moves)) {
-      c.moves = c.moves.map((m) => normalizeMoveCategory(m, null));
+      c.moves = c.moves
+        .filter((m) => m && typeof m === 'object')
+        .map((m, i) => sanitizeCreatureMove(m, null, i));
     }
   }
   return c;

@@ -3,6 +3,7 @@ import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
 import { announce } from '../engine/accessibility.js';
 import { getTextSpeedConfig, calcHpDrainMs } from '../battle/battlePacing.js';
+import { escapeHtml } from './escapeHtml.js';
 import { getDisplayName } from './battleUI/shared.js';
 import { ensureBattleUiStyles } from './battleUI/styles.js';
 import { renderHelpersMethods } from './battleUI/renderHelpers.js';
@@ -600,12 +601,12 @@ export class BattleUI {
           return `
             <button class="switch-btn" ${attrName}="${idx}" ${disabled ? 'disabled' : ''}>
               <div class="switch-top">
-                <strong>${getDisplayName(c).toUpperCase()}</strong>
+                <strong>${escapeHtml(getDisplayName(c).toUpperCase())}</strong>
                 <span data-role="party-status" style="display:${statusHtml ? 'contents' : 'none'}">${statusHtml}</span>
-                <span data-role="party-level">:L${c.level}</span>
+                <span data-role="party-level">:L${escapeHtml(c.level)}</span>
               </div>
               <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" data-role="party-hp-fill" style="width:${pct}%"></div></div>
-              <div class="muted" data-role="party-hp-text">${c.hp}/${c.maxHp} HP${isCurrent ? ' (ACTIVE)' : c.hp <= 0 ? ' (FAINTED)' : ''}</div>
+              <div class="muted" data-role="party-hp-text">${escapeHtml(c.hp)}/${escapeHtml(c.maxHp)} HP${isCurrent ? ' (ACTIVE)' : c.hp <= 0 ? ' (FAINTED)' : ''}</div>
             </button>
           `;
         })
@@ -619,7 +620,7 @@ export class BattleUI {
         bottomFrameInnerHtml = `
           <div class="pkred-subpanel">
             <div class="pkred-subhead">
-              <div class="shift-prompt-text">${shiftPrompt.forced ? 'Choose the next Copollamon' : 'Choose a Copollamon to send out'} against ${shiftPrompt.nextSpeciesName}:</div>
+              <div class="shift-prompt-text">${shiftPrompt.forced ? 'Choose the next Copollamon' : 'Choose a Copollamon to send out'} against ${escapeHtml(shiftPrompt.nextSpeciesName)}:</div>
               ${
                 shiftPrompt.forced
                   ? ''
@@ -636,7 +637,7 @@ export class BattleUI {
         bottomFrameInnerHtml = `
           <div class="pkred-split">
             <div class="pkred-left-pane">
-              <p class="pkred-battle-log" data-role="battle-log">${shiftPrompt.trainerName} is about to send out ${shiftPrompt.nextSpeciesName}${shiftPrompt.nextLevel ? ` (:L${shiftPrompt.nextLevel})` : ''}! Will you switch Copollamons?</p>
+              <p class="pkred-battle-log" data-role="battle-log">${escapeHtml(shiftPrompt.trainerName)} is about to send out ${escapeHtml(shiftPrompt.nextSpeciesName)}${shiftPrompt.nextLevel ? ` (:L${escapeHtml(shiftPrompt.nextLevel)})` : ''}! Will you switch Copollamons?</p>
             </div>
             <div class="pkred-right-pane">
               <button class="pkred-cmd-btn" id="btn-shift-switch"><span class="pkred-cursor">&#9654;</span> SWITCH</button>
@@ -658,8 +659,8 @@ export class BattleUI {
               return `
                 <button class="move-btn ${focused}" data-move="${idx}" ${disabled ? 'disabled' : ''}>
                   <span class="pkred-cursor">&#9654;</span>
-                  <span class="move-name">${m.name}</span>
-                  <span class="move-pp-mini ${ppCur === 0 || isDisabledMove ? 'empty' : ''}" data-role="move-pp">${isDisabledMove ? 'DIS' : `${ppCur}/${ppMax}`}</span>
+                  <span class="move-name">${escapeHtml(m.name)}</span>
+                  <span class="move-pp-mini ${ppCur === 0 || isDisabledMove ? 'empty' : ''}" data-role="move-pp">${isDisabledMove ? 'DIS' : `${escapeHtml(ppCur)}/${escapeHtml(ppMax)}`}</span>
                 </button>
               `;
             })
@@ -688,7 +689,7 @@ export class BattleUI {
       bottomFrameInnerHtml = `
         <div class="pkred-subpanel">
           <div class="pkred-subhead">
-            <p class="pkred-battle-log" data-role="battle-log">${log || 'Bring out which Copollamon?'}</p>
+            <p class="pkred-battle-log" data-role="battle-log">${escapeHtml(log || 'Bring out which Copollamon?')}</p>
             <button class="pkred-back-btn" id="btn-battle-back" ${busy ? 'disabled' : ''}>BACK (ESC)</button>
           </div>
           <div class="switch-grid">${renderPartyButtons('data-switch')}</div>
@@ -722,19 +723,19 @@ export class BattleUI {
             return `
               <button class="switch-btn" data-med-target="${idx}" ${busy || !ok ? 'disabled' : ''}>
                 <div class="switch-top">
-                  <strong>${getDisplayName(c).toUpperCase()}</strong>
+                  <strong>${escapeHtml(getDisplayName(c).toUpperCase())}</strong>
                   <span data-role="party-status" style="display:${statusHtml ? 'contents' : 'none'}">${statusHtml}</span>
-                  <span data-role="party-level">:L${c.level}</span>
+                  <span data-role="party-level">:L${escapeHtml(c.level)}</span>
                 </div>
                 <div class="hp-mini-track"><div class="hp-mini-fill ${this._hpClass(pct)}" data-role="party-hp-fill" style="width:${pct}%"></div></div>
-                <div class="muted" data-role="party-hp-text">${c.hp}/${c.maxHp} HP${c.hp <= 0 ? ' (FAINTED)' : ''}</div>
+                <div class="muted" data-role="party-hp-text">${escapeHtml(c.hp)}/${escapeHtml(c.maxHp)} HP${c.hp <= 0 ? ' (FAINTED)' : ''}</div>
               </button>
             `;
           })
           .join('');
         bagBodyHtml = `
           <div class="pkred-subhead">
-            <p class="pkred-battle-log" data-role="battle-log">Use ${med?.name} on which Copollamon?</p>
+            <p class="pkred-battle-log" data-role="battle-log">Use ${escapeHtml(med?.name)} on which Copollamon?</p>
             <button class="mini-btn" id="btn-cancel-med-target">ITEMS</button>
           </div>
           <div class="switch-grid">${targetBtns}</div>
@@ -751,12 +752,12 @@ export class BattleUI {
               (this.bagTab === 'balls' && isTrainer) ||
               (item.escapeWild && isTrainer);
             return `
-              <button class="battle-item-btn" data-battle-item="${item.id}" ${disabled ? 'disabled' : ''}>
+              <button class="battle-item-btn" data-battle-item="${escapeHtml(item.id)}" ${disabled ? 'disabled' : ''}>
                 <div class="battle-item-top">
-                  <strong>${item.name.toUpperCase()}</strong>
-                  <span class="bag-qty" data-role="bag-qty">${isFlute ? 'KEY' : `x${count}`}</span>
+                  <strong>${escapeHtml(item.name.toUpperCase())}</strong>
+                  <span class="bag-qty" data-role="bag-qty">${isFlute ? 'KEY' : `x${escapeHtml(count)}`}</span>
                 </div>
-                <div class="muted">${item.category === 'ball' ? `${item.catchMult}x Catch` : item.desc}</div>
+                <div class="muted">${item.category === 'ball' ? `${escapeHtml(item.catchMult)}x Catch` : escapeHtml(item.desc)}</div>
               </button>
             `;
           })
@@ -786,7 +787,7 @@ export class BattleUI {
       bottomFrameInnerHtml = `
         <div class="pkred-split">
           <div class="pkred-left-pane">
-            <p class="pkred-battle-log" data-role="battle-log">${log || defaultPrompt}</p>
+            <p class="pkred-battle-log" data-role="battle-log">${escapeHtml(log || defaultPrompt)}</p>
           </div>
           <div class="pkred-right-pane">
             <div class="battle-root-grid">
@@ -833,10 +834,10 @@ export class BattleUI {
           <div data-role="enemy-popup-host" style="display:${enemyPopupHtml ? 'contents' : 'none'}">${enemyPopupHtml}</div>
           <div data-role="enemy-balls-host" style="display:${trainerBallsHtml ? 'contents' : 'none'}">${trainerBallsHtml}</div>
           <div class="pkred-name-row">
-            <span class="pkred-mon-name" data-role="enemy-name">${oppNameUpper}</span>
+            <span class="pkred-mon-name" data-role="enemy-name">${escapeHtml(oppNameUpper)}</span>
             <span class="pkred-name-right">
               <span data-role="enemy-status" style="display:${enemyStatusHtml ? 'contents' : 'none'}">${enemyStatusHtml}</span>
-              <span class="pkred-lvl" data-role="enemy-level">:L${opp.level}</span>
+              <span class="pkred-lvl" data-role="enemy-level">:L${escapeHtml(opp.level)}</span>
             </span>
           </div>
           <div class="pkred-hp-bar-row">
@@ -860,10 +861,10 @@ export class BattleUI {
             <div data-role="player-popup-host" style="display:${playerPopupHtml ? 'contents' : 'none'}">${playerPopupHtml}</div>
             <div data-role="player-balls-host" style="display:${playerBallsHtml ? 'contents' : 'none'}">${playerBallsHtml}</div>
             <div class="pkred-name-row">
-              <span class="pkred-mon-name" data-role="player-name">${playerNameUpper}</span>
+              <span class="pkred-mon-name" data-role="player-name">${escapeHtml(playerNameUpper)}</span>
               <span class="pkred-name-right">
                 <span data-role="player-status" style="display:${playerStatusHtml ? 'contents' : 'none'}">${playerStatusHtml}</span>
-                <span class="pkred-lvl" data-role="player-level">:L${player.level}</span>
+                <span class="pkred-lvl" data-role="player-level">:L${escapeHtml(player.level)}</span>
               </span>
             </div>
             <div class="pkred-hp-bar-row">
