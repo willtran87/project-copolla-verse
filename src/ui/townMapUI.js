@@ -16,6 +16,7 @@ import {
 import { getPokeredGridCanvas } from '../world/minimap.js';
 import { audio } from '../engine/audio.js';
 import { input } from '../engine/input.js';
+import { escapeHtml } from './escapeHtml.js';
 
 const ZONE_BY_ID = new Map((KANTO_ENCOUNTER_ZONES || []).map((z) => [z.id, z]));
 const TOWN_RECT_IDS = new Set([
@@ -521,7 +522,7 @@ export class TownMapUI {
               const pillsHtml = typeList
                 .map((t) => {
                   const tc = TYPE_COLORS[t] || EXTRA_TYPE_COLORS[t] || TYPE_COLORS.Normal;
-                  return `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${t}</span>`;
+                  return `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(t)}</span>`;
                 })
                 .join('');
               const caught = caughtSet.has(spId);
@@ -530,8 +531,8 @@ export class TownMapUI {
               return `
                 <div class="townmap-wild-chip">
                   <div>
-                    <strong>${badge} ${caught || seen ? sp.name : '???'}</strong>
-                    <div class="muted" style="font-size:11px">${typeLabel}</div>
+                    <strong>${badge} ${escapeHtml(caught || seen ? sp.name : '???')}</strong>
+                    <div class="muted" style="font-size:11px">${escapeHtml(typeLabel)}</div>
                   </div>
                   <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${pillsHtml}</div>
                 </div>
@@ -557,8 +558,8 @@ export class TownMapUI {
       leaderHtml = `
         <div class="option-row" style="padding:10px 12px;background:rgba(250,204,21,0.08);border:1px solid rgba(250,204,21,0.3);border-radius:12px">
           <div>
-            <strong>${trName}</strong>
-            <div class="muted">${badge ? `${badge.name}` : tr.title || 'Copollamon League'} • Reward ₽${(tr.rewardMoney || 0).toLocaleString()}</div>
+            <strong>${escapeHtml(trName)}</strong>
+            <div class="muted">${escapeHtml(badge ? `${badge.name}` : tr.title || 'Copollamon League')} • Reward ₽${(tr.rewardMoney || 0).toLocaleString()}</div>
           </div>
           <span class="type-pill" style="background:${cleared ? '#16a34a' : '#f59e0b'};color:#fff">
             ${cleared ? '🏅 Defeated' : '⚔️ Undefeated'}
@@ -568,20 +569,20 @@ export class TownMapUI {
     }
 
     const facilitiesHtml = loc.facilities?.length
-      ? `<div><strong>Facilities:</strong> <span class="muted">${loc.facilities.join(' • ')}</span></div>`
+      ? `<div><strong>Facilities:</strong> <span class="muted">${escapeHtml(loc.facilities.join(' • '))}</span></div>`
       : '';
 
     const flyStatus = this._getFlyStatus(loc);
     const flyHtml = flyStatus.allowed
       ? `
         <div class="townmap-fly-row">
-          <span class="muted" style="font-size:12px">${flyStatus.reason}</span>
+          <span class="muted" style="font-size:12px">${escapeHtml(flyStatus.reason)}</span>
           <button type="button" class="action-btn townmap-fly-btn" id="btn-townmap-fly">🦅 Fly Here (Enter)</button>
         </div>
       `
       : `
         <div class="townmap-fly-row">
-          <span class="muted" style="font-size:12px">${flyStatus.reason}</span>
+          <span class="muted" style="font-size:12px">${escapeHtml(flyStatus.reason)}</span>
           <button type="button" class="action-btn secondary" disabled>🔒 Locked</button>
         </div>
       `;

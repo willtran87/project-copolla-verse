@@ -40,6 +40,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { extractStaticLiteral } from './lib/staticLiteral.mjs';
 
 const t0 = Date.now();
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,31 +78,7 @@ function report(level, check, id, msg) {
 function need(cond, label) {
   if (!cond) throw new Error(`extractor: ${label} not found — update scripts/verify-critical-path.mjs`);
 }
-function sliceBalanced(text, from) {
-  let i = from;
-  while (i < text.length && text[i] !== '{' && text[i] !== '[') i++;
-  const start = i;
-  let depth = 0;
-  for (; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"' || c === "'" || c === '`') {
-      const q = c;
-      for (i++; i < text.length && text[i] !== q; i++) if (text[i] === '\\') i++;
-      continue;
-    }
-    if (c === '{' || c === '[') depth++;
-    else if (c === '}' || c === ']') {
-      depth--;
-      if (depth === 0) return text.slice(start, i + 1);
-    }
-  }
-  throw new Error('unbalanced literal');
-}
-const extractLiteral = (text, re, label) => {
-  const m = re.exec(text);
-  need(m, label);
-  return new Function(`return (${sliceBalanced(text, m.index + m[0].length)});`)();
-};
+const extractLiteral = (text, re, label) => extractStaticLiteral(text, re, label);
 
 // ---------------------------------------------------------------------------------------------
 // Data + source

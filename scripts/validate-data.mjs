@@ -36,6 +36,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { extractStaticLiteral } from './lib/staticLiteral.mjs';
 
 const t0 = Date.now();
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -104,42 +105,14 @@ const info = (msg) => bucket().info.push(msg);
 // ---------------------------------------------------------------------------------------------
 // Source-text helpers
 // ---------------------------------------------------------------------------------------------
-/** Return the balanced literal ({...} or [...]) starting at the first opener at/after `from`. */
-function sliceBalanced(text, from) {
-  let i = from;
-  while (i < text.length && text[i] !== '{' && text[i] !== '[') i++;
-  const start = i;
-  let depth = 0;
-  for (; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"' || c === "'" || c === '`') {
-      const q = c;
-      for (i++; i < text.length && text[i] !== q; i++) if (text[i] === '\\') i++;
-      continue;
-    }
-    if (c === '/' && text[i + 1] === '/') {
-      while (i < text.length && text[i] !== '\n') i++;
-      continue;
-    }
-    if (c === '/' && text[i + 1] === '*') {
-      i = text.indexOf('*/', i + 2) + 1;
-      continue;
-    }
-    if (c === '{' || c === '[') depth++;
-    else if (c === '}' || c === ']') {
-      depth--;
-      if (depth === 0) return text.slice(start, i + 1);
-    }
-  }
-  throw new Error('unbalanced literal');
-}
-/** Evaluate a pure object/array literal assigned to `const NAME =` in a source file. */
+/** Statically parse a pure object/array literal assigned to `const NAME =` in a source file. */
 function extractConst(rel, name) {
   const text = readSrcWithModules(rel);
-  const m = new RegExp(`(?:^|\\n)\\s*(?:export\\s+)?const\\s+${name}\\s*=\\s*`).exec(text);
-  if (!m) throw new Error(`extractor: const ${name} not found in src/${rel}`);
-  const lit = sliceBalanced(text, m.index + m[0].length);
-  return new Function(`return (${lit});`)();
+  return extractStaticLiteral(
+    text,
+    new RegExp(`(?:^|\\n)\\s*(?:export\\s+)?const\\s+${name}\\s*=\\s*`),
+    `const ${name} in src/${rel}`
+  );
 }
 function listJs(dir) {
   const out = [];

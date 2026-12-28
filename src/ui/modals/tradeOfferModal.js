@@ -4,6 +4,7 @@
  */
 import * as creaturesMod from '../../data/creatures.js';
 import { audio } from '../../engine/audio.js';
+import { escapeHtml } from '../escapeHtml.js';
 import { attachModalKeyNav } from './modalKeyNav.js';
 const {
   SPECIES,
@@ -29,7 +30,7 @@ export function createTradeOfferModal(rootEl) {
         <div class="modal-card trade-card" role="dialog" aria-modal="true" aria-label="Link Trade Offer">
           <div class="modal-header">
             <div>
-              <h2>${speaker} - Link Trade</h2>
+              <h2>${escapeHtml(speaker)} - Link Trade</h2>
               <div class="muted">Traded Copollamons earn <strong>1.5x XP</strong> in battle!</div>
             </div>
             <button type="button" class="hud-btn close" id="btn-close-trade">Cancel (Esc)</button>
@@ -37,14 +38,14 @@ export function createTradeOfferModal(rootEl) {
           <div class="trade-swap-row">
             <div class="trade-mon-box">
               <div class="muted">You Send</div>
-              <strong>${getDisplayName(offeredCreature)}</strong>
-              <div>Lv.${offeredCreature.level} - ${SPECIES[offeredCreature.speciesId]?.name || offeredCreature.speciesId}</div>
+              <strong>${escapeHtml(getDisplayName(offeredCreature))}</strong>
+              <div>Lv.${escapeHtml(offeredCreature.level)} - ${escapeHtml(SPECIES[offeredCreature.speciesId]?.name || offeredCreature.speciesId)}</div>
             </div>
             <div class="trade-arrow">-&gt;</div>
             <div class="trade-mon-box highlight">
               <div class="muted">You Receive (1.5x XP!)</div>
-              <strong>"${offer.giveNickname || 'SPOONJOE'}"</strong>
-              <div>Lv.${offer.giveLevel || 8} - ${giveSp?.name || offer.giveSpeciesId}</div>
+              <strong>"${escapeHtml(offer.giveNickname || 'SPOONJOE')}"</strong>
+              <div>Lv.${escapeHtml(offer.giveLevel || 8)} - ${escapeHtml(giveSp?.name || offer.giveSpeciesId)}</div>
             </div>
           </div>
           <div class="trade-actions">

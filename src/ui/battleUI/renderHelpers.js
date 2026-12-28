@@ -4,9 +4,7 @@
  */
 import { TYPE_COLORS, STATUS_INFO, getTypeEffectiveness } from '../../data/types.js';
 import { isSpecialMove } from '../../battle/battleMath.js';
-
-const escapeAttr = (s) =>
-  String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+import { escapeHtml } from '../escapeHtml.js';
 
 export const renderHelpersMethods = {
   _normalizeBag(bagOrBalls) {
@@ -27,7 +25,7 @@ export const renderHelpersMethods = {
     return types
       .map((t) => {
         const tc = TYPE_COLORS[t] || TYPE_COLORS.Normal;
-        return `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${t}</span>`;
+        return `<span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(t)}</span>`;
       })
       .join('');
   },
@@ -40,10 +38,10 @@ export const renderHelpersMethods = {
         ? { ...(STATUS_INFO?.poison || { shortCode: 'PSN', color: '#a855f7' }), label: 'Badly poisoned' }
         : STATUS_INFO?.[entity.status];
     if (!si) {
-      const code = escapeAttr(String(entity.status).toUpperCase());
+      const code = escapeHtml(String(entity.status).toUpperCase());
       return `<span class="status-pill" role="img" title="${code}" aria-label="${code}">${code}</span>`;
     }
-    return `<span class="status-pill status-${escapeAttr(entity.status)}" role="img" title="${si.label}" aria-label="${si.label}" style="background:${si.color}">${si.shortCode}</span>`;
+    return `<span class="status-pill status-${escapeHtml(entity.status)}" role="img" title="${escapeHtml(si.label)}" aria-label="${escapeHtml(si.label)}" style="background:${si.color}">${escapeHtml(si.shortCode)}</span>`;
   },
 
   /**
@@ -112,16 +110,16 @@ export const renderHelpersMethods = {
       pills.push('<span class="volatile-pill vol-seed" title="Leech Seed">SEED</span>');
     }
     if (vol.reflect > 0) {
-      pills.push(`<span class="volatile-pill vol-refl" title="Reflect (${vol.reflect} turns)">REFL</span>`);
+      pills.push(`<span class="volatile-pill vol-refl" title="Reflect (${escapeHtml(vol.reflect)} turns)">REFL</span>`);
     }
     if (vol.lightScreen > 0) {
-      pills.push(`<span class="volatile-pill vol-lscr" title="Light Screen (${vol.lightScreen} turns)">LSCR</span>`);
+      pills.push(`<span class="volatile-pill vol-lscr" title="Light Screen (${escapeHtml(vol.lightScreen)} turns)">LSCR</span>`);
     }
     if (vol.focusEnergy) {
       pills.push('<span class="volatile-pill vol-crit" title="Focus Energy (4x Crit Rate)">CRIT+</span>');
     }
     if (vol.substituteHp > 0) {
-      pills.push(`<span class="volatile-pill vol-sub" title="Substitute (${vol.substituteHp} HP)">SUB</span>`);
+      pills.push(`<span class="volatile-pill vol-sub" title="Substitute (${escapeHtml(vol.substituteHp)} HP)">SUB</span>`);
     }
     if (vol.trappedTurns > 0) {
       pills.push('<span class="volatile-pill vol-trap" title="Trapped">TRAP</span>');
@@ -152,11 +150,11 @@ export const renderHelpersMethods = {
         return '<span class="pkred-ball-slot is-fainted" title="Fainted"></span>';
       }
       if (m.status) {
-        return `<span class="pkred-ball-slot is-status" title="Status: ${String(m.status).toUpperCase()}"></span>`;
+        return `<span class="pkred-ball-slot is-status" title="Status: ${escapeHtml(String(m.status).toUpperCase())}"></span>`;
       }
       return '<span class="pkred-ball-slot is-healthy" title="Healthy"></span>';
     }).join('');
-    return `<div class="pkred-party-balls">${label ? `<span class="pkred-balls-label">${label}</span>` : ''}<div class="pkred-balls-row">${slots}</div></div>`;
+    return `<div class="pkred-party-balls">${label ? `<span class="pkred-balls-label">${escapeHtml(label)}</span>` : ''}<div class="pkred-balls-row">${slots}</div></div>`;
   },
 
   _renderLevelUpBoxHtml(box) {
@@ -175,8 +173,8 @@ export const renderHelpersMethods = {
     return `
       <div class="pkred-levelup-box" aria-live="polite">
         <div class="pkred-levelup-head">
-          <span>${String(box.name || '').toUpperCase()}</span>
-          <span>:L${box.level ?? ''}</span>
+          <span>${escapeHtml(String(box.name || '').toUpperCase())}</span>
+          <span>:L${escapeHtml(box.level ?? '')}</span>
         </div>
         <div class="pkred-levelup-rows">
           ${rows
@@ -184,8 +182,8 @@ export const renderHelpersMethods = {
               ([label, delta, total]) => `
             <div class="pkred-levelup-row">
               <span>${label}</span>
-              <span class="pkred-levelup-delta">+${delta}</span>
-              <span class="pkred-levelup-total">${total}</span>
+              <span class="pkred-levelup-delta">+${escapeHtml(delta)}</span>
+              <span class="pkred-levelup-total">${escapeHtml(total)}</span>
             </div>`
             )
             .join('')}
@@ -230,14 +228,14 @@ export const renderHelpersMethods = {
     const catBadge = this._categoryBadge(move);
     return `
       <div class="pkred-move-detail-top">
-        <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${move.type}</span>
+        <span class="type-pill" style="background:${tc.bg};color:${tc.text}">${escapeHtml(move.type)}</span>
         ${catBadge}
         <span class="eff-tag ${eff.cls}">${eff.text}</span>
       </div>
       <div class="pkred-move-detail-meta">
-        <span>PP ${ppCur}/${ppMax}</span>
-        <span>${move.power ? `PWR ${move.power}` : 'STATUS'}</span>
-        <span>ACC ${move.isStruggle ? '--' : move.accuracy ? `${move.accuracy}%` : '--'}</span>
+        <span>PP ${escapeHtml(ppCur)}/${escapeHtml(ppMax)}</span>
+        <span>${move.power ? `PWR ${escapeHtml(move.power)}` : 'STATUS'}</span>
+        <span>ACC ${move.isStruggle ? '--' : move.accuracy ? `${escapeHtml(move.accuracy)}%` : '--'}</span>
       </div>
     `;
   },
@@ -321,7 +319,7 @@ export const renderHelpersMethods = {
       <div class="${cls}" data-popup-target="${targetKey}" data-hit-ts="${p.ts}" style="--dmg-glow:${tint.hexStr};--dmg-rgb:${tint.rgb};animation-delay:-${elapsed}ms">
         ${joeBadgeHtml}
         ${isSuper ? '<span class="dmg-super-tag">SUPER EFFECTIVE!</span>' : ''}
-        <span class="dmg-num">${isImmune ? 'IMMUNE!' : `-${p.dmg}`}</span>
+        <span class="dmg-num">${isImmune ? 'IMMUNE!' : `-${escapeHtml(p.dmg)}`}</span>
       </div>
     `;
   },

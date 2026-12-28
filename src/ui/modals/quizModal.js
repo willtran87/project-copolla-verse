@@ -3,6 +3,7 @@
  * (Split out of main.js; shared mutable references live on G in src/game/context.js.)
  */
 import { audio } from '../../engine/audio.js';
+import { escapeHtml } from '../escapeHtml.js';
 import { attachModalKeyNav } from './modalKeyNav.js';
 
 export function createQuizModal(rootEl) {
@@ -19,14 +20,14 @@ export function createQuizModal(rootEl) {
       api.isOpen = true;
       const { quizIndex = 0, question = '', choices = [] } = opts;
       const btnsHtml = choices
-        .map((label, idx) => `<button type="button" class="action-btn primary-cta" data-quiz-choice="${idx}">${label}</button>`)
+        .map((label, idx) => `<button type="button" class="action-btn primary-cta" data-quiz-choice="${idx}">${escapeHtml(label)}</button>`)
         .join('');
       el.innerHTML = `
         <div class="modal-card trade-card" role="dialog" aria-modal="true" aria-label="Cinnabar Gym Quiz">
           <div class="modal-header">
             <div>
-              <h2>Cinnabar Quiz Machine #${quizIndex + 1}</h2>
-              <div class="muted">${question}</div>
+              <h2>Cinnabar Quiz Machine #${escapeHtml(quizIndex + 1)}</h2>
+              <div class="muted">${escapeHtml(question)}</div>
             </div>
             <button type="button" class="hud-btn close" id="btn-close-quiz">Cancel (Esc)</button>
           </div>
