@@ -25,7 +25,7 @@
     "check": "npm run lint && npm run typecheck && npm run test && npm run validate:data && npm run validate:reachability && npm run validate:obtainability && npm run validate:critical-path && npm run build && npm run check:bundle"
   },
   "dependencies": {
-    "three": "^0.172.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
