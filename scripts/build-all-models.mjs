@@ -6,10 +6,20 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-const BLENDER_BIN = process.env.BLENDER_BIN || 'C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe';
+const BLENDER_BIN = process.env.BLENDER_BIN?.trim() || 'blender';
 
-if (!fs.existsSync(BLENDER_BIN)) {
-  console.error(`Blender executable not found at: ${BLENDER_BIN}`);
+if (path.isAbsolute(BLENDER_BIN) && !fs.existsSync(BLENDER_BIN)) {
+  console.error(
+    `Blender executable not found at BLENDER_BIN=${BLENDER_BIN}. Set BLENDER_BIN to your Blender executable or add 'blender' to PATH.`
+  );
+  process.exit(1);
+}
+
+const versionCheck = spawnSync(BLENDER_BIN, ['--version'], { stdio: 'ignore' });
+if (versionCheck.error || versionCheck.status !== 0) {
+  console.error(
+    `Blender executable could not be launched (${BLENDER_BIN}). Set BLENDER_BIN to your Blender executable path or ensure 'blender' is on PATH.`
+  );
   process.exit(1);
 }
 

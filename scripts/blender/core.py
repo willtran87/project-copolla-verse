@@ -1,6 +1,5 @@
 """Shared Blender 5.1 low-poly faceted mesh, vertex-color, armature, NLA, export, and preview kit.
 
-Adapted for Copolla-verse from project-travquest-models/scripts/joe_opt2 (read-only).
 Blender coordinate convention: Z-up, -Y forward, +X character's left, grounded at Z = 0.
 """
 

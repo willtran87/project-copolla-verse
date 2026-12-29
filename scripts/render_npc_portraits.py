@@ -4,9 +4,9 @@ Outputs 256x256 transparent WebP portraits to public/models/portraits/<key>.webp
 from the rigged NPC GLBs in public/models/npcs/.
 
 Usage:
-  "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" --background --python scripts/render_npc_portraits.py
-  "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" --background --python scripts/render_npc_portraits.py -- --only nurse_joe
-  "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" --background --python scripts/render_npc_portraits.py -- --flip-y
+  blender --background --python scripts/render_npc_portraits.py
+  blender --background --python scripts/render_npc_portraits.py -- --only nurse_joe
+  blender --background --python scripts/render_npc_portraits.py -- --flip-y
 """
 
 from __future__ import annotations

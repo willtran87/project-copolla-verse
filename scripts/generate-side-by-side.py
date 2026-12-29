@@ -19,9 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = ROOT / "scripts" / "pokered_cache"
-DEFAULT_OUT_DIR = Path(
-    r"C:\Users\Will\.gemini\antigravity\brain\163cb9fd-d872-4573-aac4-b76bbf8ae641\comparisons"
-)
+DEFAULT_OUT_DIR = ROOT / "output" / "comparisons"
 
 # Classic Super Game Boy / Pokémon Red palette for 4-shade tileset PNGs (0, 85, 170, 255)
 GB_PALETTE = {
