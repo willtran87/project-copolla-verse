@@ -1,8 +1,7 @@
 """Joe face texture, canonical low-poly skull/nose, and beveled cowl builder for Copolla-verse.
 
-Adapted from C:/Users/Will/Projects/project-travquest-models/scripts/joe_opt2/head_hair.py
-and core.py (kept read-only). Every collectible creature uses this module so Joe's face
-is crisp, upright (-Y forward), and unmistakably recognizable at any creature scale or pose.
+Every collectible creature uses this module so Joe's face is crisp, upright (-Y forward),
+and unmistakably recognizable at any creature scale or pose.
 """
 
 from __future__ import annotations
